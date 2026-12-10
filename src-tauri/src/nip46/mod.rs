@@ -409,7 +409,6 @@ impl RemoteSigners {
         let entered = accounts
             .enter(&lease, session_state, request, &account.account_id_hex)
             .await?;
-        accounts.added(&entered.account.label);
         Ok(entered)
     }
 

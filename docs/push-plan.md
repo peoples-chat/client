@@ -31,7 +31,7 @@ newest over HTTPS; this run has no access to GitHub, so these are the nightly ch
 | `ios` | `whitenoise-ios` | `1b9c8b8c971692c01eed16d4200e011f632714b3` | 2026-11-26 |
 | `android` | `whitenoise-android` | `431af93cb39610d0f299cbf2be68cfd63f1a0844` | 2026-11-28 |
 | `transponder` | `transponder` (v0.2.1, MIT) | `7be9649a9913c8f554ac52f9e6a3dc73ba5b643c` | 2026-10-13 |
-| `mdk` | `mdk` (0.20.0-dev; we link `v0.19.0`) | `00c87b8224a98ecb2e309444dc9c5574873a8a0c` | 2026-11-30 |
+| `mdk` | `mdk` (0.20.0-dev; we linked `v0.19.0` then, `v0.22.0` since #402) | `00c87b8224a98ecb2e309444dc9c5574873a8a0c` | 2026-11-30 |
 | `marmot` | `marmot` (the spec) | `03f0cff211d8941fec9fb1c800d9703a3034c81d` | 2026-11-30 |
 | `ours` | this repository | `bbe1b6f6f029c23880ff4506d8511d2e8649935d` | 2026-12-07 |
 

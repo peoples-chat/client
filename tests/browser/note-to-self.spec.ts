@@ -2,6 +2,7 @@
 // The note to self of a new profile (#395, board 7.1.8), in the app as main.tsx starts it: made at sign-up, pinned with
 // the bookmark and its hint, written in like any chat, and without calls, Add members or Leave. White Noise has none.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { pastBringPeople } from "./signUp";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -27,6 +28,7 @@ async function newProfile(page: Page, search: string) {
   await page.getByTestId("create-account").click();
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
 }
 

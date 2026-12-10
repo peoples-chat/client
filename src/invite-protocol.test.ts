@@ -89,17 +89,17 @@ describe("the invite protocol note", () => {
   it("confirms both MDK facts with file and line, and names the test that proves them, which exists", () => {
     const mdk = section("3. Confirmed in MDK");
     expect(mdk).toContain("**A device reads the messages of a chat whose invitation it has not accepted.**");
-    expect(mdk).toContain("`marmot-app/README.md:451-453`");
-    expect(mdk).toContain("`marmot-app/src/runtime/mod.rs:3176-3184`");
+    expect(mdk).toContain("`marmot-app/README.md:480-482`");
+    expect(mdk).toContain("`marmot-app/src/runtime/mod.rs:3463-3471`");
     expect(mdk).toContain("**A message of a custom kind is sent and received in such a chat.**");
-    expect(mdk).toContain("`marmot-app/src/runtime/mod.rs:3444-3464`");
-    expect(mdk).toContain("`marmot-app/src/messages/intents.rs:798-827`");
-    expect(mdk).toContain("`storage-sqlite/src/app/chat_list.rs:1186-1208`");
+    expect(mdk).toContain("`marmot-app/src/runtime/mod.rs:3699-3719`");
+    expect(mdk).toContain("`marmot-app/src/messages/intents.rs:729-758`");
+    expect(mdk).toContain("`storage-sqlite/src/app/chat_list.rs:1308-1331`");
     const test = "a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted";
     expect(mdk).toContain(`\`${test}\` in \`src-tauri/tests/two_clients.rs\``);
     expect(readFileSync("src-tauri/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
     // The pinned MDK is the one cited.
-    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.19.0#3fce9546");
+    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.22.0#6ef5a348");
   });
 
   it("accepts by itself only for an own, unused, not turned off token under 7 days old, from the other person of a request of two", () => {

@@ -109,9 +109,8 @@ describe("the app as it starts", () => {
     // The setup waits on MDK until the app starts again.
     const advancing = backend.hold("advanceOnboarding");
     await start();
+    // On a computer "Use my profile key" opens the key form at once (#413).
     await press("sign-in");
-    // Welcome back chooses between the link and the key (#1019).
-    await press("way-key");
     await type("key", exampleNsec);
     await press("submit-key");
     await shown("account-setup");
@@ -126,11 +125,10 @@ describe("the app as it starts", () => {
     await waitFor(() => expect(called("openOnboarding")).toBe(true));
     act(() => advancing.release());
     // Devices can be linked afterwards: the notice about this device is acknowledged without a screen (#945).
-    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("open-chats").disabled).toBe(false));
     absent("check-singleDevice");
-    expect(backend.calls("advanceOnboarding").some(([, acknowledges]) => acknowledges === true)).toBe(true);
-    await press("open-chats");
+    // Nothing needs the person, so the chats open without a press (#433).
     await shown("chats");
+    expect(backend.calls("advanceOnboarding").some(([, acknowledges]) => acknowledges === true)).toBe(true);
     expect(backend.calls("activateAccountScope").at(-1)).toEqual([localStorage.getItem("marmot.activeAccountRef")]);
   });
 
@@ -141,7 +139,6 @@ describe("the app as it starts", () => {
     backend.setOnboarding(ava.accountIdHex, "recoveryRequired");
     await start();
     await press("sign-in");
-    await press("way-key");
     await shown("sign-in-other");
     expect(called("listOnboarding")).toBe(true);
   });
@@ -210,6 +207,8 @@ describe("the app as it starts", () => {
     await press("add-profile");
     const sheet = await shown("add-profile-sheet");
     fireEvent.click(within(sheet).getByTestId("sign-in"));
+    // Half way: the checks wait for the person, or the chats would open without a press (#433).
+    backend.fail("advanceOnboarding", { code: "StorageBusy", details: "" });
     await type("key", exampleNsec);
     await press("submit-key");
     await shown("account-setup");

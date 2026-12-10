@@ -55,6 +55,7 @@ import { NoteToSelfLine } from "./NoteToSelfLine";
 import { TimerLine } from "./TimerLine";
 import { Message } from "./messages/Message";
 import { loadedIn, newestOwnMessage } from "./messages/rules";
+import { groupTones } from "./messages/senderTones";
 import { usePreviewPart } from "./previews/usePreviewPart";
 import { ThreadComposer, ThreadView } from "./threads/ThreadView";
 import { useThreads } from "./threads/useThreads";
@@ -185,7 +186,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       ...(contacts.canShare && { contact: contacts.open }),
     },
   });
-  const voice = useVoice({ composing, attachments, scopeId, mediaEnabled, editing, onSent: showLatest });
+  const voice = useVoice({ composing, attachments, scopeId, groupIdHex, mediaEnabled, editing, onSent: showLatest });
 
   // What is shown: with what was done to the messages, and without those of the people the account blocked.
   const blockedKey = [...safety.blocked].sort().join();
@@ -247,9 +248,14 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     () => newestOwnMessage(shown ?? [], accountIdHex, visible.state.window?.hasMoreAfter ?? false),
     [shown, accountIdHex, visible.state.window?.hasMoreAfter],
   );
+  // Every member's name a colour of its own, the same on each of their devices (U26).
+  const memberKey = status.members.map(({ memberIdHex }) => memberIdHex).join();
+  const senderTones = useMemo(() => groupTones(memberKey === "" ? [] : memberKey.split(",")), [memberKey]);
   const message = (row: TimelineRow) => (
     <Message
       {...row}
+      senderTones={senderTones}
+      choosing={acting.selected !== null}
       newest={row.message.timeline.messageIdHex === newest}
       ownAccountIdHex={accountIdHex}
       group={group}

@@ -158,6 +158,8 @@ const setups: Record<string, OnboardingSnapshot> = {
   "device-other": waitingFor("singleDevice", {}, { singleDeviceNotice: notice("otherInstallationPossible") }),
   "device-unknown": waitingFor("singleDevice", {}, { singleDeviceNotice: notice("unknown") }),
   "device-failed": waitingFor("singleDevice", failed(["retry"], [finding("unreachable", "wss://relay.example.com", "unknown")])),
+  // MDK v0.22.0's issue for a relay that refused a check for too many requests (#402).
+  "device-rate-limited": waitingFor("singleDevice", failed(["retry"], [finding("rateLimited", null, "unknown")])),
   messaging: waitingFor("keyPackage", failed(["retry"], [finding("publicationFailed", null, "unknown")])),
   stuck: waitingFor("keyPackage", failed(["cancelOnboarding"])),
   follows: waitingFor("follows", { status: "waitingForSigner", actions: ["reconnectSigner", "cancelOnboarding"] }),
@@ -241,7 +243,8 @@ if (brokenCount + outCount > 0) {
   for (const { accountIdHex } of listed.slice(0, brokenCount)) backend.setOnboarding(accountIdHex, "recoveryRequired");
 }
 if (setup) backend.setOnboarding(id, setup);
-for (const command of params.getAll("hold")) backend.hold(command as CommandName);
+// A test lets a held command go on with `window.gates[command].release()`.
+const gates = Object.fromEntries(params.getAll("hold").map((command) => [command, backend.hold(command as CommandName)]));
 for (const item of params.getAll("fail")) {
   const [command, code] = item.split(":");
   backend.fail(command as FallibleCommandName, { code, artifact: "other" } as CommandError);
@@ -258,7 +261,8 @@ if (approvalPage) {
 const nip46 = params.get("nip46");
 if (nip46) backend.fail("connectRemoteSignerPairing", { code: "Nip46", reason: nip46 } as CommandError);
 
-const signIn = createSignIn({ backend });
+// ?devices: devices can be linked after the sign-in, as in the app, so the checks need nobody (#433).
+const signIn = createSignIn({ backend, linksDevices: params.has("devices") });
 const signUp = createSignUp({ service: createFakeIdentityService() });
 // The ways in beside the key that do not exist yet, to show the chooser of Welcome back (#1002).
 const otherWaysIn = (params.get("ways") ?? "")
@@ -266,7 +270,7 @@ const otherWaysIn = (params.get("ways") ?? "")
   .filter((way): way is "link" | "guardians" => way === "link" || way === "guardians")
   .map((way) => ({ way, onOpen: () => document.body.setAttribute("data-opened", way) }));
 const linksDevices = params.has("link");
-Object.assign(window, { fake: backend, linkTiming: fakeLinkTiming });
+Object.assign(window, { fake: backend, gates, linkTiming: fakeLinkTiming });
 const screens: Screens = {
   ...appScreens,
   Onboarding: () => <Onboarding terms={null} otherWaysIn={otherWaysIn} linksDevices={linksDevices} />,

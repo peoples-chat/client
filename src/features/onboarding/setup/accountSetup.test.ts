@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnboardingSnapshot } from "../../../backend/backend";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakeOnboarding, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
-import { type AccountSetup, canFinish, createAccountSetup, isDurablyReady, operationFailure } from "./accountSetup";
+import { type AccountSetup, canFinish, createAccountSetup, isDurablyReady, operationFailure, opensByItself } from "./accountSetup";
 
 const person = fakePeople[0];
 if (!person) throw new Error("the fake knows nobody");
@@ -62,6 +62,35 @@ describe("following a setup", () => {
     expect(backend.calls("advanceOnboarding")).toEqual([[id, true]]);
     expect(isDurablyReady(setup.state().snapshot)).toBe(true);
     expect(canFinish(setup.state())).toBe(true);
+  });
+
+  // #433 (UI spec U28): the chats open without a press unless the person was asked something.
+  it("asks nobody when every check passes, so the chats open by themselves", async () => {
+    const seen: boolean[] = [];
+    const setup = start(fakeOnboarding(id), true);
+    setup.subscribe(() => seen.push(setup.state().asked));
+    await setup.connect();
+    await settled(setup);
+    expect(seen.every((asked) => !asked)).toBe(true);
+    expect(opensByItself(setup.state())).toBe(true);
+  });
+
+  it("remembers that the person was asked, also once the step is done", async () => {
+    const setup = await connected(fakeOnboarding(id));
+    expect(setup.state().asked).toBe(true);
+    expect(opensByItself(setup.state())).toBe(false);
+    const { revision, recoveryEpoch } = setup.state().snapshot;
+    await setup.send({ type: "acknowledge", revision, recoveryEpoch });
+    expect(canFinish(setup.state())).toBe(true);
+    expect(opensByItself(setup.state())).toBe(false);
+  });
+
+  it("counts a failure as a question", async () => {
+    backend.fail("advanceOnboarding", busy);
+    const setup = start(fakeOnboarding(id), true);
+    await setup.connect();
+    await expect.poll(() => setup.state().failure).toBe("operation");
+    expect(setup.state().asked).toBe(true);
   });
 
   it("takes nothing that is older, of another account or of another recovery", () => {

@@ -529,10 +529,11 @@ describe("the checklist", () => {
   });
 
   it("stays when the chats could not be opened", async () => {
+    const gate = backend.hold("advanceOnboarding");
     await resume(waitingFor("keyPackage", { status: "pending" }));
-    await waitFor(() => expect(title()).toBe("You’re ready to chat"));
     backend.fail("listOnboarding", { code: "StorageBusy", details: "" });
-    await press("open-chats");
+    gate.release();
+    // They were opened without a press, and that failed: now it waits for one.
     expect(await screen.findByText("Couldn’t refresh your accounts. Try again.")).toBeTruthy();
     expect(signIn.setup()?.accountIdHex).toBe(id);
     await press("setup-retry");
@@ -544,21 +545,86 @@ describe("the checklist", () => {
 
   it("hides the notice about this device where devices are linked afterwards", async () => {
     signIn = createSignIn({ backend, linksDevices: true });
+    const gate = backend.hold("advanceOnboarding");
     await resume(fakeOnboarding(id));
-    await waitFor(() => expect(title()).toBe("You’re ready to chat"));
+    expect(screen.getByTestId("check-keyPackage")).toBeTruthy();
     expect(screen.queryByTestId("check-singleDevice")).toBeNull();
+    gate.release();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
   });
 
   // whitenoise-ios AppState.finishAccountSetup: deviceLinks.noteSetupFinished once the new identity is active.
   it("says the setup finished here once its chats are open, and not before", async () => {
     const onSetupFinished = vi.fn();
     signIn = createSignIn({ backend, linksDevices: true, onSetupFinished });
+    const gate = backend.hold("advanceOnboarding");
     await resume(waitingFor("keyPackage", { status: "pending" }));
-    await waitFor(() => expect(title()).toBe("You’re ready to chat"));
     expect(onSetupFinished).not.toHaveBeenCalled();
-    await press("open-chats");
+    gate.release();
     expect(await screen.findByText("Signed in")).toBeTruthy();
     expect(onSetupFinished.mock.calls).toEqual([[id]]);
+  });
+});
+
+// UI spec U28: after the key, straight to the chats unless the app needs an answer.
+describe("the checklist when nothing needs the person (#433)", () => {
+  it("shows its progress and opens the chats without a press when every check passes", async () => {
+    signIn = createSignIn({ backend, linksDevices: true });
+    await openForm();
+    const gate = backend.hold("advanceOnboarding");
+    await submit();
+    await screen.findByTestId("account-setup");
+    expect(title()).toBe("Getting ready to chat");
+    expect(button("setup-working").getAttribute("aria-busy")).toBe("true");
+    // The rows' words don't say "relays" (U9).
+    expect(screen.getByTestId("check-relays").textContent).toBe("Your connectionWaiting");
+    expect(screen.getByTestId("check-inboxRelays").textContent).toBe("Message inboxWaiting");
+    expect(screen.getByTestId("check-keyPackage").textContent).toBe("Secure messagingWaiting");
+    expect(screen.getByTestId("account-setup").textContent).not.toMatch(/relay/i);
+    gate.release();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(active).not.toBeNull();
+    expect(signIn.setup()).toBeNull();
+    expect(screen.queryByTestId("open-chats")).toBeNull();
+  });
+
+  it("shows the progress, not a button, while the chats open", async () => {
+    signIn = createSignIn({ backend, linksDevices: true });
+    const checks = backend.hold("advanceOnboarding");
+    await resume(waitingFor("keyPackage", { status: "pending" }));
+    const entering = backend.hold("listOnboarding");
+    checks.release();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Opening your chats…"));
+    expect(title()).toBe("You’re ready to chat");
+    expect(button("open-chats").getAttribute("aria-busy")).toBe("true");
+    entering.release();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+  });
+
+  it("shows the step when MDK reports a list to fix, and the chats wait for a press after it", async () => {
+    signIn = createSignIn({ backend, linksDevices: true });
+    await resume(waitingFor("relays"));
+    await screen.findByTestId("review");
+    expect(title()).toBe("A little more to do");
+    const row = screen.getByTestId("check-relays");
+    expect(row.tagName).toBe("BUTTON");
+    expect(row.textContent).toBe("Your connectionFix to continue");
+    expect(screen.queryByText("Signed in")).toBeNull();
+    expect(active).toBeNull();
+    // Once the list is fixed elsewhere, the person who was asked opens the chats.
+    act(() => backend.setOnboarding(id, { ...fakeOnboarding(id, passed("profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"), { ready: true }), revision: "90" }));
+    await waitFor(() => expect(title()).toBe("You’re ready to chat"));
+    expect(screen.queryByText("Signed in")).toBeNull();
+    await press("open-chats");
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+  });
+
+  it("shows the step when a check has no clear result", async () => {
+    signIn = createSignIn({ backend, linksDevices: true });
+    await resume(waitingFor("keyPackage", { status: "retryableFailure", actions: ["retry"] }));
+    await screen.findByTestId("review");
+    expect(screen.getByTestId("check-keyPackage").textContent).toContain("Fix to continue");
+    expect(screen.queryByText("Signed in")).toBeNull();
   });
 });
 
@@ -587,7 +653,7 @@ describe("adding a profile", () => {
     backend.setOnboarding(id, waitingFor("keyPackage", { status: "pending" }));
     show();
     await press("sign-in");
-    await press("open-chats");
+    // Nothing needs the person: no press.
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
     expect(active).toBe(id);
   });

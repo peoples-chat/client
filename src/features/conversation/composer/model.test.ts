@@ -7,6 +7,7 @@ import { unwrap } from "../../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
+import { onSharedOrSent } from "../../notifications/question";
 import { createConversationWindow } from "../timeline/conversationWindow";
 import { composerOf, createComposer, loadDelays, releaseComposer, saveDelay, warmUpChecks, warmUpDelay } from "./model";
 import { pendingIdOf, withPending } from "./optimistic";
@@ -315,6 +316,22 @@ describe("sending", () => {
     expect(await draft()).toBeNull();
     await pass(10_000);
     expect(messages().map(text)).toContain("Wake up");
+  });
+
+  test("is the moment a new account is asked to allow notifications, once MDK took it, and not when refused (#397)", async () => {
+    const { model, backend } = await open();
+    const told = vi.fn();
+    const stop = onSharedOrSent(told);
+    backend.fail("sendMessageDraftWithClientToken", { code: "UserBlocked" });
+    model.setText("Refused");
+    model.send(true);
+    await pass();
+    expect(told).not.toHaveBeenCalled();
+    model.setText("Hello");
+    model.send(true);
+    await pass();
+    expect(told).toHaveBeenCalledOnce();
+    stop();
   });
 
   test("counts the text as it is sent", async () => {

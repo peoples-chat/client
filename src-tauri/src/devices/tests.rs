@@ -158,6 +158,7 @@ fn a_snapshot_has_the_prompts_the_moves_and_the_progress() {
             on_new_device: true,
             total: 5,
             remaining: 2,
+            closed: 4,
         }],
     });
     assert_eq!(format!("{snapshot:?}"), "DeviceLinkSnapshot { .. }");
@@ -190,6 +191,7 @@ fn a_snapshot_has_the_prompts_the_moves_and_the_progress() {
                 "onNewDevice": true,
                 "total": 5,
                 "remaining": 2,
+                "closed": 4,
             }],
         })
     );

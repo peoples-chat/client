@@ -28,6 +28,13 @@ export const onboarding = {
 
   // Create a profile
   "your-profile": "Your profile",
+  // Sign-up on a phone has two steps: the profile, then "Bring your people" (#397).
+  "step-of": "Step {step} of {steps}",
+  "bring-people": "Bring your people",
+  "bring-people-text":
+    "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
+  "send-invite-link": "Send my invite link",
+  "do-this-later": "Do this later",
   "choose-photo": "Choose a photo",
   "take-photo": "Take photo",
   // The Mac's photo menu (#1095), as WNPhotoMenu.swift's.
@@ -124,6 +131,13 @@ export const onboarding = {
   "link-done-title": "You’re in.",
   "link-done-text": "Your chats are on their way.",
   "link-open-chats": "Open my chats",
+  // A code nobody scanned stops after ten minutes (#413).
+  "link-stopped-title": "This code has stopped.",
+  "link-stopped-text": "Nobody scanned it for ten minutes.",
+  "link-show-new": "Show a new code",
+  // A computer's first screen is the code to link (#413, UI spec U11, board 7.1.11), with these as the quiet ways.
+  "new-here": "I am new here",
+  "use-key": "Use my profile key",
 
   // Import a key
   // The field is the profile key, as on the revised boards 1.1.2 and 5.1.2 (#1051); the error keeps White Noise's words.
@@ -168,6 +182,8 @@ export const onboarding = {
   // The setup check
   "step-follows": "People you follow",
   "step-relays": "Your relays",
+  // The checklist's row for the relays: its words don't say "relays" (UI spec U9, #433).
+  "check-connection": "Your connection",
   "step-inbox": "Message inbox",
   "step-device": "Chats on this device",
   "step-messaging": "Secure messaging",
@@ -229,6 +245,7 @@ export const onboarding = {
   "issue-authentication": "A relay requires authentication.",
   "issue-payment": "A relay requires payment.",
   "issue-restricted": "A relay restricted access.",
+  "issue-rate-limited": "A relay rate-limited this check. Wait a moment and retry.",
   "issue-no-route": "No usable relay route was found.",
   "issue-publication": "Publishing did not finish. Retry to continue from the saved progress.",
   "issue-changed": "The published settings changed. Check again before approving a repair.",

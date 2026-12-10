@@ -405,6 +405,6 @@ describe("the version in the settings", () => {
     gate.release();
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Please try again.");
     press("Retry");
-    expect((await screen.findByTestId("version")).textContent).toBe("Version 0.1.0, MDK 0.19.0");
+    expect((await screen.findByTestId("version")).textContent).toBe("Version 0.1.0, MDK 0.22.0");
   });
 });

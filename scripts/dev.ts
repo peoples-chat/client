@@ -84,13 +84,33 @@ export function takePort(args: string[]): { port?: string; rest: string[] } {
   return { port, rest };
 }
 
-/** What listens on the port, from `lsof`: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell. */
+/** The name and path lsof gives for each of the files it lists with `-Fn`, such as `cwd` and `txt`, first one first. */
+function lsofFiles(output: string): [string, string][] {
+  const files: [string, string][] = [];
+  let descriptor: string | undefined;
+  for (const line of output.split("\n")) {
+    if (line.startsWith("f")) descriptor = line.slice(1);
+    else if (line.startsWith("n") && descriptor !== undefined) {
+      files.push([descriptor, line.slice(1)]);
+      descriptor = undefined;
+    }
+  }
+  return files;
+}
+
+/**
+ * What listens on the port, from `lsof`: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell.
+ * The program is named after its executable (the first `txt` file), not lsof's command name: on Linux that is the name
+ * of the process's main thread, which Node calls `MainThread`.
+ */
 export function portHolder(system: System, port: number): string | undefined {
   const listening = system.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"]);
   const pid = /^p(\d+)$/m.exec(listening ?? "")?.[1];
   if (!pid) return undefined;
-  const program = /^c(.+)$/m.exec(listening ?? "")?.[1] ?? "a program";
-  const folder = /^n(.+)$/m.exec(system.run("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]) ?? "")?.[1];
+  const files = lsofFiles(system.run("lsof", ["-a", "-p", pid, "-d", "cwd,txt", "-Fn"]) ?? "");
+  const executable = files.find(([descriptor]) => descriptor === "txt")?.[1].replace(/ \(deleted\)$/, "");
+  const program = executable?.split(/[/\\]/).pop() || /^c(.+)$/m.exec(listening ?? "")?.[1] || "a program";
+  const folder = files.find(([descriptor]) => descriptor === "cwd")?.[1];
   return `${program} (pid ${pid})${folder ? ` in ${folder}` : ""}`;
 }
 

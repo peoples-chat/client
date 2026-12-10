@@ -9,6 +9,7 @@ import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { presentError, t, userFacingError } from "../../../i18n";
 import { asRuntimeError } from "../../../runtime/runtimeError";
+import { sharedOrSent } from "../../notifications/question";
 import { toasts } from "../../../ui";
 import { canonical, displayed, type MentionCandidate, type MentionSelection, picked, reconciled, trimmed } from "./mentions";
 import { type Deliveries, maxPending, nextOrder, type PendingSend, unclaimed, undelivered } from "./optimistic";
@@ -305,6 +306,8 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     try {
       await unwrap(call());
       changeSend(send.id, { phase: "accepted" });
+      // A new account's first message is the moment it is asked to allow notifications (#397).
+      sharedOrSent();
     } catch (error) {
       const outcome = await mayBeAdmitted(send, error);
       if (outcome === "refused") return refused(send, error, restores);

@@ -37,6 +37,7 @@ export const messages = {
   "poll-named": "Poll: {question}",
   "poll-unavailable": "This poll can’t be displayed.",
   "read-more": "Read more",
+  reaction: { one: "{emoji}, {count} reaction", other: "{emoji}, {count} reactions" },
   reactions: { one: "{count} reaction", other: "{count} reactions" },
   "reply-to": "Reply to {name}",
   reported: "Reported message",

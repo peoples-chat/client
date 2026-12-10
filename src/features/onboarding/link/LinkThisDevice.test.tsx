@@ -41,11 +41,15 @@ function signedInAsAnna() {
   say({ type: "linking", accountIdHex });
 }
 
-/** A new install on a computer (no camera), or on a phone, at I have my other device here. */
+/**
+ * A new install on a computer (no camera), whose first screen shows the code (#413), or on a phone, at I have my other
+ * device here.
+ */
 async function openLink(on: "computer" | "phone" = "computer") {
   backend = createFakeBackend({}, { phone: on === "phone" ? fakePhone({ system: "ios" }) : null });
   backend.setAccounts([]);
   render(<ConnectedApp backend={backend} />);
+  if (on === "computer") return shown("welcome");
   await press("sign-in");
   // Welcome back is the chooser now: the link first, the key last (board 1.1.2).
   const chooser = await shown("welcome-back");
@@ -56,10 +60,10 @@ async function openLink(on: "computer" | "phone" = "computer") {
 }
 
 describe("flow A on the new device: it shows its code", () => {
-  it("shows the code at once, worded as section 9, with the computer's own title", async () => {
+  it("shows the code at once, worded as section 9, on a computer's first screen", async () => {
     fakeLinkTiming.scanAfter = 60_000;
     const page = await openLink();
-    expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("Link this computer");
+    expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("peoples.chat");
     await within(page).findByTestId("link-code");
     expect(page.textContent).toContain("Scan this with your other device.");
     expect(page.textContent).toContain("On your other device, open Settings → Linked devices → Link a new device.");
@@ -76,8 +80,8 @@ describe("flow A on the new device: it shows its code", () => {
     const page = await openLink();
     await within(page).findByTestId("link-code");
     expect(within(page).queryByTestId("link-scan-instead")).toBeNull();
-    expect(within(page).getByTestId("link-import-key").textContent).toBe("Import my key instead");
-    await press("link-import-key");
+    expect(within(page).getByTestId("sign-in").textContent).toBe("Use my profile key");
+    await press("sign-in");
     // The import of #1010: paste, a file (and a scan on a phone).
     await shown("sign-in-screen");
     expect(screen.getByTestId("key-file")).toBeTruthy();
@@ -104,7 +108,7 @@ describe("flow A on the new device: it shows its code", () => {
   });
 
   it("waits for the other device, asks Sign in as …? and opens the chats once linked", async () => {
-    fakeLinkTiming.scanAfter = 10;
+    fakeLinkTiming.scanNewDeviceAfter = 10;
     fakeLinkTiming.approveAfter = 10;
     const page = await openLink();
     const confirm = await within(page).findByTestId("link-confirm");
@@ -130,7 +134,7 @@ describe("flow A on the new device: it shows its code", () => {
   });
 
   it("stores nothing after No, stop", async () => {
-    fakeLinkTiming.scanAfter = 10;
+    fakeLinkTiming.scanNewDeviceAfter = 10;
     fakeLinkTiming.approveAfter = 10;
     const page = await openLink();
     await press("link-confirm-no");
@@ -143,7 +147,8 @@ describe("flow A on the new device: it shows its code", () => {
 
   it("ends the link when the user goes back", async () => {
     fakeLinkTiming.scanAfter = 60_000;
-    const page = await openLink();
+    // A computer's first screen has no way back.
+    const page = await openLink("phone");
     await within(page).findByTestId("link-code");
     await press("onboarding-back");
     await shown("welcome-back");
@@ -212,7 +217,7 @@ describe("how a link ends on the new device", () => {
     const ended = await within(page).findByTestId(`link-ended-${reason}`);
     expect(within(ended).getByRole("heading").textContent + (ended.querySelector("p")?.textContent ?? "")).toBe(words);
     // Without a camera the key is still offered.
-    expect(within(page).getByTestId("link-import-key")).toBeTruthy();
+    expect(within(page).getByTestId("sign-in")).toBeTruthy();
     fireEvent.click(within(ended).getByTestId("link-retry"));
     await within(page).findByTestId("link-code");
     expect(backend.calls("showLinkCode")).toHaveLength(2);
@@ -223,7 +228,7 @@ describe("how a link ends on the new device", () => {
     const page = await openLink();
     await within(page).findByTestId("link-code");
     say({ type: "ended", reason: "setupNeeded" });
-    await waitFor(() => expect(screen.queryByTestId("link-this-device")).toBeNull());
+    await waitFor(() => expect(page.isConnected).toBe(false));
     await shown("sign-in-screen");
   });
 

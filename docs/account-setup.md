@@ -62,6 +62,8 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 - After `beginOnboarding` failed, read `listOnboarding`: the account may need a recovery. `AccountUnlinked` means it has to be
   removed here first, `DuplicateIdentity` that it is signed in already, `AccountSetupRecoveryRequired` that
   `loginRecoveringIncompleteSetup` is the way on.
+- Once the setup is ready, open the chats without a press if nobody was asked anything while it was shown: no step to
+  review, no failure, no "Check Again" (`opensByItself`, UI spec U28). Otherwise wait for **Open Chats**.
 - Commands on one account run one after the other in MDK, and one can take a minute. Disable the buttons meanwhile, and keep a
   step's screen on the snapshot the command started from: it passes through states that look like failures.
 

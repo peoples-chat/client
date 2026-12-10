@@ -62,6 +62,20 @@ export interface SetupState {
   failure: SetupFailure | null;
   /** The step whose screen is shown in place of the checklist. */
   reviewing: OnboardingStep | null;
+  /**
+   * The person was asked something while this setup was shown: a step to review, a failure, or to check again. Until then
+   * the chats open without a press once every check passed (#433).
+   */
+  asked: boolean;
+}
+
+/** Something waits for the person rather than for MDK. */
+export function waitsForPerson(state: SetupState): boolean {
+  if (state.failure !== null || state.cancelled || state.reviewing !== null) return true;
+  const { snapshot } = state;
+  if (!state.connected || state.running !== null || snapshot.ready || snapshot.cancellationPending) return false;
+  // A step that is not done, with nothing running: one to review, or checks that stopped.
+  return snapshot.steps.some(({ status }) => status !== "passed" && status !== "skipped");
 }
 
 export const isDurablyReady = ({ ready, cancellationPending }: OnboardingSnapshot): boolean =>
@@ -74,6 +88,9 @@ export const canFinish = (state: SetupState): boolean =>
   state.connected &&
   state.failure === null &&
   isDurablyReady(state.snapshot);
+
+/** Nobody was asked anything, and the chats can be opened: they open without a press. */
+export const opensByItself = (state: SetupState): boolean => !state.asked && canFinish(state);
 
 export interface AccountSetupOptions {
   backend: Backend;
@@ -103,6 +120,7 @@ export function createAccountSetup({
     opening: false,
     failure: null,
     reviewing: null,
+    asked: false,
   };
   const listeners = new Set<() => void>();
   /** Changes with every connection: what belongs to an earlier one changes nothing any more. */
@@ -113,6 +131,7 @@ export function createAccountSetup({
   function set(change: Partial<SetupState>) {
     const next = { ...state, ...change };
     if (next.running === null) next.settled = next.snapshot;
+    if (!next.asked && waitsForPerson(next)) next.asked = true;
     state = next;
     for (const listener of [...listeners]) listener();
   }
@@ -272,9 +291,12 @@ export function createAccountSetup({
           onSnapshot(opened) {
             wasOpen = true;
             apply(opened);
-            set({ connected: true, connectionFailed: false, failure: null });
-            if (state.snapshot.cancellationPending) void cancel();
-            else if (!state.snapshot.ready) void send({ type: "advance" });
+            const { ready, cancellationPending } = state.snapshot;
+            const advancing = !ready && !cancellationPending && !state.opening;
+            // Connected and checking at once: in between, nothing waits for the person.
+            set({ connected: true, connectionFailed: false, failure: null, ...(advancing ? { running: "advance" } : {}) });
+            if (cancellationPending) void cancel();
+            else if (advancing) operation = run({ type: "advance" }, own);
           },
           onUpdate(update) {
             apply(update);

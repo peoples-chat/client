@@ -208,6 +208,36 @@ export function Dialog(props: ModalProps) {
 }
 
 /**
+ * An alert with buttons of its own (`children`), in a column: a press outside does nothing, and Escape is `onClose`. For
+ * one action and Cancel, `ConfirmDialog`.
+ */
+export function AlertDialog({
+  title,
+  message,
+  onClose,
+  children,
+  ...rest
+}: {
+  title: string;
+  message?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  "data-testid"?: string;
+}) {
+  const messageId = useId();
+  return (
+    <Modal {...rest} kind="alert" title={title} onClose={onClose} describedBy={message ? messageId : undefined}>
+      {message && (
+        <p id={messageId} className="ui-alert-message" data-testid={rest["data-testid"] && `${rest["data-testid"]}-message`}>
+          {message}
+        </p>
+      )}
+      <div className="ui-alert-actions">{children}</div>
+    </Modal>
+  );
+}
+
+/**
  * A question that needs an answer. It closes as soon as it is answered, and only then: a press outside does nothing, and
  * Escape is the cancel button.
  */

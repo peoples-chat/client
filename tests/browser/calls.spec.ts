@@ -193,11 +193,12 @@ test("An outgoing call: Ringing… until it is answered, then the timer", async 
   await expect(page.getByTestId("call-status")).toHaveText("00:00");
 });
 
-test("A connection that fails: Call failed, then the screen closes", async ({ page }) => {
+// What follows, Try again, Voice message and Close, is in call-failed.spec.ts (UI spec U27).
+test("A connection that fails: Call failed, which stays until it is closed", async ({ page }) => {
   await open(page, "failed");
   await page.clock.runFor(3_000);
-  await expect(page.getByTestId("call-voice")).toHaveAttribute("data-phase", "failed");
-  await expect(page.getByTestId("call-status")).toHaveText("Call failed");
-  await page.clock.runFor(2_000);
+  await expect(page.getByTestId("call-failed")).toBeVisible();
   await expect(page.getByTestId("call-voice")).toHaveCount(0);
+  await page.clock.runFor(10_000);
+  await expect(page.getByTestId("call-failed")).toBeVisible();
 });

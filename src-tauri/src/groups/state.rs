@@ -224,7 +224,8 @@ fn management_state(
         unrecoverable: group.unrecoverable || mls.unrecoverable,
         disbanding: mls.disbanding,
         disbanding_enabled: mls.disbanding_enabled,
-        has_disbanding_blockers: !mls.disbanding_blockers.is_empty(),
+        // From MDK v0.20.0 the list is filled for an active admin only; this flag is every member's (its CHANGELOG).
+        has_disbanding_blockers: mls.has_disbanding_blockers,
         admin_leave_steps_down,
     };
     let capabilities = authority.capabilities();

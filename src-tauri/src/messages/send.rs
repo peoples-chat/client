@@ -109,12 +109,14 @@ impl From<app::LocalSendStatus> for LocalSendStatus {
     fn from(value: app::LocalSendStatus) -> Self {
         use app::LocalSendStatus as Native;
         match value {
-            Native::Queued => Self::Queued,
-            Native::EngineOwned => Self::EngineOwned,
+            Native::Queued { .. } => Self::Queued,
+            Native::EngineOwned { .. } => Self::EngineOwned,
             Native::Completed(summary) => Self::Completed {
                 summary: summary.into(),
             },
-            Native::Rejected => Self::Rejected,
+            // New in MDK v0.20.0 or later, for sends to a member list, which the app does not make: also final, and
+            // nothing reached the group.
+            Native::Rejected | Native::RefusedNewMembers => Self::Rejected,
         }
     }
 }
@@ -176,9 +178,20 @@ mod tests {
     fn every_status_keeps_its_name_and_a_completed_one_its_summary() {
         use app::LocalSendStatus as Native;
         for (native, name) in [
-            (Native::Queued, "queued"),
-            (Native::EngineOwned, "engineOwned"),
+            (
+                Native::Queued {
+                    message_id_hex: "a".into(),
+                },
+                "queued",
+            ),
+            (
+                Native::EngineOwned {
+                    message_id_hex: "a".into(),
+                },
+                "engineOwned",
+            ),
             (Native::Rejected, "rejected"),
+            (Native::RefusedNewMembers, "rejected"),
         ] {
             assert_eq!(wire(LocalSendStatus::from(native)), json!({ "type": name }));
         }

@@ -12,7 +12,7 @@ use std::{
     collections::BTreeSet,
     future::Future,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
@@ -42,13 +42,6 @@ pub trait Device: Send + Sync + 'static {
 pub struct ListedAccount {
     pub account_ref: String,
     pub signed_out: bool,
-}
-
-fn labels(accounts: &[ListedAccount]) -> BTreeSet<String> {
-    accounts
-        .iter()
-        .map(|account| account.account_ref.clone())
-        .collect()
 }
 
 /// MDK's side. All but `for_user` fail while the runtime is not running, and never bring it back.
@@ -119,8 +112,6 @@ struct Inner<D, C> {
     /// Account exits under way.
     exits: AtomicUsize,
     failure_told: AtomicBool,
-    /// The accounts on this device, signed out or not, once they were read.
-    known: Mutex<Option<BTreeSet<String>>>,
 }
 
 /// Clones share one flow.
@@ -158,7 +149,6 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
                 sync: AtomicU64::new(0),
                 exits: AtomicUsize::new(0),
                 failure_told: AtomicBool::new(false),
-                known: Mutex::new(None),
             }),
         }
     }
@@ -264,12 +254,16 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
         self.inner.sync_account(&account).await
     }
 
-    /// Notifications and push for an account that was just added. Best effort: the account is there either way.
-    pub(super) async fn enable_by_default(&self, account: &str) {
+    /// Notifications and push for a new account, when the page asks: after its first invite is shared or its first
+    /// message sent (`ask_to_notify`, docs/notifications.md). Best effort: the account is there either way.
+    pub(crate) async fn enable_by_default(&self, account_ref: &str) {
+        let Ok(account) = self.inner.calls.label(account_ref).await else {
+            return;
+        };
         let Ok(granted) = self.inner.device.request_permission().await else {
             return;
         };
-        let local = self.inner.calls.set_local(account, granted).await;
+        let local = self.inner.calls.set_local(&account, granted).await;
         if !granted || local.is_err() || self.inner.config.is_none() {
             return;
         }
@@ -277,27 +271,15 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
             return;
         };
         if self.inner.unavailable(&status).is_none() && self.inner.register().await.is_ok() {
-            let _ = self.enable(account).await;
+            let _ = self.enable(&account).await;
         }
     }
 
-    /// The accounts changed. One that was not listed before gets notifications by default, when push can be used. One that
-    /// signs in again keeps what the user chose.
-    pub(super) async fn accounts_changed(&self, listed: Vec<ListedAccount>) {
+    /// The accounts changed: the registrations follow. A new account is not asked here, and one that signs in again keeps
+    /// what the user chose.
+    pub(super) async fn accounts_changed(&self) {
         if self.inner.config.is_none() {
             return;
-        }
-        let added: Vec<String> = match self.inner.known().replace(labels(&listed)) {
-            // Nothing was read yet, so nothing tells a new account from an old one.
-            None => Vec::new(),
-            Some(before) => listed
-                .into_iter()
-                .filter(|account| !account.signed_out && !before.contains(&account.account_ref))
-                .map(|account| account.account_ref)
-                .collect(),
-        };
-        for account in added {
-            self.enable_by_default(&account).await;
         }
         self.schedule();
     }
@@ -414,10 +396,6 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
 }
 
 impl<D: Device, C: Calls> Inner<D, C> {
-    fn known(&self) -> MutexGuard<'_, Option<BTreeSet<String>>> {
-        self.known.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn current_token(&self) -> Option<Zeroizing<String>> {
         self.token.borrow().token.clone()
     }
@@ -520,7 +498,6 @@ impl<D: Device, C: Calls> Inner<D, C> {
     /// The signed-in accounts that want push. None when that cannot be read.
     async fn enabled_accounts(&self) -> Option<Vec<String>> {
         let accounts = self.calls.accounts().await.ok()?;
-        self.known().get_or_insert_with(|| labels(&accounts));
         let signed_in: BTreeSet<String> = accounts
             .into_iter()
             .filter(|account| !account.signed_out)

@@ -54,25 +54,28 @@ export function inviteText(link: string, name: string | null = null): string {
   return `${words} ${link}`;
 }
 
-/** A text to the system's share sheet; the clipboard where there is none. */
-export async function shareInviteText(text: string, native?: (text: string) => Promise<ShareResult>) {
+/** A text to the system's share sheet; the clipboard where there is none. Whether it was handed on. */
+export async function shareInviteText(text: string, native?: (text: string) => Promise<ShareResult>): Promise<boolean> {
   if (native) {
-    reportShare(await native(text));
-    return;
+    const result = await native(text);
+    // A sheet closed without choosing where it went is no share (iOS; Android cannot tell, and says it was).
+    return reportShare(result) && result.type === "shared" && result.completed;
   }
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ text });
-      return;
+      return true;
     } catch (error) {
-      if (wasCancelled(error)) return;
+      if (wasCancelled(error)) return false;
     }
   }
   try {
     await navigator.clipboard.writeText(text);
     toasts.success({ title: t("people.invite-copied") });
+    return true;
   } catch {
     toasts.error({ title: t("people.invite-share-failed") });
+    return false;
   }
 }
 

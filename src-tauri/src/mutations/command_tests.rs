@@ -404,8 +404,8 @@ async fn only_an_available_own_message_is_edited() {
             row["timeline"]["deleted"] == true
         })
         .await;
-    // Whoever made the group deletes as its admin.
-    assert_eq!(row["timeline"]["deletionSource"], "admin");
+    // Their own message, though they made the group: on MDK v0.22.0 an admin takes back their own as its author.
+    assert_eq!(row["timeline"]["deletionSource"], "author");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
     assert_eq!(
         code(kit.edit_sent(&id, "too late").await),
@@ -525,8 +525,8 @@ async fn messages_disappear_by_the_groups_timer() {
     assert_eq!(nothing["prunedMessages"], 0);
 
     kit.keep_for(2).await.expect("set");
-    let report = wire(kit.sweep().await);
-    assert_eq!(report["groups"][0]["groupIdHex"], kit.group_hex());
+    // From MDK v0.20.0 a sweep lists only the groups that had expired messages (its CHANGELOG): a timer alone is none.
+    assert_eq!(wire(kit.sweep().await), json!({ "groups": [] }));
     kit.send("short-lived").await;
     let (mut messages, mut screen, _) = kit.last_message().await;
     let id = loop {
@@ -675,8 +675,8 @@ async fn an_expired_message_waits_until_it_was_read() {
     assert_eq!(screen.rows[&one]["timeline"]["retentionSeconds"], 3_600);
     let (_, screen, two) = kit.window_with("brief two").await;
     assert_eq!(screen.rows[&two]["timeline"]["retentionSeconds"], 3_600);
-    let now = wire(kit.sweep().await);
-    assert_eq!(now["groups"][0]["status"], "noExpiredMessages");
+    // Nothing expired yet: from MDK v0.20.0 such a group is left out of the report.
+    assert_eq!(wire(kit.sweep().await), json!({ "groups": [] }));
 
     // Both expired, longer ago than clocks differ.
     let later = expiry(&screen.rows[&two]) + 6;

@@ -48,7 +48,7 @@ test("shell", async ({ page }, testInfo) => {
 
   // The fake back end answers.
   await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
-  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.19.0");
+  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.22.0");
   await shot(page, "settings", testInfo);
   expect(errors).toEqual([]);
 });

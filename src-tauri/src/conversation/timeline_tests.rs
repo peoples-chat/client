@@ -49,6 +49,8 @@ fn reply_preview(kind: u64, tags: Vec<Vec<String>>, deleted: bool) -> app::Timel
         kind,
         tags,
         source_epoch: Some(3),
+        retention_seconds: None,
+        retention_expires_at: None,
         media: None,
         deleted,
         deletion_source: Default::default(),

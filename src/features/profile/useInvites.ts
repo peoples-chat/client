@@ -6,6 +6,7 @@ import { useBackend } from "../../backend/context";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
 import { useChatScope } from "../chats/useChats";
+import { sharedOrSent } from "../notifications/question";
 import { useShareText } from "../share/useShareText";
 import { inviteText, shareInviteText } from "./share";
 
@@ -15,10 +16,10 @@ export class InviteRefused extends Error {}
 export interface Invites {
   /** A new invite for one person; every call makes another. `forName`: the inviter's note of whom it is for. */
   make(forName: string | null): Promise<Invite>;
-  /** Makes a new invite and hands its link, with the words of the card, to the share sheet. */
-  share(forName: string | null): Promise<void>;
+  /** Makes a new invite and hands its link, with the words of the card, to the share sheet. Whether it was handed on. */
+  share(forName: string | null): Promise<boolean>;
   /** Hands the link of an invite that is out to the share sheet once more: no new invite (#396). */
-  shareAgain(invite: Invite): Promise<void>;
+  shareAgain(invite: Invite): Promise<boolean>;
   /** Turns the invite off: whoever opens it later sends a request. False, said in a toast, when it could not. */
   turnOff(token: string): Promise<boolean>;
 }
@@ -35,6 +36,12 @@ export function onInvitesChanged(listener: () => void): () => void {
 
 function invitesChanged() {
   for (const listener of [...listeners]) listener();
+}
+
+/** A shared invite is the moment a new account is asked to allow notifications (#397). */
+function handedOn(shared: boolean): boolean {
+  if (shared) sharedOrSent();
+  return shared;
 }
 
 export function useInvites(): Invites {
@@ -61,15 +68,15 @@ export function useInvites(): Invites {
         invite = await make(forName);
       } catch {
         toasts.error({ title: t("people.invite-make-failed") });
-        return;
+        return false;
       }
-      await shareInviteText(inviteText(invite.link, forName), native);
+      return handedOn(await shareInviteText(inviteText(invite.link, forName), native));
     },
     [make, native],
   );
 
   const shareAgain = useCallback(
-    (invite: Invite) => shareInviteText(inviteText(invite.link, invite.forName), native),
+    async (invite: Invite) => handedOn(await shareInviteText(inviteText(invite.link, invite.forName), native)),
     [native],
   );
 

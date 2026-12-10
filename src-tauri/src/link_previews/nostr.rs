@@ -236,6 +236,7 @@ mod tests {
             preview: PublicEventPreview::Present {
                 event_json: event(1, "hi", json!([])),
                 fetched_at: 7,
+                share_reference: None,
             },
         });
         assert_eq!(present.state, NostrEventPreviewState::Present);

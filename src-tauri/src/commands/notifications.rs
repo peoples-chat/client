@@ -46,6 +46,16 @@ pub async fn set_local_notifications_enabled(
     Ok(settings)
 }
 
+/// A new account's question (docs/notifications.md, "Asking to notify"): asks the user to allow notifications, on phones,
+/// and turns the account's on when they do, off when they do not; with push, through the push plugin, and push too. The
+/// page asks once, after the account's first invite is shared or its first message sent. Best effort, so never an error.
+#[tauri::command]
+#[specta::specta]
+pub async fn ask_to_notify(account_ref: String, push: State<'_, AppPush>) -> Result<(), PushError> {
+    push.enable_by_default(&account_ref).await;
+    Ok(())
+}
+
 /// What the device has for push, whatever the account.
 #[tauri::command]
 #[specta::specta]
@@ -279,6 +289,7 @@ area_commands!($ notifications [
     set_call_notifications,
     notification_settings,
     set_local_notifications_enabled,
+    ask_to_notify,
     push_status,
     set_native_push_enabled,
     push_registration,

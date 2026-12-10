@@ -47,8 +47,8 @@ pub fn server_relay_of_build() -> Option<String> {
     return None;
 }
 
-/// Puts what a build without push has in the app's hands. The runtime and the accounts have to be there. Nothing runs
-/// until an account is new here: then the user is asked to allow notifications, on phones.
+/// Puts what a build without push has in the app's hands. The runtime has to be there. Nothing runs until the page asks
+/// (`ask_to_notify`, docs/notifications.md): then the user is asked to allow notifications, on phones.
 #[cfg(not(feature = "push"))]
 pub(crate) fn leave_out(app: &tauri::AppHandle) {
     use tauri::Manager;
@@ -56,14 +56,6 @@ pub(crate) fn leave_out(app: &tauri::AppHandle) {
     let runtime = app.state::<AppRuntime>().inner().clone();
     let push: AppPush = off::NoPush::new(runtime, Some(app.notify()));
     app.manage(push);
-    let handle = app.clone();
-    app.state::<crate::accounts::Accounts>()
-        .on_added(std::sync::Arc::new(move |account| {
-            let handle = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                handle.state::<AppPush>().enable_by_default(&account).await;
-            });
-        }));
 }
 
 /// For command tests: no device, the real runtime.

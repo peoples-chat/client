@@ -63,6 +63,8 @@ fn claim(keys: &Keys, handle: &str) -> Event {
 }
 
 /// The keys whose newest claim on the relay is `handle`, as the app or the page would ask.
+// The nostr fork of MDK v0.22.0 deprecates `fetch_events` for `stream_events`; this spike keeps the call it measured.
+#[allow(deprecated)]
 async fn look_up(client: &Client, handle: &str) -> Result<Vec<PublicKey>, String> {
     let filter = Filter::new()
         .kind(Kind::Custom(HANDLE_KIND))

@@ -148,11 +148,12 @@ A phone shows nothing until the user allows the app to notify. The app asks, thr
 
 | Where | Why | What follows | Code |
 | --- | --- | --- | --- |
-| An account is new here: made here (also a further profile), or signed in with its key or a remote signer, once its setup is done | Local notifications are on by default for a new account, so they need the permission now; White Noise's `enableNotificationsByDefault` | Allowed: the account's local notifications are on. Refused: they are off | `Accounts::added` → `push::off::NoPush::enable_by_default` |
+| An account that is new here (made here, also a further profile, or signed in with its key, a remote signer or another device) shares its first invite or sends its first message, whichever comes first | Local notifications are on by default for a new account, so they need the permission; White Noise's `enableNotificationsByDefault`, which White Noise asks the moment the setup is done. Here it would land on top of "Bring your people", step 2 of a sign-up (#397) | Allowed: the account's local notifications are on. Refused: they are off | `oweNotificationQuestion` when the account is entered, `sharedOrSent` (`src/features/notifications/question.ts`), `NotificationQuestion.tsx` → `askToNotify` → `enable_by_default` |
 | Settings › Notifications, turning **Local Notifications** on, or **Allow Notifications** | What the user turns on cannot work without it; `setLocalNotificationsEnabled` | Refused: the switch stays off and says "Notifications are disabled in system settings." | `NoPush::set_local` |
 
-Never at launch, never when switching accounts, and never when local notifications are turned off. Each new account is asked once per run, also when its setup says more than once that it
-is done. The question itself appears once: afterwards both systems answer what the user chose, without asking, and only the
+Never at launch, never when switching accounts, and never when local notifications are turned off. Each new account is asked
+once: the device keeps which accounts are owed the question (`notifications.questionOwed`) over a restart, until it was asked.
+The question itself appears once: afterwards both systems answer what the user chose, without asking, and only the
 system's settings change it.
 
 The refusal is not stored by the app: the settings read the system's answer (`notificationPermission()`: `notDetermined`, `denied`, `granted`, or none on a computer) when they open, after

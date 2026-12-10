@@ -114,7 +114,7 @@ test("the menu of an own message and of another's", async ({ page }, testInfo) =
   // More reactions are the emoji picker's.
   await menu(page).getByTestId("more-reactions").click();
   await page.getByRole("button", { name: "🎉" }).click();
-  await expect(row(page, "Are you coming?").getByTestId("reaction")).toHaveText("🎉 1");
+  await expect(row(page, "Are you coming?").getByTestId("reaction")).toHaveText("🎉");
 });
 
 test("the keyboard opens the menu, goes through it and comes back", async ({ page }, testInfo) => {
@@ -396,7 +396,9 @@ test("reactions, and everybody who reacted", async ({ page }, testInfo) => {
   const message = row(page, "Are you coming?");
   await openMenu(page, message);
   await menu(page).getByRole("button", { name: "React with ❤️" }).click();
-  await expect(message.getByTestId("reaction")).toHaveText("❤️ 1");
+  // One reaction is its emoji alone; the accessible name still says how many.
+  await expect(message.getByTestId("reaction")).toHaveText("❤️");
+  await expect(message.getByTestId("reaction")).toHaveAccessibleName("❤️, 1 reaction");
   await expect(message.getByTestId("reaction")).toHaveAttribute("aria-pressed", "true");
   await openMenu(page, message);
   await expect(menu(page).getByRole("button", { name: "React with ❤️" })).toHaveAttribute("aria-pressed", "true");
@@ -455,10 +457,29 @@ test("who reacted, by emoji", async ({ page }, testInfo) => {
   await page.keyboard.press("Escape");
   // A press takes the only own one back.
   await message.getByTestId("reaction").click();
-  await expect(message.getByTestId("reaction")).toHaveText("👍 1");
+  await expect(message.getByTestId("reaction")).toHaveText("👍");
+  await expect(message.getByTestId("reaction")).toHaveAccessibleName("👍, 1 reaction");
 });
 
-test("reactions that load, that cannot be read, and none", async ({ page }, testInfo) => {
+// #435, ReactionPills.kt: a single reaction is its emoji alone, more show their count.
+test("one reaction shows no count, two do", async ({ page }, testInfo) => {
+  await open(page);
+  const counted = rows(page).filter({ has: page.getByTestId("reaction") });
+  await expect(counted.getByTestId("reaction")).toHaveText("👍 2");
+  await expect(counted.getByTestId("reaction")).toHaveAccessibleName("👍, 2 reactions");
+  await write(page);
+  const message = row(page, "Are you coming?");
+  await openMenu(page, message);
+  await menu(page).getByRole("button", { name: "React with ❤️" }).click();
+  await expect(message.getByTestId("reaction")).toHaveText("❤️");
+  await expect(message.getByTestId("reaction")).toHaveAccessibleName("❤️, 1 reaction");
+  await openMenu(page, row(page, "Yes, around three."));
+  await menu(page).getByRole("button", { name: "React with 😂" }).click();
+  await expect(row(page, "Yes, around three.").getByTestId("reaction")).toHaveText("😂");
+  await page.screenshot({ path: `evidence/435/reactions-${testInfo.project.name}.png` });
+});
+
+test("reactions that load, that cannot be read, and none",async ({ page }, testInfo) => {
   const incomplete = () =>
     page.evaluate(() => {
       const [, ana] = window.people;

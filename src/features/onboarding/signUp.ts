@@ -10,6 +10,8 @@ import { createSignUpModel, type SignUpModel } from "./createIdentity";
 import { browserPhotos, type PhotoTools } from "./photo";
 import type { IdentityAccount, IdentityService } from "./service";
 import {
+  type BringPeopleStep,
+  createBringPeopleStep,
   createSignUpDraftStore,
   isKept,
   matchesPublishedProfile,
@@ -39,9 +41,16 @@ export interface SignUpOptions {
   service: IdentityService;
   store?: SignUpDraftStore;
   photos?: PhotoTools;
+  /** Step 2 of a sign-up on a phone (#397). Read once, when the app starts. */
+  bringPeople?: BringPeopleStep;
 }
 
-export function createSignUp({ service, store = createSignUpDraftStore(), photos = browserPhotos }: SignUpOptions) {
+export function createSignUp({
+  service,
+  store = createSignUpDraftStore(),
+  photos = browserPhotos,
+  bringPeople = createBringPeopleStep(),
+}: SignUpOptions) {
   let model = createSignUpModel(service);
   let restored = false;
   let restoring: Promise<void> | null = null;
@@ -121,6 +130,8 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
 
   return {
     photos,
+    /** "Bring your people": owed by the account a sign-up on a phone made, until it is shared from or put off. */
+    bringPeople,
     model: () => model,
     subscribe(listener: () => void) {
       listeners.add(listener);

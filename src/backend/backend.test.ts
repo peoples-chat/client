@@ -22,9 +22,9 @@ describe("back end", () => {
     const calls: string[] = [];
     mockIPC((command) => {
       calls.push(command);
-      return { version: "0.1.0", mdkVersion: "0.19.0", mdkCommit: "3fce954" };
+      return { version: "0.1.0", mdkVersion: "0.22.0", mdkCommit: "6ef5a34" };
     });
-    expect((await createBackend().commands.appInfo()).mdkCommit).toBe("3fce954");
+    expect((await createBackend().commands.appInfo()).mdkCommit).toBe("6ef5a34");
     expect(calls).toEqual(["app_info"]);
   });
 

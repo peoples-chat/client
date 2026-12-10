@@ -35,7 +35,7 @@ const acting = useActing({ …, extraActions: polls.extraActions });
 - It ends never, or an hour, a day or a week after it is sent. It closes on the screen at that time.
 - Direct chats have polls too. A poll written while answering a message answers it.
 - The composer closes when MDK took the poll, or when nothing can be written there any more.
-- A vote replaces the one before, and cannot be taken back (MDK v0.19.0). Only what MDK counted is shown; a vote on its way has a
+- A vote replaces the one before, and cannot be taken back here. (MDK v0.20.0 can withdraw a vote; the app does not offer it yet.) Only what MDK counted is shown; a vote on its way has a
   spinner. Votes may overlap: when the newest fails, the one before it is on its way again.
 - MDK counts a voter's vote with the newest second, and of one second the one whose event id sorts last. So a vote waits for
   the second after the account's last send to the group (`messages/order.rs`, as messages do): a vote changed at once

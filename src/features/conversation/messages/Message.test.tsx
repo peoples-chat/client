@@ -8,6 +8,7 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakePeople } from "../../../backend/fake";
 import type { FakeEvent } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
+import { newKeys } from "../../../backend/fake/fixtures";
 import type { TimelineMessageRecord } from "../../../backend/backend";
 import { setLanguage, t } from "../../../i18n";
 import { isBubble } from "../actions/rules";
@@ -18,6 +19,7 @@ import { useConversationWindow } from "../timeline/useConversationWindow";
 import { type MessageActions, openInBrowser } from "./actions";
 import { ana, link, longMessages, mention, para, self, stateMessages, text, tokens } from "./fixtures";
 import { Message, type MessageParts } from "./Message";
+import { groupTones, hashedTone, type SenderTone } from "./senderTones";
 
 const groupIdHex = seedChats(self.accountIdHex).find(({ row }) => row.title === "Neighbours")?.row.groupIdHex ?? "";
 
@@ -40,7 +42,11 @@ async function show(
     group = true,
     blockedAuthors,
     newest = false,
+    senderTones,
+    choosing,
   }: {
+    senderTones?: ReadonlyMap<string, SenderTone>;
+    choosing?: boolean;
     actions?: Partial<MessageActions>;
     parts?: MessageParts;
     group?: boolean;
@@ -60,7 +66,7 @@ async function show(
         open={open}
         blockedAuthors={blockedAuthors}
         renderMessage={(row) => (
-          <Message {...row} ownAccountIdHex={self.accountIdHex} group={group} actions={all} parts={parts} newest={newest} />
+          <Message {...row} ownAccountIdHex={self.accountIdHex} group={group} actions={all} parts={parts} newest={newest} senderTones={senderTones} choosing={choosing} />
         )}
       />
     );
@@ -122,6 +128,103 @@ describe("a bubble", () => {
     const { actions, rowOf } = await show([said({ plaintext: "one" })]);
     fireEvent.click(within(rowOf(0)).getByTestId("sender"));
     expect(actions.openProfile).toHaveBeenCalledWith(ana.npub);
+  });
+});
+
+// UI spec U26, after White Noise's GroupMessageIdentityLane and TimelineItem.swift (showsAvatar).
+describe("a group's people", () => {
+  const avatar = (row: HTMLElement) => within(row).queryByTestId("sender-avatar");
+
+  it("have their picture at the end of each run, beside the bubble", async () => {
+    const { rowOf } = await show([
+      said({ plaintext: "one" }),
+      said({ plaintext: "two" }),
+      said({ plaintext: "three" }),
+      said({ plaintext: "mine" }, true),
+      said({ plaintext: "again" }),
+    ]);
+    expect(avatar(rowOf(0))).toBeNull();
+    expect(avatar(rowOf(1))).toBeNull();
+    expect(avatar(rowOf(2))).not.toBeNull();
+    expect(avatar(rowOf(4))).not.toBeNull();
+    // The name at the start of the run, the picture at its end.
+    expect(within(rowOf(0)).queryByTestId("sender")).not.toBeNull();
+    expect(within(rowOf(2)).queryByTestId("sender")).toBeNull();
+    // Every message of the run keeps the lane, so their bubbles line up.
+    for (const index of [0, 1, 2, 4]) expect(within(rowOf(index)).queryByTestId("sender-lane")).not.toBeNull();
+  });
+
+  it("have a picture once a run when it is one message", async () => {
+    const { rowOf } = await show([said({ plaintext: "one" })]);
+    const lane = within(rowOf(0)).getByTestId("sender-lane");
+    expect(within(lane).getByTestId("sender-avatar")).toBeTruthy();
+    expect(within(rowOf(0)).getByTestId("sender")).toBeTruthy();
+  });
+
+  it("have their initials without a picture, named for a screen reader", async () => {
+    const { rowOf } = await show([said({ plaintext: "one" })]);
+    const button = within(rowOf(0)).getByTestId("sender-avatar");
+    expect(button.getAttribute("aria-label")).toBe("Ben");
+    expect(button.textContent).toBe("BE");
+    expect(within(button).queryByTestId("avatar-picture")).toBeNull();
+  });
+
+  it("open the sender's profile from the picture", async () => {
+    const { actions, rowOf } = await show([said({ plaintext: "one" })]);
+    fireEvent.click(within(rowOf(0)).getByTestId("sender-avatar"));
+    expect(actions.openProfile).toHaveBeenCalledWith(ana.npub);
+  });
+
+  it("have no lane in one's own messages, nor in a chat of two", async () => {
+    const own = await show([said({ plaintext: "mine" }, true)]);
+    expect(within(own.rowOf(0)).queryByTestId("sender-lane")).toBeNull();
+    cleanup();
+    const direct = await show([said({ plaintext: "one" })], { group: false });
+    expect(within(direct.rowOf(0)).queryByTestId("sender-lane")).toBeNull();
+    expect(avatar(direct.rowOf(0))).toBeNull();
+  });
+
+  it("have no lane while messages are chosen, and keep their names", async () => {
+    const { rowOf } = await show([said({ plaintext: "one" })], { choosing: true });
+    expect(within(rowOf(0)).queryByTestId("sender-lane")).toBeNull();
+    expect(avatar(rowOf(0))).toBeNull();
+    expect(within(rowOf(0)).getByTestId("sender")).toBeTruthy();
+  });
+
+  it("have no lane beside a line about the group", async () => {
+    await show(stateMessages());
+    const lines = screen.getAllByTestId("system-row");
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.closest('[data-testid="timeline-row"]')?.querySelector('[data-testid="sender-lane"]')).toBeNull();
+    }
+  });
+
+  it("have their names in the colour the group gives them", async () => {
+    const tones = new Map<string, SenderTone>([[ana.accountIdHex.toLowerCase(), "olive"]]);
+    const { rowOf } = await show([said({ plaintext: "one" })], { senderTones: tones });
+    const name = within(rowOf(0)).getByTestId("sender");
+    expect(name.dataset.tone).toBe("olive");
+    expect(name.className).toContain("message-sender-olive");
+  });
+
+  it("all differ in colour in a group of eight", async () => {
+    const people = [...fakePeople.map(({ accountIdHex }) => accountIdHex), ...newKeys];
+    expect(new Set(people).size).toBe(8);
+    const tones = groupTones(people);
+    const others = people.filter((id) => id !== self.accountIdHex);
+    const { rowOf } = await show(
+      others.map((sender) => ({ timeline: { sender, direction: "received", plaintext: "hej" } }) as FakeEvent),
+      { senderTones: tones },
+    );
+    const shown = others.map((_, index) => within(rowOf(index)).getByTestId("sender").dataset.tone);
+    expect(shown).toHaveLength(7);
+    expect(new Set([...shown, tones.get(self.accountIdHex.toLowerCase())]).size).toBe(8);
+  });
+
+  it("have the hash's colour before the group is read", async () => {
+    const { rowOf } = await show([said({ plaintext: "one" })]);
+    expect(within(rowOf(0)).getByTestId("sender").dataset.tone).toBe(hashedTone(ana.accountIdHex));
   });
 });
 
@@ -572,7 +675,25 @@ describe("lines and cards", () => {
 
   it("show four kinds of reactions and how many more", async () => {
     await show(stateMessages());
-    expect(screen.getByTestId("reactions").textContent).toBe("8 reactions👍 1❤️ 2😂 3🎉 4+2");
+    expect(screen.getByTestId("reactions").textContent).toBe("8 reactions👍❤️ 2😂 3🎉 4+2");
+  });
+
+  // ReactionPills.kt: a count of one is not drawn, and the accessible name still has it.
+  it("show one reaction as its emoji alone, saying how many to a screen reader", async () => {
+    await show(stateMessages());
+    expect(screen.getByRole("img", { name: "👍, 1 reaction" }).textContent).toBe("👍");
+    expect(screen.getByRole("img", { name: "❤️, 2 reactions" }).textContent).toBe("❤️ 2");
+    cleanup();
+    await show(stateMessages(), { actions: { toggleReaction: vi.fn(), showReactions: vi.fn() } });
+    const chips = screen.getAllByTestId("reaction");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["👍", "❤️ 2", "😂 3", "🎉 4"]);
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "👍, 1 reaction",
+      "❤️, 2 reactions",
+      "😂, 3 reactions",
+      "🎉, 4 reactions",
+    ]);
+    expect(screen.getByRole("button", { name: "👍, 1 reaction" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 

@@ -528,6 +528,84 @@ async fn an_account_with_one_device_has_nothing_to_show_and_says_why_it_refuses(
     assert_eq!(refusal(settled(dismiss).await), "unknown_move");
 }
 
+/// The measurement of #402, on the MDK this links: an account that has chats from before a link, one it founded and one
+/// another account founded, links a second device. How many chats are closed to it, and which reach it?
+#[tokio::test(flavor = "multi_thread")]
+async fn chats_made_before_a_link_are_counted_as_closed_or_reach_the_new_device() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let keys = Keys::generate();
+    let nsec = keys.secret_key().to_bech32().expect("nsec");
+    let first = Device::sign_in(&relay, &nsec).await;
+    let me = first.account.account_id_hex.clone();
+    let lease = first.owner.lease().expect("lease");
+    let runtime = &lease.runtime;
+    let relays = vec![TransportEndpoint(relay.url().to_owned())];
+    let setup = AccountSetupRequest {
+        default_relays: relays.clone(),
+        bootstrap_relays: relays.clone(),
+        inbox_relays: relays,
+        publish_missing_relay_lists: true,
+        publish_initial_key_package: true,
+        ..Default::default()
+    };
+    let friend = runtime
+        .create_identity(setup)
+        .await
+        .expect("another account");
+    let friend = friend.account.account_id_hex;
+
+    // Before the link: a chat this account founded (it is the admin) and one the friend founded (the friend is).
+    let mine = runtime.create_group(&me, "Mine", std::slice::from_ref(&friend), None);
+    let mine = mine
+        .await
+        .expect("found a chat")
+        .operation
+        .expect("a group");
+    let theirs = runtime.create_group(&friend, "Theirs", std::slice::from_ref(&me), None);
+    let theirs = theirs
+        .await
+        .expect("found a chat")
+        .operation
+        .expect("a group");
+    let (mine_hex, theirs_hex) = (hex::encode(mine.as_slice()), hex::encode(theirs.as_slice()));
+    let has = |group: &str, runtime: &marmot_app::MarmotAppRuntime| {
+        let rows = runtime.chat_list(&me, true).expect("read the list");
+        rows.iter().any(|row| row.group_id_hex == group)
+    };
+    let invited = || async { has(&theirs_hex, runtime).then_some(()) };
+    eventually("the invitation", invited).await;
+    let accept = || async { runtime.accept_group_invite(&me, &theirs).await.ok() };
+    eventually("the invitation accepted", accept).await;
+
+    // The link.
+    let second = Device::sign_in(&relay, &nsec).await;
+    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    settled(start).await.expect("start");
+    let prompt = first.prompt("comparing").await;
+    let prompt_id = prompt["promptId"].as_str().expect("an id").to_owned();
+    let (scope, at, session) = (first.scope, || first.runtime(), || first.session());
+    let linking = || link_device(scope, prompt_id.clone(), choices("Phone"), at(), session());
+    settled(linking).await.expect("link");
+    let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
+    settled(confirm).await.expect("confirm");
+    second.link("linked").await;
+
+    // The count. On MDK v0.19.0 and on v0.22.0 alike both chats were founded with account-devices required, so none is
+    // closed and both reach the new device.
+    let lease_two = second.owner.lease().expect("lease");
+    let reached = eventually("both chats on the new device", || async {
+        let both = has(&mine_hex, &lease_two.runtime) && has(&theirs_hex, &lease_two.runtime);
+        both.then_some(2)
+    })
+    .await;
+    let closed = || chats_closed_to_linked_devices(scope, at(), session());
+    let closed = settled(closed).await.expect("count");
+    assert_eq!((closed, reached), (0, 2));
+    first.shut_down().await;
+    second.shut_down().await;
+}
+
 /// Asks, with `refusals` in order before it is answered, and says how often it asked and published.
 async fn asking(
     mut refusals: Vec<&'static str>,

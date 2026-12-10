@@ -201,14 +201,14 @@ describe("the devices", () => {
 
   it("count the chats while some are left, on either side", () => {
     const device = fakeLinkedDevice("a");
-    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: false, total: 5, remaining: 2 }], t)).toBe(
+    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: false, total: 5, remaining: 2, closed: 0 }], t)).toBe(
       "Adding to chats: 3 of 5",
     );
-    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 5, remaining: 5 }], t)).toBe(
+    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 5, remaining: 5, closed: 0 }], t)).toBe(
       "Joining chats: 0 of 5",
     );
-    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 5, remaining: 0 }], t)).toBeNull();
-    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 1, remaining: 2 }], t)).toBeNull();
+    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 5, remaining: 0, closed: 0 }], t)).toBeNull();
+    expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: true, total: 1, remaining: 2, closed: 0 }], t)).toBeNull();
     expect(chatProgress(device, [], t)).toBeNull();
   });
 

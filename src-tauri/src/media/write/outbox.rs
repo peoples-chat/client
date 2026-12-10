@@ -591,8 +591,8 @@ mod mdk {
             matches!(
                 status,
                 Ok(Ok(Some(
-                    app::LocalSendStatus::Queued
-                        | app::LocalSendStatus::EngineOwned
+                    app::LocalSendStatus::Queued { .. }
+                        | app::LocalSendStatus::EngineOwned { .. }
                         | app::LocalSendStatus::Completed(_)
                 )))
             )

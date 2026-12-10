@@ -148,7 +148,7 @@ impl From<app::AppGroupRecord> for GroupRecord {
             avatar_dim: avatar.dim,
             avatar_thumbhash: avatar.thumbhash,
             image_hash_hex: (image.present && !image.image_hash_hex.is_empty())
-                .then_some(image.image_hash_hex),
+                .then(|| image.image_hash_hex.clone()),
             encrypted_media: value.encrypted_media.into(),
             disappearing_message_secs: value.message_retention.disappearing_message_secs,
             archived: value.archived,

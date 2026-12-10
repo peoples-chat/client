@@ -3,7 +3,7 @@
 // NativePushDisableCoordinatorTests.swift, NativePushRegistrationPolicyTests.swift and AppNotificationsRefreshTests.swift
 //! The flow over a fake device and a fake runtime. Time is paused, so the time limits cost nothing.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Mutex};
 
 use tokio::sync::Notify as Signal;
 
@@ -362,21 +362,6 @@ fn code<T: std::fmt::Debug>(result: Result<T, PushError>) -> PushErrorCode {
     }
 }
 
-fn listed(accounts: &[(&str, bool)]) -> Vec<ListedAccount> {
-    accounts
-        .iter()
-        .map(|(account_ref, signed_out)| ListedAccount {
-            account_ref: (*account_ref).to_owned(),
-            signed_out: *signed_out,
-        })
-        .collect()
-}
-
-fn names(accounts: &[&str]) -> Vec<ListedAccount> {
-    let signed_in: Vec<_> = accounts.iter().map(|account| (*account, false)).collect();
-    listed(&signed_in)
-}
-
 #[tokio::test(start_paused = true)]
 async fn every_account_that_wants_push_is_registered_when_the_token_comes() {
     let signed_out = FakeAccount {
@@ -411,8 +396,7 @@ async fn no_token_is_asked_for_when_nobody_wants_push_or_the_user_said_no() {
 #[tokio::test(start_paused = true)]
 async fn without_a_push_server_nothing_happens() {
     let f = Fixture::unconfigured(&[("a", ON), ("b", OFF)]);
-    f.flow.accounts_changed(names(&["a"])).await;
-    f.flow.accounts_changed(names(&["a", "b"])).await;
+    f.flow.accounts_changed().await;
     f.flow.schedule();
     f.token("01");
     assert!(f.log().await.is_empty());
@@ -741,7 +725,7 @@ async fn local_notifications_are_turned_on_only_with_permission() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_account_that_is_added_gets_notifications_by_default_and_the_others_do_not() {
+async fn a_new_account_is_asked_when_the_page_asks_and_not_when_it_is_listed() {
     let f = Fixture::new(PushPlatform::Apns, &[("old", OFF)]);
     f.flow.schedule();
     assert!(f.log().await.is_empty());
@@ -750,7 +734,10 @@ async fn an_account_that_is_added_gets_notifications_by_default_and_the_others_d
     let mut accounts = f.flow.calls().accounts.lock().expect("accounts").clone();
     accounts.insert("new".to_owned(), OFF);
     *f.flow.calls().accounts.lock().expect("accounts") = accounts;
-    f.flow.accounts_changed(names(&["new", "old"])).await;
+    f.flow.accounts_changed().await;
+    assert!(!f.log().await.contains(&"ask".to_owned()));
+    // After its first invite is shared or its first message sent (ask_to_notify), by any of its references.
+    f.flow.enable_by_default("id-of-new").await;
     let log = f.log().await;
     assert_eq!(
         log[..5],
@@ -763,27 +750,23 @@ async fn an_account_that_is_added_gets_notifications_by_default_and_the_others_d
         ]
     );
     assert!(!f.account("old").native);
-    // The same list again adds nobody.
-    f.flow.accounts_changed(names(&["new", "old"])).await;
-    assert!(!f.log().await.contains(&"ask".to_owned()));
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_added_account_gets_none_when_the_user_says_no() {
+async fn an_account_that_is_asked_gets_none_when_the_user_says_no() {
     let f = Fixture::new(PushPlatform::Apns, &[("new", OFF)]);
-    f.flow.accounts_changed(Vec::new()).await;
-    f.log().await;
     f.flow.device().grants.store(false, Ordering::SeqCst);
-    f.flow.accounts_changed(names(&["new"])).await;
+    f.flow.enable_by_default("new").await;
     assert_eq!(f.log().await, ["ask", "local new false"]);
     assert!(!f.account("new").native);
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_first_list_is_of_accounts_that_were_there_before() {
-    let f = Fixture::new(PushPlatform::Apns, &[("a", OFF)]);
-    f.flow.accounts_changed(names(&["a"])).await;
-    assert!(f.log().await.is_empty());
+async fn without_a_push_server_the_question_turns_on_notifications_only() {
+    let f = Fixture::unconfigured(&[("new", OFF)]);
+    f.flow.enable_by_default("new").await;
+    assert_eq!(f.log().await, ["ask", "local new true"]);
+    assert!(!f.account("new").native);
 }
 
 #[tokio::test(start_paused = true)]
@@ -795,10 +778,13 @@ async fn an_account_that_signs_in_again_keeps_the_users_choices() {
     let f = Fixture::new(PushPlatform::Apns, &[("a", quiet), ("b", ON)]);
     f.token("01");
     f.log().await;
-    let both = |signed_out| listed(&[("a", signed_out), ("b", false)]);
-    f.flow.accounts_changed(both(false)).await;
-    f.flow.accounts_changed(both(true)).await;
-    f.flow.accounts_changed(both(false)).await;
+    for signed_out in [false, true, false] {
+        f.flow
+            .calls()
+            .change("a", |account| account.signed_out = signed_out)
+            .expect("sign in or out");
+        f.flow.accounts_changed().await;
+    }
     // Every list syncs the account that had push. Nothing is asked or turned on for the other one.
     let log = f.log().await;
     assert!(!log.is_empty());
@@ -813,38 +799,15 @@ async fn an_account_that_was_signed_out_at_first_gets_no_defaults_when_it_signs_
         signed_out: true,
         ..OFF
     };
-    // Known from the first list, or from what the first sync read.
-    for from_a_sync in [true, false] {
-        let f = Fixture::new(PushPlatform::Apns, &[("a", away)]);
-        if from_a_sync {
-            f.flow.schedule();
-            f.log().await;
-        } else {
-            f.flow.accounts_changed(listed(&[("a", true)])).await;
-        }
-        f.flow
-            .calls()
-            .change("a", |account| account.signed_out = false)
-            .expect("sign in");
-        f.flow.accounts_changed(names(&["a"])).await;
-        assert!(f.log().await.is_empty());
-        assert!(!f.account("a").local && !f.account("a").native);
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_account_that_was_removed_and_is_added_again_gets_the_defaults() {
-    let f = Fixture::new(PushPlatform::Apns, &[("a", OFF)]);
-    f.flow.accounts_changed(names(&["a"])).await;
-    f.flow.accounts_changed(Vec::new()).await;
+    let f = Fixture::new(PushPlatform::Apns, &[("a", away)]);
+    f.flow.accounts_changed().await;
+    f.flow
+        .calls()
+        .change("a", |account| account.signed_out = false)
+        .expect("sign in");
+    f.flow.accounts_changed().await;
     assert!(f.log().await.is_empty());
-    f.flow.accounts_changed(names(&["a"])).await;
-    let log = f.log().await;
-    assert_eq!(
-        log[..4],
-        ["ask", "local a true", "register", "native a true"]
-    );
-    assert!(f.account("a").native);
+    assert!(!f.account("a").local && !f.account("a").native);
 }
 
 #[tokio::test(start_paused = true)]

@@ -75,6 +75,66 @@
   color: var(--color-link);
 }
 
+.message-sender-brick {
+  color: var(--color-sender-brick);
+}
+
+.message-sender-teal {
+  color: var(--color-sender-teal);
+}
+
+.message-sender-indigo {
+  color: var(--color-sender-indigo);
+}
+
+.message-sender-rose {
+  color: var(--color-sender-rose);
+}
+
+.message-sender-olive {
+  color: var(--color-sender-olive);
+}
+
+/* Somebody else's message in a group: White Noise's lane of 30 beside it, 7 from the bubble (U26). The bubble keeps its
+   78 %; what is under it starts where the bubble does. */
+.message-laned {
+  --message-lane: 37px;
+  max-width: calc(78% + var(--message-lane));
+}
+
+.message-laned > :not(.message-line) {
+  margin-inline-start: var(--message-lane);
+}
+
+.message-line {
+  max-width: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+}
+
+.message-line > :last-child {
+  min-width: 0;
+}
+
+.message-lane {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+}
+
+.message-avatar {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  display: flex;
+  cursor: pointer;
+}
+
 .message-quote {
   min-width: 0;
   min-height: var(--size-touch);

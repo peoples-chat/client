@@ -4,7 +4,7 @@
 # nothing when all is there.
 #
 # Odin: MDK's marmot-markdown crate compiles an Odin library, and its build.rs accepts one compiler only. Version, commit
-# and checksums are those of scripts/install-odin.sh in MDK v0.19.0 (MIT). Change them together with the MDK tag.
+# and checksums are those of scripts/install-odin.sh in MDK v0.22.0 (MIT), the same as in v0.19.0. Change them together with the MDK tag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

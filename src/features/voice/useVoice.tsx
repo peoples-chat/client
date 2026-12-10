@@ -16,6 +16,7 @@ import type { Composing } from "../conversation/composer/useComposer";
 import { webMicrophone } from "./microphone";
 import { isAudio, voiceOf } from "./model";
 import { createRecorder, type Microphone, type Recorder, type RecordingFailure, type VoiceRecording } from "./recorder";
+import { isVoiceRequested, subscribeVoiceRequest, takeVoiceRequest } from "./voiceRequest";
 import { CancelRecordingButton, FinishRecordingButton, MicButton, RecordingStatus, SendRecordingButton, VoiceDraft } from "./Recording";
 import "./voice.css";
 
@@ -23,6 +24,8 @@ export interface VoiceSetup {
   composing: Composing;
   attachments: Attachments;
   scopeId: string;
+  /** The chat: a call that failed can ask it to start a voice message (voiceRequest.ts). */
+  groupIdHex?: string;
   /** Whether this conversation can take media. */
   mediaEnabled?: boolean;
   /** A message is edited: there is no mic then. */
@@ -95,6 +98,7 @@ export function useVoice({
   composing,
   attachments,
   scopeId,
+  groupIdHex,
   mediaEnabled = true,
   editing = false,
   onSent,
@@ -159,6 +163,19 @@ export function useVoice({
     voice.holdBegan();
     recorder.beginLocked(failed, limitReached);
   };
+
+  // "Voice message" of a call that failed opens the chat with the recorder ready (UI spec U27): a recording that needs no
+  // holding starts once the draft is there. A chat that cannot be written in drops the request.
+  const requested = useSyncExternalStore(subscribeVoiceRequest, () => isVoiceRequested(scopeId, groupIdHex));
+  const unusable = editing || availability === null || availability.inactive !== null;
+  const startable = canSend && ready && !active;
+  useEffect(() => {
+    if (!requested || !(unusable || startable) || !takeVoiceRequest(scopeId, groupIdHex)) return;
+    if (unusable || !mayBegin()) return;
+    voice.holdBegan();
+    recorder.beginLocked(failed, limitReached);
+    // `mayBegin`, `failed` and `limitReached` read what they need when they run.
+  }, [requested, unusable, startable, scopeId, groupIdHex, voice, recorder]);
 
   const holdHandlers = hold
     ? {

@@ -6,7 +6,10 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use marmot_app::{MediaAttachmentReference, MediaFileTransferControl};
@@ -40,6 +43,9 @@ pub(crate) enum Phase {
 
 struct Transfer {
     control: Arc<MediaFileTransferControl>,
+    /// Set only when the app asked for the cancel: from MDK v0.22.0 the control also says cancelled after MDK stopped a
+    /// transfer that failed, such as one a media server refused.
+    asked_to_cancel: Arc<AtomicBool>,
     phase: Phase,
     byte_counts: Vec<u64>,
     /// A video the phone encodes before it is copied (#1085): how far its encode is, 0 to 1.
@@ -91,6 +97,7 @@ impl Uploads {
     /// Cancels a transfer. One that is not under way is no error.
     pub(crate) fn cancel(&self, transfer_id: &str) {
         if let Some(transfer) = self.state().transfers.get(transfer_id) {
+            transfer.asked_to_cancel.store(true, Ordering::SeqCst);
             transfer.control.cancel();
         }
     }
@@ -109,6 +116,7 @@ impl Uploads {
             });
         }
         let control = Arc::new(MediaFileTransferControl::default());
+        let asked_to_cancel = Arc::new(AtomicBool::new(state.ended));
         if state.ended {
             control.cancel();
         }
@@ -116,6 +124,7 @@ impl Uploads {
             transfer_id.clone(),
             Transfer {
                 control: control.clone(),
+                asked_to_cancel: asked_to_cancel.clone(),
                 phase,
                 byte_counts,
                 encoded: None,
@@ -125,6 +134,7 @@ impl Uploads {
             uploads: self.clone(),
             transfer_id,
             control,
+            asked_to_cancel,
         })
     }
 
@@ -182,6 +192,7 @@ impl Uploads {
         let mut state = self.state();
         state.ended = true;
         for transfer in state.transfers.values() {
+            transfer.asked_to_cancel.store(true, Ordering::SeqCst);
             transfer.control.cancel();
         }
         state.kept.clear();
@@ -198,6 +209,7 @@ pub(crate) struct Transferring {
     uploads: Uploads,
     transfer_id: String,
     control: Arc<MediaFileTransferControl>,
+    asked_to_cancel: Arc<AtomicBool>,
 }
 
 impl Transferring {
@@ -231,9 +243,10 @@ impl Transferring {
         }
     }
 
-    /// MDK has no error of its own for a cancelled transfer: its control tells.
+    /// MDK has no error of its own for a cancelled transfer. Its control tells, but from v0.22.0 it is also set when MDK
+    /// stopped a transfer that failed: only a cancel the app asked for (the person, or the account closing) counts.
     pub(crate) fn was_cancelled(&self) -> bool {
-        self.control.is_cancelled()
+        self.asked_to_cancel.load(Ordering::SeqCst)
     }
 }
 

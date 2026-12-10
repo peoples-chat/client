@@ -59,7 +59,7 @@ test("message actions: reply, react, edit, delete and copy, as the other sees th
     await expect(reply.getByTestId("quote")).toContainText("Hello Bob");
   });
 
-  await test.step("Alice reacts to the reply, Bob sees the reaction and who made it", async () => {
+  const reacted = await test.step("Alice reacts to the reply, Bob sees the reaction and who made it", async () => {
     await openMenu(alice.page, row(alice.page, "A reply"));
     const quick = alice.page.getByTestId("action-menu").getByTestId("quick-reaction").first();
     const emoji = (await quick.textContent())?.trim() ?? "";
@@ -67,17 +67,19 @@ test("message actions: reply, react, edit, delete and copy, as the other sees th
     await quick.click();
     await expect(row(alice.page, "A reply").getByTestId("reaction")).toContainText(emoji);
     const atBob = row(bob.page, "A reply").getByTestId("reaction");
-    await expect(atBob).toContainText(emoji);
-    await expect(atBob).toContainText("1");
+    // One reaction is its emoji alone; the accessible name has the count.
+    await expect(atBob).toHaveText(emoji);
+    await expect(atBob).toHaveAccessibleName(`${emoji}, 1 reaction`);
     await alice.shot("messages-4-reply-reaction");
     await bob.shot("messages-4-reply-reaction");
+    return emoji;
   });
 
   await test.step("Bob adds the same reaction by pressing it, Alice counts two; he takes it back", async () => {
     await row(bob.page, "A reply").getByTestId("reaction").click();
     await expect(row(alice.page, "A reply").getByTestId("reaction")).toContainText("2");
     await row(bob.page, "A reply").getByTestId("reaction").click();
-    await expect(row(alice.page, "A reply").getByTestId("reaction")).toContainText("1");
+    await expect(row(alice.page, "A reply").getByTestId("reaction")).toHaveText(reacted);
   });
 
   await test.step("Alice edits her message, Bob sees the new text marked as edited", async () => {

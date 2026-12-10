@@ -138,7 +138,9 @@ impl Relays for SdkRelays {
             while !awaiting.is_empty() {
                 match tokio::time::timeout_at(deadline, self.notifications.recv()).await {
                     Ok(Some(ClientNotification::Message { relay_url, message })) => {
-                        if let RelayMessage::EndOfStoredEvents(subscription_id) = message.as_ref()
+                        if let RelayMessage::EndOfStoredEvents {
+                            subscription_id, ..
+                        } = message.as_ref()
                             && subscription_id.as_ref() == &id
                         {
                             awaiting.remove(&relay_url);

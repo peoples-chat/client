@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test, type TestInfo } from "@playwrigh
 import type { FakeBackend } from "../../src/backend/fake";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { pastBringPeople } from "./signUp";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -44,6 +45,7 @@ test("from the welcome to the chats, and back by signing out", async ({ page }, 
   await expect(page.getByTestId("name")).toHaveValue("");
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
   // A new profile's one chat is its note to self (#395).
   await expect(page.getByText("Note to self")).toHaveCount(1);

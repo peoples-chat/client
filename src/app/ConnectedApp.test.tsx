@@ -55,13 +55,14 @@ it("on a second device skips the single-device notice and offers linking once th
   backend.setOnboarding(id, fakeOnboarding(id));
   // MDK's first sign-in check found the user's other device.
   backend.setDevices(id, { signIns: [fakeSignIn("77".repeat(32), { beforeThisDevice: true })] });
+  const checks = backend.hold("advanceOnboarding");
   render(<ConnectedApp backend={backend} />);
   await screen.findByTestId("account-setup");
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("You’re ready to chat"));
   expect(screen.queryByTestId("check-singleDevice")).toBeNull();
   expect(screen.queryByTestId("new-device-offer")).toBeNull();
 
-  fireEvent.click(screen.getByTestId("open-chats"));
+  // Every check passes, so the chats open without a press (#433).
+  checks.release();
   const offer = await screen.findByTestId("new-device-offer");
   expect(offer.textContent).toContain("Signed in on another device?");
   expect(offer.textContent).toContain("Link this device to your other device to bring your chats here.");

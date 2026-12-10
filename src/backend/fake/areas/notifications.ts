@@ -136,6 +136,20 @@ export const notifications = (({ accounts, subscriptions, runtime, phone, emit }
       if (enabled && !allowed()) return pushError("permissionDenied");
       return choose(accountRef, { local: enabled });
     },
+    // off.rs and flow.rs `enable_by_default`: on a phone it asks, and the account's notifications follow the answer; with
+    // push, push too. A computer asks nothing and changes nothing. Never an error.
+    askToNotify: async (accountRef: string) => {
+      const account = accounts.find(accountRef);
+      if (!phone || !account) return ok(null);
+      const granted = allowed();
+      choose(accountRef, { local: granted });
+      if (granted && build && unavailableNow() === null) {
+        register();
+        if (token.received) upsert(account.label, account.accountIdHex);
+        choose(accountRef, { native: true });
+      }
+      return ok(null);
+    },
     pushStatus: async () => ok(status()),
     // flow.rs `set_native`: on, it asks for the permission and a token first. APNs brings its token when it likes, so
     // push is on without one; FCM's must come, or push stays off. Off takes the registration back.

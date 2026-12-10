@@ -89,6 +89,8 @@ mirror! {
         DiscoveryIncomplete,
         /// The relay answered. No fault, and no promise that it takes what is published.
         InspectionCompleted,
+        /// A relay refused the check for too many requests (new in MDK after v0.19.0).
+        RateLimited,
     }
 }
 

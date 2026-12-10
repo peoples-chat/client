@@ -300,7 +300,6 @@ impl Onboarding {
         let snapshot = answered?;
         if snapshot.ready {
             accounts.announce(&self.lease).await;
-            accounts.added(self.label());
         }
         Ok(snapshot.into())
     }
@@ -334,10 +333,6 @@ pub(crate) async fn begin(
     let entered = accounts
         .enter(&lease, session, request, &account_id_hex)
         .await?;
-    // One without the interactive setup is done now; one with it, when the setup is (`answer`).
-    if snapshot.is_none() {
-        accounts.added(&entered.account.label);
-    }
     Ok(BegunOnboarding {
         account: entered.account,
         scope: entered.scope,
@@ -461,6 +456,10 @@ fn options(open: &OpenRuntime) -> OnboardingOptions {
         default_relays: urls(&deployment::account_relays(&open.relays)),
         discovery_relays: urls(&open.relays),
         inbox_relays: urls(&open.relays),
+        // New in MDK after v0.19.0. White Noise leaves both off (AccountSetupModel.swift `importOptions`): the person
+        // still decides on a missing inbox list and still sees the one-device notice.
+        create_missing_inbox_list: false,
+        pass_device_notice_when_none_found: false,
     }
 }
 

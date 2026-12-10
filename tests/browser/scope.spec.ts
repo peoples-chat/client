@@ -23,6 +23,8 @@ test("a dismissed Add Profile leaves the shown account's chats live", async ({ p
   await page.getByTestId("switcher-add").click();
   const sheet = page.getByTestId("add-profile-sheet");
   await sheet.getByTestId("sign-in").click();
+  // Half way: the checks are held, or with nothing to ask the chats would open without a press (#433).
+  await page.evaluate(() => (window as unknown as { fake: { hold(command: string): unknown } }).fake.hold("advanceOnboarding"));
   await page.getByTestId("key").fill(exampleNsec);
   await page.getByTestId("submit-key").click();
   await expect(page.getByTestId("account-setup")).toBeVisible();
