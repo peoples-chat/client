@@ -58,6 +58,22 @@ describe("before the camera or the code", () => {
 });
 
 describe("flow B on the old device: a computer shows its code", () => {
+  it("shows where the code will be, saying it connects, within 200 ms while the relays are slow (#465)", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    fakeLinkTiming.connectAfter = 1000;
+    const { sheet } = await openSheet();
+    await begin(sheet);
+    const opened = performance.now();
+    const pending = await within(sheet).findByTestId("link-code-pending", {}, { timeout: 200 });
+    expect(performance.now() - opened).toBeLessThan(200);
+    expect(within(pending).getByRole("status").textContent).toBe("Connecting…");
+    // The words around the code are there already, and no code before the relays connected.
+    expect(sheet.textContent).toContain("Scan this with your new device.");
+    expect(within(sheet).queryByTestId("qr-code")).toBeNull();
+    await within(sheet).findByTestId("link-code", {}, { timeout: 3000 });
+    expect(within(sheet).queryByTestId("link-code-pending")).toBeNull();
+  });
+
   it("shows the code on a computer, worded as section 9, never as text to copy or share", async () => {
     fakeLinkTiming.scanAfter = 60_000;
     const { sheet, scopeId } = await openSheet();

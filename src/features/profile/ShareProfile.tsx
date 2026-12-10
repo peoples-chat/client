@@ -7,10 +7,10 @@ import { useT } from "../../i18n";
 import { Button, ConfirmDialog, Icon } from "../../ui";
 import { useShareText } from "../share/useShareText";
 import "./profile.css";
-import { qrPath } from "./qrCode";
 import { QrCode } from "./QrImage";
 import { profileLink } from "./rules";
 import { copyProfileLink, shareProfileLink, shareProfilePicture } from "./share";
+import { useQrPath } from "./useQrPath";
 
 export { QrCode };
 
@@ -55,7 +55,9 @@ export function CodeToShow({ npub, name, picture = true }: { npub: string; name:
   const native = useShareText();
   const [preparing, setPreparing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const available = qrPath(profileLink(npub)) !== null;
+  const link = profileLink(npub);
+  // The code QrCode draws: made once for both.
+  const available = useQrPath(link) !== null;
   const sharePicture = async () => {
     setPreparing(true);
     await shareProfilePicture({ name, npub }).catch(() => setFailed(true));
@@ -65,7 +67,7 @@ export function CodeToShow({ npub, name, picture = true }: { npub: string; name:
     <div className="own-code">
       <div className="own-code-tile">
         {available ? (
-          <QrCode text={profileLink(npub)} label={t("profile.code")} />
+          <QrCode text={link} label={t("profile.code")} />
         ) : (
           <div className="own-code-unavailable">
             <Icon name="qr-code" size={56} />

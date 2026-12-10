@@ -29,7 +29,13 @@ export const fakeLinkedAccount = { accountIdHex: "a".repeat(64), displayName: "A
  * scanned after `scanNewDeviceAfter`, and never while that is `null`: a computer shows its code on the first screen (#413),
  * where nobody is about to scan it.
  */
-export const fakeLinkTiming = { scanAfter: 3000, approveAfter: 2000, scanNewDeviceAfter: null as number | null };
+export const fakeLinkTiming = {
+  scanAfter: 3000,
+  approveAfter: 2000,
+  scanNewDeviceAfter: null as number | null,
+  /** How long the relays of a session take to connect before a code can be shown (#465): none, at first. */
+  connectAfter: 0,
+};
 
 /** Flow B: the three emoji the fake's new device shows (Matrix's numbers 0, 1 and 2), and the decoys around them. */
 export const fakeCheckEmoji: CodeLinkEmoji[] = [
@@ -80,9 +86,22 @@ export const linking = ((context: FakeContext) => {
     state = next;
     context.emit("codeLinkChanged", { state: next });
   };
+  /** Counts the links started or stopped: a code whose relays connected after another start is not shown. */
+  let generation = 0;
   const stop = () => {
+    generation += 1;
     for (const timer of timers) clearTimeout(timer);
     timers = [];
+  };
+  /**
+   * The relays of a new session connect, then `show` shows its code; the state as it is when something else started or
+   * ended the link meanwhile. At once without a delay, as before #465.
+   */
+  const afterConnect = async <T,>(show: () => T, meanwhile: () => T): Promise<T> => {
+    if (fakeLinkTiming.connectAfter <= 0) return show();
+    const mine = generation;
+    await new Promise((resolve) => setTimeout(resolve, fakeLinkTiming.connectAfter));
+    return generation === mine ? show() : meanwhile();
   };
   const later = (milliseconds: number, then: () => void) => {
     timers.push(setTimeout(then, milliseconds));
@@ -93,22 +112,27 @@ export const linking = ((context: FakeContext) => {
     codeLinkState: async () => state,
     showLinkCode: async (_deviceName: string, _platform: string) => {
       stop();
-      set({ type: "showingCode", code: fakeTargetCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
-      const scanAfter = fakeLinkTiming.scanNewDeviceAfter;
-      if (scanAfter === null) return ok(state);
-      later(scanAfter, () => {
-        set({ type: "waitingForApproval" });
-        later(fakeLinkTiming.approveAfter, () =>
-          set({
-            type: "confirmSignIn",
-            accountIdHex: fakeLinkedAccount.accountIdHex,
-            npub: fakeLinkedAccount.npub,
-            displayName: fakeLinkedAccount.displayName,
-            picture: "",
-          }),
-        );
-      });
-      return ok(state);
+      return afterConnect(
+        () => {
+          set({ type: "showingCode", code: fakeTargetCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
+          const scanAfter = fakeLinkTiming.scanNewDeviceAfter;
+          if (scanAfter === null) return ok(state);
+          later(scanAfter, () => {
+            set({ type: "waitingForApproval" });
+            later(fakeLinkTiming.approveAfter, () =>
+              set({
+                type: "confirmSignIn",
+                accountIdHex: fakeLinkedAccount.accountIdHex,
+                npub: fakeLinkedAccount.npub,
+                displayName: fakeLinkedAccount.displayName,
+                picture: "",
+              }),
+            );
+          });
+          return ok(state);
+        },
+        () => ok(state),
+      );
     },
     scanLinkCode: async (scopeId: string, text: string) =>
       inScope(scopeId, true, (accountIdHex) => {
@@ -140,18 +164,25 @@ export const linking = ((context: FakeContext) => {
       later(500, () => set({ type: "linked", accountIdHex }));
       return true;
     },
-    showSourceLinkCode: async (scopeId: string) =>
-      inScope(scopeId, true, (accountIdHex) => {
-        stop();
-        set({ type: "showingCode", code: fakeSourceCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
-        later(fakeLinkTiming.scanAfter, () => {
-          set({ type: "connecting" });
-          const rows = [...fakeDecoys];
-          rows.splice(fakeRightRow, 0, fakeCheckEmoji);
-          set({ type: "pickRow", deviceName: "Anna's laptop", platform: "macOS", accountIdHex, rows });
-        });
-        return ok(state);
-      }),
+    showSourceLinkCode: async (scopeId: string) => {
+      const refused = inScope(scopeId, true, () => ok(null));
+      if (refused.status === "error") return refused;
+      stop();
+      return afterConnect(
+        () =>
+          inScope(scopeId, true, (accountIdHex) => {
+            set({ type: "showingCode", code: fakeSourceCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
+            later(fakeLinkTiming.scanAfter, () => {
+              set({ type: "connecting" });
+              const rows = [...fakeDecoys];
+              rows.splice(fakeRightRow, 0, fakeCheckEmoji);
+              set({ type: "pickRow", deviceName: "Anna's laptop", platform: "macOS", accountIdHex, rows });
+            });
+            return ok(state);
+          }),
+        () => ok(state),
+      );
+    },
     scanSourceLinkCode: async (text: string, _deviceName: string, _platform: string) => {
       const read = scanned(text);
       if (read === "target") return ended("sameRole");

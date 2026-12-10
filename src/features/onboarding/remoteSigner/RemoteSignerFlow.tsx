@@ -10,7 +10,7 @@ import { openExternal } from "../../../backend/external";
 import { useT } from "../../../i18n";
 import { Button, Icon, IconButton, ListRow, Spinner, TextField, useLatest } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
-import { qrPath } from "../../profile/qrCode";
+import { useQrPath } from "../../profile/useQrPath";
 import { StepBack } from "../StepBack";
 import { failureMessage, startsOver } from "./failure";
 import { createPairing, type Pairing, type Step } from "./pairing";
@@ -238,7 +238,7 @@ function ConnectionCode({ offer }: { offer: string }) {
     );
   };
   // White Noise asks the user to scan; where the code is too long for a QR code, only copying is offered.
-  const scannable = qrPath(offer) !== null;
+  const scannable = useQrPath(offer) !== null;
   return (
     <section className="signer-code" data-testid="signer-code">
       <h2>{t(scannable ? "remoteSigner.code-title" : "remoteSigner.code-copy-title")}</h2>

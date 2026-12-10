@@ -2022,3 +2022,38 @@ async fn without_a_connection_the_link_is_unreachable() {
     .await;
     assert_eq!(scanned.unwrap_err(), SessionError::Unreachable);
 }
+
+/// What each code waited for before it could be shown (#465): a relay that closes the subscription has answered, and
+/// is not waited for until the deadline; nor are relays that all close it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_that_refuses_the_subscription_is_not_waited_for() {
+    let taking = nostr_sdk::local_relay::MockRelay::run()
+        .await
+        .expect("relay");
+    let (_refusing, refusing) = refusing_relay(true).await;
+    let urls = vec![taking.url().await.to_string(), refusing.clone()];
+    let mut relays = SdkRelays::connect(&urls).await.expect("relays");
+    let started = tokio::time::Instant::now();
+    relays
+        .listen(vec![Filter::new().kind(Kind::Custom(KIND))])
+        .await
+        .expect("one relay took it");
+    let waited = started.elapsed();
+    assert!(waited < Duration::from_secs(2), "waited {waited:?}");
+    relays.close().await;
+
+    let mut relays = SdkRelays::connect(std::slice::from_ref(&refusing))
+        .await
+        .expect("relays");
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        relays
+            .listen(vec![Filter::new().kind(Kind::Custom(KIND))])
+            .await
+            .unwrap_err(),
+        SessionError::Refused
+    );
+    let waited = started.elapsed();
+    assert!(waited < Duration::from_secs(2), "waited {waited:?}");
+    relays.close().await;
+}

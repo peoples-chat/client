@@ -32,6 +32,22 @@
   background: var(--color-surface-muted);
 }
 
+/* Where the code will be, as large as it, while the relays connect. */
+.link-code-pending {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.link-code-progress {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+}
+
 .link-code .qr-code {
   display: block;
   width: 100%;

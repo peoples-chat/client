@@ -60,6 +60,34 @@ async function openLink(on: "computer" | "phone" = "computer") {
 }
 
 describe("flow A on the new device: it shows its code", () => {
+  it("shows where the code will be, saying it connects, within 200 ms while the relays are slow (#465)", async () => {
+    fakeLinkTiming.connectAfter = 1000;
+    backend = createFakeBackend({}, { phone: null });
+    backend.setAccounts([]);
+    render(<ConnectedApp backend={backend} />);
+    const page = await shown("welcome");
+    const opened = performance.now();
+    const pending = await within(page).findByTestId("link-code-pending", {}, { timeout: 200 });
+    expect(performance.now() - opened).toBeLessThan(200);
+    expect(within(pending).getByRole("status").textContent).toBe("Connecting…");
+    // The words and the other ways are there meanwhile: a slow relay keeps nobody from the sign-up.
+    expect(page.textContent).toContain("Scan this with your other device.");
+    expect(within(page).getByTestId("create-account")).toBeTruthy();
+    expect(within(page).queryByTestId("qr-code")).toBeNull();
+    await within(page).findByTestId("link-code", {}, { timeout: 3000 });
+    expect(within(page).queryByTestId("link-code-pending")).toBeNull();
+  });
+
+  it("shows where the code will be on a phone too, with the camera offered meanwhile (#465)", async () => {
+    fakeLinkTiming.connectAfter = 1000;
+    const page = await openLink("phone");
+    const opened = performance.now();
+    await within(page).findByTestId("link-code-pending", {}, { timeout: 200 });
+    expect(performance.now() - opened).toBeLessThan(200);
+    expect(within(page).getByTestId("link-scan-instead")).toBeTruthy();
+    await within(page).findByTestId("link-code", {}, { timeout: 3000 });
+  });
+
   it("shows the code at once, worded as section 9, on a computer's first screen", async () => {
     fakeLinkTiming.scanAfter = 60_000;
     const page = await openLink();

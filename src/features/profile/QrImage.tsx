@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Components/WNQRCodeCard.swift (the code itself)
-import { qrPath } from "./qrCode";
+import { useQrPath } from "./useQrPath";
 
 /** Black on white in both themes, so that every camera reads it. */
 export function QrCode({ text, label }: { text: string; label: string }) {
-  const code = qrPath(text);
+  const code = useQrPath(text);
   if (!code) return null;
   return (
     <svg
