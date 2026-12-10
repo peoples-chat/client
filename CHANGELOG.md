@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.1.9] - 2026-12-10
+
+Invite the people you talk to: a link or a code puts you in a chat together, and nobody starts on an empty list.
+
+### Added
+- One-time invites. Share an invite link, or let someone scan your code: when they join, you are both in a chat at once,
+  without a request to accept. A link works for one person, for 7 days, and can be turned off.
+- "Add someone who is here": one screen to show your code or scan theirs.
+- Someone who opens your invite link without the app gets it, types a name and lands in the chat with you.
+- When someone joins from your invite, you see it straight away, with quick replies for the first message.
+- Note to self: a new profile starts with a chat of its own for notes, links and photos.
+- The chat list is never empty: until you have a few chats it offers to bring your people, and on a computer the empty
+  pane does the same.
+- A search that finds nobody offers to invite them by name.
+- Links to on.peoples.chat open the app on Android and iPhone.
+- Bringing your people is step 2 of sign-up: send your invite link or let someone scan your code, or do it later.
+- On a computer, the first screen shows the code to link it to your phone.
+- A call that fails offers "Try again" and a voice message.
+- "Sent" under your newest message, in words.
+- On a computer, the cursor is in the message field when a chat opens.
+
+### Changed
+- Approving a new device: compare the pictures, then one button.
+- Clearer words on the way in: "Search by name", "Welcome back" and "Create profile".
+- Gold is kept for radio; other notices are neutral.
+- The notifications question comes after your first invite or message, not while you set up your profile.
+- Signing in with a key no longer shows a checklist when nothing needs you.
+- Group chats show one small picture per run of messages, and names in eight colours.
+- A reaction with one vote shows no count.
+- Built on MDK 0.22.0, the version White Noise ships: an admin's device opens its chats to linked devices by itself, and
+  the encrypted database is SQLCipher 4.20.0. Data from this version cannot be opened by an older build.
+- Smaller downloads: release builds no longer carry debug symbols.
+
+### Known limits
+- As in 0.1.8: push notifications are not in release builds yet, calls have no relay (TURN), and the Windows app has no
+  calls.
+
 ## [0.1.8] - 2026-12-08
 
 The Mac app on TestFlight.
