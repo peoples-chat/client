@@ -114,16 +114,27 @@ function programOf(system: System, pid: string): string | undefined {
 }
 
 /**
- * What listens on the port: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell. The process and its
- * working folder come from `lsof`; the program from {@link programOf}, with lsof's command name as the last resort.
+ * The working folder of a process: on Linux the target of `/proc/<pid>/cwd`, else (and on macOS) lsof's `cwd` file,
+ * which lsof on GitHub's Linux runner did not give (#470), as it did not give the executable (#462).
+ */
+function folderOf(system: System, pid: string): string | undefined {
+  const linked = system.run("readlink", [`/proc/${pid}/cwd`])?.trim().replace(/ \(deleted\)$/, "");
+  if (linked) return linked;
+  const files = lsofFiles(system.run("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]) ?? "");
+  return files.find(([descriptor]) => descriptor === "cwd")?.[1] || undefined;
+}
+
+/**
+ * What listens on the port: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell. The process comes
+ * from `lsof`; the program from {@link programOf}, with lsof's command name as the last resort; the folder from
+ * {@link folderOf}, and is left out when neither source gives it.
  */
 export function portHolder(system: System, port: number): string | undefined {
   const listening = system.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"]);
   const pid = /^p(\d+)$/m.exec(listening ?? "")?.[1];
   if (!pid) return undefined;
   const program = programOf(system, pid) || /^c(.+)$/m.exec(listening ?? "")?.[1] || "a program";
-  const files = lsofFiles(system.run("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]) ?? "");
-  const folder = files.find(([descriptor]) => descriptor === "cwd")?.[1];
+  const folder = folderOf(system, pid);
   return `${program} (pid ${pid})${folder ? ` in ${folder}` : ""}`;
 }
 

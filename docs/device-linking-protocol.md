@@ -540,6 +540,16 @@ The rule from now on:
 - **Tests.** `linking/tests.rs` runs sessions over relays in the test process that refuse the kind with `blocked:`, beside one that takes it, all refusing, and none listening; `linking/command_tests.rs` links two installations of the app whose own relay refuses the kind and whose rendezvous relay takes it, and ends with `relaysRefused` when there is none.
 - **Recovery** (`docs/recovery-protocol.md`, kind 24470) has no code yet. When it is built on this base, it takes the same rule; its kind must be tried against the relays as 24910 was.
 
+### 6.15 After a key sign-in: joining by a scan (spike #474)
+
+Not built. Brian decided on 10 December 2026 that linking is by QR code only, with no "Do they match? Yes / No" screen. A device that signed in with the profile key therefore joins the device group through the same scanned channel, and the study is in [`docs/spikes/474-join-by-scan.md`](spikes/474-join-by-scan.md). Its result:
+
+- **The session.** Flow A or B as it is, up to the approval. The new device sends S6 (S1's fields and its profile's public key) in place of S1; the old device, after the approval, sends S7 (the profile's public key and its slot) in place of S2. **No key is sent or read.** The new device then asks MDK to be linked, and 6.7 step 4 runs unchanged.
+- **No step 5.** Where the devices cannot compare, the link ends and says why; nobody is shown the emoji. When another linked device answered MDK's request first, the new device asks again, at most three times.
+- **Why not pairing values in the code.** A scan authenticates one direction, MDK's confirmations are keyed by a secret that an attacker in the session holds, and marmot-app shows the app only the emoji and the new device's slot. The result of the scan has to come back over a channel the scan keyed, which is 6.1's.
+- **What it adds.** Whoever holds the profile key can no longer get a device linked by one tap on a request they sent: the old device links only inside a session the user started with a camera.
+- **MDK.** Nothing is needed for two devices. For three or more, a host option to answer a request only when asked would remove the race of the open question in section 11 ("Which device answers MDK's request").
+
 ## 7. Failure cases
 
 | Case | What happens |
