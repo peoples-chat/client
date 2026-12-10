@@ -455,6 +455,8 @@ export const pt: Translation = {
   "devices.from-device": "As mensagens acima vieram de {name}",
   "devices.receiving-history": "Trazendo mensagens anteriores do seu outro dispositivo…",
   "devices.receiving-history-retrying": "Ainda tentando trazer mensagens anteriores do seu outro dispositivo…",
+  "devices.sync-turning-on": "Ativando automaticamente",
+  "devices.sync-limit-reached": "Limite de 20 dispositivos atingido",
   "emoji.stickers": "Figurinhas",
   "emoji.tray": "Emojis e figurinhas",
   "emoji.open-tray": "Emojis e figurinhas",

@@ -21,6 +21,7 @@ import { wipeReport } from "../settings/account/wipeReport";
 import { AddDeviceSheet } from "./AddDeviceSheet";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { CodeLinkSheet } from "./CodeLinkSheet";
+import { LinkSummarySheet } from "./LinkSummary";
 import { NewDeviceLinkSheet } from "./NewDeviceLinkSheet";
 import { unlinkedMessage } from "./presentation";
 import { useActiveAccountIdHex, useDeviceLinks } from "./useDeviceLinks";
@@ -82,6 +83,8 @@ function Sheets() {
       return <AddDeviceSheet />;
     case "codeLink":
       return <CodeLinkSheet />;
+    case "linkSummary":
+      return <LinkSummarySheet />;
     default:
       return null;
   }

@@ -4,19 +4,20 @@
 // yellow "Was this you?" card, the requests to link that wait here, and one "Link a new device" button. Linking this device
 // to another, the earlier sign-ins and the chat counts are behind an Advanced row, as the revised board asks.
 import { useState } from "react";
-import { useSession } from "../../app/context";
+import { useApp, useSession } from "../../app/context";
 import type { LinkedDevice, UnrecognizedSignIn } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { Avatar, Button, ConfirmDialog, Icon, InfoCard, ListRow, LoadingState, Menu, SectionHeading } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
+import { syncStatusPageId } from "../settings/account/pageIds";
 import { Subpage } from "../settings/system/Subpage";
+import { devicesPage } from "./DeviceBanner";
 import { DeviceDetailSheet } from "./DeviceDetailSheet";
 import { RunError, useRun } from "./LinkParts";
 import {
   answeredElsewhere,
-  chatCounts,
   chatProgress,
   compromiseDetail,
   deviceIcon,
@@ -45,6 +46,7 @@ import {
   thisDevice,
   warnsBeforeMove,
 } from "./store";
+import { syncRowSubtitle } from "./syncStatus";
 import { now, useWantDeviceLinks } from "./useDeviceLinks";
 import "./devices.css";
 
@@ -65,7 +67,6 @@ export function DevicesPage() {
       {advanced ? (
         <Subpage title={t("devices.advanced")} onBack={() => setAdvanced(false)} data-testid="devices-advanced">
           <SignIns {...acting} />
-          <ChatCounts state={state} />
           <LinkSection state={state} links={links} />
         </Subpage>
       ) : (
@@ -101,6 +102,7 @@ export function DevicesPage() {
               </InfoCard>
             </div>
           )}
+          <SyncStatusRow state={state} />
           <ListRow
             icon="sliders"
             label={t("devices.advanced")}
@@ -371,18 +373,23 @@ function DeviceRow({
   );
 }
 
-/** The chats that take no other device, and that still hold a removed one: under Advanced, only when there are some. */
-function ChatCounts({ state }: { state: DeviceLinksState }) {
+/**
+ * Board 7.9.4's one "Sync status" row (#424, UI spec U35), in place of the chat counts that were under Advanced: what
+ * still waits, said in a line, and the page that says it chat by chat.
+ */
+function SyncStatusRow({ state }: { state: DeviceLinksState }) {
   const t = useT();
-  const counts = chatCounts(state.chatsClosedToLinkedDevices, state.leftoverChats, t);
-  if (counts.length === 0) return null;
+  const { navigation } = useApp();
+  const subtitle = syncRowSubtitle(state.linkedDeviceChats, t);
   return (
-    <section aria-labelledby="device-chats">
-      <SectionHeading id="device-chats">{t("devices.chats")}</SectionHeading>
-      <p className="device-footnote" data-testid="chat-counts">
-        {counts.join("\n")}
-      </p>
-    </section>
+    <ListRow
+      icon="activity"
+      label={t("devices.sync-status")}
+      subtitle={subtitle ?? undefined}
+      chevron
+      data-testid="open-sync-status-page"
+      onClick={() => navigation.select(syncStatusPageId, devicesPage)}
+    />
   );
 }
 

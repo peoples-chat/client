@@ -292,6 +292,65 @@ export const devices = {
   "another-device": "another device",
   "receiving-history": "Bringing earlier messages from your other device…",
   "receiving-history-retrying": "Still trying to bring earlier messages from your other device…",
+  // After a link, on the new device (#424, UI spec U35): its chats coming over, then what came over. Worded after White
+  // Noise's DeviceLinkPresentation.swift (newDeviceProgressSummary, postLinkNoticeMessage).
+  "bringing-title": "Bringing your chats over",
+  "bringing-count": "{done} of {total} chats",
+  "came-over-title": "What came over",
+  "came-over-chats": {
+    one: "{count} chat came over",
+    other: "{count} chats came over",
+  },
+  "not-ready-chats": {
+    one: "{count} chat isn’t ready for linked devices yet",
+    other: "{count} chats aren’t ready for linked devices yet",
+  },
+  "not-ready-message":
+    "Older chats turn on automatically once everyone updates their app. Sync status on your other device says what each chat is waiting for.",
+  "came-over-unknown":
+    "Chats that support linked devices come over when “Add to all my chats” is on. Older chats turn on automatically once everyone updates their app.",
+  "open-chats": "Open my chats",
+  // Sync status (#424, UI spec U35): what each chat waits for. Worded after White Noise's DevicesSettingsView.swift,
+  // GroupAccountDevicesViewModel.swift (GroupAccountDevicesPresentation) and ClosedLinkedDeviceChatsView.swift.
+  "sync-status": "Sync status",
+  "sync-all-here": "All chats are on all your devices",
+  "sync-waiting-short": {
+    one: "{count} chat waiting",
+    other: "{count} chats waiting",
+  },
+  "sync-closed-short": {
+    one: "{count} chat not ready",
+    other: "{count} chats not ready",
+  },
+  "sync-not-linked": "This device isn’t linked to any other devices. Once it is, this page says which chats are on all of them.",
+  "sync-arrived": {
+    one: "{count} chat is on all your devices",
+    other: "{count} chats are on all your devices",
+  },
+  "sync-waiting": {
+    one: "{count} chat is waiting for a device",
+    other: "{count} chats are waiting for a device",
+  },
+  "sync-check": "Check now",
+  "sync-check-note": "Checking asks your servers for anything your devices missed. A device that’s offline isn’t reached.",
+  "sync-devices-section": "Devices being added",
+  "sync-waiting-section": "Waiting for a device",
+  "sync-waiting-row": "On {here} of your {devices} devices",
+  "sync-waiting-note":
+    "Your other device may still be adding one here, be offline, or not meet the chat’s requirements. The app isn’t told which.",
+  "sync-closed-section": "Not ready for linked devices",
+  "sync-closed-note":
+    "Chats turn on linked devices automatically once everyone updates their app. Chats without usable servers or at the 20-device limit can’t add more devices.",
+  "sync-turning-on": "Turning on automatically",
+  "sync-members-update": "Waiting for updates",
+  "sync-device-rejoin": "Waiting for a device to rejoin",
+  "sync-device-limit": "Device limit reached",
+  "sync-legacy": "Not supported",
+  "sync-no-relays": "Missing chat servers",
+  "sync-limit-reached": "20-device limit reached",
+  "sync-messages-section": "Messages",
+  "sync-receiving": "Bringing earlier messages",
+  "sync-receiving-retrying": "Still trying to bring earlier messages",
   // The default name of this device
   "kind-iphone": "iPhone",
   "kind-android": "Android phone",

@@ -9,7 +9,6 @@ import {
   attentionBanner,
   canDecline,
   canRemove,
-  chatCounts,
   chatProgress,
   compromiseDetail,
   detailClientLine,
@@ -224,14 +223,6 @@ describe("the devices", () => {
     expect(canRemove(fakeLinkedDevice("a", { isThisDevice: true }))).toBe(false);
     expect(canRemove(fakeLinkedDevice("a", { removalPending: true }))).toBe(false);
     expect(canRemove(fakeLinkedDevice("a", { status: "leaving" }))).toBe(false);
-  });
-
-  it("count the chats that take no other device, and that still hold a removed one", () => {
-    expect(chatCounts(0, 0, t)).toEqual([]);
-    expect(chatCounts(1, 2, t)).toEqual([
-      "1 chat can’t add your other devices.",
-      "2 chats still include a device you removed. A chat admin can remove it.",
-    ]);
   });
 });
 

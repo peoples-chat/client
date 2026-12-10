@@ -458,6 +458,8 @@ export const fr: Translation = {
   "devices.from-device": "Les messages ci-dessus proviennent de {name}",
   "devices.receiving-history": "Récupération des messages précédents depuis votre autre appareil…",
   "devices.receiving-history-retrying": "Nouvelle tentative de récupération des messages précédents depuis votre autre appareil…",
+  "devices.sync-turning-on": "Activation automatique",
+  "devices.sync-limit-reached": "Limite de 20 appareils atteinte",
   "emoji.stickers": "Autocollants",
   "emoji.tray": "Emojis et autocollants",
   "emoji.open-tray": "Emojis et autocollants",

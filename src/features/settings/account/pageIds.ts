@@ -9,12 +9,16 @@ export const keysPageId = "keys";
 export const morePageId = "more";
 export const privacyPageId = "privacy";
 export const blockedPageId = "blocked";
+/** What each chat waits for on the account's devices (#424, UI spec U35). */
+export const syncStatusPageId = "sync-status";
 
 /** The page a page is opened from; one not named here is a row of the settings home. */
 export const pageParents: Readonly<Record<string, string>> = {
   [keysPageId]: profilePageId,
   // The first row of Privacy (m-privacy, d-settings).
   [blockedPageId]: privacyPageId,
+  // Linked devices' "Sync status" row (#424, board 7.9.4), also opened by the chat list's notice card and a link's summary.
+  [syncStatusPageId]: "devices",
   // Pairing a radio is opened from Radio (#1031).
   "radio-pair": "radio",
   // Radio and privacy too (#1032).

@@ -458,6 +458,8 @@ export const ru: Translation = {
   "devices.from-device": "Сообщения выше получены с устройства {name}",
   "devices.receiving-history": "Переносим более ранние сообщения с другого устройства…",
   "devices.receiving-history-retrying": "Всё ещё пытаемся перенести более ранние сообщения с другого устройства…",
+  "devices.sync-turning-on": "Включается автоматически",
+  "devices.sync-limit-reached": "Достигнут лимит в 20 устройств",
   "emoji.stickers": "Стикеры",
   "emoji.tray": "Эмодзи и стикеры",
   "emoji.open-tray": "Эмодзи и стикеры",

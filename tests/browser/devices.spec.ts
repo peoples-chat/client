@@ -85,8 +85,6 @@ test.describe("the list", () => {
     await expect(row.locator(".device-detail").first()).toHaveCSS("font-size", "13.5px");
     await fits(page);
     await page.screenshot({ path: `evidence/930/devices-${testInfo.project.name}.png`, animations: "disabled" });
-    await openAdvanced(page);
-    await expect(page.getByTestId("chat-counts")).toHaveCSS("font-size", "13.5px");
   });
 
   // #974, board 1.9.1: "Linked devices", one list with linked date and last active, one "Link a new device".
@@ -126,7 +124,7 @@ test.describe("the list", () => {
     await expect(page.getByTestId("code-link-sheet")).toContainText("Link a new device");
   });
 
-  test("puts linking this device, earlier sign-ins and the chat counts under Advanced", async ({ page }, testInfo) => {
+  test("puts linking this device and earlier sign-ins under Advanced", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "devices&signins&counts");
     await openAdvanced(page);
     const advanced = page.getByTestId("devices-advanced");
@@ -140,9 +138,8 @@ test.describe("the list", () => {
     await expect(advanced.getByTestId("check-sign-ins")).toBeVisible();
     // Linked: no fresh start.
     await expect(advanced.getByTestId("start-fresh")).toHaveCount(0);
-    await expect(advanced.getByTestId("chat-counts")).toHaveText(
-      "2 chats can’t add your other devices.\n1 chat still includes a device you removed. A chat admin can remove it.",
-    );
+    // The chat counts went to Sync status (#424).
+    await expect(advanced.getByTestId("chat-counts")).toHaveCount(0);
     await expect(advanced.getByTestId("link-this-device")).toHaveText("Link to another device");
     await expect(advanced).toContainText(
       "This device is already linked to other devices. Linking it to another device moves it to that device’s list.",
@@ -398,7 +395,9 @@ test.describe("linking this device", () => {
       fakeLinkedDevice("2".repeat(64), { label: "MacBook", platform: "macOS" }),
     ];
     await page.evaluate((devices) => window.fake.setDevices(window.account, { linkedDevices: devices }), linked);
-    await expect(sheet.getByTestId("device-status")).toContainText("Device linked");
+    // Every link ends in a summary (#424); MDK sent no count here, so it says nothing it was not told.
+    await expect(sheet.getByTestId("link-summary")).toHaveAttribute("data-summary", "unknown");
+    await expect(sheet.getByTestId("link-summary")).toContainText("What came over");
     // The approving device's default says nothing about this one.
     await expect(sheet.getByTestId("own-name")).toHaveValue("Computer");
     await sheet.getByTestId("own-name").fill("Desk");

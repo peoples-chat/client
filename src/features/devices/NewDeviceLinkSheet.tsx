@@ -9,6 +9,7 @@ import { type Translate, useT } from "../../i18n";
 import { Button, InfoCard, Sheet, TextField } from "../../ui";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { EmojiCode, RunError, StatusHeader, Steps, useRun } from "./LinkParts";
+import { LinkChatsSummary, OpenSyncStatus } from "./LinkSummary";
 import { endMessage, isLabelTooLong, type NewDeviceStep, openingStep, validLabel } from "./presentation";
 import { hasDeviceGroup, stalledOf, stepOf, thisDevice, warnsBeforeMove } from "./store";
 import { useDeviceLinks } from "./useDeviceLinks";
@@ -100,9 +101,12 @@ export function NewDeviceLinkSheet() {
             </>
           )}
           {step.type === "linked" && (
-            <Button data-testid="link-done" onClick={() => links.sheetDismissed()}>
-              {t("devices.done")}
-            </Button>
+            <>
+              <Button data-testid="link-done" onClick={() => links.sheetDismissed()}>
+                {t("devices.done")}
+              </Button>
+              <OpenSyncStatus onOpen={() => links.sheetDismissed()} />
+            </>
           )}
           {step.type === "ended" && (
             <>
@@ -151,9 +155,8 @@ function Content({ step, mismatch }: { step: NewDeviceStep; mismatch: boolean })
     case "joining":
       return <StatusHeader icon="link" progress title={t("devices.linking-title")} message={t("devices.joining-message")} />;
     case "linked":
-      return (
-        <StatusHeader icon="tick" tone="success" title={t("devices.device-linked")} message={t("devices.linked-message")} />
-      );
+      // Every link ends in a summary of its chats (#424, UI spec U35; boards 7.3.4 and 7.3.8).
+      return <LinkChatsSummary />;
     case "ended":
       return (
         <StatusHeader
