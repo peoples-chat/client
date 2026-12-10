@@ -31,6 +31,8 @@ pub enum DevicesPart {
     KeyPackage,
     /// `chatHistoryImports`.
     HistoryImports,
+    /// `linkedDeviceChats`, and `chatsClosedToLinkedDevices`: a chat was joined or changed, or the devices did.
+    Chats,
 }
 
 /// Of any signed-in account. It may come without a visible change.
@@ -57,12 +59,25 @@ pub(crate) enum Told {
     Unlinked(DeviceUnlinked),
 }
 
-pub(crate) fn told(event: MarmotAppEvent) -> Option<Told> {
+/// What an event tells, in order. MDK sends no event for the chats a linked device is in: as White Noise's
+/// ClosedChatsViewModel, they are read again when a chat is joined or changes, and when the devices do.
+pub(crate) fn told(event: MarmotAppEvent) -> Vec<Told> {
     use MarmotAppEvent as Native;
+    let changed = |account_id_hex: &String, part| {
+        Told::Changed(DevicesChanged {
+            account_id_hex: account_id_hex.clone(),
+            part,
+        })
+    };
     let (account_id_hex, part) = match event {
+        Native::GroupJoined { account_id_hex, .. }
+        | Native::GroupStateUpdated { account_id_hex, .. } => (account_id_hex, DevicesPart::Chats),
         Native::DeviceLinkChanged { account_id_hex, .. } => (account_id_hex, DevicesPart::Link),
         Native::LinkedDevicesChanged { account_id_hex, .. } => {
-            (account_id_hex, DevicesPart::Devices)
+            return vec![
+                changed(&account_id_hex, DevicesPart::Devices),
+                changed(&account_id_hex, DevicesPart::Chats),
+            ];
         }
         Native::UnrecognizedSignInsChanged { account_id_hex, .. } => {
             (account_id_hex, DevicesPart::SignIns)
@@ -77,14 +92,11 @@ pub(crate) fn told(event: MarmotAppEvent) -> Option<Told> {
             (account_id_hex, DevicesPart::HistoryImports)
         }
         Native::DeviceUnlinked { account_id_hex, .. } => {
-            return Some(Told::Unlinked(DeviceUnlinked { account_id_hex }));
+            return vec![Told::Unlinked(DeviceUnlinked { account_id_hex })];
         }
-        _ => return None,
+        _ => return Vec::new(),
     };
-    Some(Told::Changed(DevicesChanged {
-        account_id_hex,
-        part,
-    }))
+    vec![changed(&account_id_hex, part)]
 }
 
 /// Starts telling. It ends with the app.
@@ -92,24 +104,27 @@ pub(crate) fn launch(app: &AppHandle) {
     app.manage(super::requests::LinkRequests::default());
     let handle = app.clone();
     let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(follow_events(runtime, move |event| match told(event) {
-        // An emit fails only in an app that is closing.
-        Some(Told::Changed(changed)) => {
-            let _ = changed.emit(&handle);
+    tauri::async_runtime::spawn(follow_events(runtime, move |event| {
+        for told in told(event) {
+            match told {
+                // An emit fails only in an app that is closing.
+                Told::Changed(changed) => {
+                    let _ = changed.emit(&handle);
+                }
+                // Leaving an account can take a while, and holds up no other event.
+                Told::Unlinked(unlinked) => {
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let accounts = handle.state::<Accounts>();
+                        let (runtime, session) =
+                            (handle.state::<AppRuntime>(), handle.state::<SessionState>());
+                        let id = &unlinked.account_id_hex;
+                        accounts.leave_unlinked(&runtime, &session, id).await;
+                        let _ = unlinked.emit(&handle);
+                    });
+                }
+            }
         }
-        // Leaving an account can take a while, and holds up no other event.
-        Some(Told::Unlinked(unlinked)) => {
-            let handle = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                let accounts = handle.state::<Accounts>();
-                let (runtime, session) =
-                    (handle.state::<AppRuntime>(), handle.state::<SessionState>());
-                let id = &unlinked.account_id_hex;
-                accounts.leave_unlinked(&runtime, &session, id).await;
-                let _ = unlinked.emit(&handle);
-            });
-        }
-        None => {}
     }));
 }
 
@@ -120,7 +135,7 @@ mod tests {
     use super::*;
 
     fn wire(event: MarmotAppEvent) -> serde_json::Value {
-        match told(event).expect("told") {
+        let told = told(event).into_iter().map(|told| match told {
             Told::Changed(changed) => {
                 assert_eq!(format!("{changed:?}"), "DevicesChanged { .. }");
                 serde_json::to_value(changed).expect("serialise")
@@ -129,6 +144,12 @@ mod tests {
                 assert_eq!(format!("{unlinked:?}"), "DeviceUnlinked { .. }");
                 serde_json::to_value(unlinked).expect("serialise")
             }
+        });
+        let mut told: Vec<_> = told.collect();
+        if told.len() == 1 {
+            told.remove(0)
+        } else {
+            json!(told)
         }
     }
 
@@ -144,7 +165,6 @@ mod tests {
         }
         for (event, part) in [
             (event!(DeviceLinkChanged), "link"),
-            (event!(LinkedDevicesChanged), "devices"),
             (event!(UnrecognizedSignInsChanged), "signIns"),
             (event!(CompromiseWarningChanged), "compromise"),
             (event!(KeyPackageRefreshOverdueChanged), "keyPackage"),
@@ -154,7 +174,39 @@ mod tests {
         }
         let unlinked = wire(event!(DeviceUnlinked));
         assert_eq!(unlinked, json!({ "accountIdHex": "me" }));
-        assert_eq!(told(event!(HistoryNoticesChanged)), None);
-        assert_eq!(told(event!(RecoveryStatusChanged)), None);
+        assert_eq!(told(event!(HistoryNoticesChanged)), Vec::new());
+        assert_eq!(told(event!(RecoveryStatusChanged)), Vec::new());
+    }
+
+    #[test]
+    fn the_chats_are_read_again_when_a_chat_is_joined_or_changes_and_when_the_devices_do() {
+        let devices = MarmotAppEvent::LinkedDevicesChanged {
+            account_id_hex: "me".to_owned(),
+            account_label: "label".to_owned(),
+        };
+        assert_eq!(
+            wire(devices),
+            json!([
+                { "accountIdHex": "me", "part": "devices" },
+                { "accountIdHex": "me", "part": "chats" },
+            ])
+        );
+        let group_id = cgka_traits::GroupId::new(vec![1; 16]);
+        let joined = MarmotAppEvent::GroupJoined {
+            account_id_hex: "me".to_owned(),
+            account_label: "label".to_owned(),
+            group_id: group_id.clone(),
+        };
+        let updated = MarmotAppEvent::GroupStateUpdated {
+            account_id_hex: "me".to_owned(),
+            account_label: "label".to_owned(),
+            group_id,
+        };
+        for event in [joined, updated] {
+            assert_eq!(
+                wire(event),
+                json!({ "accountIdHex": "me", "part": "chats" })
+            );
+        }
     }
 }

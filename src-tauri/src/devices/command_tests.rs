@@ -492,6 +492,15 @@ async fn an_account_with_one_device_has_nothing_to_show_and_says_why_it_refuses(
     assert_eq!(leftover.expect("read"), 0);
     let closed = chats_closed_to_linked_devices(scope, runtime(), session()).await;
     assert_eq!(closed.expect("read"), 0);
+    let nothing = json!({ "devices": 0, "chats": [], "arrived": 0, "waiting": 0, "closed": 0 });
+    let chats = linked_device_chats(scope, runtime(), session()).await;
+    assert_eq!(wire(chats.expect("read")), nothing);
+    let check = || check_linked_device_chats(scope, runtime(), session());
+    assert_eq!(wire(settled(check).await.expect("check")), nothing);
+    let unknown = account_devices_activation(scope, "ab".repeat(16), runtime(), session()).await;
+    assert_eq!(code(unknown), "UnknownGroup");
+    let bad = account_devices_activation(scope, "not hex".into(), runtime(), session()).await;
+    assert_eq!(code(bad), "InvalidHex");
     let fresh = started_fresh(scope, runtime(), session()).await;
     assert!(!fresh.expect("read"));
     let imports = chat_history_imports(scope, runtime(), session()).await;
@@ -602,6 +611,46 @@ async fn chats_made_before_a_link_are_counted_as_closed_or_reach_the_new_device(
     let closed = || chats_closed_to_linked_devices(scope, at(), session());
     let closed = settled(closed).await.expect("count");
     assert_eq!((closed, reached), (0, 2));
+
+    // Chat by chat (#423): on the device that linked, both chats hold both devices, and the counts say so.
+    let arrived = eventually("both devices in both chats", || async {
+        let read = || linked_device_chats(scope, at(), session());
+        let chats = wire(settled(read).await.expect("read the chats"));
+        (chats["arrived"] == 2).then_some(chats)
+    })
+    .await;
+    assert_eq!(
+        (arrived["devices"].clone(), arrived["waiting"].clone()),
+        (json!(2), json!(0))
+    );
+    assert_eq!(arrived["closed"], 0);
+    let mut listed: Vec<_> = arrived["chats"].as_array().expect("chats").iter().collect();
+    listed.sort_by_key(|chat| chat["groupIdHex"].as_str().map(str::to_owned));
+    let mut expected = [mine_hex.clone(), theirs_hex.clone()];
+    expected.sort();
+    for (chat, group) in listed.iter().zip(&expected) {
+        assert_eq!(
+            **chat,
+            json!({ "groupIdHex": group, "state": { "type": "arrived" }, "devicesHere": 2 })
+        );
+    }
+    // Checking again asks the relays and answers the same.
+    let check = || check_linked_device_chats(scope, at(), session());
+    assert_eq!(wire(settled(check).await.expect("check")), arrived);
+    // Both chats were founded with linked devices on, so MDK's readiness says so, for the admin and the member alike.
+    for group in [&mine_hex, &theirs_hex] {
+        let read = || account_devices_activation(scope, group.clone(), at(), session());
+        assert_eq!(
+            wire(settled(read).await.expect("readiness")),
+            json!({ "activation": "alreadyEnabled", "ownAccount": null, "blockingAccounts": [] })
+        );
+    }
+    eventually("the chats are told to be read again", || async {
+        first
+            .was_told(&json!({ "accountIdHex": me, "part": "chats" }))
+            .then_some(())
+    })
+    .await;
     first.shut_down().await;
     second.shut_down().await;
 }

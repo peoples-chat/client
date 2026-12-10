@@ -97,6 +97,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     why: "#996: the media engine sends the offer, answer and candidates (docs/calls.md); #994 has no media",
     names: ["sendCallSignal"],
   },
+  {
+    why: "#423 (UI spec U35) is the back end only; the screens that show what each chat waits for are other cards of the epic",
+    names: ["linkedDeviceChats", "checkLinkedDeviceChats", "accountDevicesActivation"],
+  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 

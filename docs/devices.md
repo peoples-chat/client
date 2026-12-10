@@ -8,6 +8,7 @@ it: the code, the account's device group, the sign-ins, the warning.
 | `devices/mod.rs` | What crosses the boundary |
 | `devices/events.rs` | What MDK says about devices, and leaving an account that was unlinked |
 | `devices/requests.rs` | The requests to be linked, of every signed-in account |
+| `devices/chats.rs` | Chat by chat, whether the account's devices are in it, and why not |
 
 ## Commands
 
@@ -30,6 +31,9 @@ All but `deviceLinkRequests` take the scope's id. They fail with an `OpenError`.
 | `removeLinkedDevice(scopeId, slotIdHex)` | Removes another device. `removalPending` until the device group takes it |
 | `removedDeviceLeftoverChats(scopeId)` | How many chats still hold a device that was removed |
 | `chatsClosedToLinkedDevices(scopeId)` | How many chats take no other device |
+| `linkedDeviceChats(scopeId)` | Chat by chat: `arrived`, `waiting`, or `closed` with its reason; and how many of each |
+| `checkLinkedDeviceChats(scopeId)` | The same after asking the relays now for what the account missed |
+| `accountDevicesActivation(scopeId, groupIdHex)` | What turning linked devices on in one chat waits on: the chat's reason, the account's own, and for an admin who holds it back |
 | `keyPackageRefreshOverdue(scopeId)` | Whether to warn that this device may soon not be added to chats |
 | `unrecognizedSignIns(scopeId)` | The sign-ins this device does not know, the earliest first |
 | `checkSignIns(scopeId)` | The same after looking now. Fails when no relay was reached |
@@ -44,7 +48,7 @@ Reads do not bring a suspended runtime back, what the user does brings it back.
 
 | Event | Payload | When |
 | --- | --- | --- |
-| `devicesChanged` | `{ accountIdHex, part }` | Read `part` again: `link`, `devices`, `signIns`, `compromise`, `keyPackage` or `historyImports` |
+| `devicesChanged` | `{ accountIdHex, part }` | Read `part` again: `link`, `devices`, `signIns`, `compromise`, `keyPackage`, `historyImports` or `chats` |
 | `deviceUnlinked` | `{ accountIdHex }` | Another device removed this one. The account is signed out for good, and was left before this comes |
 
 Both are of any account. `devicesChanged` names no device, comes for every part when an account goes online, and can come
@@ -54,7 +58,22 @@ without a visible change. Listen before the first read.
 
 - Show what is read after a command, not what the command answered: an event may have brought something newer.
 - A read that fails says nothing. Keep what was shown.
-- `removedDeviceLeftoverChats`, `chatsClosedToLinkedDevices` and `startedFresh` have no event: read them with the devices.
+- `removedDeviceLeftoverChats` and `startedFresh` have no event: read them with the devices.
+- MDK sends no event for the chats a linked device is in. As White Noise's `ClosedChatsViewModel`, `chats` is told when a
+  chat is joined or changes (`GroupJoined`, `GroupStateUpdated`) and when the devices change (after `devices`). It comes
+  often: read `linkedDeviceChats` and `chatsClosedToLinkedDevices` again then, one read at a time.
+- What `linkedDeviceChats` can say, and what not:
+  - `closed` is MDK's list, with its `reason` (`accountDevicesOff`, `chatRelays`, `deviceLimitReached`) and the chat's
+    `activation`. MDK says an empty list does not mean a new device reaches every chat: a chat whose requirements its key
+    packages do not meet is not listed.
+  - `arrived` and `waiting` are counted here: a chat has arrived when it holds as many of the account's devices
+    (`devicesHere`) as the account has active devices that are not being removed (`devices`). MDK says neither which device
+    is in a chat nor why one is not: `waiting` has no reason. It may still be added (for a week after the link, by the
+    device that approved it), be offline, or not meet the chat's requirements. Do not claim which.
+  - Chats the account left, was removed from, has not accepted yet, or that were disbanded are not listed, nor one whose
+    members cannot be read now.
+- MDK has no signal that another device has to come online, and no way to ask one. `checkLinkedDeviceChats` asks the
+  relays only. The counts after a link that the new device shows are `chatProgress` of `deviceLinkSnapshot`.
 - Read `deviceLinkRequests` when the app starts, after `accountsChanged`, and after `devicesChanged` with `link`. An account
   that cannot be read keeps the requests it had. Its requests are compared and answered in its own scope: switch to it.
 - A prompt's id is of this run of the app. MDK keeps a finished one listed, but not a declined one.
@@ -108,4 +127,6 @@ Types with ids, names or the code have a `Debug` that shows their name only, and
 
 `setDevices(accountIdHex, change)` sets what an account's devices are and emits `devicesChanged`; `hearUnlink(accountIdHex)`
 unlinks this device as MDK tells it. `fakeLinkedDevice`, `fakeSignIn` and `fakeLinkCode` make the parts. Nobody answers a link
-on their own: tests say when it goes on.
+on their own: tests say when it goes on. `chats` holds each chat's `devicesHere` and, when closed, its reason; the fake
+counts them against `linkedDevices` as Rust does. `chatsAfterCheck` is what `checkLinkedDeviceChats` brings, and
+`readiness` each chat's answer to `accountDevicesActivation`.

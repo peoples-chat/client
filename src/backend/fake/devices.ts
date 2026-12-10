@@ -2,12 +2,17 @@
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime+DeviceLinking.swift
 // The accounts' devices, as MDK keeps them, without the cryptography.
 import type {
+  AccountDevicesActivation,
+  AccountDevicesReadiness,
   ChatHistoryImport,
+  ClosedChatReason,
   CompromiseWarningItem,
   DeviceLinkEmoji,
   DeviceLinkSnapshot,
   DevicesPart,
   LinkedDevice,
+  LinkedDeviceChats,
+  LinkedDeviceChatState,
   UnrecognizedSignIn,
 } from "../backend";
 import type { FakeAccountState } from "./accounts";
@@ -22,6 +27,12 @@ export interface FakeDeviceState {
   historyImports: ChatHistoryImport[];
   keyPackageRefreshOverdue: boolean;
   chatsClosed: number;
+  /** Chat by chat, how many of the account's devices are in it and why none can be added. Counted as Rust counts. */
+  chats: FakeLinkedDeviceChat[];
+  /** What a check with the relays brings: these replace `chats` then. */
+  chatsAfterCheck: FakeLinkedDeviceChat[] | null;
+  /** Each chat's readiness. A chat without one is unknown. */
+  readiness: Record<string, AccountDevicesReadiness>;
   leftoverChats: number;
   startedFresh: boolean;
   /** Whether the first check for sign-ins is done, before which nobody starts fresh. */
@@ -87,14 +98,38 @@ export function fakeSignIn(slotIdHex: string, change: Partial<UnrecognizedSignIn
   };
 }
 
+/** One chat as the fake keeps it: its state comes from the devices, as in src-tauri/src/devices/chats.rs. */
+export interface FakeLinkedDeviceChat {
+  groupIdHex: string;
+  devicesHere: number;
+  closed?: { reason: ClosedChatReason; activation: AccountDevicesActivation };
+}
+
+/** As `linked_device_chats` in src-tauri/src/devices/chats.rs. */
+export function fakeLinkedDeviceChats(linkedDevices: LinkedDevice[], chats: FakeLinkedDeviceChat[]): LinkedDeviceChats {
+  const devices = linkedDevices.filter(({ status, removalPending }) => status === "active" && !removalPending).length;
+  const list: LinkedDeviceChats = { devices, chats: [], arrived: 0, waiting: 0, closed: 0 };
+  if (devices === 0) return list;
+  for (const { groupIdHex, devicesHere, closed } of chats) {
+    const state: LinkedDeviceChatState = closed
+      ? { type: "closed", ...closed }
+      : { type: devicesHere >= devices ? "arrived" : "waiting" };
+    list[state.type] += 1;
+    list.chats.push({ groupIdHex, state, devicesHere });
+  }
+  return list;
+}
+
 /** What an event says about. The rest is read with the devices. */
-const parts: Partial<Record<keyof FakeDeviceState, DevicesPart>> = {
-  snapshot: "link",
-  linkedDevices: "devices",
-  signIns: "signIns",
-  compromise: "compromise",
-  keyPackageRefreshOverdue: "keyPackage",
-  historyImports: "historyImports",
+const parts: Partial<Record<keyof FakeDeviceState, DevicesPart[]>> = {
+  snapshot: ["link"],
+  // As src-tauri/src/devices/events.rs: the chats are measured against the devices.
+  linkedDevices: ["devices", "chats"],
+  signIns: ["signIns"],
+  compromise: ["compromise"],
+  keyPackageRefreshOverdue: ["keyPackage"],
+  historyImports: ["historyImports"],
+  chats: ["chats"],
 };
 
 export function createFakeDevices(
@@ -114,6 +149,9 @@ export function createFakeDevices(
         historyImports: [],
         keyPackageRefreshOverdue: false,
         chatsClosed: 0,
+        chats: [],
+        chatsAfterCheck: null,
+        readiness: {},
         leftoverChats: 0,
         startedFresh: false,
         signInsChecked: true,
@@ -123,10 +161,8 @@ export function createFakeDevices(
     },
     setDevices(accountIdHex, change) {
       states.set(accountIdHex, { ...state.of(accountIdHex), ...change });
-      for (const key of Object.keys(change) as (keyof FakeDeviceState)[]) {
-        const part = parts[key];
-        if (part) emit("devicesChanged", { accountIdHex, part });
-      }
+      const told = new Set((Object.keys(change) as (keyof FakeDeviceState)[]).flatMap((key) => parts[key] ?? []));
+      for (const part of told) emit("devicesChanged", { accountIdHex, part });
     },
     hearUnlink(accountIdHex) {
       accounts.unlinkAccount(accountIdHex);

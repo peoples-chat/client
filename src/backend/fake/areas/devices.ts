@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime+DeviceLinking.swift
+// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime+DeviceLinking.swift,
+// and whitenoise-mac/whitenoise-mac/Features/Devices/ClosedChatsViewModel.swift (closed chats with their reasons)
 // The refusals are MDK's.
 import type {
   DeviceLinkPromptState,
@@ -9,7 +10,7 @@ import type {
   OpenCommandResult,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
-import type { FakeDeviceState } from "../devices";
+import { type FakeDeviceState, fakeLinkedDeviceChats } from "../devices";
 import { bytes, refused, runtimeError, scopedCommands } from "../scoped";
 
 const refusal = (reason: string) => runtimeError(`device group refused: ${reason}`);
@@ -29,7 +30,7 @@ const isUnderWay = ({ newDevice }: DeviceLinkSnapshot) =>
 
 export const devices = ((context: FakeContext) => {
   const { accounts, devices: state, runtime } = context;
-  const { inScope } = scopedCommands(context);
+  const { inScope, inChat } = scopedCommands(context);
 
   const read = <Data>(scopeId: string, of: (devices: FakeDeviceState) => Data): OpenCommandResult<Data> =>
     inScope(scopeId, false, (account) => ok(of(state.of(account))));
@@ -148,6 +149,20 @@ export const devices = ((context: FakeContext) => {
       change(scopeId, slotIdHex, (device) => (device.isThisDevice ? "this_device" : { removalPending: true })),
     removedDeviceLeftoverChats: async (scopeId) => read(scopeId, (devices) => devices.leftoverChats),
     chatsClosedToLinkedDevices: async (scopeId) => read(scopeId, (devices) => devices.chatsClosed),
+    linkedDeviceChats: async (scopeId) =>
+      read(scopeId, ({ linkedDevices, chats }) => fakeLinkedDeviceChats(linkedDevices, chats)),
+    checkLinkedDeviceChats: async (scopeId) =>
+      inScope(scopeId, true, (account) => {
+        const { chatsAfterCheck } = state.of(account);
+        if (chatsAfterCheck) state.setDevices(account, { chats: chatsAfterCheck, chatsAfterCheck: null });
+        const { linkedDevices, chats } = state.of(account);
+        return ok(fakeLinkedDeviceChats(linkedDevices, chats));
+      }),
+    accountDevicesActivation: async (scopeId, groupIdHex) =>
+      inChat(scopeId, groupIdHex, false, (account, group) => {
+        const readiness = state.of(account).readiness[group];
+        return readiness ? ok(readiness) : refused({ code: "UnknownGroup", groupIdHex: group });
+      }),
     unrecognizedSignIns: async (scopeId) => read(scopeId, (devices) => devices.signIns),
     answerSignIn: async (scopeId, slotIdHex, response) =>
       inScope<null>(scopeId, true, (account) => {
