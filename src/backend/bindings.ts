@@ -267,6 +267,18 @@ export const commands = {
 	removedDeviceLeftoverChats: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("removed_device_leftover_chats", { scopeId }, options)),
 	/**  How many chats take no other device of the account. No event says it changed. */
 	chatsClosedToLinkedDevices: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("chats_closed_to_linked_devices", { scopeId }, options)),
+	/**
+	 *  Chat by chat, in the order of the chat list, whether the account's active devices are all in it, and why none can be
+	 *  added where none can. Empty until this device is linked. Read it again after `devicesChanged` with `chats`.
+	 */
+	linkedDeviceChats: (scopeId: U64Text, options?: InvokeOptions) => typedError<LinkedDeviceChats, OpenError>(__TAURI_INVOKE("linked_device_chats", { scopeId }, options)),
+	/**
+	 *  Asks the relays now for what the account's devices missed, then answers as `linked_device_chats`. A device that is
+	 *  offline is not reached by it; MDK has no way to ask it.
+	 */
+	checkLinkedDeviceChats: (scopeId: U64Text, options?: InvokeOptions) => typedError<LinkedDeviceChats, OpenError>(__TAURI_INVOKE("check_linked_device_chats", { scopeId }, options)),
+	/**  What turning linked devices on in a chat waits on. Read it again after `groupStateUpdated` for the chat. */
+	accountDevicesActivation: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<AccountDevicesReadiness_Serialize, OpenError>(__TAURI_INVOKE("account_devices_activation", { scopeId, groupIdHex }, options)),
 	/**  The sign-ins this device does not know, the earliest first. */
 	unrecognizedSignIns: (scopeId: U64Text, options?: InvokeOptions) => typedError<UnrecognizedSignIn_Serialize[], OpenError>(__TAURI_INVOKE("unrecognized_sign_ins", { scopeId }, options)),
 	answerSignIn: (scopeId: U64Text, slotIdHex: string, response: SignInResponse, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("answer_sign_in", { scopeId, slotIdHex, response }, options)),
@@ -1362,6 +1374,44 @@ export type AccountDevicesActivation =
 "devicesNeedReplacement" | 
 /**  At least one account has more devices in the group than the limit. */
 "deviceLimitExceeded";
+
+/**  What one account's devices hold back in a chat. */
+export type AccountDevicesBlock = 
+/**  One of its devices runs an app that has to be updated. */
+"needsUpdate" | 
+/**  One of its devices has to rejoin the chat. */
+"needsReplacement" | 
+/**  It has more devices in the chat than the limit of 20. */
+"deviceLimitExceeded";
+
+/**  An account that holds linked devices back in a chat. Names no device, and says not how many. */
+export type AccountDevicesBlocker = {
+	accountIdHex: string,
+	block: AccountDevicesBlock,
+};
+
+/**  What turning linked devices on in one chat waits on, as far as this account may be told. */
+export type AccountDevicesReadiness = AccountDevicesReadiness_Serialize | AccountDevicesReadiness_Deserialize;
+
+/**  What turning linked devices on in one chat waits on, as far as this account may be told. */
+export type AccountDevicesReadiness_Deserialize = {
+	/**  The chat's reason, for every member. `notAdmin` comes after every other reason. */
+	activation: AccountDevicesActivation,
+	/**  What this account's own devices hold back, if anything. */
+	ownAccount?: AccountDevicesBlock | null,
+	/**  The accounts that hold it back. Filled for an admin only: empty says nothing to anyone else. */
+	blockingAccounts: AccountDevicesBlocker[],
+};
+
+/**  What turning linked devices on in one chat waits on, as far as this account may be told. */
+export type AccountDevicesReadiness_Serialize = {
+	/**  The chat's reason, for every member. `notAdmin` comes after every other reason. */
+	activation: AccountDevicesActivation,
+	/**  What this account's own devices hold back, if anything. */
+	ownAccount: AccountDevicesBlock | null,
+	/**  The accounts that hold it back. Filled for an admin only: empty says nothing to anyone else. */
+	blockingAccounts: AccountDevicesBlocker[],
+};
 
 /**  An account on this device, with the name and picture it is shown with. */
 export type AccountItem = AccountItem_Serialize | AccountItem_Deserialize;
@@ -2891,6 +2941,15 @@ export type ChosenFile = {
 	byteCount: number,
 };
 
+/**  Why a chat takes no device of the account, linked or not. */
+export type ClosedChatReason = 
+/**  The chat has not turned linked devices on. `activation` says what that waits on. */
+"accountDevicesOff" | 
+/**  The chat names no relays a new device's invitation can go through. */
+"chatRelays" | 
+/**  The chat already holds the account's limit of 20 devices. Removing a device frees one. */
+"deviceLimitReached";
+
 /**  A link by code changed. `codeLinkState` reads the same. */
 export type CodeLinkChanged = {
 	state: CodeLinkState,
@@ -3818,7 +3877,9 @@ export type DevicesPart =
 /**  `keyPackageRefreshOverdue`. */
 "keyPackage" | 
 /**  `chatHistoryImports`. */
-"historyImports";
+"historyImports" | 
+/**  `linkedDeviceChats`, and `chatsClosedToLinkedDevices`: a chat was joined or changed, or the devices did. */
+"chats";
 
 export type DiagnosticsExporterStatus = "disabled" | "consentRequired" | "unconfigured" | "unsupportedBuild" | "ready" | "configurationRejected";
 
@@ -5292,6 +5353,40 @@ export type LinkPreview_Serialize = {
 
 /**  One of the account's own devices. Never another account's. Times are Unix seconds. */
 export type LinkedDevice = LinkedDevice_Serialize | LinkedDevice_Deserialize;
+
+export type LinkedDeviceChat = {
+	groupIdHex: string,
+	state: LinkedDeviceChatState,
+	/**  How many of the account's devices are in the chat, this one included. */
+	devicesHere: number,
+};
+
+/**  Where one chat stands for the account's linked devices. */
+export type LinkedDeviceChatState = 
+/**  As many of the account's devices are in the chat as it has active devices. */
+{ type: "arrived" } | 
+/**  Fewer are. MDK says not why: the device may still be added, be offline, or not meet the chat's requirements. */
+{ type: "waiting" } | 
+/**  No device of the account can be added. */
+{ type: "closed"; reason: ClosedChatReason; 
+/**
+ *  The chat's reason for whether linked devices can be turned on: what `accountDevicesOff` waits on,
+ *  `alreadyEnabled` for the other reasons.
+ */
+activation: AccountDevicesActivation };
+
+/**  The account's chats, in the order of the chat list, and how many are in each state. */
+export type LinkedDeviceChats = {
+	/**
+	 *  The account's active devices, this one included, that each chat is measured against. 0 until this device is
+	 *  linked, and then `chats` is empty.
+	 */
+	devices: number,
+	chats: LinkedDeviceChat[],
+	arrived: number,
+	waiting: number,
+	closed: number,
+};
 
 /**  The settings of a device that change. What is absent stays. */
 export type LinkedDeviceSettings = LinkedDeviceSettings_Serialize | LinkedDeviceSettings_Deserialize;

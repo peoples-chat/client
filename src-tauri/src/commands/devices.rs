@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/device_link.rs, linked_device.rs,
 // sign_in.rs, history_import.rs and compromise_warning.rs; and from
-// whitenoise-mac/whitenoise-mac/Features/Devices/DeviceLinkingViewModel.swift (startLink, resetForRepair, rename)
+// whitenoise-mac/whitenoise-mac/Features/Devices/DeviceLinkingViewModel.swift (startLink, resetForRepair, rename),
+// ClosedChatsViewModel.swift (load) and GroupAccountDevicesViewModel.swift (load)
 //! Linked devices. Every command but `device_link_requests` names the scope it is for, as those in groups.rs do. What MDK
 //! refuses is `Runtime` with `device group refused: <reason>`. See docs/devices.md.
 
@@ -15,8 +16,10 @@ use crate::{
     devices::{
         ChatHistoryImport, CompromiseWarningItem, DeviceLinkChoices, DeviceLinkRequests,
         DeviceLinkSnapshot, LinkedDevice, LinkedDeviceSettings, SignInResponse, UnrecognizedSignIn,
+        chats::{self, AccountDevicesReadiness, LinkedDeviceChats},
         requests::LinkRequests,
     },
+    ids::group_id_from_hex,
     ipc::U64Text,
     runtime::AppRuntime,
     scope::SessionState,
@@ -310,7 +313,77 @@ pub async fn chats_closed_to_linked_devices(
         .runtime
         .chats_closed_to_linked_devices(asked.account());
     // From MDK v0.20.0 a list with each chat's reason; Settings → Devices shows how many (MDK's CHANGELOG, 0.20.0).
+    // `linked_device_chats` has the list.
     Ok(u32::try_from(chats.await?.len()).unwrap_or(u32::MAX))
+}
+
+/// Chat by chat, in the order of the chat list, whether the account's active devices are all in it, and why none can be
+/// added where none can. Empty until this device is linked. Read it again after `devicesChanged` with `chats`.
+#[tauri::command]
+#[specta::specta]
+pub async fn linked_device_chats(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<LinkedDeviceChats, OpenError> {
+    let asked = Asked::to_read(scope_id, &runtime, &session)?;
+    read_linked_device_chats(&asked).await
+}
+
+/// Asks the relays now for what the account's devices missed, then answers as `linked_device_chats`. A device that is
+/// offline is not reached by it; MDK has no way to ask it.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_linked_device_chats(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<LinkedDeviceChats, OpenError> {
+    let asked = Asked::to_change(scope_id, &runtime, &session).await?;
+    asked.lease.runtime.catch_up_accounts().await?;
+    read_linked_device_chats(&asked).await
+}
+
+async fn read_linked_device_chats(asked: &Asked) -> Result<LinkedDeviceChats, OpenError> {
+    let (open, account) = (&asked.lease.runtime, asked.account());
+    let devices = chats::counted_devices(&open.linked_devices(account).await?);
+    if devices == 0 {
+        return Ok(chats::linked_device_chats(0, [], Vec::new()));
+    }
+    let closed = open.chats_closed_to_linked_devices(account).await?;
+    let rows = open.chat_list(account, true)?;
+    let mut held = Vec::new();
+    for group_id_hex in chats::measured_chats(&rows) {
+        // A chat whose members cannot be read now is left out, not guessed at.
+        let Ok(roster) = open
+            .group_roster(account, &group_id_from_hex(group_id_hex)?)
+            .await
+        else {
+            continue;
+        };
+        let own = roster.members.iter().find(|member| member.is_self);
+        held.push((group_id_hex, own.map_or(0, |member| member.device_count)));
+    }
+    Ok(chats::linked_device_chats(devices, held, closed))
+}
+
+/// What turning linked devices on in a chat waits on. Read it again after `groupStateUpdated` for the chat.
+#[tauri::command]
+#[specta::specta]
+pub async fn account_devices_activation(
+    scope_id: U64Text,
+    group_id_hex: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<AccountDevicesReadiness, OpenError> {
+    let group_id = group_id_from_hex(&group_id_hex)?;
+    let asked = Asked::to_read(scope_id, &runtime, &session)?;
+    let readiness = asked
+        .lease
+        .runtime
+        .account_devices_activation(asked.account(), &group_id)
+        .await?;
+    Ok(readiness.into())
 }
 
 /// The sign-ins this device does not know, the earliest first.
@@ -454,6 +527,9 @@ area_commands!($ devices [
     remove_linked_device,
     removed_device_leftover_chats,
     chats_closed_to_linked_devices,
+    linked_device_chats,
+    check_linked_device_chats,
+    account_devices_activation,
     unrecognized_sign_ins,
     answer_sign_in,
     check_sign_ins,

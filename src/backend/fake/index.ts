@@ -48,7 +48,7 @@ export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone, fakePush } from "./areas/phone";
 export { FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakeRadio } from "./areas/radio";
 export { fail, ok } from "./context";
-export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
+export { type FakeLinkedDeviceChat, fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";

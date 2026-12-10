@@ -14,6 +14,10 @@ import {
 } from "./bindings";
 
 export type {
+  AccountDevicesActivation,
+  AccountDevicesBlock,
+  AccountDevicesBlocker,
+  AccountDevicesReadiness_Serialize as AccountDevicesReadiness,
   AccountAttention_Serialize as AccountAttention,
   AccountAttentionEntry,
   AccountAttentionState,
@@ -110,6 +114,7 @@ export type {
   ChatPinState,
   ChatStorageCursor,
   ChatStoragePage_Serialize as ChatStoragePage,
+  ClosedChatReason,
   CommandError,
   CompromiseWarningItem_Serialize as CompromiseWarningItem,
   CopySecretOutcome,
@@ -214,6 +219,9 @@ export type {
   KnownPerson_Serialize as KnownPerson,
   LinkChatProgress,
   LinkedDevice_Serialize as LinkedDevice,
+  LinkedDeviceChat,
+  LinkedDeviceChats,
+  LinkedDeviceChatState,
   LinkedDeviceSettings_Deserialize as LinkedDeviceSettings,
   LinkedDeviceStatus,
   LocalCleanupReport_Serialize as LocalCleanupReport,

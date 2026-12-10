@@ -3,6 +3,7 @@
 // sign_in.rs, history_import.rs and compromise_warning.rs
 //! The account's devices on the wire. The commands are in commands/devices.rs. See docs/devices.md.
 
+pub(crate) mod chats;
 pub(crate) mod events;
 pub(crate) mod requests;
 

@@ -5,7 +5,14 @@ import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { DeviceLinkPrompt, DevicesPart, EventPayload, LinkedDevice } from "./backend";
 import { commandErrorOf } from "./backend";
 import { unwrap } from "./call";
-import { createFakeBackend, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "./fake";
+import {
+  createFakeBackend,
+  type FakeLinkedDeviceChat,
+  fakeLinkCode,
+  fakeLinkedDevice,
+  fakePeople,
+  fakeSignIn,
+} from "./fake";
 import { createTauriBackend } from "./tauri";
 import { deviceGroupRefusal } from "../i18n/userFacingError";
 
@@ -128,7 +135,8 @@ describe("linked devices", () => {
       linked[0],
       { ...linked[1], label: "Tablet", bringHistory: false, removalPending: true },
     ]);
-    expect(parts()).toEqual(["devices", "devices", "devices", "devices"]);
+    // As src-tauri/src/devices/events.rs: the chats are read again with the devices.
+    expect(parts()).toEqual(["devices", "chats", "devices", "chats", "devices", "chats", "devices", "chats"]);
   });
 
   it("that this one cannot catch up with are reset", async () => {
@@ -146,6 +154,67 @@ describe("linked devices", () => {
     expect(await unwrap(commands.removedDeviceLeftoverChats(scopeId))).toBe(1);
     expect(await unwrap(commands.keyPackageRefreshOverdue(scopeId))).toBe(true);
     expect(parts()).toEqual(["keyPackage"]);
+  });
+
+  it("say chat by chat whether every device is in it, and why none can be added", async () => {
+    const { backend, commands, scopeId, parts } = await device();
+    const nothing = { devices: 0, chats: [], arrived: 0, waiting: 0, closed: 0 };
+    backend.setDevices(account, { chats: [{ groupIdHex: "aa", devicesHere: 1 }] });
+    expect(await unwrap(commands.linkedDeviceChats(scopeId))).toEqual(nothing);
+    const chats: FakeLinkedDeviceChat[] = [
+      { groupIdHex: "aa", devicesHere: 2 },
+      { groupIdHex: "bb", devicesHere: 1 },
+      { groupIdHex: "cc", devicesHere: 1, closed: { reason: "accountDevicesOff", activation: "membersNeedUpdate" } },
+      { groupIdHex: "dd", devicesHere: 1, closed: { reason: "chatRelays", activation: "alreadyEnabled" } },
+      { groupIdHex: "ee", devicesHere: 1, closed: { reason: "deviceLimitReached", activation: "alreadyEnabled" } },
+    ];
+    // A third device that is being removed is not waited for.
+    const devices = [...linked, fakeLinkedDevice("33".repeat(32), { removalPending: true })];
+    backend.setDevices(account, { linkedDevices: devices, chats });
+    expect(parts()).toEqual(["chats", "devices", "chats"]);
+    expect(await unwrap(commands.linkedDeviceChats(scopeId))).toEqual({
+      devices: 2,
+      chats: [
+        { groupIdHex: "aa", state: { type: "arrived" }, devicesHere: 2 },
+        { groupIdHex: "bb", state: { type: "waiting" }, devicesHere: 1 },
+        {
+          groupIdHex: "cc",
+          state: { type: "closed", reason: "accountDevicesOff", activation: "membersNeedUpdate" },
+          devicesHere: 1,
+        },
+        { groupIdHex: "dd", state: { type: "closed", reason: "chatRelays", activation: "alreadyEnabled" }, devicesHere: 1 },
+        {
+          groupIdHex: "ee",
+          state: { type: "closed", reason: "deviceLimitReached", activation: "alreadyEnabled" },
+          devicesHere: 1,
+        },
+      ],
+      arrived: 1,
+      waiting: 1,
+      closed: 3,
+    });
+
+    // Checking again brings what the relays had.
+    backend.setDevices(account, { chatsAfterCheck: chats.map((chat) => ({ ...chat, devicesHere: 2 })) });
+    const checked = await unwrap(commands.checkLinkedDeviceChats(scopeId));
+    expect([checked.arrived, checked.waiting, checked.closed]).toEqual([2, 0, 3]);
+    expect(parts()).toEqual(["chats"]);
+    expect(await unwrap(commands.linkedDeviceChats(scopeId))).toEqual(checked);
+  });
+
+  it("say what turning linked devices on in a chat waits on", async () => {
+    const { backend, commands, scopeId } = await device();
+    const readiness = {
+      activation: "membersNeedUpdate" as const,
+      ownAccount: "needsUpdate" as const,
+      blockingAccounts: [{ accountIdHex: bo.accountIdHex, block: "needsReplacement" as const }],
+    };
+    backend.setDevices(account, { readiness: { ["ab".repeat(16)]: readiness } });
+    expect(await unwrap(commands.accountDevicesActivation(scopeId, "AB".repeat(16)))).toEqual(readiness);
+    const unknown = await commands.accountDevicesActivation(scopeId, "cd".repeat(16));
+    expect(unknown).toEqual({ status: "error", error: { code: "UnknownGroup", groupIdHex: "cd".repeat(16) } });
+    const bad = await commands.accountDevicesActivation(scopeId, "not hex");
+    expect(bad.status === "error" && bad.error.code).toBe("InvalidHex");
   });
 
   it("bring history", async () => {
@@ -252,6 +321,9 @@ describe("the commands", () => {
     await commands.removeLinkedDevice("1", "ab");
     await commands.removedDeviceLeftoverChats("1");
     await commands.chatsClosedToLinkedDevices("1");
+    await commands.linkedDeviceChats("1");
+    await commands.checkLinkedDeviceChats("1");
+    await commands.accountDevicesActivation("1", "ab");
     await commands.unrecognizedSignIns("1");
     await commands.answerSignIn("1", "ab", "notNow");
     await commands.checkSignIns("1");
@@ -277,6 +349,9 @@ describe("the commands", () => {
       ["remove_linked_device", slot],
       ["removed_device_leftover_chats", at],
       ["chats_closed_to_linked_devices", at],
+      ["linked_device_chats", at],
+      ["check_linked_device_chats", at],
+      ["account_devices_activation", { ...at, groupIdHex: "ab" }],
       ["unrecognized_sign_ins", at],
       ["answer_sign_in", { ...slot, response: "notNow" }],
       ["check_sign_ins", at],
