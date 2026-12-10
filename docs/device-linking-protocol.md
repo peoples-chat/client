@@ -2,6 +2,12 @@
 
 Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are built (task #1019), with the import of the key for a device without a camera; their deviations and gaps are in section 6.13. The two apps are tested end to end over a local relay (task #1020); what that found is in section 6.14.
 
+**Brian's decision, 10 December 2026 (#473).** "Devices are linked by QR code only, in both directions; a device needs a camera on one side to link. No linking by typed code or number, and no 'Do they match? Yes / No' screen anywhere." Direction B (flow B) keeps the pick-a-row step: "A, keep the pick-a-row step". So:
+
+- Both entry points offer both flows wherever there is a camera: "Link a new device" on the old device (scan the new device's code, or show a code) and "I have my other device here" on the new one (show a code, or scan the old device's). A device without a camera only shows its code.
+- The optional extension for two devices without cameras (section 10) is **not planned**.
+- The app has no screen that links by MDK's emoji comparison any more, so 6.7 step 5 (the user compares MDK's emoji when the devices could not) is gone too: such a link ends as `linkFailed` does, with the new device signed in and not linked. See 6.16; a device that signed in with the key joins by a scan once 6.15 (spike #474) is built.
+
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
 - The main protocol is now two QR flows. **Flow A**, the new device shows and the old device scans, is unchanged. **Flow B**, the old device shows and the new device scans, is new (sections 4.2, 6.3).
@@ -550,6 +556,16 @@ Not built. Brian decided on 10 December 2026 that linking is by QR code only, wi
 - **What it adds.** Whoever holds the profile key can no longer get a device linked by one tap on a request they sent: the old device links only inside a session the user started with a camera.
 - **MDK.** Nothing is needed for two devices. For three or more, a host option to answer a request only when asked would remove the race of the open question in section 11 ("Which device answers MDK's request").
 
+### 6.16 QR code only, the screens (#473)
+
+Brian's decision of 10 December 2026 (top of this document) as the screens build it. `docs/ui-decisions.md` item 131 has the list.
+
+- **Both directions where there is a camera.** On a phone, "Link a new device" opens the camera (flow A) with "No camera here? Show a code instead" (flow B), and flow B's screen has "Scan a code instead"; "I have my other device here" shows its code (flow A) with "Scan its code instead" (flow B), and its camera has "Show a code instead". A computer has no camera in this app (6.13): the old one shows its code at once, the new one shows its code and offers "Import my key instead", which signs in and does not link.
+- **No emoji comparison for the user.** The screens that linked by MDK's emoji comparison are gone: Link to another device and its "They match", the old device's "They match. Link it", Add a new device, "Signed in on another device?", the banner "Linking this device", and "Link this device…" on a sign-in. A request of a device that signed in with its key still reaches the old device, which shows no emoji and no way to link it: "Link new devices with a code.", with "This was not me" and "Not now".
+- **6.7 step 5.** The back end still ends with `compareCodes` when the devices could not compare MDK's emoji over the channel (the commands and the state are unchanged). Both screens now tell it as `linkFailed`: the new device has the profile and is not linked, and nobody is asked to compare, as 6.15 also proposes. MDK's request then expires after its ten minutes, or the user answers it on the old device with "Not now".
+- **The words of the errors**, in English and Danish: a wrong row or "None of these" says "You didn't tap the row your new device shows, so nothing was shared"; a scan with no answer says "A code changes every two minutes, so that one may have expired"; the relays keep "The link couldn't get through" and "Couldn't reach the network" (6.14).
+- **Not built yet.** A device that signed in with its key, or whose link ended `linkFailed`, has no way to be linked until 6.15 is built; nor has a White Noise device.
+
 ## 7. Failure cases
 
 | Case | What happens |
@@ -623,7 +639,7 @@ The rows screen in flow B is also the approval: the line "It will be able to rea
 
 ## 10. Optional extension: no camera on either device
 
-**Status: for later implementation, if needed.** Nothing in the main protocol depends on it. It reuses the transport, key schedule, sealed frames, approval and device-group step above, so adding it later changes no message of flows A and B.
+**Status: not planned** (Brian, 10 December 2026: "No linking by typed code or number"; #473). Kept as a record of the design. Nothing in the main protocol depends on it. It reuses the transport, key schedule, sealed frames, approval and device-group step above, so adding it later changes no message of flows A and B.
 
 ### 10.1 What the user does
 

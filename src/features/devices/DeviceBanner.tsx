@@ -7,7 +7,6 @@ import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Button, Icon, type IconName } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
-import { NewDeviceOffer } from "./NewDeviceOffer";
 import { bannerOf } from "./store";
 import { useDeviceLinks } from "./useDeviceLinks";
 import "./devices.css";
@@ -16,16 +15,11 @@ import "./devices.css";
 export const devicesPage = "devices";
 
 /**
- * The banner, when the chat list's one card is it (#409), and on a device whose setup just finished, the offer to link it,
- * a dialog.
+ * The banner, when the chat list's one card is it (#409). White Noise also offers "Signed in on another device?" here
+ * after a sign-in with the key, which leads to MDK's emoji comparison; devices link by code only (#473).
  */
 export function DeviceBanner({ shown }: { shown: boolean }) {
-  return (
-    <>
-      {shown && <AttentionBanner />}
-      <NewDeviceOffer />
-    </>
-  );
+  return shown ? <AttentionBanner /> : null;
 }
 
 function AttentionBanner() {
@@ -59,7 +53,7 @@ function AttentionBanner() {
     case "compromiseWarning":
       return card("shield", true, t("devices.compromise-title"), t("devices.compromise-short"), t("devices.review"), openDevices);
     case "linkRequest":
-      return card("link", false, t("devices.wants-to-link"), t("devices.compare-before-linking"), t("devices.review"), () =>
+      return card("link", false, t("devices.wants-to-link"), t("devices.code-only-title"), t("devices.review"), () =>
         links.present({ type: "approve", promptId: banner.promptId }),
       );
     case "otherProfileLinkRequest": {
@@ -74,14 +68,10 @@ function AttentionBanner() {
         "link",
         false,
         t("devices.wants-to-link-profile", { name }),
-        t("devices.review-switches"),
+        t("devices.review-switches-profile"),
         t("devices.review"),
         () => void links.reviewOtherRequest(request, activate),
       );
     }
-    case "linkingThisDevice":
-      return card("clock", false, t("devices.linking-this-device"), t("devices.continue-other"), t("devices.show"), () =>
-        links.present({ type: "linkThisDevice" }),
-      );
   }
 }

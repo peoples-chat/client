@@ -15,9 +15,7 @@ import {
   deviceIcon,
   deviceName,
   deviceStatus,
-  emojiLabel,
   endMessage,
-  isInProgress,
   isLabelTooLong,
   isNewSignIn,
   lastActive,
@@ -27,20 +25,17 @@ import {
   needsAttention,
   offersInactiveChoice,
   offersStartFresh,
-  openingStep,
   pendingPrompts,
   promptSummary,
   promptToPresent,
   relativeTime,
   shortDate,
-  shouldOfferNewDeviceLink,
   siblingMessage,
   signInDetail,
   signInTitle,
   unlinkedAccounts,
   unlinkedMessage,
   validLabel,
-  warnsAboutPendingLink,
 } from "./presentation";
 
 const now = new Date(1_700_000_000 * 1000);
@@ -61,22 +56,7 @@ describe("time", () => {
   });
 });
 
-describe("the new device's steps", () => {
-  it("opens on the intro, also after a link that finished", () => {
-    expect(openingStep(null)).toEqual({ type: "intro" });
-    expect(openingStep({ type: "linked" })).toEqual({ type: "intro" });
-    expect(openingStep({ type: "ended", reason: "timedOut" })).toEqual({ type: "intro" });
-    expect(openingStep({ type: "waitingForAnswer" })).toEqual({ type: "waitingForAnswer" });
-  });
-
-  it("is in progress while MDK runs it, which Cancel ends", () => {
-    for (const type of ["waitingForAnswer", "waitingForOtherDevice", "joining"] as const) expect(isInProgress({ type })).toBe(true);
-    expect(isInProgress({ type: "comparing", code: fakeLinkCode })).toBe(true);
-    for (const step of [{ type: "intro" }, { type: "linked" }, { type: "ended", reason: "cancelled" }] as const) {
-      expect(isInProgress(step)).toBe(false);
-    }
-  });
-
+describe("a link's end", () => {
   it("words every reason a link ended", () => {
     expect(endMessage("cancelled", t)).toBe("Linking was cancelled.");
     expect(endMessage("cancelledElsewhere", t)).toBe("Linking was cancelled on the other device.");
@@ -263,25 +243,6 @@ describe("sign-ins", () => {
     expect(offersStartFresh([fakeSignIn("a")], false, false)).toBe(false);
     expect(offersStartFresh([fakeSignIn("a", { beforeThisDevice: true, state: "notNow" })], false, false)).toBe(false);
   });
-
-  // NewDeviceLinkOffer.shouldOffer
-  it("offer linking only on the device that just finished setup, not put away, with no link under way", () => {
-    const offer = {
-      finishedSetupThisLaunch: true,
-      dismissed: false,
-      signIns: [fakeSignIn("a", { beforeThisDevice: true })],
-      hasDeviceGroup: false,
-      startedFresh: false,
-      newDeviceState: null,
-    };
-    expect(shouldOfferNewDeviceLink(offer)).toBe(true);
-    expect(shouldOfferNewDeviceLink({ ...offer, finishedSetupThisLaunch: false })).toBe(false);
-    expect(shouldOfferNewDeviceLink({ ...offer, dismissed: true })).toBe(false);
-    expect(shouldOfferNewDeviceLink({ ...offer, newDeviceState: { type: "waitingForAnswer" } })).toBe(false);
-    expect(shouldOfferNewDeviceLink({ ...offer, hasDeviceGroup: true })).toBe(false);
-    expect(shouldOfferNewDeviceLink({ ...offer, startedFresh: true })).toBe(false);
-    expect(shouldOfferNewDeviceLink({ ...offer, signIns: [fakeSignIn("a")] })).toBe(false);
-  });
 });
 
 describe("the rest", () => {
@@ -293,7 +254,7 @@ describe("the rest", () => {
     );
   });
 
-  it("shows a move's old devices that are not asked about, and warns while a link joins", () => {
+  it("shows a move's old devices that are not asked about", () => {
     const move = {
       moveId: "m",
       state: "joining" as const,
@@ -308,9 +269,6 @@ describe("the rest", () => {
       "Laptop is still in your old device list. Link it from that device.",
     );
     expect(moveTitle("failed", t)).toBe("Couldn’t move to your other device’s list");
-    expect(warnsAboutPendingLink(true, [prompt("a", { type: "linking" })])).toBe(true);
-    expect(warnsAboutPendingLink(false, [prompt("a", { type: "linking" })])).toBe(false);
-    expect(warnsAboutPendingLink(true, [prompt("a", comparing)])).toBe(false);
   });
 
   it("puts the most urgent item above the chats", () => {
@@ -318,17 +276,12 @@ describe("the rest", () => {
       compromiseWarningCount: 0,
       pendingPromptIds: [] as string[],
       presentedPromptId: null,
-      step: { type: "intro" } as const,
-      newDeviceFlowVisible: false,
       otherProfileRequest: null,
     };
     const other = { accountIdHex: "b", promptId: "p" };
     expect(attentionBanner(base)).toBeNull();
     expect(attentionBanner({ ...base, otherProfileRequest: other })).toEqual({ type: "otherProfileLinkRequest", request: other });
-    const linking = { ...base, step: { type: "waitingForAnswer" } as const, otherProfileRequest: other };
-    expect(attentionBanner(linking)).toEqual({ type: "linkingThisDevice" });
-    expect(attentionBanner({ ...linking, newDeviceFlowVisible: true })?.type).toBe("otherProfileLinkRequest");
-    const requests = { ...linking, pendingPromptIds: ["x", "y"], presentedPromptId: "x" };
+    const requests = { ...base, otherProfileRequest: other, pendingPromptIds: ["x", "y"], presentedPromptId: "x" };
     expect(attentionBanner(requests)).toEqual({ type: "linkRequest", promptId: "y" });
     expect(attentionBanner({ ...requests, compromiseWarningCount: 1 })).toEqual({ type: "compromiseWarning" });
   });
@@ -348,9 +301,7 @@ describe("the rest", () => {
     ).toEqual(["ab"]);
   });
 
-  it("speaks each emoji with its place", () => {
-    const [first] = fakeLinkCode;
-    if (!first) throw new Error("no code");
-    expect(emojiLabel(first, 1, 7, t)).toBe("Dog, 1 of 7");
+  it("says that a request to compare emoji is not linked that way: devices link by code (#473)", () => {
+    expect(promptSummary(comparing, t, now, locale)).toBe("Can’t be linked by comparing emoji. Devices link with a code.");
   });
 });

@@ -278,7 +278,7 @@ test.describe("the old device: Link a new device", () => {
     });
     await say(page, { type: "ended", reason: "notMatched" });
     await expect(sheet.getByTestId("link-ended-notMatched")).toContainText(
-      "The devices did not match, so nothing was shared. Tap Cancel on your new device too.",
+      "You didn’t tap the row your new device shows, so nothing was shared. Tap Cancel on your new device too.",
     );
     await fits(page);
     await shot(page, "14-old-device-not-matched", testInfo);
@@ -304,6 +304,188 @@ test.describe("the old device: Link a new device", () => {
     await expect(sheet.getByTestId("link-ended-unreachable")).toHaveCount(0);
     await fits(page);
     await evidence("2-relays-refused");
+  });
+});
+
+/**
+ * #473, Brian's decision of 10 December 2026: devices link by QR code only, in both directions, and direction B keeps the
+ * pick-a-row step. Each entry point offers both directions where there is a camera (a phone), and only showing where there
+ * is none (a computer). No emoji comparison and no typed code anywhere.
+ */
+test.describe("QR code only, in both directions (#473)", () => {
+  const evidence = (page: Page, name: string, { project }: TestInfo) =>
+    page.screenshot({ path: `evidence/473/${name}-${project.name}.png`, animations: "disabled" });
+
+  /** Nothing on the page links by comparing emoji or by a typed code. */
+  async function noOtherWay(page: Page) {
+    for (const id of ["they-match", "they-dont-match", "emoji-code", "new-device-offer", "new-device-link", "add-device-sheet"]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+    await expect(page.getByText(/They match|Compare emoji|Type the number|Use a number/)).toHaveCount(0);
+    await expect(page.locator("input[inputmode=numeric]")).toHaveCount(0);
+  }
+
+  test("I have my other device here: a phone offers both directions, back and forth", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no camera: see the next test");
+    const page = await sees(fakeSourceCode);
+    const screen = await openLink(page, testInfo);
+    // Direction A: this device shows its code.
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    await expect(screen.getByTestId("link-scan-instead")).toHaveText("Scan its code instead");
+    await noOtherWay(page);
+    await evidence(page, "new-A-1-shows-code", testInfo);
+    // Direction B: it scans the old device's code, and shows the three pictures.
+    await screen.getByTestId("link-scan-instead").click();
+    await expect(screen.getByTestId("check-emoji")).toBeVisible();
+    await expect(screen).toContainText("Tap these on your other device.");
+    await noOtherWay(page);
+    await evidence(page, "new-B-2-pictures", testInfo);
+    await fits(page);
+  });
+
+  test("I have my other device here: the camera has Show a code instead, back to direction A", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no camera");
+    // A film the scanner reads as no code at all keeps the camera on the screen.
+    const page = await sees("https://example.com/menu");
+    const screen = await openLink(page, testInfo);
+    await screen.getByTestId("link-scan-instead").click();
+    await expect(screen).toContainText("Point at the code on your other device.");
+    await expect(screen.getByTestId("link-show-instead")).toHaveText("Show a code instead");
+    await expect(screen.getByTestId("scanner-hint")).toHaveText("This is not a code for linking a device.");
+    await noOtherWay(page);
+    await evidence(page, "new-B-1-camera", testInfo);
+    await screen.getByTestId("link-show-instead").click();
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    const calls = await page.evaluate(() => (window as unknown as WithFake).fake.calls("showLinkCode").length);
+    expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
+  test("I have my other device here: a computer without a camera only shows its code", async ({ page }, testInfo) => {
+    test.skip(!isDesktop(testInfo), "A phone has a camera");
+    const screen = await openLink(page, testInfo);
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    await expect(page.getByTestId("link-scan-instead")).toHaveCount(0);
+    await expect(page.getByTestId("link-show-instead")).toHaveCount(0);
+    await expect(page.locator("video")).toHaveCount(0);
+    await noOtherWay(page);
+    await evidence(page, "new-A-1-shows-code", testInfo);
+    // After an end, still only showing: Try again shows a new code.
+    await say(page, { type: "ended", reason: "timedOut" });
+    await expect(page.getByTestId("link-retry")).toBeVisible();
+    await expect(page.getByTestId("link-scan-instead")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("scanSourceLinkCode").length)).toBe(0);
+  });
+
+  test("Link a new device: a phone offers both directions, back and forth", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no camera: see the next test");
+    const page = await sees("https://example.com/menu");
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    // Direction A: the camera, for the new device's code.
+    await expect(sheet).toContainText("Point at the code on your new device.");
+    await expect(sheet.getByTestId("link-show-instead")).toHaveText("Show a code instead");
+    await expect(sheet.getByTestId("scanner-hint")).toHaveText("This is not a code for linking a device.");
+    await noOtherWay(page);
+    await evidence(page, "old-A-1-camera", testInfo);
+    // Direction B: this device shows its code, with the camera a tap away.
+    await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-code")).toBeVisible();
+    await expect(sheet.getByTestId("link-scan-instead")).toHaveText("Scan a code instead");
+    await noOtherWay(page);
+    await evidence(page, "old-B-1-shows-code", testInfo);
+    await sheet.getByTestId("link-scan-instead").click();
+    await expect(sheet).toContainText("Point at the code on your new device.");
+    await fits(page);
+  });
+
+  test("Link a new device: a computer without a camera only shows its code", async ({ page }, testInfo) => {
+    test.skip(!isDesktop(testInfo), "A phone has a camera");
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    await expect(sheet.getByTestId("link-code")).toBeVisible();
+    await expect(sheet.getByTestId("link-scan-instead")).toHaveCount(0);
+    await expect(sheet.getByTestId("link-show-instead")).toHaveCount(0);
+    await expect(page.locator("video")).toHaveCount(0);
+    await noOtherWay(page);
+    await evidence(page, "old-B-1-shows-code", testInfo);
+    await say(page, { type: "ended", reason: "relaysRefused" });
+    await expect(sheet.getByTestId("link-retry")).toBeVisible();
+    await expect(sheet.getByTestId("link-scan-instead")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("scanLinkCode").length)).toBe(0);
+  });
+
+  test("direction A on the old device: the approval, then Linked", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    // The scan itself is the camera's (the tests above); here the approval that follows it, at both widths.
+    await say(page, { type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex: "" });
+    await expect(sheet.getByTestId("link-approve")).toHaveText("Link");
+    await noOtherWay(page);
+    await fits(page);
+    await evidence(page, "old-A-2-approve", testInfo);
+    await say(page, { type: "linked", accountIdHex: "" });
+    await expect(sheet.getByTestId("link-linked")).toBeVisible();
+    await evidence(page, "old-A-3-linked", testInfo);
+  });
+
+  test("direction B on the old device: the rows and None of these, and a wrong row stops it", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 10 }));
+    await sheet.getByTestId("link-continue").click();
+    if (!isDesktop(testInfo)) await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-rows").getByRole("button")).toHaveCount(3, { timeout: 5000 });
+    await expect(sheet.getByTestId("link-none")).toHaveText("None of these");
+    await noOtherWay(page);
+    await evidence(page, "old-B-2-rows", testInfo);
+    await say(page, { type: "ended", reason: "notMatched" });
+    await expect(sheet.getByTestId("link-ended-notMatched")).toContainText("You didn’t tap the row your new device shows");
+    await fits(page);
+    await evidence(page, "old-B-3-wrong-row", testInfo);
+  });
+
+  test("direction A on the new device: Sign in as …?, then You're in", async ({ page }, testInfo) => {
+    if (isDesktop(testInfo)) {
+      await expect((await openLink(page, testInfo)).getByTestId("link-code")).toBeVisible();
+      await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
+      await page.getByTestId("create-account").click();
+      await page.getByTestId("onboarding-back").click();
+    } else {
+      await openChooser(page, testInfo);
+      await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
+      await page.getByTestId("way-link").click();
+    }
+    await expect(page.getByTestId("link-confirm")).toBeVisible();
+    await noOtherWay(page);
+    await evidence(page, "new-A-2-sign-in-as", testInfo);
+    await page.getByTestId("link-confirm-yes").click();
+    await expect(page.getByTestId("link-linked")).toBeVisible();
+    await evidence(page, "new-A-3-linked", testInfo);
+  });
+
+  test("the devices could not compare MDK's emoji: not linked, and no comparison on either device", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    await say(page, { type: "compareCodes", accountIdHex: "" });
+    await expect(sheet.getByTestId("link-ended-linkFailed")).toHaveText(
+      "The new device has your profile, but isn’t linked yet.It doesn’t get your chats from this device.",
+    );
+    await noOtherWay(page);
+    await fits(page);
+    await evidence(page, "old-not-linked", testInfo);
+  });
+
+  test("the expiry, the relays and the wrong row are named, in Danish too", async ({ page }, testInfo) => {
+    test.skip(!isDesktop(testInfo) || testInfo.project.name.endsWith("dark"), "One width and theme is enough for the words");
+    await page.addInitScript(() => localStorage.setItem("appearance.language", "da"));
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    await say(page, { type: "ended", reason: "notMatched" });
+    await expect(sheet.getByTestId("link-ended-notMatched")).toContainText("Du trykkede ikke på den række, din nye enhed viser");
+    await say(page, { type: "ended", reason: "noAnswer" });
+    await expect(sheet.getByTestId("link-ended-noAnswer")).toContainText("så den er måske udløbet");
+    await say(page, { type: "ended", reason: "relaysRefused" });
+    await expect(sheet.getByTestId("link-ended-relaysRefused")).toContainText("Forbindelsen kom ikke igennem.");
+    await evidence(page, "old-da-relays", testInfo);
   });
 });
 

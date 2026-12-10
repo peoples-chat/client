@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkCodeView.swift (DeviceLinkCodeView,
-// DeviceLinkStatusHeader) and the instruction rows of NewDeviceLinkView.swift and AddDeviceView.swift. Layout: m-device-link
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkCodeView.swift (DeviceLinkStatusHeader).
+// Layout: m-device-link. Its emoji code (DeviceLinkCodeView) is not here: devices link by QR code only (#473).
 import { useState } from "react";
-import type { DeviceLinkEmoji } from "../../backend/backend";
-import { useT, userFacingError } from "../../i18n";
+import { userFacingError } from "../../i18n";
 import { Icon, type IconName, Spinner } from "../../ui";
-import { emojiLabel } from "./presentation";
 
 /** A large symbol over a title and what it means, for the steps of a link. */
 export function StatusHeader({
@@ -33,36 +31,6 @@ export function StatusHeader({
         </p>
       )}
     </div>
-  );
-}
-
-/** The seven emoji both devices show. People compare the pictures; MDK's English description is what is spoken. */
-export function EmojiCode({ code }: { code: readonly DeviceLinkEmoji[] }) {
-  const t = useT();
-  return (
-    <ol className="device-code" aria-label={t("devices.emoji-code")} data-testid="emoji-code">
-      {code.map((item, index) => (
-        <li key={index} className="device-code-item" aria-label={emojiLabel(item, index + 1, code.length, t)}>
-          <span className="device-code-emoji" aria-hidden="true">
-            {item.emoji}
-          </span>
-          <span className="device-code-description" aria-hidden="true">
-            {item.description}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Numbered steps. */
-export function Steps({ steps }: { steps: string[] }) {
-  return (
-    <ol className="device-steps">
-      {steps.map((step) => (
-        <li key={step}>{step}</li>
-      ))}
-    </ol>
   );
 }
 

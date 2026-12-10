@@ -103,23 +103,22 @@ Types with ids, names or the code have a `Debug` that shows their name only, and
 | `store.ts`, `useDeviceLinks.ts` | The app's one store: the open account's parts, the sheet on screen, other profiles' requests, unlinked notices |
 | `DevicesOverlay.tsx` | Over every screen (`Overlay` in `screens.tsx`): follows the open account, presents the sheets, says an unlink |
 | `DevicesPage.tsx`, `DeviceDetailSheet.tsx` | Settings → Devices, and one device |
-| `NewDeviceLinkSheet.tsx`, `ApprovalSheet.tsx`, `AddDeviceSheet.tsx` | Linking: on the new device, on the one that approves, and how to start |
+| `CodeLinkSheet.tsx`, `codeLink.ts`, `CodeLinkParts.tsx` | Link a new device, by QR code ([device-linking-protocol.md](device-linking-protocol.md)) |
+| `ApprovalSheet.tsx` | A request of a device that signed in with its key: says to link by code, with This was not me and Not now |
 | `DeviceBanner.tsx` | The one item above the chat list, the most urgent first |
-| `NewDeviceOffer.tsx` | "Signed in on another device?" on the chat list of the device whose setup just finished |
 | `ImportedHistory.tsx` | The rule over the first live message after imported history, and the note while it comes |
 
-- A request presents itself wherever the user is, unless the new device's own flow is open. Closing it puts it away: it
-  stays in the list and the banner, and presents itself again only when asked.
+Devices link by QR code only (Brian, 10 December 2026; `docs/ui-decisions.md` item 131). White Noise's screens that link by
+MDK's emoji comparison (`NewDeviceLinkView.swift`, the comparison of `DeviceLinkApprovalView.swift`, `AddDeviceView.swift`,
+the "Signed in on another device?" offer) are not built; the link by code runs MDK's pairing in the back end.
+
+- A request presents itself wherever the user is, unless another sheet is open. Closing it puts it away: it stays in the
+  list and the banner, and presents itself again only when asked.
 - Read what a command changed again after it; a read that fails keeps what was shown, and only a first failure is said.
-- The name a user gives this device while approving its first link is given once the device group lists this device.
 - The unlinked notice comes once for each event, once each start, and at each change of the accounts for a profile still
   here that had no notice in this launch. Delete Everything removes the profile as the back end lists it then. When it does
   not go (an error, or `removed: false`), a toast says why and the notice comes back; when it goes, the wipe's report shows
   what was left undone (whitenoise-mac `ContentView.swift` onRemove).
-- After a sign-in's setup, once its chats are open, the store hears `noteSetupFinished`. While MDK's first sign-in check
-  lists an earlier sign-in, this device has no device group, did not start fresh and has no link under way, the chat list
-  asks "Signed in on another device?" once; Link This Device opens the flow and starts the link (iOS
-  `DeviceLinkStore.offersNewDeviceLink`).
 - The conversation pane places `ImportedHistoryDivider` with `importBoundary(rows)` and shows `ChatHistoryReceivingNotice`
   above the messages.
 
