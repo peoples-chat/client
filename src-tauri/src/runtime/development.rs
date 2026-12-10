@@ -152,6 +152,7 @@ fn config(relay: String) -> RuntimeConfig {
             ..MarmotDeployment::neutral()
         },
         relays: vec![relay],
+        rendezvous_relays: Vec::new(),
         allow_loopback_relays: true,
         ..RuntimeConfig::production()
     }
@@ -196,9 +197,12 @@ mod tests {
         if cfg!(debug_assertions) {
             assert_eq!(app_data, Some(PathBuf::from("/data/development-relay")));
             assert_eq!(config.relays, [RELAY]);
+            // A link between two development apps contacts no public relay either.
+            assert!(config.rendezvous_relays.is_empty());
         } else {
             assert_eq!(app_data, Some(PathBuf::from("/data")));
             assert_eq!(config.relays, deployment::runtime_relays());
+            assert_eq!(config.rendezvous_relays, deployment::rendezvous_relays());
             assert!(!config.allow_loopback_relays);
         }
     }

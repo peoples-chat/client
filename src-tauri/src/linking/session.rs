@@ -15,7 +15,9 @@ use std::{
 
 use tokio::sync::mpsc;
 
-use nostr::prelude::{Event, EventId, Filter, Keys, Kind, PublicKey, RelayUrl, Timestamp};
+use nostr::prelude::{
+    Event, EventId, Filter, Keys, Kind, MachineReadablePrefix, PublicKey, RelayUrl, Timestamp,
+};
 use nostr_sdk::prelude::{Client, ClientNotification, RelayMessage, StreamExt};
 use transport_nostr_adapter::network_proxy;
 
@@ -36,9 +38,13 @@ pub enum SessionError {
     /// The session's time ran out.
     #[error("the session timed out")]
     Timeout,
-    /// No relay took the subscription or the message.
+    /// No relay could be reached: none connected, or none answered.
     #[error("no relay could be reached")]
     Unreachable,
+    /// Relays answered, but none took the subscription or the message: each that answered refused it (`OK false` or
+    /// `CLOSED`, such as "blocked: kind 24910 is not accepted by this relay"). The network is there.
+    #[error("no relay would carry the session")]
+    Refused,
     /// The relays' connection ended.
     #[error("the relays closed")]
     Closed,
@@ -55,12 +61,14 @@ pub enum SessionError {
 /// What a session needs of the relays. `SdkRelays` is the real one.
 pub trait Relays: Send {
     /// Subscribes to these filters, and resolves once at least one relay has them live: ephemeral events reach only
-    /// live subscribers, so the device that shows a code must be listening before it shows it.
+    /// live subscribers, so the device that shows a code must be listening before it shows it. A relay that closes the
+    /// subscription refused it; `Refused` when every relay that answered did.
     fn listen(
         &mut self,
         filters: Vec<Filter>,
     ) -> impl Future<Output = Result<(), SessionError>> + Send;
-    /// Sends to every relay; succeeds when at least one took it.
+    /// Sends to every relay; succeeds when at least one took it. `Refused` when none took it and at least one answered
+    /// with a refusal; `Unreachable` when none answered.
     fn publish(&self, event: &Event) -> impl Future<Output = Result<(), SessionError>> + Send;
     /// The next event of the subscriptions, from any relay, duplicates included. None once closed.
     fn next(&mut self) -> impl Future<Output = Option<Event>> + Send;
@@ -76,6 +84,20 @@ pub fn rendezvous_relays(defaults: &[String], hints: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Why no relay took a message, from each relay's failure. A relay's own answer (`OK false`) begins with one of NIP-01's
+/// machine-readable prefixes ("blocked:", "restricted:", "rate-limited:" …); the client's own failures ("relay not
+/// connected", a timeout) do not. One relay that answered is enough to know the network is there.
+pub fn not_sent<'a>(failures: impl IntoIterator<Item = &'a str>) -> SessionError {
+    if failures
+        .into_iter()
+        .any(|failure| MachineReadablePrefix::parse(failure).is_some())
+    {
+        SessionError::Refused
+    } else {
+        SessionError::Unreachable
+    }
 }
 
 /// The app's relays through its own SDK client, as MDK's NIP-46 sessions do: the relay plane has no way to send
@@ -134,16 +156,30 @@ impl Relays for SdkRelays {
             if asked == 0 {
                 return Err(SessionError::Unreachable);
             }
+            let mut live = 0;
+            let mut refused = 0;
             let deadline = tokio::time::Instant::now() + RELAY_WAIT;
             while !awaiting.is_empty() {
                 match tokio::time::timeout_at(deadline, self.notifications.recv()).await {
                     Ok(Some(ClientNotification::Message { relay_url, message })) => {
-                        if let RelayMessage::EndOfStoredEvents {
-                            subscription_id, ..
-                        } = message.as_ref()
-                            && subscription_id.as_ref() == &id
+                        // EOSE: live there. CLOSED: that relay refused the subscription.
+                        let (answer, took) = match message.as_ref() {
+                            RelayMessage::EndOfStoredEvents {
+                                subscription_id, ..
+                            } => (Some(subscription_id), true),
+                            RelayMessage::Closed {
+                                subscription_id, ..
+                            } => (Some(subscription_id), false),
+                            _ => (None, false),
+                        };
+                        if answer.is_some_and(|subscription| subscription.as_ref() == &id)
+                            && awaiting.remove(&relay_url).is_some()
                         {
-                            awaiting.remove(&relay_url);
+                            if took {
+                                live += 1;
+                            } else {
+                                refused += 1;
+                            }
                         }
                     }
                     Ok(Some(ClientNotification::Event { event, .. })) => {
@@ -154,8 +190,13 @@ impl Relays for SdkRelays {
                     Err(_) => break,
                 }
             }
-            if awaiting.len() == asked {
-                return Err(SessionError::Unreachable);
+            debug_assert!(live + refused + awaiting.len() == asked);
+            if live == 0 {
+                return Err(if refused > 0 {
+                    SessionError::Refused
+                } else {
+                    SessionError::Unreachable
+                });
             }
         }
         Ok(())
@@ -167,10 +208,10 @@ impl Relays for SdkRelays {
             .send_event(event)
             .await
             .map_err(|_| SessionError::Unreachable)?;
-        if output.success.is_empty() {
-            return Err(SessionError::Unreachable);
+        if !output.success.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        Err(not_sent(output.failed.values().map(String::as_str)))
     }
 
     async fn next(&mut self) -> Option<Event> {

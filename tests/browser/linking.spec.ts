@@ -283,4 +283,35 @@ test.describe("the old device: Link a new device", () => {
     await fits(page);
     await shot(page, "14-old-device-not-matched", testInfo);
   });
+
+  test("tells no network apart from relays that would not carry the link (#463)", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    if (!isDesktop(testInfo)) await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-code")).toBeVisible();
+    const evidence = (name: string) =>
+      page.screenshot({ path: `evidence/463/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+    await say(page, { type: "ended", reason: "unreachable" });
+    await expect(sheet.getByTestId("link-ended-unreachable")).toContainText("Couldn’t reach the network.Nothing was shared.");
+    await fits(page);
+    await evidence("1-no-network");
+    await say(page, { type: "ended", reason: "relaysRefused" });
+    const refused = sheet.getByTestId("link-ended-relaysRefused");
+    await expect(refused).toContainText("The link couldn’t get through.");
+    await expect(refused).toContainText(
+      "You’re online, but the services that pass the link between your devices turned it away. Nothing was shared. Try again later.",
+    );
+    await expect(sheet.getByTestId("link-ended-unreachable")).toHaveCount(0);
+    await fits(page);
+    await evidence("2-relays-refused");
+  });
+});
+
+test.describe("the new device: the code names the relays that carry it (#463)", () => {
+  test("shows the longer code with its two relays at both widths", async ({ page }, testInfo) => {
+    const screen = await openLink(page, testInfo);
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    await fits(page);
+    await page.screenshot({ path: `evidence/463/3-new-device-code-${testInfo.project.name}.png`, animations: "disabled" });
+  });
 });

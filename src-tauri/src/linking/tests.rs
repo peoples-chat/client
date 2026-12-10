@@ -24,7 +24,7 @@ use tokio::sync::broadcast;
 use zeroize::Zeroizing;
 
 use super::{
-    KIND, LABEL_PREFIX, Purpose, Role, VERSION,
+    KIND, LABEL_PREFIX, Purpose, Role, VERSION, device,
     frame::{
         self, AbortReason, FRAME_LEN, Frame, FrameError, Hello, Identity, IdentityError,
         MAX_RELAYS, PADDED_LEN,
@@ -33,7 +33,7 @@ use super::{
     limits::{self, Answers, HourlyLimit, LiveSessions, SESSIONS_PER_HOUR, Verdict, WrongTags},
     qr::{QrCode, QrError, Rid},
     schedule::{EphemeralKey, ScheduleError, SessionKeys, Transcript},
-    session::{Relays, SdkRelays, Session, SessionError, rendezvous_relays},
+    session::{Relays, SdkRelays, Session, SessionError, not_sent, rendezvous_relays},
     wire::{self, Address, MessageType, WireError},
 };
 
@@ -1547,6 +1547,104 @@ fn the_rendezvous_is_the_defaults_and_at_most_two_hints() {
     assert_eq!(rendezvous_relays(&defaults, &[]), defaults);
 }
 
+/// #463: the rendezvous relays first, then the runtime's, then the account's, each once; the code adds its hints.
+#[test]
+fn a_session_uses_the_rendezvous_relays_before_the_runtimes_and_the_accounts() {
+    let rendezvous = crate::runtime::deployment::rendezvous_relays();
+    let runtime = crate::runtime::deployment::runtime_relays();
+    let account: Vec<String> = crate::runtime::deployment::ACCOUNT_RELAYS
+        .iter()
+        .map(|relay| (*relay).to_owned())
+        .collect();
+    // A new device: no account yet.
+    assert_eq!(
+        device::own_relays(&rendezvous, &runtime, &[]),
+        [
+            "wss://nos.lol",
+            "wss://relay.primal.net",
+            "wss://relay.us.whitenoise.chat",
+            "wss://relay.eu.whitenoise.chat",
+            "wss://relay.peoples.chat",
+        ]
+    );
+    // A signed-in device: the account's list adds what is not there yet.
+    assert_eq!(
+        device::own_relays(&rendezvous, &runtime, &account),
+        [
+            "wss://nos.lol",
+            "wss://relay.primal.net",
+            "wss://relay.us.whitenoise.chat",
+            "wss://relay.eu.whitenoise.chat",
+            "wss://relay.peoples.chat",
+            "wss://whitenoise.nostrdev.com",
+        ]
+    );
+    // Development and tests: the runtime's relay only.
+    let local = vec!["ws://127.0.0.1:7777".to_owned()];
+    assert_eq!(device::own_relays(&[], &local, &local), local);
+}
+
+/// #463: a shown code names the rendezvous relays, so both devices meet on them; at most two, and only those a code
+/// can carry.
+#[test]
+fn a_shown_code_names_its_rendezvous_relays() {
+    let rendezvous = crate::runtime::deployment::rendezvous_relays();
+    let hints = device::shown_hints(&rendezvous);
+    assert_eq!(hints, ["wss://nos.lol", "wss://relay.primal.net"]);
+    let code = QrCode::new(Role::Target, [7; 32], hints.clone());
+    // The screens draw at most 180 bytes (src/features/profile/qrCode.ts, versions 1 to 9 at level M).
+    assert!(code.encode().len() <= 180, "{}", code.encode().len());
+    let scanned = QrCode::parse_for(Role::Source, &code.encode()).expect("a flow A code");
+    assert_eq!(scanned.relay_hints, hints);
+    // The scanner's relays then include them even if its own list lacks them.
+    let other_version = vec!["wss://relay.us.whitenoise.chat".to_owned()];
+    let relays = rendezvous_relays(&other_version, &scanned.relay_hints);
+    assert!(relays.contains(&"wss://nos.lol".to_owned()));
+    assert!(relays.contains(&"wss://relay.primal.net".to_owned()));
+    // A local relay (tests) or more than two: not in a code.
+    let many = vec![
+        "ws://127.0.0.1:7777".to_owned(),
+        "wss://a.example".to_owned(),
+        "wss://b.example".to_owned(),
+        "wss://c.example".to_owned(),
+    ];
+    assert_eq!(
+        device::shown_hints(&many),
+        ["wss://a.example", "wss://b.example"]
+    );
+    assert!(device::shown_hints(&[]).is_empty());
+}
+
+/// #463: a relay's own refusal is a refusal; the client's failures without one are the network.
+#[test]
+fn a_refusal_is_not_an_outage() {
+    assert_eq!(
+        not_sent(["blocked: kind 24910 is not accepted by this relay"]),
+        SessionError::Refused
+    );
+    assert_eq!(
+        not_sent([
+            "relay not connected",
+            "blocked: this relay only carries Marmot messaging events",
+        ]),
+        SessionError::Refused
+    );
+    assert_eq!(
+        not_sent(["restricted: not on the list"]),
+        SessionError::Refused
+    );
+    assert_eq!(
+        not_sent(["relay not connected", "timeout"]),
+        SessionError::Unreachable
+    );
+    // whitenoise.nostrdev.com answers without a prefix: alone, it cannot be told from the client's own errors.
+    assert_eq!(
+        not_sent(["event kind blocked by relay"]),
+        SessionError::Unreachable
+    );
+    assert_eq!(not_sent([]), SessionError::Unreachable);
+}
+
 // ----- Two sessions over a relay in this process -----
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1743,4 +1841,184 @@ async fn a_message_goes_to_every_relay_and_arrives_once() {
     for mut watcher in watchers {
         watcher.close().await;
     }
+}
+
+// ----- Relays that refuse the kind (#463) -----
+
+/// Answers the handover's events `OK false "blocked: …"`, as the White Noise relays and ours did on 10 December 2026.
+#[derive(Debug)]
+struct RefusesTheKind;
+
+impl nostr_sdk::local_relay::WritePolicy for RefusesTheKind {
+    fn admit_event<'a>(
+        &'a self,
+        event: &'a Event,
+        _: &'a std::net::SocketAddr,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = nostr_sdk::local_relay::WritePolicyResult> + Send + 'a,
+        >,
+    > {
+        use nostr_sdk::local_relay::WritePolicyResult;
+        let refused = event.kind == Kind::Custom(KIND);
+        Box::pin(async move {
+            if refused {
+                WritePolicyResult::reject(
+                    nostr::message::MachineReadablePrefix::Blocked,
+                    "kind 24910 is not accepted by this relay",
+                )
+            } else {
+                WritePolicyResult::Accept
+            }
+        })
+    }
+}
+
+/// Closes a subscription to the handover's kind `"blocked: …"`.
+#[derive(Debug)]
+struct RefusesTheKindsQueries;
+
+impl nostr_sdk::local_relay::QueryPolicy for RefusesTheKindsQueries {
+    fn admit_query<'a>(
+        &'a self,
+        query: &'a mut Filter,
+        _: &'a std::net::SocketAddr,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = nostr_sdk::local_relay::QueryPolicyResult> + Send + 'a,
+        >,
+    > {
+        use nostr_sdk::local_relay::QueryPolicyResult;
+        let refused = query
+            .kinds
+            .as_ref()
+            .is_some_and(|kinds| kinds.contains(&Kind::Custom(KIND)));
+        Box::pin(async move {
+            if refused {
+                QueryPolicyResult::reject(
+                    nostr::message::MachineReadablePrefix::Blocked,
+                    "event kind blocked by relay",
+                )
+            } else {
+                QueryPolicyResult::Accept
+            }
+        })
+    }
+}
+
+/// A relay that refuses the kind's events, and with `queries` its subscriptions too.
+async fn refusing_relay(queries: bool) -> (nostr_sdk::local_relay::LocalRelay, String) {
+    let builder = nostr_sdk::local_relay::LocalRelay::builder().write_policy(RefusesTheKind);
+    let builder = if queries {
+        builder.query_policy(RefusesTheKindsQueries)
+    } else {
+        builder
+    };
+    let relay = builder.build();
+    relay.run().await.expect("relay");
+    let url = relay.url().await.to_string();
+    (relay, url)
+}
+
+async fn shower_and_scanner(relays: &[String]) -> (Session<SdkRelays>, Session<SdkRelays>) {
+    let shower = Session::show(
+        SdkRelays::connect(relays).await.expect("relays"),
+        Role::Target,
+        rid(),
+        Duration::from_secs(30),
+    )
+    .await
+    .expect("show");
+    let scanner = Session::scan(
+        SdkRelays::connect(relays).await.expect("relays"),
+        Role::Source,
+        rid(),
+        Duration::from_secs(30),
+    )
+    .await
+    .expect("scan");
+    (shower, scanner)
+}
+
+/// Some relays refuse with `blocked:`, one takes the kind: both messages get through on that one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_gets_through_on_the_one_relay_that_carries_it() {
+    let (_white_noise, white_noise) = refusing_relay(false).await;
+    let (_nostrdev, nostrdev) = refusing_relay(true).await;
+    let carrier = nostr_sdk::local_relay::MockRelay::run()
+        .await
+        .expect("relay");
+    let relays = vec![white_noise, nostrdev, carrier.url().await.to_string()];
+    let (mut shower, mut scanner) = shower_and_scanner(&relays).await;
+
+    scanner
+        .send(MessageType::A1, &[1; 80])
+        .await
+        .expect("A1 goes out though two relays refuse it");
+    let got = shower.recv().await.expect("A1 arrives");
+    assert_eq!(got.message.body, [1; 80]);
+    shower.set_peer(got.from);
+    shower
+        .send(MessageType::A2, &[2; 32])
+        .await
+        .expect("A2 goes out");
+    let got = scanner.recv().await.expect("A2 arrives");
+    assert_eq!(got.message.body, [2; 32]);
+    shower.close().await;
+    scanner.close().await;
+}
+
+/// Every relay refuses: the network is there, no relay would carry the link. Not `Unreachable`.
+#[tokio::test(flavor = "multi_thread")]
+async fn when_every_relay_refuses_the_link_it_is_refused() {
+    let (_white_noise, white_noise) = refusing_relay(false).await;
+    let (_peoples, peoples) = refusing_relay(false).await;
+    let (_nostrdev, nostrdev) = refusing_relay(true).await;
+    // The subscriptions are taken by the first two, the messages by none.
+    let relays = vec![white_noise, peoples, nostrdev.clone()];
+    let (shower, mut scanner) = shower_and_scanner(&relays).await;
+    assert_eq!(
+        scanner.send(MessageType::A1, &[1; 80]).await.unwrap_err(),
+        SessionError::Refused
+    );
+    shower.close().await;
+    scanner.close().await;
+    // A relay that closes the subscription refused it too.
+    let refused = Session::show(
+        SdkRelays::connect(std::slice::from_ref(&nostrdev))
+            .await
+            .expect("relays"),
+        Role::Target,
+        rid(),
+        Duration::from_secs(30),
+    )
+    .await;
+    assert_eq!(refused.unwrap_err(), SessionError::Refused);
+}
+
+/// No relay answers at all: the network. Not a refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_connection_the_link_is_unreachable() {
+    // A port that nothing listens on.
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+        listener.local_addr().expect("address").port()
+    };
+    let relays = vec![format!("ws://127.0.0.1:{port}")];
+    let shown = Session::show(
+        SdkRelays::connect(&relays).await.expect("relays"),
+        Role::Target,
+        rid(),
+        Duration::from_secs(30),
+    )
+    .await;
+    assert_eq!(shown.unwrap_err(), SessionError::Unreachable);
+    let scanned = Session::scan(
+        SdkRelays::connect(&relays).await.expect("relays"),
+        Role::Source,
+        rid(),
+        Duration::from_secs(30),
+    )
+    .await;
+    assert_eq!(scanned.unwrap_err(), SessionError::Unreachable);
 }

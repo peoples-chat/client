@@ -47,8 +47,17 @@ struct Installation {
 
 impl Installation {
     async fn new(relay: &TestRelay) -> Self {
+        Self::with_rendezvous(relay, None).await
+    }
+
+    /// With `rendezvous` as the relay that carries a handover besides `relay`, as nos.lol does for the released app.
+    async fn with_rendezvous(relay: &TestRelay, rendezvous: Option<&TestRelay>) -> Self {
         let app_data = tempfile::tempdir().expect("temporary directory");
-        let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
+        let mut config =
+            testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
+        config.rendezvous_relays = rendezvous
+            .map(|relay| vec![relay.url().to_owned()])
+            .unwrap_or_default();
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
         let told: Arc<Mutex<Vec<CodeLinkState>>> = Arc::default();
@@ -80,7 +89,16 @@ impl Installation {
         nsec: &str,
         profile: Option<&str>,
     ) -> (Self, U64Text, ScopeAccount) {
-        let installation = Self::new(relay).await;
+        Self::signed_in_with_rendezvous(relay, None, nsec, profile).await
+    }
+
+    async fn signed_in_with_rendezvous(
+        relay: &TestRelay,
+        rendezvous: Option<&TestRelay>,
+        nsec: &str,
+        profile: Option<&str>,
+    ) -> (Self, U64Text, ScopeAccount) {
+        let installation = Self::with_rendezvous(relay, rendezvous).await;
         let relays = vec![TransportEndpoint(relay.url().to_owned())];
         let runtime = installation.owner.lease().expect("lease").runtime.clone();
         let setup = AccountSetupRequest {
@@ -693,5 +711,98 @@ async fn an_old_device_shows_at_most_ten_codes_an_hour() {
             reason: CodeLinkEndReason::RateLimited
         }
     );
+    old.owner.shut_down().await;
+}
+
+// ----- Relays that refuse the kind (#463) -----
+
+/// The app's own relay refuses the handover's kind "blocked: …", as the White Noise relays and ours do; the rendezvous
+/// relay carries it. The link completes, both ways of it on the rendezvous relay, the rest of it (MDK's pairing) on the
+/// app's relay.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_completes_on_the_rendezvous_relay_when_the_apps_relay_refuses_the_kind() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    relay.refuse_kind(crate::linking::KIND);
+    let rendezvous = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, account) =
+        Installation::signed_in_with_rendezvous(&relay, Some(&rendezvous), &nsec, Some("Anna"))
+            .await;
+    let new = Installation::with_rendezvous(&relay, Some(&rendezvous)).await;
+
+    let code = new.show().await;
+    old.links
+        .scan_code(old.handle(), scope, code)
+        .await
+        .expect("scan");
+    old.until("approve", |state| {
+        matches!(state, CodeLinkState::Approve { .. })
+    })
+    .await;
+    assert!(old.links.approve());
+    new.until("Sign in as …?", |state| {
+        matches!(state, CodeLinkState::ConfirmSignIn { .. })
+    })
+    .await;
+    assert!(new.links.answer_sign_in(true));
+    let done = |state: &CodeLinkState| {
+        matches!(
+            state,
+            CodeLinkState::Linked { .. } | CodeLinkState::Ended { .. }
+        )
+    };
+    let linked = CodeLinkState::Linked {
+        account_id_hex: account.account_id_hex.clone(),
+    };
+    let json = |state: CodeLinkState| serde_json::to_value(state).expect("serialise");
+    assert_eq!(json(new.until("linked", done).await), json(linked.clone()));
+    assert_eq!(json(old.until("linked", done).await), json(linked));
+    assert_eq!(new.accounts().await, 1);
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+/// No relay takes the kind: the old device says no relay would carry the link, not that the network is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn when_no_relay_carries_the_kind_the_link_ends_refused() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    relay.refuse_kind(crate::linking::KIND);
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, _) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let new = Installation::new(&relay).await;
+
+    // The relay takes the subscription, so the new device shows its code; its answer is refused.
+    let code = new.show().await;
+    old.links
+        .scan_code(old.handle(), scope, code)
+        .await
+        .expect("scan");
+    assert_eq!(old.ended().await, CodeLinkEndReason::RelaysRefused);
+    assert_eq!(new.accounts().await, 0);
+    assert!(new.links.cancel());
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+/// No connection at all: the network.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_connection_the_link_ends_unreachable() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, _) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let code = QrCode::new(
+        crate::linking::Role::Target,
+        EphemeralKey::generate().public(),
+        vec![],
+    );
+    relay.set_offline(true);
+    old.links
+        .scan_code(old.handle(), scope, code.encode().to_string())
+        .await
+        .expect("scan");
+    assert_eq!(old.ended().await, CodeLinkEndReason::Unreachable);
     old.owner.shut_down().await;
 }

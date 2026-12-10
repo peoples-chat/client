@@ -80,6 +80,8 @@ export function endingOf(reason: CodeLinkEndReason, side: CodeLinkSide): Ending 
       return { title: "devices.code-remote-signer", text: "devices.code-remote-signer-text", retry: false };
     case "unreachable":
       return { title: "devices.code-unreachable", text: nothingShared, retry: true };
+    case "relaysRefused":
+      return { title: "devices.code-refused", text: "devices.code-refused-text", retry: true };
     case "replaced":
       return { title: "devices.code-stopped", text: "devices.code-replaced", retry: true };
     case "linkFailed":
@@ -110,6 +112,7 @@ export const endReasons: readonly CodeLinkEndReason[] = [
   "rateLimited",
   "remoteSigner",
   "unreachable",
+  "relaysRefused",
   "replaced",
   "linkFailed",
   "setupNeeded",

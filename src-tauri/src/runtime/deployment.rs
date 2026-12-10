@@ -28,6 +28,13 @@ pub const ACCOUNT_RELAYS: [&str; 6] = [
     "wss://relay.peoples.chat",
 ];
 
+/// Relays that carry the ephemeral events of a handover between two devices (device linking, kind 24910), besides the
+/// runtime's and the account's. Tried on 10 December 2026 with a throwaway key and one ephemeral event each (#463):
+/// nos.lol and relay.primal.net accepted kind 24910; relay.us.whitenoise.chat, relay.eu.whitenoise.chat,
+/// whitenoise.nostrdev.com and relay.peoples.chat refused it ("blocked: …"). See docs/device-linking-protocol.md 6.14.
+/// The device that shows a code names the first two in it, so a device with another list meets it on these.
+pub const RENDEZVOUS_RELAYS: [&str; 2] = ["wss://nos.lol", "wss://relay.primal.net"];
+
 /// Where account setup also looks for an account's relay list and profile.
 const DISCOVERY_RELAYS: [&str; 5] = [
     "wss://purplepag.es",
@@ -106,6 +113,11 @@ pub fn service_endpoints() -> MarmotServiceEndpoints {
 /// The relays the runtime starts with.
 pub fn runtime_relays() -> Vec<String> {
     owned(&INBOX_RELAYS)
+}
+
+/// The relays a handover uses besides the runtime's and the account's.
+pub fn rendezvous_relays() -> Vec<String> {
+    owned(&RENDEZVOUS_RELAYS)
 }
 
 /// The NIP-65 default for a runtime started with `runtime_relays`. A custom (development or test) set is used as given.
@@ -207,6 +219,30 @@ mod tests {
         for relay in INBOX_RELAYS {
             assert!(ACCOUNT_RELAYS.contains(&relay));
         }
+    }
+
+    /// #463: the relays that took kind 24910 on 10 December 2026, none that refused it, and each one a code can name.
+    #[test]
+    fn rendezvous_relays_are_those_that_carried_the_handover() {
+        assert_eq!(
+            rendezvous_relays(),
+            ["wss://nos.lol", "wss://relay.primal.net"]
+        );
+        for refused in [
+            "wss://relay.us.whitenoise.chat",
+            "wss://relay.eu.whitenoise.chat",
+            "wss://whitenoise.nostrdev.com",
+            "wss://relay.peoples.chat",
+        ] {
+            assert!(!RENDEZVOUS_RELAYS.contains(&refused), "{refused}");
+        }
+        for relay in RENDEZVOUS_RELAYS {
+            assert!(crate::linking::qr::valid_hint(relay), "{relay}");
+        }
+        assert_eq!(
+            crate::runtime::RuntimeConfig::production().rendezvous_relays,
+            rendezvous_relays()
+        );
     }
 
     #[test]

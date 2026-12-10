@@ -11,13 +11,17 @@ import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { scopedCommands } from "../scoped";
 
-/** RFC 4648 base32 of 49 bytes without padding, as a real code without relay hints. */
-const codeLength = 79;
+/**
+ * RFC 4648 base32 of 86 bytes without padding, as a real code of the released app: 49 bytes and its two rendezvous
+ * relays as hints, wss://nos.lol and wss://relay.primal.net (#463). A code without hints has 79; the fake takes both.
+ */
+const codeLength = 138;
+const shortestCode = 79;
 
 /** A new device's code (flag 0), as the fake shows it. Not a real code: nothing can be derived from it. */
-export const fakeTargetCode = `PCL1:AA${"FAKECODE".repeat(10)}`.slice(0, 5 + codeLength);
+export const fakeTargetCode = `PCL1:AA${"FAKECODE".repeat(18)}`.slice(0, 5 + codeLength);
 /** An old device's code (flag 1, flow B): the old device refuses it as one of its own role. */
-export const fakeSourceCode = `PCL1:AE${"FAKECODE".repeat(10)}`.slice(0, 5 + codeLength);
+export const fakeSourceCode = `PCL1:AE${"FAKECODE".repeat(18)}`.slice(0, 5 + codeLength);
 /** The account the fake's other device sends. */
 export const fakeLinkedAccount = { accountIdHex: "a".repeat(64), displayName: "Anna", npub: `npub1${"q".repeat(58)}` };
 /**
@@ -53,7 +57,7 @@ function scanned(text: string): CodeLinkEndReason | "target" | "source" {
   const code = text.trim();
   if (!code.startsWith("PCL1:")) return "notACode";
   const body = code.slice(5);
-  if (!/^[A-Z2-7]+$/.test(body) || body.length < codeLength) return "damagedCode";
+  if (!/^[A-Z2-7]+$/.test(body) || body.length < shortestCode) return "damagedCode";
   // The flag byte is the first eight bits: the first letter and the top three bits of the second.
   if (body[0] !== "A") return "damagedCode";
   const second = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(body[1] ?? "");
