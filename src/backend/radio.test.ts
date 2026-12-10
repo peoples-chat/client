@@ -377,6 +377,74 @@ describe("without the internet in the fake (#1032)", () => {
   });
 });
 
+describe("the radio's settings over the fake (#486)", () => {
+  const narrowAt22 = { frequencyKhz: 869_618, bandwidthHz: 62_500, spreadingFactor: 8, codingRate: 8, txPowerDbm: 22 };
+  const upperAt22 = { ...narrowAt22, frequencyKhz: 869_900 };
+
+  async function scope() {
+    const backend = createFakeBackend();
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    return { backend, commands, scopeId };
+  }
+
+  it("checks nothing without a radio, and nothing without a country it knows", async () => {
+    const { commands, scopeId } = await scope();
+    expect(await unwrap(commands.radioSettingsCheck(scopeId, "DK"))).toBeNull();
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+    expect(await unwrap(commands.radioSettingsCheck(scopeId, "IS"))).toEqual({
+      current: narrowAt22,
+      currentName: "EU/UK (Narrow)",
+      country: null,
+      legal: { kind: "unknown" },
+      suggestion: null,
+    });
+  });
+
+  it("flags a radio outside Denmark's limits and suggests its contacts' preset at a legal power", async () => {
+    const { backend, commands, scopeId } = await scope();
+    backend.radio.plug("/dev/cu.upper", { ...fakeRadio, publicKey: "ee".repeat(32), frequencyKhz: 869_900 });
+    await unwrap(commands.pairRadio(scopeId, "/dev/cu.upper"));
+    expect(await unwrap(commands.radioSettingsCheck(scopeId, "dk"))).toEqual({
+      current: upperAt22,
+      currentName: null,
+      country: { code: "DK", name: "Denmark" },
+      legal: { kind: "abovePower", band: "869.7–870 MHz", maxPowerDbm: 13.97 },
+      suggestion: {
+        settings: narrowAt22,
+        presetName: "EU/UK (Narrow)",
+        // Bob and Cara: the fake's contacts with a MeshCore radio, other than Alice.
+        why: { kind: "contacts", using: 2, withRadio: 2 },
+        power: { kind: "kept" },
+        changes: true,
+      },
+    });
+    // With fewer than two contacts with a radio: the Danish community's preset.
+    backend.radio.setContactRadio(bob.accountIdHex, false);
+    const check = await unwrap(commands.radioSettingsCheck(scopeId, "DK"));
+    expect(check?.suggestion?.why).toMatchObject({ kind: "community", country: "Denmark", sourceSite: "meshguide.dk" });
+  });
+
+  it("applies legal settings when asked, and says when it can't", async () => {
+    const { backend, commands, scopeId } = await scope();
+    expect(await unwrap(commands.applyRadioSettings(scopeId, "DK", narrowAt22))).toEqual({ kind: "noRadio" });
+    backend.radio.plug("/dev/cu.upper", { ...fakeRadio, publicKey: "ee".repeat(32), frequencyKhz: 869_900 });
+    await unwrap(commands.pairRadio(scopeId, "/dev/cu.upper"));
+    expect(await unwrap(commands.applyRadioSettings(scopeId, "DK", upperAt22))).toEqual({ kind: "notAllowed" });
+    expect(await unwrap(commands.applyRadioSettings(scopeId, null, narrowAt22))).toEqual({ kind: "notAllowed" });
+    backend.radio.onSettings("refuse");
+    expect(await unwrap(commands.applyRadioSettings(scopeId, "DK", narrowAt22))).toEqual({ kind: "failed", problem: "refused" });
+    backend.radio.onSettings("ignore");
+    expect(await unwrap(commands.applyRadioSettings(scopeId, "DK", narrowAt22))).toEqual({ kind: "notTaken", readBack: upperAt22 });
+    expect((await unwrap(commands.radioState(scopeId))).radio?.frequencyKhz).toBe(869_900);
+    backend.radio.onSettings("take");
+    expect(await unwrap(commands.applyRadioSettings(scopeId, "DK", narrowAt22))).toEqual({ kind: "applied", settings: narrowAt22 });
+    const radio = (await unwrap(commands.radioState(scopeId))).radio;
+    expect(radio).toMatchObject({ frequencyKhz: 869_618, expectedPreset: true });
+    expect((await unwrap(commands.radioSettingsCheck(scopeId, "DK")))?.suggestion?.changes).toBe(false);
+  });
+});
+
 describe("the real commands", () => {
   it("send the scope and the chat", async () => {
     const calls: unknown[] = [];
@@ -389,11 +457,16 @@ describe("the real commands", () => {
     await unwrap(commands.radioMessages("7", "c1c1"));
     await unwrap(commands.radioPorts("7", "bluetooth"));
     await unwrap(commands.pairRadio("7", FAKE_RADIO_PORT));
+    await commands.radioSettingsCheck("7", "DK");
+    const settings = { frequencyKhz: 869_618, bandwidthHz: 62_500, spreadingFactor: 8, codingRate: 8, txPowerDbm: 22 };
+    await commands.applyRadioSettings("7", "DK", settings);
     expect(calls).toEqual([
       ["chat_reach", { scopeId: "7", groupIdHex: "c1c1" }],
       ["radio_messages", { scopeId: "7", groupIdHex: "c1c1" }],
       ["radio_ports", { scopeId: "7", link: "bluetooth" }],
       ["pair_radio", { scopeId: "7", path: FAKE_RADIO_PORT }],
+      ["radio_settings_check", { scopeId: "7", country: "DK" }],
+      ["apply_radio_settings", { scopeId: "7", country: "DK", settings }],
     ]);
   });
 });

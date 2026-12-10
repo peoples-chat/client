@@ -13,10 +13,10 @@ use meshcore_rs::MeshCore;
 use meshcore_rs::commands::CommandHandler;
 use meshcore_rs::events::{Contact, EventDispatcher};
 use meshcore_rs::reader::MessageReader;
-use peoples_chat_fake_radio::{Config, FakeRadio, pair, put_in_range};
+use peoples_chat_fake_radio::{Config, FakeRadio, Settings, SettingsAnswer, pair, put_in_range};
 use peoples_chat_lib::radio::{
     ContactKind, MAX_TEXT_BYTES, Mesh, MeshCoreRadio, Radio, RadioContact, RadioError, RadioEvent,
-    Sent,
+    RadioSettings, Sent,
 };
 use tokio::sync::mpsc;
 
@@ -684,4 +684,80 @@ async fn a_radio_that_does_not_answer_is_not_connected() {
         .err()
         .expect("no radio there");
     assert!(matches!(error, RadioError::Timeout), "{error:?}");
+}
+
+// Setting the radio's settings (#486).
+
+/// MeshCore's EU/UK (Deprecated) preset at 14 dBm: the fake starts on EU/UK (Narrow) at 22.
+const WIDE_AT_14: RadioSettings = RadioSettings {
+    frequency_mhz: 869.525,
+    bandwidth_khz: 250.0,
+    spreading_factor: 11,
+    coding_rate: 5,
+    tx_power_dbm: 14,
+};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_adapter_sets_the_radio_s_settings_and_reads_them_back() {
+    let radio = fake("Ada").await;
+    let adapter = connect(&radio).await;
+    let before = adapter.info().await.unwrap().settings;
+    assert_eq!(before.frequency_mhz, 869.618);
+    assert_eq!(before.tx_power_dbm, 22);
+
+    adapter.set_settings(&WIDE_AT_14).await.unwrap();
+    assert_eq!(adapter.info().await.unwrap().settings, WIDE_AT_14);
+    assert_eq!(
+        radio.settings(),
+        Settings {
+            frequency_khz: 869_525,
+            bandwidth_hz: 250_000,
+            spreading_factor: 11,
+            coding_rate: 5,
+            tx_power_dbm: 14,
+        }
+    );
+    // The two companion commands, as MeshCore lays them out: 11 with the frequency in kHz and the bandwidth in Hz as
+    // little-endian u32s, SF and CR; then 12 with the power in dBm.
+    let sent: Vec<Vec<u8>> = radio
+        .commands()
+        .into_iter()
+        .filter(|command| matches!(command.first(), Some(11 | 12)))
+        .collect();
+    let mut params = vec![11];
+    params.extend_from_slice(&869_525u32.to_le_bytes());
+    params.extend_from_slice(&250_000u32.to_le_bytes());
+    params.extend_from_slice(&[11, 5]);
+    assert_eq!(sent, vec![params, vec![12, 14]]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_radio_that_refuses_settings_is_reported_at_once_and_keeps_its_own() {
+    let radio = fake("Ada").await;
+    let adapter = connect(&radio).await;
+    let before = adapter.info().await.unwrap().settings;
+    radio.on_settings(SettingsAnswer::Refuse);
+    let started = std::time::Instant::now();
+    let error = adapter.set_settings(&WIDE_AT_14).await.unwrap_err();
+    assert!(matches!(error, RadioError::Refused(_)), "{error:?}");
+    // An error answer, not a timeout.
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(adapter.info().await.unwrap().settings, before);
+
+    // More power than the radio can: refused too.
+    radio.on_settings(SettingsAnswer::Take);
+    let too_strong = RadioSettings {
+        tx_power_dbm: 30,
+        ..WIDE_AT_14
+    };
+    assert!(matches!(
+        adapter.set_settings(&too_strong).await,
+        Err(RadioError::Refused(_))
+    ));
+
+    // One that says yes and keeps its own: reading back tells.
+    radio.on_settings(SettingsAnswer::Ignore);
+    let now = adapter.info().await.unwrap().settings;
+    adapter.set_settings(&WIDE_AT_14).await.unwrap();
+    assert_eq!(adapter.info().await.unwrap().settings, now);
 }
