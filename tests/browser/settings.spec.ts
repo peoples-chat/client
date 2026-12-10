@@ -428,7 +428,7 @@ test("a profile whose private key is not on this device is offered to sign in ag
   const row = page.getByTestId("switcher").getByTestId(/^key-missing-/);
   await expect(row).toContainText("Jonas Kjær");
   await expect(row).toContainText("Sign in again");
-  await expect(row).toContainText("Its private key isn’t stored on this device.");
+  await expect(row).toContainText("Its profile key isn’t stored on this device.");
   await fits(page);
   await shot968(page, "switcher", testInfo);
   await row.click();
@@ -450,7 +450,7 @@ test("the welcome names the profile whose private key is not on this device", as
   await page.goto("/tests/browser/settings/index.html?accounts=1&keymissing");
   await expect(page.getByTestId("welcome")).toBeVisible();
   await expect(page.getByTestId("key-missing-notice")).toHaveText(
-    "The private key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
+    "The profile key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
   );
   await fits(page);
   await shot968(page, "welcome", testInfo);

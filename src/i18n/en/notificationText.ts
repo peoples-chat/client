@@ -5,7 +5,7 @@
 export const notificationText = {
   "new-encrypted-message": "New encrypted message",
   "group-invite": "Group invite",
-  "invitation-to": "Invitation to {group}",
+  "invitation-to": "Request to join {group}",
   "open-to-view-invite": "Open peoples.chat to view the invite",
   "removed-from-chat": "You were removed from this chat.",
   "now-admin": "You are now an admin.",

@@ -7,9 +7,9 @@ export const chatDetails = {
   "open-of": "Chat details of {name}",
   "open-group-of": "Group details of {name}",
   more: "More",
-  "copy-id": "Copy ID",
-  "id-copied": "ID copied",
-  "copy-failed": "Couldn't copy the ID",
+  "copy-id": "Copy code",
+  "id-copied": "Code copied",
+  "copy-failed": "Couldn't copy the code",
   "add-to-group": "Add to a group",
   mute: "Mute",
   unmute: "Unmute",
@@ -21,5 +21,5 @@ export const chatDetails = {
   report: "Report",
   /** 5.3.29: the row that holds the person's address and code, so that no key shows on the page. */
   "share-contact": "Share contact",
-  "share-contact-hint": "Copy {name}'s address or show the code",
+  "share-contact-hint": "Copy {name}'s code or show it",
 };

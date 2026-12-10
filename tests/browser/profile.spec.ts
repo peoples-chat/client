@@ -116,7 +116,7 @@ test("the focus goes through a profile from the top", async ({ page }) => {
   await expect(page.getByTestId("chat-notifications")).toBeVisible();
   await page.getByTestId("view-photo").focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Copy npub" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Copy code" })).toBeFocused();
   for (const id of ["profile-message", "chat-notifications", "nickname", "groups", "add-to-group", "follow"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
@@ -148,7 +148,7 @@ test("groups in common, and adding to one", async ({ page }, testInfo) => {
   await shot(page, "add-to-group", testInfo);
   await openPerson(page, "empty");
   await page.getByTestId("add-to-group").click();
-  await expect(page.getByText("No Available Groups")).toBeVisible();
+  await expect(page.getByText("No available groups")).toBeVisible();
   await shot(page, "add-to-group-none", testInfo);
 });
 

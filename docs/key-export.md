@@ -46,15 +46,19 @@ The page opens on the export, in place: no sheet and no choice of a kind of copy
 
 ## More options: the keys themselves
 
-A row "More options" ("Public key and private key") under the export opens, in place:
+A row "More options" ("Public key and unprotected profile key") under the export opens, in place:
 
 - **Public key**: the `npub`, cut in the middle where there is no room, with the ordinary copy button.
-- **Private key**: dots, with Copy and Show. Each first asks White Noise's question ("Copy private key?" / "Show private
-  key?", "Keep this key safe and don’t share it with anyone…"); Show then shows the `nsec` until hidden again. A copy goes
-  through `copySecretText` (below) and the hint says "Copied. It leaves the clipboard in two minutes."
+- **Unprotected profile key**: dots, with Copy and Show. Each first asks White Noise's question in our words ("Copy your
+  profile key?" / "Show your profile key?", "Keep this key safe and don’t share it with anyone…"); Show then shows the
+  `nsec` until hidden again. A copy goes through `copySecretText` (below) and the hint says "Copied. It leaves the clipboard
+  in two minutes."
 
 A profile whose key is not on this device has no export: the page shows the public key, and either the remote signer's
-section or "This account cannot export a private key."
+section or "This profile can’t give out its profile key."
+
+Since #411 (UI spec U9) the page says "profile key" where White Noise says "private key", and "Back up your profile" where
+it says export.
 
 ## Signing in with the protected copy (#1010)
 

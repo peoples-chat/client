@@ -453,16 +453,16 @@ describe("the filter (#1079)", () => {
     show([fakeChat({ title: "Bakers", message: "Hi" }, 1)]);
     await row(1);
     press("list-filter-direct");
-    expect((await screen.findByTestId("list-filter-empty-direct")).textContent).toBe("No Direct Chats");
+    expect((await screen.findByTestId("list-filter-empty-direct")).textContent).toBe("No one-to-one chats");
     press("list-filter-archived");
     expect((await screen.findByTestId("list-filter-empty-archived")).textContent).toBe(
-      "No Archived ChatsChats you archive will appear here.",
+      "No archived chatsChats you archive will appear here.",
     );
     cleanup();
     show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
     await row(1);
     press("list-filter-groups");
-    expect((await screen.findByTestId("list-filter-empty-groups")).textContent).toBe("No Groups");
+    expect((await screen.findByTestId("list-filter-empty-groups")).textContent).toBe("No groups");
   });
 
   it("says so when the last archived chat is restored", async () => {
@@ -471,7 +471,7 @@ describe("the filter (#1079)", () => {
     press("list-filter-archived");
     fireEvent.contextMenu(await row(9));
     press("action-unarchive");
-    expect((await screen.findByTestId("list-filter-empty-archived")).textContent).toContain("No Archived Chats");
+    expect((await screen.findByTestId("list-filter-empty-archived")).textContent).toContain("No archived chats");
   });
 
   it("puts a declined request (left and archived) under Archived, not in All", async () => {
@@ -582,7 +582,7 @@ describe("searching", () => {
       ],
     });
     search("nothing like it");
-    expect(await screen.findByText("No Results")).toBeTruthy();
+    expect(await screen.findByText("No results")).toBeTruthy();
     search("  ");
     await waitFor(() => expect(titles().length).toBe(10));
   });

@@ -37,7 +37,7 @@ With `invite`, which New chat passes, a picker that finds nobody ends in an invi
 
 - **Nobody known yet:** the empty hint and an "Invite" button. The hint is
   "Find people by name, scan their code, or send them your link." where the sheet has a link row, else
-  "Paste an npub or a name@domain address to start chatting."
+  "Paste someone’s code or a name@domain address to start chatting."
 - **A name that finds nobody** (and the search did not fail): "{name} is not here yet", with "Invite {name}" and the hint
   "Send {name} your invite link. The moment they join, you land in a chat together."
   A search that failed says so, with Retry, and invites nobody.

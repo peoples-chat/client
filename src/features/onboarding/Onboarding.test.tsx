@@ -142,12 +142,12 @@ describe("welcome", () => {
 
   it("asks once to agree to the terms, when there are any", async () => {
     show({ terms: agreements });
-    const agree = await screen.findByRole("button", { name: "Agree & Continue" });
+    const agree = await screen.findByRole("button", { name: "Agree & continue" });
     expect(screen.getByTestId("terms").textContent).toBe(
-      "Welcome to peoples.chatBy continuing, you agree to our Terms of Service and Acceptable Use Policy.",
+      "Welcome to peoples.chatBy continuing, you agree to our Terms of service and Acceptable use policy.",
     );
-    expect(screen.getByRole("link", { name: "Terms of Service" }).getAttribute("href")).toBe(agreements.termsOfService);
-    expect(screen.getByRole("link", { name: "Acceptable Use Policy" }).getAttribute("href")).toBe(agreements.acceptableUse);
+    expect(screen.getByRole("link", { name: "Terms of service" }).getAttribute("href")).toBe(agreements.termsOfService);
+    expect(screen.getByRole("link", { name: "Acceptable use policy" }).getAttribute("href")).toBe(agreements.acceptableUse);
     expect(screen.queryByTestId("create-account")).toBeNull();
     fireEvent.click(agree);
     expect(document.activeElement).toBe(screen.getByTestId("create-account"));
@@ -383,11 +383,11 @@ describe("the form", () => {
 
 describe("a failure", () => {
   it.each([
-    ["createIdentity", "Couldn’t finish sign-up", "Couldn’t create your account. Please try again."],
+    ["createIdentity", "Couldn’t finish sign-up", "Couldn’t create your profile. Please try again."],
     [
       "readiness",
       "Couldn’t finish sign-up",
-      "Couldn’t finish setting up your account. Check your connection and try again.",
+      "Couldn’t finish setting up your profile. Check your connection and try again.",
     ],
     ["uploadPhoto", "Couldn’t upload photo", "Couldn’t upload your photo. Please try again or choose another photo."],
     ["publishProfile", "Couldn’t finish sign-up", "Couldn’t save your profile details. Please try again."],
@@ -409,7 +409,7 @@ describe("a failure", () => {
     await openForm();
     submit();
     const dialog = await alert("sign-up-failure");
-    expect(dialog.getByText("Your relays refused this update because it's too large.")).toBeTruthy();
+    expect(dialog.getByText("Your servers refused this update because it's too large.")).toBeTruthy();
     expect(dialog.queryByRole("button", { name: "Retry" })).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Close" }));
     expect(screen.queryByTestId("sign-up-failure")).toBeNull();
@@ -458,7 +458,7 @@ describe("starting over", () => {
 
   it("asks first, then removes the account and empties the form", async () => {
     const question = await failedForm();
-    expect(question.getByText(/discard your name, photo, and unfinished account/)).toBeTruthy();
+    expect(question.getByText(/discard your name, photo, and unfinished profile/)).toBeTruthy();
     fireEvent.click(question.getByRole("button", { name: "Cancel" }));
     expect(service.count("removeAccount")).toBe(0);
     press("sign-up-more");
@@ -530,7 +530,7 @@ describe("an unfinished sign-up", () => {
 
     press("discard-draft");
     const question = await alert("discard-question");
-    expect(question.getByText(/All accounts and anything already uploaded or published are kept/)).toBeTruthy();
+    expect(question.getByText(/All profiles and anything already uploaded or published are kept/)).toBeTruthy();
     fireEvent.click(question.getByRole("button", { name: "Discard draft" }));
     expect(await screen.findByTestId("create-account")).toBeTruthy();
     expect(localStorage.getItem(draftKey)).toBeNull();
@@ -663,7 +663,7 @@ describe("the photo", () => {
     expect(dialog.getByRole("heading", { name: "Couldn’t add photo" })).toBeTruthy();
     expect(dialog.getByText(message)).toBeTruthy();
     const pick = vi.spyOn(HTMLInputElement.prototype, "click");
-    fireEvent.click(dialog.getByRole("button", { name: "Choose Another Photo" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Choose another photo" }));
     expect(pick).toHaveBeenCalled();
   });
 

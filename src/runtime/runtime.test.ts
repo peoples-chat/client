@@ -75,10 +75,10 @@ describe("runtime errors", () => {
   it.each([
     ["runtimeOwnershipContention", "peoples.chat is still finishing another secure background operation. Please try again."],
     ["runtimeUnavailable", "The secure runtime isn't ready yet. Try again in a moment."],
-    ["accountWorkerBusy", "This account is still catching up. Try again in a moment."],
+    ["accountWorkerBusy", "This profile is still catching up. Try again in a moment."],
     ["storageFull", "This device is out of storage. Free up some space and try again."],
-    ["keystoreUnavailable", "The account keystore is unavailable right now."],
-    ["secretNotFound", "This account’s private key isn’t stored on this device."],
+    ["keystoreUnavailable", "The profile key store is unavailable right now."],
+    ["secretNotFound", "The profile key isn’t stored on this device."],
     ["io", "Please try again."],
   ])("explain %s", (code, text) => {
     expect(t(runtimeErrorMessage({ code }))).toBe(text);

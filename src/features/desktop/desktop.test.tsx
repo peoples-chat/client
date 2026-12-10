@@ -198,7 +198,7 @@ describe("the menu bar", () => {
     const backend = open();
     await screen.findByTestId("shell");
     await waitFor(() => expect(backend.calls("setDesktopLabels")[0]?.[0]).toEqual(desktopLabels(t)));
-    expect(desktopLabels(t)).toMatchObject({ newChat: "New Chat…", settings: "Settings…", trayUnread: "{app} · {count} unread" });
+    expect(desktopLabels(t)).toMatchObject({ newChat: "New chat…", settings: "Settings…", trayUnread: "{app} · {count} unread" });
     await waitFor(() =>
       expect(backend.calls("setMenuState").at(-1)?.[0]).toEqual({ messenger: true, newChatOpen: false, chatOpen: false, infoOpen: false }),
     );

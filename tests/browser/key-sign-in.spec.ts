@@ -99,7 +99,7 @@ base("a file: the protected copy asks for its password, anything else says it ho
     await (await chooser).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
   };
   await choose("shopping list\n");
-  await expect(page.getByRole("alert")).toHaveText("This file doesn't contain a private key.");
+  await expect(page.getByRole("alert")).toHaveText("This file doesn't contain a profile key.");
   await fits(page);
   await shot(page, "file-not-a-key", testInfo);
   await choose(`${fakeProtectedKey}\n`);
@@ -138,7 +138,7 @@ test("another code gets a hint, and the scanner stays open", async ({ sees }, te
   await page.goto(address("?phone=android"));
   await page.getByTestId("sign-in").click();
   await page.getByTestId("key-scan").click();
-  await expect(page.getByTestId("scanner-hint")).toHaveText("This QR code doesn't contain a private key.");
+  await expect(page.getByTestId("scanner-hint")).toHaveText("This QR code doesn't contain a profile key.");
   await fits(page);
   await shot(page, "scan-not-a-key", testInfo);
 });

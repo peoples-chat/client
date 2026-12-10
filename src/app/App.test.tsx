@@ -94,7 +94,7 @@ describe("the root", () => {
     const backend = createFakeBackend();
     const gate = backend.hold("runtimeState");
     showOwn(backend);
-    expect(screen.getByRole("status").textContent).toBe("Starting Marmot");
+    expect(screen.getByRole("status").textContent).toBe("Starting peoples.chat");
     gate.release();
     expect(await screen.findByRole("heading", { name: "Chats" })).toBeTruthy();
     expect(await screen.findByText("Weekend trip")).toBeTruthy();
@@ -103,8 +103,8 @@ describe("the root", () => {
   it.each([
     ["runtimeOwnershipContention", "peoples.chat is still finishing another secure background operation. Please try again."],
     ["storageFull", "This device is out of storage. Free up some space and try again."],
-    ["secretNotFound", "This account’s private key isn’t stored on this device."],
-    ["keystoreUnavailable", "The account keystore is unavailable right now."],
+    ["secretNotFound", "The profile key isn’t stored on this device."],
+    ["keystoreUnavailable", "The profile key store is unavailable right now."],
     ["io", "Please try again."],
   ] as const)("says why it failed (%s), and tries again", async (code, message) => {
     const backend = createFakeBackend();
@@ -240,7 +240,7 @@ describe("the shell on a desktop", () => {
     fireEvent.click(screen.getByTestId("rail-calls"));
     expect(screen.getByRole("heading", { name: "Calls" })).toBeTruthy();
     // Emil is no account of the fake's: the list says so, and the pane does not say it again (CallLog.test.tsx has the log).
-    expect(await screen.findAllByText("This account isn’t signed in on this device.")).toHaveLength(1);
+    expect(await screen.findAllByText("This profile isn’t signed in on this device.")).toHaveLength(1);
     expect(screen.getByTestId("rail-calls").getAttribute("aria-current")).toBe("page");
     expect(screen.getByTestId("rail-chats").getAttribute("aria-current")).toBeNull();
     fireEvent.click(screen.getByTestId("rail-profile"));
@@ -392,7 +392,7 @@ describe("the version in the settings", () => {
   it("is what the back end reports", async () => {
     showOwn(createFakeBackend({ appInfo: async () => ({ version: "1.2.3", mdkVersion: "4.5.6", mdkCommit: "abc" }) }));
     fireEvent.click(await screen.findByTestId("rail-profile"));
-    expect((await screen.findByTestId("version")).textContent).toBe("Version 1.2.3, MDK 4.5.6");
+    expect((await screen.findByTestId("version")).textContent).toBe("Version 1.2.3");
   });
 
   it("says when it is loading or failed, and tries again", async () => {
@@ -405,6 +405,6 @@ describe("the version in the settings", () => {
     gate.release();
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Please try again.");
     press("Retry");
-    expect((await screen.findByTestId("version")).textContent).toBe("Version 0.1.0, MDK 0.22.0");
+    expect((await screen.findByTestId("version")).textContent).toBe("Version 0.1.0");
   });
 });

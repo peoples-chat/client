@@ -44,7 +44,7 @@ test("cards for a page, a page without a picture, a note, an article and another
   await expect(page.getByTestId("preview-image").first()).toHaveAttribute("data-state", "loaded");
   await expect(page.getByTestId("link-preview-title").first()).toHaveText("The quiet web: why small chats are coming back");
   await expect(page.locator("[data-testid=nostr-card][data-kind=note]")).toContainText("Just shipped encrypted group chats");
-  await expect(page.locator("[data-testid=nostr-card][data-kind=other]")).toContainText("Nostr event");
+  await expect(page.locator("[data-testid=nostr-card][data-kind=other]")).toContainText("Post");
   await fits(page);
   await scrollTo(page, "link-preview");
   await shot(page, "cards-links", testInfo);
@@ -110,7 +110,7 @@ test("the switch is under Chats in Chats and storage (m-storage), off at first, 
   const toggle = page.getByTestId("storage-chats").getByTestId("link-previews");
   await expect(toggle).toBeEnabled();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("Show Link Previews")).toBeVisible();
+  await expect(page.getByText("Show link previews")).toBeVisible();
   await fits(page);
   await shot(page, "setting-off", testInfo);
   await toggle.click();

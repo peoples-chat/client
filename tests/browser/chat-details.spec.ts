@@ -58,7 +58,7 @@ test("the chat's title opens its details: the panel beside it on a desktop, a pa
   await shot(page, "details-end", testInfo);
 
   await page.getByTestId("chat-details-more").click();
-  await expect(page.getByRole("menuitem", { name: "Copy ID" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Copy code" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Add to a group" })).toBeVisible();
   await shot(page, "details-more", testInfo);
   await page.keyboard.press("Escape");

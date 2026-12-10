@@ -200,21 +200,21 @@ test("a chat that can't go by radio says why (1.5.2)", async ({ page }, testInfo
   await shot(page, "chat-unreachable", testInfo);
 });
 
-test("online with a radio: the MeshCore pill on a desktop (2.1.1)",async ({ page }, testInfo) => {
+test("online with a radio: the By radio pill on a desktop (2.1.1, UI spec U9)", async ({ page }, testInfo) => {
   await openList(page);
   await openChat(page, astrid);
-  if (isDesktop(testInfo)) await expect(page.getByTestId("radio-mesh-pill")).toHaveText("MeshCore");
+  if (isDesktop(testInfo)) await expect(page.getByTestId("radio-mesh-pill")).toHaveText("By radio");
   else await expect(page.getByTestId("radio-mesh-pill")).toHaveCount(0);
   await expect(page.getByTestId("radio-notice")).toHaveCount(0);
   await shot(page, "chat-online", testInfo);
 });
 
-test("the contact's Radio row: MeshCore, heard 5 minutes ago (1.6.1)", async ({ page }, testInfo) => {
+test("the contact's Radio row: Heard 5 minutes ago (1.6.1, UI spec U9)", async ({ page }, testInfo) => {
   // The fake's own chats, whose people have keys: Ana's chat is with Bob, whose radio was heard 5 minutes ago.
   await page.goto("/tests/browser/chats/index.html?chats=usual&radio");
   await openChat(page, 2);
   await page.getByTestId("open-details").click();
-  await expect(page.getByTestId("contact-radio")).toHaveText("RadioMeshCore, heard 5 minutes ago");
+  await expect(page.getByTestId("contact-radio")).toHaveText("RadioHeard 5 minutes ago");
   await fits(page);
   await shot(page, "contact-radio", testInfo);
 });

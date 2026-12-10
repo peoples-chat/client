@@ -55,9 +55,9 @@ describe("the languages", () => {
     expect(problems(englishMessages, lacking("settings.title"), untranslated, shared)).toContain(
       "settings.title: no text in da; translate it or list it in src/i18n/locales/untranslated.ts",
     );
-    expect(untranslated["accountSettings.account"]).not.toBe("all");
-    expect(problems(englishMessages, lacking("accountSettings.account"), untranslated, shared)).toContain(
-      "accountSettings.account: no text in all; translate it or list it in src/i18n/locales/untranslated.ts",
+    expect(untranslated["accountSettings.pages"]).not.toBe("all");
+    expect(problems(englishMessages, lacking("accountSettings.pages"), untranslated, shared)).toContain(
+      "accountSettings.pages: no text in all; translate it or list it in src/i18n/locales/untranslated.ts",
     );
   });
 

@@ -8,7 +8,7 @@ export const forward = {
   "files-left-out": "These files aren’t available and will be left out:\n{files}",
   "files-unavailable": "Files unavailable",
   forward: "Forward",
-  "forward-anyway": "Forward Anyway",
+  "forward-anyway": "Forward anyway",
   "forward-selected": "Forward selected messages",
   "load-failed": "Couldn't load chats",
   "no-chats": "No chats",
@@ -17,5 +17,5 @@ export const forward = {
   ok: "OK",
   search: "Search chats",
   "send-failed": "Send failed",
-  title: "Forward To",
+  title: "Forward to",
 };

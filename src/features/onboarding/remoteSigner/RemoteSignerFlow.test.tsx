@@ -107,7 +107,7 @@ describe("the way in", () => {
     await openFlow();
     expect(title()).toBe("Remote signer");
     expect(screen.getByText(/Your key stays in a signer app or on another device/)).toBeTruthy();
-    expect(screen.getByTestId("signer-method-link").textContent).toContain("Use a bunker link");
+    expect(screen.getByTestId("signer-method-link").textContent).toContain("Use a link from your signer");
     expect(screen.getByTestId("signer-method-code").textContent).toContain("Show a connection code");
     // Choosing starts nothing; back leaves the flow.
     expect(backend.calls("startRemoteSignerPairing")).toEqual([]);
@@ -134,7 +134,7 @@ describe("the bunker link", () => {
     const field = screen.getByTestId<HTMLInputElement>("signer-link");
     expect(document.activeElement).toBe(field);
     expect(field.type).toBe("password");
-    expect(screen.getByLabelText("Bunker link")).toBe(field);
+    expect(screen.getByLabelText("Signer link")).toBe(field);
     expect(screen.getByText("The link works like a password. peoples.chat doesn’t show or store it.")).toBeTruthy();
     clipboardText = ` ${link} `;
     await press("signer-link-paste");
@@ -155,7 +155,7 @@ describe("the bunker link", () => {
     await press("signer-method-link");
     fireEvent.change(screen.getByTestId("signer-link"), { target: { value: link } });
     await press("signer-continue");
-    expect(await screen.findByText("This bunker link isn’t valid. Copy it again from your signer.")).toBeTruthy();
+    expect(await screen.findByText("This link isn’t valid. Copy it again from your signer.")).toBeTruthy();
   });
 });
 
@@ -165,7 +165,7 @@ describe("the review", () => {
     expect(title()).toBe("Allow this signer");
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
     const review = screen.getByTestId("signer-review");
-    for (const group of ["Messages and groups", "Profile and lists", "Relays, uploads and notifications", "Backup and deletion"]) {
+    for (const group of ["Messages and groups", "Profile and lists", "Servers, uploads and notifications", "Backup and deletion"]) {
       expect(within(review).getByText(group)).toBeTruthy();
     }
     expect(screen.queryAllByTestId("signer-grant")).toHaveLength(0);

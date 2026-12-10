@@ -162,7 +162,7 @@ describe("without messages", () => {
     const { backend } = await show("Ana", {
       before: (fake) => fake.fail("openConversationWindow", { code: "StorageBusy", details: "secret" }, Number.POSITIVE_INFINITY),
     });
-    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load conversation");
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load chat");
     expect(document.body.textContent).not.toContain("secret");
     const asked = backend.calls("openConversationWindow").length;
     fireEvent.click(screen.getByTestId("retry"));

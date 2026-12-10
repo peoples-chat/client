@@ -197,7 +197,7 @@ describe("the tray", () => {
     const onBrowse = vi.fn();
     within_(backend, <StickerPicker scopeId={scopeId} onSend={vi.fn()} onBrowse={onBrowse} />);
     expect(screen.getByTestId("sticker-picker-loading")).toBeTruthy();
-    expect(await screen.findByText("No Stickers")).toBeTruthy();
+    expect(await screen.findByText("No stickers")).toBeTruthy();
     fireEvent.click(screen.getByTestId("browse-packs"));
     expect(onBrowse).toHaveBeenCalled();
   });
@@ -252,7 +252,7 @@ describe("a sticker in a message", () => {
     backend.fail("fetchStickerAsset", { code: "StickerNetwork", details: "" });
     fireEvent.click(load);
     fireEvent.click(await screen.findByTestId("sticker-retry"));
-    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("🌱 Sticker");
+    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("🌱 sticker");
   });
 
   it("of an installed pack waits too while images are set to never; the user's own never does", async () => {
@@ -272,7 +272,7 @@ describe("a sticker in a message", () => {
     const other = await scope();
     await unwrap(other.backend.commands.setMediaConnectivity(true));
     within_(other.backend, <StickerMessage scopeId={other.scopeId} sticker={refOf(cats, 1)} mine={false} />);
-    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 Sticker");
+    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 sticker");
   });
 
   it("of an installed pack waits without a connection, and comes by itself once images may come again", async () => {
@@ -290,7 +290,7 @@ describe("a sticker in a message", () => {
     await act(async () => {
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiOnly"));
     });
-    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 Sticker");
+    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 sticker");
     expect(backend.calls("mediaAutoDownloadsNow").every(([, kind]) => kind === "image")).toBe(true);
   });
 
@@ -366,11 +366,11 @@ describe("emoji sets", () => {
 
 describe("text", () => {
   it("goes through the translation layer", async () => {
-    translations.de = { "emoji.no-stickers": "Keine Sticker", "emoji.stickers": "Sticker" };
+    translations.de = { "emoji.no-stickers": "Keine sticker", "emoji.stickers": "Sticker" };
     setLanguage("de");
     const { backend, scopeId, packs } = await scope();
     await unwrap(backend.commands.uninstallStickerPack(scopeId, packs[0]?.coordinate ?? ""));
     within_(backend, <StickerPicker scopeId={scopeId} onSend={vi.fn()} onBrowse={vi.fn()} />);
-    expect(await screen.findByText("Keine Sticker")).toBeTruthy();
+    expect(await screen.findByText("Keine sticker")).toBeTruthy();
   });
 });

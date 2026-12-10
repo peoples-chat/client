@@ -126,7 +126,7 @@ describe("the people", () => {
     show({ overrides: { knownPeople: async () => ok([]) } });
     await open();
     expect((await screen.findByTestId("people-empty")).textContent).toBe(
-      "Paste an npub or a name@domain address to start chatting.",
+      "Paste someone’s code or a name@domain address to start chatting.",
     );
   });
 
@@ -336,7 +336,7 @@ describe("a search", () => {
     await open();
     await type("Mikkel");
     await screen.findByTestId("people-search-failed");
-    await screen.findByText("No Results for “Mikkel”");
+    await screen.findByText("No results for “Mikkel”");
     expect(screen.queryByTestId("people-not-here")).toBeNull();
   });
 
@@ -425,7 +425,7 @@ describe("an identifier", () => {
     show();
     await open();
     await type("npub1zzz");
-    await screen.findByText("No Results for “npub1zzz”");
+    await screen.findByText("No results for “npub1zzz”");
     expect(backend.calls("openUserSearch").at(-1)?.[1]).toBe("npub1zzz");
     // A key carries no name to invite by: it keeps its line (#401).
     expect(screen.queryByTestId("people-not-here")).toBeNull();
@@ -444,7 +444,7 @@ describe("an identifier", () => {
     show();
     await open();
     await type("https://example.com/mikkel");
-    await screen.findByText("No Results for “https://example.com/mikkel”");
+    await screen.findByText("No results for “https://example.com/mikkel”");
     expect(screen.queryByTestId("people-not-here")).toBeNull();
     expect(screen.queryByTestId("share-invite")).toBeNull();
   });
@@ -535,8 +535,8 @@ describe("starting a chat", () => {
     await open();
     await choose(bo);
     const chooser = await screen.findByTestId("conversation-chooser");
-    expect(within(chooser).getByRole("heading", { name: "Conversations with Bo Marsh" })).toBeTruthy();
-    fireEvent.click(within(chooser).getByText("Conversation"));
+    expect(within(chooser).getByRole("heading", { name: "Chats with Bo Marsh" })).toBeTruthy();
+    fireEvent.click(within(chooser).getByText("Chat"));
     await closed();
     expect((await screen.findByTestId("chat-title")).textContent).toBe("Ana");
     expect(backend.calls("startDirectConversation")).toEqual([]);
@@ -562,7 +562,7 @@ describe("starting a chat", () => {
     await open();
     await choose(bo);
     expect((await screen.findByTestId("choice-aa")).textContent).toMatch(/Boat.*2020/);
-    expect(screen.getByTestId("choice-bb").textContent).toContain("ConversationArchived");
+    expect(screen.getByTestId("choice-bb").textContent).toContain("ChatArchived");
   });
 
   it("starts a separate chat when asked to", async () => {

@@ -8,7 +8,7 @@ export const groupDetails = {
   photo: "Photo",
   "set-image": "Set group image",
   "member-count": { one: "Group · {count} member", other: "Group · {count} members" },
-  "add-description": "Add Description",
+  "add-description": "Add description",
   edit: "Edit",
   "group-id": "Group ID",
   advanced: "Advanced",
@@ -38,7 +38,7 @@ export const groupDetails = {
 
   // Adding people: the row's title is the design's (m-group-details), the sheet's wording White Noise's (AddMembersSheet.swift)
   "add-members": "Add members",
-  "add-members-title": "Add Members",
+  "add-members-title": "Add members",
   selected: { one: "{count} selected", other: "{count} selected" },
   invite: "Invite",
   "invite-sending": "Inviting…",
@@ -47,11 +47,11 @@ export const groupDetails = {
   // Asking first
   "remove-title": "Remove this member?",
   "remove-message": "They'll stop receiving new messages in this group.",
-  "remove-confirm": "Remove from Group",
-  "step-down": "Step Down as Admin",
+  "remove-confirm": "Remove from group",
+  "step-down": "Step down as admin",
   "step-down-title": "Step down as admin?",
   "step-down-message": "You'll stay in the group, but another admin will need to restore your admin status.",
-  "step-down-confirm": "Step Down",
+  "step-down-confirm": "Step down",
   "advisory-continue": "Continue anyway",
   "advisory-wait": "Wait",
 
@@ -97,7 +97,7 @@ export const groupDetails = {
   "in-flight": "Another group update is still in progress.",
 
   // Editing the name, description and picture
-  "edit-title": "Edit Group Info",
+  "edit-title": "Edit group info",
   "group-name": "Group name",
   description: "Description",
   "edit-footer": "Everyone in the group will see this name and description. Leave the description blank to remove it.",
@@ -119,5 +119,5 @@ export const groupDetails = {
   "prune-title": "Delete older messages?",
   "prune-message":
     "This timer also applies to messages already in the chat. Everything older than {duration} will be deleted immediately.",
-  "prune-confirm": "Set Timer",
+  "prune-confirm": "Set timer",
 } as const;

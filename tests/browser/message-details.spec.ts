@@ -113,7 +113,7 @@ test("a message that came both ways: by relay and by radio, each with its time; 
   const message = bubble(page, "Meet at the hut at three.");
   await expect(message.getByTestId("message-radio")).toHaveText("Radio");
   const sheet = await openInfo(page, message);
-  await expect(sheet.getByTestId("info-received")).toHaveText("Received by relayDecember 4, 2026 at 9:43:00 PM");
+  await expect(sheet.getByTestId("info-received")).toHaveText("Received by serverDecember 4, 2026 at 9:43:00 PM");
   await expect(sheet.getByTestId("info-received-radio")).toHaveText("Received by radioDecember 4, 2026 at 9:44:00 PM");
   await expect(sheet.getByTestId("info-hops")).toHaveCount(0);
   await expect(sheet.getByTestId("info-snr")).toHaveText("Signal, last hopSNR -5.5 dB");
@@ -132,7 +132,7 @@ test("an own message sent by radio: waiting for a relay, confirmed by the other 
   await expect(message.getByRole("img", { name: "Confirmed by the other radio" })).toBeVisible();
   const sheet = await openInfo(page, message);
   await expect(sheet.getByTestId("info-sent")).toHaveText(/^SentDecember 4, 2026 at \d{1,2}:\d\d:00 PM$/);
-  await expect(sheet.getByTestId("info-relays")).toHaveText("RelaysSending…");
+  await expect(sheet.getByTestId("info-relays")).toHaveText("ServersSending…");
   await expect(sheet.getByTestId("info-radio")).toHaveText("Confirmed by radioDecember 4, 2026 at 9:44:00 PM");
   await expect(sheet.getByTestId("info-route")).toHaveCount(0);
   await fits(page);
@@ -140,7 +140,7 @@ test("an own message sent by radio: waiting for a relay, confirmed by the other 
 
   // A relay is back: the relay copy goes, and the sheet says so.
   await page.context().setOffline(false);
-  await expect(sheet.getByTestId("info-relays")).toHaveText("RelaysSent");
+  await expect(sheet.getByTestId("info-relays")).toHaveText("ServersSent");
   await expect(sheet.getByTestId("info-radio")).toHaveText("Confirmed by radioDecember 4, 2026 at 9:44:00 PM");
 });
 

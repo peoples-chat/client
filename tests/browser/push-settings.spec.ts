@@ -63,8 +63,8 @@ test("iPhone: Native Push off, on, and its setup", async ({ page }, testInfo) =>
   await openNotifications(page, testInfo, "phone&notifications=granted&pushBuild=no-token");
   await page.getByTestId("native-push").click();
   const incomplete = page.getByTestId("native-push-incomplete");
-  await expect(incomplete).toContainText("Native Push setup is incomplete.");
-  await expect(incomplete.getByTestId("native-push-try-again")).toHaveText("Try Again");
+  await expect(incomplete).toContainText("Native push setup is incomplete.");
+  await expect(incomplete.getByTestId("native-push-try-again")).toHaveText("Try again");
   await fits(page);
   await shot(page, "iphone-native-push-incomplete", testInfo);
   await page.getByTestId("native-push-try-again").click();

@@ -36,7 +36,7 @@ test("adding somebody to a group that may be behind asks first, and Wait is a no
   const sheet = page.getByTestId("add-to-group-sheet");
   await sheet.getByTestId(/^group-/).first().click();
   await expect(prompt(page)).toContainText("This chat may be out of date");
-  await expect(prompt(page)).toContainText("leave the people you invite with an invitation that no longer works");
+  await expect(prompt(page)).toContainText("leave the people you invite with a request that no longer works");
   await fits(page);
   await shot(page, "add-to-group-advisory", testInfo);
   await prompt(page).getByRole("button", { name: "Wait" }).click();

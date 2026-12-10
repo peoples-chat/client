@@ -50,7 +50,7 @@ test("a name that finds nobody", async ({ page }, testInfo) => {
 test("a key that finds nobody keeps its line", async ({ page }, testInfo) => {
   await open(page, "actions");
   await search(page).fill("npub1zzz");
-  await expect(page.getByText("No Results for “npub1zzz”")).toBeVisible();
+  await expect(page.getByText("No results for “npub1zzz”")).toBeVisible();
   await expect(page.getByTestId("share-invite")).toHaveCount(0);
   await search(page).fill("nobody@example.com");
   await expect(page.getByTestId("people-no-profile")).toBeVisible();

@@ -212,7 +212,7 @@ test.describe("the list", () => {
 
   test("warns: someone else has the key, out of sync, key not refreshed", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "compromise&stalled&overdue&moves");
-    await expect(page.getByTestId("compromise")).toContainText("Someone else may have your private key");
+    await expect(page.getByTestId("compromise")).toContainText("Someone else may have your profile key");
     await expect(page.getByTestId("compromise")).toContainText("A sign-in marked as not you, 5 hours ago");
     await expect(page.getByTestId("stalled")).toContainText("This device is out of sync");
     await expect(page.getByTestId("key-package-overdue")).toContainText("Keep peoples.chat open and online");
@@ -419,7 +419,7 @@ test.describe("linking this device", () => {
     await setSnapshot(page, { newDevice: { type: "comparing", code: fakeLinkCode } });
     await sheet.getByTestId("they-dont-match").click();
     await expect(sheet.getByTestId("device-status")).toContainText("Not linked");
-    await expect(sheet.getByTestId("device-status")).toContainText("someone else may have your private key");
+    await expect(sheet.getByTestId("device-status")).toContainText("someone else may have your profile key");
     await shot(page, "link-ended", testInfo);
     await sheet.getByTestId("try-again").click();
     await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");

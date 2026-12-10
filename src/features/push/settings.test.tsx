@@ -93,7 +93,7 @@ describe("Native Push on an iPhone", () => {
   it("is the profile's switch under its notifications, in White Noise's words, off at first", async () => {
     await open(iphone());
     const row = await screen.findByTestId("native-push");
-    expect(screen.getByText("Native Push")).toBeTruthy();
+    expect(screen.getByText("Native push")).toBeTruthy();
     expect(screen.getByText("Helps notifications arrive when peoples.chat is closed.")).toBeTruthy();
     expect(checked("native-push")).toBe("false");
     const order = [...screen.getByTestId("notifications").querySelectorAll("[data-testid=local-notifications], [data-testid=native-push]")];
@@ -125,8 +125,8 @@ describe("Native Push on an iPhone", () => {
     fireEvent.click(screen.getByTestId("native-push"));
     await waitFor(() => expect(checked("native-push")).toBe("true"));
     const incomplete = await screen.findByTestId("native-push-incomplete");
-    expect(incomplete.textContent).toContain("Native Push setup is incomplete.");
-    expect(within(incomplete).getByTestId("native-push-try-again").textContent).toBe("Try Again");
+    expect(incomplete.textContent).toContain("Native push setup is incomplete.");
+    expect(within(incomplete).getByTestId("native-push-try-again").textContent).toBe("Try again");
 
     // No token yet: Try Again asks the system for one.
     push.token = "gives";
@@ -197,7 +197,7 @@ describe("Native Push on an iPhone", () => {
     expect(screen.getByTestId("push-token-state").textContent).toBe("APNS tokenNot received");
     expect(screen.getByTestId("push-server-state").textContent).toBe("Push serverConfigured");
     expect(screen.queryByTestId("push-token-fingerprint")).toBeNull();
-    expect(screen.getByTestId("push-request-token").textContent).toBe("Request APNS Token");
+    expect(screen.getByTestId("push-request-token").textContent).toBe("Request APNS token");
     expect(screen.queryByTestId("push-refresh-token")).toBeNull();
 
     push.token = "gives";
@@ -205,7 +205,7 @@ describe("Native Push on an iPhone", () => {
     fireEvent.click(screen.getByTestId("push-request-token"));
     await waitFor(() => expect(screen.getByTestId("push-token-state").textContent).toBe("APNS tokenReceived"));
     expect(backend.calls("requestPushToken")).toHaveLength(1);
-    expect(screen.getByTestId("push-refresh-token").textContent).toBe("Refresh APNS Token");
+    expect(screen.getByTestId("push-refresh-token").textContent).toBe("Refresh APNS token");
     // Sync needs Native Push on.
     expect(disabled("push-sync-registration")).toBe(true);
 

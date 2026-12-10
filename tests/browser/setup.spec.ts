@@ -39,7 +39,7 @@ test("the key: empty, wrong, right, shown, and its order with the keyboard", asy
   await shot(page, "key-empty", testInfo);
 
   await page.getByTestId("key").fill("nsec1wrong");
-  await expect(page.getByRole("alert")).toHaveText("That private key isn't valid. Check it and try again.");
+  await expect(page.getByRole("alert")).toHaveText("That profile key isn't valid. Check it and try again.");
   await fits(page);
   await shot(page, "key-invalid", testInfo);
 
@@ -88,7 +88,7 @@ test("signing in, and what it asks first", async ({ page }, testInfo) => {
   await page.getByTestId("key").fill(key);
   await stopClock(page);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("toast")).toContainText("Identity setup can be resumed. Try importing again.");
+  await expect(page.getByTestId("toast")).toContainText("Profile setup can be resumed. Try signing in again.");
   await fits(page);
   await shot(page, "key-failed", testInfo);
 });
@@ -152,7 +152,7 @@ test("the sign-in is left, also when that takes long or fails", async ({ page },
 
 const steps: [setup: string, text: string][] = [
   ["device-other", "most recently on November 4, 2026."],
-  ["device-unknown", "We couldn’t check whether this account uses another app or device"],
+  ["device-unknown", "We couldn’t check whether this profile uses another app or device"],
   ["device-failed", "Couldn’t check for other devices"],
   ["messaging", "Couldn’t prepare secure messaging"],
   ["stuck", "This sign-in can’t continue from here."],
@@ -161,13 +161,13 @@ const steps: [setup: string, text: string][] = [
   ["profile-failed", "Couldn’t load your profile"],
   ["profile-review", "Review your profile"],
   ["profile-interrupted", "Your profile update didn’t finish"],
-  ["relays", "Set up your relays"],
-  ["relays-search", "Couldn’t find your relay settings"],
-  ["relays-proposal", "Review your relay changes"],
-  ["relays-invalid", "every address must be valid. Edit the relays below to continue."],
-  ["relays-manual", "There’s no change ready to save. Edit your current relays"],
-  ["inbox", "Your inbox relays"],
-  ["inbox-invalid", "This inbox relay list is invalid. Edit the addresses"],
+  ["relays", "Set up your servers"],
+  ["relays-search", "Couldn’t find your server settings"],
+  ["relays-proposal", "Review your server changes"],
+  ["relays-invalid", "every address must be valid. Edit the servers below to continue."],
+  ["relays-manual", "There’s no change ready to save. Edit your current servers"],
+  ["inbox", "Your inbox servers"],
+  ["inbox-invalid", "This inbox server list is invalid. Edit the addresses"],
 ];
 
 for (const [setup, text] of steps) {
@@ -188,7 +188,7 @@ test("what a step asks, does and says when it failed", async ({ page }, testInfo
   await page.goto(address("?setup=relays-proposal"));
   await page.getByTestId("review").click();
   await page.getByTestId("relay-approve").click();
-  await expect(page.getByTestId("relay-question")).toContainText("Save Without a Full Check?");
+  await expect(page.getByTestId("relay-question")).toContainText("Save without a full check?");
   await fits(page);
   await shot(page, "step-relays-unchecked", testInfo);
   await page.keyboard.press("Escape");
@@ -206,8 +206,8 @@ test("what a step asks, does and says when it failed", async ({ page }, testInfo
   await page.goto(address("?setup=relays&fail=useOnboardingRecommendedRelays:Publish"));
   await page.getByTestId("review").click();
   await page.getByTestId("relay-defaults").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t save your relays");
-  await expect(page.getByTestId("relay-defaults")).toHaveText("Try Again");
+  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t save your servers");
+  await expect(page.getByTestId("relay-defaults")).toHaveText("Try again");
   await fits(page);
   await shot(page, "step-relays-failed", testInfo);
 
@@ -224,7 +224,7 @@ test("what a step asks, does and says when it failed", async ({ page }, testInfo
   await page.goto(address("?setup=stuck"));
   await page.getByTestId("review").click();
   await page.getByTestId("cancel-sign-in").click();
-  await expect(page.getByTestId("cancel-question")).toContainText("Keep Signing In");
+  await expect(page.getByTestId("cancel-question")).toContainText("Keep signing in");
   await fits(page);
   await shot(page, "step-cancel", testInfo);
   await page.getByTestId("confirm").click();

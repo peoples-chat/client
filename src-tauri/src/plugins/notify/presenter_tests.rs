@@ -138,7 +138,7 @@ fn an_invite_is_shown_at_once_without_a_message_and_in_its_channel() {
     assert_eq!(shown.id, "key-g1-m1");
     assert_eq!(
         (shown.title.as_str(), shown.body.as_str()),
-        ("Group invite", "Invitation to Climbers")
+        ("Group invite", "Request to join Climbers")
     );
     assert_eq!(shown.channel_id, "invites_v2");
 }

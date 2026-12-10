@@ -111,14 +111,14 @@ describe("stickers", () => {
   });
 
   it("are named by their emoji or alt text, cleaned and short", () => {
-    expect(stickerLabel("😺", t)).toBe("😺 Sticker");
-    expect(stickerLabel(" 👍🏽 ", t)).toBe("👍🏽 Sticker");
+    expect(stickerLabel("😺", t)).toBe("😺 sticker");
+    expect(stickerLabel(" 👍🏽 ", t)).toBe("👍🏽 sticker");
     expect(stickerLabel("cat", t)).toBe("Sticker");
     expect(stickerLabel("😺😺😺😺😺", t)).toBe("Sticker");
     expect(stickerLabel(null, t)).toBe("Sticker");
     expect(stickerDescription("A cat‮ waving", "😺", t)).toBe("Sticker: A cat waving");
     expect(stickerDescription("x".repeat(200), null, t)).toBe(`Sticker: ${"x".repeat(120)}`);
-    expect(stickerDescription("  ", "😺", t)).toBe("😺 Sticker");
+    expect(stickerDescription("  ", "😺", t)).toBe("😺 sticker");
   });
 });
 
@@ -141,7 +141,7 @@ describe("sticker packs", () => {
   const sticker = { packCoordinate: "", shortcode: "a", url: "", plaintextSha256: "", mime: "image/png", width: null, height: null, alt: null, emoji: null };
 
   it("have a title, description and count that are cleaned and short", () => {
-    expect(packTitle(pack({ title: "  " }), t)).toBe("Sticker Pack");
+    expect(packTitle(pack({ title: "  " }), t)).toBe("Sticker pack");
     expect(packTitle(pack({ title: "y".repeat(100) }), t)).toHaveLength(80);
     expect(packDescription(pack({ description: " " }))).toBeNull();
     expect(packDescription(pack({ description: "z".repeat(600) }))).toHaveLength(500);
@@ -195,7 +195,7 @@ describe("emoji sets", () => {
   it("are titled by their title, else their name, else Emoji Set", () => {
     expect(setTitle(set({ title: "Blob party" }), t)).toBe("Blob party");
     expect(setTitle(set({}), t)).toBe("blobs");
-    expect(setTitle(set({ identifier: "" }), t)).toBe("Emoji Set");
+    expect(setTitle(set({ identifier: "" }), t)).toBe("Emoji set");
     expect(setSummary(set({ emoji: [{ shortcode: "a", url: "" }] }), t)).toBe("1 emoji");
   });
 

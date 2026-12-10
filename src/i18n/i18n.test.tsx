@@ -7,7 +7,7 @@ import { currentLanguage, languageChoices, languageNames, setLanguage, t, useT }
 import { matchLanguage, resolvedChoice, storageKey, translations } from "./language";
 import { type Message, messageKeys, translator } from "./translate";
 
-const german = { "chats.title": "Unterhaltungen", "settings.version": "Fassung {version}, MDK {mdkVersion}" };
+const german = { "chats.title": "Unterhaltungen", "chats.system-added-by": "{actor} hat {subject} hinzugefügt" };
 
 const imported = translations.de;
 
@@ -36,16 +36,16 @@ const inLanguage = (locale: string, message: Message) => translator(locale, { "c
 
 describe("a text", () => {
   it("has its values filled in", () => {
-    expect(t("settings.version", { version: "1", mdkVersion: "2" })).toBe("Version 1, MDK 2");
+    expect(t("chats.system-added-by", { actor: "Ada", subject: "Bo" })).toBe("Ada added Bo");
   });
 
   it("keeps a placeholder that has no value, whatever its name", () => {
-    expect(t("settings.version", { version: "1" })).toBe("Version 1, MDK {mdkVersion}");
+    expect(t("chats.system-added-by", { actor: "Ada" })).toBe("Ada added {subject}");
     expect(inLanguage("en", "{constructor}")("chats.title")).toBe("{constructor}");
   });
 
   it("does not fill in what a value says", () => {
-    expect(t("settings.version", { version: "{mdkVersion}", mdkVersion: "$&" })).toBe("Version {mdkVersion}, MDK $&");
+    expect(t("chats.system-added-by", { actor: "{subject}", subject: "$&" })).toBe("{subject} added $&");
   });
 
   it("is English where the language has none", () => {

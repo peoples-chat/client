@@ -66,7 +66,7 @@ test("the chat list has one search, for the chats and all messages", async ({ pa
   await shot927(page, "list-search-results", testInfo);
 
   await field.fill("zebra");
-  await expect(page.getByTestId("global-search-empty")).toContainText("No Results");
+  await expect(page.getByTestId("global-search-empty")).toContainText("No results");
   await shot927(page, "list-search-empty", testInfo);
 
   await field.fill("e");
@@ -102,7 +102,7 @@ test("searching all messages while it searches, and when it fails", async ({ pag
   await listField(page).fill("plan");
   const failed = page.getByTestId("global-search-failed");
   await expect(failed).toContainText("Search failed");
-  await expect(failed.getByRole("button", { name: "Try Again" })).toBeVisible();
+  await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
   await fits(page);
   await shot927(page, "list-search-failed", testInfo);
 });
@@ -206,8 +206,8 @@ test("both searches ask Rust for their matches and read no page themselves", asy
 async function openLibrary(page: Page, query = "media") {
   await open(page, query);
   await openChat(page, "Book club");
-  await page.getByRole("button", { name: "View Shared Media" }).click();
-  await expect(page.getByRole("heading", { name: "Shared Media", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View shared media" }).click();
+  await expect(page.getByRole("heading", { name: "Shared media", exact: true })).toBeVisible();
 }
 
 test("the shared media library", async ({ page }, testInfo) => {
@@ -236,7 +236,7 @@ test("the shared media library", async ({ page }, testInfo) => {
   await shot(page, "media-links", testInfo);
   await shot927(page, "media-links", testInfo);
 
-  await page.getByRole("button", { name: "Open Link" }).nth(1).click();
+  await page.getByRole("button", { name: "Open link" }).nth(1).click();
   const asked = page.getByRole("alertdialog", { name: "Open this link?" });
   await expect(asked).toContainText("https://xn--bcher-kva.example");
   await expect(asked).toContainText("This address uses international characters and may be misleading.");
@@ -293,7 +293,7 @@ test("the shared media grid asks only for the pictures on the screen, and keeps 
 test("the shared media library when empty, loading, failed, or waiting for a tap", async ({ page }, testInfo) => {
   await open(page);
   await openChat(page, "Ana");
-  await page.getByRole("button", { name: "View Shared Media" }).click();
+  await page.getByRole("button", { name: "View shared media" }).click();
   await expect(page.getByTestId("shared-media-empty")).toHaveText("No photos or videos");
   await fits(page);
   await shot(page, "media-empty", testInfo);

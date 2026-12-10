@@ -14,10 +14,10 @@ export const notifications = {
   "keep-trying": "We'll keep trying in the background.",
   // Settings in a build with push (#1089). iPhone: whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift.
   // APNS is the name of Apple's push service and is not translated.
-  "native-push": "Native Push",
+  "native-push": "Native push",
   "native-push-hint": "Helps notifications arrive when peoples.chat is closed.",
-  "native-push-incomplete": "Native Push setup is incomplete.",
-  "try-again": "Try Again",
+  "native-push-incomplete": "Native push setup is incomplete.",
+  "try-again": "Try again",
   developer: "Developer",
   "apns-token": "APNS token",
   "token-received": "Received",
@@ -26,9 +26,9 @@ export const notifications = {
   "push-server-configured": "Configured",
   "push-server-not-configured": "Not configured",
   "token-fingerprint": "Token fingerprint",
-  "request-apns-token": "Request APNS Token",
-  "refresh-apns-token": "Refresh APNS Token",
-  "sync-native-registration": "Sync Native Registration",
+  "request-apns-token": "Request APNS token",
+  "refresh-apns-token": "Refresh APNS token",
+  "sync-native-registration": "Sync native registration",
   // Android: whitenoise-android/app/src/main/res/values/strings.xml (delivery, notification_delivery_*,
   // local_notifications, native_push_*_subtitle).
   delivery: "Delivery",

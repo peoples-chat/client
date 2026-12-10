@@ -7,9 +7,9 @@ export const safety = {
   // Blocking
   block: "Block",
   unblock: "Unblock",
-  "block-user": "Block User",
-  "unblock-user": "Unblock User",
-  "block-and-report": "Block and Report",
+  "block-user": "Block user",
+  "unblock-user": "Unblock user",
+  "block-and-report": "Block and report",
   "block-title": "Block this user?",
   "unblock-title": "Unblock this user?",
   "block-message": "You won't see their messages.",
@@ -17,24 +17,23 @@ export const safety = {
   "unblock-message": "Their messages will appear again and you'll be able to send to them.",
   blocking: "Blocking user…",
   unblocking: "Unblocking user…",
-  "block-explained":
-    "Blocking hides this person’s messages and prevents sending to them in direct chats. Existing history is retained.",
+  "block-explained": "Blocking hides this person’s messages and stops you sending to them in your chat with them. Existing history is retained.",
   // In the composer's place of a chat with a blocked person (Conversation/BlockedConversationNotice.swift)
   "blocked-conversation": "You blocked this user. Unblock them to send messages.",
-  "view-profile": "View Profile",
+  "view-profile": "View profile",
   "block-failed": "Couldn't block user",
   "try-again": "Please try again.",
   retry: "Retry",
   // The list
   blocked: "Blocked",
-  "blocked-users": "Blocked Users",
+  "blocked-users": "Blocked users",
   "no-blocked": "No blocked users",
   "unblock-of": "Unblock {name}",
   /** A direct chat's row, in place of the blocked person's last message. */
   "you-blocked": "You blocked this user",
   // Reports
   report: "Report",
-  "report-message": "Report Message",
+  "report-message": "Report message",
   reason: "Reason",
   "reason-spam": "Spam",
   "reason-nudity": "Nudity",
@@ -57,7 +56,6 @@ export const safety = {
   "team-acceptedPending": "Saved and waiting to send to the peoples.chat team.",
   "team-completionUnknown": "Saved; delivery to the peoples.chat team is pending confirmation.",
   "team-copy-failed": "The copy to peoples.chat couldn't be sent. Try again.",
-  sending: "Sending…",
   // The group's reports
   moderation: "Moderation",
   reports: "Reports",
@@ -71,10 +69,9 @@ export const safety = {
   delete: "Delete",
   "load-more": "Load more",
   "delete-title": "Delete message?",
-  "delete-message": "Delete Message",
+  "delete-message": "Delete message",
   "delete-explained":
     "This removes the message for members using compatible clients. Older clients may retain it. Dismissing a report does not delete the message.",
-  "reports-load-failed": "Couldn’t load reports",
   // History notices
   "history-title": "History may be incomplete",
   "history-deliveryLoss": "Some messages may not have reached this device.",

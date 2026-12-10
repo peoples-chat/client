@@ -169,9 +169,9 @@ describe("the top", () => {
   it("copies the ID from the … menu", async () => {
     await openDetails();
     await press("chat-details-more");
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy ID" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy code" }));
     await waitFor(() => expect(copied).toEqual([bo.npub]));
-    await waitFor(() => expect(toasts.active()?.title).toBe("ID copied"));
+    await waitFor(() => expect(toasts.active()?.title).toBe("Code copied"));
   });
 
   it("adds the person to a group from the … menu", async () => {
@@ -356,7 +356,7 @@ describe("Share contact (5.3.29)", () => {
     expect(ids.indexOf("share-contact")).toBeLessThan(ids.indexOf("block-toggle"));
     const row = await shown("share-contact");
     expect(row.textContent).toContain("Share contact");
-    expect(row.textContent).toContain("Copy Bo Marsh's address or show the code");
+    expect(row.textContent).toContain("Copy Bo Marsh's code or show it");
 
     await press("share-contact");
     const sheet = within(await shown("share-contact-sheet"));

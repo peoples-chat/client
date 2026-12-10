@@ -98,7 +98,7 @@ test("a fixed filter: All, Direct, Groups and Archived, the only way to the arch
   // Unarchiving moves it back to All, and the empty filter says so.
   await chat(page, 9).click({ button: "right" });
   await page.getByTestId("action-unarchive").click();
-  await expect(page.getByTestId("list-filter-empty-archived")).toHaveText("No Archived ChatsChats you archive will appear here.");
+  await expect(page.getByTestId("list-filter-empty-archived")).toHaveText("No archived chatsChats you archive will appear here.");
   await fits(page);
   await shot1079(page, "archived-empty", testInfo);
   await page.getByTestId("list-filter-all").click();
@@ -385,7 +385,7 @@ test("searching", async ({ page }, testInfo) => {
   await expect(items).toHaveCount(2);
   await shot(page, "search", testInfo);
   await page.getByTestId("chat-search").fill("nothing like it");
-  await expect(page.getByText("No Results")).toBeVisible();
+  await expect(page.getByText("No results")).toBeVisible();
   await shot(page, "search-none", testInfo);
   await page.getByTestId("chat-search").press("Escape");
   await expect(items).toHaveCount(10);
@@ -416,11 +416,11 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
     "Archived",
   ]);
   await page.getByTestId("list-filter-direct").click();
-  await expect(page.getByTestId("list-filter-empty-direct")).toHaveText("No Direct Chats");
+  await expect(page.getByTestId("list-filter-empty-direct")).toHaveText("No one-to-one chats");
   await fits(page);
   await page.screenshot({ path: `evidence/1079/empty-direct-${testInfo.project.name}.png` });
   await page.getByTestId("list-filter-groups").click();
-  await expect(page.getByTestId("list-filter-empty-groups")).toHaveText("No Groups");
+  await expect(page.getByTestId("list-filter-empty-groups")).toHaveText("No groups");
   await page.screenshot({ path: `evidence/1079/empty-groups-${testInfo.project.name}.png` });
 
   await open(page, "chats=none&first");

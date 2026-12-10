@@ -30,7 +30,7 @@ test("stickers in bubbles load by the rules, and a tap loads the others", async 
   await open(page);
   // From the installed pack, and the user's own: at once.
   await expect(stickers(page).nth(0).getByTestId("sticker-picture")).toBeVisible();
-  await expect(stickers(page).nth(0).getByTestId("sticker-picture")).toHaveAccessibleName("😹 Sticker");
+  await expect(stickers(page).nth(0).getByTestId("sticker-picture")).toHaveAccessibleName("😹 sticker");
   await expect(stickers(page).nth(2).getByTestId("sticker-picture")).toBeVisible();
   // From a pack that is not installed: on a tap, which asks its server.
   const other = stickers(page).nth(1);
@@ -39,7 +39,7 @@ test("stickers in bubbles load by the rules, and a tap loads the others", async 
   await fits(page);
   await shot(page, "stickers-in-chat", testInfo);
   await other.getByTestId("sticker-load").click();
-  await expect(other.getByTestId("sticker-picture")).toHaveAccessibleName("🌱 Sticker");
+  await expect(other.getByTestId("sticker-picture")).toHaveAccessibleName("🌱 sticker");
 });
 
 test("with images set to never, a received sticker of an installed pack waits for a tap too", async ({ page }, testInfo) => {
@@ -61,7 +61,7 @@ test("with images set to never, a received sticker of an installed pack waits fo
     };
     await fake.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular");
   });
-  await expect(installed.getByTestId("sticker-picture")).toHaveAccessibleName("😹 Sticker");
+  await expect(installed.getByTestId("sticker-picture")).toHaveAccessibleName("😹 sticker");
 });
 
 test("custom emoji are drawn in the text, and a shortcode without its picture stays text", async ({ page }, testInfo) => {
@@ -121,7 +121,7 @@ test("the tray: a sticker is sent with the reply, packs as tabs", async ({ page 
   await tray.getByTestId("tray-tab-stickers").click();
   await expect(tray.getByTestId("sticker-picker")).toBeVisible();
   await expect(tray.getByTestId("sticker-cell")).toHaveCount(4);
-  await expect(tray.getByTestId("sticker-cell").first()).toHaveAccessibleName("😺 Sticker");
+  await expect(tray.getByTestId("sticker-cell").first()).toHaveAccessibleName("😺 sticker");
   await expect(tray).toContainText("Stickers load from servers each pack’s author chose.");
   await fits(page);
   await shot(page, "tray-stickers", testInfo);
@@ -137,7 +137,7 @@ test("no packs: the tray says so and opens the browser; adding one, sharing it, 
   await page.getByTestId("emoji-button").click();
   const tray = page.getByTestId("composer-tray");
   await tray.getByTestId("tray-tab-stickers").click();
-  await expect(tray.getByTestId("sticker-picker-empty")).toContainText("No Stickers");
+  await expect(tray.getByTestId("sticker-picker-empty")).toContainText("No stickers");
   await expect(tray.getByTestId("sticker-picker-empty")).toContainText("Add a sticker pack to send stickers.");
   await shot(page, "tray-stickers-empty", testInfo);
 
@@ -182,7 +182,7 @@ test("the pack browser: a link that is wrong, and relays that cannot be reached"
   // What is known is shown although the relays could not be asked.
   await expect(browser.getByTestId("discover")).toHaveAttribute("data-state", "found");
   await browser.getByTestId("packs-search").fill("zzz");
-  await expect(browser.getByTestId("discover-failed")).toContainText("Couldn’t check your relays for sticker packs.");
+  await expect(browser.getByTestId("discover-failed")).toContainText("Couldn’t check your servers for sticker packs.");
   await shot(page, "packs-unreachable", testInfo);
   await browser.getByTestId("discover-retry").click();
   await expect(browser.getByTestId("discover")).toHaveAttribute("data-state", "noMatches");

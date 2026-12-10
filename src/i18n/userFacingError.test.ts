@@ -38,7 +38,7 @@ describe("iOS's own texts", () => {
   const cases: [CommandError, string][] = [
     [
       { code: "FollowListUnavailable" },
-      "Your follow list is unavailable from relays. Check your connection and relay settings, then try again. No follows were changed.",
+      "Your follow list is unavailable from the servers. Check your connection and server settings, then try again. No follows were changed.",
     ],
     [{ code: "FollowListTooLarge" }, "Your follow list is too large to change here. No follows were changed."],
     [{ code: "MediaAttachmentRejected", kind: "unsupportedFormat", details: detail }, "Unsupported attachment"],
@@ -64,29 +64,29 @@ describe("iOS's own texts", () => {
     ],
     [
       { code: "GroupCommitUndelivered", groupIdHex: hex },
-      "The group's last change hasn't reached all of its relays yet. Try again in a moment.",
+      "The group's last change hasn't reached all of its servers yet. Try again in a moment.",
     ],
     [{ code: "InvalidEditTarget" }, "This message can't be edited."],
     [
       { code: "StorageFull", details: detail },
       "This device is out of storage. Free up some space and try again.",
     ],
-    [{ code: "DuplicateIdentity", account: hex }, "Identity already signed in on this device"],
-    [{ code: "AccountSetupRecoveryRequired" }, "Incomplete identity setup needs approval to recover."],
-    [{ code: "AccountSetupRetryRequired" }, "Identity setup can be resumed. Try importing again."],
-    [{ code: "AccountSetupKeyPackageRecoveryAvailable" }, "Identity setup can be resumed. Try importing again."],
+    [{ code: "DuplicateIdentity", account: hex }, "Profile already signed in on this device"],
+    [{ code: "AccountSetupRecoveryRequired" }, "Incomplete profile setup needs approval to recover."],
+    [{ code: "AccountSetupRetryRequired" }, "Profile setup can be resumed. Try signing in again."],
+    [{ code: "AccountSetupKeyPackageRecoveryAvailable" }, "Profile setup can be resumed. Try signing in again."],
     [
       { code: "GroupSendQueueFull", groupIdHex: hex },
       "This chat is still catching up. Wait for it to finish, then resend your message.",
     ],
     [
       { code: "GroupUnrecoverableRepairRequired", groupIdHex: hex },
-      "This conversation needs to be rejoined before you can send messages.",
+      "This chat needs to be rejoined before you can send messages.",
     ],
-    [{ code: "AccountWorkerBusy" }, "This account is still catching up. Try again in a moment."],
+    [{ code: "AccountWorkerBusy" }, "This profile is still catching up. Try again in a moment."],
     [
       { code: "AccountWorkerResponseTimedOut" },
-      "The operation may have completed. Refreshing the conversation is required before retrying.",
+      "The operation may have completed. Refresh the chat before trying again.",
     ],
     [
       { code: "AccountUnlinked", accountRef: hex },
@@ -155,8 +155,8 @@ describe("a signer's failure", () => {
   it.each([
     ["rejected", "Your signer declined the request."],
     ["cancelled", "Your signer declined the request."],
-    ["mismatch", "Your signer is signed in to a different account."],
-    ["loggedOut", "Your signer signed this account out. Connect it again to continue."],
+    ["mismatch", "Your signer is signed in to a different profile."],
+    ["loggedOut", "Your signer signed this profile out. Connect it again to continue."],
     ["permissionApprovalRequired", "Review and approve your signer's permissions, then try again."],
     ["timeout", "Your signer is unavailable."],
     ["storage", "Something went wrong with your signer. Please try again."],

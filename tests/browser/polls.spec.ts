@@ -123,7 +123,7 @@ test("a poll that cannot be read, and one that was deleted", async ({ page }, te
 test("a new poll is written, sent and closes", async ({ page }, testInfo) => {
   await open(page);
   await page.getByTestId("new-poll").click();
-  const sheet = page.getByRole("dialog", { name: "New Poll" });
+  const sheet = page.getByRole("dialog", { name: "New poll" });
   await expect(sheet.getByLabel("Question")).toBeFocused();
   await expect(page.getByTestId("poll-remove-option").first()).toBeDisabled();
   await fits(page);
@@ -139,11 +139,11 @@ test("a new poll is written, sent and closes", async ({ page }, testInfo) => {
   await expect(sheet.getByLabel("Option 3", { exact: true })).toBeFocused();
   await page.getByTestId("poll-add-option").click();
   await sheet.getByLabel("Option 4", { exact: true }).fill("Carla");
-  await sheet.getByRole("button", { name: "Remove Option 3" }).click();
+  await sheet.getByRole("button", { name: "Remove option 3" }).click();
   await expect(sheet.getByLabel("Option 3", { exact: true })).toBeFocused();
   await expect(sheet.getByLabel("Option 3", { exact: true })).toHaveValue("Carla");
-  await sheet.getByRole("switch", { name: "Allow Multiple Answers" }).click();
-  await sheet.getByRole("button", { name: "1 Week" }).click();
+  await sheet.getByRole("switch", { name: "Allow multiple answers" }).click();
+  await sheet.getByRole("button", { name: "1 week" }).click();
   await shot(page, "composer-filled", testInfo);
 
   await page.evaluate(() => Object.assign(window, { gate: window.fake.hold("createPoll") }));
@@ -221,7 +221,7 @@ test("a poll that was not sent stays to be sent again", async ({ page }, testInf
   await expect(page.getByTestId("poll-send-error")).toHaveText("Couldn’t send the poll. Try again.");
   await shot(page, "composer-failed", testInfo);
   await page.getByTestId("poll-send").click();
-  await expect(page.getByTestId("poll-send-error")).toContainText("relay");
+  await expect(page.getByTestId("poll-send-error")).toContainText("server");
   await expect(page.getByTestId("poll-question-field")).toHaveValue("Tea?");
   await page.getByTestId("poll-send").click();
   await expect(page.getByTestId("poll-composer")).toHaveCount(0);

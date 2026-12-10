@@ -38,7 +38,7 @@ const superseded = (kind: string, outcome: string): GroupNotice => ({
 
 describe("a change that was not made", () => {
   it.each([
-    ["invite", "Invitation not sent"],
+    ["invite", "Invite not sent"],
     ["remove_members", "Member not removed"],
     ["update_group_data", "Group details not updated"],
     ["update_app_components", "Group details not updated"],
@@ -54,8 +54,8 @@ describe("a change that was not made", () => {
   it.each([
     ["not_group_admin", "You're no longer an admin of this group."],
     ["not_a_member", "You're no longer a member of this group."],
-    ["not_delivered", "It didn't reach any of the group's relays. Check your connection, then try again."],
-    ["refused", "The group's relays refused it. Check the chat, then try again."],
+    ["not_delivered", "It didn't reach any of the group's servers. Check your connection, then try again."],
+    ["refused", "The group's servers refused it. Check the chat, then try again."],
     ["PRIVATE", "The group changed while this was waiting to send. Check the chat, then try again."],
   ])("says why, never with MDK's own tag: %s", (reason, message) => {
     const notice: GroupNotice = { type: "changeNotDelivered", commitIdHex: "02", intentKind: "invite", reason };
@@ -182,7 +182,7 @@ describe("telling them", () => {
     backend.setGroupLifecycle(self.accountIdHex, trip, { notDelivered: [given(trip, "c1", 1)] });
     notices.raise(notDelivered("c1"), scope, everyoneHere);
     notices.raise(notDelivered("c1"), scope, everyoneHere);
-    expect(warnings).toEqual(["warning: Invitation not sent: 6"]);
+    expect(warnings).toEqual(["warning: Invite not sent: 6"]);
     expect(backend.calls("acknowledgeChangeNotDelivered")[0]).toEqual([scope.scopeId, trip, "c1"]);
     await waitFor(async () =>
       expect(await unwrap(backend.commands.groupChangesNotDelivered(scope.scopeId, trip))).toEqual([]),
@@ -194,7 +194,7 @@ describe("telling them", () => {
     notices.raise(ofSelf(refused()), scope, everyoneHere);
     notices.raise(ofSelf(superseded("invite", "reissued")), scope, everyoneHere);
     notices.raise(notDelivered("c2"), scope, () => false);
-    expect(warnings).toEqual(["warning: Invitation not sent: 6"]);
+    expect(warnings).toEqual(["warning: Invite not sent: 6"]);
     expect(backend.calls("acknowledgeChangeNotDelivered")).toEqual([]);
   });
 

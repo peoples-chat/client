@@ -16,20 +16,23 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("Settings names the MDK the app links", async ({ page }, testInfo) => {
+test("Settings names the app's version, and About the MDK the app links (UI spec U9, #411)", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByTestId("shell")).toBeVisible();
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.22.0");
+  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0");
   await page.getByTestId("version").scrollIntoViewIfNeeded();
   await fits(page);
   await shot(page, "settings-version", testInfo);
+  await page.getByTestId("settings-help").click();
+  await page.getByTestId("help-about").click();
+  await expect(page.getByTestId("about-mdk")).toContainText("0.22.0");
 });
 
 test("a relay that limits the check's rate is said so", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/onboarding/setup.html?setup=device-rate-limited");
   await page.getByTestId("review").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("A relay rate-limited this check. Wait a moment and retry.");
+  await expect(page.getByTestId("setup-callout")).toContainText("A server rate-limited this check. Wait a moment and retry.");
   await fits(page);
   await shot(page, "setup-rate-limited", testInfo);
 });

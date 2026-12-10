@@ -82,7 +82,7 @@ describe("the new device's steps", () => {
     expect(endMessage("cancelled", t)).toBe("Linking was cancelled.");
     expect(endMessage("cancelledElsewhere", t)).toBe("Linking was cancelled on the other device.");
     expect(endMessage("codesDiffer", t)).toBe("The emoji didn’t match, so the devices weren’t linked.");
-    expect(endMessage("verificationFailed", t)).toContain("someone else may have your private key");
+    expect(endMessage("verificationFailed", t)).toContain("someone else may have your profile key");
     expect(endMessage("timedOut", t)).toBe("Linking took too long and stopped. Try again with both devices open.");
     expect(endMessage("answeredElsewhere", t)).toBe("Another of your devices answered this request.");
     expect(endMessage("cannotLink", t)).toBe("These devices can’t be linked. One of them may need to update peoples.chat.");

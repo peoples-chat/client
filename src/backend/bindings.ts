@@ -6245,7 +6245,7 @@ export type NotificationText =
 { key: "newEncryptedMessage" } | 
 /**  "Group invite". */
 { key: "groupInvite" } | 
-/**  "Invitation to {group}". */
+/**  "Request to join {group}". */
 { key: "invitationTo"; group: string } | 
 /**  "Open peoples.chat to view the invite". */
 { key: "openToViewInvite" } | 

@@ -434,7 +434,7 @@ describe("a profile whose private key is not on this device", () => {
     const row = sheet.getByTestId(`key-missing-${id(2)}`);
     expect(row.textContent).toContain("Jonas Kjær");
     expect(row.textContent).toContain("Sign in again");
-    expect(row.textContent).toContain("Its private key isn’t stored on this device.");
+    expect(row.textContent).toContain("Its profile key isn’t stored on this device.");
     fireEvent.click(row);
     expect(screen.queryByTestId("switcher")).toBeNull();
     expect(screen.getByTestId("add-profile-sheet")).toBeTruthy();
@@ -457,7 +457,7 @@ describe("a profile whose private key is not on this device", () => {
     await open(0, { backend, keep: true });
     const notice = await screen.findByTestId("key-missing-notice");
     expect(notice.textContent).toBe(
-      "The private key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
+      "The profile key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
     );
   });
 
@@ -487,7 +487,7 @@ describe("the keys", () => {
     press("key-more-options");
     expect(screen.getByTestId("public-key").textContent).toBe(fakePeople[0]?.npub);
     press("show-private-key");
-    expect(screen.getByTestId("key-consent").textContent).toContain("Show private key?");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Show your profile key?");
     press("cancel");
     expect(backend.calls("revealNsec")).toEqual([]);
 
@@ -506,7 +506,7 @@ describe("the keys", () => {
     await openKeys(1);
     press("key-more-options");
     press("copy-private-key");
-    expect(screen.getByTestId("key-consent").textContent).toContain("Copy private key?");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Copy your profile key?");
     press("confirm");
     // Waited for first: it is only said for two seconds.
     await waitFor(() => expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copied"));
@@ -538,7 +538,7 @@ describe("the keys", () => {
     press("key-more-options");
     press("show-private-key");
     press("confirm");
-    expect((await screen.findByTestId("key-error")).textContent).toBe("This account cannot export a private key.");
+    expect((await screen.findByTestId("key-error")).textContent).toBe("This profile can’t give out its profile key.");
   });
 
   it("are not there for an account without one", async () => {
@@ -566,7 +566,7 @@ describe("the keys", () => {
     press("copy-private-key");
     press("confirm");
     expect((await screen.findByTestId("key-error")).textContent).toBe("Couldn’t copy the key. Try again.");
-    expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copy private key");
+    expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copy profile key");
   });
 
   it("ask for a password of at least 12 characters, typed once", async () => {
@@ -589,7 +589,7 @@ describe("the keys", () => {
   it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openKeys(1);
     // "Profile key", not "account key", in the export's name and the file's name (#1051).
-    expect(screen.getByRole("region", { name: "Export profile key" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Back up your profile" })).toBeTruthy();
     type("password", "correct horse battery");
     press("save-key-file");
     await waitFor(() => expect(backend.calls("saveAccountKey")).toHaveLength(1));
@@ -656,7 +656,7 @@ describe("the keys", () => {
     backend.fail("exportEncryptedSecretKey", { code: "KeystoreUnavailable", details: "x" });
     type("password", "long password");
     press("show-key-qr");
-    expect((await screen.findByTestId("export-error")).textContent).toContain("keystore is unavailable");
+    expect((await screen.findByTestId("export-error")).textContent).toContain("key store is unavailable");
     expect(screen.getByTestId("password")).toHaveProperty("value", "");
   });
 
@@ -664,7 +664,7 @@ describe("the keys", () => {
     const backend = await openKeys(1);
     const more = screen.getByTestId("key-more-options");
     expect(more.getAttribute("aria-expanded")).toBe("false");
-    expect(more.textContent).toBe("More optionsPublic key and private key");
+    expect(more.textContent).toBe("More optionsPublic key and unprotected profile key");
     expect(screen.queryByTestId("public-key")).toBeNull();
     expect(screen.queryByTestId("private-key")).toBeNull();
     press("key-more-options");
@@ -769,7 +769,7 @@ describe("signing out", () => {
     press("sign-out");
     press("leave-confirm");
     const error = await screen.findByTestId("leave-error");
-    expect(error.textContent).toContain("Local account cleanup did not finish.");
+    expect(error.textContent).toContain("Cleaning up this profile on this device didn’t finish.");
     expect(error.textContent).not.toContain("secret");
     expect(activeRef()).toBe(id(0));
   });
@@ -838,7 +838,7 @@ describe("wiping", () => {
     const backend = await openSettings(2);
     press("delete-profile");
     const sheet = screen.getByTestId("leave-sheet");
-    for (const heading of ["Chats and media", "Secret key", "Groups", "Profile settings", "Copies elsewhere"]) {
+    for (const heading of ["Chats and media", "Profile key", "Groups", "Profile settings", "Copies elsewhere"]) {
       expect(within(sheet).getByRole("heading", { name: heading })).toBeTruthy();
     }
     expect(screen.queryByTestId("wipe-data")).toBeNull();
@@ -887,7 +887,7 @@ describe("wiping", () => {
     // Also when the last profile is gone.
     expect(screen.getByTestId("welcome")).toBeTruthy();
     for (const text of [
-      "Some cleanup couldn’t finish", "1 group left", "2 key packages deleted", "Local data cleanup incomplete",
+      "Some cleanup couldn’t finish", "1 group left", "2 links to this device removed", "Local data cleanup incomplete",
       "2 chats were left to your other devices to finish.", "No additional details are available.",
     ]) {
       expect(report.textContent).toContain(text);

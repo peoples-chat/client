@@ -330,7 +330,7 @@ describe("members", () => {
     fireEvent.click(within(dialog).getByText("Cancel"));
     expect(screen.getByTestId(`member-${dani.accountIdHex}`)).toBeTruthy();
     await choose(dani, "Remove from group");
-    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
     expect(toast()?.title).toBe("Member removed");
     expect(count()).toBe("3 members");
@@ -341,7 +341,7 @@ describe("members", () => {
     await details();
     backend.fail("removeMembers", { code: "WouldRemoveLastAdmin", groupIdHex: neighbours });
     await choose(bo, "Remove from group");
-    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from group"));
     const error = await screen.findByTestId("group-details-error");
     expect(error.textContent).toBe("Make another member an admin before removing the last admin.");
     expect(toast()).toMatchObject({ title: "Couldn't remove member", style: "error" });
@@ -373,7 +373,7 @@ describe("members", () => {
     await choose(cy, "Make admin");
     fireEvent.click(within(await screen.findByTestId("advisory-prompt")).getByText("Wait"));
     const note = await screen.findByTestId("group-details-error");
-    expect(note.textContent).toBe("Group not changed. Try again once the last change has reached every relay.");
+    expect(note.textContent).toBe("Group not changed. Try again once the last change has reached every server.");
     expect(row(cy).textContent).not.toContain("Admin");
     expect(toast()?.style).not.toBe("error");
   });
@@ -427,7 +427,7 @@ describe("stepping down", () => {
     fireEvent.click(button("group-details-step-down"));
     const dialog = await screen.findByTestId("step-down-confirm");
     expect(dialog.textContent).toContain("another admin will need to restore your admin status");
-    fireEvent.click(within(dialog).getByText("Step Down"));
+    fireEvent.click(within(dialog).getByText("Step down"));
     await waitFor(() => expect(screen.queryByTestId("group-details-edit")).toBeNull());
     expect(toast()?.title).toBe("You stepped down as admin");
     expect(row(self).textContent).not.toContain("Admin");
@@ -441,7 +441,7 @@ describe("stepping down", () => {
     const gate = backend.hold("selfDemoteAdmin");
     backend.fail("selfDemoteAdmin", { code: "NotGroupAdmin", groupIdHex: neighbours });
     fireEvent.click(button("group-details-step-down"));
-    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step Down"));
+    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step down"));
     await gate.reached;
     expect(row(self).textContent).not.toContain("Admin");
     expect(screen.queryByTestId("group-details-step-down")).toBeNull();
@@ -595,7 +595,7 @@ describe("adding members", () => {
   /** Dani is no longer in the group, so that two people can be added. */
   async function withoutDani() {
     await choose(dani, "Remove from group");
-    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
   }
 
@@ -614,7 +614,7 @@ describe("adding members", () => {
     await details();
     expect(screen.getByTestId("group-details-add-members")).toBeTruthy();
     fireEvent.click(button("group-details-step-down"));
-    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step Down"));
+    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step down"));
     await waitFor(() => expect(screen.queryByTestId("group-details-add-members")).toBeNull());
   });
 
@@ -623,7 +623,7 @@ describe("adding members", () => {
     await details();
     await withoutDani();
     const picker = await openSheet();
-    expect(picker.getByText("Add Members")).toBeTruthy();
+    expect(picker.getByText("Add members")).toBeTruthy();
     expect(picker.getByText("0 selected")).toBeTruthy();
     // Dani was in the group, and is in the list of people now; who is in it still is not.
     await picker.findByTestId(`person-${dani.accountIdHex}`);
@@ -755,7 +755,7 @@ describe("editing", () => {
     await show(neighbours);
     await details();
     // The pencil in the header (5.3.19).
-    expect(button("group-details-edit").getAttribute("aria-label")).toBe("Edit Group Info");
+    expect(button("group-details-edit").getAttribute("aria-label")).toBe("Edit group info");
     fireEvent.click(button("group-details-edit"));
     const sheet = await screen.findByTestId("edit-group-sheet");
     const name = within(sheet).getByLabelText("Group name");
@@ -938,7 +938,7 @@ describe("the timer", () => {
     fireEvent.click(button("timer-save"));
     const confirm = await screen.findByTestId("prune-confirm");
     expect(confirm.textContent).toContain("Everything older than 1 hour will be deleted immediately.");
-    fireEvent.click(within(confirm).getByText("Set Timer"));
+    fireEvent.click(within(confirm).getByText("Set timer"));
     await waitFor(() => expect(screen.queryByTestId("timer-sheet")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("1 hour"));
     expect(toast()?.title).toBe("Disappearing messages updated");
@@ -955,7 +955,7 @@ describe("the timer", () => {
       fireEvent.click(button("group-details-timer"));
       fireEvent.click(within(await screen.findByTestId("timer-sheet")).getByRole("radio", { name: "1 hour" }));
       fireEvent.click(button("timer-save"));
-      fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set Timer"));
+      fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set timer"));
     };
     const before = windows();
     await setHour();
@@ -984,7 +984,7 @@ describe("the timer", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Weeks" }));
     fireEvent.change(value, { target: { value: "2" } });
     fireEvent.click(button("timer-save"));
-    fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set Timer"));
+    fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set timer"));
     await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("14 days"));
     // Longer: nothing more is deleted, so nothing is asked.
     fireEvent.click(button("group-details-timer"));

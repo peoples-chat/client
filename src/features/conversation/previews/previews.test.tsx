@@ -254,7 +254,7 @@ describe("the cards", () => {
     expect(within(article).getByTestId("preview-image")).toBeTruthy();
     const other = await within(rowOf(4)).findByTestId("nostr-card");
     expect(other.getAttribute("data-kind")).toBe("other");
-    expect(other.textContent).toContain("Nostr event");
+    expect(other.textContent).toContain("Post");
   });
 
   it("draw no card for an event that is missing", async () => {
@@ -301,7 +301,7 @@ describe("the switch", () => {
     const toggle = await screen.findByTestId("link-previews");
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
     expect(screen.getByText(/Loading a preview tells your IP address to the linked website/)).toBeTruthy();
-    expect(screen.getByText("Show Link Previews")).toBeTruthy();
+    expect(screen.getByText("Show link previews")).toBeTruthy();
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
     expect(await backend.commands.linkPreviewSettings()).toEqual({ enabled: true });

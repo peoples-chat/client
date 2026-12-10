@@ -141,17 +141,17 @@ describe("the key's field", () => {
     expect(field().type).toBe("password");
     // "Profile key", with the hint of board 5.1.2 (#1051); the error keeps White Noise's "private key".
     expect(screen.getByLabelText("Profile key")).toBe(field());
-    expect(field().placeholder).toBe("nsec1…");
+    expect(field().placeholder).toBe("Your profile key");
     expect(
       screen.getByText(
-        "The long code starting with nsec that you saved. On your other phone you find it in Settings, your profile, Profile key.",
+        "The long code you saved. On your other phone you find it in Settings, your profile, Profile key.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Private Key|It starts with nsec/)).toBeNull();
     expect(button("submit-key").disabled).toBe(true);
     for (const wrong of ["nsec1wrong", person.npub, id]) {
       type(wrong);
-      expect(screen.getByRole("alert").textContent).toBe("That private key isn't valid. Check it and try again.");
+      expect(screen.getByRole("alert").textContent).toBe("That profile key isn't valid. Check it and try again.");
       expect(button("submit-key").disabled).toBe(true);
     }
     fireEvent.keyDown(field(), { key: "Enter" });
@@ -207,7 +207,7 @@ describe("the key's field", () => {
     expect(field().disabled).toBe(true);
     expect(button("submit-key").getAttribute("aria-busy")).toBe("true");
     expect(button("onboarding-back").disabled).toBe(true);
-    expect(screen.getByRole("status").textContent).toBe("Signing In");
+    expect(screen.getByRole("status").textContent).toBe("Signing in");
     gate.release();
     await screen.findByTestId("account-setup");
     expect(backend.calls("beginOnboarding")).toEqual([[exampleNsec]]);
@@ -303,9 +303,9 @@ describe("the key's field", () => {
 
 describe("an import", () => {
   const failures: [CommandError, string][] = [
-    [{ code: "InvalidIdentity", details: "secret" }, "That private key isn't valid. Check it and try again."],
-    [{ code: "Publish", details: "secret" } as CommandError, "Identity setup can be resumed. Try importing again."],
-    [{ code: "DuplicateIdentity" } as CommandError, "Identity already signed in on this device"],
+    [{ code: "InvalidIdentity", details: "secret" }, "That profile key isn't valid. Check it and try again."],
+    [{ code: "Publish", details: "secret" } as CommandError, "Profile setup can be resumed. Try signing in again."],
+    [{ code: "DuplicateIdentity" } as CommandError, "Profile already signed in on this device"],
   ];
   it.each(failures)("that fails says why: %o", async (error, text) => {
     await openForm();
@@ -334,7 +334,7 @@ describe("an import", () => {
     expect(active).toBe(id);
     // After the chats are there.
     await waitFor(() =>
-      expect(toasts.active()).toMatchObject({ style: "success", title: "Welcome back", message: "Identity imported." }),
+      expect(toasts.active()).toMatchObject({ style: "success", title: "Welcome back", message: "You’re signed in." }),
     );
   });
 
@@ -358,7 +358,7 @@ describe("an import", () => {
     await openForm(true);
     backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
     await submit();
-    expect((await screen.findByTestId("import-question")).textContent).toContain("Remove Unlinked Profile?");
+    expect((await screen.findByTestId("import-question")).textContent).toContain("Remove unlinked profile?");
     await answer("import-question", "cancel");
     await waitFor(() => expect(field().disabled).toBe(false));
     expect(backend.calls("removeAccount")).toEqual([]);
@@ -534,7 +534,7 @@ describe("the checklist", () => {
     backend.fail("listOnboarding", { code: "StorageBusy", details: "" });
     gate.release();
     // They were opened without a press, and that failed: now it waits for one.
-    expect(await screen.findByText("Couldn’t refresh your accounts. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Couldn’t refresh your profiles. Try again.")).toBeTruthy();
     expect(signIn.setup()?.accountIdHex).toBe(id);
     await press("setup-retry");
     await waitFor(() => expect(title()).toBe("You’re ready to chat"));
@@ -736,7 +736,7 @@ describe("a step", () => {
     await review();
     backend.fail("retryOnboardingStep", { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" } as CommandError);
     await press("step-retry");
-    await waitFor(async () => expect(await callout()).toContain("Your relays refused this update because it's too large."));
+    await waitFor(async () => expect(await callout()).toContain("Your servers refused this update because it's too large."));
     backend.fail("retryOnboardingStep", { code: "OnboardingActionUnavailable" });
     await press("step-retry");
     await waitFor(async () => expect(await callout()).toContain("Setup changed. Try again to review the latest options."));
@@ -822,7 +822,7 @@ describe("the profile step", () => {
     backend.fail("saveOnboardingProfile", { code: "Publish", details: "" } as CommandError);
     await press("save-profile");
     await waitFor(async () => expect(await callout()).toContain("Couldn’t save your profile"));
-    expect(button("save-profile").textContent).toBe("Try Again");
+    expect(button("save-profile").textContent).toBe("Try again");
     fireEvent.change(screen.getByTestId("name"), { target: { value: "Alexa" } });
     expect(button("save-profile").textContent).toBe("Save");
   });
@@ -871,7 +871,7 @@ describe("a relay step", () => {
     await resume(waitingFor("relays"));
     expect(backend.calls("useOnboardingRecommendedRelays")).toEqual([]);
     await review();
-    expect(await callout()).toContain("Using defaults adds any missing addresses below to your public relay list.");
+    expect(await callout()).toContain("Using defaults adds any missing addresses below to your public server list.");
     const relays = within(screen.getByTestId("relay-list")).getAllByRole("listitem").map((item) => item.textContent);
     expect(relays).toContain("wss://relay.peoples.chatRead and write");
     expect(relays).toHaveLength(6);
@@ -883,16 +883,16 @@ describe("a relay step", () => {
   it("offers to try again when the defaults were not added", async () => {
     await resume(waitingFor("relays"));
     await review();
-    expect(button("relay-defaults").textContent).toBe("Use Default Relays");
+    expect(button("relay-defaults").textContent).toBe("Use default servers");
     backend.fail("useOnboardingRecommendedRelays", { code: "Publish", details: "" } as CommandError);
     await press("relay-defaults");
-    await waitFor(async () => expect(await callout()).toContain("Couldn’t save your relays"));
-    expect(button("relay-defaults").textContent).toBe("Try Again");
+    await waitFor(async () => expect(await callout()).toContain("Couldn’t save your servers"));
+    expect(button("relay-defaults").textContent).toBe("Try again");
     // It keeps that title while it runs.
     const gate = backend.hold("useOnboardingRecommendedRelays");
     await press("relay-defaults");
     expect(await callout()).toContain("Saving…");
-    expect(button("relay-defaults").textContent).toContain("Try Again");
+    expect(button("relay-defaults").textContent).toContain("Try again");
     gate.release();
     await screen.findByTestId("account-setup");
   });
@@ -903,7 +903,7 @@ describe("a relay step", () => {
     const gate = backend.hold("useOnboardingRecommendedRelays");
     await press("relay-defaults");
     expect(await callout()).toContain("Saving…");
-    expect(button("relay-defaults").textContent).toContain("Use Default Relays");
+    expect(button("relay-defaults").textContent).toContain("Use default servers");
     gate.release();
     await screen.findByTestId("account-setup");
   });
@@ -915,13 +915,13 @@ describe("a relay step", () => {
     backend.fail("cancelOnboardingRepair", { code: "Publish", details: "" } as CommandError);
     await press("relay-discard");
     await answer("relay-question", "confirm");
-    await waitFor(async () => expect(await callout()).toContain("Couldn’t discard your relay changes"));
-    expect(button("relay-approve").textContent).toBe("Save Relay Changes");
+    await waitFor(async () => expect(await callout()).toContain("Couldn’t discard your server changes"));
+    expect(button("relay-approve").textContent).toBe("Save server changes");
     backend.fail("approveOnboardingRepair", { code: "Publish", details: "" } as CommandError);
     await press("relay-approve");
-    await waitFor(async () => expect(await callout()).toContain("Couldn’t save your relays"));
-    expect(button("relay-approve").textContent).toBe("Try Again");
-    expect(button("relay-discard").textContent).toBe("Discard Changes");
+    await waitFor(async () => expect(await callout()).toContain("Couldn’t save your servers"));
+    expect(button("relay-approve").textContent).toBe("Try again");
+    expect(button("relay-discard").textContent).toBe("Discard changes");
   });
 
   it("with an invalid proposal offers to correct or discard it, rather than to cancel the sign-in", async () => {
@@ -929,8 +929,8 @@ describe("a relay step", () => {
     await resume(waitingFor("relays", { actions: ["approveRepair", "cancelRepair"] }, { proposal }));
     await review();
     const text = await callout();
-    expect(text).toContain("Check your relay addresses");
-    expect(text).toContain("Edit the relays below to continue.");
+    expect(text).toContain("Check your server addresses");
+    expect(text).toContain("Edit the servers below to continue.");
     expect(text).not.toContain("can’t continue");
     expect(screen.queryByTestId("cancel-sign-in")).toBeNull();
     expect(screen.queryByTestId("relay-approve")).toBeNull();
@@ -955,8 +955,8 @@ describe("a relay step", () => {
     await resume(waitingFor("relays", { actions: ["cancelRepair"] }, { proposal }));
     await review();
     const text = await callout();
-    expect(text).toContain("Choose a relay change");
-    expect(text).toContain("There’s no change ready to save. Edit your current relays");
+    expect(text).toContain("Choose a server change");
+    expect(text).toContain("There’s no change ready to save. Edit your current servers");
     expect(text).not.toContain("can’t continue");
     expect(screen.queryByTestId("cancel-sign-in")).toBeNull();
     await press("relay-discard");
@@ -971,7 +971,7 @@ describe("a relay step", () => {
     await review();
     expect(screen.getByTestId("relay-list").textContent).toBe("wss://a.example");
     await press("relay-approve");
-    expect((await screen.findByTestId("relay-question")).textContent).toContain("Save Without a Full Check?");
+    expect((await screen.findByTestId("relay-question")).textContent).toContain("Save without a full check?");
     await answer("relay-question", "cancel");
     expect(backend.calls("approveOnboardingRepair")).toEqual([]);
     await press("relay-approve");
@@ -997,7 +997,7 @@ describe("a relay step", () => {
     await resume(waitingFor("inboxRelays", { actions: ["approveRepair", "cancelRepair"] }, { proposal }));
     await review();
     await press("relay-discard");
-    expect((await screen.findByTestId("relay-question")).textContent).toContain("Discard relay changes?");
+    expect((await screen.findByTestId("relay-question")).textContent).toContain("Discard server changes?");
     await answer("relay-question", "confirm");
     expect(await screen.findByTestId("relay-defaults")).toBeTruthy();
     expect(backend.calls("cancelOnboardingRepair")).toEqual([[id]]);
@@ -1006,11 +1006,11 @@ describe("a relay step", () => {
   it("searches the defaults, or everywhere again, when the list was not found", async () => {
     await resume(waitingFor("relays", { status: "retryableFailure", actions: ["retry", "editDiscoveryRelays"] }));
     await review();
-    expect(await callout()).toContain("Couldn’t find your relay settings");
-    expect(button("relay-retry").textContent).toBe("Try Again");
+    expect(await callout()).toContain("Couldn’t find your server settings");
+    expect(button("relay-retry").textContent).toBe("Try again");
     backend.fail("searchOnboardingDefaultRelays", { code: "Publish", details: "" } as CommandError);
     await press("relay-searchDefaults");
-    await waitFor(async () => expect(await callout()).toContain("Couldn’t find your settings. Try another relay."));
+    await waitFor(async () => expect(await callout()).toContain("Couldn’t find your settings. Try another server."));
     const gate = backend.hold("searchOnboardingDefaultRelays");
     await press("relay-searchDefaults");
     expect(await callout()).toContain("Searching…");
@@ -1033,7 +1033,7 @@ describe("a relay step", () => {
     await review();
     const text = await callout();
     expect(text).toContain("paid.example requires payment.");
-    expect(text).toContain("Add peoples.chat’s default relays to your relay list to continue.");
+    expect(text).toContain("Add peoples.chat’s default servers to your server list to continue.");
   });
 });
 
@@ -1113,7 +1113,7 @@ describe("the password-protected copy of a key (#1010)", () => {
     fireEvent.submit(form);
     expect(passwordField().disabled).toBe(true);
     expect(button("onboarding-back").disabled).toBe(true);
-    expect(screen.getByRole("status").textContent).toBe("Opening Key");
+    expect(screen.getByRole("status").textContent).toBe("Opening key");
     gate.release();
     await screen.findByTestId("account-setup");
     expect(backend.calls("openProtectedKey")).toHaveLength(1);
@@ -1130,8 +1130,8 @@ describe("the password-protected copy of a key (#1010)", () => {
 
   it("goes back to the key when the back end finds no key in it, or one it cannot open here", async () => {
     for (const [answer, message] of [
-      [{ type: "notAKey" }, "That private key isn't valid. Check it and try again."],
-      [{ type: "unsupported" }, "This protected key can’t be opened on this device. Use the private key itself."],
+      [{ type: "notAKey" }, "That profile key isn't valid. Check it and try again."],
+      [{ type: "unsupported" }, "This protected key can’t be opened on this device. Use the unprotected profile key."],
     ] as const) {
       cleanup();
       backend = createFakeBackend({ openProtectedKey: async () => answer });
@@ -1161,14 +1161,14 @@ describe("the password-protected copy of a key (#1010)", () => {
     typePassword(fakeKeyPassword);
     await press("submit-password");
     await screen.findByTestId("sign-in-screen");
-    expect(screen.getByRole("alert").textContent).toBe("This protected key can’t be opened on this device. Use the private key itself.");
+    expect(screen.getByRole("alert").textContent).toBe("This protected key can’t be opened on this device. Use the unprotected profile key.");
   });
 
   it("is opened as a file: a protected copy asks for its password, a key fills the field, anything else says so", async () => {
     await openForm();
     expect(screen.getByTestId("key-file").textContent).toBe("Open a file");
     keyFile("hello\n");
-    expect((await screen.findByRole("alert")).textContent).toBe("This file doesn't contain a private key.");
+    expect((await screen.findByRole("alert")).textContent).toBe("This file doesn't contain a profile key.");
     keyFile("x".repeat(5000));
     await screen.findByRole("alert");
     keyFile(`${exampleNsec}\n`);

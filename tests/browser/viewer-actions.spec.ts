@@ -59,7 +59,7 @@ test("the library's viewer has Forward and Delete, and what is deleted on this d
   await page.goto("/tests/browser/search/index.html?media");
   await page.getByRole("button", { name: /^Book club/ }).first().click();
   await expect(page.getByTestId("timeline-row").first()).toBeVisible();
-  await page.getByRole("button", { name: "View Shared Media" }).click();
+  await page.getByRole("button", { name: "View shared media" }).click();
   const pictures = page.locator(".shared-media-tile").filter({ has: page.locator("img") });
   await expect(pictures).toHaveCount(7);
 

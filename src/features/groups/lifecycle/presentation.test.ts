@@ -35,14 +35,14 @@ describe("how a dialog names the chat", () => {
     expect(handoffExplanation(subject)).toBe(
       "You're the only admin of “Book club”. Pick who takes over, and you'll leave once they're admin.",
     );
-    expect(leaveLabel(subject)).toBe("Leave Group");
+    expect(leaveLabel(subject)).toBe("Leave group");
   });
 
   it("drops the name of an unnamed group instead of quoting a placeholder", () => {
     const subject = confirmationSubject("", [me, bo, cy], nameOf);
     expect(subject).toEqual({ type: "unnamedGroup" });
     expect(leaveTitle(subject)).toBe("Leave this group?");
-    expect(localDeleteTitle(subject)).toBe("Remove this conversation from this device?");
+    expect(localDeleteTitle(subject)).toBe("Remove this chat from this device?");
     expect(handoffExplanation(subject)).toContain("You're the only admin of this chat.");
   });
 
@@ -51,7 +51,7 @@ describe("how a dialog names the chat", () => {
     expect(subject).toEqual({ type: "directChat", peerName: "Bo" });
     expect(leaveTitle(subject)).toBe("Leave your chat with Bo?");
     expect(localDeleteTitle(subject)).toBe("Delete your chat with Bo from this device?");
-    expect(leaveLabel(subject)).toBe("Leave Chat");
+    expect(leaveLabel(subject)).toBe("Leave chat");
   });
 
   it("says neither when nobody else is there", () => {
@@ -63,11 +63,11 @@ describe("how a dialog names the chat", () => {
   it("does not tell a direct chat it leaves a group, and says when the account steps down first", () => {
     const group = { type: "unnamedGroup" } as const;
     const chat = { type: "unnamedChat" } as const;
-    expect(leaveMessage(group, false)).toBe("You will no longer receive messages from this group on this account.");
+    expect(leaveMessage(group, false)).toBe("You will no longer receive messages from this group on this profile.");
     expect(leaveMessage(group, true)).toBe(
       "You'll step down as admin first, then stop receiving messages from this group.",
     );
-    expect(leaveMessage(chat, false)).toBe("You will no longer receive messages from this chat on this account.");
+    expect(leaveMessage(chat, false)).toBe("You will no longer receive messages from this chat on this profile.");
     expect(leaveMessage(chat, true)).toBe("You'll step down as admin first, then stop receiving messages from this chat.");
   });
 
@@ -103,21 +103,21 @@ describe("refusals", () => {
     expect(relayHost("wss://relay.example/path")).toBe("relay.example");
     expect(relayHost("not a url")).toBeNull();
     expect(refusalMessage([{ relayUrl: "wss://relay.example", cause: "rejected" }])).toBe(
-      "relay.example refused a group change you made. Members who use only that relay may not get it.",
+      "relay.example refused a group change you made. Members who use only that server may not get it.",
     );
     expect(refusalMessage([{ relayUrl: "wss://relay.example", cause: "tooLarge" }])).toContain("because it was too large");
   });
 
   it("counts a relay without a usable address, and several", () => {
     expect(refusalMessage([{ relayUrl: "nonsense", cause: "rejected" }])).toBe(
-      "1 relay refused a group change you made. Members who use only those relays may not get it.",
+      "1 server refused a group change you made. Members who use only that server may not get it.",
     );
     expect(
       refusalMessage([
         { relayUrl: "wss://a.example", cause: "tooLarge" },
         { relayUrl: "wss://b.example", cause: "rejected" },
       ]),
-    ).toBe("2 relays refused a group change you made. Members who use only those relays may not get it.");
+    ).toBe("2 servers refused a group change you made. Members who use only those servers may not get it.");
   });
 });
 

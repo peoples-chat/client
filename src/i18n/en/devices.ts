@@ -92,15 +92,13 @@ export const devices = {
     "This device can no longer catch up with your other devices. Reset its links, then link it to another device again.",
   "reset-and-link": "Reset and link again",
   "reset-title": "Reset this device’s links?",
-  "reset-message":
-    "This device forgets its list of your other devices and publishes a new messaging key so it can be linked again. Your chats, messages and private key stay on this device.",
+  "reset-message": "This device forgets its list of your other devices and publishes a new messaging key so it can be linked again. Your chats, messages and profile key stay on this device.",
   reset: "Reset",
   "key-package-overdue":
     "This device couldn’t refresh its messaging key for over a week, so people may soon be unable to add it to new chats. Keep peoples.chat open and online so your devices can sync.",
   // Compromise
-  "compromise-title": "Someone else may have your private key",
-  "compromise-message":
-    "Someone published from your profile where your devices didn’t. Anyone with your private key can read and send messages as you.",
+  "compromise-title": "Someone else may have your profile key",
+  "compromise-message": "Someone published from your profile where your devices didn’t. Anyone with your profile key can read and send messages as you.",
   "compromise-short": "Someone published from your profile where your devices didn’t.",
   "compromise-rejected": "A sign-in marked as not you, {when}",
   "compromise-foreign-key": "A messaging key this device didn’t make, {when}",
@@ -151,8 +149,7 @@ export const devices = {
   "device-linked": "Device linked",
   "linked-message": "Your chats appear here as your other device adds this one to them.",
   "not-linked-title": "Not linked",
-  "mismatch-message":
-    "The devices weren’t linked. If you didn’t expect different emoji, someone else may have your private key.",
+  "mismatch-message": "The devices weren’t linked. If you didn’t expect different emoji, someone else may have your profile key.",
   "start-linking": "Start linking",
   "cancel-linking": "Cancel linking",
   "they-match": "They match",
@@ -165,8 +162,7 @@ export const devices = {
   "end-cancelled": "Linking was cancelled.",
   "end-cancelled-elsewhere": "Linking was cancelled on the other device.",
   "end-codes-differ": "The emoji didn’t match, so the devices weren’t linked.",
-  "end-verification-failed":
-    "The devices couldn’t verify each other, so they weren’t linked. If this keeps happening, someone else may have your private key.",
+  "end-verification-failed": "The devices couldn’t verify each other, so they weren’t linked. If this keeps happening, someone else may have your profile key.",
   "end-timed-out": "Linking took too long and stopped. Try again with both devices open.",
   "end-answered-elsewhere": "Another of your devices answered this request.",
   "end-cannot-link": "These devices can’t be linked. One of them may need to update peoples.chat.",
@@ -181,8 +177,7 @@ export const devices = {
   "match-link-it": "They match. Link it",
   "approve-not-me": "This was not me",
   "mismatch-title": "Device not linked",
-  "mismatch-alert":
-    "If you didn’t try to link a device, someone else may have your private key. Review sign-ins in Settings → Linked devices.",
+  "mismatch-alert": "If you didn’t try to link a device, someone else may have your profile key. Review sign-ins in Settings → Linked devices.",
   ok: "OK",
   "checking-title": "Checking the new device",
   "checking-message": "A device signed in to your profile wants to link. The emoji appear in a moment.",
@@ -202,7 +197,7 @@ export const devices = {
   "prompt-added-elsewhere": "{device} was added by {by}.",
   // Adding a device
   "add-message": "Your new device asks to link, and you approve it here.",
-  "add-step-1": "On the new device, install peoples.chat and sign in with this profile’s private key.",
+  "add-step-1": "On the new device, install peoples.chat and sign in with your profile key.",
   "add-step-2": "There, open Settings → Linked devices → Advanced and tap “Link to another device”.",
   "add-step-3": "Check that both devices show the same emoji, confirm on the new device, then approve here.",
   "show-keys": "Show this profile’s keys",

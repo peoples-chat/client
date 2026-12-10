@@ -137,10 +137,10 @@ function Version() {
       </div>
     );
   }
-  const { version, mdkVersion } = state.data;
+  const { version } = state.data;
   return (
     <p className="version" data-testid="version">
-      {t("settings.version", { version, mdkVersion })}
+      {t("settings.version", { version })}
     </p>
   );
 }

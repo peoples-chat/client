@@ -73,12 +73,12 @@ test("removing a member and stepping down ask first", async ({ page }, testInfo)
   await expect(page.getByTestId("remove-confirm")).toBeVisible();
   await fits(page);
   await shot(page, "remove-confirm", testInfo);
-  await page.getByTestId("remove-confirm").getByText("Remove from Group").click();
+  await page.getByTestId("remove-confirm").getByText("Remove from group").click();
   await expect(member(page, dani)).toHaveCount(0);
   await page.getByTestId("group-details-step-down").click();
   await expect(page.getByTestId("step-down-confirm")).toBeVisible();
   await shot(page, "step-down-confirm", testInfo);
-  await page.getByTestId("step-down-confirm").getByRole("button", { name: "Step Down" }).click();
+  await page.getByTestId("step-down-confirm").getByRole("button", { name: "Step down" }).click();
   await expect(page.getByTestId("group-details-edit")).toHaveCount(0);
   await expect(page.getByText("Only admins can add or manage members.")).toBeVisible();
 });
@@ -314,7 +314,7 @@ test("the disappearing-messages timer", async ({ page }, testInfo) => {
   await page.getByTestId("timer-save").click();
   await expect(page.getByTestId("prune-confirm")).toContainText("Everything older than 1 day will be deleted immediately.");
   await shot(page, "timer-confirm", testInfo);
-  await page.getByTestId("prune-confirm").getByText("Set Timer").click();
+  await page.getByTestId("prune-confirm").getByText("Set timer").click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId("group-details-timer")).toContainText("1 day");
   await shot(page, "timer-set", testInfo);

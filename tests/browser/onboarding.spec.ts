@@ -182,7 +182,7 @@ test("failures, starting over, and a draft over a restart", async ({ page }, tes
   await openForm(page, "?fail=createIdentity");
   await page.getByTestId("name").fill("Emil Dahl");
   await page.getByTestId("continue").click();
-  await expect(page.getByTestId("sign-up-failure")).toContainText("Couldn’t create your account. Please try again.");
+  await expect(page.getByTestId("sign-up-failure")).toContainText("Couldn’t create your profile. Please try again.");
   await expect(page.getByTestId("confirm")).toBeFocused();
   await fits(page);
   await shot(page, "failed", testInfo);

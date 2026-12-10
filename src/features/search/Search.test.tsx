@@ -224,7 +224,7 @@ describe("searching all messages", () => {
     showApp(createFakeBackend());
     await type("zebra");
     const empty = await screen.findByTestId("global-search-empty", {}, { timeout: 10_000 });
-    expect(empty.textContent).toContain("No Results");
+    expect(empty.textContent).toContain("No results");
     expect(screen.queryByTestId("global-search-chats")).toBeNull();
 
     await type("e");
@@ -240,7 +240,7 @@ describe("searching all messages", () => {
     await type("everything");
     const failed = await screen.findByTestId("global-search-failed", {}, { timeout: 10_000 });
     expect(failed.textContent).toContain("Search failed");
-    fireEvent.click(within(failed.parentElement ?? failed).getByRole("button", { name: "Try Again" }));
+    fireEvent.click(within(failed.parentElement ?? failed).getByRole("button", { name: "Try again" }));
     expect(await results()).toBeTruthy();
   });
 
@@ -352,7 +352,7 @@ describe("the shared media library", () => {
   it("has the four kinds as one control, and no header of its own", async () => {
     await showLibrary();
     // The header is the details' (DetailsHeader), where the library is opened.
-    expect(screen.queryByRole("heading", { name: "Shared Media" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Shared media" })).toBeNull();
     const kinds = screen.getByRole("group", { name: "Shared media type" });
     expect(within(kinds).getAllByRole("button").map((button) => button.textContent)).toEqual(["Media", "Voice", "Files", "Links"]);
     expect(within(kinds).getByRole("button", { name: "Media" }).getAttribute("aria-pressed")).toBe("true");
@@ -593,7 +593,7 @@ describe("the shared media library", () => {
     const [first] = screen.getAllByRole("button", { name: /^Go to message: / });
     fireEvent.click(first!);
     expect(went.length).toBe(1);
-    const [open] = screen.getAllByRole("button", { name: "Open Link" });
+    const [open] = screen.getAllByRole("button", { name: "Open link" });
     fireEvent.click(open!);
     const asked = await screen.findByRole("alertdialog", { name: "Open this link?" });
     expect(asked.textContent).toContain("https://xn--80ak6aa92e.com/path");

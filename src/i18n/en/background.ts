@@ -10,7 +10,7 @@ export const background = {
   disabled: "Background connection disabled",
   "couldnt-keep-connected": "Couldn't keep connected",
   "foreground-service-blocked": "Android blocked the foreground service start.",
-  "no-active-account": "No active account",
+  "no-active-account": "No active profile",
   "permission-needed": "Notification permission needed",
   "couldnt-enable-notifications": "Couldn't enable notifications",
   unavailable: "Only Android keeps a connection in the background.",

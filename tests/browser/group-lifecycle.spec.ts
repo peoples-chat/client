@@ -111,7 +111,7 @@ test("ending a group", async ({ page }, testInfo) => {
   await page.getByTestId("group-end").click();
   await expect(page.getByTestId("end-confirm")).toContainText("End this group?");
   await shot(page, "end-confirm", testInfo);
-  await page.getByTestId("end-confirm").getByRole("button", { name: "End Group" }).click();
+  await page.getByTestId("end-confirm").getByRole("button", { name: "End group" }).click();
   await expect(page.getByTestId("disband-pending")).toContainText("Ending group…");
   await page.getByTestId("disband-pending").scrollIntoViewIfNeeded();
   await fits(page);
@@ -154,7 +154,7 @@ test("the recovery card and the rejoin offer", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "recovery-card", testInfo);
   await page.getByTestId(`review-rejoin-${"ab".repeat(32)}`).click();
-  await expect(page.getByTestId("rejoin-sheet")).toContainText("Rejoin Group?");
+  await expect(page.getByTestId("rejoin-sheet")).toContainText("Rejoin group?");
   await expect(page.getByTestId("rejoin-inviter-key")).toContainText("npub1");
   await fits(page);
   await shot(page, "rejoin-sheet", testInfo);
@@ -231,15 +231,15 @@ test("a change that was not delivered, from before the app listened and as it ha
   await load(page, "state=notDelivered");
   await page.getByTestId("chats").waitFor();
   const toast = page.getByTestId("toast");
-  await expect(toast).toContainText("Invitation not sent");
-  await expect(toast).toContainText("It didn't reach any of the group's relays. Check your connection, then try again.");
+  await expect(toast).toContainText("Invite not sent");
+  await expect(toast).toContainText("It didn't reach any of the group's servers. Check your connection, then try again.");
   await fits(page);
   await shot959("not-delivered-at-start");
   await expect.poll(fake(page).acknowledged).toEqual([`${trip}/c1`]);
 
   await fake(page).raise(bookClub, "c2");
   await expect(toast).toContainText("Member not removed");
-  await expect(toast).toContainText("The group's relays refused it. Check the chat, then try again.");
+  await expect(toast).toContainText("The group's servers refused it. Check the chat, then try again.");
   await shot959("not-delivered-live");
   await expect.poll(fake(page).acknowledged).toEqual([`${trip}/c1`, `${bookClub}/c2`]);
 });

@@ -133,7 +133,7 @@ describe("a suggestion", () => {
     expect(callout()).toContain("Preparing changes…");
     expect(button("relay-edit").disabled).toBe(true);
     gate.release();
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
     expect(callout()).toContain("Saving publishes only the changes below.");
     const added = screen.getByRole("region", { name: "Will be added" });
     expect(added.textContent).toContain("relay.one.example");
@@ -172,21 +172,21 @@ describe("a suggestion", () => {
       ),
     );
     const removed = screen.getByRole("region", { name: "Will be removed" });
-    expect(removed.textContent).toContain("This relay requires payment.");
+    expect(removed.textContent).toContain("This server requires payment.");
     expect(removed.querySelector("del")?.textContent).toBe("paid.example");
     // Inbox relays have no uses to tell of.
     expect(screen.getByRole("region", { name: "Unchanged" }).textContent).toBe("Unchanged=kept.examplewss://kept.example");
-    expect(button("relay-approve").textContent).toBe("Use These Relays");
+    expect(button("relay-approve").textContent).toBe("Use these servers");
   });
 
   it("that failed is asked for again", async () => {
     await review(waitingFor("relays", editable));
     backend.fail("proposeOnboardingRelayRepair", refused);
     await press("relay-suggest");
-    await saysSoon("Couldn’t prepare your relay changes");
-    expect(button("relay-suggest").textContent).toBe("Suggest a Fix");
+    await saysSoon("Couldn’t prepare your server changes");
+    expect(button("relay-suggest").textContent).toBe("Suggest a fix");
     await press("relay-suggest");
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
   });
 });
 
@@ -194,19 +194,19 @@ describe("the editor", () => {
   it("collects relays with their uses, proposes them, and publishes nothing before the review", async () => {
     await review(waitingFor("relays", editable));
     await press("relay-edit");
-    expect(title()).toBe("Edit Relays");
+    expect(title()).toBe("Edit servers");
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
-    expect(callout()).toContain("Keep at least one write relay");
+    expect(callout()).toContain("Keep at least one write server");
     expect(button("review-changes").disabled).toBe(true);
 
     await press("add-relay");
-    const sheet = within(screen.getByRole("dialog", { name: "Add Relay" }));
-    expect(document.activeElement).toBe(sheet.getByLabelText("Relay URL"));
+    const sheet = within(screen.getByRole("dialog", { name: "Add server" }));
+    expect(document.activeElement).toBe(sheet.getByLabelText("Server address"));
     expect(button("relay-save").disabled).toBe(true);
     enter("relay-url", "ws://relay.example.com");
     expect(sheet.queryByRole("alert")).toBeNull();
     await press("relay-save");
-    expect(sheet.getByRole("alert").textContent).toBe("Enter a valid relay URL, like wss://relay.example.com.");
+    expect(sheet.getByRole("alert").textContent).toBe("Enter a valid server address, like wss://relay.example.com.");
     enter("relay-url", "  WSS://Relay.Example.com ");
     await press("relay-reads");
     await press("relay-writes");
@@ -218,7 +218,7 @@ describe("the editor", () => {
 
     await addRelay("wss://other.example");
     await press("review-changes");
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
     expect(backend.calls("proposeOnboardingRelays")).toEqual([
       [id, "relays", ["wss://other.example"], ["wss://relay.example.com", "wss://other.example"]],
     ]);
@@ -228,14 +228,14 @@ describe("the editor", () => {
 
   it("changes and removes a relay, and keeps the focus", async () => {
     await review(waitingFor("inboxRelays", editable));
-    expect(button("relay-edit").textContent).toBe("Choose Inbox Relays");
+    expect(button("relay-edit").textContent).toBe("Choose inbox servers");
     await press("relay-edit");
-    expect(title()).toBe("Edit Inbox Relays");
+    expect(title()).toBe("Edit inbox servers");
     await addRelay("wss://a.example");
     // Inbox relays have no uses.
     fireEvent.click(screen.getByTestId("draft-relay"));
     expect(screen.queryByTestId("relay-reads")).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Edit Inbox Relay" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Edit inbox server" })).toBeTruthy();
     enter("relay-url", "wss://b.example");
     await press("relay-cancel");
     expect(rows()).toEqual(["a.examplewss://a.example"]);
@@ -255,32 +255,32 @@ describe("the editor", () => {
     await press("relay-edit");
     await addRelay("wss://a.example");
     await press("onboarding-back");
-    expect(title()).toBe("Your relays");
+    expect(title()).toBe("Your servers");
     await press("relay-edit");
     expect(rows()).toHaveLength(1);
   });
 
   it("says what is wrong with the list, and where", async () => {
     await review(waitingFor("relays", { actions: ["editRelays", "cancelRepair"] }, { proposal: manualReview(["ws://onion.example.onion", "wss://a.example"]) }));
-    expect(callout()).toContain("Choose a relay change");
-    expect(screen.getByRole("region", { name: "Current relays" }).textContent).toContain("a.example");
+    expect(callout()).toContain("Choose a server change");
+    expect(screen.getByRole("region", { name: "Current servers" }).textContent).toContain("a.example");
     await press("relay-edit");
     // Nothing was withdrawn for it.
     expect(backend.calls("cancelOnboardingRepair")).toEqual([]);
     expect(rows()).toHaveLength(2);
-    expect(rows()[0]).toContain("Invalid relay address");
+    expect(rows()[0]).toContain("Invalid server address");
     await press("review-changes");
-    expect(callout()).toContain("Check the highlighted relay before continuing.");
-    expect(rows()[0]).toContain("Edit this relay to check its address and uses.");
+    expect(callout()).toContain("Check the highlighted server before continuing.");
+    expect(rows()[0]).toContain("Edit this server to check its address and uses.");
     expect(backend.calls("proposeOnboardingRelays")).toEqual([]);
     fireEvent.click(screen.getAllByTestId("draft-relay")[0] as HTMLElement);
     await press("relay-remove");
-    expect(callout()).toContain("Choose your relay list");
+    expect(callout()).toContain("Choose your server list");
     fireEvent.click(screen.getByTestId("draft-relay"));
     await press("relay-writes");
     await press("relay-save");
     await press("review-changes");
-    expect(callout()).toContain("Choose at least one write relay so your profile can publish information.");
+    expect(callout()).toContain("Choose at least one write server so your profile can publish information.");
   });
 
   it("takes sixteen relays", async () => {
@@ -298,9 +298,9 @@ describe("the editor", () => {
     await review(setup);
     await press("relay-edit");
     await press("review-changes");
-    await saysSoon("This matches your current relay list. Change at least one relay to continue.");
-    expect(title()).toBe("Edit Relays");
-    expect(button("review-changes").textContent).toBe("Review Changes");
+    await saysSoon("This matches your current server list. Change at least one server to continue.");
+    expect(title()).toBe("Edit servers");
+    expect(button("review-changes").textContent).toBe("Review changes");
   });
 
   it("keeps the list when it could not be proposed, also on the step's own screen", async () => {
@@ -315,14 +315,14 @@ describe("the editor", () => {
     backend.fail("proposeOnboardingRelays", refused);
     gate.release();
     await saysSoon("Couldn’t finish this step. Try again.");
-    expect(button("review-changes").textContent).toBe("Try Again");
+    expect(button("review-changes").textContent).toBe("Try again");
     expect(rows()).toHaveLength(1);
     await press("onboarding-back");
-    expect(callout()).toContain("Your relay draft is still available. Review the changes and try again.");
-    expect(button("relay-edit").textContent).toBe("Edit Relays");
+    expect(callout()).toContain("Your server draft is still available. Review the changes and try again.");
+    expect(button("relay-edit").textContent).toBe("Edit servers");
     await press("relay-edit");
     await press("review-changes");
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
   });
 });
 
@@ -332,7 +332,7 @@ describe("a proposal", () => {
 
   it("is withdrawn to edit it, after a question, and keeps its addresses", async () => {
     await review(withProposal);
-    expect(screen.getByTestId("relay-list").textContent).toContain("ws://b.exampleInvalid relay address");
+    expect(screen.getByTestId("relay-list").textContent).toContain("ws://b.exampleInvalid server address");
     expect(screen.queryByTestId("relay-approve")).toBeNull();
     await press("relay-edit");
     expect((await screen.findByTestId("relay-question")).textContent).toContain("Editing withdraws this proposal");
@@ -342,7 +342,7 @@ describe("a proposal", () => {
     await answer("confirm");
     await screen.findByTestId("relay-editor");
     expect(backend.calls("cancelOnboardingRepair")).toEqual([[id]]);
-    expect(rows()).toEqual(["a.examplewss://a.example", "Relayws://b.exampleInvalid relay address"]);
+    expect(rows()).toEqual(["a.examplewss://a.example", "Serverws://b.exampleInvalid server address"]);
   });
 
   it("that could not be withdrawn is edited on another try", async () => {
@@ -350,8 +350,8 @@ describe("a proposal", () => {
     backend.fail("cancelOnboardingRepair", refused);
     await press("relay-edit");
     await answer("confirm");
-    await saysSoon("Couldn’t prepare your relay changes");
-    expect(button("relay-edit").textContent).toBe("Try Again");
+    await saysSoon("Couldn’t prepare your server changes");
+    expect(button("relay-edit").textContent).toBe("Try again");
     expect(screen.queryByTestId("relay-editor")).toBeNull();
   });
 
@@ -369,7 +369,7 @@ describe("the default relays", () => {
   it("replace a list that was reviewed, as a proposal", async () => {
     await review(waitingFor("relays", { actions: ["editRelays", "cancelRepair"] }, { proposal: manualReview(["wss://a.example"]) }));
     await press("relay-replaceWithDefaults");
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
     expect(screen.queryByTestId("relay-question")).toBeNull();
     expect(backend.calls("proposeOnboardingRelays")).toEqual([[id, "relays", accountRelays, accountRelays]]);
     expect(backend.calls("approveOnboardingRepair")).toEqual([]);
@@ -378,9 +378,9 @@ describe("the default relays", () => {
   it("replace an inbox list nobody could check only after a warning", async () => {
     await review(waitingFor("inboxRelays", { status: "retryableFailure", actions: ["retry", "editRelays"] }));
     await press("relay-replaceWithDefaults");
-    expect((await screen.findByTestId("relay-question")).textContent).toContain("relays left out will stop receiving your invitations");
+    expect((await screen.findByTestId("relay-question")).textContent).toContain("servers left out will stop receiving your requests");
     await answer("confirm");
-    await saysSoon("Review your relay changes");
+    await saysSoon("Review your server changes");
     expect(backend.calls("proposeOnboardingRelays")).toEqual([[id, "inboxRelays", inboxRelays, []]]);
   });
 });
@@ -390,15 +390,15 @@ describe("a search on another relay", () => {
 
   it("looks on that relay only, and goes on", async () => {
     await review(notFound);
-    expect(button("relay-discovery").textContent).toBe("Find Existing Relay Settings");
+    expect(button("relay-discovery").textContent).toBe("Find existing server settings");
     await press("relay-discovery");
-    expect(title()).toBe("Find Relay Settings");
-    expect(callout()).toContain("Searching won’t publish changes to your profile or replace your relay list.");
+    expect(title()).toBe("Find server settings");
+    expect(callout()).toContain("Searching won’t publish changes to your profile or replace your server list.");
     expect(button("search-relay").disabled).toBe(true);
     for (const wrong of ["relay.example", "wss://a.example wss://b.example", "wss://localhost"]) {
       enter("discovery-url", wrong);
       await press("search-relay");
-      expect(screen.getByRole("alert").textContent).toBe("Enter a valid relay URL, like wss://relay.example.com.");
+      expect(screen.getByRole("alert").textContent).toBe("Enter a valid server address, like wss://relay.example.com.");
     }
     enter("discovery-url", " WSS://Mine.example ");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -417,7 +417,7 @@ describe("a search on another relay", () => {
     enter("discovery-url", "wss://mine.example");
     await press("search-relay");
     await screen.findByTestId("relay-searchDefaults");
-    expect(callout()).toContain("We couldn’t finish checking your relay settings. Try again, or search a relay");
+    expect(callout()).toContain("We couldn’t finish checking your server settings. Try again, or search a server");
   });
 
   it("that failed is tried again, or left for the step's own screen", async () => {
@@ -426,11 +426,11 @@ describe("a search on another relay", () => {
     enter("discovery-url", "wss://mine.example");
     backend.fail("setOnboardingDiscoveryRelays", refused);
     await press("search-relay");
-    await saysSoon("Couldn’t find your settings. Try another relay.");
-    expect(button("search-relay").textContent).toBe("Try Again");
+    await saysSoon("Couldn’t find your settings. Try another server.");
+    expect(button("search-relay").textContent).toBe("Try again");
     await press("onboarding-back");
-    expect(callout()).toContain("Couldn’t find your relay settings");
-    expect(callout()).toContain("Couldn’t find your settings. Try another relay.");
+    expect(callout()).toContain("Couldn’t find your server settings");
+    expect(callout()).toContain("Couldn’t find your settings. Try another server.");
     expect(button("relay-searchDefaults")).toBeTruthy();
     await press("relay-discovery");
     enter("discovery-url", "wss://mine.example");
@@ -440,9 +440,9 @@ describe("a search on another relay", () => {
 
   it("is named for an inbox", async () => {
     await review(waitingFor("inboxRelays", { status: "retryableFailure", actions: ["retry", "editDiscoveryRelays"] }));
-    expect(button("relay-discovery").textContent).toBe("Look on Another Relay");
+    expect(button("relay-discovery").textContent).toBe("Look on another server");
     await press("relay-discovery");
-    expect(title()).toBe("Find Your Settings");
+    expect(title()).toBe("Find your settings");
   });
 
   it("keeps what was typed when nothing is heard of the setup any more, and connects again", async () => {

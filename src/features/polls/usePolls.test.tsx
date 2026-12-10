@@ -55,7 +55,7 @@ const send = () => act(async () => void fireEvent.click(screen.getByTestId("poll
 
 it("is offered where something can be written, and not while a message is edited", () => {
   show(open);
-  expect(screen.getByRole("button", { name: "New Poll" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "New poll" })).toBeTruthy();
   cleanup();
   for (const [availability, editing] of [[open, true], [left, false], [waiting, false], [null, false]] as const) {
     show(availability, editing);

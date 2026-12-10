@@ -93,8 +93,8 @@ describe("leaving", () => {
     fireEvent.click(screen.getByTestId("group-leave"));
     const confirm = await dialog("leave-confirm");
     expect(confirm.textContent).toContain("Leave “Book club”?");
-    expect(confirm.textContent).toContain("You will no longer receive messages from this group on this account.");
-    fireEvent.click(within(confirm).getByText("Leave Chat"));
+    expect(confirm.textContent).toContain("You will no longer receive messages from this group on this profile.");
+    fireEvent.click(within(confirm).getByText("Leave chat"));
     await waitFor(() => expect(screen.queryByTestId("group-details")).toBeNull());
     expect(backend.calls("leaveGroup")).toHaveLength(1);
     expect(backend.calls("selfDemoteAdmin")).toHaveLength(0);
@@ -118,7 +118,7 @@ describe("leaving", () => {
   it("says why a leave failed, and reads the group again", async () => {
     await show(bookClub, { prepare: (fake) => fake.fail("leaveGroup", { code: "NotGroupAdmin", groupIdHex: bookClub }) });
     fireEvent.click(screen.getByTestId("group-leave"));
-    await press("leave-confirm", "Leave Chat");
+    await press("leave-confirm", "Leave chat");
     const alert = await dialog("leave-alert");
     expect(alert.textContent).toContain("Couldn't leave chat");
     expect(alert.textContent).toContain("Try again.");
@@ -130,7 +130,7 @@ describe("leaving", () => {
     });
     expect(screen.queryByTestId("group-leave")).toBeNull();
     expect(screen.getByTestId("group-lifecycle-note").textContent).toBe(
-      "Your leave request is pending. This conversation will update when the group commits it.",
+      "Your leave request is pending. This chat will update when the group commits it.",
     );
   });
 });
@@ -160,7 +160,7 @@ describe("an admin who steps down to leave", () => {
     expect(ownRow().textContent).toContain("Admin");
     const gate = backend.hold("selfDemoteAdmin");
     fireEvent.click(screen.getByTestId("group-leave"));
-    await press("leave-confirm", "Leave Chat");
+    await press("leave-confirm", "Leave chat");
     await gate.reached;
     await waitFor(() => expect(ownRow().textContent).not.toContain("Admin"));
     expect(screen.queryByTestId("group-details-edit")).toBeNull();
@@ -319,7 +319,7 @@ describe("the only admin", () => {
     expect(confirm.textContent).toContain(
       "This deletes the local copy only. Other members are not notified, and you can be re-added later.",
     );
-    fireEvent.click(within(confirm).getByText("Remove From This Device"));
+    fireEvent.click(within(confirm).getByText("Remove from this device"));
     await waitFor(() => expect(screen.queryByTestId("chat-title")).toBeNull());
     expect(backend.calls("deleteGroupLocal")).toEqual([[expect.any(String), trip]]);
     expect(backend.calls("forgetGroupLocal")).toHaveLength(0);
@@ -383,7 +383,7 @@ describe("a chat that was left", () => {
   it("says when the deletion failed", async () => {
     await show(running, { prepare: (fake) => fake.fail("deleteGroupLocal", { code: "UnknownGroup", groupIdHex: running }) });
     fireEvent.click(screen.getByTestId("group-remove-local"));
-    await press("delete-confirm", "Remove From This Device");
+    await press("delete-confirm", "Remove from this device");
     expect((await dialog("leave-alert")).textContent).toContain("Couldn't delete chat");
   });
 });
@@ -394,7 +394,7 @@ describe("ending the group", () => {
     fireEvent.click(screen.getByTestId("group-end"));
     const confirm = await dialog("end-confirm");
     expect(confirm.textContent).toContain("End this group?");
-    fireEvent.click(within(confirm).getByText("End Group"));
+    fireEvent.click(within(confirm).getByText("End group"));
     expect((await screen.findByTestId("disband-pending")).textContent).toContain("Ending group…");
     expect(backend.calls("enableGroupDisbanding")).toHaveLength(1);
     expect(backend.calls("disbandGroup")).toHaveLength(1);
@@ -424,7 +424,7 @@ describe("ending the group", () => {
       prepare: (fake) => fake.fail("disbandGroup", { code: "DisbandingNotEnabled", groupIdHex: neighbours } as never),
     });
     fireEvent.click(screen.getByTestId("group-end"));
-    await press("end-confirm", "End Group");
+    await press("end-confirm", "End group");
     const alert = await dialog("end-alert");
     expect(alert.textContent).toContain("Couldn't end group");
     expect(alert.textContent).toContain("Group ending isn't ready yet. Try again.");
