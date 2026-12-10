@@ -100,7 +100,7 @@ describe("approving a device that asked to be linked", () => {
     const { sheet } = await openApproval();
     fireEvent.click(within(sheet).getByTestId("mismatch"));
     const alert = await screen.findByTestId("mismatch-alert");
-    expect(alert.textContent).toContain("someone else may have your private key");
+    expect(alert.textContent).toContain("someone else may have your profile key");
     expect(backend.calls("linkDevice")).toEqual([]);
     fireEvent.click(within(alert).getByTestId("cancel"));
     await waitFor(() => expect(backend.calls("declineDeviceLink")).toHaveLength(1));

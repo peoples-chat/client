@@ -48,14 +48,14 @@ test("shell", async ({ page }, testInfo) => {
 
   // The fake back end answers.
   await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
-  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.22.0");
+  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0");
   await shot(page, "settings", testInfo);
   expect(errors).toEqual([]);
 });
 
 test("starting, failed, retrying and started", async ({ page }, testInfo) => {
   await page.goto("/?hold=runtimeState");
-  await expect(page.getByRole("status").filter({ hasText: "Starting Marmot" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Starting peoples.chat" })).toBeVisible();
   await fits(page);
   await shot(page, "starting", testInfo);
 

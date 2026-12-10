@@ -7,7 +7,7 @@ export const timeline = {
   empty: "No messages yet",
   "empty-hint": "Send the first message to get started.",
   "jump-failed": "Couldn’t show the message",
-  "load-failed": "Couldn't load conversation",
+  "load-failed": "Couldn't load chat",
   "loading-newer": "Loading newer messages",
   "loading-older": "Loading older messages",
   messages: "Messages",

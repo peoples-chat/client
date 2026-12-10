@@ -2,5 +2,5 @@
 // The settings home.
 export const settings = {
   title: "Settings",
-  version: "Version {version}, MDK {mdkVersion}",
+  version: "Version {version}",
 } as const;

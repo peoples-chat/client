@@ -96,7 +96,7 @@ test("a chat's details have Share contact, which shows the person's code and lin
   const row = page.getByTestId("share-contact");
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText("Share contact");
-  await expect(row).toContainText("Copy Bo Marsh's address or show the code");
+  await expect(row).toContainText("Copy Bo Marsh's code or show it");
   expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await shot(page, "details-share-row", testInfo);
 

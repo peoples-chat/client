@@ -56,6 +56,8 @@ export const radio = {
   "banner-text": "Chats with a radio mark still send text.",
   "row-waits": "Message waits for internet",
   "not-reachable": "Not reachable",
+  // The pill beside a chat's title on a computer: "By radio", not the radio's make (UI spec U9, #411)
+  "by-radio": "By radio",
   "notice-radio": "Internet is down. Messages now go by radio.",
   "notice-waits": "Internet is down. Messages wait until it is back.",
   "notice-waits-why": "Internet is down. {why} Messages wait until it is back.",
@@ -67,7 +69,7 @@ export const radio = {
   meta: "Radio",
   confirmed: "Confirmed by the other radio",
   awaiting: "Waiting for the other radio",
-  "timed-out": "Not confirmed by radio. It goes by internet once a relay is back.",
+  "timed-out": "Not confirmed by radio. It goes by internet once a server is back.",
   "waits-photo": "Photo waits for internet",
   "waits-video": "Video waits for internet",
   "waits-voice": "Voice message waits for internet",
@@ -79,7 +81,7 @@ export const radio = {
   "send-waits": "Send when the internet is back",
   "count-label": "{bytes} of {limit} bytes for radio",
   "too-long-label": "Too long for radio: {bytes} of {limit} bytes. It waits for the internet.",
-  "contact-heard": "MeshCore, heard {when}",
+  "contact-heard": "Heard {when}",
   "privacy-title": "Radio and privacy",
   "privacy-open": "What radio protects",
   "privacy-intro":

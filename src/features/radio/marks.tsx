@@ -66,13 +66,13 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   return (
     <span className="radio-pill-small" data-testid="radio-mesh-pill">
       <Icon name="radio" size={12} stroke={2.4} />
-      <span>{t("radio.meshcore")}</span>
+      <span>{t("radio.by-radio")}</span>
     </span>
   );
 }
 
 /**
- * The Radio row of a contact's details (m-contact: "MeshCore, heard 5 minutes ago"): while the paired radio heard the
+ * The Radio row of a contact's details (m-contact draws "MeshCore, heard 5 minutes ago"; outside the Radio page it is "Heard 5 minutes ago", UI spec U9): while the paired radio heard the
  * contact's radio in the last day. Nothing else tells the front end which radio a contact has.
  */
 export function ContactRadioRow({ accountIdHex }: { accountIdHex: string }) {

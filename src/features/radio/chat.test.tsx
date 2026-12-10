@@ -230,7 +230,7 @@ describe("a chat on radio (1.5.2)", () => {
     fireEvent.change(inChat().getByTestId("composer-text"), { target: { value: "Hello?" } });
     fireEvent.click(inChat().getByTestId("composer-send"));
     expect((await inChat().findByTestId("radio-timed-out")).textContent).toBe(
-      "Not confirmed by radio. It goes by internet once a relay is back.",
+      "Not confirmed by radio. It goes by internet once a server is back.",
     );
   });
 
@@ -289,10 +289,10 @@ describe("a chat on radio (1.5.2)", () => {
     ]);
   });
 
-  it("has the MeshCore pill in a desktop's header while the internet is up (2.1.1)", async () => {
+  it("has the By radio pill in a desktop's header while the internet is up (2.1.1)", async () => {
     await show((fake) => fake.radio.pairNow());
     await open(ana);
-    expect((await screen.findByTestId("radio-mesh-pill")).textContent).toBe("MeshCore");
+    expect((await screen.findByTestId("radio-mesh-pill")).textContent).toBe("By radio");
     await open(trip);
     await waitFor(() => expect(screen.queryByTestId("radio-mesh-pill")).toBeNull());
   });
@@ -324,12 +324,12 @@ describe("contacts (1.4.3, 1.6.1)", () => {
     expect(within(await screen.findByTestId(`person-${dave}`)).queryByTestId("person-radio-mark")).toBeNull();
   });
 
-  it("has the Radio row in a contact's details: MeshCore, heard 5 minutes ago", async () => {
+  it("has the Radio row in a contact's details: Heard 5 minutes ago", async () => {
     await show((fake) => fake.radio.pairNow());
     await open(ana);
     fireEvent.click(screen.getByTestId("open-details"));
     const radio = await screen.findByTestId("contact-radio");
-    expect(radio.textContent).toBe("RadioMeshCore, heard 5 minutes ago");
+    expect(radio.textContent).toBe("RadioHeard 5 minutes ago");
   });
 
   it("has no Radio row without a paired radio", async () => {

@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("background connection errors", () => {
   it.each<[BackgroundErrorCode, string, string | undefined]>([
-    ["noActiveAccount", "No active account", undefined],
+    ["noActiveAccount", "No active profile", undefined],
     ["notificationPermissionNeeded", "Notification permission needed", undefined],
     ["notificationsNotEnabled", "Couldn't enable notifications", undefined],
     ["foregroundServiceBlocked", "Couldn't keep connected", "Android blocked the foreground service start."],
@@ -72,7 +72,7 @@ describe("the switch", () => {
     show("android", null);
     const row = await screen.findByTestId("keep-connected");
     fireEvent.click(row);
-    await waitFor(() => expect(toasts.active()?.title).toBe("No active account"));
+    await waitFor(() => expect(toasts.active()?.title).toBe("No active profile"));
     expect(toasts.active()?.style).toBe("error");
     expect(row.getAttribute("aria-checked")).toBe("true");
   });

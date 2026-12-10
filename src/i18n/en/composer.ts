@@ -16,7 +16,7 @@ export const composer = {
   expand: "Expand editor",
   "failed-delete": "Delete",
   "failed-title": "Message not sent",
-  "failed-try-again": "Try Again",
+  "failed-try-again": "Try again",
   "getting-ready": "This chat is still getting ready. Give it a moment.",
   inactive: "This group is inactive. You can't send new messages.",
   leaving: "Leaving group…",

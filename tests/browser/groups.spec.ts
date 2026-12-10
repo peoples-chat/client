@@ -73,7 +73,7 @@ test("searching for people", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "search", testInfo);
   await sheet(page).getByTestId("people-search").fill("nobody like that");
-  await expect(page.getByText("No Results for “nobody like that”")).toBeVisible();
+  await expect(page.getByText("No results for “nobody like that”")).toBeVisible();
   await shot(page, "search-none", testInfo);
   await sheet(page).getByTestId("people-search").fill(bo.npub);
   // The chip has the first name, as the design's (m-group-new-members), and the whole name as its label.
@@ -235,7 +235,7 @@ test("an invitation that is loading, failed or being answered", async ({ page },
   await expect(page.getByTestId("invitation")).toBeVisible();
   await shot(page, "invitation-loading", testInfo);
   await openInvitation(page, "fail=openConversationWindow:StorageBusy");
-  await expect(page.getByText("Couldn't load conversation")).toBeVisible();
+  await expect(page.getByText("Couldn't load chat")).toBeVisible();
   await fits(page);
   await shot(page, "invitation-failed", testInfo);
   await openInvitation(page, "hold=acceptGroupInvite");
@@ -244,7 +244,7 @@ test("an invitation that is loading, failed or being answered", async ({ page },
   await shot(page, "invitation-accepting", testInfo);
   await openInvitation(page, "fail=acceptGroupInvite:AccountSessionBusy");
   await page.getByTestId("accept-invitation").click();
-  await expect(page.getByText("Couldn't accept invitation")).toBeVisible();
+  await expect(page.getByText("Couldn't accept request")).toBeVisible();
   await fits(page);
   await shot(page, "invitation-accept-failed", testInfo);
 });

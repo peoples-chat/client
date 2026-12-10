@@ -60,7 +60,7 @@ pub enum NotificationText {
     NewEncryptedMessage,
     /// "Group invite".
     GroupInvite,
-    /// "Invitation to {group}".
+    /// "Request to join {group}".
     InvitationTo { group: String },
     /// "Open peoples.chat to view the invite".
     OpenToViewInvite,
@@ -162,7 +162,7 @@ impl NotificationText {
             Self::AppName => APP_NAME.to_owned(),
             Self::NewEncryptedMessage => "New encrypted message".to_owned(),
             Self::GroupInvite => "Group invite".to_owned(),
-            Self::InvitationTo { group } => format!("Invitation to {group}"),
+            Self::InvitationTo { group } => format!("Request to join {group}"),
             Self::OpenToViewInvite => format!("Open {APP_NAME} to view the invite"),
             Self::RemovedFromChat => "You were removed from this chat.".to_owned(),
             Self::NowAdmin => "You are now an admin.".to_owned(),
@@ -220,7 +220,7 @@ mod tests {
                 NotificationText::InvitationTo {
                     group: "Climbers".into(),
                 },
-                "Invitation to Climbers",
+                "Request to join Climbers",
             ),
             (
                 NotificationText::MentionedYouWith {

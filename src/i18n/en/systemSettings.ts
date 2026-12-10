@@ -10,7 +10,6 @@ export const systemSettings = {
   notifications: "Notifications",
   storage: "Chats and storage",
   // White Noise's name of the page. Ours is "relays-and-servers" (m-relays, s-m-relays; #1057).
-  relays: "Relays",
   "relays-hint": "The servers that carry your messages",
   developer: "Developer tools",
   retry: "Retry",
@@ -18,8 +17,6 @@ export const systemSettings = {
   "could-not-load": "Couldn't load this screen",
   loading: "Loading…",
   cancel: "Cancel",
-  on: "On",
-  off: "Off",
 
   // Relays. The page's words are s-m-relays, s-m-relays-warning and s-m-relays-edit (#1003); the rest is White Noise's.
   "relays-and-servers": "Relays and servers",
@@ -244,7 +241,7 @@ export const systemSettings = {
   "chats-footer": "An attachment shared in more than one chat counts in each.",
   "could-not-load-chats": "Couldn't load chats",
   "no-attachments": "No downloaded attachments",
-  "conversation-unavailable": "Conversation unavailable",
+  "conversation-unavailable": "Chat unavailable",
   "remove-all": "Remove all attachments",
   "remove-all-question": "Remove all attachments in “{chat}”?",
   "remove-all-text":

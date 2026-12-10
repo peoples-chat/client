@@ -116,7 +116,7 @@ describe("a change that relays refused", () => {
     await open(neighbours, delivery([{ relayUrl: "wss://relay.one.example", cause: "rejected", sizeClass: null }]));
     const banner = await screen.findByTestId("commit-refused");
     expect(banner.textContent).toContain(
-      "relay.one.example refused a group change you made. Members who use only that relay may not get it.",
+      "relay.one.example refused a group change you made. Members who use only that server may not get it.",
     );
     fireEvent.click(screen.getByTestId("commit-refused-action"));
     await waitFor(() => expect(screen.queryByTestId("commit-refused")).toBeNull());
@@ -132,7 +132,7 @@ describe("a change that relays refused", () => {
       ]),
     );
     expect((await screen.findByTestId("commit-refused")).textContent).toContain(
-      "2 relays refused a group change you made because it was too large.",
+      "2 servers refused a group change you made because it was too large.",
     );
   });
 });
@@ -142,15 +142,15 @@ describe("recovery", () => {
     await open(neighbours, recovery({ automaticRecoveryFailed: true, pendingReinvites: 1, failedReinvites: 2 }));
     const card = await screen.findByTestId("group-recovery");
     expect(card.textContent).toContain("Unable to restore group synchronization.");
-    expect(card.textContent).toContain("Some invitations are being retried automatically.");
-    expect(card.textContent).toContain("Some invitations could not be restored. Invite those people again from Group Details.");
+    expect(card.textContent).toContain("Some invites are being retried automatically.");
+    expect(card.textContent).toContain("Some invites could not be restored. Invite those people again from the group’s details.");
   });
 
   it("shows who offers a rejoin, and rejoins with the offer as shown", async () => {
     await open(neighbours, recovery({ rejoinInvitations: [offer] }));
     fireEvent.click(await screen.findByTestId(`review-rejoin-${offer.welcomeIdHex}`));
     const sheet = await screen.findByTestId("rejoin-sheet");
-    expect(sheet.textContent).toContain("Rejoin Group?");
+    expect(sheet.textContent).toContain("Rejoin group?");
     expect(sheet.textContent).toContain("Invited by");
     await waitFor(() => expect(screen.getByTestId("rejoin-inviter-key").textContent).toBe(bo.npub));
     expect(sheet.textContent).toContain("A newer group version alone does not make it trustworthy.");
@@ -208,7 +208,7 @@ describe("recovery", () => {
     const before = backend.calls("groupRecoveryStatus").length;
     fireEvent.click(await screen.findByTestId("rejoin-confirm"));
     expect((await screen.findByTestId("group-recovery-error")).textContent).toContain(
-      "Couldn’t apply this invitation. Review the latest offer and try again.",
+      "Couldn’t apply this request. Review the latest offer and try again.",
     );
     expect(backend.calls("groupRecoveryStatus").length).toBeGreaterThan(before);
   });

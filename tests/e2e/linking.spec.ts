@@ -83,7 +83,7 @@ async function accounts(person: Person): Promise<number> {
   return listed.accounts.length;
 }
 
-/** The 32 bytes of an `nsec1…` as hex (BIP-173's bech32), to look for them in the logs too. */
+/** The 32 bytes of an `Your profile key` as hex (BIP-173's bech32), to look for them in the logs too. */
 function nsecHex(nsec: string): string {
   const charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
   const data = [...nsec.slice(nsec.lastIndexOf("1") + 1, -6)].map((c) => charset.indexOf(c));

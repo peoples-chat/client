@@ -100,7 +100,7 @@ describe("somebody's profile", () => {
     // As chat details (5.1.v, #1059): a checked address, without a Verified mark.
     expect(screen.queryByText("Verified")).toBeNull();
     expect(document.querySelector(".profile-verified")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Copy npub" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     await waitFor(() => expect(copied).toEqual([bo.npub]));
     expect(backend.calls("refreshProfile").length).toBeGreaterThan(0);
   });
@@ -340,9 +340,9 @@ describe("groups", () => {
     await waitFor(() => expect(screen.getByTestId("groups").textContent).toContain("Couldn't load groups"));
     fails = false;
     await press("groups");
-    await waitFor(() => expect(screen.getByTestId("groups").textContent).toBe("Groups in CommonNone"));
+    await waitFor(() => expect(screen.getByTestId("groups").textContent).toBe("Groups in commonNone"));
     await press("add-to-group");
-    expect(await screen.findByText("No Available Groups")).toBeTruthy();
+    expect(await screen.findByText("No available groups")).toBeTruthy();
   });
 
   const addable = { groupIdHex: "0".repeat(31) + "1", title: "Weekend trip", avatarUrl: null, imageHashHex: null, memberCount: 4, isDirectMessage: false };
@@ -406,7 +406,7 @@ describe("groups", () => {
       const prompt = await shown("advisory-prompt");
       // The strongest wording: an invitation onto a branch that loses no longer works.
       expect(prompt.textContent).toContain("This chat may be out of date");
-      expect(prompt.textContent).toContain("leave the people you invite with an invitation that no longer works");
+      expect(prompt.textContent).toContain("leave the people you invite with a request that no longer works");
       return prompt;
     }
 
@@ -923,7 +923,7 @@ describe("the own code and link", () => {
 
   it("leave the link when the code cannot be made", () => {
     render(<CodeToShow npub={"x".repeat(200)} name="Emil" />);
-    expect(screen.getByText("QR Code Unavailable")).toBeTruthy();
+    expect(screen.getByText("QR code unavailable")).toBeTruthy();
     expect(screen.getByTestId("copy-own-link")).toBeTruthy();
     expect(screen.queryByTestId("share-picture")).toBeNull();
   });

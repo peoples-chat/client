@@ -18,7 +18,7 @@ export const ui = {
   "render-failed": "Something went wrong",
   "render-failed-hint": "This part of the app couldn’t be shown.",
   retry: "Retry",
-  "scan-qr-code": "Scan QR Code",
+  "scan-qr-code": "Scan QR code",
   "toast-details": "Details",
   unread: "Unread",
   "unread-messages": { one: "{shown} unread message", other: "{shown} unread messages" },

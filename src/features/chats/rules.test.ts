@@ -76,7 +76,7 @@ describe("the title and the picture", () => {
     expect(title({})).toBe("Familien");
     expect(title({ title: " " })).toBe("Unnamed group");
     expect(title({ presentation: { title: { type: "unnamedGroup", memberCount: 3 } } })).toBe("Unnamed group");
-    expect(title({ presentation: { title: { type: "unavailableConversation" } } })).toBe("Conversation unavailable");
+    expect(title({ presentation: { title: { type: "unavailableConversation" } } })).toBe("Chat unavailable");
   });
 
   it("never show a key as a name", () => {

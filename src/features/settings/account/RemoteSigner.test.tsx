@@ -162,7 +162,7 @@ describe("the way back", () => {
     const question = await screen.findByTestId("signer-disconnect-question");
     expect(question.textContent).toContain("Disconnect the signer?");
     expect(question.textContent).toContain(
-      "This account stays on this device. Sending and other signed actions stop until you pair again.",
+      "This profile stays on this device. Sending and other signed actions stop until you pair again.",
     );
     fireEvent.click(within(question).getByTestId("confirm"));
     await waitFor(() => expect(screen.getByTestId("signer-status").textContent).toBe(
@@ -231,7 +231,7 @@ describe("the way back", () => {
     fireEvent.click(within(sheet).getByTestId("signer-continue"));
     fireEvent.click(await within(sheet).findByTestId("signer-approve"));
     expect((await within(sheet).findByTestId("signer-error")).textContent).toBe(
-      "The signer answered for a different account. Nothing was saved.",
+      "The signer answered for a different profile. Nothing was saved.",
     );
     expect(backend.calls("pairRemoteSignerAgain")).toEqual([]);
   });

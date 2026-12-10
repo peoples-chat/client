@@ -61,7 +61,7 @@ it("shows a change the group did not get, and acknowledges it once shown", async
   );
   const toast = await screen.findByTestId("toast");
   expect(toast.textContent).toContain("Couldn't leave group");
-  expect(toast.textContent).toContain("The group's relays refused it. Check the chat, then try again.");
+  expect(toast.textContent).toContain("The group's servers refused it. Check the chat, then try again.");
   expect(toast.className).toContain("ui-toast-warning");
   await waitFor(() => expect(backend.calls("acknowledgeChangeNotDelivered").map(([, , commit]) => commit)).toContain("c2"));
 });
@@ -72,7 +72,7 @@ it("on start, shows the newest change given up before, and acknowledges only tha
   );
   const toast = await screen.findByTestId("toast");
   expect(toast.textContent).toContain("Member not removed");
-  expect(toast.textContent).toContain("It didn't reach any of the group's relays.");
+  expect(toast.textContent).toContain("It didn't reach any of the group's servers.");
   await waitFor(() => expect(backend.calls("acknowledgeChangeNotDelivered")).toHaveLength(1));
   expect(backend.calls("acknowledgeChangeNotDelivered")[0]?.slice(1)).toEqual([trip, "new"]);
 });

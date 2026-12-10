@@ -187,7 +187,7 @@ describe("an invitation", () => {
 
   it("says how the messages could not be loaded, and can still be answered", async () => {
     await show({ before: () => backend.fail("openConversationWindow", { code: "StorageBusy", details: "" } as never, Number.POSITIVE_INFINITY) });
-    await screen.findByText("Couldn't load conversation");
+    await screen.findByText("Couldn't load chat");
     expect(screen.queryByTestId("invitation-prompt")).toBeNull();
     await press("accept-invitation");
     await answered();
@@ -243,15 +243,15 @@ describe("accepting", () => {
   it("says when the account stays busy", async () => {
     await show({ before: () => backend.fail("acceptGroupInvite", { code: "AccountWorkerBusy" } as never, 2) });
     await press("accept-invitation");
-    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't accept invitation"));
+    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't accept request"));
     expect(backend.calls("acceptGroupInvite")).toHaveLength(2);
     await waitFor(() => expect(button("accept-invitation").getAttribute("aria-busy")).toBeNull());
   });
 
   it.each([
-    ["AccountWorkerResponseTimedOut", "Couldn't confirm invitation", "error"],
-    ["GroupInviteNotPending", "This invitation is no longer available.", "warning"],
-    ["AccountSessionBusy", "Couldn't accept invitation", "error"],
+    ["AccountWorkerResponseTimedOut", "Couldn't confirm request", "error"],
+    ["GroupInviteNotPending", "This request is no longer available.", "warning"],
+    ["AccountSessionBusy", "Couldn't accept request", "error"],
   ])("is not tried again after %s", async (code, title, style) => {
     await show({ before: () => backend.fail("acceptGroupInvite", { code } as never) });
     await press("accept-invitation");
@@ -460,7 +460,7 @@ describe("declining", () => {
     });
     await press("decline-invitation");
     await press("confirm");
-    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline invitation"));
+    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline request"));
     expect(backend.calls("declineGroupInvite")).toEqual([]);
     expect(navigation.state().items.chats).toBe(choir);
   });
@@ -474,7 +474,7 @@ describe("declining", () => {
     });
     await press("decline-invitation");
     await press("confirm");
-    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline invitation"));
+    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline request"));
     // Not even when the group cannot be read again.
     backend.fail("groupConversationSnapshot", { code: "StorageBusy", details: "" } as never);
     await waitFor(() => expect(button("decline-invitation").getAttribute("aria-busy")).toBeNull());

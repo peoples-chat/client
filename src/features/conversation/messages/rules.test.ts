@@ -125,16 +125,16 @@ describe("copying the links of a message", () => {
   });
 
   it("names the link when there are several, and numbers those that look the same", () => {
-    expect(copyTitles(["https://a.example/x"], t)).toEqual(["Copy Link"]);
+    expect(copyTitles(["https://a.example/x"], t)).toEqual(["Copy link"]);
     expect(copyTitles(["https://a.example/", "http://a.example/", "https://b.example/a%20b?q=%C3%A6", "mailto:a@b.com"], t)).toEqual([
-      "Copy Link: a.example (1)", "Copy Link: a.example (2)", "Copy Link: b.example/a b?q=æ", "Copy Link: mailto:a@b.com",
+      "Copy link: a.example (1)", "Copy link: a.example (2)", "Copy link: b.example/a b?q=æ", "Copy link: mailto:a@b.com",
     ]);
-    expect(copyTitles([`marmot://profile/${npub}`, "https://b.example/%zz"], t)[1]).toBe("Copy Link: b.example/%zz");
+    expect(copyTitles([`marmot://profile/${npub}`, "https://b.example/%zz"], t)[1]).toBe("Copy link: b.example/%zz");
   });
 
   it("shows the ends of a long one, made safe", () => {
     const [title = ""] = copyTitles([`https://a.example/${"b".repeat(80)}/end%E2%80%AE`, "https://c.example/"], t);
-    expect(title).toBe(`Copy Link: a.example/${"b".repeat(21)}…${"b".repeat(28)}/end`);
+    expect(title).toBe(`Copy link: a.example/${"b".repeat(21)}…${"b".repeat(28)}/end`);
   });
 });
 

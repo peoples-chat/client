@@ -17,7 +17,6 @@ export const media = {
   image: "Image",
   "image-zoomed": "Image, {percent} %",
   "load-gif": "Load GIF",
-  "load-more": "Load more",
   more: "More",
   "more-of": { one: "{count} more", other: "{count} more" },
   next: "Next",
@@ -27,7 +26,6 @@ export const media = {
   "play-gif": "Play again",
   "play-video": "Play video",
   previous: "Previous",
-  refresh: "Refresh",
   save: "Save",
   "save-failed": "Couldn't save media.",
   "save-to-phone": "Save to phone",
@@ -41,6 +39,4 @@ export const media = {
   "via-giphy-by": "via GIPHY · {name}",
   video: "Video attachment",
   viewer: "Media viewer",
-  "zoom-in": "Zoom in",
-  "zoom-out": "Zoom out",
 } as const;

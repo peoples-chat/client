@@ -428,7 +428,7 @@ test("loading, connecting and failed", async ({ page }, testInfo) => {
   await expect(rows(page).first()).toBeAttached();
 
   await open(page, "&fail=openConversationWindow:StorageBusy");
-  await expect(page.getByTestId("error-state")).toContainText("Couldn't load conversation");
+  await expect(page.getByTestId("error-state")).toContainText("Couldn't load chat");
   await expect(page.getByTestId("retry")).toBeVisible();
   await fits(page);
   await shot(page, "failed", testInfo);

@@ -438,11 +438,11 @@ describe("a link", () => {
     const chat = `marmot://chat/${"ab".repeat(16)}`;
     await show([withLink, said(body(link(chat, "our chat"), text(" "), link(address, "the plan")))]);
     expect(screen.getAllByTestId("copy-message-link").map((button) => button.textContent)).toEqual([
-      "Copy Link",
-      expect.stringMatching(/^Copy Link: chat\/abab/),
-      "Copy Link: example.com/plan",
+      "Copy link",
+      expect.stringMatching(/^Copy link: chat\/abab/),
+      "Copy link: example.com/plan",
     ]);
-    const copy = screen.getByRole("button", { name: /^Copy Link: chat/ });
+    const copy = screen.getByRole("button", { name: /^Copy link: chat/ });
     expect(copy.tabIndex).toBe(-1);
     await act(async () => void fireEvent.click(copy));
     expect(writeText).toHaveBeenLastCalledWith(chat);
@@ -667,8 +667,8 @@ describe("lines and cards", () => {
 
   it("show the event of another app", async () => {
     await show(stateMessages());
-    fireEvent.click(screen.getByRole("button", { name: /Unsupported event Kind 4242.*View Event Data/ }));
-    const sheet = screen.getByRole("dialog", { name: "Event Data" });
+    fireEvent.click(screen.getByRole("button", { name: /Unsupported event Kind 4242.*View event data/ }));
+    const sheet = screen.getByRole("dialog", { name: "Event data" });
     expect(within(sheet).getByTestId("event-json").textContent).toContain('"content": "{\\"move\\":\\"e4\\"}"');
     expect(within(sheet).getByRole("button", { name: "Copy JSON" })).toBeTruthy();
   });

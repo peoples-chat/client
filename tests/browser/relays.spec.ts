@@ -29,15 +29,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 const steps: [setup: string, text: string][] = [
-  ["relays", "You can use the defaults below, or search a relay you’ve used before."],
-  ["relays-attention", "Your relays need attention"],
-  ["relays-search", "Search these relays for your existing settings."],
+  ["relays", "You can use the defaults below, or search a server you’ve used before."],
+  ["relays-attention", "Your servers need attention"],
+  ["relays-search", "Search these servers for your existing settings."],
   ["relays-repair", "Saving publishes only the changes below."],
-  ["relays-current", "Choose a relay change"],
-  ["relays-begun", "Your relay update didn’t finish"],
-  ["relays-invalid", "Check your relay addresses"],
-  ["inbox", "Your inbox relays"],
-  ["inbox-unchecked", "Your inbox relays"],
+  ["relays-current", "Choose a server change"],
+  ["relays-begun", "Your server update didn’t finish"],
+  ["relays-invalid", "Check your server addresses"],
+  ["inbox", "Your inbox servers"],
+  ["inbox-unchecked", "Your inbox servers"],
 ];
 
 for (const [setup, text] of steps) {
@@ -66,7 +66,7 @@ test("a suggestion, from the request to the review", async ({ page }, testInfo) 
   await shot(page, "suggest-working", testInfo);
   await open(page, "relays-attention", "&fail=proposeOnboardingRelayRepair:Publish");
   await page.getByTestId("relay-suggest").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t prepare your relay changes");
+  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t prepare your server changes");
   await fits(page);
   await shot(page, "suggest-failed", testInfo);
   await page.getByTestId("relay-suggest").click();
@@ -77,7 +77,7 @@ test("a suggestion, from the request to the review", async ({ page }, testInfo) 
 test("the editor, with the keyboard", async ({ page }, testInfo) => {
   await open(page, "relays-attention");
   await page.getByTestId("relay-edit").press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Edit Relays" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Edit servers" })).toBeFocused();
   await fits(page);
   await shot(page, "editor-empty", testInfo);
   await page.keyboard.press("Tab");
@@ -114,7 +114,7 @@ test("the editor, with the keyboard", async ({ page }, testInfo) => {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   await page.getByTestId("review-changes").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Review your relay changes");
+  await expect(page.getByTestId("setup-callout")).toContainText("Review your server changes");
   await fits(page);
   await shot(page, "editor-review", testInfo);
   await page.getByTestId("relay-edit").click();
@@ -127,18 +127,18 @@ test("the editor, when something is wrong", async ({ page }, testInfo) => {
   await open(page, "relays-current", "&fail=proposeOnboardingRelays:Publish");
   await page.getByTestId("relay-edit").click();
   await page.getByTestId("review-changes").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Check the highlighted relay before continuing.");
+  await expect(page.getByTestId("setup-callout")).toContainText("Check the highlighted server before continuing.");
   await fits(page);
   await shot(page, "editor-invalid", testInfo);
   await page.getByTestId("draft-relay").last().click();
   await page.getByTestId("relay-url").fill("wss://relay.example.com");
   await page.getByTestId("relay-save").click();
   await page.getByTestId("review-changes").click();
-  await expect(page.getByTestId("review-changes")).toHaveText("Try Again");
+  await expect(page.getByTestId("review-changes")).toHaveText("Try again");
   await fits(page);
   await shot(page, "editor-failed", testInfo);
   await page.getByTestId("onboarding-back").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Your relay draft is still available.");
+  await expect(page.getByTestId("setup-callout")).toContainText("Your server draft is still available.");
   await shot(page, "step-draft-failed", testInfo);
 
   await open(page, "relays-current", "&hold=proposeOnboardingRelays");
@@ -161,20 +161,20 @@ test("the editor, when something is wrong", async ({ page }, testInfo) => {
 test("a search on another relay", async ({ page }, testInfo) => {
   await open(page, "relays-search", "&fail=setOnboardingDiscoveryRelays:Publish");
   await page.getByTestId("relay-discovery").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Find Relay Settings" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Find server settings" })).toBeFocused();
   await fits(page);
   await shot(page, "search-empty", testInfo);
   await page.getByTestId("discovery-url").fill("relay.example.com");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert")).toHaveText("Enter a valid relay URL, like wss://relay.example.com.");
+  await expect(page.getByRole("alert")).toHaveText("Enter a valid server address, like wss://relay.example.com.");
   await shot(page, "search-invalid", testInfo);
   await page.getByTestId("discovery-url").fill("wss://relay.example.com");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t find your settings. Try another relay.");
+  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t find your settings. Try another server.");
   await fits(page);
   await shot(page, "search-failed", testInfo);
   await page.getByTestId("onboarding-back").click();
-  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t find your relay settings");
+  await expect(page.getByTestId("setup-callout")).toContainText("Couldn’t find your server settings");
   await shot(page, "step-search-failed", testInfo);
 
   await open(page, "relays-search", "&hold=setOnboardingDiscoveryRelays");
@@ -188,14 +188,14 @@ test("a search on another relay", async ({ page }, testInfo) => {
 test("profiles whose setup cannot be read", async ({ page }, testInfo) => {
   await page.goto(address("?broken=1&out=1"));
   await page.getByTestId("sign-in").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Sign-In Recovery" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign-in recovery" })).toBeFocused();
   await fits(page);
   await shot(page, "recovery", testInfo);
   await end(page);
   await shot(page, "recovery-end", testInfo);
   await page.getByTestId("onboarding-back").focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Copy npub" }).first()).toBeFocused();
+  await expect(page.getByRole("button", { name: "Copy code" }).first()).toBeFocused();
   for (const id of ["recover", "remove"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();

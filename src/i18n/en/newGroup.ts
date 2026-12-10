@@ -10,7 +10,7 @@ export const newGroup = {
   "chosen-people": "Selected",
   remove: "Remove {name}",
   search: "Search contacts",
-  "empty-hint": "Paste an npub or a name@domain address to add someone you haven't chatted with yet.",
+  "empty-hint": "Paste someone’s code or a name@domain address to add someone you haven't chatted with yet.",
   next: "Next",
 
   // What it is called
@@ -44,16 +44,10 @@ export const newGroup = {
   // An invitation
   accept: "Accept",
   decline: "Decline",
-  "accept-failed": "Couldn't accept invitation",
-  "confirm-failed": "Couldn't confirm invitation",
-  "decline-failed": "Couldn't decline invitation",
-  "no-longer-available": "This invitation is no longer available.",
-  "decline-title": "Decline invitation?",
-  "step-down":
-    "You were added as an admin. You'll step down as admin first, then decline. Group members will see that you stepped down.",
-  "step-down-action": "Step Down and Decline",
-  "only-admin":
-    "You're this group's only admin, so you can't decline. Accept the invitation, then make another member an admin before you leave.",
+  "accept-failed": "Couldn't accept request",
+  "confirm-failed": "Couldn't confirm request",
+  "decline-failed": "Couldn't decline request",
+  "no-longer-available": "This request is no longer available.",
 
   // A request, as the design words it (m-request; 5.2.10 to 5.2.13, 5.3.17)
   delete: "Delete",

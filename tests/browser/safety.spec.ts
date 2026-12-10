@@ -82,7 +82,7 @@ test.describe("the blocked people", () => {
     const list = page.getByTestId("blocked-row");
     await expect(list).toHaveCount(2);
     await expect(page.getByTestId("page-blocked")).toContainText(
-      "Blocking hides this person’s messages and prevents sending to them in direct chats. Existing history is retained.",
+      "Blocking hides this person’s messages and stops you sending to them in your chat with them. Existing history is retained.",
     );
     await fits(page);
     await shot(page, "blocked", testInfo);

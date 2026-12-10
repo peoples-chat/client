@@ -116,7 +116,7 @@ describe("search", () => {
 
   it("offers paste and scan while empty, and clear after that", () => {
     render(<Search onPaste={() => {}} onScan={() => {}} />);
-    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Paste", "Scan QR Code"]);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Paste", "Scan QR code"]);
     fireEvent.change(role("searchbox", "Search"), { target: { value: "marmota" } });
     expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Clear search"]);
     fireEvent.click(role("button", "Clear search"));

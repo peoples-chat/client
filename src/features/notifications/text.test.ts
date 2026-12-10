@@ -15,7 +15,7 @@ describe("notificationText", () => {
       [{ key: "newEncryptedMessage" }, "New encrypted message"],
       [{ key: "groupInvite" }, "Group invite"],
       [{ key: "openToViewInvite" }, "Open peoples.chat to view the invite"],
-      [{ key: "invitationTo", group: "Climbers" }, "Invitation to Climbers"],
+      [{ key: "invitationTo", group: "Climbers" }, "Request to join Climbers"],
       [{ key: "removedFromChat" }, "You were removed from this chat."],
       [{ key: "nowAdmin" }, "You are now an admin."],
       [{ key: "noLongerAdmin" }, "You are no longer an admin."],

@@ -113,10 +113,10 @@ describe("the confirmation", () => {
 
 it("explains a failed export, never with the error's details", () => {
   expect(keyExportError({ code: "EmptyPassphrase" })).toBe("Enter a passphrase.");
-  expect(keyExportError({ code: "SecretNotFound", details: "x" })).toBe("This account cannot export a private key.");
-  expect(keyExportError({ code: "KeystoreUnavailable", details: "x" })).toBe("The account keystore is unavailable right now.");
+  expect(keyExportError({ code: "SecretNotFound", details: "x" })).toBe("This profile can’t give out its profile key.");
+  expect(keyExportError({ code: "KeystoreUnavailable", details: "x" })).toBe("The profile key store is unavailable right now.");
   expect(keyExportError({ code: "EncryptionFailed", details: "nsec1secret" })).toBe(
-    "Encrypted export failed: Couldn’t encrypt your private key. Please try again.",
+    "Couldn’t protect the copy: Couldn’t encrypt your profile key. Please try again.",
   );
 });
 

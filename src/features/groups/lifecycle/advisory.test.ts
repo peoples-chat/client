@@ -30,11 +30,11 @@ describe("an advisory", () => {
   it("warns strongest of an invitation", () => {
     expect(advisoryTitle("catchingUp")).toBe("This chat may be out of date");
     expect(advisoryTitle("commitUndelivered")).toBe("Last group change not delivered");
-    expect(advisoryMessage("catchingUp", true)).toContain("an invitation that no longer works");
+    expect(advisoryMessage("catchingUp", true)).toContain("a request that no longer works");
     expect(advisoryMessage("catchingUp", false)).not.toContain("invit");
     expect(advisoryMessage("commitUndelivered", true)).toBe(advisoryMessage("commitUndelivered", false));
     expect(advisoryDeclinedMessage("catchingUp")).toContain("once this chat has synced");
-    expect(advisoryDeclinedMessage("commitUndelivered")).toContain("reached every relay");
+    expect(advisoryDeclinedMessage("commitUndelivered")).toContain("reached every server");
   });
 });
 

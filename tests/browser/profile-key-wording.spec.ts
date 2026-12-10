@@ -21,17 +21,17 @@ test("the sign-in field is the profile key, with the hint of 5.1.2", async ({ pa
   await page.getByTestId("sign-in").click();
   const field = page.getByTestId("key");
   await expect(field).toBeFocused();
-  await expect(page.getByLabel("Profile key", { exact: true })).toHaveAttribute("placeholder", "nsec1…");
+  await expect(page.getByLabel("Profile key", { exact: true })).toHaveAttribute("placeholder", "Your profile key");
   const form = page.getByTestId("sign-in-screen");
   await expect(form).toContainText(
-    "The long code starting with nsec that you saved. On your other phone you find it in Settings, your profile, Profile key.",
+    "The long code you saved. On your other phone you find it in Settings, your profile, Profile key.",
   );
   await expect(form).not.toContainText(/Private Key|It starts with nsec/);
   await fits(page);
   await shot(page, "sign-in", testInfo);
   // The error keeps White Noise's words.
   await field.fill("nsec1wrong");
-  await expect(page.getByRole("alert")).toHaveText("That private key isn't valid. Check it and try again.");
+  await expect(page.getByRole("alert")).toHaveText("That profile key isn't valid. Check it and try again.");
 });
 
 test("the new profile's key card says profile key", async ({ page }, testInfo) => {
@@ -44,13 +44,13 @@ test("the new profile's key card says profile key", async ({ page }, testInfo) =
   await shot(page, "create-profile", testInfo);
 });
 
-test("the export is Export profile key, and saves a profile key file", async ({ page }, testInfo) => {
+test("the export is Back up your profile, and saves a profile key file", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-profile").click();
   // "Profile key" opens the export itself (#1052).
   await page.getByTestId("profile-key").click();
-  const sheet = page.getByRole("region", { name: "Export profile key" });
+  const sheet = page.getByRole("region", { name: "Back up your profile" });
   await expect(sheet).toBeVisible();
   await shot(page, "profile-key-page", testInfo);
   await expect(page.getByTestId("key-export")).not.toContainText(/account key/i);

@@ -80,7 +80,7 @@ test("searching", async ({ page }, testInfo) => {
   await search(page).fill("nobody like that");
   await expect(page.getByTestId("people-not-here")).toContainText("nobody like that is not here yet");
   await search(page).fill("npub1zzz");
-  await expect(page.getByText("No Results for “npub1zzz”")).toBeVisible();
+  await expect(page.getByText("No results for “npub1zzz”")).toBeVisible();
   await fits(page);
   await shot(page, "search-none", testInfo);
 });
@@ -183,7 +183,7 @@ test("a chat that is being started", async ({ page }, testInfo) => {
 test("the chats with a person", async ({ page }, testInfo) => {
   await open(page, "chats=two");
   await person(page, bo).click();
-  const chooser = page.getByRole("dialog", { name: "Conversations with Bo Marsh" });
+  const chooser = page.getByRole("dialog", { name: "Chats with Bo Marsh" });
   await expect(chooser.getByRole("listitem")).toHaveCount(2);
   await fits(page);
   await shot(page, "chooser", testInfo);
@@ -191,7 +191,7 @@ test("the chats with a person", async ({ page }, testInfo) => {
   await expect(chooser).toHaveCount(0);
   await expect(person(page, bo)).toBeFocused();
   await page.keyboard.press("Enter");
-  await chooser.getByRole("button", { name: /Conversation/ }).click();
+  await chooser.getByRole("button", { name: /Chat/ }).click();
   await expect(page.getByTestId("chat-title")).toHaveText("Ana");
 });
 

@@ -9,7 +9,6 @@ export const attach = {
   "adding-image": "Adding photo…",
   "adding-video": "Adding video…",
   attachments: "Attachments",
-  cancelled: "Cancelled",
   "chooser-failed": "Couldn’t open the file picker",
   dismiss: "Dismiss",
   "exceeds-batch-limit": "These attachments are too large to send together.",
@@ -24,7 +23,7 @@ export const attach = {
   more: "More",
   "option-camera": "Camera",
   "option-contact": "Contact",
-  "option-custom-emoji": "Custom Emoji",
+  "option-custom-emoji": "Custom emoji",
   /** The option (m-attach). */
   "option-file": "File",
   /** The title of the computer's open panel (White Noise's). */
@@ -34,7 +33,6 @@ export const attach = {
   /** The option (m-attach) and the title of the computer's open panel. */
   "option-photos": "Photos and videos",
   "option-poll": "Poll",
-  "option-stickers": "Stickers",
   "pasted-image": "Pasted image",
   /** The strip of the newest photos and videos in the phone's drawer (m-attach, #1062), and each of its squares. */
   recent: "Recent photos",

@@ -104,7 +104,7 @@ describe("messageDetails", () => {
     const { delivery } = details(record(), received());
     expect(rows(delivery)).toEqual([
       ["info-sent", "Sent", time(at)],
-      ["info-received", "Received by relay", time(at + 30)],
+      ["info-received", "Received by server", time(at + 30)],
       ["info-received-radio", "Received by radio", time(at + 12)],
     ]);
   });
@@ -122,13 +122,13 @@ describe("messageDetails", () => {
     const own = (change: Partial<TimelineMessageRecord>) => record({ direction: "sent", sender: self, ...change });
     expect(rows(details(own({})).delivery)).toEqual([
       ["info-sent", "Sent", time(at)],
-      ["info-relays", "Relays", "Sent"],
+      ["info-relays", "Servers", "Sent"],
       ["info-received", "Received", time(at + 30)],
     ]);
-    expect(rows(details(own({ sourceMessageIdHex: null })).delivery)[1]).toEqual(["info-relays", "Relays", "Sending…"]);
+    expect(rows(details(own({ sourceMessageIdHex: null })).delivery)[1]).toEqual(["info-relays", "Servers", "Sending…"]);
     expect(rows(details(own({ invalidationStatus: "local_publish_failed" })).delivery)[1]).toEqual([
       "info-relays",
-      "Relays",
+      "Servers",
       "Not delivered",
     ]);
   });
@@ -137,7 +137,7 @@ describe("messageDetails", () => {
     const own = record({ direction: "sent", sender: self, sourceMessageIdHex: null });
     expect(rows(details(own, sentByRadio()).delivery)).toEqual([
       ["info-sent", "Sent", time(at)],
-      ["info-relays", "Relays", "Sending…"],
+      ["info-relays", "Servers", "Sending…"],
       ["info-radio", "Confirmed by radio", time(at + 4)],
       ["info-received", "Received", time(at + 30)],
     ]);

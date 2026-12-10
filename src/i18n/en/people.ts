@@ -2,14 +2,14 @@
 // New chat and the people picker. Wording from White Noise (whitenoise-ios: Chats/NewChatFlowView.swift and Recipients/).
 export const people = {
   archived: "Archived",
-  "choose-conversation": "Choose a conversation to continue, or start a new one.",
+  "choose-conversation": "Choose a chat to continue, or start a new one.",
   contacts: "Contacts",
-  conversation: "Conversation",
-  "conversations-with": "Conversations with {name}",
+  conversation: "Chat",
+  "conversations-with": "Chats with {name}",
   dismiss: "Dismiss",
   // 5.2.5: in place of the list, before anyone is a contact.
   "find-people": "Find people by name, scan their code, or send them your link.",
-  "empty-hint-paste": "Paste an npub or a name@domain address to start chatting.",
+  "empty-hint-paste": "Paste someone’s code or a name@domain address to start chatting.",
   "identifier-failed": "Couldn't check that address.",
   // The sentences of 5.2.7 and 5.2.8, in place of the identifier, relay and key package errors.
   "not-found": "We couldn't find anyone with that. Check the name or link.",
@@ -41,10 +41,9 @@ export const people = {
   "scan-their-code": "Scan their code",
   "new-chat": "New chat",
   "new-group": "New group",
-  "no-results": "No Results for “{query}”",
+  "no-results": "No results for “{query}”",
   "no-results-hint": "Check the spelling or try a new search.",
   resolving: "Resolving…",
-  "scan-qr-code": "Scan a QR code",
   "search-failed": "Search couldn’t be completed.",
   "search-incomplete": "Some search results may be missing.",
   // The words say what most people type; a pasted link, key or name@domain still finds the person (#414).
@@ -53,9 +52,8 @@ export const people = {
   self: "You can't add yourself to a chat.",
   "share-link": "Share my invite link",
   "copy-link": "Copy my invite link",
-  "show-qr-code": "Show my QR code",
   "start-failed": "Couldn't start chat",
-  "start-new": "Start new conversation",
+  "start-new": "Start new chat",
   starting: "Starting chat…",
   verified: "Verified address",
 } as const;

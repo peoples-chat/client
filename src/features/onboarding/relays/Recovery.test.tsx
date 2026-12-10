@@ -121,12 +121,12 @@ describe("signing in with profiles that cannot be opened", () => {
   it("shows them first, by what their owner published", async () => {
     await open([first], [{ ...second, signedOut: true }]);
     await screen.findByTestId("recovery-screen");
-    const heading = screen.getByRole("heading", { level: 1, name: "Sign-In Recovery" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Sign-in recovery" });
     // By an effect, after it is drawn.
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByRole("heading", { level: 2, name: "Reset setup to sign in again" })).toBeTruthy();
     expect(screen.getByTestId("recovery-broken").textContent).toContain("We couldn’t restore this profile’s saved sign-in setup.");
-    expect(screen.getByTestId("recovery-ready").textContent).toContain("Sign in with this profile’s private key.");
+    expect(screen.getByTestId("recovery-ready").textContent).toContain("Sign in with this profile’s key.");
     const text = (await card(first)).textContent ?? "";
     expect(text).toContain("Ava");
     expect(text).not.toContain("first.label");
@@ -137,7 +137,7 @@ describe("signing in with profiles that cannot be opened", () => {
     vi.spyOn(backend.commands, "cachedIdentities").mockRejectedValue(new Error("no"));
     await open([first, second]);
     await screen.findByTestId("recovery-screen");
-    expect(screen.getByTestId("recovery-broken").textContent).toContain("Choose Recover Setup for the profile you want to use");
+    expect(screen.getByTestId("recovery-broken").textContent).toContain("Choose “Recover setup” for the profile you want to use");
     expect((await card(first)).textContent).toContain("Unnamed profile");
     expect(screen.queryByTestId("recovery-ready")).toBeNull();
   });
@@ -168,7 +168,7 @@ describe("signing in with profiles that cannot be opened", () => {
   it("asks for the key of the profile that was chosen", async () => {
     await open([], [{ ...first, signedOut: true }]);
     await press("ready-sign-in");
-    expect((await screen.findByTestId<HTMLInputElement>("key")).placeholder).toBe("Enter this profile’s private key");
+    expect((await screen.findByTestId<HTMLInputElement>("key")).placeholder).toBe("Enter this profile’s key");
     expect(screen.getByTestId("recovery-identity").textContent).toContain("Ava");
   });
 
@@ -204,8 +204,8 @@ describe("recovering a setup", () => {
     await open([first]);
     await pressIn(first, "recover");
     const question = await screen.findByTestId("recovery-question");
-    expect(question.textContent).toContain("Recover Sign-In Setup?");
-    expect(question.textContent).toContain("Only the latest recovery record is kept. Nothing on relays changes.");
+    expect(question.textContent).toContain("Recover sign-in setup?");
+    expect(question.textContent).toContain("Only the latest recovery record is kept. Nothing on the servers changes.");
     expect(document.activeElement).toBe(within(question).getByTestId("cancel"));
     await answer("cancel");
     expect(backend.calls("recoverOnboarding")).toEqual([]);
@@ -276,8 +276,8 @@ describe("removing a profile", () => {
     await open([first, second]);
     await pressIn(first, "remove");
     const question = await screen.findByTestId("recovery-question");
-    expect(question.textContent).toContain("Remove Profile from This Device?");
-    expect(question.textContent).toContain("Published data stays on relays.");
+    expect(question.textContent).toContain("Remove profile from this device?");
+    expect(question.textContent).toContain("Published data stays on the servers.");
     await answer("confirm");
     await waitFor(() => expect(screen.queryByTestId(`broken-${first.accountIdHex}`)).toBeNull());
     expect(await card(second)).toBeTruthy();

@@ -99,7 +99,7 @@ test("a message is forwarded from its menu to two chats", async ({ page }, testI
   await shot(page, "menu", testInfo);
   await menu(page).getByTestId("action-forward").click();
 
-  await expect(sheet(page).getByRole("heading", { name: "Forward To" })).toBeVisible();
+  await expect(sheet(page).getByRole("heading", { name: "Forward to" })).toBeVisible();
   await expect(sheet(page).getByTestId("forward-chat")).toHaveCount(5);
   await expect(sheet(page).getByTestId("forward-search")).toBeFocused();
   await expect(sheet(page).getByTestId("forward-send")).toBeDisabled();

@@ -285,7 +285,7 @@ describe("the line under the title", () => {
     });
     await waitFor(() => expect(screen.getByTestId("chat-timer").textContent).toBe("1h"));
     expect(screen.getByTestId("chat-secondary").querySelector(".ui-visually-hidden")?.textContent).toBe(
-      "4 members, Disappearing messages: 1 hour",
+      "4 members, disappearing messages: 1 hour",
     );
   });
 
