@@ -11,6 +11,19 @@
   background: var(--color-surface-muted);
 }
 
+/* Before pairing (#427): the radio mark beside two sentences. */
+.radio-intro {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.radio-intro > p {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 15px;
+}
+
 .radio-card-top {
   display: flex;
   align-items: center;
@@ -246,6 +259,35 @@ button.radio-card-top:focus-visible {
   font-size: var(--text-meta);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* m-chats-radio: the radio banner over the chat list (#1032, #427), two lines beside the radio mark. Honey, as messages
+   go by radio meanwhile. */
+.radio-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 16px 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--color-radio-soft);
+  color: var(--color-text);
+  font-size: 15px;
+}
+
+.radio-banner > svg {
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+.radio-banner > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.radio-banner > span > span {
+  font-size: 14px;
 }
 
 .radio-notice-place {

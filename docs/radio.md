@@ -497,7 +497,9 @@ change for a contact's radio. Nothing goes on the air.
 simplified settings on a phone and the settings behind the avatar on a computer, only where the device can pair; the
 Radio page with the radio card (name, connection, preset, "Address shared with"), the warning for another preset, "Pair
 a radio" or "Pair another radio", "Forget this radio" after asking, what the app never changes, "Your contacts by mesh"
-with a bar against all direct contacts, and "Heard recently" while a radio is paired; and "Pair a radio" with the USB
+with a bar against all direct contacts, and "Heard recently" while a radio is paired. Before pairing the page is short
+(UI spec U23, #427): two sentences, "Pair a radio", and the line that only USB works on Windows and Linux where it
+applies; "Radio and privacy" is then reached from a chat's radio pill. And "Pair a radio" with the USB
 ports, "Look again", what went wrong, and "What your contacts use". The fake back end has a computer's two USB devices, a
 MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one also on Meshtastic, and two heard.
 

@@ -791,6 +791,7 @@ export const untranslated: Missing = {
   "radio.title": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.no-radio": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.no-radio-hint": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "radio.intro-more": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.connected-usb": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.connected": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.connecting": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

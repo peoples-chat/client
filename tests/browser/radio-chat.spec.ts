@@ -66,6 +66,41 @@ test("the chat list on radio: the banner, the marks and a message that waits (1.
   await expect(chat(page, familien)).not.toContainText("Message waits for internet");
 });
 
+// Told once (UI spec U23, #427): the band over the chat list (the list screen on a phone, the list column on a
+// computer), the pill in the open chat, and no band over the chat.
+test("the band is over the chat list, and a chat on radio has the pill and no band (#427)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/427/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openList(page);
+  await goOffline(page);
+  const band = page.getByTestId("radio-banner");
+  await expect(page.getByTestId("chats").getByTestId("radio-banner")).toBeVisible();
+  await expect(page.getByTestId("offline-band")).toHaveCount(0);
+  // Under the search field, inside the list's width.
+  const search = await page.getByTestId("chat-search").boundingBox();
+  const box = await band.boundingBox();
+  const list = await page.getByTestId("chats").boundingBox();
+  expect(box && search && box.y >= search.y + search.height).toBe(true);
+  expect(box && list && box.x >= list.x && box.x + box.width <= list.x + list.width).toBe(true);
+  await fits(page);
+  await evidence("list-band");
+
+  await openChat(page, astrid);
+  await expect(page.getByTestId("radio-notice")).toHaveText("Internet is down. Messages now go by radio.");
+  await expect(page.getByTestId("conversation").getByTestId("radio-banner")).toHaveCount(0);
+  await expect(page.getByTestId("offline-band")).toHaveCount(0);
+  if (isDesktop(testInfo)) {
+    // The list column keeps its band beside the chat; nothing spans the chat.
+    const chatBox = await page.getByTestId("conversation").boundingBox();
+    const bandBox = await band.boundingBox();
+    expect(chatBox && bandBox && bandBox.x + bandBox.width <= chatBox.x).toBe(true);
+  } else {
+    await expect(band).toBeHidden();
+  }
+  await fits(page);
+  await evidence("chat-pill");
+});
+
 test("a chat on radio: received and sent by radio, confirmed, and a photo that waits (1.5.2)", async ({ page }, testInfo) => {
   await openList(page);
   await goOffline(page);

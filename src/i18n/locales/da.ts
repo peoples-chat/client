@@ -2179,6 +2179,7 @@ export const da: Translation = {
   "radio.title": "Radio",
   "radio.no-radio": "Ingen radio parret",
   "radio.no-radio-hint": "Par en MeshCore-radio for at blive ved med at chatte, når internettet er nede.",
+  "radio.intro-more": "Korte beskeder går så via radio til kontakter, hvis radio er inden for rækkevidde.",
   "radio.connected-usb": "Forbundet via USB",
   "radio.connected": "Forbundet",
   "radio.connecting": "Leder efter den. Tjek, at den er sat i.",

@@ -138,30 +138,23 @@ function PendingProfile({ screens: { Profile } }: { screens: Screens }) {
 }
 
 /**
- * True on every screen, and not to be dismissed. With a radio connected it is the honey banner of m-chats-radio in its
- * place (#1032); without one the band is neutral, as honey means radio (UI spec U15).
+ * True on every screen, and not to be dismissed; neutral, as honey means radio (UI spec U15). With a radio connected the
+ * person is told once instead (UI spec U23, #427): the honey banner over the chat list (`RadioBanner`), and in an open
+ * chat its pill.
  */
 function OfflineBand() {
   const t = useT();
   const offline = useOffline();
   const radio = radioConnected(useRadioLive());
+  const shown = offline && !radio;
   return (
-    <div aria-live="polite" className={offline ? "offline" : undefined}>
-      {offline &&
-        (radio ? (
-          <div className="offline-band offline-band-radio" data-testid="radio-banner">
-            <Icon name="radio" size={22} />
-            <span>
-              <b>{t("radio.banner-title")}</b>
-              <span>{t("radio.banner-text")}</span>
-            </span>
-          </div>
-        ) : (
-          <div className="offline-band" data-testid="offline-band">
-            <Icon name="info" size={18} />
-            <span>{t("app.offline")}</span>
-          </div>
-        ))}
+    <div aria-live="polite" className={shown ? "offline" : undefined}>
+      {shown && (
+        <div className="offline-band" data-testid="offline-band">
+          <Icon name="info" size={18} />
+          <span>{t("app.offline")}</span>
+        </div>
+      )}
     </div>
   );
 }

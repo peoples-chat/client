@@ -17,6 +17,7 @@ import {
   SearchField,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
+import { RadioBanner } from "../radio/chat";
 import { bannerOf } from "../devices/store";
 import { useDeviceLinks } from "../devices/useDeviceLinks";
 import {
@@ -125,6 +126,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
               data-testid="chat-search"
             />
           </div>
+          <RadioBanner />
           <div className="chat-filters">
             <ChatFilterChips selected={filter} onSelect={setFilter} />
           </div>

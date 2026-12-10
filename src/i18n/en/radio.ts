@@ -5,6 +5,8 @@ export const radio = {
   title: "Radio",
   "no-radio": "No radio paired",
   "no-radio-hint": "Pair a MeshCore radio to keep chatting when the internet is down.",
+  // The page before pairing (UI spec U23, #427): the hint above and this, then "Pair a radio".
+  "intro-more": "Short texts then go by radio to contacts whose radio is in range.",
   "connected-usb": "Connected by USB",
   connected: "Connected",
   connecting: "Looking for it. Check that it’s plugged in.",

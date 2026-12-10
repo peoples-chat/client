@@ -4,7 +4,8 @@
 // The Radio settings: the paired radio with its connection and preset, whose card opens This radio (#1071, where Forget
 // is), the warning for another preset, pairing another, how many contacts have a radio on each mesh, and whose radio was
 // heard lately, with the hops of the route to it (#1070). On Windows and Linux they say that radios pair over USB there
-// (#1045).
+// (#1045). Before pairing the page is short (UI spec U23, #427): two sentences, "Pair a radio", and the USB line where it
+// applies, since pairing fails without it; the rest shows once a radio is paired.
 import { useCallback } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import type { RadioContactsView, RadioState } from "../../backend/backend";
@@ -32,6 +33,27 @@ export function RadioPage() {
   if (state === null) {
     return error ? <p className="settings-error">{userFacingError(error)}</p> : <LoadingState />;
   }
+  const usbOnly = pairsByUsbOnly(state.pairsBy) && (
+    <p className="settings-hint" data-testid="radio-usb-only">
+      {t("radio.usb-only")}
+    </p>
+  );
+  if (!state.radio) {
+    return (
+      <div className="radio-settings" data-testid="radio-settings">
+        <section className="radio-card radio-intro" data-testid="radio-intro">
+          <span className="radio-card-icon" aria-hidden="true">
+            <Icon name="radio" size={22} />
+          </span>
+          <p>
+            {t("radio.no-radio-hint")} {t("radio.intro-more")}
+          </p>
+        </section>
+        {scopeId !== null && state.canPair && <PairRow state={state} />}
+        {usbOnly}
+      </div>
+    );
+  }
   return (
     <div className="radio-settings" data-testid="radio-settings">
       <RadioCard state={state} />
@@ -42,16 +64,12 @@ export function RadioPage() {
         </p>
       )}
       {scopeId !== null && <Actions state={state} />}
-      {pairsByUsbOnly(state.pairsBy) && (
-        <p className="settings-hint" data-testid="radio-usb-only">
-          {t("radio.usb-only")}
-        </p>
-      )}
+      {usbOnly}
       <p className="settings-hint" data-testid="radio-changes">
         {t("radio.changes")}
       </p>
       {contacts && <ByMesh contacts={contacts} />}
-      {contacts && state.radio && <Heard contacts={contacts} />}
+      {contacts && <Heard contacts={contacts} />}
     </div>
   );
 }
@@ -111,25 +129,31 @@ function RadioCard({ state }: { state: RadioState }) {
   );
 }
 
+function PairRow({ state }: { state: RadioState }) {
+  const t = useT();
+  const { navigation } = useApp();
+  const { items } = useNavigation();
+  return (
+    <ListRow
+      icon="plus"
+      iconTone="accent"
+      label={t(state.radio ? "radio.pair-another" : "radio.pair")}
+      chevron
+      data-testid="radio-pair"
+      onClick={() => navigation.select(pairRadioPageId, items.settings)}
+    />
+  );
+}
+
 /** Forget is on This radio (#1071), behind the card's chevron. */
 function Actions({ state }: { state: RadioState }) {
   const t = useT();
   const { navigation } = useApp();
   const { items } = useNavigation();
-  const { radio } = state;
 
   return (
     <>
-      {state.canPair && (
-        <ListRow
-          icon="plus"
-          iconTone="accent"
-          label={t(radio ? "radio.pair-another" : "radio.pair")}
-          chevron
-          data-testid="radio-pair"
-          onClick={() => navigation.select(pairRadioPageId, items.settings)}
-        />
-      )}
+      {state.canPair && <PairRow state={state} />}
       <ListRow
         icon="eye"
         label={t("radio.privacy-title")}
