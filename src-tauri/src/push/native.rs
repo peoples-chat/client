@@ -204,16 +204,9 @@ pub(crate) fn launch(app: &AppHandle) {
 #[cfg_attr(not(feature = "push"), allow(dead_code))]
 fn follow(app: &AppHandle, push: NativePush) {
     let accounts = push.clone();
-    AccountsChanged::listen(app, move |event| {
-        let listed = event.payload.list.accounts.into_iter();
-        let listed = listed
-            .map(|account| ListedAccount {
-                account_ref: account.label,
-                signed_out: account.signed_out,
-            })
-            .collect();
+    AccountsChanged::listen(app, move |_| {
         let push = accounts.clone();
-        tauri::async_runtime::spawn(async move { push.accounts_changed(listed).await });
+        tauri::async_runtime::spawn(async move { push.accounts_changed().await });
     });
 
     let plugin = app.push();

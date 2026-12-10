@@ -6,8 +6,10 @@ import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
+import { twoColumnsFrom, useWindowWidth } from "../../shell/layout";
 import { BackButton, Button, Logo } from "../../ui";
 import { deviceLinksOf } from "../devices/useDeviceLinks";
+import { oweNotificationQuestion } from "../notifications/question";
 import { CreateProfile } from "./CreateProfile";
 import { useOptionalSignIn, useSignUp, useSignUpModel } from "./context";
 import { LinkThisDevice } from "./link/LinkThisDevice";
@@ -66,8 +68,14 @@ export function Onboarding({
   // Not for another profile beside those there are, whose links open at once.
   const invite = addingProfile ? null : (signUpState.draft.invite ?? null);
   const toAgree = addingProfile || accepted ? null : terms;
+  // A sign-up on a phone has a second step, "Bring your people" (#397); one beside another profile does not, nor one made
+  // from an invite (#398, which signs up below without it), and a computer opens the list with its pane (#396).
+  const narrow = useWindowWidth() < twoColumnsFrom;
+  const twoSteps = !addingProfile && !invite && narrow;
 
   const enter = async (account: IdentityAccount) => {
+    // Asked once it shares an invite or sends a message, not now (#397).
+    oweNotificationQuestion(account.accountIdHex);
     if (addingProfile) {
       await session.refreshAccounts();
       session.setActiveAccount(account.accountRef);
@@ -126,7 +134,11 @@ export function Onboarding({
   if (route === "signUp" && !(invite && toAgree)) {
     return (
       <CreateProfile
-        enter={enter}
+        step={twoSteps ? 1 : null}
+        enter={async (account) => {
+          if (twoSteps) signUp.bringPeople.owe(account.accountIdHex);
+          await enter(account);
+        }}
         onClose={() => {
           signUp.close();
           setRoute("welcome");

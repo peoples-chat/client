@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "Bring your people", step 2 of a sign-up on a phone, and the notifications question that moved behind it (#397).
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../app/App";
+import { useSession } from "../../app/context";
+import { appScreens, type Screens } from "../../app/screens";
+import type { Account } from "../../app/session";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
+import type { FakePhone } from "../../backend/fake/areas/phone";
+import { fakeShare } from "../../backend/fake/areas/share";
+import { twoColumnsFrom } from "../../shell/layout";
+import { questionOwedKey, sharedOrSent } from "../notifications/question";
+import { SignUpProvider } from "./context";
+import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
+import { Onboarding, type OnboardingProps } from "./Onboarding";
+import { createSignUp } from "./signUp";
+import { bringPeopleKey, createBringPeopleStep, createSignUpDraftStore, newDraft } from "./signUpDraft";
+
+const [ava] = fakePeople;
+if (!ava) throw new Error("the fake knows nobody");
+const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
+
+let service: FakeIdentityService;
+let backend: FakeBackend;
+
+function resize(width: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  window.dispatchEvent(new Event("resize"));
+}
+
+const press = (id: string) => fireEvent.click(screen.getByTestId(id));
+const owedQuestion = () => JSON.parse(localStorage.getItem(questionOwedKey) ?? "[]") as string[];
+
+/** The sign-up with a fake identity service, its list a line that says who is signed in. */
+function signUpApp(props: OnboardingProps = {}) {
+  const signUp = createSignUp({ service, photos: { open: vi.fn(), crop: vi.fn() } });
+  const screens: Screens = {
+    ...appScreens,
+    Onboarding: () => <Onboarding {...props} />,
+    sections: {
+      ...appScreens.sections,
+      chats: {
+        List: function List() {
+          return <p data-testid="signed-in">Signed in as {useSession().activeAccountRef}</p>;
+        },
+      },
+    },
+  };
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={signUp}>
+          <App screens={screens} accounts={signUp.accounts(service.source)} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+}
+
+async function signUpAs(name: string) {
+  fireEvent.click(await screen.findByTestId("create-account"));
+  await screen.findByTestId("continue");
+  fireEvent.change(screen.getByTestId("name"), { target: { value: name } });
+}
+
+/** The whole app on a phone, signed in as Ava, as a start of the app finds it. */
+function appOnPhone(phone: FakePhone = fakePhone()) {
+  backend = createFakeBackend({}, { phone, seedChats: () => [] });
+  const signUp = createSignUp({ service, bringPeople: createBringPeopleStep() });
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={signUp}>
+          <App accounts={{ load: async () => [self] }} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+}
+
+/** What an earlier run left: Ava owes the step, and the question. */
+function leftByASignUp() {
+  localStorage.setItem(bringPeopleKey, JSON.stringify({ accountIdHex: self.accountIdHex, returned: false }));
+  localStorage.setItem(questionOwedKey, JSON.stringify([self.accountIdHex]));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  service = createFakeIdentityService();
+  backend = createFakeBackend();
+  resize(390);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  resize(1024);
+});
+
+describe("after Create profile on a phone", () => {
+  it("is step 2 of 2, with the card's wording, and Create profile is step 1 of 2", async () => {
+    signUpApp();
+    await signUpAs("Ada");
+    expect(screen.getByTestId("create-profile-step").textContent).toBe("Step 1 of 2");
+    press("continue");
+    const step = within(await screen.findByTestId("bring-people"));
+    expect(step.getByRole("heading", { level: 1 }).textContent).toBe("Bring your people");
+    expect(step.getByTestId("bring-people-step").textContent).toBe("Step 2 of 2");
+    expect(step.getByText(/^Your contacts are never uploaded/).textContent).toBe(
+      "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
+    );
+    expect(step.getByTestId("bring-people-share").textContent).toBe("Send my invite link");
+    expect(step.getByTestId("bring-people-here").textContent).toBe("Add someone who is here");
+    expect(step.getByTestId("bring-people-later").textContent).toBe("Do this later");
+    // No groups until group links exist, and no way back to the profile that is made.
+    expect(step.queryByText(/group/i)).toBeNull();
+    expect(screen.queryByTestId("onboarding-back")).toBeNull();
+    expect(screen.queryByTestId("signed-in")).toBeNull();
+  });
+
+  it("Do this later lands on the chat list, for good", async () => {
+    signUpApp();
+    await signUpAs("Ada");
+    press("continue");
+    await screen.findByTestId("bring-people");
+    press("bring-people-later");
+    expect((await screen.findByTestId("signed-in")).textContent).toBe(`Signed in as ${service.accounts[0]?.accountRef}`);
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+  });
+
+  it("does not ask to notify: the new account owes the question until it shares or sends", async () => {
+    signUpApp();
+    await signUpAs("Ada");
+    press("continue");
+    await screen.findByTestId("bring-people");
+    press("bring-people-later");
+    await screen.findByTestId("signed-in");
+    expect(owedQuestion()).toEqual([service.accounts[0]?.accountIdHex]);
+    expect(backend.calls("askToNotify")).toEqual([]);
+  });
+});
+
+describe("no step", () => {
+  it("when a profile is added beside another, nor its Step 1 of 2", async () => {
+    service.accounts = [fakeAccount("other")];
+    const onDone = vi.fn();
+    const signUp = createSignUp({ service, photos: { open: vi.fn(), crop: vi.fn() } });
+    render(
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={signUp}>
+          <App
+            accounts={signUp.accounts(service.source)}
+            screens={{
+              ...appScreens,
+              sections: {
+                ...appScreens.sections,
+                chats: { List: () => <Onboarding addingProfile={{ onClose: () => {}, onDone }} /> },
+              },
+            }}
+          />
+        </SignUpProvider>
+      </BackendProvider>,
+    );
+    await signUpAs("Alma");
+    expect(screen.queryByTestId("create-profile-step")).toBeNull();
+    press("continue");
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+    // It is new here all the same, and is asked once it shares or sends.
+    expect(owedQuestion()).toEqual([service.accounts[1]?.accountIdHex]);
+  });
+
+  it("after a profile made from an invite (#398), nor its Step 1 of 2", async () => {
+    createSignUpDraftStore().save(newDraft({ npub: fakePeople[1]?.npub ?? "", token: "Ab-_0123456789abcdefgh" }));
+    signUpApp();
+    await screen.findByTestId("invited-welcome");
+    expect(screen.queryByTestId("create-profile-step")).toBeNull();
+    fireEvent.change(screen.getByTestId("name"), { target: { value: "Nora" } });
+    press("continue");
+    await screen.findByTestId("signed-in");
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+  });
+
+  it("on a computer: the list opens, and Create profile has no step", async () => {
+    resize(twoColumnsFrom + 380);
+    signUpApp();
+    await signUpAs("Ada");
+    expect(screen.queryByTestId("create-profile-step")).toBeNull();
+    press("continue");
+    await screen.findByTestId("signed-in");
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+  });
+});
+
+describe("a restart during the step", () => {
+  it("returns to it once, and not again", async () => {
+    leftByASignUp();
+    appOnPhone();
+    await screen.findByTestId("bring-people");
+    cleanup();
+
+    appOnPhone();
+    await screen.findByTestId("chats");
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+  });
+
+  it("is only for the account that owes it", async () => {
+    localStorage.setItem(bringPeopleKey, JSON.stringify({ accountIdHex: "ab".repeat(32), returned: false }));
+    appOnPhone();
+    await screen.findByTestId("chats");
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+  });
+});
+
+describe("Send my invite link", () => {
+  it("opens the share sheet with a new invite in one tap, then the list, and only then asks to notify", async () => {
+    leftByASignUp();
+    const phone = fakePhone();
+    appOnPhone(phone);
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("bring-people-share").disabled).toBe(false));
+    expect(backend.calls("askToNotify")).toEqual([]);
+    press("bring-people-share");
+    await screen.findByTestId("chats");
+    expect(backend.calls("makeInvite")).toHaveLength(1);
+    expect(phone.share.shared.at(-1)).toMatchObject({ text: expect.stringMatching(/^I am on peoples\.chat now\. Tap to chat with me: https:\/\/on\.peoples\.chat\//) });
+    await waitFor(() => expect(backend.calls("askToNotify")).toEqual([[self.accountRef]]));
+    expect(localStorage.getItem(bringPeopleKey)).toBeNull();
+    expect(owedQuestion()).toEqual([]);
+  });
+
+  it("stays on the step when the share sheet is closed, and asks nothing", async () => {
+    leftByASignUp();
+    appOnPhone(fakePhone({ share: fakeShare({ answer: { type: "shared", completed: false } }) }));
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("bring-people-share").disabled).toBe(false));
+    press("bring-people-share");
+    await waitFor(() => expect(backend.calls("makeInvite")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("bring-people-share").disabled).toBe(false));
+    expect(screen.getByTestId("bring-people")).toBeTruthy();
+    expect(backend.calls("askToNotify")).toEqual([]);
+    expect(owedQuestion()).toEqual([self.accountIdHex]);
+  });
+});
+
+describe("Add someone who is here", () => {
+  it("opens that screen over the chat list", async () => {
+    leftByASignUp();
+    appOnPhone();
+    fireEvent.click(await screen.findByTestId("bring-people-here"));
+    await screen.findByTestId("add-here");
+    expect(screen.getByTestId("chats")).toBeTruthy();
+    expect(screen.queryByTestId("bring-people")).toBeNull();
+  });
+});
+
+describe("the notifications question", () => {
+  it("is asked once, at the first share or message, and never for an account that does not owe it", async () => {
+    localStorage.setItem(questionOwedKey, JSON.stringify([self.accountIdHex]));
+    appOnPhone(fakePhone({ notificationPermission: "notDetermined", notificationAnswer: "granted" }));
+    await screen.findByTestId("chats");
+    expect(backend.calls("askToNotify")).toEqual([]);
+    act(() => sharedOrSent());
+    await waitFor(() => expect(backend.calls("askToNotify")).toEqual([[self.accountRef]]));
+    act(() => sharedOrSent());
+    await act(() => Promise.resolve());
+    expect(backend.calls("askToNotify")).toHaveLength(1);
+    const settings = await backend.commands.notificationSettings(self.accountRef);
+    expect(settings).toMatchObject({ status: "ok", data: { localNotificationsEnabled: true } });
+    expect((await backend.commands.pushStatus()).status === "ok").toBe(true);
+  });
+
+  it("is not asked for an account that was there before", async () => {
+    appOnPhone();
+    await screen.findByTestId("chats");
+    act(() => sharedOrSent());
+    await act(() => Promise.resolve());
+    expect(backend.calls("askToNotify")).toEqual([]);
+  });
+});

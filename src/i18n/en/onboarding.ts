@@ -28,6 +28,13 @@ export const onboarding = {
 
   // Create a profile
   "your-profile": "Your profile",
+  // Sign-up on a phone has two steps: the profile, then "Bring your people" (#397).
+  "step-of": "Step {step} of {steps}",
+  "bring-people": "Bring your people",
+  "bring-people-text":
+    "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
+  "send-invite-link": "Send my invite link",
+  "do-this-later": "Do this later",
   "choose-photo": "Choose a photo",
   "take-photo": "Take photo",
   // The Mac's photo menu (#1095), as WNPhotoMenu.swift's.

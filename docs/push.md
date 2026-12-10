@@ -13,7 +13,7 @@ server ([Builds with push](#builds-with-push)).
 | The other commands about push | Fail with `pushUnavailable` | As in the README |
 | `notificationSettings`, `setLocalNotificationsEnabled` | Read and write the choice. Turning it on asks the user first, on phones, through the notify plugin | As in the README |
 | `pushStatus().permission` | The system's, read by the notify plugin | The push plugin's |
-| A new account here | The user is asked; the account's local notifications follow the answer ([notifications.md](notifications.md#asking-to-notify)) | As in the README |
+| A new account here, after its first invite is shared or its first message sent (`askToNotify`) | The user is asked; the account's local notifications follow the answer ([notifications.md](notifications.md#asking-to-notify)) | As in the README |
 | Signing out, removing an account | Takes no push back: no build that could register was released | Takes push back first |
 
 The iPhone's notification extension (#1092, [notifications.md](notifications.md#the-notification-extension-1092)) is only

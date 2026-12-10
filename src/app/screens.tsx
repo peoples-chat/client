@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What each part of the shell shows. A feature puts its components here and the shell does the rest.
-import { type ComponentType, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { CallOverlay } from "../features/calls/CallScreen";
@@ -17,6 +17,7 @@ import { usePhoneSystem } from "../features/lock/phoneSystem";
 import { OutgoingNotices } from "../features/conversation/attach/OutgoingNotices";
 import { DesktopIntegration } from "../features/desktop/DesktopIntegration";
 import { LocalNotifications } from "../features/notifications/LocalNotifications";
+import { AfterSignUp } from "../features/onboarding/BringPeople";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
@@ -52,6 +53,8 @@ export interface Screens {
   Onboarding?: ComponentType;
   /** Somebody is, and the user has to say who. */
   ProfileSelection?: ComponentType;
+  /** The signed-in app, or a step that a sign-up left before it (#397). */
+  AfterSignUp?: ComponentType<{ children: ReactNode }>;
   /** A profile opened from a link, over the chats. */
   Profile?: ComponentType<{ npub: string; onClose: () => void }>;
   /** Over all of these, such as a sign-out, which outlives the screen it was started from. */
@@ -150,6 +153,7 @@ function AppOnboarding() {
 export const appScreens: Screens = {
   Onboarding: AppOnboarding,
   ProfileSelection,
+  AfterSignUp,
   Profile: ProfileSheet,
   Overlay: () => (
     <>

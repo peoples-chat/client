@@ -46,9 +46,10 @@ first four when both settings are in its environment, and refuses a build that h
 - Turning push off is taken back when clearing fails.
 - Before an account is signed out or removed its registration is cleared and push turned off: MDK keeps both otherwise. If it
   stays after all it gets push back, also after a restart, unless the user turned its push on or off meanwhile.
-- An account that was not on this device before gets notifications and push by default, if the user allows them. One that was
-  signed out and signs in again keeps its choices about local notifications, and its push stays off. One that was removed and is
-  added again counts as new.
+- An account that is new on this device gets notifications and push by default, if the user allows them, when the page asks
+  (`askToNotify`): after its first invite is shared or its first message sent (docs/notifications.md, #397). One that was signed
+  out and signs in again keeps its choices about local notifications, and its push stays off. A change in the account list asks
+  nothing.
 - FCM makes and renews tokens by itself only while an account uses push.
 - A wake on Android: see below.
 

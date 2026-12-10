@@ -868,6 +868,12 @@ export const commands = {
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
 	setLocalNotificationsEnabled: (accountRef: string, enabled: boolean, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("set_local_notifications_enabled", { accountRef, enabled }, options)),
+	/**
+	 *  A new account's question (docs/notifications.md, "Asking to notify"): asks the user to allow notifications, on phones,
+	 *  and turns the account's on when they do, off when they do not; with push, through the push plugin, and push too. The
+	 *  page asks once, after the account's first invite is shared or its first message sent. Best effort, so never an error.
+	 */
+	askToNotify: (accountRef: string, options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("ask_to_notify", { accountRef }, options)),
 	/**  What the device has for push, whatever the account. */
 	pushStatus: (options?: InvokeOptions) => typedError<PushStatus_Serialize, PushError>(__TAURI_INVOKE("push_status", undefined, options)),
 	/**  Turns push on or off for an account. Turning it on first asks the user to allow notifications. */

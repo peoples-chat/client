@@ -3,6 +3,7 @@
 // link (#393), "Add someone who is here" opens that screen (#392), and on a phone "Link your computer" opens the linked
 // devices. White Noise has no such screen.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { pastBringPeople } from "./signUp";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -32,6 +33,7 @@ async function newProfile(page: Page, search: string) {
   await page.getByTestId("create-account").click();
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
   await expect(page.getByTestId("first-invite")).toBeVisible();
 }

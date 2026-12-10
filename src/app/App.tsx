@@ -2,9 +2,10 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/RootView.swift,
 // whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (DetailPaneView, StartupView, FailureView) and
 // whitenoise-mac/whitenoise-mac/Views/TopNoticeViews.swift (OfflineNoticeBand)
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { answeredError } from "../backend/backend";
 import { InviteJoinedNotices } from "../features/invites/InviteJoinedNotices";
+import { NotificationQuestion } from "../features/notifications/NotificationQuestion";
 import { useNicknameAccounts } from "../features/profile/nicknames";
 import { radioConnected, useRadioLive } from "../features/radio/live";
 import { usePushNotices } from "../features/push/push";
@@ -64,7 +65,7 @@ function Root({ screens }: { screens: Screens }) {
   const { navigation } = useApp();
   const state = useSession();
   const presentation = resolvePresentation(state);
-  const { Onboarding, ProfileSelection } = screens;
+  const { Onboarding, ProfileSelection, AfterSignUp = Fragment } = screens;
   usePushNotices();
   useNicknameAccounts();
 
@@ -83,7 +84,10 @@ function Root({ screens }: { screens: Screens }) {
         {presentation === "profileSelection" && ProfileSelection && <ProfileSelection />}
         {presentation === "main" && (
           <>
-            <Shell key={state.activeAccountRef} screens={screens} />
+            <AfterSignUp>
+              <Shell key={state.activeAccountRef} screens={screens} />
+            </AfterSignUp>
+            <NotificationQuestion />
             <PendingProfile screens={screens} />
             <GroupNotices />
             <InviteJoinedNotices />

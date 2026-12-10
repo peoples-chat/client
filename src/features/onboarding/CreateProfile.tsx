@@ -54,11 +54,14 @@ function actionTitle(state: SignUpState): MessageKey {
 }
 
 export function CreateProfile({
+  step = null,
   enter,
   onClose,
   invite,
   onSignIn,
 }: {
+  /** Its place among the sign-up's two steps (#397); none when "Bring your people" does not follow. */
+  step?: 1 | null;
   /** Opens the app with the account. */
   enter: (account: IdentityAccount) => Promise<void>;
   onClose: () => void;
@@ -193,7 +196,16 @@ export function CreateProfile({
         ) : (
           <header className="onboarding-header">
             <StepBack disabled={!ready || busy} onClick={onClose} />
-            <h1>{t("onboarding.your-profile")}</h1>
+            {step === null ? (
+              <h1>{t("onboarding.your-profile")}</h1>
+            ) : (
+              <div className="onboarding-title">
+                <h1>{t("onboarding.your-profile")}</h1>
+                <p className="onboarding-step" data-testid="create-profile-step">
+                  {t("onboarding.step-of", { step, steps: 2 })}
+                </p>
+              </div>
+            )}
             {more}
           </header>
         )}

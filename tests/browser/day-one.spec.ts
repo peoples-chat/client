@@ -4,6 +4,7 @@
 // people. White Noise has no such screen.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import type { FakeBackend } from "../../src/backend/fake";
+import { pastBringPeople } from "./signUp";
 
 type WithFake = { fake: FakeBackend };
 
@@ -31,6 +32,7 @@ async function newProfile(page: Page, search: string) {
   await page.getByTestId("create-account").click();
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
   await expect(page.getByText("Note to self")).toHaveCount(1);
 }

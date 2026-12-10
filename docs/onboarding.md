@@ -23,6 +23,20 @@
 | `relays/recovery.ts`, `relays/RecoveryScreen.tsx` | The profiles that cannot be opened: their setup cannot be read, or they need their key again |
 | `setup/SignInScreen.tsx`, `AccountSetupScreen.tsx`, `SetupStepScreen.tsx` | The key, the checklist, and the one step that waits for the user |
 | `setup/nsec.ts`, `setup/defaultRelays.ts` | What is a private key; the default relays as they are shown (a test compares them with `deployment.rs`) |
+| `BringPeople.tsx` | "Bring your people", step 2 of a sign-up on a phone (#397), and `AfterSignUp`, which shows it before the app |
+
+## Bring your people (#397)
+
+A profile made on a phone, by the first sign-up (not one added beside another), has two steps: Create profile says "Step 1
+of 2", and "Bring your people", "Step 2 of 2", follows it. White Noise has no such step: its sign-up ends on the chat list.
+"Send my invite link" makes a one-time invite and opens the share sheet in one tap (#393); "Add someone who is here" opens
+that screen over the chat list (#392); "Do this later" and a link that was handed on lead to the chat list. A cancelled
+share sheet stays on the step. "Start a group" waits for group links. A computer (a window two columns wide) has no step:
+the list opens with its pane (#396). A profile made from an invite (#398) will have none either.
+
+`signUp.bringPeople` (`signUpDraft.ts`, key `onboarding.bringPeople`) keeps which account owes the step. It is read once
+when the app starts: a step that was owed is owed once more, and the start after that forgets it. So a restart during the
+step returns to it once, and not again.
 
 ## Rules of the relay step and of recovery
 

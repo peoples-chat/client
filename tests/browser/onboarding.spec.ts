@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { pastBringPeople } from "./signUp";
 
 const address = (search = "") => `/tests/browser/onboarding/index.html${search}`;
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -173,6 +174,7 @@ test("creating the account", async ({ page }, testInfo) => {
   await page.evaluate(() => localStorage.clear());
   await openForm(page);
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
 });
 
@@ -197,6 +199,7 @@ test("failures, starting over, and a draft over a restart", async ({ page }, tes
   await page.goto(address());
   await expect(page.getByTestId("name")).toHaveValue("Emil Dahl");
   await page.getByTestId("continue").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
 
   await page.evaluate(() => localStorage.setItem("onboarding.signUpDraft", "broken"));
@@ -251,6 +254,7 @@ test("a photo is cropped to a small square JPEG", async ({ page }, testInfo) => 
   await expect(page.getByTestId("sign-up-failure")).toContainText("Couldn’t upload your photo.");
   await shot(page, "photo-upload-failed", testInfo);
   await page.getByTestId("confirm").click();
+  await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
 });
 

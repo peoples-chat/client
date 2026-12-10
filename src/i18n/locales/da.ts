@@ -1696,6 +1696,12 @@ export const da: Translation = {
   "onboarding.invited-text": "Skriv dit navn, så er du med. {name} venter i din første chat.",
   "onboarding.add-photo": "Tilføj et billede",
   "onboarding.your-profile": "Din profil",
+  "onboarding.step-of": "Trin {step} af {steps}",
+  "onboarding.bring-people": "Tag dine folk med",
+  "onboarding.bring-people-text":
+    "Dine kontakter bliver aldrig uploadet, så peoples.chat kan ikke finde dine venner for dig. Send hver af dem et link. De lander i en chat med dig.",
+  "onboarding.send-invite-link": "Send mit invitationslink",
+  "onboarding.do-this-later": "Gør det senere",
   "onboarding.choose-photo": "Vælg et billede",
   "onboarding.take-photo": "Tag et billede",
   "onboarding.choose-from-photos": "Vælg fra Fotos",
