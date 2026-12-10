@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/hardware_tests.rs, without its
-// fixtures. Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
-//! The whole lab run against two fake MeshCore radios (../fake-radio) on fake USB ports, so that `npm run test:rust`
-//! checks what `npm run verify:radio` does on real ones: pairing, records, contacts, a message each way and a reconnect.
+// fixtures; the Bluetooth radio through the bridge is new (#481). Brian allowed taking the radio code from main
+// (2026-12-03). White Noise has no radio.
+//! The whole lab run against two fake MeshCore radios (../fake-radio) on fake USB ports, or one of them behind the
+//! Bluetooth bridge's TCP port, so that `npm run test:rust` checks what `npm run verify:radio` does on real ones:
+//! pairing, records, contacts, a message each way and a reconnect.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -13,8 +15,8 @@ use peoples_chat_fake_radio::{Config as Fake, Contact, FakeRadio, pair};
 use peoples_chat_lib::radio::Port;
 use tempfile::TempDir;
 
-use crate::config::{self, Config};
-use crate::lab::{Lab, Timing, Usb};
+use crate::config::{self, Config, Pair};
+use crate::lab::{Lab, Timing, Usb, bridge_stream};
 use crate::link::{FrameLog, Io};
 use crate::messages::{NoPower, Waits};
 use crate::support;
@@ -45,13 +47,42 @@ ble_name = "MeshCore-TEST"
 firmware = "v1.18.0"
 "#;
 
-struct Plugged([(&'static str, &'static str, SocketAddr); 2]);
+/// R1 on USB, R3 through the Bluetooth bridge on the port `PORT`. The fake radio behind the port speaks the companion
+/// protocol over TCP with the serial framing, as the Mac's bridge (`ble-bridge --lab radios.toml`) does.
+const BRIDGED: &str = r#"
+[lab]
+frequency_mhz = 869.618
+bandwidth_khz = 62.5
+spreading_factor = 8
+coding_rate = 8
+max_tx_power_dbm = 22
+bridge_port = PORT
+
+[[radio]]
+label = "R1"
+role = "usb-a"
+usb_serial = "AAAA1111"
+firmware = "v1.18.0"
+
+[[radio]]
+label = "R3"
+role = "ble"
+ble_name = "MeshCore-TEST"
+firmware = "v1.18.0"
+"#;
+
+/// The fake USB ports, each a fake radio's TCP port, and the bridge.
+struct Plugged {
+    usb: Vec<(&'static str, &'static str, SocketAddr)>,
+    /// Whether the bridge is reached, over TCP on 127.0.0.1 as on the lab's Mac. Off, no test can reach the lab's own.
+    bridge: bool,
+}
 
 #[async_trait]
 impl Usb for Plugged {
     async fn list(&self) -> Result<Vec<Port>, String> {
         Ok(self
-            .0
+            .usb
             .iter()
             .map(|(serial, path, _)| Port {
                 path: (*path).to_owned(),
@@ -64,7 +95,7 @@ impl Usb for Plugged {
 
     fn open(&self, path: &str) -> Result<Box<dyn Io>, String> {
         let (_, _, addr) = self
-            .0
+            .usb
             .iter()
             .find(|(_, known, _)| *known == path)
             .ok_or("no such port")?;
@@ -75,10 +106,23 @@ impl Usb for Plugged {
         let stream = tokio::net::TcpStream::from_std(stream).map_err(|error| error.to_string())?;
         Ok(Box::new(stream))
     }
+
+    async fn bridge(&self, port: u16) -> Result<Box<dyn Io>, String> {
+        if !self.bridge {
+            return Err("no bridge in this test".to_owned());
+        }
+        // As the computer reaches the lab's bridge.
+        bridge_stream(port).await
+    }
 }
 
 fn lab() -> Config {
     config::parse(LAB).unwrap()
+}
+
+/// The lab of [`BRIDGED`], its bridge on `port`.
+fn bridged(port: u16) -> Config {
+    config::parse(&BRIDGED.replace("PORT", &port.to_string())).unwrap()
 }
 
 fn waits() -> Waits {
@@ -105,22 +149,65 @@ async fn run_as(
     radios: &(FakeRadio, FakeRadio),
     mode: Mode,
 ) -> (Result<(), String>, String, TempDir, Arc<FrameLog>) {
-    let folder = TempDir::new().unwrap();
-    let log = FrameLog::create(folder.path()).unwrap();
-    let config = lab();
-    let lab = Lab {
-        config: &config,
-        usb: Arc::new(Plugged([
+    let usb = Plugged {
+        usb: vec![
             ("AAAA1111", "/dev/cu.fake1", radios.0.addr()),
             ("BBBB2222", "/dev/cu.fake2", radios.1.addr()),
-        ])),
+        ],
+        bridge: false,
+    };
+    run_lab(lab(), usb, mode, Pair::default(), Timing::default()).await
+}
+
+/// One whole run of `config` on `usb`, in `mode`, on the air between `pair`.
+async fn run_lab(
+    config: Config,
+    usb: Plugged,
+    mode: Mode,
+    pair: Pair,
+    timing: Timing,
+) -> (Result<(), String>, String, TempDir, Arc<FrameLog>) {
+    let folder = TempDir::new().unwrap();
+    let log = FrameLog::create(folder.path()).unwrap();
+    let lab = Lab {
+        config: &config,
+        usb: Arc::new(usb),
         power: &NoPower,
         log: log.clone(),
-        timing: Timing::default(),
+        timing,
     };
     let mut out = Vec::new();
-    let result = checks_and_tests(&lab, waits(), mode, &mut out).await;
+    let result = checks_and_tests(&lab, waits(), mode, &pair, &mut out).await;
     (result, String::from_utf8(out).unwrap(), folder, log)
+}
+
+/// A run of [`BRIDGED`]: R1 is `usb`'s fake radio, R3 is the one behind the bridge's `port`.
+async fn run_bridged(
+    usb: &FakeRadio,
+    port: u16,
+    mode: Mode,
+    pair: Pair,
+) -> (Result<(), String>, String, TempDir, Arc<FrameLog>) {
+    run_lab(bridged(port), plugged(usb), mode, pair, Timing::default()).await
+}
+
+/// R1 on its fake USB port, and the bridge reached.
+fn plugged(usb: &FakeRadio) -> Plugged {
+    Plugged {
+        usb: vec![("AAAA1111", "/dev/cu.fake1", usb.addr())],
+        bridge: true,
+    }
+}
+
+/// Checks that `expected` are in `out`, in this order.
+fn in_order(out: &str, expected: &[&str]) {
+    let mut rest = out;
+    for expected in expected {
+        let at = rest
+            .find(expected)
+            .unwrap_or_else(|| panic!("missing {expected:?} in:\n{out}"));
+        rest = &rest[at + expected.len()..];
+    }
 }
 
 fn unix_now() -> u32 {
@@ -468,6 +555,279 @@ async fn a_radio_off_the_lab_preset_stops_the_run_before_anything_is_sent() {
             sent.iter().all(|(_, code)| [1, 22, 4].contains(code)),
             "{sent:?}"
         );
+    })
+    .await;
+}
+
+// The Bluetooth radio, through the bridge (#481).
+
+/// `--pair usb,ble`: R1 on USB and R3 through the bridge's TCP port pass every check of the message tests, R3 checked
+/// like a USB radio first, every frame to it logged and nothing blocked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_usb_and_a_bluetooth_radio_pass_every_check_through_the_bridge() {
+    support::scenario(async {
+        let radios = radios().await;
+        let port = radios.1.addr().port();
+        let pair = Pair::kinds("usb,ble").unwrap();
+        let (result, out, _folder, log) = run_bridged(&radios.0, port, Mode::Messages, pair).await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        let bridge = format!("127.0.0.1:{port}");
+        in_order(
+            &out,
+            &[
+                // Checked as a USB radio is: firmware, key, preset and power, then responding, then its clock.
+                "R1: /dev/cu.fake1 (USB AAAA1111), firmware v1.18.0",
+                &format!(
+                    "R3: {bridge} (Bluetooth MeshCore-TEST through the bridge), firmware v1.18.0"
+                ),
+                "ok R1: responds",
+                "ok R3: responds",
+                "ok R1: clock set",
+                "ok R3: clock set",
+                "Over the air: R1 and R3",
+                "ok R1: R3 isn't in its contacts",
+                "ok R3: R1 isn't in its contacts",
+                "ok R1: paired on /dev/cu.fake1",
+                &format!("ok R3: paired on {bridge}, 869618 kHz, 62500 Hz, SF 8, CR 8"),
+                "ok R1: stored R3's radio record",
+                "ok R3: stored R1's radio record",
+                "ok R3: its app added R1's radio to its contacts",
+                "ok R3: idle with the relay for 3 s",
+                "ok R3: contact reachable by radio, their radio not heard yet",
+                "ok R3: idle without the relay for 3 s",
+                "ok R1: heard R3's advert",
+                "ok R3: heard R1's advert",
+                "ok \"Lab message 1\" from R1 to R3",
+                "ok \"Lab reply\" from R3 to R1",
+                // The app's connection to the bridge goes, and the app opens it again by itself.
+                "ok R3: connection to the Bluetooth bridge closed, the app shows its radio as gone",
+                "ok R3: reconnected by itself",
+                "after its connection to the Bluetooth bridge came back",
+                "ok \"Lab message 2\" from R1 to R3",
+            ],
+        );
+        let frames = std::fs::read_to_string(log.path()).unwrap();
+        assert!(!frames.contains("\"blocked\""));
+        let sent = sent_commands(&log);
+        for (radio, code) in &sent {
+            assert!(![11, 12, 19, 23, 24, 51].contains(code), "{radio}: {code}");
+        }
+        // Every frame to R3 went through the harness's link: its message, its advert and its clock.
+        for code in [2, 6, 7] {
+            assert!(sent.contains(&("R3".to_owned(), code)), "{code}: {sent:?}");
+        }
+        let from_r3 = frames
+            .lines()
+            .filter(|line| line.contains("\"radio\":\"R3\"") && line.contains("from_radio"))
+            .count();
+        assert!(from_r3 > 0, "{frames}");
+    })
+    .await;
+}
+
+/// `--radios R3,R1 --outage`: the outage run, the Bluetooth radio sending first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_outage_run_goes_between_the_bluetooth_and_a_usb_radio() {
+    support::scenario(async {
+        let radios = radios().await;
+        let port = radios.1.addr().port();
+        let pair = Pair::labels("R3,R1").unwrap();
+        let (result, out, _folder, log) = run_bridged(&radios.0, port, Mode::Outage, pair).await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        in_order(
+            &out,
+            &[
+                "Over the air: R3 and R1",
+                &format!("ok R3: paired on 127.0.0.1:{port}"),
+                "ok R1: paired on /dev/cu.fake1",
+                "ok step 1, online: \"Outage 1: by the relay\" from R3 to R1: by the relay only",
+                "ok \"Outage 2: by radio, first\" from R3 to R1: arrived after",
+                "ok \"Outage 3: by radio, second\" from R3 to R1: arrived after",
+                "ok \"Outage 4: the reply, by radio\" from R1 to R3: arrived after",
+                "ok step 5, offline: a text with a mention from R3 waits for the relay",
+                "ok step 4, relay back",
+                "ok step 4: each message once in both timelines, at its sender's time; the radio marks kept",
+            ],
+        );
+        assert_eq!(log.sent("R3", 2).unwrap(), 2, "{out}");
+        assert_eq!(log.sent("R1", 2).unwrap(), 1, "{out}");
+    })
+    .await;
+}
+
+/// R3 behind the bridge on another preset than the lab's is refused before the apps start: only reading commands reach
+/// either radio.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bluetooth_radio_off_the_lab_preset_is_refused_before_anything_is_sent() {
+    support::scenario(async {
+        let radios = pair(
+            Fake::default(),
+            Fake {
+                frequency_khz: 869_525,
+                ..Fake::default()
+            },
+        )
+        .await
+        .unwrap();
+        let port = radios.1.addr().port();
+        let pair = Pair::kinds("usb,ble").unwrap();
+        let (result, out, _folder, log) = run_bridged(&radios.0, port, Mode::Messages, pair).await;
+        let error = result.unwrap_err();
+        assert!(
+            error.contains("R3: frequency is 869.525 MHz, the lab preset is 869.618 MHz"),
+            "{error}\n{out}"
+        );
+        assert!(!out.contains("Over the air"), "{out}");
+        let sent = sent_commands(&log);
+        assert!(sent.iter().any(|(radio, _)| radio == "R3"), "{sent:?}");
+        assert!(
+            sent.iter().all(|(_, code)| [1, 22, 4].contains(code)),
+            "{sent:?}"
+        );
+    })
+    .await;
+}
+
+/// What a fake bridge without its radio received, and how it behaves.
+#[derive(Clone, Copy)]
+enum Without {
+    /// It takes the connection and never answers.
+    Silent,
+    /// It takes the connection and closes it at once.
+    Closing,
+}
+
+/// A bridge on 127.0.0.1 whose radio isn't connected. Gives its port and what it was sent.
+async fn bridge_without_radio(behaves: Without) -> (u16, Arc<std::sync::Mutex<Vec<u8>>>) {
+    use tokio::io::AsyncReadExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = received.clone();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            if let Without::Closing = behaves {
+                drop(stream);
+                continue;
+            }
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let mut chunk = [0; 256];
+                while let Ok(read @ 1..) = stream.read(&mut chunk).await {
+                    kept.lock().unwrap().extend_from_slice(&chunk[..read]);
+                }
+            });
+        }
+    });
+    (port, received)
+}
+
+fn short_timing() -> Timing {
+    Timing {
+        reply: Duration::from_millis(500),
+        ..Timing::default()
+    }
+}
+
+/// The bridge isn't running: R3 is skipped in one line. A run that doesn't need R3 goes on (a dry run here, as the
+/// message tests are above); one that would put it on the air fails before anything is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn without_the_bridge_the_bluetooth_radio_is_skipped_in_one_line() {
+    support::scenario(async {
+        let radios = radios().await;
+        // A port nothing listens on.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let skipped = |out: &str| {
+            let lines: Vec<&str> = out.lines().filter(|line| line.contains("R3")).collect();
+            assert_eq!(lines.len(), 1, "{out}");
+            assert!(
+                lines[0].starts_with(&format!(
+                    "R3: the Bluetooth bridge isn't running: nothing answers on 127.0.0.1:{port} ("
+                )) && lines[0].ends_with("; skipped"),
+                "{out}"
+            );
+        };
+        let (result, out, _folder, _) = run_lab(
+            bridged(port),
+            plugged(&radios.0),
+            Mode::DryRun,
+            Pair::kinds("usb,ble").unwrap(),
+            short_timing(),
+        )
+        .await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        skipped(&out);
+        assert!(out.contains("R1: /dev/cu.fake1"), "{out}");
+
+        let (result, out, _folder, log) = run_lab(
+            bridged(port),
+            plugged(&radios.0),
+            Mode::Messages,
+            Pair::kinds("usb,ble").unwrap(),
+            short_timing(),
+        )
+        .await;
+        let error = result.unwrap_err();
+        assert_eq!(
+            error,
+            "R3 was skipped (above), so nothing went on the air between R1 and R3"
+        );
+        skipped(&out);
+        assert!(out.contains("ok R1: responds"), "{out}");
+        assert!(!out.contains("Over the air"), "{out}");
+        let sent = sent_commands(&log);
+        assert!(sent.iter().all(|(radio, _)| radio == "R1"), "{sent:?}");
+        assert!(
+            sent.iter().all(|(_, code)| [1, 22, 4, 5, 6].contains(code)),
+            "{sent:?}"
+        );
+    })
+    .await;
+}
+
+/// The bridge runs, and its radio isn't connected: it takes the connection and stays silent, or closes it. R3 is
+/// skipped in one line, and the bridge was sent nothing but the greeting: the run never reconfigures it or the radio.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bridge_without_its_radio_is_skipped_in_one_line() {
+    support::scenario(async {
+        let radios = radios().await;
+        for behaves in [Without::Silent, Without::Closing] {
+            let (port, received) = bridge_without_radio(behaves).await;
+            let (result, out, _folder, _) = run_lab(
+                bridged(port),
+                plugged(&radios.0),
+                Mode::Messages,
+                Pair::default(),
+                short_timing(),
+            )
+            .await;
+            // The default pair is two USB radios, and this lab has one: the run passes on its checks.
+            result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+            let lines: Vec<&str> = out.lines().filter(|line| line.contains("R3")).collect();
+            assert_eq!(lines.len(), 1, "{out}");
+            assert!(
+                lines[0].starts_with(&format!(
+                    "R3: the Bluetooth bridge on 127.0.0.1:{port} doesn't reach MeshCore-TEST: "
+                )) && lines[0].ends_with("; skipped"),
+                "{out}"
+            );
+            assert!(out.contains("ok R1: clock set"), "{out}");
+            // Only APP_START (1) and DEVICE_QUERY (22), framed as over serial.
+            let received = received.lock().unwrap().clone();
+            let mut codes = Vec::new();
+            let mut rest = &received[..];
+            while let [b'<', low, high, after @ ..] = rest {
+                let length = usize::from(u16::from_le_bytes([*low, *high]));
+                codes.push(after[0]);
+                rest = &after[length..];
+            }
+            assert!(rest.is_empty(), "{received:?}");
+            assert!(codes.iter().all(|code| [1, 22].contains(code)), "{codes:?}");
+        }
     })
     .await;
 }
