@@ -701,6 +701,7 @@ export const untranslated: Missing = {
   "onboarding.wrong-password": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.key-unsupported": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.opening-key": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "onboarding.check-connection": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.setup-checks": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.device-link-later": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.profile-add-text": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

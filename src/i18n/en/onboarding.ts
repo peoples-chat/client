@@ -175,6 +175,8 @@ export const onboarding = {
   // The setup check
   "step-follows": "People you follow",
   "step-relays": "Your relays",
+  // The checklist's row for the relays: its words don't say "relays" (UI spec U9, #433).
+  "check-connection": "Your connection",
   "step-inbox": "Message inbox",
   "step-device": "Chats on this device",
   "step-messaging": "Secure messaging",

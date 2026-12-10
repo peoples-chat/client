@@ -1816,6 +1816,7 @@ export const da: Translation = {
   "onboarding.remove-and-sign-in": "Fjern og log ind",
   "onboarding.step-follows": "Folk, du følger",
   "onboarding.step-relays": "Dine relays",
+  "onboarding.check-connection": "Din forbindelse",
   "onboarding.step-inbox": "Beskedindbakke",
   "onboarding.step-device": "Chats på denne enhed",
   "onboarding.step-messaging": "Sikre beskeder",

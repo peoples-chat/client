@@ -65,6 +65,8 @@ const state = (snapshot: OnboardingSnapshot, change: Partial<SetupState> = {}): 
   opening: false,
   failure: null,
   reviewing: null,
+  // As after a step was reviewed; #433's tests say when nobody was asked.
+  asked: true,
   ...change,
 });
 
@@ -203,6 +205,15 @@ describe("the checklist's title", () => {
       text: "onboarding.setup-ready-text",
     });
     expect(header(state({ ...waiting, ready: true }, { opening: true })).text).toBe("onboarding.setup-opening");
+  });
+
+  // #433: when nobody was asked anything, the chats open without a press.
+  it("says the chats are opening once every check passed and nobody was asked", () => {
+    expect(header(state({ ...waiting, ready: true }, { asked: false }))).toEqual({
+      title: "onboarding.setup-ready",
+      text: "onboarding.setup-opening",
+    });
+    expect(title(waiting, { asked: false, running: "advance" })).toBe("onboarding.setup-checking");
   });
 
   it("never says that chats are ready while the sign-in is cancelled", () => {

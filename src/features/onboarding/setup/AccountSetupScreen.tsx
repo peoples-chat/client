@@ -9,7 +9,7 @@ import { useT } from "../../../i18n";
 import { Button, Icon, IconButton, Spinner } from "../../../ui";
 import { useSignIn } from "../context";
 import type { AccountSetup, SetupState } from "./accountSetup";
-import { canFinish, isDurablyReady } from "./accountSetup";
+import { canFinish, isDurablyReady, opensByItself } from "./accountSetup";
 import {
   type CheckState,
   checkState,
@@ -17,7 +17,7 @@ import {
   header,
   needsAttention,
   needsCheckAgain,
-  stepTitle,
+  rowTitle,
   stepToReview,
   visibleSteps,
 } from "./presentation";
@@ -48,6 +48,12 @@ export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { se
   useEffect(() => {
     if (reviewEnds) setup.review(null);
   }, [reviewEnds, setup]);
+
+  // Every check passed and nobody was asked anything: on to the chats without a press (#433).
+  const goesOn = opensByItself(state);
+  useEffect(() => {
+    if (goesOn) void signIn.openChats(enter);
+  }, [goesOn, signIn, enter]);
 
   const close = async () => {
     const cancelled = state.cancelled;
@@ -152,7 +158,12 @@ function Checklist({
               {t("ui.close")}
             </Button>
           ) : !closing && (isDurablyReady(snapshot) || opening) ? (
-            <Button data-testid="open-chats" loading={opening} disabled={!opening && !canFinish(state)} onClick={onOpenChats}>
+            <Button
+              data-testid="open-chats"
+              loading={opening || !state.asked}
+              disabled={!opening && !canFinish(state)}
+              onClick={onOpenChats}
+            >
               {t("onboarding.open-chats")}
             </Button>
           ) : review ? (
@@ -192,7 +203,7 @@ function CheckRow({
     <>
       <CheckMark state={state} still={still} />
       <span className="ui-row-text">
-        <span className="setup-row-title">{t(stepTitle[step.step])}</span>
+        <span className="setup-row-title">{t(rowTitle[step.step])}</span>
         <span className="ui-row-subtitle">{t(checkText[state])}</span>
       </span>
     </>

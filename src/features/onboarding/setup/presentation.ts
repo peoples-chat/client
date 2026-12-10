@@ -24,6 +24,9 @@ export const stepTitle: Record<OnboardingStep, MessageKey> = {
   keyPackage: "onboarding.step-messaging",
 };
 
+/** A row of the checklist: its words don't say "relays" (UI spec U9, #433). A step's own screen keeps `stepTitle`. */
+export const rowTitle: Record<OnboardingStep, MessageKey> = { ...stepTitle, relays: "onboarding.check-connection" };
+
 export const failureText: Record<SetupFailure, MessageKey> = {
   settingsChanged: "onboarding.setup-changed",
   operation: "onboarding.setup-step-failed",
@@ -115,7 +118,10 @@ export function header(state: SetupState): { title: MessageKey; text: MessageKey
   if (snapshot.cancellationPending || state.running === "cancel") {
     return { title: "onboarding.setup-closing", text: "onboarding.setup-closing-text" };
   }
-  if (state.opening) return { title: "onboarding.setup-ready", text: "onboarding.setup-opening" };
+  // Unasked, the chats open without a press (#433).
+  if (state.opening || (isDurablyReady(snapshot) && !state.asked)) {
+    return { title: "onboarding.setup-ready", text: "onboarding.setup-opening" };
+  }
   if (isDurablyReady(snapshot)) return { title: "onboarding.setup-ready", text: "onboarding.setup-ready-text" };
   if (needsCheckAgain(state)) return { title: "onboarding.setup-unfinished", text: "onboarding.setup-unfinished-text" };
   if (stepToReview(snapshot, state.running !== null, state.connected)) {

@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **128 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **129 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **Checked against the build on 2026-12-09 (#437):** items 12, 13, 15, 17, 26, 27, 29, 30, 31, 33 and 97 had changed since they were written. Each now starts with an "Update 2026-12-09 (#437)" line saying what is built and since which task, and its row in the summary says the same; the rest of each item is left as it was, and no decision was changed.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
@@ -137,6 +137,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 126 | Radio | Hops in Heard recently | Left out: "5 minutes ago" only | 1031 |
 | 127 | Radio | Radio for groups | Not built: direct chats only | 1028, 1032 |
 | 128 | Calls | "Add people" in a call of two | Only in group calls; a call of two has no such button | 1067 |
+| 129 | Onboarding | Going on after the sign-in checks | Chats open without a press when nobody was asked | 433 |
 
 ---
 
@@ -282,6 +283,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **White Noise:** iOS a list with sheets; Mac screens in place (`AccountSetupView.swift`, `AccountSetupStepScreen.swift`). Editor and search are sheets; rows show the host above the address.
 - **Design:** not drawn.
 - **Question for Brian:** keep this layout?
+- **Since #433:** the checklist shows only while the checks run, and stays only when the app needs an answer (item 129). Still open.
 - **Where:** #216 `checklist-review-*`; #217 `editor-list-*`, `entry-edit-*`, `step-relays-invalid-*`.
 
 ### 19. Notice about this device during sign-in
@@ -296,6 +298,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **White Noise:** Back discards, with a separate Close; an invalid proposal also offers Edit (`AccountSetupRelayStepView.swift`).
 - **Design:** not drawn.
 - **Question for Brian:** keep an explicit Discard button?
+- **Since #433:** unchanged; the editor opens only when MDK reports a list to fix. Still open.
 - **Where:** #216 `step-relays-invalid-*`, `step-relays-manual-*`; #217 `step-relays-repair-*`.
 
 ### 21. Closing while a sign-in check runs
@@ -303,6 +306,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **White Noise:** iOS cancels at once; the Mac refuses while a command runs.
 - **Design:** not drawn.
 - **Question for Brian:** is a disabled Close for up to a minute acceptable, or should it cancel at once as iOS does?
+- **Since #433:** unchanged; the checks still run before the chats open by themselves. Still open.
 - **Where:** #216, `checklist-loading-*`.
 
 ### 22. Profile photo crop
@@ -1183,3 +1187,13 @@ White Noise has neither calls nor radio, so these items differ from the design o
 - **Design:** "Add people" on the group boards (`m-call-group` 1.7.4, `d-call` 2.1.5); the voice call board (`m-call-voice` 1.7.3) has none either.
 - **Question for Brian:** none, unless a call of two should grow into a group call; that would come with call links (P13).
 - **Where:** #1067, `src/features/calls/machine.ts` (`actionsOf`), `tests/browser/call-add-people.spec.ts`, `evidence/1067/`.
+
+## 20. UI spec cards
+
+### 129. Chats open after the sign-in checks without a press
+- **Built:** after the key, the checklist shows its progress, and when every check passed with nobody asked anything, the chats open by themselves (UI spec U28, #433). When MDK reports a list to fix, a check has no clear result, a check failed or the checks stopped, the step shows as before, and after it the person presses **Open Chats**. The checklist row for the relays says "Your connection" (U9); the relay screens keep their words.
+- **Why:** the card: "after the key, a person goes straight to their chats unless the app needs an answer". Nothing is published unasked: what MDK does in `advanceOnboarding` without the person is unchanged (`docs/account-setup.md`).
+- **White Noise:** the checklist always ends with **Open Chats** (`AccountSetupView.swift`, iOS and Mac); the row is "Relays".
+- **Design:** board 7.3.5 (`u-m-profile-key`): the key, then the chats.
+- **Question for Brian:** none; items 18, 20 and 21 stay open for the screens that still show.
+- **Where:** #433, `src/features/onboarding/setup/AccountSetupScreen.tsx`, `SignIn.test.tsx` ("the checklist when nothing needs the person"), `evidence/433/`.

@@ -83,8 +83,10 @@ export async function enterKey(person: Person, key: string) {
       await review.click();
       await expect(review).toBeHidden();
     } else {
-      await expect(open).toBeEnabled();
-      await open.click();
+      // Nobody was asked anything: the chats open without a press, and the button only shows progress (#433).
+      const pressable = page.locator('[data-testid="open-chats"]:not([aria-busy])');
+      await expect(shell.or(pressable)).toBeVisible({ timeout: START_TIMEOUT_MS });
+      if (await pressable.isVisible()) await pressable.click();
       await expect(shell).toBeVisible();
       return;
     }
