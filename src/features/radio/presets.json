@@ -1,0 +1,1265 @@
+{
+  "version": 1,
+  "status": "researched",
+  "note": "Starting list of radio settings by country (#476, docs/radio-presets.md). Every value is from the sources the foreman fetched on 2026-12-10 (the research report and the downloaded documents), none from memory. Read each country's flags before using its entry. Transmit power is never taken from a community preset: always the country's legal limit.",
+  "countries": [
+    {
+      "code": "DK",
+      "name": "Denmark",
+      "confidence": "high",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": {
+            "title": "BEK nr. 501 af 29. maj 2026, Bekendtgørelse om radiogrænseflader (Digitaliseringsstyrelsen), Bilag 16, Radiogrænseflade 00 032, pp. 189–203: 869,4–869,650 MHz, 500 mW e.r.p., spectrum-access techniques or alternatively 10 % duty cycle (EU 2006/771 band 54)",
+            "url": "https://www.retsinformation.dk/eli/lta/2026/501/pdf",
+            "version": "BEK nr. 501 of 29 May 2026, in force 1 July 2026",
+            "checked": "2026-12-10"
+          }
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": {
+            "title": "BEK nr. 501 af 29. maj 2026, Bekendtgørelse om radiogrænseflader (Digitaliseringsstyrelsen), Bilag 16, Radiogrænseflade 00 032, pp. 189–203: 869,7–870 MHz, 5 mW e.r.p., no requirement (band 56a)",
+            "url": "https://www.retsinformation.dk/eli/lta/2026/501/pdf",
+            "version": "BEK nr. 501 of 29 May 2026, in force 1 July 2026",
+            "checked": "2026-12-10"
+          }
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.9 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": {
+            "title": "BEK nr. 501 af 29. maj 2026, Bekendtgørelse om radiogrænseflader (Digitaliseringsstyrelsen), Bilag 16, Radiogrænseflade 00 032, pp. 189–203: 869,7–870 MHz, 25 mW e.r.p., alternatively 10 % duty cycle (band 56b)",
+            "url": "https://www.retsinformation.dk/eli/lta/2026/501/pdf",
+            "version": "BEK nr. 501 of 29 May 2026, in force 1 July 2026",
+            "checked": "2026-12-10"
+          },
+          "nationalDutyCyclePercent": 10
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "EU/UK (Narrow)",
+        "frequencyKhz": 869618,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 8,
+        "codingRate": 8,
+        "outsideLegal": false,
+        "source": {
+          "title": "meshguide.dk: EU/UK Narrow, set radio 869.618,62.5,8,8; the same in wiki.meshnet.dk, Radioindstillinger (edited 29 August 2026, https://wiki.meshnet.dk/wiki/Radioindstillinger) and in the MeshCore app's list (https://api.meshcore.nz/api/v1/config)",
+          "url": "https://meshguide.dk",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "869.7–870 MHz at 25 mW: BEK 501/2026 (band 56b) says 10 % duty cycle, ERC/REC 70-03 row h1.9 says 1 %. Both are recorded (dutyCyclePercent 1, nationalDutyCyclePercent 10); use the stricter 1 % until someone resolves it.",
+        "A Danish wiki gives \"27 dBm EIRP\"; the legal limit of the 869.4–869.65 MHz band is 500 mW e.r.p., which is 27 dBm ERP, about 29.15 dBm EIRP. The community's figure is not used: power is always the legal default.",
+        "EU/UK (Narrow) at 869.618 MHz with 62.5 kHz spans about 869.587–869.649 MHz, under 1 kHz inside the upper edge (869.65 MHz) of the band of row h1.7: legal, with no margin for frequency error.",
+        "MeshCore coding rate: the app's EU/UK (Narrow) preset uses CR 4/8, the firmware default (platformio.ini; docs/cli_commands.md line 240) is 869.618,62.5,8,5, that is CR 4/5.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "The Danish frequency plan (https://en.digst.dk/media/mf5bi11c/frekvensplan-2026-1.pdf) refers 862–870 MHz to ERC/REC 70-03.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "SE",
+      "name": "Sweden",
+      "confidence": "medium",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.9 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for Sweden. MeshCore's list has a general EU/UK (Narrow) preset (869.618 MHz, 62.5 kHz, SF 8, CR 4/8); it is not recorded here as this country's.",
+        "ERC/REC 70-03 Appendix 1 gives rows h1.0 and h1.2 (863–870 MHz) as \"L\" (limited) for Sweden; they are not listed.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "NO",
+      "name": "Norway",
+      "confidence": "medium",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.9 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for Norway. MeshCore's list has a general EU/UK (Narrow) preset (869.618 MHz, 62.5 kHz, SF 8, CR 4/8); it is not recorded here as this country's.",
+        "ERC/REC 70-03 Appendix 1 gives rows h1.0 and h1.2 (863–870 MHz) as \"N\" (not implemented) for Norway; they are not listed.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "FI",
+      "name": "Finland",
+      "confidence": "medium",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.9 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for Finland. MeshCore's list has a general EU/UK (Narrow) preset (869.618 MHz, 62.5 kHz, SF 8, CR 4/8); it is not recorded here as this country's.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "EU/UK (Narrow)",
+        "frequencyKhz": 869618,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 8,
+        "codingRate": 8,
+        "outsideLegal": false,
+        "source": {
+          "title": "potatomesh.net, About (a Berlin mesh, undated): EU/UK Narrow, 869.618 MHz, 62.5 kHz, SF 8, CR 4/8; the same as the MeshCore app's EU/UK (Narrow) (https://api.meshcore.nz/api/v1/config). No national community body was found",
+          "url": "https://potatomesh.net/pages/about",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "The community source is one undated page of a Berlin mesh; no national community body was found.",
+        "ERC/REC 70-03 Appendix 1 gives row h1.9 (869.7–870 MHz, 25 mW) as \"?\" for this country, so only row h1.8 (5 mW) is listed for that range.",
+        "EU/UK (Narrow) at 869.618 MHz with 62.5 kHz spans about 869.587–869.649 MHz, under 1 kHz inside the upper edge (869.65 MHz) of the band of row h1.7: legal, with no margin for frequency error.",
+        "MeshCore coding rate: the app's EU/UK (Narrow) preset uses CR 4/8, the firmware default (platformio.ini; docs/cli_commands.md line 240) is 869.618,62.5,8,5, that is CR 4/5.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "confidence": "medium",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "Netherlands",
+        "frequencyKhz": 869618,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 7,
+        "codingRate": 5,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"Netherlands\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "Two settings are in use in the Netherlands: the MeshCore app's \"Netherlands\" preset is SF 7, CR 4/5 (recorded here); older community pages still give SF 8, CR 4/8, and the app's \"Netherlands (Limburg)\" preset is 869.618 MHz, 62.5 kHz, SF 8, CR 4/8. Radios on the two settings do not hear each other. Same frequency and bandwidth, so the legal check is the same for both.",
+        "ERC/REC 70-03 Appendix 1 gives row h1.9 (869.7–870 MHz, 25 mW) as \"?\" for this country, so only row h1.8 (5 mW) is listed for that range.",
+        "EU/UK (Narrow) at 869.618 MHz with 62.5 kHz spans about 869.587–869.649 MHz, under 1 kHz inside the upper edge (869.65 MHz) of the band of row h1.7: legal, with no margin for frequency error.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "confidence": "medium",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "868.0–868.6 MHz",
+          "fromKhz": 868000,
+          "toKhz": 868600,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.5 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "868.7–869.2 MHz",
+          "fromKhz": 868700,
+          "toKhz": 869200,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 0.1,
+          "listenBeforeTalk": true,
+          "access": "≤ 0.1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.6 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.4–869.65 MHz",
+          "fromKhz": 869400,
+          "toKhz": 869650,
+          "maxPowerMw": 500,
+          "maxPowerDbm": 26.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 10,
+          "listenBeforeTalk": true,
+          "access": "≤ 10% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.7 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 5,
+          "maxPowerDbm": 6.98,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 100,
+          "listenBeforeTalk": false,
+          "access": "No requirement",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.8 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "869.7–870 MHz",
+          "fromKhz": 869700,
+          "toKhz": 870000,
+          "maxPowerMw": 25,
+          "maxPowerDbm": 13.97,
+          "powerBasis": "erp",
+          "dutyCyclePercent": 1,
+          "listenBeforeTalk": true,
+          "access": "≤ 1% duty cycle or LBT+AFA",
+          "source": {
+            "title": "CEPT ERC Recommendation 70-03, Annex 1, row h1.9 (EN 300 220); national implementation in Appendix 1: Y (implemented)",
+            "url": "https://docdb.cept.org/download/5013",
+            "version": "Cover: Edition of October 2026, latest amended 9 October 2026 (FM#114); the Annex 1 page footers say Edition of October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "EU/UK (Narrow)",
+        "frequencyKhz": 869618,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 8,
+        "codingRate": 8,
+        "outsideLegal": false,
+        "source": {
+          "title": "sarfend.co.uk and essexham.co.uk (https://www.essexham.co.uk/?p=36305): EU/UK Narrow, 869.618 MHz, 62.5 kHz, SF 8, CR 4/8; the same as the MeshCore app's EU/UK (Narrow) (https://api.meshcore.nz/api/v1/config)",
+          "url": "https://www.sarfend.co.uk/?p=1621",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "EU_868",
+        "fromKhz": 869400,
+        "toKhz": 869650,
+        "dutyCyclePercent": 10,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 27 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. EU_868 is taken as this country's region because its band is the 869.4–869.65 MHz band the country implements; Meshtastic's own country list was not among the sources.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region EU_868, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "The community sources are two local club pages (Essex), not a national body.",
+        "EU/UK (Narrow) at 869.618 MHz with 62.5 kHz spans about 869.587–869.649 MHz, under 1 kHz inside the upper edge (869.65 MHz) of the band of row h1.7: legal, with no margin for frequency error.",
+        "MeshCore coding rate: the app's EU/UK (Narrow) preset uses CR 4/8, the firmware default (platformio.ini; docs/cli_commands.md line 240) is 869.618,62.5,8,5, that is CR 4/5.",
+        "National adoption: only the implementation table in Appendix 1 of ERC/REC 70-03 was read; the national regulation itself was not among the sources.",
+        "CEPT ERC/REC 70-03 edition dates disagree inside the document: the cover says Edition of October 2026, the Annex 1 page footers say Edition of October 2025.",
+        "Only rows h1.5 to h1.9 of Annex 1 are listed: the sources give no national implementation status for rows h1.3 and h1.4."
+      ]
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "902–928 MHz",
+          "fromKhz": 902000,
+          "toKhz": 928000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 902–928 MHz, US915",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "USA",
+        "frequencyKhz": 910525,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 7,
+        "codingRate": 5,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"USA\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "US",
+        "fromKhz": 902000,
+        "toKhz": 928000,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 30 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. A US node whose region is first set from its own screen starts on LONG_TURBO instead of LONG_FAST.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region US, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "Legal entry from RP002 only: it gives the band and the LoRaWAN channel plan, not the regulator's maximum power, duty cycle or listen-before-talk rule. Those are null (unknown), and the national regulation was not among the sources.",
+        "MeshCore's list also has \"USA - Southern California\": 927.875 MHz, 62.5 kHz, SF 7, CR 4/5."
+      ]
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "902–928 MHz",
+          "fromKhz": 902000,
+          "toKhz": 928000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 902–928 MHz, US915",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "Canada",
+        "frequencyKhz": 910525,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 7,
+        "codingRate": 5,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"Canada\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": null,
+      "flags": [
+        "Legal entry from RP002 only: it gives the band and the LoRaWAN channel plan, not the regulator's maximum power, duty cycle or listen-before-talk rule. Those are null (unknown), and the national regulation was not among the sources.",
+        "Meshtastic: the sources do not say which region code Canada uses."
+      ]
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "915–928 MHz",
+          "fromKhz": 915000,
+          "toKhz": 928000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 915–928 MHz, AS923-1 / AU915",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "Australia (Narrow)",
+        "frequencyKhz": 916575,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 7,
+        "codingRate": 7,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"Australia (Narrow)\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "ANZ",
+        "fromKhz": 915000,
+        "toKhz": 928000,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 30 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region ANZ, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "Legal entry from RP002 only: it gives the band and the LoRaWAN channel plan, not the regulator's maximum power, duty cycle or listen-before-talk rule. Those are null (unknown), and the national regulation was not among the sources.",
+        "MeshCore's list has five presets for Australia and the sources do not say which is most used. Recorded: Australia (Narrow). The others: Australia 915.800 MHz, 250 kHz, SF 10, CR 4/5; Australia (Mid) 915.075 MHz, 125 kHz, SF 9, CR 4/5; Australia: SA, WA 923.125 MHz, 62.5 kHz, SF 8, CR 4/8; Australia: QLD 923.125 MHz, 62.5 kHz, SF 8, CR 4/5. All lie inside 915–928 MHz."
+      ]
+    },
+    {
+      "code": "NZ",
+      "name": "New Zealand",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "915–928 MHz",
+          "fromKhz": 915000,
+          "toKhz": 928000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 915–928 MHz, AS923-1 / AU915",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        },
+        {
+          "band": "864–868 MHz",
+          "fromKhz": 864000,
+          "toKhz": 868000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 864–868 MHz, IN865",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "New Zealand (Narrow)",
+        "frequencyKhz": 917375,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 7,
+        "codingRate": 5,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"New Zealand (Narrow)\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "ANZ",
+        "fromKhz": 915000,
+        "toKhz": 928000,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 30 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use. Meshtastic also has a region NZ_865; its band was not in the research report.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region ANZ, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "Legal entry from RP002 only: it gives the band and the LoRaWAN channel plan, not the regulator's maximum power, duty cycle or listen-before-talk rule. Those are null (unknown), and the national regulation was not among the sources.",
+        "MeshCore's list also has \"New Zealand (Gisborne)\": 917.375 MHz, 250 kHz, SF 11, CR 4/5."
+      ]
+    },
+    {
+      "code": "BR",
+      "name": "Brazil",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [
+        {
+          "band": "915–928 MHz",
+          "fromKhz": 915000,
+          "toKhz": 928000,
+          "maxPowerMw": null,
+          "maxPowerDbm": null,
+          "powerBasis": null,
+          "dutyCyclePercent": null,
+          "listenBeforeTalk": null,
+          "access": null,
+          "source": {
+            "title": "LoRa Alliance LoRaWAN Regional Parameters, Table 1 (channel plan per country): 915–928 MHz, AU915",
+            "url": "https://resources.lora-alliance.org/technical-specifications/rp002-1-0-5-lorawan-regional-parameters",
+            "version": "RP002-1.0.5, October 2025",
+            "checked": "2026-12-10"
+          },
+          "adoption": null
+        }
+      ],
+      "community": {
+        "mesh": "meshcore",
+        "name": "Brazil",
+        "frequencyKhz": 923125,
+        "bandwidthHz": 62500,
+        "spreadingFactor": 8,
+        "codingRate": 8,
+        "outsideLegal": false,
+        "source": {
+          "title": "MeshCore app's suggested radio settings (\"Brazil\"), which meshcore-dev/MeshCore docs/radio_presets.md calls \"just suggestions\"",
+          "url": "https://api.meshcore.nz/api/v1/config",
+          "version": "live list as fetched on 2026-12-10",
+          "checked": "2026-12-10"
+        }
+      },
+      "meshtastic": null,
+      "meshtasticRegion": null,
+      "flags": [
+        "Legal entry from RP002 only: it gives the band and the LoRaWAN channel plan, not the regulator's maximum power, duty cycle or listen-before-talk rule. Those are null (unknown), and the national regulation was not among the sources.",
+        "Meshtastic has a region BR_902; its band was not in the research report, so it is not recorded."
+      ]
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "JP",
+        "fromKhz": 920500,
+        "toKhz": 923500,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 13 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region JP, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for Japan: MeshCore's list has none.",
+        "RP002-1.0.5 Table 1 assigns AS923-1 to Japan; the frequency range was not in the research report, so there is no legal band to check against (legal is empty)."
+      ]
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "IN",
+        "fromKhz": 865000,
+        "toKhz": 867000,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 30 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region IN, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for India: MeshCore's list has none.",
+        "RP002-1.0.5 Table 1 assigns IN865 to India; the frequency range was not in the research report, so there is no legal band to check against (legal is empty)."
+      ]
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "confidence": "low",
+      "checked": "2026-12-10",
+      "legal": [],
+      "community": null,
+      "meshtastic": null,
+      "meshtasticRegion": {
+        "regionCode": "KR",
+        "fromKhz": 920000,
+        "toKhz": 923000,
+        "dutyCyclePercent": null,
+        "defaultPreset": "LONG_FAST",
+        "note": "Meshtastic is a separate network: never offered for a MeshCore radio. The firmware's own power limit for this region is 23 dBm (the docs don't say whether that is ERP); it is quoted here for the record only and is never a transmit power to use.",
+        "source": {
+          "title": "Meshtastic LoRa configuration docs (region KR, default preset LONG_FAST) and firmware src/mesh/RadioInterface.cpp, RDEF table, lines 123–362",
+          "url": "https://meshtastic.org/docs/configuration/radio/lora/",
+          "version": "docs v2.8",
+          "checked": "2026-12-10"
+        }
+      },
+      "flags": [
+        "No community preset for MeshCore could be found for South Korea: MeshCore's list has none.",
+        "RP002-1.0.5 Table 1 assigns KR920 to South Korea; the frequency range was not in the research report, so there is no legal band to check against (legal is empty)."
+      ]
+    }
+  ]
+}
