@@ -405,19 +405,20 @@ test.describe("a group's reports", () => {
 });
 
 test.describe("history notices", () => {
-  test("the account's, each dismissed by the user", async ({ page }, testInfo) => {
+  test("the account's, one card with their count (#409), each dismissed by the user", async ({ page }, testInfo) => {
     await goto(page, "notices");
     const notices = page.getByTestId("history-notice");
-    // The group's notice is the group's.
-    await expect(notices).toHaveCount(2);
+    // The group's notice is the group's; the account's two are one card.
+    await expect(notices).toHaveCount(1);
     await expect(notices.first()).toContainText("History may be incomplete");
+    await expect(notices.getByTestId("history-count")).toHaveText("2 notices");
     await expect(notices.first()).toContainText("Some messages may not have reached this device.");
-    await expect(notices.nth(1)).toContainText("Messages from while you were away may be incomplete.");
     await fits(page);
     await shot(page, "history-notices", testInfo);
 
     await notices.first().getByTestId("history-dismiss").click();
-    await expect(notices).toHaveCount(1);
+    await expect(notices.getByTestId("history-count")).toHaveCount(0);
+    await expect(notices.first()).toContainText("Messages from while you were away may be incomplete.");
     expect((await calls(page, "dismissHistoryNotice")).map((call) => call[1])).toEqual(["a".repeat(48)]);
 
     await page.evaluate(() => window.fake.refuse("dismissHistoryNotice"));

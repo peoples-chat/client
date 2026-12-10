@@ -151,8 +151,17 @@ A phone shows nothing until the user allows the app to notify. The app asks, thr
 | An account that is new here (made here, also a further profile, or signed in with its key, a remote signer or another device) shares its first invite or sends its first message, whichever comes first | Local notifications are on by default for a new account, so they need the permission; White Noise's `enableNotificationsByDefault`, which White Noise asks the moment the setup is done. Here it would land on top of "Bring your people", step 2 of a sign-up (#397) | Allowed: the account's local notifications are on. Refused: they are off | `oweNotificationQuestion` when the account is entered, `sharedOrSent` (`src/features/notifications/question.ts`), `NotificationQuestion.tsx` → `askToNotify` → `enable_by_default` |
 | Settings › Notifications, turning **Local Notifications** on, or **Allow Notifications** | What the user turns on cannot work without it; `setLocalNotificationsEnabled` | Refused: the switch stays off and says "Notifications are disabled in system settings." | `NoPush::set_local` |
 
+A first invite does not ask at once: the share sheet closes on "Invite sent" (#409, board 7.1.6), which says why ("To hear
+when they join, allow notifications. Your phone asks you next.") and asks when the user presses **Go to my chats**. That
+screen ends a new account's first shared invite only (`invites.sentOwed`, settled when it shows); when a first message has
+asked already, it shows without the reason and asks nothing. A first message asks at once.
+
 Never at launch, never when switching accounts, and never when local notifications are turned off. Each new account is asked
 once: the device keeps which accounts are owed the question (`notifications.questionOwed`) over a restart, until it was asked.
+
+While the active account's notifications are off, or the phone refused them, the chat list shows "Notifications are off"
+(**Not now**, **Turn on** to Settings › Notifications) when no card before it is due, once for each account
+(`notifications.offCardSeen`). The list shows one card at a time: see [chats.md](chats.md).
 The question itself appears once: afterwards both systems answer what the user chose, without asking, and only the
 system's settings change it.
 

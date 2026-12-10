@@ -57,22 +57,31 @@ export function useHistoryNotices(scopeId: string) {
   return { notices, dismissing, dismiss };
 }
 
-/** One notice with its Dismiss. */
+/** One notice with its Dismiss; `count`, when there are more, how many there are with it. */
 export function HistoryNoticeBanner({
   message,
   dismissing,
   onDismiss,
+  count = 1,
 }: {
   message: string;
   dismissing: boolean;
   onDismiss: () => void;
+  count?: number;
 }) {
   const t = useT();
   return (
     <div className="history-notice" data-testid="history-notice">
       <Icon name="message" size={22} />
       <div className="history-notice-text">
-        <p className="history-notice-title">{t("safety.history-title")}</p>
+        <p className="history-notice-title">
+          {t("safety.history-title")}
+          {count > 1 && (
+            <span className="history-notice-count" data-testid="history-count">
+              {t("safety.history-count", { count })}
+            </span>
+          )}
+        </p>
         <p>{message}</p>
       </div>
       <Button size="compact" emphasis="text" disabled={dismissing} data-testid="history-dismiss" onClick={onDismiss}>
@@ -82,22 +91,26 @@ export function HistoryNoticeBanner({
   );
 }
 
-/** The notices about the account as a whole; those of a group belong to it. Nothing when there are none. */
+/**
+ * The notices about the account as a whole, as one card (#409): the first, with how many there are. Dismiss dismisses that
+ * one, as White Noise dismisses each, and the next takes its place. Those of a group belong to it. Nothing when there are
+ * none.
+ */
 export function AccountHistoryNotices({ history }: { history: ReturnType<typeof useHistoryNotices> }) {
   const t = useT();
   const { notices, dismissing, dismiss } = history;
   const shown = accountNotices(notices);
-  if (shown.length === 0) return null;
+  const [first] = shown;
+  if (!first) return null;
   return (
     <section className="history-notices" aria-label={t("safety.history-notices")} data-testid="history-notices">
-      {shown.map((notice) => (
-        <HistoryNoticeBanner
-          key={notice.noticeId}
-          message={historyMessage(notice.cause, t)}
-          dismissing={dismissing.has(notice.noticeId)}
-          onDismiss={() => void dismiss(notice.noticeId)}
-        />
-      ))}
+      <HistoryNoticeBanner
+        key={first.noticeId}
+        message={historyMessage(first.cause, t)}
+        count={shown.length}
+        dismissing={dismissing.has(first.noticeId)}
+        onDismiss={() => void dismiss(first.noticeId)}
+      />
     </section>
   );
 }

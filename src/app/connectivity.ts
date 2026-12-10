@@ -2,7 +2,44 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/ConnectivityPolicy.swift (the loss of the interface),
 // and whitenoise-ios/whitenoise-ios/whitenoise_iosApp.swift (connectivityRestored: the network's return wakes MDK)
 import { useEffect, useState } from "react";
-import type { Backend } from "../backend/backend";
+import type { Backend, RuntimeState } from "../backend/backend";
+import { useBackend } from "../backend/context";
+import { useBackendEvent } from "../backend/hooks";
+
+/**
+ * The one band at the top of the app (#409), the first that is true: no internet with a radio on, no internet, the runtime
+ * starting again. `null`: none.
+ */
+export type Band = "radio" | "offline" | "connecting";
+
+export function bandOf({ offline, radio, connecting }: { offline: boolean; radio: boolean; connecting: boolean }): Band | null {
+  if (offline) return radio ? "radio" : "offline";
+  return connecting ? "connecting" : null;
+}
+
+/**
+ * While the runtime starts again: what a chat's header says "Connecting…" about
+ * (whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift, ConversationChromePresentation), and the band does.
+ */
+export function useRuntimeStarting(): boolean {
+  const { commands } = useBackend();
+  const [phase, setPhase] = useState<RuntimeState["phase"] | null>(null);
+  useEffect(() => {
+    let current = true;
+    commands.runtimeState().then(
+      (state) => {
+        // What an event said meanwhile is newer.
+        if (current) setPhase((known) => known ?? state.phase);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [commands]);
+  useBackendEvent("runtimeStateChanged", ({ state }) => setPhase(state.phase));
+  return phase === "starting";
+}
 
 /**
  * Tells the back end each time the network comes back, so that what was sent offline goes now and the accounts are

@@ -38,9 +38,9 @@ function invitesChanged() {
   for (const listener of [...listeners]) listener();
 }
 
-/** A shared invite is the moment a new account is asked to allow notifications (#397). */
+/** A shared invite is the moment a new account is asked to allow notifications (#397), on "Invite sent" (#409). */
 function handedOn(shared: boolean): boolean {
-  if (shared) sharedOrSent();
+  if (shared) sharedOrSent("invite");
   return shared;
 }
 

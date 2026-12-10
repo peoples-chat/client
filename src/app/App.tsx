@@ -12,9 +12,9 @@ import { usePushNotices } from "../features/push/push";
 import { t as translate, useT, userFacingError } from "../i18n";
 import { asRuntimeError, runtimeErrorMessage } from "../runtime/runtimeError";
 import { Shell } from "../shell/Shell";
-import { ErrorBoundary, ErrorState, Icon, LoadingState, Logo, ToastHost } from "../ui";
+import { ErrorBoundary, ErrorState, Icon, LoadingState, Logo, Spinner, ToastHost } from "../ui";
 import "./App.css";
-import { useOffline } from "./connectivity";
+import { bandOf, useOffline, useRuntimeStarting } from "./connectivity";
 import { GroupNotices } from "./GroupNotices";
 import { AppProvider, useApp, useNavigation, useSession } from "./context";
 import { appScreens, type Screens } from "./screens";
@@ -75,7 +75,7 @@ function Root({ screens }: { screens: Screens }) {
 
   return (
     <div className="app">
-      <OfflineBand />
+      <Band signedIn={presentation === "main"} />
       {/* Each root has its own stack: nothing is carried from one to the next. */}
       <div key={presentation} className="app-root" data-testid={`root-${presentation}`}>
         {presentation === "bootstrap" && <Startup />}
@@ -138,21 +138,30 @@ function PendingProfile({ screens: { Profile } }: { screens: Screens }) {
 }
 
 /**
- * True on every screen, and not to be dismissed; neutral, as honey means radio (UI spec U15). With a radio connected the
- * person is told once instead (UI spec U23, #427): the honey banner over the chat list (`RadioBanner`), and in an open
- * chat its pill.
+ * The one band (#409), true on every screen and not to be dismissed; the first that holds of: no internet with a radio
+ * connected, told once over the chat list (`RadioBanner`) and in an open chat by its pill, so nothing here (UI spec U23,
+ * #427); no internet, neutral, as honey means radio (UI spec U15); and, in the signed-in app, the runtime starting again,
+ * "Connecting…" as a chat's header says.
  */
-function OfflineBand() {
+function Band({ signedIn }: { signedIn: boolean }) {
   const t = useT();
   const offline = useOffline();
   const radio = radioConnected(useRadioLive());
-  const shown = offline && !radio;
+  const starting = useRuntimeStarting();
+  const band = bandOf({ offline, radio, connecting: signedIn && starting });
+  const shown = band === "offline" || band === "connecting";
   return (
     <div aria-live="polite" className={shown ? "offline" : undefined}>
-      {shown && (
+      {band === "offline" && (
         <div className="offline-band" data-testid="offline-band">
           <Icon name="info" size={18} />
           <span>{t("app.offline")}</span>
+        </div>
+      )}
+      {band === "connecting" && (
+        <div className="offline-band offline-band-connecting" data-testid="connecting-band">
+          <Spinner size={16} />
+          <span>{t("app.connecting")}</span>
         </div>
       )}
     </div>

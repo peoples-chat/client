@@ -7,9 +7,8 @@
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import { useConversationAvatars } from "../../backend/avatars";
-import type { PresentedChatRow, RuntimeState, TimelineMessageRecord } from "../../backend/backend";
-import { useBackend } from "../../backend/context";
-import { useBackendEvent } from "../../backend/hooks";
+import { useRuntimeStarting } from "../../app/connectivity";
+import type { PresentedChatRow, TimelineMessageRecord } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { useLayout } from "../../shell/layout";
@@ -64,26 +63,6 @@ import { usePruned } from "./timeline/prunes";
 import { sameData } from "./timeline/shown";
 import { type OpenConversation, useConversationWindow } from "./timeline/useConversationWindow";
 
-/** Whether the runtime is starting again, as after the app was in the background: reads wait for it. */
-function useRuntimeWarmingUp(): boolean {
-  const { commands } = useBackend();
-  const [phase, setPhase] = useState<RuntimeState["phase"] | null>(null);
-  useEffect(() => {
-    let current = true;
-    commands.runtimeState().then(
-      (state) => {
-        // What an event said meanwhile is newer.
-        if (current) setPhase((known) => known ?? state.phase);
-      },
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [commands]);
-  useBackendEvent("runtimeStateChanged", ({ state }) => setPhase(state.phase));
-  return phase === "starting";
-}
 
 interface ConversationProps {
   scope: ChatScope;
@@ -277,7 +256,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     />
   );
 
-  const warmingUp = useRuntimeWarmingUp();
+  const warmingUp = useRuntimeStarting();
   const callsAvailable = useCallsAvailable();
   const header = open.state.window?.header;
   // The timer, in the header of a group and of a chat of two alike, and as the line above the first message (m-chat).

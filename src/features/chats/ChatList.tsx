@@ -38,9 +38,11 @@ import { useArchiveMutedChats } from "./keepMutedArchived";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
+import { NotificationsOffCard, useNotificationsOffCard } from "../notifications/NotificationsOffCard";
 import "./chats.css";
-import { PEOPLE_CARD_UNTIL, useOtherChats, usePeopleCard } from "./dayOne";
+import { PEOPLE_CARD_UNTIL, type PeopleCard, useOtherChats, usePeopleCard } from "./dayOne";
 import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
+import { firstCard } from "./listCard";
 import { useWarmPeerProfiles } from "./peerProfiles";
 import { useNotesToSelf } from "./useNoteToSelf";
 import { expiryOf, type RowContext, titleOf } from "./preview";
@@ -77,25 +79,29 @@ interface OpenMenu {
 
 /**
  * The first days of a profile (#396): the card about people while it has fewer than three chats besides its note to self,
- * unless the list shows another card (a new sign-in, a removed device, missing messages: spec 5.2); and "Get set up" while
- * the note is its only chat.
+ * when the list's one card is it (#409); and "Get set up" while the note is its only chat.
  */
-function useDayOne(scope: ChatScope, otherCard: boolean) {
+function useDayOne(scope: ChatScope) {
   const others = useOtherChats(scope.scopeId);
   const card = usePeopleCard(scope.scopeId);
   return {
     others,
-    card: others !== null && others < PEOPLE_CARD_UNTIL && !otherCard ? card : null,
+    card: others !== null && others < PEOPLE_CARD_UNTIL ? card : null,
     setUp: others === 0,
   };
 }
+
+/** The card about people can be acted on: without its step it is not shown. */
+const peopleCardActs = (card: PeopleCard | null, steps: FirstSteps) =>
+  card !== null && (card.type === "out" ? steps.shareAgain !== undefined : steps.invite !== undefined);
 
 function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: boolean; firstSteps: FirstSteps }) {
   const t = useT();
   const phone = useLayout().columns === 1;
   const history = useHistoryNotices(scope.scopeId);
-  const deviceCard = bannerOf(useDeviceLinks().links) !== null;
-  const dayOne = useDayOne(scope, deviceCard || accountNotices(history.notices).length > 0);
+  const deviceDue = bannerOf(useDeviceLinks().links) !== null;
+  const dayOne = useDayOne(scope);
+  const notificationsOff = useNotificationsOffCard();
   const [filter, setFilter] = useState<ChatFilter>("all");
   // A collapsed list has no chips, so it shows every chat rather than a filter it cannot name.
   const shown: ChatFilter = collapsed ? "all" : filter;
@@ -110,6 +116,13 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   // Here, and not in a window: what is under way outlives a change of the folder or the search.
   const actions = useChatActions(scope.scopeId);
   const searching = !collapsed && text.trim() !== "";
+  // One card, the first that is due (#409); the card about people is not shown while searching.
+  const card = firstCard({
+    device: deviceDue,
+    history: accountNotices(history.notices).length > 0,
+    people: !searching && peopleCardActs(dayOne.card, firstSteps),
+    notifications: notificationsOff.due,
+  });
   const setUp = !collapsed && dayOne.setUp ? <GetSetUp {...firstSteps} /> : null;
   const shared = { scope, collapsed, setUp, others: dayOne.others, actions, onOpened: () => phone && setText("") };
 
@@ -130,9 +143,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           <div className="chat-filters">
             <ChatFilterChips selected={filter} onSelect={setFilter} />
           </div>
-          <AccountHistoryNotices history={history} />
-          <DeviceBanner />
-          {dayOne.card && !searching && <PeopleCardView card={dayOne.card} steps={firstSteps} />}
+          <DeviceBanner shown={card === "device"} />
+          {card === "history" && <AccountHistoryNotices history={history} />}
+          {card === "people" && dayOne.card && <PeopleCardView card={dayOne.card} steps={firstSteps} />}
+          {card === "notifications" && <NotificationsOffCard card={notificationsOff} />}
         </>
       )}
       {searching ? (

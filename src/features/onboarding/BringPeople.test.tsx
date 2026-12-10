@@ -12,7 +12,7 @@ import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../.
 import type { FakePhone } from "../../backend/fake/areas/phone";
 import { fakeShare } from "../../backend/fake/areas/share";
 import { twoColumnsFrom } from "../../shell/layout";
-import { questionOwedKey, sharedOrSent } from "../notifications/question";
+import { inviteSentOwedKey, questionOwedKey, sharedOrSent } from "../notifications/question";
 import { SignUpProvider } from "./context";
 import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
@@ -81,11 +81,13 @@ function appOnPhone(phone: FakePhone = fakePhone()) {
   );
 }
 
-/** What an earlier run left: Ava owes the step, and the question. */
+/** What an earlier run left: Ava owes the step, the question, and "Invite sent" (#409). */
 function leftByASignUp() {
   localStorage.setItem(bringPeopleKey, JSON.stringify({ accountIdHex: self.accountIdHex, returned: false }));
   localStorage.setItem(questionOwedKey, JSON.stringify([self.accountIdHex]));
+  localStorage.setItem(inviteSentOwedKey, JSON.stringify([self.accountIdHex]));
 }
+const owedInviteSent = () => JSON.parse(localStorage.getItem(inviteSentOwedKey) ?? "[]") as string[];
 
 beforeEach(() => {
   localStorage.clear();
@@ -141,6 +143,8 @@ describe("after Create profile on a phone", () => {
     press("bring-people-later");
     await screen.findByTestId("signed-in");
     expect(owedQuestion()).toEqual([service.accounts[0]?.accountIdHex]);
+    // And its first invite ends on "Invite sent" (#409).
+    expect(owedInviteSent()).toEqual([service.accounts[0]?.accountIdHex]);
     expect(backend.calls("askToNotify")).toEqual([]);
   });
 });
@@ -222,19 +226,30 @@ describe("a restart during the step", () => {
 });
 
 describe("Send my invite link", () => {
-  it("opens the share sheet with a new invite in one tap, then the list, and only then asks to notify", async () => {
+  it("opens the share sheet with a new invite in one tap, then Invite sent, whose Go to my chats asks to notify (#409)", async () => {
     leftByASignUp();
     const phone = fakePhone();
     appOnPhone(phone);
     await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("bring-people-share").disabled).toBe(false));
     expect(backend.calls("askToNotify")).toEqual([]);
     press("bring-people-share");
-    await screen.findByTestId("chats");
+    const sent = within(await screen.findByTestId("invite-sent"));
     expect(backend.calls("makeInvite")).toHaveLength(1);
     expect(phone.share.shared.at(-1)).toMatchObject({ text: expect.stringMatching(/^I am on peoples\.chat now\. Tap to chat with me: https:\/\/on\.peoples\.chat\//) });
+    expect(sent.getByRole("heading", { level: 1 }).textContent).toBe("Invite sent");
+    expect(sent.getByTestId("invite-sent-reason").textContent).toBe(
+      "To hear when they join, allow notifications. Your phone asks you next.",
+    );
+    // The reason first: the system asks after Go to my chats.
+    expect(backend.calls("askToNotify")).toEqual([]);
+    expect(sent.getByTestId("invite-sent-done").textContent).toBe("Go to my chats");
+    press("invite-sent-done");
     await waitFor(() => expect(backend.calls("askToNotify")).toEqual([[self.accountRef]]));
+    expect(screen.queryByTestId("invite-sent")).toBeNull();
+    expect(screen.getByTestId("chats")).toBeTruthy();
     expect(localStorage.getItem(bringPeopleKey)).toBeNull();
     expect(owedQuestion()).toEqual([]);
+    expect(owedInviteSent()).toEqual([]);
   });
 
   it("stays on the step when the share sheet is closed, and asks nothing", async () => {
@@ -247,6 +262,8 @@ describe("Send my invite link", () => {
     expect(screen.getByTestId("bring-people")).toBeTruthy();
     expect(backend.calls("askToNotify")).toEqual([]);
     expect(owedQuestion()).toEqual([self.accountIdHex]);
+    expect(screen.queryByTestId("invite-sent")).toBeNull();
+    expect(owedInviteSent()).toEqual([self.accountIdHex]);
   });
 });
 
@@ -281,7 +298,57 @@ describe("the notifications question", () => {
     appOnPhone();
     await screen.findByTestId("chats");
     act(() => sharedOrSent());
+    act(() => sharedOrSent("invite"));
     await act(() => Promise.resolve());
     expect(backend.calls("askToNotify")).toEqual([]);
+    // Nor does its invite end on "Invite sent": that is a new account's first.
+    expect(screen.queryByTestId("invite-sent")).toBeNull();
+  });
+});
+
+describe("Invite sent (#409, board 7.1.6)", () => {
+  it("ends only the first invite, and a second share asks nothing more", async () => {
+    localStorage.setItem(questionOwedKey, JSON.stringify([self.accountIdHex]));
+    localStorage.setItem(inviteSentOwedKey, JSON.stringify([self.accountIdHex]));
+    appOnPhone();
+    await screen.findByTestId("chats");
+    act(() => sharedOrSent("invite"));
+    await screen.findByTestId("invite-sent");
+    // Shown once, over a restart too.
+    expect(owedInviteSent()).toEqual([]);
+    press("invite-sent-done");
+    await waitFor(() => expect(backend.calls("askToNotify")).toHaveLength(1));
+    act(() => sharedOrSent("invite"));
+    await act(() => Promise.resolve());
+    expect(screen.queryByTestId("invite-sent")).toBeNull();
+    expect(backend.calls("askToNotify")).toHaveLength(1);
+  });
+
+  it("after a first message, which asked already, has no reason and asks nothing", async () => {
+    localStorage.setItem(questionOwedKey, JSON.stringify([self.accountIdHex]));
+    localStorage.setItem(inviteSentOwedKey, JSON.stringify([self.accountIdHex]));
+    appOnPhone();
+    await screen.findByTestId("chats");
+    act(() => sharedOrSent("message"));
+    await waitFor(() => expect(backend.calls("askToNotify")).toHaveLength(1));
+    act(() => sharedOrSent("invite"));
+    const sent = within(await screen.findByTestId("invite-sent"));
+    expect(sent.getByTestId("invite-sent-text").textContent).toBe("Whoever opens your link lands in a chat with you.");
+    expect(sent.queryByTestId("invite-sent-reason")).toBeNull();
+    press("invite-sent-done");
+    await waitFor(() => expect(screen.queryByTestId("invite-sent")).toBeNull());
+    expect(backend.calls("askToNotify")).toHaveLength(1);
+  });
+
+  it("Go to my chats leads to the chats from another section", async () => {
+    localStorage.setItem(inviteSentOwedKey, JSON.stringify([self.accountIdHex]));
+    appOnPhone();
+    await screen.findByTestId("chats");
+    press("tab-calls");
+    await waitFor(() => expect(screen.queryByTestId("chats")).toBeNull());
+    act(() => sharedOrSent("invite"));
+    await screen.findByTestId("invite-sent");
+    press("invite-sent-done");
+    await screen.findByTestId("chats");
   });
 });

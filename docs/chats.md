@@ -109,6 +109,12 @@ upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture 
 - Opening a chat first calls `initializeChatReadState`, once for each `createConversationWindow`, and opens the window
   when it answered or failed (`WorkspaceState+Timeline.swift`). Without a read state MDK counts nothing as unread.
 - `<ChatList firstSteps={{ invite, linkDevice }} />`: a first step without a function is not shown.
+- One card above the chats (#409, UI spec 5.2), the first that is due in `listCards` (`listCard.ts`): a device (the device
+  banner, most urgent first); "History may be incomplete" (several are one card with their count, each dismissed on its
+  own); the card about people (#396); notifications off, once; backing up the profile and bringing chats over, which their
+  own cards add. A new card goes in that order, and in `firstCard`'s call in `ChatList.tsx`.
+- One band at the top of the app (`App.tsx`, `bandOf` in `src/app/connectivity.ts`): "No internet. Radio is on.", "Waiting
+  for internet connection", "Connecting…" while the runtime starts again; the first that holds.
 - The conversation goes under the header in `ChatPane`, where an invitation is ([new-group.md](new-group.md)), and New chat into `ListActions` (`src/app/screens.tsx`).
 - `tests/browser/chats/` shows the list on chats of its own: `?chats=none`, `?chats=500`, `?first`.
 
