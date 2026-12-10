@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source: White Noise has no keyless linking. The fake of src-tauri/src/commands/linking.rs (flows A and B
 // of docs/device-linking-protocol.md). There is no other device: on the new device, the fake's "other device" scans the
-// code after `fakeLinkTiming.scanAfter` and approves after `approveAfter`; on the old device, any code of a new device is
+// code after `fakeLinkTiming.scanNewDeviceAfter` (never, at first) and approves after `approveAfter`; on the old device, any code of a new device is
 // answered at once by "Anna's phone". In flow B the old device's code is scanned after `scanAfter` by "Anna's laptop",
 // whose emoji are `fakeCheckEmoji` in row `fakeRightRow`; on the new device, an old device's code shows those emoji and
 // the key arrives after `approveAfter`. MDK's emoji are always compared by the devices, so it ends linked. A yes to "Sign in
@@ -20,8 +20,12 @@ export const fakeTargetCode = `PCL1:AA${"FAKECODE".repeat(10)}`.slice(0, 5 + cod
 export const fakeSourceCode = `PCL1:AE${"FAKECODE".repeat(10)}`.slice(0, 5 + codeLength);
 /** The account the fake's other device sends. */
 export const fakeLinkedAccount = { accountIdHex: "a".repeat(64), displayName: "Anna", npub: `npub1${"q".repeat(58)}` };
-/** How long the fake's other device takes, in milliseconds. Tests may change them. */
-export const fakeLinkTiming = { scanAfter: 3000, approveAfter: 2000 };
+/**
+ * How long the fake's other device takes, in milliseconds. Tests may change them. A new device's own code (flow A) is
+ * scanned after `scanNewDeviceAfter`, and never while that is `null`: a computer shows its code on the first screen (#413),
+ * where nobody is about to scan it.
+ */
+export const fakeLinkTiming = { scanAfter: 3000, approveAfter: 2000, scanNewDeviceAfter: null as number | null };
 
 /** Flow B: the three emoji the fake's new device shows (Matrix's numbers 0, 1 and 2), and the decoys around them. */
 export const fakeCheckEmoji: CodeLinkEmoji[] = [
@@ -86,7 +90,9 @@ export const linking = ((context: FakeContext) => {
     showLinkCode: async (_deviceName: string, _platform: string) => {
       stop();
       set({ type: "showingCode", code: fakeTargetCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
-      later(fakeLinkTiming.scanAfter, () => {
+      const scanAfter = fakeLinkTiming.scanNewDeviceAfter;
+      if (scanAfter === null) return ok(state);
+      later(scanAfter, () => {
         set({ type: "waitingForApproval" });
         later(fakeLinkTiming.approveAfter, () =>
           set({

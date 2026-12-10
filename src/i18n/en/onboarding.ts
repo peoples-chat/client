@@ -131,6 +131,13 @@ export const onboarding = {
   "link-done-title": "You’re in.",
   "link-done-text": "Your chats are on their way.",
   "link-open-chats": "Open my chats",
+  // A code nobody scanned stops after ten minutes (#413).
+  "link-stopped-title": "This code has stopped.",
+  "link-stopped-text": "Nobody scanned it for ten minutes.",
+  "link-show-new": "Show a new code",
+  // A computer's first screen is the code to link (#413, UI spec U11, board 7.1.11), with these as the quiet ways.
+  "new-here": "I am new here",
+  "use-key": "Use my profile key",
 
   // Import a key
   // The field is the profile key, as on the revised boards 1.1.2 and 5.1.2 (#1051); the error keeps White Noise's words.

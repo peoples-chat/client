@@ -1784,6 +1784,11 @@ export const da: Translation = {
   "onboarding.link-done-title": "Du er logget ind.",
   "onboarding.link-done-text": "Dine chats er på vej.",
   "onboarding.link-open-chats": "Åbn mine chats",
+  "onboarding.link-stopped-title": "Koden er stoppet.",
+  "onboarding.link-stopped-text": "Ingen scannede den i ti minutter.",
+  "onboarding.link-show-new": "Vis en ny kode",
+  "onboarding.new-here": "Jeg er ny her",
+  "onboarding.use-key": "Brug min profilnøgle",
   "onboarding.profile-key": "Profilnøgle",
   "onboarding.profile-key-placeholder": "nsec1…",
   "onboarding.profile-key-hint":

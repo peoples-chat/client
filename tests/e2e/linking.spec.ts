@@ -44,11 +44,9 @@ const shows = (person: Person, type: string) => expect(person.page.getByTestId(`
 const ended = (person: Person, reason: string) =>
   expect(person.page.getByTestId(`link-ended-${reason}`)).toBeVisible({ timeout: 120_000 });
 
-/** New device: Welcome → I already have a profile → I have my other device here. It shows its code at once (flow A). */
+/** New device: a computer's Welcome is the code to link it (#413). It shows its code at once (flow A). */
 async function openLinkOnNewDevice(person: Person) {
-  await person.page.getByTestId("sign-in").click();
-  await person.page.getByTestId("way-link").click();
-  await expect(person.page.getByTestId("link-this-device")).toBeVisible();
+  await expect(person.page.getByTestId("welcome")).toBeVisible();
   await expect(person.page.getByTestId("link-state-showingCode")).toBeVisible({ timeout: START_TIMEOUT_MS });
 }
 
@@ -396,10 +394,10 @@ test("no camera: the new device imports the key instead, and is linked by compar
   await createAccount(alice);
   const key = await revealKey(alice);
   await openLinkOnNewDevice(laptop);
-  // A computer has no camera in this app: under its code it offers the import of the key (#1019, Brian 2026-12-03).
+  // A computer has no camera in this app: beside its code it offers the key (#1019, Brian 2026-12-03; #413).
   await expect(laptop.page.getByTestId("link-scan-instead")).toHaveCount(0);
   await shot(laptop, "import-1-offer");
-  await laptop.page.getByTestId("link-import-key").click();
+  await laptop.page.getByTestId("sign-in").click();
   // Leaving the link screen ended the code.
   await expect.poll(async () => (await state(laptop)).type).not.toBe("showingCode");
   await enterKey(laptop, key);

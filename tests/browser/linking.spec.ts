@@ -65,11 +65,24 @@ const holdOtherDevice = (page: Page) =>
 const say = (page: Page, state: CodeLinkState) =>
   page.evaluate((next) => (window as unknown as WithFake).fake.emit("codeLinkChanged", { state: next }), state);
 
-async function openLink(page: Page, testInfo: TestInfo) {
+/** Welcome back, the chooser of a phone: a computer's first screen is the code itself (#413). */
+async function openChooser(page: Page, testInfo: TestInfo) {
   await page.goto(newDevice(testInfo));
   await holdOtherDevice(page);
   await page.getByTestId("sign-in").click();
   await expect(page.getByTestId("welcome-back")).toBeVisible();
+}
+
+/** The new device's code: on a computer its first screen (#413), on a phone Welcome back → I have my other device here. */
+async function openLink(page: Page, testInfo: TestInfo) {
+  if (isDesktop(testInfo)) {
+    await page.goto(newDevice(testInfo));
+    await holdOtherDevice(page);
+    return page.getByTestId("welcome");
+  }
+  await openChooser(page, testInfo);
+  await page.getByTestId("way-link").click();
+  return page.getByTestId("link-this-device");
 }
 
 async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
@@ -85,7 +98,8 @@ async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
 
 test.describe("the new device: I have my other device here", () => {
   test("Welcome back offers it first, worded for the code", async ({ page }, testInfo) => {
-    await openLink(page, testInfo);
+    test.skip(isDesktop(testInfo), "A computer's first screen is the code (#413)");
+    await openChooser(page, testInfo);
     await expect(page.getByTestId("way-link")).toContainText("One device shows a code and the other scans it.");
     await expect(page.locator("button.way-in")).toHaveCount(2);
     await fits(page);
@@ -93,17 +107,15 @@ test.describe("the new device: I have my other device here", () => {
   });
 
   test("shows its code (flow A), with the scan on a phone and the key on a computer", async ({ page }, testInfo) => {
-    await openLink(page, testInfo);
-    await page.getByTestId("way-link").click();
-    const screen = page.getByTestId("link-this-device");
-    await expect(screen.getByRole("heading", { level: 1 })).toHaveText(isDesktop(testInfo) ? "Link this computer" : "Link this phone");
+    const screen = await openLink(page, testInfo);
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText(isDesktop(testInfo) ? "peoples.chat" : "Link this phone");
     await expect(screen.getByTestId("link-code")).toBeVisible();
     await expect(screen).toContainText("Scan this with your other device.");
     await expect(screen).toContainText("On your other device, open Settings → Linked devices → Link a new device.");
     const code = await screen.getByTestId("link-code").boundingBox();
     expect(code?.width).toBeLessThanOrEqual(260);
     if (isDesktop(testInfo)) {
-      await expect(screen.getByTestId("link-import-key")).toHaveText("Import my key instead");
+      await expect(screen.getByTestId("sign-in")).toHaveText("Use my profile key");
       await expect(screen.getByTestId("link-scan-instead")).toHaveCount(0);
       // The card of d-link: the code beside the text.
       const text = await screen.locator(".link-new-text").boundingBox();
@@ -112,7 +124,7 @@ test.describe("the new device: I have my other device here", () => {
       await expect(screen.getByTestId("link-scan-instead")).toHaveText("Scan its code instead");
       await expect(screen.getByTestId("link-import-key")).toHaveCount(0);
     }
-    const instead = screen.getByTestId(isDesktop(testInfo) ? "link-import-key" : "link-scan-instead");
+    const instead = screen.getByTestId(isDesktop(testInfo) ? "sign-in" : "link-scan-instead");
     expect((await instead.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await fits(page);
     await shot(page, "2-new-device-code", testInfo);
@@ -120,9 +132,9 @@ test.describe("the new device: I have my other device here", () => {
 
   test("a computer without a camera imports the key instead", async ({ page }, testInfo) => {
     test.skip(!isDesktop(testInfo), "A phone scans");
-    await openLink(page, testInfo);
-    await page.getByTestId("way-link").click();
-    await page.getByTestId("link-import-key").click();
+    const screen = await openLink(page, testInfo);
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    await screen.getByTestId("sign-in").click();
     await expect(page.getByTestId("sign-in-screen")).toBeVisible();
     await expect(page.getByTestId("key-file")).toHaveText("Open a file");
     expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("cancelCodeLink").length)).toBe(1);
@@ -131,10 +143,8 @@ test.describe("the new device: I have my other device here", () => {
   test("scans the old device's code (flow B) and shows the three pictures", async ({ sees }, testInfo) => {
     test.skip(isDesktop(testInfo), "A computer has no scan");
     const page = await sees(fakeSourceCode);
-    await openLink(page, testInfo);
-    await page.getByTestId("way-link").click();
+    const screen = await openLink(page, testInfo);
     await page.getByTestId("link-scan-instead").click();
-    const screen = page.getByTestId("link-this-device");
     await expect(screen.getByTestId("check-emoji")).toBeVisible();
     await expect(screen).toContainText("Tap these on your other device.");
     await expect(screen.getByTestId("check-emoji").getByRole("listitem")).toHaveText(
@@ -150,7 +160,6 @@ test.describe("the new device: I have my other device here", () => {
     test.skip(isDesktop(testInfo), "A computer has no scan");
     const page = await sees(fakeTargetCode);
     await openLink(page, testInfo);
-    await page.getByTestId("way-link").click();
     await page.getByTestId("link-scan-instead").click();
     await expect(page.getByTestId("link-ended-sameRole")).toContainText("That code is from another new device.");
     await fits(page);
@@ -158,9 +167,17 @@ test.describe("the new device: I have my other device here", () => {
   });
 
   test("asks Sign in as …? before anything is stored, and opens the chats once linked", async ({ page }, testInfo) => {
-    await openLink(page, testInfo);
-    await page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 50, approveAfter: 50 }));
-    await page.getByTestId("way-link").click();
+    if (isDesktop(testInfo)) {
+      // The first code went out before the test could ask for a scan: a new one, by way of the sign-up and back.
+      await expect((await openLink(page, testInfo)).getByTestId("link-code")).toBeVisible();
+      await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
+      await page.getByTestId("create-account").click();
+      await page.getByTestId("onboarding-back").click();
+    } else {
+      await openChooser(page, testInfo);
+      await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
+      await page.getByTestId("way-link").click();
+    }
     const confirm = page.getByTestId("link-confirm");
     await expect(confirm).toContainText("Sign in as Anna?");
     await expect(confirm.getByRole("button")).toHaveText(["Yes, that’s me", "No, stop"]);
@@ -174,7 +191,6 @@ test.describe("the new device: I have my other device here", () => {
 
   test("says that it took too long, and that nothing was shared", async ({ page }, testInfo) => {
     await openLink(page, testInfo);
-    await page.getByTestId("way-link").click();
     await expect(page.getByTestId("link-code")).toBeVisible();
     await say(page, { type: "ended", reason: "timedOut" });
     await expect(page.getByTestId("link-ended-timedOut")).toContainText("That took too long.Nothing was shared.");

@@ -5,6 +5,7 @@
 | File | What it holds |
 | --- | --- |
 | `Onboarding.tsx` | The welcome, and what it opens. "I already have an account" is there with a `SignInProvider`, or with a `SignIn` of its own |
+| `link/LinkThisDevice.tsx`, `link/computer.ts` | Linking without the key. On a computer (a desktop build, at any width) it is the welcome itself, after any terms: the code at once, with "I am new here" and "Use my profile key" (#413). It opens a session on a relay, which ends when another way is picked and stops renewing after ten minutes without a scan |
 | `CreateProfile.tsx`, `ProfilePhotoField.tsx`, `CropEditor.tsx` | The form |
 | `createIdentity.ts` | The form's state and its submission |
 | `signUp.ts` | The sign-up as the app keeps it: longer than the screen, and over a restart |

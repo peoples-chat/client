@@ -91,3 +91,55 @@
 .link-confirm .link-actions {
   align-self: center;
 }
+
+/* A computer's first screen (#413, board 7.1.11): the mark and name over the d-link card, and the quiet ways beside the
+   text, in a row on a wide card and under each other on a narrow window. */
+.link-welcome-brand {
+  flex-shrink: 0;
+  padding: calc(24px + var(--safe-top)) var(--gutter-form) 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.link-welcome-brand h1 {
+  font-size: var(--text-title-pane);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.link-welcome-key-missing {
+  margin: 8px var(--gutter-form) 0;
+}
+
+.link-welcome-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-inline-start: -12px;
+}
+
+.link-welcome-ways .ui-button {
+  width: auto;
+  padding-inline: 12px;
+}
+
+@media (min-width: 900px) {
+  .link-welcome-brand {
+    padding-inline: 44px;
+    justify-content: center;
+  }
+
+  .link-welcome-key-missing {
+    margin-inline: 44px;
+  }
+}
+
+/* A code that stopped after ten minutes: its button is a filled one, in line with the text. */
+.link-stopped {
+  flex: 0 0 auto;
+}
+
+.link-new-text.link-stopped > .ui-button {
+  margin-inline-start: 0;
+}

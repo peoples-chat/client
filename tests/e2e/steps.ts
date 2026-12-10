@@ -53,9 +53,8 @@ export async function revealKey(person: Person): Promise<string> {
  */
 export async function signIn(person: Person, key: string) {
   const { page } = person;
+  // On a computer the Welcome is the code to link, and "Use my profile key" opens the key form at once (#413).
   await page.getByTestId("sign-in").click();
-  // Welcome back chooses between the link and the key (#1019).
-  await page.getByTestId("way-key").click();
   await enterKey(person, key);
 }
 

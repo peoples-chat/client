@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The linking area of the fake, which answers as src-tauri/src/commands/linking.rs does (flow A).
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CodeLinkState } from "./backend";
 import { unwrap } from "./call";
 import { createFakeBackend, fakePeople } from "./fake";
@@ -15,7 +15,10 @@ import {
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  fakeLinkTiming.scanNewDeviceAfter = null;
+});
 
 async function device() {
   const backend = createFakeBackend();
@@ -26,6 +29,20 @@ async function device() {
 }
 
 describe("the new device", () => {
+  // The fake's other device scans a new device's code only when a test asks (#413).
+  beforeEach(() => {
+    fakeLinkTiming.scanNewDeviceAfter = fakeLinkTiming.scanAfter;
+  });
+
+  it("is not scanned unless a test asks", async () => {
+    fakeLinkTiming.scanNewDeviceAfter = null;
+    vi.useFakeTimers();
+    const { commands } = await device();
+    await unwrap(commands.showLinkCode("", ""));
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect((await commands.codeLinkState()).type).toBe("showingCode");
+  });
+
   it("shows a code, is scanned, asks Sign in as …?, and is linked after a yes", async () => {
     vi.useFakeTimers();
     const { commands, told } = await device();

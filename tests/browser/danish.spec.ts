@@ -78,7 +78,9 @@ test.describe("with a Danish system language", () => {
     await page.goto("/?new");
     await expect(page.getByTestId("create-account")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "da");
-    await expect(page.getByTestId("welcome")).toContainText(da["onboarding.tagline"] as string);
+    // A computer's Welcome is the code to link it (#413).
+    await expect(page.getByTestId("create-account")).toHaveText(da["onboarding.new-here"] as string);
+    await expect(page.getByTestId("sign-in")).toHaveText(da["onboarding.use-key"] as string);
     await fits(page);
     await shot(page, "onboarding", testInfo);
 

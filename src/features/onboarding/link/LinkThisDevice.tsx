@@ -4,10 +4,12 @@
 // of docs/device-linking-protocol.md: it shows its code (flow A), or on a phone scans the old device's (flow B) and shows the
 // three pictures, then asks "Sign in as …?" before anything is stored (6.4). Worded as section 9; layout: m-link-new
 // (board 1.1.4) on a phone, d-link (board 2.1.10) on a computer. Without a camera it offers the import of the key (#1010).
+// On a computer it is also the first screen (#413, UI spec U11, board 7.1.11), in place of White Noise's Welcome
+// (whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift), whose two ways it keeps as quiet buttons.
 import { useEffect, useRef, useState } from "react";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
-import { Avatar, Button, LoadingState } from "../../../ui";
+import { Avatar, Button, LoadingState, Logo } from "../../../ui";
 import { type CodeLinkSide, looksLikeLinkCode, platformName } from "../../devices/codeLink";
 import { CheckEmoji, LinkCode, LinkEnded, LinkWaiting } from "../../devices/CodeLinkParts";
 import { defaultDeviceName } from "../../devices/NewDeviceLinkSheet";
@@ -31,10 +33,27 @@ export interface LinkThisDeviceProps {
   onCompare: (accountIdHex: string) => void;
   /** The import of the key: paste, a file, or a scan of its code (#1010). */
   onImportKey: () => void;
-  onClose: () => void;
+  /** Back to where the screen was opened from; the first screen has no way back. */
+  onClose?: () => void;
+  /**
+   * The first screen of a computer (#413, UI spec U11; board 7.1.11): the code at once, with "I am new here" and "Use my
+   * profile key" as the quiet ways.
+   */
+  welcome?: {
+    /** The sign-up. */
+    onNew: () => void;
+    /** The names of the profiles whose private key is not on this device. */
+    keyMissing: string[];
+  };
 }
 
-export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImportKey, onClose }: LinkThisDeviceProps) {
+/**
+ * A code that nobody scanned stops renewing after this long, and the screen offers a new one (#413): showing a code keeps
+ * a session open on a relay, and a new one every two minutes (6.8, 6.11).
+ */
+export const codeShownFor = 10 * 60 * 1000;
+
+export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImportKey, onClose, welcome }: LinkThisDeviceProps) {
   const t = useT();
   const backend = useBackend();
   const { commands } = backend;
@@ -61,6 +80,8 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
   /** Flow A shows this device's code; flow B (phones only) scans the other device's. */
   const [mode, setMode] = useState<"show" | "scan">("show");
   const { state, run, restart } = useCodeLink();
+  /** The code stopped after `codeShownFor` without a scan; "Show a new code" starts again. */
+  const [stopped, setStopped] = useState(false);
   const [entering, setEntering] = useState(false);
   /** The account the key brought, once a state named it: a link that failed after it still opens it. */
   const [signedIn, setSignedIn] = useState<string | null>(null);
@@ -71,8 +92,20 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
 
   const show = () => {
     setMode("show");
+    setStopped(false);
     void run(() => commands.showLinkCode(deviceName, platform));
   };
+
+  // Ten minutes from the first code, as long as each was only renewed: then the session ends, without telling of it.
+  const showing = state.type === "showingCode";
+  useEffect(() => {
+    if (!showing) return;
+    const timer = setTimeout(() => {
+      setStopped(true);
+      void restart();
+    }, codeShownFor);
+    return () => clearTimeout(timer);
+  }, [showing, restart]);
   const scan = async () => {
     await restart();
     setMode("scan");
@@ -118,7 +151,17 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
   // Once the key moved, this device is signed in: the way on is into the chats, not back.
   const keyMoved = ["signingIn", "linking", "compareCodes", "linked"].includes(state.type);
   const title = t(camera ? "onboarding.link-phone" : "onboarding.link-computer");
-  const instead = camera ? (
+  // The first screen's quiet ways. Leaving the screen ends the session at once (useCodeLink).
+  const instead = welcome ? (
+    <div className="link-welcome-ways" data-testid="welcome-ways">
+      <Button emphasis="text" size="standard" data-testid="create-account" onClick={welcome.onNew}>
+        {t("onboarding.new-here")}
+      </Button>
+      <Button emphasis="text" size="standard" icon="key" data-testid="sign-in" onClick={onImportKey}>
+        {t("onboarding.use-key")}
+      </Button>
+    </div>
+  ) : camera ? (
     <p className="link-instead">
       <span>{t("onboarding.link-no-camera-other")}</span>
       <Button emphasis="text" size="standard" data-testid="link-scan-instead" onClick={() => void scan()}>
@@ -152,7 +195,12 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
         );
       case "waitingForApproval":
       case "connecting":
-        return <LinkWaiting text={t("onboarding.link-waiting")} />;
+        return (
+          <>
+            <LinkWaiting text={t("onboarding.link-waiting")} />
+            {welcome && instead}
+          </>
+        );
       case "checkEmoji":
         return (
           <>
@@ -216,6 +264,29 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
       }
       case "idle":
         if (mode === "scan") return <Camera onScan={scanned} onShow={show} />;
+        if (stopped) {
+          return (
+            <div className="link-new-text link-stopped" data-testid="link-stopped">
+              <div className="link-heading">
+                <h2 className="link-title link-new-title">{t("onboarding.link-stopped-title")}</h2>
+                <p className="link-text link-new-intro">{t("onboarding.link-stopped-text")}</p>
+              </div>
+              <Button data-testid="link-show-new" onClick={show}>
+                {t("onboarding.link-show-new")}
+              </Button>
+              {!camera && instead}
+            </div>
+          );
+        }
+        // A slow relay must not keep a new person from the sign-up.
+        if (welcome) {
+          return (
+            <>
+              <LoadingState label={t("ui.loading")} />
+              {instead}
+            </>
+          );
+        }
         return <LoadingState label={t("ui.loading")} />;
       // The old device's states: not this device's.
       case "pickRow":
@@ -230,12 +301,27 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
   }
 
   return (
-    <div className="onboarding onboarding-form link-new" data-testid="link-this-device">
+    <div
+      className={`onboarding onboarding-form link-new${welcome ? " link-welcome" : ""}`}
+      data-testid={welcome ? "welcome" : "link-this-device"}
+    >
       <div className="onboarding-panel link-new-panel">
-        <header className="onboarding-header">
-          <StepBack disabled={entering || keyMoved} onClick={back} />
-          <h1>{title}</h1>
-        </header>
+        {welcome ? (
+          <header className="link-welcome-brand">
+            <Logo size={48} />
+            <h1>{t("app.name")}</h1>
+          </header>
+        ) : (
+          <header className="onboarding-header">
+            {back && <StepBack disabled={entering || keyMoved} onClick={back} />}
+            <h1>{title}</h1>
+          </header>
+        )}
+        {welcome && welcome.keyMissing.length > 0 && (
+          <p className="welcome-key-missing link-welcome-key-missing" role="status" data-testid="key-missing-notice">
+            {t("onboarding.key-missing", { names: welcome.keyMissing.join(", ") })}
+          </p>
+        )}
         <main className="link-new-main" data-testid={`link-state-${state.type}`}>
           {body()}
         </main>

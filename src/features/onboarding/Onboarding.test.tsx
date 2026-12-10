@@ -158,6 +158,24 @@ describe("welcome", () => {
     expect(screen.queryByTestId("terms")).toBeNull();
   });
 
+  it("comes before a computer's code to link, which opens a session on a relay (#413)", async () => {
+    show({ terms: agreements, linksDevices: true });
+    await screen.findByTestId("terms");
+    expect(screen.queryByTestId("link-code")).toBeNull();
+    expect(backend.calls("showLinkCode")).toEqual([]);
+    fireEvent.click(screen.getByTestId("agree"));
+    expect(await screen.findByTestId("link-code")).toBeTruthy();
+    expect(backend.calls("showLinkCode")).toHaveLength(1);
+  });
+
+  it("keeps the Welcome for another profile on a computer: no code (#413)", async () => {
+    show({ linksDevices: true, addingProfile: { onClose: () => {}, onDone: () => {} } });
+    await screen.findByTestId("create-account");
+    expect(screen.getByTestId("create-account").textContent).toBe("New user");
+    expect(screen.queryByTestId("link-code")).toBeNull();
+    expect(backend.calls("showLinkCode")).toEqual([]);
+  });
+
   it("asks nobody who adds another profile, and goes back", async () => {
     const onClose = vi.fn();
     show({ terms: agreements, addingProfile: { onClose, onDone: () => {} } });

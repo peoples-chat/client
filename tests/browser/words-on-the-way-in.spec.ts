@@ -71,7 +71,8 @@ test("the contact picker says Search by name", async ({ page }, testInfo) => {
 });
 
 test("Welcome back: I have my other device here, then Use my profile key", async ({ page }, testInfo) => {
-  await page.goto(`/tests/browser/onboarding/setup.html?${isDesktop(testInfo) ? "link" : "phone=ios&link"}`);
+  // A phone's: a computer's first screen is the code to link it, and its Use my profile key goes to the key (#413).
+  await page.goto("/tests/browser/onboarding/setup.html?phone=ios&link");
   await page.getByTestId("sign-in").click();
   const chooser = page.getByTestId("welcome-back");
   await expect(chooser.locator("button.way-in")).toHaveCount(2);
