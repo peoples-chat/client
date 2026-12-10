@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestInfo } from "@playwright/test";
 import { expect, type Person, START_TIMEOUT_MS, test } from "./fixtures.ts";
-import { command, createAccount, enterKey, linkByComparing, openSettings, revealKey, scopeOf } from "./steps.ts";
+import { command, createAccount, enterKey, openSettings, revealKey, scopeOf } from "./steps.ts";
 
 interface Emoji {
   emoji: string;
@@ -386,7 +386,7 @@ test("an expired code: after two minutes a new code shows, and a scan of the old
   expect(await accounts(carol)).toBe(0);
 });
 
-test("no camera: the new device imports the key instead, and is linked by comparing MDK's code", async ({
+test("no camera: the new device imports the key instead, which signs it in and links nothing (#473)", async ({
   alice,
   carol,
 }) => {
@@ -401,7 +401,16 @@ test("no camera: the new device imports the key instead, and is linked by compar
   // Leaving the link screen ended the code.
   await expect.poll(async () => (await state(laptop)).type).not.toBe("showingCode");
   await enterKey(laptop, key);
-  await linkByComparing(alice, laptop, "Laptop", (step, who) => shot(who, `import-${step}`));
-  await bothListed(alice, laptop, "Laptop");
-  await shot(laptop, "import-4-devices");
+  await expect(laptop.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  // Devices link by QR code only (#473): no "Signed in on another device?", and no emoji comparison on either device.
+  await expect(laptop.page.getByTestId("chats")).toBeVisible();
+  await expect(laptop.page.getByTestId("new-device-offer")).toHaveCount(0);
+  await openSettings(laptop, "devices");
+  await expect(laptop.page.getByTestId("not-linked")).toBeVisible();
+  await laptop.page.getByTestId("open-devices-advanced").click();
+  await expect(laptop.page.getByTestId("link-this-device")).toHaveCount(0);
+  await openSettings(alice, "devices");
+  await expect(alice.page.getByTestId("device-row")).toHaveCount(0);
+  await expect(alice.page.getByTestId("approve-link")).toHaveCount(0);
+  await shot(laptop, "import-2-not-linked");
 });

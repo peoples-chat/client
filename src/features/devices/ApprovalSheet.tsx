@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkApprovalView.swift. Layout: m-device-link,
 // board 7.9.14 (UI spec U33)
-// On a device that is signed in: a new device asks to be linked. The user compares the emoji and links it, says it was
-// not them, or says Not now. Unlike White Noise there is no name field and no switches: the device is named on its own
-// page, and both choices are sent on (they stay on the device's page).
+// On a device that is signed in: a device that signed in with the profile key asks to be linked. In White Noise the user
+// compares MDK's emoji here and links it. Devices link by QR code only (Brian, 2026-12-10, #473: no "Do they match?"
+// anywhere), so this sheet shows no emoji and no way to link: it says to link by code, and offers "This was not me" and
+// "Not now".
 import { useState } from "react";
 import type { DeviceLinkPrompt } from "../../backend/backend";
 import { useLanguage, useT } from "../../i18n";
 import { Button, ConfirmDialog, type IconName, Sheet } from "../../ui";
-import { usePhoneSystem } from "../lock/phoneSystem";
-import { EmojiCode, RunError, StatusHeader, useRun } from "./LinkParts";
-import { defaultDeviceName } from "./NewDeviceLinkSheet";
+import { RunError, StatusHeader, useRun } from "./LinkParts";
 import { canDecline, promptSummary } from "./presentation";
-import { thisDevice } from "./store";
 import { now, useDeviceLinks } from "./useDeviceLinks";
 
 export function ApprovalSheet({ promptId }: { promptId: string }) {
@@ -36,7 +34,6 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
           <Content
             prompt={prompt}
             busy={busy}
-            run={run}
             onMismatch={() => setMismatch(true)}
             onDecline={decline}
             onClose={close}
@@ -47,7 +44,7 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
           </p>
         )}
         <RunError error={error} />
-        {/* While comparing, Not now is beside the link button. */}
+        {/* While MDK waits for a comparison, Not now is beside This was not me. */}
         {declinable && prompt?.state.type !== "comparing" && (
           <Button
             emphasis="text"
@@ -79,19 +76,15 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
   );
 }
 
-type Run = (key: string, action: () => Promise<unknown>) => void;
-
 function Content({
   prompt,
   busy,
-  run,
   onMismatch,
   onDecline,
   onClose,
 }: {
   prompt: DeviceLinkPrompt;
   busy: string | null;
-  run: Run;
   onMismatch: () => void;
   onDecline: () => void;
   onClose: () => void;
@@ -113,16 +106,7 @@ function Content({
   );
   switch (prompt.state.type) {
     case "comparing":
-      return (
-        <Compare
-          prompt={prompt}
-          code={prompt.state.code}
-          busy={busy}
-          run={run}
-          onMismatch={onMismatch}
-          onDecline={onDecline}
-        />
-      );
+      return <CodeOnly busy={busy} onMismatch={onMismatch} onDecline={onDecline} />;
     case "preparing":
       return (
         <StatusHeader icon="clock" progress title={t("devices.checking-title")} message={t("devices.checking-message")} />
@@ -145,47 +129,13 @@ function Content({
   }
 }
 
-function Compare({
-  prompt,
-  code,
-  busy,
-  run,
-  onMismatch,
-  onDecline,
-}: {
-  prompt: DeviceLinkPrompt;
-  code: Parameters<typeof EmojiCode>[0]["code"];
-  busy: string | null;
-  run: Run;
-  onMismatch: () => void;
-  onDecline: () => void;
-}) {
+/** In place of White Noise's comparison: how devices link, and the two answers that link nothing. */
+function CodeOnly({ busy, onMismatch, onDecline }: { busy: string | null; onMismatch: () => void; onDecline: () => void }) {
   const t = useT();
-  const { links, state } = useDeviceLinks();
-  const system = usePhoneSystem();
-
-  // The new device is "New device" until it is renamed; on the new device the name field offers what it is instead
-  // ("iPhone", "Computer"). This device, while it has no name yet, is named what it is, so the new one never lists it
-  // unnamed.
-  const link = () => {
-    const own = (thisDevice(state)?.label.trim() ?? "") === "" ? defaultDeviceName(system, t) : null;
-    const choices = { label: t("devices.new-device"), addToAllChats: true, bringHistory: true };
-    run("link", () => links.link(prompt.promptId, choices, own));
-  };
-
   return (
     <>
-      <StatusHeader icon="eye" title={t("devices.compare-title")} message={t("devices.approve-compare-message")} />
-      <EmojiCode code={code} />
-      <div className="device-actions">
-        <Button
-          loading={busy === "link"}
-          disabled={busy !== null && busy !== "link"}
-          data-testid="link-device"
-          onClick={link}
-        >
-          {t("devices.match-link-it")}
-        </Button>
+      <StatusHeader icon="info" tone="warning" title={t("devices.code-only-title")} message={t("devices.code-only-message")} />
+      <div className="device-actions" data-testid="code-only">
         <div className="device-approve-others">
           <Button emphasis="danger-text" size="standard" disabled={busy !== null} data-testid="mismatch" onClick={onMismatch}>
             {t("devices.approve-not-me")}

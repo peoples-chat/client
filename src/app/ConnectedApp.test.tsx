@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { createFakeBackend, fakeAccount, fakeOnboarding, fakePeople, fakeSignIn } from "../backend/fake";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
@@ -45,9 +45,9 @@ it("tells the back end each time the network comes back, and not at the start or
   expect(backend.calls("connectivityRestored")).toHaveLength(2);
 });
 
-// whitenoise-ios: AppState.swift:2395 (acknowledgesSingleDevice), finishAccountSetup (noteSetupFinished), and
-// ChatsListView.swift ("Signed in on another device?").
-it("on a second device skips the single-device notice and offers linking once the chats are open", async () => {
+// whitenoise-ios: AppState.swift:2395 (acknowledgesSingleDevice). Its ChatsListView.swift then offers "Signed in on another
+// device?", which links by MDK's emoji comparison; devices link by QR code only (Brian, 2026-12-10, #473).
+it("on a second device skips the single-device notice and offers no link by emoji once the chats are open", async () => {
   const backend = createFakeBackend();
   const [ava] = fakePeople;
   const id = ava?.accountIdHex ?? "";
@@ -63,14 +63,12 @@ it("on a second device skips the single-device notice and offers linking once th
 
   // Every check passes, so the chats open without a press (#433).
   checks.release();
-  const offer = await screen.findByTestId("new-device-offer");
-  expect(offer.textContent).toContain("Signed in on another device?");
-  expect(offer.textContent).toContain("Link this device to your other device to bring your chats here.");
-  fireEvent.click(within(offer).getByTestId("confirm"));
-  // The flow opens, and the link starts at once.
-  expect(await screen.findByTestId("new-device-link")).toBeTruthy();
-  await waitFor(() => expect(backend.calls("startDeviceLink")).toHaveLength(1));
+  await screen.findByTestId("chats");
+  act(() => backend.emit("devicesChanged", { accountIdHex: id, part: "signIns" }));
+  await waitFor(() => expect(deviceLinksOf(backend).state().signIns).toHaveLength(1));
   expect(screen.queryByTestId("new-device-offer")).toBeNull();
+  expect(screen.queryByText("Signed in on another device?")).toBeNull();
+  expect(backend.calls("startDeviceLink")).toEqual([]);
 });
 
 it("does not offer linking to a device that was already signed in", async () => {

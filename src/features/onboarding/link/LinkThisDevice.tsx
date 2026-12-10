@@ -10,9 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { Avatar, Button, Logo } from "../../../ui";
-import { type CodeLinkSide, looksLikeLinkCode, platformName } from "../../devices/codeLink";
+import { type CodeLinkSide, defaultDeviceName, looksLikeLinkCode, platformName } from "../../devices/codeLink";
 import { CheckEmoji, LinkCode, LinkEnded, LinkWaiting } from "../../devices/CodeLinkParts";
-import { defaultDeviceName } from "../../devices/NewDeviceLinkSheet";
 import { useCodeLink } from "../../devices/useCodeLink";
 import { deviceLinksOf } from "../../devices/useDeviceLinks";
 import { usePhoneSystem } from "../../lock/phoneSystem";
@@ -28,10 +27,6 @@ export interface LinkThisDeviceProps {
   enter: (account: IdentityAccount) => Promise<void>;
   /** The key is installed, but the account's setup needs the user (`setupNeeded`). */
   onSetup: () => Promise<void>;
-  /** The key arrived but MDK did not link: the app offers linking again ("Signed in on another device?"). */
-  onUnlinked: (accountIdHex: string) => void;
-  /** MDK's emoji are the user's to compare after all (6.7 step 5). */
-  onCompare: (accountIdHex: string) => void;
   /** The import of the key: paste, a file, or a scan of its code (#1010). */
   onImportKey: () => void;
   /** Back to where the screen was opened from; the first screen has no way back. */
@@ -54,7 +49,7 @@ export interface LinkThisDeviceProps {
  */
 export const codeShownFor = 10 * 60 * 1000;
 
-export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImportKey, onClose, welcome }: LinkThisDeviceProps) {
+export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }: LinkThisDeviceProps) {
   const t = useT();
   const backend = useBackend();
   const { commands } = backend;
@@ -132,19 +127,28 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
     }
   };
 
-  // Where the link leads on by itself: the devices could not compare MDK's emoji, or the setup needs the user.
-  const handled = useRef<string | null>(null);
+  // Where the link leads on by itself: the setup needs the user.
+  const handled = useRef(false);
   useEffect(() => {
-    const key = state.type === "ended" ? state.reason : state.type;
-    if (handled.current === key) return;
-    if (state.type === "compareCodes") {
-      handled.current = key;
-      void open(state.accountIdHex).then(() => onCompare(state.accountIdHex));
-    } else if (state.type === "ended" && state.reason === "setupNeeded") {
-      handled.current = key;
-      void onSetup();
-    }
+    if (handled.current || state.type !== "ended" || state.reason !== "setupNeeded") return;
+    handled.current = true;
+    void onSetup();
   });
+
+  /**
+   * The key arrived, but this device is not linked (`linkFailed`). The same when the devices could not compare MDK's emoji
+   * themselves (`compareCodes`, 6.7 step 5): devices link by code only, so nobody is asked to compare them (#473).
+   */
+  const notLinked = (id: string | null) => (
+    <>
+      <LinkEnded reason="linkFailed" side={side} />
+      {id !== null && (
+        <Button loading={entering} data-testid="link-open-chats" onClick={() => void open(id)}>
+          {t("onboarding.link-open-chats")}
+        </Button>
+      )}
+    </>
+  );
 
   // Leaving the screen ends a handover that runs (useCodeLink).
   const back = onClose;
@@ -223,8 +227,9 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
         );
       case "signingIn":
       case "linking":
-      case "compareCodes":
         return <LinkWaiting text={t("onboarding.link-signing-in")} />;
+      case "compareCodes":
+        return notLinked(state.accountIdHex);
       case "linked":
         return (
           <>
@@ -250,23 +255,7 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
         if (reason === "setupNeeded") return <LinkWaiting text={t("onboarding.link-signing-in")} />;
         // A scanned code without an answer may have changed: the camera again (section 7).
         if (mode === "scan" && reason === "noAnswer") return <Camera onScan={scanned} noAnswer onShow={show} />;
-        if (reason === "linkFailed") {
-          const id = signedIn;
-          return (
-            <>
-              <LinkEnded reason={reason} side={side} />
-              {id !== null && (
-                <Button
-                  loading={entering}
-                  data-testid="link-open-chats"
-                  onClick={() => void open(id).then(() => onUnlinked(id))}
-                >
-                  {t("onboarding.link-open-chats")}
-                </Button>
-              )}
-            </>
-          );
-        }
+        if (reason === "linkFailed") return notLinked(signedIn);
         return (
           <>
             <LinkEnded reason={reason} side={side} onRetry={() => (mode === "scan" ? void scan() : show())} />

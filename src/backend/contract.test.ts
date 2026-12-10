@@ -90,6 +90,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["codeLinkState"],
   },
   {
+    why: "ui-decisions 131 (#473): devices link by QR code only; the link by code runs MDK's pairing in the back end",
+    names: ["startDeviceLink", "confirmDeviceLinkMatch", "cancelDeviceLink"],
+  },
+  {
     why: "#1032: the conversation window's rows carry each message's radio fields (#1030), so no screen reads them apart",
     names: ["radioMessages"],
   },

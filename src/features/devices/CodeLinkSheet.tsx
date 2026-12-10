@@ -3,8 +3,9 @@
 // Devices/AddDeviceView.swift tells the user to sign in with the key on the new device and waits for its request). This is
 // the old device's side of docs/device-linking-protocol.md: flow A (it scans), flow B (it shows a code, then the user picks
 // the new device's row), worded as section 9. Layout: m-device-link (board 1.9.2) and the code tile of d-link.
-// A new device that signed in with its key still asks by MDK's request, which takes this sheet's place while no link by
-// code runs (AddDeviceSheet waits for such a request).
+// Devices link by QR code only, in both directions (Brian, 2026-12-10, #473): a phone offers both, scanning first; a
+// device without a camera only shows its code. A request of a device that signed in with its key waits until this sheet is
+// closed, and then says that devices link by code (ApprovalSheet).
 import { useEffect, useState } from "react";
 import { useSession } from "../../app/context";
 import { useBackend } from "../../backend/context";
@@ -13,7 +14,7 @@ import { Button, Icon, Sheet } from "../../ui";
 import { appLockOf } from "../lock/appLock";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { CodeScanner } from "../lock/scanner/Scanner";
-import { linkRuns, looksLikeLinkCode } from "./codeLink";
+import { looksLikeLinkCode } from "./codeLink";
 import { EmojiRow, LinkCode, LinkEnded, LinkWaiting } from "./CodeLinkParts";
 import { useCodeLink } from "./useCodeLink";
 import { useDeviceLinks } from "./useDeviceLinks";
@@ -33,12 +34,6 @@ export function CodeLinkSheet() {
   const { state, run, cancel, restart } = useCodeLink();
   const [notProven, setNotProven] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  // Its own pairing request is compared by the devices (6.7): it waits behind the sheet until the key moved and the
-  // devices could not compare, or the link ended.
-  const holds = linkRuns(state) || state.type === "linking" || state.type === "linked";
-  useEffect(() => links.holdRequests(holds), [links, holds]);
-  useEffect(() => () => links.holdRequests(false), [links]);
 
   // Flow B's code is kept out of recordings and the app switcher while it is on the screen (6.6 item 4).
   const showsCode = state.type === "showingCode";
@@ -155,8 +150,18 @@ export function CodeLinkSheet() {
         );
       case "sending":
       case "linking":
-      case "compareCodes":
         return <LinkWaiting text={t("devices.code-sending")} />;
+      case "compareCodes":
+        // The devices could not compare MDK's emoji themselves (6.7 step 5). Devices link by code only, so nobody is
+        // asked to compare them (#473): the new device has the profile and is not linked.
+        return (
+          <>
+            <LinkEnded reason="linkFailed" side="old" />
+            <Button data-testid="link-done" onClick={() => links.sheetDismissed()}>
+              {t("devices.done")}
+            </Button>
+          </>
+        );
       case "linked":
         return (
           <>

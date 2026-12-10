@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/LinkedDevicesView.swift. Layout: m-devices (1.9.1)
 // Settings → Linked devices: this profile's devices with when each was linked and last active, a new sign-in as the
-// yellow "Was this you?" card, the requests to link that wait here, and one "Link a new device" button. Linking this device
-// to another, the earlier sign-ins and the chat counts are behind an Advanced row, as the revised board asks.
+// yellow "Was this you?" card, the requests to link that wait here, and one "Link a new device" button. The earlier
+// sign-ins are behind an Advanced row, as the revised board asks. Devices link by QR code only (Brian, 2026-12-10, #473):
+// White Noise's ways to link by MDK's emoji comparison (Link to Another Device, Link This Device… on a sign-in) are not here.
 import { useState } from "react";
 import { useApp, useSession } from "../../app/context";
 import type { LinkedDevice, UnrecognizedSignIn } from "../../backend/backend";
@@ -23,7 +24,6 @@ import {
   deviceIcon,
   deviceName,
   deviceStatus,
-  isInProgress,
   isNewSignIn,
   linkedLine,
   moveSiblings,
@@ -42,9 +42,7 @@ import {
   otherDevices,
   pendingOf,
   stalledOf,
-  stepOf,
   thisDevice,
-  warnsBeforeMove,
 } from "./store";
 import { syncRowSubtitle } from "./syncStatus";
 import { now, useWantDeviceLinks } from "./useDeviceLinks";
@@ -67,7 +65,6 @@ export function DevicesPage() {
       {advanced ? (
         <Subpage title={t("devices.advanced")} onBack={() => setAdvanced(false)} data-testid="devices-advanced">
           <SignIns {...acting} />
-          <LinkSection state={state} links={links} />
         </Subpage>
       ) : (
         <>
@@ -198,10 +195,11 @@ function Compromise({ state, links, busy, run }: Acting) {
 }
 
 /**
- * m-devices' yellow card. MDK links only from the new device's side, so "Yes, it was me" says how and waits for its
- * request, as White Noise's "Link This Device…"; "No, it wasn't me" rejects it, which cannot remove the device.
+ * m-devices' yellow card. White Noise's "Yes, it was me" leads to linking the device by MDK's emoji comparison; devices
+ * link by code only (#473), so here it only puts the card away (MDK's "not now": the sign-in stays under Advanced).
+ * "No, it wasn't me" rejects it, which cannot remove the device.
  */
-function NewSignInCard({ signIn, links, busy, onConfirm }: Acting & { signIn: UnrecognizedSignIn }) {
+function NewSignInCard({ signIn, busy, run, onConfirm, links }: Acting & { signIn: UnrecognizedSignIn }) {
   const t = useT();
   const { locale } = useLanguage();
   const titleId = `new-sign-in-${signIn.slotIdHex}`;
@@ -222,8 +220,9 @@ function NewSignInCard({ signIn, links, busy, onConfirm }: Acting & { signIn: Un
         <Button
           size="standard"
           emphasis="secondary"
+          disabled={busy !== null}
           data-testid="it-was-me"
-          onClick={() => links.present({ type: "addDevice" })}
+          onClick={() => run(`signIn:${signIn.slotIdHex}`, () => links.answerSignIn(signIn.slotIdHex, "notNow"))}
         >
           {t("devices.it-was-me")}
         </Button>
@@ -294,7 +293,7 @@ function OtherProfiles({ state, links }: Part) {
           </Button>
         </div>
       ))}
-      <p className="device-footnote">{t("devices.review-switches")}</p>
+      <p className="device-footnote">{t("devices.review-switches-profile")}</p>
     </section>
   );
 }
@@ -393,34 +392,6 @@ function SyncStatusRow({ state }: { state: DeviceLinksState }) {
   );
 }
 
-/** White Noise's "Link to Another Device", for the new device's side, under Advanced. */
-function LinkSection({ state, links }: Part) {
-  const t = useT();
-  const linking = isInProgress(stepOf(state));
-  return (
-    <section className="device-link-section" data-testid="link-section">
-      <div className="device-actions">
-        <Button
-          size="standard"
-          emphasis="secondary"
-          icon={linking ? "clock" : "link"}
-          data-testid="link-this-device"
-          onClick={() => links.present({ type: "linkThisDevice" })}
-        >
-          {t(linking ? "devices.linking-in-progress" : "devices.link-this-device")}
-        </Button>
-      </div>
-      <p className="device-footnote">{t("devices.link-footer")}</p>
-      {hasDeviceGroup(state) && !stalledOf(state) && <p className="device-footnote">{t("devices.already-linked-move")}</p>}
-      {warnsBeforeMove(state) && (
-        <p className="device-footnote device-warning" data-testid="finish-before-move">
-          {t("devices.finish-before-move")}
-        </p>
-      )}
-    </section>
-  );
-}
-
 function Moves({ state, links, busy, run }: Acting) {
   const t = useT();
   return (
@@ -506,7 +477,8 @@ function SignIns({ state, links, busy, run, onConfirm }: Acting) {
   );
 }
 
-type SignInAction = "link" | "notNow" | "reject" | "dismiss";
+/** White Noise's "Link This Device…" is not among them: devices link by code only (#473). */
+type SignInAction = "notNow" | "reject" | "dismiss";
 
 function SignInRow({
   signIn,
@@ -527,7 +499,6 @@ function SignInRow({
   const items: { id: SignInAction; label: string; danger?: boolean }[] = elsewhere
     ? [{ id: "dismiss", label: t("devices.dismiss") }]
     : [
-        { id: "link", label: t("devices.link-this-device-action") },
         ...(signIn.state === "prompt" ? [{ id: "notNow" as const, label: t("devices.not-now") }] : []),
         { id: "reject", label: t("devices.not-me"), danger: true },
       ];
@@ -542,22 +513,14 @@ function SignInRow({
   );
   return (
     <div className="device-row" data-testid="sign-in">
-      {elsewhere ? (
-        summary
-      ) : (
-        // MDK links only from the new device's side: a press says how, and waits for its request.
-        <button type="button" className="device-row-button" onClick={() => links.present({ type: "addDevice" })}>
-          {summary}
-        </button>
-      )}
+      {summary}
       {busy === null && (
         <Menu<SignInAction>
           label={t("devices.actions")}
           items={items}
           data-testid="sign-in-actions"
           onSelect={(id) => {
-            if (id === "link") links.present({ type: "addDevice" });
-            else if (id === "reject") onConfirm({ type: "reject", signIn });
+            if (id === "reject") onConfirm({ type: "reject", signIn });
             else answer(id);
           }}
         />

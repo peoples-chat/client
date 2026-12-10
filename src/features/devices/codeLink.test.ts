@@ -69,7 +69,7 @@ describe("how a link ended", () => {
 
   it("tells the old device to cancel on the new one after a wrong row, and why two answers stopped it", () => {
     expect(t(endingOf("notMatched", "old").text)).toBe(
-      "The devices did not match, so nothing was shared. Tap Cancel on your new device too.",
+      "You didn’t tap the row your new device shows, so nothing was shared. Tap Cancel on your new device too.",
     );
     expect(t(endingOf("twoAnswers", "old").text)).toBe(
       "Two devices scanned this code. Make sure nobody else can see your screen, then try again.",

@@ -23,19 +23,11 @@ export const devices = {
   },
   "try-again": "Try again",
   "add-device": "Link a new device",
-  "link-this-device": "Link to another device",
-  "linking-in-progress": "Linking in progress…",
-  "link-footer": "Use this on a new device, to bring your chats to it from a device that already has them.",
-  "already-linked-move":
-    "This device is already linked to other devices. Linking it to another device moves it to that device’s list.",
-  "finish-before-move":
-    "Finish linking your new device before moving this device. Moving now can stop it from joining your chats.",
   "link-requests": "Link requests",
   "wants-to-link": "A device wants to link",
   "other-profiles": "Other profiles",
   "wants-to-link-profile": "A device wants to link {name}.",
   review: "Review",
-  "review-switches": "Review switches to that profile to compare the emoji.",
   "moving-section": "Moving this device",
   "move-waiting": "Waiting to join your other device’s list",
   "move-joining": "Joining your other device’s list",
@@ -76,7 +68,6 @@ export const devices = {
   "previously-linked":
     "A device previously linked here is missing from this device’s list. Open both devices to check the link.",
   actions: "Actions",
-  "link-this-device-action": "Link this device…",
   "not-now": "Not now",
   "not-me": "This wasn’t me",
   "reject-title": "Mark sign-in as not you?",
@@ -132,32 +123,11 @@ export const devices = {
   "device-gone": "This device is no longer in your device list.",
   // Linking, on the new device
   close: "Close",
-  "link-this-title": "Link this device",
-  "link-intro": "Bring your chats to this device from a device where you’re already signed in to this profile.",
-  "link-step-1": "Open peoples.chat on your other device.",
-  "link-step-2": "A request to link this device appears there.",
-  "link-step-3": "Check that both devices show the same emoji, then confirm on both.",
-  "waiting-title": "Waiting for your other device",
-  "waiting-message":
-    "Open peoples.chat on a device that’s already signed in to this profile. It needs to be online. The request appears there and expires after 10 minutes.",
-  "compare-title": "Compare emoji",
-  "compare-message": "Check that your other device shows the same emoji, in the same order.",
-  "confirm-other-title": "Confirm on your other device",
-  "confirm-other-message": "Tap “They match — link device” on your other device to finish.",
   "linking-title": "Linking…",
-  "joining-message": "Your other device is adding this one. Keep peoples.chat open on both devices.",
   "device-linked": "Device linked",
   "linked-message": "Your chats appear here as your other device adds this one to them.",
   "not-linked-title": "Not linked",
-  "mismatch-message": "The devices weren’t linked. If you didn’t expect different emoji, someone else may have your profile key.",
-  "start-linking": "Start linking",
-  "cancel-linking": "Cancel linking",
-  "they-match": "They match",
-  "they-dont-match": "They don’t match",
   done: "Done",
-  "name-this-device": "Name this device",
-  "save-name": "Save name",
-  "name-saved": "Name saved",
   // Why a link ended
   "end-cancelled": "Linking was cancelled.",
   "end-cancelled-elsewhere": "Linking was cancelled on the other device.",
@@ -171,10 +141,6 @@ export const devices = {
   // Linking, on the device that is signed in
   "link-new-title": "Link new device",
   "request-gone": "This request is no longer active.",
-  "approve-compare-message":
-    "A device signed in to your profile wants to link. Only link it if it shows the same emoji, in the same order.",
-  "new-device": "New device",
-  "match-link-it": "They match. Link it",
   "approve-not-me": "This was not me",
   "mismatch-title": "Device not linked",
   "mismatch-alert": "If you didn’t try to link a device, someone else may have your profile key. Review sign-ins in Settings → Linked devices.",
@@ -186,7 +152,6 @@ export const devices = {
   "cannot-link-now-title": "Can’t link right now",
   // What a request says
   "prompt-preparing": "Checking the new device…",
-  "prompt-comparing": "Compare the emoji on both devices.",
   "prompt-competing":
     "More than one device is asking to link at the same time. To keep your profile safe, none of them can be linked. Cancel on the new device and try again.",
   "prompt-rate-limited": "Too many link requests. Try again {when}.",
@@ -196,13 +161,6 @@ export const devices = {
   "prompt-linked": "The new device is linked.",
   "prompt-added-elsewhere": "{device} was added by {by}.",
   // Adding a device
-  "add-message": "Your new device asks to link, and you approve it here.",
-  "add-step-1": "On the new device, install peoples.chat and sign in with your profile key.",
-  "add-step-2": "There, open Settings → Linked devices → Advanced and tap “Link to another device”.",
-  "add-step-3": "Check that both devices show the same emoji, confirm on the new device, then approve here.",
-  "show-keys": "Show this profile’s keys",
-  "waiting-request": "Waiting for a request…",
-  "up-to-date": "Both devices need an up-to-date version of peoples.chat.",
   // A link by code (docs/device-linking-protocol.md, section 9), on the old device. "Account" is "profile" and "Settings →
   // Devices" is "Settings → Linked devices", as the app says them.
   "code-warning-title": "Only link a device that is in front of you.",
@@ -237,7 +195,7 @@ export const devices = {
   "code-too-long": "That took too long.",
   "code-failed": "Something got in the way.",
   "code-stopped": "Stopped.",
-  "code-not-matched-old": "The devices did not match, so nothing was shared. Tap Cancel on your new device too.",
+  "code-not-matched-old": "You didn’t tap the row your new device shows, so nothing was shared. Tap Cancel on your new device too.",
   "code-not-matched-new": "Your other device did not find these pictures, so nothing was shared.",
   "code-two-answers-old": "Two devices scanned this code. Make sure nobody else can see your screen, then try again.",
   "code-two-answers-new": "Two devices scanned the same code, so nothing was shared. Try again.",
@@ -261,25 +219,22 @@ export const devices = {
     "You’re online, but the services that pass the link between your devices turned it away. Nothing was shared. Try again later.",
   "code-replaced": "Another link started on this device.",
   "code-link-failed-old": "The new device has your profile, but isn’t linked yet.",
-  "code-link-failed-old-text": "Open Linked devices on the new device to link it, and compare the emoji there and here.",
+  "code-link-failed-old-text": "It doesn’t get your chats from this device.",
   "code-link-failed-new": "You’re signed in, but this device isn’t linked yet.",
-  "code-link-failed-new-text": "Open your chats. You’ll be asked to link this device to your other device.",
+  "code-link-failed-new-text": "It doesn’t get the chats of your other device.",
   "code-setup-needed": "Finish setting up your profile.",
   "code-setup-needed-text": "Then link this device from Linked devices.",
   "code-no-answer": "No answer from that code.",
-  "code-no-answer-text": "It may have changed meanwhile. Scan it again.",
+  // A request of a device that signed in with the key: devices link by QR code only (Brian, 2026-12-10, #473)
+  "code-only-title": "Link new devices with a code.",
+  "code-only-message":
+    "A device that signed in with your profile key asks to link by comparing emoji. peoples.chat links devices only with a code, so it can’t be linked this way. If it wasn’t you, tap This was not me.",
+  "prompt-code-only": "Can’t be linked by comparing emoji. Devices link with a code.",
+  "review-switches-profile": "Review switches to that profile.",
+  "code-no-answer-text":"A code changes every two minutes, so that one may have expired. Scan the code it shows now.",
   // The code
-  "emoji-code": "Emoji to compare",
-  "emoji-position": "{description}, {position} of {count}",
   // The chat list's banner
-  "linking-this-device": "Linking this device",
-  "continue-other": "Continue on your other device.",
-  "compare-before-linking": "Compare the emoji on both devices before linking it.",
-  show: "Show",
   // After setup, on the new device
-  "offer-title": "Signed in on another device?",
-  "offer-message": "Link this device to your other device to bring your chats here.",
-  "offer-action": "Link this device",
   // Unlinked
   "unlinked-title": "This device was unlinked",
   "unlinked-message":

@@ -3,7 +3,7 @@
 // docs/device-linking-protocol.md) make of the back end's states: which end says what (sections 7 and 9), what a camera
 // may pass on (6.6), and what this device calls itself.
 import type { CodeLinkEndReason, CodeLinkState, DesktopSystem, PhoneSystem } from "../../backend/backend";
-import type { MessageKey } from "../../i18n";
+import type { MessageKey, Translate } from "../../i18n";
 
 /** The old device holds the profile and sends it; the new one receives it. */
 export type CodeLinkSide = "old" | "new";
@@ -19,10 +19,18 @@ export const looksLikeLinkCode = (text: string): boolean => text.trim().startsWi
 
 /**
  * The states in which a handover runs here, and leaving the screen cancels it. Once the key moved (`linking`,
- * `compareCodes`), MDK's pairing goes on without the screen, as any link does.
+ * `compareCodes`), MDK's pairing goes on without the screen, as any link does. The screens tell `compareCodes` as
+ * `linkFailed`: devices link by code only, and nobody is asked to compare MDK's emoji (Brian, 2026-12-10, #473).
  */
 export function linkRuns(state: CodeLinkState): boolean {
   return !["idle", "ended", "linked", "linking", "compareCodes"].includes(state.type);
+}
+
+/** The name this device gives itself until the user gives it one: what it is. */
+export function defaultDeviceName(system: PhoneSystem | null, t: Translate): string {
+  if (system === "ios") return t("devices.kind-iphone");
+  if (system === "android") return t("devices.kind-android");
+  return t("devices.kind-computer");
 }
 
 /** The system's name that the other device is shown (S1), only a claim. */

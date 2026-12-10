@@ -95,7 +95,7 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 | Stickers and emoji | `emoji.spec.ts` | an emoji from the picker as a message and as a reaction |
 | Search | `search.spec.ts` | what the other wrote is found in the chat and in all messages, and opens at the message |
 | Safety | `safety.spec.ts` | blocking hides the blocked person's messages, unblocking brings them back; a report reaches the admin, who deletes the message for everyone |
-| Linked devices | `devices.spec.ts` | a second app of one account is linked with the code; both have the chats, and a third person sees one sender |
+| Linked devices | `devices.spec.ts` | a second app of one account is linked by QR code (flow A, `linkByCode`); both have the chats, and a third person sees one sender |
 | Linking by code | `linking.spec.ts` | [below](#linking-by-code-1020): flows A and B, two answers, a wrong row, None of these, a declined approval, a code of the wrong role, an expired code, and the import of the key |
 | Settings | `settings.spec.ts` | language and theme stay this app's own; a deleted profile is seen by the other person |
 
@@ -119,11 +119,11 @@ tests' relay, with the real handover kind, the apps' one-time relay clients, MDK
 | --- | --- | --- |
 | Flow A | 6.2, 6.4, 6.6, 6.7 | the new device shows its code; the old device warns first, scans, shows the new device's claimed name and system; the new device waits; after Link it asks "Sign in as Alice?" with nothing stored yet; both say linked without an emoji comparison for the user (6.7 step 4); each lists the other |
 | Flow B | 6.3, 6.4, 6.7 | the old device (a computer) shows its code after the warning; the new device shows three pictures, the old one three rows; the row with the same pictures moves the key; then as flow A |
-| Flow B checks | 6.3, 6.4, 7 | two devices scan one code: the old device stops with "two devices scanned", and neither new device gets anything; a decoy row, and "None of these", end both devices with "did not match"; no profile on either new device |
+| Flow B checks | 6.3, 6.4, 7 | two devices scan one code: the old device stops with "two devices scanned", and neither new device gets anything; a decoy row, and "None of these", end both devices (`notMatched`); no profile on either new device |
 | A declined approval | 6.6, 6.10 (S5) | Cancel on the old device's approval: the new device says it was cancelled there; then "No, stop" on "Sign in as Alice?": the old device is told, and the new device stored no profile |
 | A code of the wrong role | 6.1, 7 | a new device scans another new device's code, and an old device another old device's: `sameRole`, and both codes stay on their screens |
 | An expired code | 6.8, 7 | both devices' codes renew after two minutes; a scan of the old code gets no answer within ten seconds, in flow B and in flow A, and the device that showed it goes on showing its new one |
-| No camera: import the key | 6.13 | a new computer offers "Import my key instead", not a scan; the key's sign-in, then MDK's link with the emoji compared by the user |
+| No camera: import the key | 6.13, 6.15 | a new computer offers "Import my key instead", not a scan; the key signs it in and links nothing: no "Signed in on another device?", no emoji comparison on either device (#473: QR code only) |
 
 Found by these scenarios:
 

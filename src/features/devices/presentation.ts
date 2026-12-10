@@ -11,13 +11,11 @@ import type {
   DeviceGroupMoveSibling,
   DeviceGroupMoveState,
   DeviceGroupMoveView,
-  DeviceLinkEmoji,
   DeviceLinkEndReason,
   DeviceLinkPrompt,
   DeviceLinkPromptState,
   LinkChatProgress,
   LinkedDevice,
-  NewDeviceLinkState,
   UnrecognizedSignIn,
 } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
@@ -55,21 +53,6 @@ const endKeys: Record<DeviceLinkEndReason, MessageKey> = {
 /** Why a link ended, worded for either side. */
 export const endMessage = (reason: DeviceLinkEndReason, t: Translate) => t(endKeys[reason]);
 
-/** The new device's side of a link. `null`: nothing started yet, or the user starts over after a finished link. */
-export type NewDeviceStep = NewDeviceLinkState | { type: "intro" };
-
-export const newDeviceStep = (state: NewDeviceLinkState | null): NewDeviceStep => state ?? { type: "intro" };
-
-/** A link MDK is still running, which Cancel ends. */
-export const isInProgress = ({ type }: NewDeviceStep) =>
-  type === "waitingForAnswer" || type === "comparing" || type === "waitingForOtherDevice" || type === "joining";
-
-/** The step a flow shows when it opens: a finished link of an earlier attempt is history, so it opens on the intro. */
-export function openingStep(state: NewDeviceLinkState | null): NewDeviceStep {
-  const step = newDeviceStep(state);
-  return step.type === "linked" || step.type === "ended" ? { type: "intro" } : step;
-}
-
 /** Whether a request still waits on this device, so it may present itself; one MDK cannot link yet too, saying why. */
 export function needsAttention({ type }: DeviceLinkPromptState): boolean {
   return type !== "linked" && type !== "addedElsewhere" && type !== "ended";
@@ -86,7 +69,8 @@ export function promptSummary(state: DeviceLinkPromptState, t: Translate, now: D
     case "preparing":
       return t("devices.prompt-preparing");
     case "comparing":
-      return t("devices.prompt-comparing");
+      // Devices link by code only: a request that asks for MDK's emoji comparison is not offered one (#473).
+      return t("devices.prompt-code-only");
     case "competingRequests":
       return t("devices.prompt-competing");
     case "rateLimited":
@@ -287,34 +271,6 @@ export function offersStartFresh(
   return !hasDeviceGroup && !startedFresh && signIns.some((signIn) => signIn.beforeThisDevice && signIn.state === "prompt");
 }
 
-/**
- * "Signed in on another device?" after setup: offered only on the device that just finished setup in this launch, so it is
- * the new one. An established device's first sign-in check sees every other installation as earlier, and would otherwise be
- * pointed at the wrong side of the link.
- */
-export function shouldOfferNewDeviceLink({
-  finishedSetupThisLaunch,
-  dismissed,
-  signIns,
-  hasDeviceGroup,
-  startedFresh,
-  newDeviceState,
-}: {
-  finishedSetupThisLaunch: boolean;
-  dismissed: boolean;
-  signIns: readonly UnrecognizedSignIn[];
-  hasDeviceGroup: boolean;
-  startedFresh: boolean;
-  newDeviceState: NewDeviceLinkState | null;
-}): boolean {
-  return (
-    finishedSetupThisLaunch &&
-    !dismissed &&
-    newDeviceState === null &&
-    offersStartFresh(signIns, hasDeviceGroup, startedFresh)
-  );
-}
-
 export function compromiseDetail(item: CompromiseWarningItem, t: Translate, now: Date, locale: string): string {
   const when = relativeTime(item.occurredAt, now, locale);
   return t(item.reason === "rejectedSignIn" ? "devices.compromise-rejected" : "devices.compromise-foreign-key", { when });
@@ -336,10 +292,6 @@ export const moveSiblings = (move: DeviceGroupMoveView): DeviceGroupMoveSibling[
 export const siblingMessage = (sibling: DeviceGroupMoveSibling, t: Translate) =>
   t("devices.move-sibling", { name: labelName(sibling.label, t) });
 
-/** Moving while a link this device approved still joins can end that link, so MDK advises finishing it first. */
-export const warnsAboutPendingLink = (hasDeviceGroup: boolean, prompts: readonly DeviceLinkPrompt[]) =>
-  hasDeviceGroup && prompts.some(({ state }) => state.type === "linking");
-
 /** A request that waits for another of the signed-in profiles. */
 export interface OtherProfileRequest {
   accountIdHex: string;
@@ -350,28 +302,26 @@ export interface OtherProfileRequest {
 export type AttentionBanner =
   | { type: "compromiseWarning" }
   | { type: "linkRequest"; promptId: string }
-  | { type: "linkingThisDevice" }
   | { type: "otherProfileLinkRequest"; request: OtherProfileRequest };
 
+/**
+ * White Noise also has "Linking this device" here, for a link this device asked for by MDK's emoji comparison; devices
+ * link by code only (#473), and a link by code runs on its own screen.
+ */
 export function attentionBanner({
   compromiseWarningCount,
   pendingPromptIds,
   presentedPromptId,
-  step,
-  newDeviceFlowVisible,
   otherProfileRequest,
 }: {
   compromiseWarningCount: number;
   pendingPromptIds: readonly string[];
   presentedPromptId: string | null;
-  step: NewDeviceStep;
-  newDeviceFlowVisible: boolean;
   otherProfileRequest: OtherProfileRequest | null;
 }): AttentionBanner | null {
   if (compromiseWarningCount > 0) return { type: "compromiseWarning" };
   const promptId = pendingPromptIds.find((id) => id !== presentedPromptId);
   if (promptId !== undefined) return { type: "linkRequest", promptId };
-  if (isInProgress(step) && !newDeviceFlowVisible) return { type: "linkingThisDevice" };
   if (otherProfileRequest) return { type: "otherProfileLinkRequest", request: otherProfileRequest };
   return null;
 }
@@ -384,7 +334,3 @@ export function unlinkedMessage(accountName: string | null, t: Translate): strin
   const name = accountName?.trim() ?? "";
   return name === "" ? t("devices.unlinked-message") : t("devices.unlinked-message-named", { name });
 }
-
-/** The spoken label of one emoji of the code. MDK's English description; users compare the pictures. */
-export const emojiLabel = (emoji: DeviceLinkEmoji, position: number, count: number, t: Translate) =>
-  t("devices.emoji-position", { description: emoji.description, position, count });

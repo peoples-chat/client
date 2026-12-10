@@ -18,11 +18,9 @@ import { forgetHiddenMessages } from "../conversation/actions/hiddenMessages";
 import { clearNicknames } from "../profile/nicknames";
 import { useAccountExit } from "../settings/account/exit";
 import { wipeReport } from "../settings/account/wipeReport";
-import { AddDeviceSheet } from "./AddDeviceSheet";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { CodeLinkSheet } from "./CodeLinkSheet";
 import { LinkSummarySheet } from "./LinkSummary";
-import { NewDeviceLinkSheet } from "./NewDeviceLinkSheet";
 import { unlinkedMessage } from "./presentation";
 import { useActiveAccountIdHex, useDeviceLinks } from "./useDeviceLinks";
 
@@ -77,10 +75,6 @@ function Sheets() {
   switch (state.sheet?.type) {
     case "approve":
       return <ApprovalSheet key={state.sheet.promptId} promptId={state.sheet.promptId} />;
-    case "linkThisDevice":
-      return <NewDeviceLinkSheet />;
-    case "addDevice":
-      return <AddDeviceSheet />;
     case "codeLink":
       return <CodeLinkSheet />;
     case "linkSummary":

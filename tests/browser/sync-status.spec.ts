@@ -3,7 +3,6 @@
 // ends a link on the new device, the one row on Linked devices, the page, and the chat list's notice card that opens it.
 // The rules are in src/features/devices/syncStatus.test.ts and store.test.ts.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
-import { fakeLinkedDevice } from "../../src/backend/fake/devices";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -212,31 +211,5 @@ test("a link by code ends in Bringing your chats over, then What came over", asy
   expect(errors).toEqual([]);
 });
 
-test("Link to another device ends in the same summary", async ({ page }, testInfo) => {
-  await openDevices(page, testInfo, "");
-  await page.getByTestId("open-devices-advanced").click();
-  await page.getByTestId("link-this-device").click();
-  const sheet = page.getByTestId("new-device-link");
-  await sheet.getByTestId("start-linking").click();
-  await page.evaluate(
-    (devices) => window.fake.setDevices(window.account, { linkedDevices: devices }),
-    [
-      fakeLinkedDevice(me, { isThisDevice: true, label: "New device" }),
-      fakeLinkedDevice("2".repeat(64), { label: "MacBook", platform: "macOS" }),
-    ],
-  );
-  await setSnapshot(page, {
-    newDevice: { type: "linked" },
-    chatProgress: [{ slotIdHex: me, onNewDevice: true, total: 4, remaining: 1, closed: 0 }],
-  });
-  await expect(sheet.getByTestId("link-summary")).toHaveAttribute("data-summary", "bringing");
-  await expect(sheet.getByTestId("link-summary-count")).toHaveText("3 of 4 chats");
-  await setSnapshot(page, {
-    newDevice: { type: "linked" },
-    chatProgress: [{ slotIdHex: me, onNewDevice: true, total: 4, remaining: 0, closed: 0 }],
-  });
-  await expect(sheet.getByTestId("link-summary-came")).toHaveText("4 chats came over");
-  await expect(sheet.getByTestId("link-summary-closed")).toHaveCount(0);
-  await expect(sheet.getByTestId("open-sync-status")).toBeVisible();
-  await fits(page);
-});
+// Link to another device, which ended in the same summary inside its own sheet, is gone: devices link by QR code only
+// (#473, docs/ui-decisions.md item 131).

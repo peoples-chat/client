@@ -323,53 +323,36 @@ export async function createGroup(creator: Person, members: Person[], name: stri
 // Settings
 
 /**
- * A device that signed in with the account's key asks to be linked, and the account's device links it after the user
- * compared MDK's code on both, as White Noise does. `shot` takes the code on the new device ("2-code") and the request on
- * the old one ("3-approve").
+ * Links a new device by QR code, flow A (docs/device-linking-protocol.md 6.2): the new device's Welcome shows its code (a
+ * computer's, #413), the old device opens Link a new device, and what its camera would read is handed to the command the
+ * camera hands it to (computers have no camera in this app, 6.13). The old device approves, the new one says "Sign in as
+ * …? Yes", and both say linked. Devices link by QR code only (#473): this replaces White Noise's emoji comparison. `shot`
+ * takes the new device's code ("1-code"), the old device's approval ("2-approve") and both linked ("3-linked").
  */
-export async function linkByComparing(
-  old: Person,
-  added: Person,
-  name: string,
-  shot: (step: string, who: Person) => Promise<void> = async () => {},
-) {
-  // Once it sees the account's other device, a device just set up offers the link over its chat list (#945), as White
-  // Noise's ChatsListView does; its Link This Device starts the link. Without the offer, it is in the settings.
-  const offer = added.page.getByTestId("new-device-offer");
-  const offered = await offer.waitFor({ timeout: 60_000 }).then(
-    () => true,
-    () => false,
-  );
-  if (offered) {
-    await offer.getByTestId("confirm").click();
-  } else {
-    await openSettings(added, "devices");
-    // Linking this device is under Advanced (#974, board 1.9.1).
-    await added.page.getByTestId("open-devices-advanced").click();
-    await added.page.getByTestId("link-this-device").click();
-    await added.page.getByTestId("new-device-link").getByTestId("start-linking").click();
-  }
-  // The code comes once the old device has answered over the relay: on a loaded machine that took over two minutes.
-  await expect(added.page.getByTestId("emoji-code")).toBeVisible({ timeout: START_TIMEOUT_MS });
-  await shot("2-code", added);
-
-  // The request comes to the old device wherever it is, as White Noise's MainView presents it.
-  const sheet = old.page.getByTestId("approve-link");
-  await expect(sheet.getByTestId("emoji-code")).toBeVisible();
-  const onNew = (await added.page.getByTestId("emoji-code").textContent())?.trim();
-  expect(onNew).toBeTruthy();
-  await expect(sheet.getByTestId("emoji-code")).toHaveText(onNew ?? "");
-  // One button, no name and no switches (U33): the new device names itself once it is linked.
-  await shot("3-approve", old);
-  await sheet.getByTestId("link-device").click();
-  await added.page.getByTestId("they-match").click();
-  await expect(added.page.getByTestId("link-done")).toBeVisible();
-  await added.page.getByTestId("own-name").fill(name);
-  await added.page.getByTestId("save-own-name").click();
-  await expect(added.page.getByTestId("name-saved")).toBeVisible();
-  await added.page.getByTestId("link-done").click();
-  await expect(sheet.getByTestId("approve-done")).toBeVisible();
-  await sheet.getByTestId("approve-done").click();
+export async function linkByCode(old: Person, added: Person, shot: (step: string, who: Person) => Promise<void> = async () => {}) {
+  await expect(added.page.getByTestId("welcome")).toBeVisible();
+  await expect(added.page.getByTestId("link-state-showingCode")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await openSettings(old, "devices");
+  await old.page.getByTestId("add-device").click();
+  await expect(old.page.getByTestId("link-warning")).toBeVisible();
+  const shown = await command<{ type: string; code?: string }>(added, "code_link_state");
+  expect(shown.type).toBe("showingCode");
+  const code = shown.code ?? "";
+  await shot("1-code", added);
+  const answer = await command<{ type: string }>(old, "scan_link_code", { scopeId: await scopeOf(old), text: code });
+  expect(answer.type).toBe("approve");
+  await expect(old.page.getByTestId("link-state-approve")).toBeVisible();
+  await shot("2-approve", old);
+  await old.page.getByTestId("link-approve").click();
+  await expect(added.page.getByTestId("link-confirm")).toBeVisible({ timeout: 120_000 });
+  await added.page.getByTestId("link-confirm-yes").click();
+  await expect(added.page.getByTestId("link-linked")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await expect(old.page.getByTestId("link-linked")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await shot("3-linked", added);
+  await shot("3-linked", old);
+  await added.page.getByTestId("link-open-chats").click();
+  await expect(added.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await old.page.getByTestId("link-done").click();
 }
 
 /** The pages whose rows are under More settings. */

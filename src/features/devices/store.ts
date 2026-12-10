@@ -22,13 +22,10 @@ import { deviceGroupRefusal } from "../../i18n/userFacingError";
 import {
   type AttentionBanner,
   attentionBanner,
-  newDeviceStep,
   type OtherProfileRequest,
   pendingPrompts,
   promptToPresent,
-  shouldOfferNewDeviceLink,
   unlinkedAccounts,
-  warnsAboutPendingLink,
 } from "./presentation";
 
 export interface DeviceScope {
@@ -36,22 +33,16 @@ export interface DeviceScope {
   accountIdHex: string;
 }
 
+/**
+ * Devices link by QR code only (Brian, 2026-12-10, #473). White Noise's sheets for linking by MDK's emoji comparison (Link
+ * This Device on the new device, Add a New Device on the old one) are not here.
+ */
 export type DeviceSheet =
-  /** On a device that is signed in: approve a new device's request. */
+  /** On a device that is signed in: a request of a device that signed in with the key, which says to link by code. */
   | { type: "approve"; promptId: string }
-  /** Ask a device that is signed in to link this one. */
-  | { type: "linkThisDevice" }
-  /** On a device that is signed in: how to add a new one that signed in with the key, waiting for its request. */
-  | { type: "addDevice" }
-  /**
-   * On a device that is signed in: Link a new device, by code (docs/device-linking-protocol.md, flows A and B). A request
-   * of a new device that signed in with its key takes its place, unless a link by code runs.
-   */
+  /** On a device that is signed in: Link a new device, by code (docs/device-linking-protocol.md, flows A and B). */
   | { type: "codeLink" }
-  /**
-   * On a new device that a link by code signed in: how far its chats came over, then what came over (#424, UI spec U35).
-   * A link from Link to another device ends in the same summary inside its own sheet.
-   */
+  /** On a new device that a link by code signed in: how far its chats came over, then what came over (#424, UI spec U35). */
   | { type: "linkSummary" };
 
 export interface DeviceLinksState {
@@ -84,13 +75,9 @@ export interface DeviceLinksState {
    * MDK about them. Only then is its scope opened for this store.
    */
   wanted: string | null;
-  /** The account whose setup finished on this device in this launch: this is its new device. */
-  setupFinished: string | null;
-  /** "Signed in on another device?" was answered. */
-  newDeviceOfferDismissed: boolean;
 }
 
-type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted" | "setupFinished" | "newDeviceOfferDismissed";
+type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted";
 
 const empty: Omit<DeviceLinksState, Kept> = {
   scope: null,
@@ -118,11 +105,6 @@ const isUnsupported = (error: unknown) => {
   return reason === "pairing_unsupported" || reason === "roster_unsupported";
 };
 
-const isBusy = (error: unknown) => {
-  const known = commandErrorOf(error);
-  return known !== undefined && deviceGroupRefusal(known) === "device_group_busy";
-};
-
 export function createDeviceLinks(backend: Backend) {
   const { commands } = backend;
   let state: DeviceLinksState = {
@@ -131,15 +113,7 @@ export function createDeviceLinks(backend: Backend) {
     otherRequests: [],
     unlinked: null,
     wanted: null,
-    setupFinished: null,
-    newDeviceOfferDismissed: false,
   };
-  /** The flow opened from the offer starts the link itself, once. */
-  let startsLinkOnPresent = false;
-  /** A link by code runs on Link a new device: its own pairing request is compared by the devices (6.7), not shown. */
-  let holdsRequests = false;
-  /** The account whose link by code handed over to the user's comparison of MDK's emoji: its flow opens once it is bound. */
-  let compareAfterBind: string | null = null;
   /** The account a link by code just signed in: the summary of its chats opens once it is bound. */
   let summaryAfterBind: string | null = null;
   /** The active account, and the signed-in accounts in their order. */
@@ -153,9 +127,6 @@ export function createDeviceLinks(backend: Backend) {
   const dismissedOtherPromptIds = new Set<string>();
   /** A request of another profile to present once that profile is the active one. */
   let promptAfterSwitch: OtherProfileRequest | null = null;
-  /** The name the user gave this device while approving its first link, given once its device group lists it. */
-  let pendingOwnLabel: string | null = null;
-  let applyingOwnLabel = false;
   /** The "unlinked" notices waiting after the one on screen, and the profiles raised in this launch. */
   let unlinkedQueue: string[] = [];
   const raisedUnlinked = new Set<string>();
@@ -171,16 +142,12 @@ export function createDeviceLinks(backend: Backend) {
   const current = (scope: DeviceScope) => state.scope?.scopeId === scope.scopeId;
 
   function updatePromptPresentation() {
-    // A request never replaces the new device's flow; Add a New Device waits for one, and Link a new device makes way
-    // for one unless its link by code runs.
-    const { sheet } = state;
-    const givesWay = sheet?.type === "addDevice" || sheet?.type === "codeLink";
-    if (sheet !== null && !givesWay && presentedPromptId() === null) return;
-    if (sheet?.type === "codeLink" && holdsRequests) return;
+    // A request never replaces another sheet. In White Noise one takes Add a New Device's place, which waits for it; here
+    // devices link by code (#473), and a request of a device that signed in with its key waits until Link a new device
+    // is closed.
+    if (state.sheet !== null && presentedPromptId() === null) return;
     const next = promptToPresent(state.snapshot?.prompts ?? [], presentedPromptId(), dismissedPromptIds);
-    if (next !== presentedPromptId() && (next !== null || !givesWay)) {
-      set({ sheet: next === null ? null : { type: "approve", promptId: next } });
-    }
+    if (next !== presentedPromptId()) set({ sheet: next === null ? null : { type: "approve", promptId: next } });
   }
 
   function apply(snapshot: DeviceLinkSnapshot) {
@@ -257,7 +224,6 @@ export function createDeviceLinks(backend: Backend) {
             leftoverChats: leftover,
             startedFresh: fresh,
           });
-          await applyPendingOwnLabel(scope);
           break;
         }
         case "signIns": {
@@ -296,29 +262,6 @@ export function createDeviceLinks(backend: Backend) {
       // What was shown stays: a failed read is no sign that it went.
       else if (part === "devices" && state.devices === null) set({ devicesError: error });
       else if (part === "signIns" && state.signIns === null) set({ signInsError: error });
-    }
-  }
-
-  /** Names this device once the list has it and it has no name yet. A busy device group keeps it for the next change. */
-  async function applyPendingOwnLabel(scope: DeviceScope) {
-    const label = pendingOwnLabel;
-    const me = state.devices?.find(({ isThisDevice }) => isThisDevice);
-    if (label === null || applyingOwnLabel || !me) return;
-    if (me.label.trim() !== "") {
-      pendingOwnLabel = null;
-      return;
-    }
-    applyingOwnLabel = true;
-    const finish = () => {
-      if (current(scope) && pendingOwnLabel === label) pendingOwnLabel = null;
-    };
-    try {
-      await unwrap(commands.renameLinkedDevice(scope.scopeId, me.slotIdHex, label));
-      finish();
-    } catch (error) {
-      if (!isBusy(error)) finish();
-    } finally {
-      applyingOwnLabel = false;
     }
   }
 
@@ -377,11 +320,7 @@ export function createDeviceLinks(backend: Backend) {
     async bind(scope: DeviceScope | null) {
       if (scope?.scopeId === state.scope?.scopeId) return;
       const sameAccount = scope !== null && scope.accountIdHex === state.scope?.accountIdHex;
-      if (!sameAccount) {
-        dismissedPromptIds = new Set();
-        pendingOwnLabel = null;
-        startsLinkOnPresent = false;
-      }
+      if (!sameAccount) dismissedPromptIds = new Set();
       tickets.clear();
       set({
         ...empty,
@@ -389,10 +328,7 @@ export function createDeviceLinks(backend: Backend) {
         scope,
         sheet: sameAccount ? state.sheet : null,
       });
-      if (scope !== null && scope.accountIdHex === compareAfterBind) {
-        compareAfterBind = null;
-        present({ type: "linkThisDevice" });
-      } else if (scope !== null && scope.accountIdHex === summaryAfterBind) {
+      if (scope !== null && scope.accountIdHex === summaryAfterBind) {
         summaryAfterBind = null;
         if (state.sheet === null) present({ type: "linkSummary" });
       }
@@ -430,56 +366,18 @@ export function createDeviceLinks(backend: Backend) {
       await Promise.all([readRequests(), links.remindUnlinked()]);
     },
 
-    // The new device, after its setup
+    // The new device, after a link by code. White Noise offers "Signed in on another device?" after a sign-in with the key,
+    // which leads to MDK's emoji comparison; devices link by code only (#473), so there is no such offer.
 
-    /** The setup of that account finished on this device: it is the new one, and is offered linking. */
-    noteSetupFinished(accountIdHex: string) {
-      set({ setupFinished: accountIdHex, newDeviceOfferDismissed: false });
-      links.want(accountIdHex);
-    },
-    dismissNewDeviceOffer() {
-      if (!state.newDeviceOfferDismissed) set({ newDeviceOfferDismissed: true });
-    },
-    /** "Link This Device" on the offer: opens the flow, which starts the link. */
-    linkFromNewDeviceOffer() {
-      startsLinkOnPresent = true;
-      set({ newDeviceOfferDismissed: true });
-      present({ type: "linkThisDevice" });
-    },
-    /**
-     * A link by code signed this device in, and the devices could not compare MDK's emoji themselves (6.7 step 5): Link
-     * This Device opens on that account, with the pairing that runs, once its scope is open.
-     */
-    compareAfterCodeLink(accountIdHex: string) {
-      links.want(accountIdHex);
-      if (state.scope?.accountIdHex === accountIdHex) present({ type: "linkThisDevice" });
-      else compareAfterBind = accountIdHex;
-    },
     /** A link by code signed this device in to that account and opened its chats: the summary of its chats follows. */
     linkedByCode(accountIdHex: string) {
       links.want(accountIdHex);
       if (state.scope?.accountIdHex !== accountIdHex) summaryAfterBind = accountIdHex;
       else if (state.sheet === null) present({ type: "linkSummary" });
     },
-    /** Whether the flow just opened should start the link itself, once. */
-    consumeStartsLinkOnPresent() {
-      const starts = startsLinkOnPresent;
-      startsLinkOnPresent = false;
-      return starts;
-    },
-
     // The sheets
 
     present,
-    /**
-     * While a link by code runs on Link a new device, requests wait behind it. When it ends, or hands over to the user's
-     * comparison of MDK's emoji (6.7 step 5), a request is presented as any other.
-     */
-    holdRequests(holds: boolean) {
-      if (holds === holdsRequests) return;
-      holdsRequests = holds;
-      if (!holds) updatePromptPresentation();
-    },
     /**
      * The user closed the sheet. A request put away so stays listed, but no longer presents itself. `promptId` names the
      * request whose sheet closes, when answering it may already have presented the next one, which then stays.
@@ -492,29 +390,9 @@ export function createDeviceLinks(backend: Backend) {
     prompt: (promptId: string): DeviceLinkPrompt | undefined =>
       state.snapshot?.prompts.find((prompt) => prompt.promptId === promptId),
 
-    // The new device
+    // The device that is signed in. It does not link a request of a device that signed in with its key: devices link by code
+    // only (#473), so the request is only declined here.
 
-    startLink: () => act((scopeId) => unwrap(commands.startDeviceLink(scopeId)), "link"),
-    confirmMatch: () => act((scopeId) => unwrap(commands.confirmDeviceLinkMatch(scopeId)), "link"),
-    cancelLink: () => act((scopeId) => unwrap(commands.cancelDeviceLink(scopeId)), "link"),
-
-    // The device that is signed in
-
-    /** Links the device that asked. `thisDeviceLabel` names this device too, while it has no name. */
-    async link(
-      promptId: string,
-      choices: { label: string; addToAllChats: boolean; bringHistory: boolean },
-      thisDeviceLabel: string | null,
-    ) {
-      const before = pendingOwnLabel;
-      if (thisDeviceLabel !== null) pendingOwnLabel = thisDeviceLabel;
-      try {
-        await act((scopeId) => unwrap(commands.linkDevice(scopeId, promptId, choices)), "link");
-      } catch (error) {
-        if (pendingOwnLabel === thisDeviceLabel) pendingOwnLabel = before;
-        throw error;
-      }
-    },
     decline: (promptId: string) => act((scopeId) => unwrap(commands.declineDeviceLink(scopeId, promptId)), "link"),
 
     // The devices
@@ -556,12 +434,11 @@ export function createDeviceLinks(backend: Backend) {
     /** Ends one "still in your old device list" hint. It neither links nor removes that device. */
     dismissMoveSibling: (moveId: string, slotIdHex: string) =>
       act((scopeId) => unwrap(commands.dismissDeviceGroupMoveSibling(scopeId, moveId, slotIdHex)), "link"),
-    /** Forgets this device's device group, which MDK follows with a new key package, and opens Link to Another Device. */
-    async resetForRepair() {
-      const scope = actionScope();
-      await act((scopeId) => unwrap(commands.resetDeviceGroupForRepair(scopeId)), "link", "devices");
-      if (current(scope)) present({ type: "linkThisDevice" });
-    },
+    /**
+     * Forgets this device's device group, which MDK follows with a new key package. White Noise then opens Link to Another
+     * Device, MDK's emoji comparison; devices link by code only (#473), so nothing opens.
+     */
+    resetForRepair: () => act((scopeId) => unwrap(commands.resetDeviceGroupForRepair(scopeId)), "link", "devices"),
 
     // Other profiles
 
@@ -627,24 +504,8 @@ export type DeviceLinks = ReturnType<typeof createDeviceLinks>;
 export const hasDeviceGroup = (state: DeviceLinksState) => (state.devices?.length ?? 0) > 0;
 export const thisDevice = (state: DeviceLinksState) => state.devices?.find(({ isThisDevice }) => isThisDevice) ?? null;
 export const otherDevices = (state: DeviceLinksState) => state.devices?.filter(({ isThisDevice }) => !isThisDevice) ?? [];
-export const stepOf = (state: DeviceLinksState) => newDeviceStep(state.snapshot?.newDevice ?? null);
 export const pendingOf = (state: DeviceLinksState) => pendingPrompts(state.snapshot?.prompts ?? []);
 export const stalledOf = (state: DeviceLinksState) => state.snapshot?.deviceGroupStalled ?? false;
-export const warnsBeforeMove = (state: DeviceLinksState) =>
-  warnsAboutPendingLink(hasDeviceGroup(state), state.snapshot?.prompts ?? []);
-
-/** "Signed in on another device?": only on the device whose setup just finished, while nothing else is open. */
-export const offersNewDeviceLink = (state: DeviceLinksState) =>
-  state.available &&
-  state.sheet === null &&
-  shouldOfferNewDeviceLink({
-    finishedSetupThisLaunch: state.setupFinished !== null && state.setupFinished === state.scope?.accountIdHex,
-    dismissed: state.newDeviceOfferDismissed,
-    signIns: state.signIns ?? [],
-    hasDeviceGroup: hasDeviceGroup(state),
-    startedFresh: state.startedFresh,
-    newDeviceState: state.snapshot?.newDevice ?? null,
-  });
 
 /** The one device item above the chats. */
 export function bannerOf(links: DeviceLinks): AttentionBanner | null {
@@ -658,8 +519,6 @@ export function bannerOf(links: DeviceLinks): AttentionBanner | null {
     compromiseWarningCount: state.compromiseWarning.length,
     pendingPromptIds: pendingOf(state).map(({ promptId }) => promptId),
     presentedPromptId: state.sheet?.type === "approve" ? state.sheet.promptId : null,
-    step: stepOf(state),
-    newDeviceFlowVisible: state.sheet?.type === "linkThisDevice",
     otherProfileRequest: links.otherRequest(),
   });
 }

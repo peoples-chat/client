@@ -4,11 +4,9 @@
 import { type ComponentType, useState } from "react";
 import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
-import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { twoColumnsFrom, useWindowWidth } from "../../shell/layout";
 import { BackButton, Button, Logo } from "../../ui";
-import { deviceLinksOf } from "../devices/useDeviceLinks";
 import { oweNotificationQuestion } from "../notifications/question";
 import { CreateProfile } from "./CreateProfile";
 import { useOptionalSignIn, useSignUp, useSignUpModel } from "./context";
@@ -52,7 +50,6 @@ export function Onboarding({
   terms = ourTerms,
 }: OnboardingProps) {
   const { session } = useApp();
-  const backend = useBackend();
   const { accounts } = useSession();
   // What the start signed out: the user may have come here only for them.
   const keyMissing = accounts.filter((account) => account.signedOut && account.keyMissing).map((a) => a.displayName);
@@ -102,7 +99,6 @@ export function Onboarding({
   }
   /** Linking without the key: from the chooser, or as a computer's first screen. */
   const linkThisDevice = (where: Pick<LinkThisDeviceProps, "onClose" | "welcome">) => {
-    const links = deviceLinksOf(backend);
     return (
       <LinkThisDevice
         enter={enter}
@@ -111,8 +107,6 @@ export function Onboarding({
           await session.refreshAccounts().catch(() => {});
           setRoute("signIn");
         }}
-        onUnlinked={(accountIdHex) => links.noteSetupFinished(accountIdHex)}
-        onCompare={(accountIdHex) => links.compareAfterCodeLink(accountIdHex)}
         onImportKey={() => setRoute("signIn")}
         {...where}
       />

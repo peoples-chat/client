@@ -206,7 +206,7 @@ describe("flow B on the new device: it scans, then shows three pictures", () => 
     await within(page).findByText("Point at the code on your other device.");
     say({ type: "ended", reason: "noAnswer" });
     expect((await within(page).findByTestId("link-no-answer")).textContent).toBe(
-      "No answer from that code. It may have changed meanwhile. Scan it again.",
+      "No answer from that code. A code changes every two minutes, so that one may have expired. Scan the code it shows now.",
     );
     expect(within(page).getByText("Point at the code on your other device.")).toBeTruthy();
   });
@@ -260,28 +260,26 @@ describe("how a link ends on the new device", () => {
     await shown("sign-in-screen");
   });
 
-  it("opens the chats and offers linking again when the key arrived but the link failed (section 7)", async () => {
+  // Devices link by QR code only (#473): no emoji comparison follows, neither offered nor opened.
+  it.each([
+    ["the link failed (section 7)", { type: "ended", reason: "linkFailed" }],
+    ["the devices could not compare MDK's emoji themselves (6.7 step 5)", { type: "compareCodes", accountIdHex: fakeLinkedAccount.accountIdHex }],
+  ] as const)("says it is signed in but not linked, and opens the chats with no emoji comparison, when %s", async (_, state) => {
     fakeLinkTiming.scanAfter = 60_000;
     const page = await openLink();
     await within(page).findByTestId("link-code");
     // The key moved and was installed; MDK did not link.
     signedInAsAnna();
-    say({ type: "ended", reason: "linkFailed" });
+    say(state);
     const ended = await within(page).findByTestId("link-ended-linkFailed");
-    expect(ended.textContent).toContain("You’re signed in, but this device isn’t linked yet.");
+    expect(ended.textContent).toBe("You’re signed in, but this device isn’t linked yet.It doesn’t get the chats of your other device.");
+    expect(page.textContent).not.toContain("emoji");
     await press("link-open-chats");
     await shown("chats");
-    // MDK's own offer, as after any sign-in.
-    expect((await shown("new-device-offer")).textContent).toContain("Signed in on another device?");
-  });
-
-  it("opens the chats with MDK's emoji comparison when the devices could not compare them (6.7 step 5)", async () => {
-    fakeLinkTiming.scanAfter = 60_000;
-    const page = await openLink();
-    await within(page).findByTestId("link-code");
-    signedInAsAnna();
-    say({ type: "compareCodes", accountIdHex: fakeLinkedAccount.accountIdHex });
-    await shown("chats");
-    await shown("new-device-link");
+    expect(screen.queryByTestId("new-device-offer")).toBeNull();
+    expect(screen.queryByTestId("new-device-link")).toBeNull();
+    expect(screen.queryByTestId("approve-link")).toBeNull();
+    expect(backend.calls("startDeviceLink")).toEqual([]);
+    expect(backend.calls("confirmDeviceLinkMatch")).toEqual([]);
   });
 });

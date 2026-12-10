@@ -59,11 +59,10 @@ when a screen has lost its source.
 `signIn.accounts` one whose setup is not finished, cannot be read, or whose chats the user has not opened yet. The source
 they are given names accounts by what `session.setActiveAccount` takes.
 
-`createSignIn({ backend, linksDevices: true, onSetupFinished })`, as devices can be linked after a setup: the notice about
-this device is acknowledged without a screen. `onSetupFinished` tells the device store (`noteSetupFinished`) once the chats
-of an account set up here are opened; while MDK's first sign-in check finds an earlier sign-in and this device has no device
-group, the chat list then asks "Signed in on another device?" and Link This Device opens the link flow and starts it, as
-White Noise's `ChatsListView` does. A setup that was under way when the app ended is shown again when it starts.
+`createSignIn({ backend, linksDevices: true })`, as devices can be linked: the notice about this device is acknowledged
+without a screen. `onSetupFinished` is called once the chats of an account set up here are opened. White Noise's
+`ChatsListView` then asks "Signed in on another device?" and links by MDK's emoji comparison; devices link by QR code only
+(`docs/ui-decisions.md` item 131), so the app passes no `onSetupFinished` and asks nothing. A setup that was under way when the app ended is shown again when it starts.
 
 `backendService.ts` is the `IdentityService` over these commands. Each call throws what `unwrap` throws.
 

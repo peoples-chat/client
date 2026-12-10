@@ -145,7 +145,7 @@ describe("flow B on the old device: a computer shows its code", () => {
     expect(backend.calls("pickLinkRow")).toEqual([[row, reason]]);
     const ended = await within(sheet).findByTestId("link-ended-notMatched");
     expect(ended.textContent).toContain("Stopped.");
-    expect(ended.textContent).toContain("The devices did not match, so nothing was shared. Tap Cancel on your new device too.");
+    expect(ended.textContent).toContain("You didn’t tap the row your new device shows, so nothing was shared. Tap Cancel on your new device too.");
   });
 
   it("keeps the rows when the owner was not proven", async () => {
@@ -240,7 +240,7 @@ describe("flow A on the old device: a phone scans", () => {
     await within(sheet).findByText("Point at the code on your new device.");
     say({ type: "ended", reason: "noAnswer" });
     expect((await within(sheet).findByTestId("link-no-answer")).textContent).toBe(
-      "No answer from that code. It may have changed meanwhile. Scan it again.",
+      "No answer from that code. A code changes every two minutes, so that one may have expired. Scan the code it shows now.",
     );
   });
 

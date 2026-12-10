@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AccountItem, DeviceLinkPrompt } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../backend/fake";
-import { bannerOf, createDeviceLinks, hasDeviceGroup, offersNewDeviceLink, stepOf } from "./store";
+import { bannerOf, createDeviceLinks, hasDeviceGroup } from "./store";
 
 const [ava, bo] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
@@ -152,46 +152,27 @@ describe("requests to link", () => {
     expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" });
   });
 
-  it("take Add a New Device's place, but never the new device's own flow", async () => {
-    const { backend, links, scope } = await open();
-    await links.bind(scope);
-    links.present({ type: "addDevice" });
-    const snapshot = links.state().snapshot!;
-    backend.setDevices(account, { snapshot: { ...snapshot, prompts: [prompt("p1", comparing)] } });
-    await settled(() => expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" }));
-    links.sheetDismissed();
-    links.present({ type: "linkThisDevice" });
-    backend.setDevices(account, { snapshot: { ...snapshot, prompts: [prompt("p1", comparing), prompt("p2", comparing)] } });
-    await settled(() => expect(links.state().snapshot?.prompts).toHaveLength(2));
-    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
-  });
-
-  it("wait behind Link a new device while a link by code runs, and come once it hands over (#1019, 6.7)", async () => {
+  it("wait behind Link a new device until it is closed: devices link by code only (#473)", async () => {
     const { backend, links, scope } = await open();
     await links.bind(scope);
     links.present({ type: "codeLink" });
-    links.holdRequests(true);
     const snapshot = links.state().snapshot!;
-    // The link's own pairing request: the devices compare its emoji themselves.
+    // A link by code's own pairing request, or one of a device that signed in with its key: neither takes the sheet's place.
     backend.setDevices(account, { snapshot: { ...snapshot, prompts: [prompt("p1", comparing)] } });
     await settled(() => expect(links.state().snapshot?.prompts).toHaveLength(1));
     expect(links.state().sheet).toEqual({ type: "codeLink" });
-    // They could not: the user compares, on the request's own sheet.
-    links.holdRequests(false);
+    expect(bannerOf(links)).toEqual({ type: "linkRequest", promptId: "p1" });
+    // Closed: the request comes, on its own sheet, which says to link by code.
+    links.sheetDismissed();
+    await links.changed(account, "link");
     expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" });
   });
 
-  it("open Link This Device on the account a link by code signed in, once it is bound (6.7 step 5)", async () => {
-    const { links, scope } = await open();
-    links.compareAfterCodeLink(account);
-    expect(links.state().wanted).toBe(account);
-    expect(links.state().sheet).toBeNull();
-    await links.bind(scope);
-    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
-    // Already bound: at once.
-    links.sheetDismissed();
-    links.compareAfterCodeLink(account);
-    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
+  it("offer no way to link: the store has no link, start, match or offer (#473)", async () => {
+    const { links } = await open();
+    for (const gone of ["link", "startLink", "confirmMatch", "cancelLink", "noteSetupFinished", "compareAfterCodeLink"]) {
+      expect(Object.hasOwn(links, gone)).toBe(false);
+    }
   });
 
   it("stay on screen through their outcome", async () => {
@@ -203,21 +184,6 @@ describe("requests to link", () => {
     backend.setDevices(account, { snapshot: { ...snapshot, prompts: [prompt("p1", { type: "linked" })] } });
     await settled(() => expect(links.prompt("p1")?.state.type).toBe("linked"));
     expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" });
-  });
-
-  it("are linked with the user's choices, and this device gets its name once it is listed", async () => {
-    const { backend, links, scope, scopeId } = await open();
-    await links.bind(scope);
-    backend.setDevices(account, { snapshot: { ...links.state().snapshot!, prompts: [prompt("p1", comparing)] } });
-    await settled(() => expect(links.prompt("p1")).toBeDefined());
-    await links.link("p1", { label: "Laptop", addToAllChats: false, bringHistory: true }, "My phone");
-    expect(backend.calls("linkDevice")).toEqual([[scopeId, "p1", { label: "Laptop", addToAllChats: false, bringHistory: true }]]);
-    expect(links.prompt("p1")?.state.type).toBe("linking");
-    // MDK makes the device group: this device is in it, without a name.
-    backend.setDevices(account, {
-      linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true, label: "" }), fakeLinkedDevice(phone, { label: "Laptop" })],
-    });
-    await settled(() => expect(backend.calls("renameLinkedDevice")).toEqual([[scopeId, here, "My phone"]]));
   });
 
   it("are declined with Not Now", async () => {
@@ -253,79 +219,8 @@ describe("requests to link", () => {
   });
 });
 
-describe("the new device", () => {
-  it("asks, compares, and cancels", async () => {
-    const { backend, links, scope } = await open();
-    await links.bind(scope);
-    await links.startLink();
-    expect(stepOf(links.state()).type).toBe("waitingForAnswer");
-    backend.setDevices(account, { snapshot: { ...links.state().snapshot!, newDevice: comparing } });
-    await settled(() => expect(stepOf(links.state()).type).toBe("comparing"));
-    await links.confirmMatch();
-    expect(stepOf(links.state()).type).toBe("waitingForOtherDevice");
-    await links.cancelLink();
-    expect(stepOf(links.state())).toEqual({ type: "ended", reason: "cancelled" });
-    expect(bannerOf(links)).toBeNull();
-  });
-
-  it("is in the chat list while its flow is closed", async () => {
-    const { links, scope } = await open();
-    await links.bind(scope);
-    links.present({ type: "linkThisDevice" });
-    await links.startLink();
-    expect(bannerOf(links)).toBeNull();
-    links.sheetDismissed();
-    expect(bannerOf(links)).toEqual({ type: "linkingThisDevice" });
-  });
-
-  // DeviceLinkStore.swift (offersNewDeviceLink, noteSetupFinished, linkFromNewDeviceOffer).
-  it("is offered linking once its setup finished here and an earlier sign-in is found", async () => {
-    const { backend, links, scope } = await open();
-    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
-    await links.bind(scope);
-    // An established device's check also sees earlier sign-ins: without a setup here, nothing is offered.
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-
-    links.noteSetupFinished(account);
-    expect(links.state().wanted).toBe(account);
-    expect(offersNewDeviceLink(links.state())).toBe(true);
-    // Not over another sheet.
-    links.present({ type: "addDevice" });
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-    links.sheetDismissed();
-
-    links.linkFromNewDeviceOffer();
-    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
-    expect(links.consumeStartsLinkOnPresent()).toBe(true);
-    expect(links.consumeStartsLinkOnPresent()).toBe(false);
-    links.sheetDismissed();
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-  });
-
-  it("is offered nothing once put away, nor for another account, nor once it has a device group or started fresh", async () => {
-    const { backend, links, scope } = await open();
-    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
-    await links.bind(scope);
-    links.noteSetupFinished(account);
-    links.dismissNewDeviceOffer();
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-
-    links.noteSetupFinished(bo.accountIdHex);
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-
-    links.noteSetupFinished(account);
-    backend.setDevices(account, { linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true })] });
-    await settled(() => expect(hasDeviceGroup(links.state())).toBe(true));
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-
-    backend.setDevices(account, { linkedDevices: [] });
-    await settled(() => expect(hasDeviceGroup(links.state())).toBe(false));
-    expect(offersNewDeviceLink(links.state())).toBe(true);
-    await links.startFresh();
-    expect(offersNewDeviceLink(links.state())).toBe(false);
-  });
-
-  it("that is out of sync is reset, then links again", async () => {
+describe("this device", () => {
+  it("that is out of sync is reset, and no emoji comparison opens (#473)", async () => {
     const { backend, links, scope } = await open();
     backend.setDevices(account, {
       linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true })],
@@ -335,7 +230,8 @@ describe("the new device", () => {
     await links.resetForRepair();
     expect(links.state().snapshot?.deviceGroupStalled).toBe(false);
     expect(links.state().devices).toEqual([]);
-    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
+    expect(links.state().sheet).toBeNull();
+    expect(backend.calls("startDeviceLink")).toEqual([]);
   });
 });
 
@@ -404,7 +300,7 @@ describe("the unlinked notice", () => {
   it("of the open account closes what it showed", async () => {
     const { links, scope } = await open();
     await links.bind(scope);
-    links.present({ type: "addDevice" });
+    links.present({ type: "codeLink" });
     links.heardUnlink(account);
     await settled(() => expect(links.state().scope).toBeNull());
     expect(links.state().sheet).toBeNull();

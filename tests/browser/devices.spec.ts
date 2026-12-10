@@ -3,7 +3,7 @@
 // sides, sign-ins, the chat list's banner, the unlinked notice and imported history. The rules are in
 // src/features/devices/*.test.ts.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
-import { fakeLinkCode, fakeLinkedDevice } from "../../src/backend/fake/devices";
+import { fakeLinkCode } from "../../src/backend/fake/devices";
 
 declare global {
   interface Window {
@@ -124,7 +124,7 @@ test.describe("the list", () => {
     await expect(page.getByTestId("code-link-sheet")).toContainText("Link a new device");
   });
 
-  test("puts linking this device and earlier sign-ins under Advanced", async ({ page }, testInfo) => {
+  test("puts earlier sign-ins under Advanced, and no other way to link (#473)", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "devices&signins&counts");
     await openAdvanced(page);
     const advanced = page.getByTestId("devices-advanced");
@@ -140,10 +140,9 @@ test.describe("the list", () => {
     await expect(advanced.getByTestId("start-fresh")).toHaveCount(0);
     // The chat counts went to Sync status (#424).
     await expect(advanced.getByTestId("chat-counts")).toHaveCount(0);
-    await expect(advanced.getByTestId("link-this-device")).toHaveText("Link to another device");
-    await expect(advanced).toContainText(
-      "This device is already linked to other devices. Linking it to another device moves it to that device’s list.",
-    );
+    // Devices link by QR code only (#473): White Noise's Link to another device, by MDK's emoji, is not here.
+    await expect(advanced.getByTestId("link-this-device")).toHaveCount(0);
+    await expect(advanced).not.toContainText("Link to another device");
     await fits(page);
     await shot974(page, "advanced", testInfo);
 
@@ -220,12 +219,13 @@ test.describe("the list", () => {
     await page.getByTestId("dismiss-compromise").click();
     await expect(page.getByTestId("compromise")).toHaveCount(0);
 
-    // Reset asks first, then opens linking.
+    // Reset asks first. White Noise then opens Link to another device, MDK's emoji; devices link by code only (#473).
     await page.getByTestId("reset-repair").click();
     await expect(page.getByTestId("device-confirm")).toContainText("Reset this device’s links?");
     await page.getByTestId("device-confirm").getByTestId("confirm").click();
-    await expect(page.getByTestId("new-device-link")).toBeVisible();
-    expect(await calls(page, "resetDeviceGroupForRepair")).toHaveLength(1);
+    await expect.poll(() => calls(page, "resetDeviceGroupForRepair")).toHaveLength(1);
+    await expect(page.getByTestId("new-device-link")).toHaveCount(0);
+    expect(await calls(page, "startDeviceLink")).toEqual([]);
   });
 });
 
@@ -292,40 +292,31 @@ test.describe("one device", () => {
 });
 
 test.describe("a request to link, on the device that is signed in", () => {
-  // U33, board 7.9.14: the pictures and one button, with This was not me and Not now beside it; no name, no switches.
-  test("presents itself, shows the emoji, and links with one button", async ({ page }, testInfo) => {
+  // #473: devices link by QR code only. A request of a device that signed in with its key shows no emoji and no way to
+  // link it: it says to link by code, with This was not me and Not now side by side.
+  test("presents itself, says to link by code, and links nothing", async ({ page }, testInfo) => {
     await goto(page, "devices");
     await expect(page.getByTestId("chats")).toBeVisible();
     await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
     const sheet = page.getByTestId("approve-link");
     await expect(sheet).toBeVisible();
-    const code = sheet.getByTestId("emoji-code");
-    await expect(code).toHaveAccessibleName("Emoji to compare");
-    await expect(code.getByRole("listitem")).toHaveCount(7);
-    await expect(code.getByRole("listitem").first()).toHaveAccessibleName("Dog, 1 of 7");
+    await expect(sheet.getByTestId("emoji-code")).toHaveCount(0);
+    await expect(sheet.getByTestId("link-device")).toHaveCount(0);
+    await expect(sheet).not.toContainText("They match");
+    await expect(sheet).toContainText("Link new devices with a code.");
+    await expect(sheet).toContainText("peoples.chat links devices only with a code, so it can’t be linked this way.");
     await expect(sheet.getByRole("textbox")).toHaveCount(0);
     await expect(sheet.getByRole("switch")).toHaveCount(0);
-    const link = sheet.getByTestId("link-device");
-    await expect(link).toHaveText("They match. Link it");
     await expect(sheet.getByTestId("mismatch")).toHaveText("This was not me");
     await expect(sheet.getByTestId("not-now")).toHaveText("Not now");
-    // The other two answers sit side by side, under the button.
     const notMe = await sheet.getByTestId("mismatch").boundingBox();
     const notNow = await sheet.getByTestId("not-now").boundingBox();
-    const button = await link.boundingBox();
     expect(Math.abs((notMe?.y ?? 0) - (notNow?.y ?? 1))).toBeLessThan(2);
-    expect(notMe?.y ?? 0).toBeGreaterThan(button?.y ?? 0);
     await fits(page);
-    await page.screenshot({ path: `evidence/421/approve-${testInfo.project.name}.png`, animations: "disabled" });
-
-    await link.click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Linking… Keep peoples.chat open on both devices.");
-    expect((await calls(page, "linkDevice"))[0]?.slice(1)).toEqual([
-      "p1",
-      { label: "New device", addToAllChats: true, bringHistory: true },
-    ]);
-    await expect(sheet.getByTestId("not-now")).toHaveCount(0);
-    await shot(page, "approve-linking", testInfo);
+    await page.screenshot({ path: `evidence/473/old-request-code-only-${testInfo.project.name}.png`, animations: "disabled" });
+    await sheet.getByTestId("not-now").click();
+    await expect(sheet).toHaveCount(0);
+    expect(await calls(page, "linkDevice")).toEqual([]);
   });
 
   test("that does not match is not linked, and warns", async ({ page }, testInfo) => {
@@ -349,6 +340,7 @@ test.describe("a request to link, on the device that is signed in", () => {
     await page.getByTestId("approve-link").getByRole("button", { name: "Close" }).last().click();
     const banner = page.getByTestId("device-banner");
     await expect(banner).toContainText("A device wants to link");
+    await expect(banner).toContainText("Link new devices with a code.");
     await fits(page);
     await shot(page, "banner-request", testInfo);
     await banner.getByTestId("device-banner-action").click();
@@ -367,101 +359,8 @@ test.describe("a request to link, on the device that is signed in", () => {
   });
 });
 
-test.describe("linking this device", () => {
-  test("asks, compares the emoji, and is linked", async ({ page }, testInfo) => {
-    await openDevices(page, testInfo);
-    await openAdvanced(page);
-    await page.getByTestId("link-this-device").click();
-    const sheet = page.getByTestId("new-device-link");
-    await expect(sheet.getByTestId("device-status")).toContainText("Link to another device");
-    await expect(sheet).toContainText("Open peoples.chat on your other device.");
-    await fits(page);
-    await shot(page, "link-intro", testInfo);
-
-    await sheet.getByTestId("start-linking").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
-    await shot(page, "link-waiting", testInfo);
-
-    await setSnapshot(page, { newDevice: { type: "comparing", code: fakeLinkCode } });
-    await expect(sheet.getByTestId("emoji-code").getByRole("listitem")).toHaveCount(7);
-    await fits(page);
-    await shot(page, "link-compare", testInfo);
-    await sheet.getByTestId("they-match").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Confirm on your other device");
-
-    await setSnapshot(page, { newDevice: { type: "linked" } });
-    const linked = [
-      fakeLinkedDevice("1".repeat(64), { isThisDevice: true, label: "New device" }),
-      fakeLinkedDevice("2".repeat(64), { label: "MacBook", platform: "macOS" }),
-    ];
-    await page.evaluate((devices) => window.fake.setDevices(window.account, { linkedDevices: devices }), linked);
-    // Every link ends in a summary (#424); MDK sent no count here, so it says nothing it was not told.
-    await expect(sheet.getByTestId("link-summary")).toHaveAttribute("data-summary", "unknown");
-    await expect(sheet.getByTestId("link-summary")).toContainText("What came over");
-    // The approving device's default says nothing about this one.
-    await expect(sheet.getByTestId("own-name")).toHaveValue("Computer");
-    await sheet.getByTestId("own-name").fill("Desk");
-    await sheet.getByTestId("save-own-name").click();
-    await expect(sheet.getByTestId("name-saved")).toHaveText("Name saved");
-    await shot(page, "link-linked", testInfo);
-    await sheet.getByTestId("link-done").click();
-    await page.getByTestId("subpage-back").click();
-    await expect(page.getByTestId("this-device")).toContainText("Desk");
-  });
-
-  test("that differs ends, warns, and can start again", async ({ page }, testInfo) => {
-    await openDevices(page, testInfo);
-    await openAdvanced(page);
-    await page.getByTestId("link-this-device").click();
-    const sheet = page.getByTestId("new-device-link");
-    await sheet.getByTestId("start-linking").click();
-    await setSnapshot(page, { newDevice: { type: "comparing", code: fakeLinkCode } });
-    await sheet.getByTestId("they-dont-match").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Not linked");
-    await expect(sheet.getByTestId("device-status")).toContainText("someone else may have your profile key");
-    await shot(page, "link-ended", testInfo);
-    await sheet.getByTestId("try-again").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
-  });
-
-  test("goes on in the chat list's banner when its sheet is closed", async ({ page }, testInfo) => {
-    await openDevices(page, testInfo);
-    await openAdvanced(page);
-    await page.getByTestId("link-this-device").click();
-    await page.getByTestId("start-linking").click();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("link-this-device")).toHaveText("Linking in progress…");
-    if (isDesktop(testInfo)) await page.getByTestId("rail-chats").click();
-    else {
-      await page.getByTestId("subpage-back").click();
-      await page.getByTestId("main").getByTestId("back").click();
-      await page.getByTestId("list").getByTestId("back").click();
-    }
-    const banner = page.getByTestId("device-banner");
-    await expect(banner).toContainText("Linking this device");
-    await banner.getByTestId("device-banner-action").click();
-    await expect(page.getByTestId("new-device-link").getByTestId("device-status")).toContainText(
-      "Waiting for your other device",
-    );
-  });
-
-  test("says why MDK refused", async ({ page }, testInfo) => {
-    await openDevices(page, testInfo);
-    await page.evaluate(() =>
-      window.fake.fail("startDeviceLink", { code: "Runtime", details: "device group refused: too_many_devices" }),
-    );
-    await openAdvanced(page);
-    await page.getByTestId("link-this-device").click();
-    await page.getByTestId("start-linking").click();
-    await expect(page.getByTestId("device-error")).toHaveText(
-      "Your profile already has 20 devices. Remove one before linking another.",
-    );
-    await shot(page, "link-refused", testInfo);
-  });
-});
-
 test.describe("adding a device", () => {
-  test("Link a new device warns first, and a request of a device that signed in with its key takes over (#1019)", async ({
+  test("Link a new device warns first, and a request of a device that signed in with its key waits behind it (#473)", async ({
     page,
   }, testInfo) => {
     await openDevices(page, testInfo, "devices");
@@ -470,21 +369,25 @@ test.describe("adding a device", () => {
     await expect(sheet.getByTestId("link-warning")).toContainText("Only link a device that is in front of you.");
     await fits(page);
     await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
-    await expect(page.getByTestId("approve-link")).toBeVisible();
+    // The request is listed, and does not take the place of the link by code.
+    await expect(page.getByTestId("link-request")).toHaveCount(1);
+    await expect(sheet.getByTestId("link-warning")).toBeVisible();
+    await expect(page.getByTestId("approve-link")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
+    await page.getByTestId("link-request").click();
+    await expect(page.getByTestId("approve-link")).toContainText("Link new devices with a code.");
   });
 
-  test("says what to do on a new device that signed in with its key, and its request takes over", async ({ page }, testInfo) => {
+  test("Advanced has no Link to another device, and no flow of MDK's emoji opens anywhere (#473)", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins&devices");
-    await page.getByTestId("new-sign-in").getByTestId("it-was-me").click();
-    const sheet = page.getByTestId("add-device-sheet");
-    await expect(sheet).toContainText("There, open Settings → Linked devices → Advanced and tap “Link to another device”.");
-    await expect(sheet.getByTestId("waiting-request")).toHaveText("Waiting for a request…");
-    await fits(page);
-    await shot(page, "add-device", testInfo);
-    await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
-    await expect(page.getByTestId("approve-link")).toBeVisible();
-    await expect(page.getByTestId("add-device-sheet")).toHaveCount(0);
+    await openAdvanced(page);
+    await expect(page.getByTestId("link-this-device")).toHaveCount(0);
+    await expect(page.getByTestId("link-section")).toHaveCount(0);
+    await page.getByTestId("sign-in").first().getByTestId("sign-in-actions").click();
+    await expect(page.getByRole("menuitem")).not.toContainText(["Link this device…"]);
+    await page.keyboard.press("Escape");
+    expect(await calls(page, "startDeviceLink")).toEqual([]);
   });
 });
 
@@ -507,12 +410,14 @@ test.describe("sign-ins", () => {
     await fits(page);
     await shot974(page, "new-sign-in", testInfo);
 
-    // Yes: MDK links from the new device's side, so it says how and waits for that request.
+    // Yes: devices link by code only (#473), so it puts the card away (MDK's "not now") and opens no way to link it.
     await card.getByTestId("it-was-me").click();
-    await expect(page.getByTestId("add-device-sheet")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await calls(page, "answerSignIn")).map((call) => call.slice(1))).toEqual([
+      ["7".repeat(64), "notNow"],
+    ]);
+    await expect(page.getByTestId("new-sign-in")).toHaveCount(0);
     await expect(page.getByTestId("add-device-sheet")).toHaveCount(0);
-    expect(await calls(page, "answerSignIn")).toEqual([]);
+    await expect(page.getByTestId("approve-link")).toHaveCount(0);
   });
 
   test("No, it wasn't me asks first, rejects it and warns; the device stays", async ({ page }, testInfo) => {
@@ -543,14 +448,14 @@ test.describe("sign-ins", () => {
     await openAdvanced(page);
     const first = page.getByTestId("sign-in").first();
     await first.getByTestId("sign-in-actions").click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Link this device…", "Not now", "This wasn’t me"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Not now", "This wasn’t me"]);
     await shot(page, "sign-in-menu", testInfo);
     await page.getByRole("menuitem", { name: "Not now" }).click();
     await expect.poll(async () => (await calls(page, "answerSignIn"))[0]?.slice(1)).toEqual(["8".repeat(64), "notNow"]);
 
     await page.getByTestId("sign-in").first().getByTestId("sign-in-actions").click();
     // Not now was answered: it is no longer offered.
-    await expect(page.getByRole("menuitem")).toHaveText(["Link this device…", "This wasn’t me"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["This wasn’t me"]);
     await page.getByRole("menuitem", { name: "This wasn’t me" }).click();
     const confirm = page.getByTestId("device-confirm");
     await expect(confirm).toContainText("Mark sign-in as not you?");
@@ -646,36 +551,16 @@ test.describe("#945 the unlinked notice's Delete Everything", () => {
 });
 
 test.describe("#945 a second device", () => {
-  test("is offered linking after its setup, and Link This Device starts the link", async ({ page }, testInfo) => {
-    await goto(page, "signins&setup");
-    const offer = page.getByTestId("new-device-offer");
-    await expect(offer).toContainText("Signed in on another device?");
-    await expect(offer).toContainText("Link this device to your other device to bring your chats here.");
-    await fits(page);
-    await shot945(page, "new-device-offer", testInfo);
-    await offer.getByTestId("confirm").click();
-    const sheet = page.getByTestId("new-device-link");
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
-    await expect.poll(async () => (await calls(page, "startDeviceLink")).length).toBe(1);
-    await fits(page);
-    await shot945(page, "new-device-linking", testInfo);
-  });
-
-  test("put away with Not Now is not offered again", async ({ page }) => {
-    await goto(page, "signins&setup");
-    const offer = page.getByTestId("new-device-offer");
-    await offer.getByTestId("cancel").click();
-    await expect(offer).toHaveCount(0);
-    await expect(page.getByTestId("chats")).toBeVisible();
-    await expect(page.getByTestId("new-device-link")).toHaveCount(0);
-  });
-
-  test("is not offered on a device that was signed in before", async ({ page }) => {
+  // White Noise offers "Signed in on another device?" here, which links by MDK's emoji; devices link by code only (#473).
+  test("is not offered linking by emoji after a sign-in with the key", async ({ page }) => {
     await goto(page, "signins");
     await expect(page.getByTestId("chats")).toBeVisible();
     await page.evaluate(() => window.fake.emit("devicesChanged", { accountIdHex: window.account, part: "signIns" }));
     await expect.poll(async () => (await calls(page, "unrecognizedSignIns")).length).toBeGreaterThan(0);
     await expect(page.getByTestId("new-device-offer")).toHaveCount(0);
+    await expect(page.getByText("Signed in on another device?")).toHaveCount(0);
+    await expect(page.getByTestId("new-device-link")).toHaveCount(0);
+    expect(await calls(page, "startDeviceLink")).toEqual([]);
   });
 });
 

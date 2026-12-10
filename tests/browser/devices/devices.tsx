@@ -12,7 +12,6 @@
 //   ?progress      a newly linked device is being added to chats
 //   ?other         a second profile, Bo, to which a device asks to be linked
 //   ?unlinked      a second profile, Bo, that another device unlinked this one from
-//   ?setup         this device's setup just finished: it is the new one (with ?signins, it is offered linking)
 //   ?history       the chat "Neighbours" holds history from another device, and more is coming
 //   ?long          long names
 //   ?sync          each chat's state for the devices (#424): one on all of them, two waiting, three closed
@@ -219,8 +218,6 @@ function Seeded() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
-    // As a sign-in's setup tells the store once its chats are open.
-    if (params.has("setup")) deviceLinksOf(backend).noteSetupFinished(self);
     setReady(true);
   }, []);
   return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;
@@ -228,11 +225,7 @@ function Seeded() {
 
 // As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.
 const signUp = createSignUp({ service: createIdentityService(backend) });
-const signIn = createSignIn({
-  backend,
-  linksDevices: true,
-  onSetupFinished: (accountIdHex) => deviceLinksOf(backend).noteSetupFinished(accountIdHex),
-});
+const signIn = createSignIn({ backend, linksDevices: true });
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
