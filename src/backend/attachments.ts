@@ -8,6 +8,7 @@ import type {
   AttachmentLocalAsset,
   AttachmentLocalTarget,
   AttachmentTransferState,
+  AttachmentTransferStatus,
   Backend,
 } from "./backend";
 import { unwrap } from "./call";
@@ -23,8 +24,10 @@ const FIND_DEADLINE_MS = 30_000;
  * - `previewLimitExceeded`: it is kept here, and larger than the preview shows.
  * - `stale`: it, or the list it is in, changed meanwhile. Start again.
  * - `storageBlocked`: the device has no room. A retry readmits it.
+ * - `noKey`: this device has no key for it (sent before it joined, and no key came with the history). Never downloaded.
+ * - `failed`: the download failed, or gave up, for the network or the server. A retry may help.
  */
-export type AttachmentReadCode = "previewLimitExceeded" | "stale" | "tooLarge" | "unavailable" | "storageBlocked";
+export type AttachmentReadCode = "previewLimitExceeded" | "stale" | "tooLarge" | "unavailable" | "storageBlocked" | "noKey" | "failed";
 
 export class AttachmentReadError extends Error {
   constructor(
@@ -104,13 +107,15 @@ export interface AttachmentSource {
   wasLocal: boolean;
 }
 
-/** Asks for an attachment. Whether waiting for it makes sense. */
+/** Asks for an attachment. Whether waiting for it makes sense. Throws `noKey` when this device cannot open it, and `failed` when its download failed before. */
 export async function recordDemand(backend: Backend, place: AttachmentPlace, demand: AttachmentDemand): Promise<boolean> {
   const { commands } = backend;
   const { scopeId, groupIdHex, target } = place;
   switch (demand) {
     case "automatic": {
       const { status } = await unwrap(commands.requestAutomaticAttachment(scopeId, groupIdHex, target));
+      if (status.keyUnavailable) throw new AttachmentReadError("noKey");
+      if (status.state === "failed" || status.state === "retryExhausted") throw new AttachmentReadError("failed");
       return canAwait(status.state);
     }
     case "explicit":
@@ -136,9 +141,11 @@ export async function fetchAttachment(
     await new Promise<void>((resolve, reject) => {
       abort = () => reject(signal?.reason);
       signal?.addEventListener("abort", abort);
-      const judge = ({ items: [item] }: { items: { state: AttachmentTransferState }[] }) => {
+      const judge = ({ items: [item] }: { items: AttachmentTransferStatus[] }) => {
         if (item?.state === "ready") resolve();
+        else if (item?.keyUnavailable) reject(new AttachmentReadError("noKey"));
         else if (item?.state === "storageBlocked") reject(new AttachmentReadError("storageBlocked"));
+        else if (item?.state === "failed" || item?.state === "retryExhausted") reject(new AttachmentReadError("failed"));
         else if (!item || !canAwait(item.state)) reject(new AttachmentReadError("unavailable"));
       };
       stop = followSubscription(

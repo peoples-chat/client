@@ -22,6 +22,8 @@ export interface AttachmentLoad {
   failed: boolean;
   /** It is here, and too large or not what it says. */
   unreadable: boolean;
+  /** This device has no key for it: it was sent before the device joined, and no key came with the history. */
+  noKey: boolean;
   /** It was not downloaded by itself. */
   waitsForTap: boolean;
   load: (demand: AttachmentDemand) => Promise<AttachmentSource | null>;
@@ -35,6 +37,7 @@ interface State {
   loading: AttachmentDemand | null;
   failed: boolean;
   unreadable: boolean;
+  noKey: boolean;
   waitsForTap: boolean;
 }
 
@@ -44,8 +47,19 @@ const none = (key: string): State => ({
   loading: null,
   failed: false,
   unreadable: false,
+  noKey: false,
   waitsForTap: false,
 });
+
+/** What a load that did not bring the attachment shows. */
+function afterFailure(error: unknown, demand: AttachmentDemand): Partial<State> {
+  const code = error instanceof AttachmentReadError ? error.code : null;
+  if (code === "noKey") return { noKey: true, failed: false, unreadable: false, waitsForTap: false };
+  const tooLarge = code === "previewLimitExceeded" || code === "tooLarge";
+  // A download that failed for the network offers a retry, also one that started by itself (#466).
+  const failed = !tooLarge && (code === "failed" || failureOffersRetry(demand));
+  return { noKey: false, unreadable: tooLarge, failed, waitsForTap: !tooLarge && !failed };
+}
 
 export interface AttachmentOptions {
   scopeId: string;
@@ -94,7 +108,7 @@ export function useAttachment(options: AttachmentOptions): AttachmentLoad {
       const controller = new AbortController();
       request.current = controller;
       lastDemand.current = demand;
-      update({ loading: demand, failed: false, unreadable: false, waitsForTap: false });
+      update({ loading: demand, failed: false, unreadable: false, noKey: false, waitsForTap: false });
       try {
         const place = { scopeId: asked.scopeId, groupIdHex: asked.groupIdHex, target: asked.target };
         const source = await acquireAttachment(backend, place, asked.mediaType, demand, {
@@ -106,9 +120,7 @@ export function useAttachment(options: AttachmentOptions): AttachmentLoad {
         return source;
       } catch (error) {
         if (request.current !== controller) return null;
-        const tooLarge = error instanceof AttachmentReadError && ["previewLimitExceeded", "tooLarge"].includes(error.code);
-        const failed = !tooLarge && failureOffersRetry(demand);
-        update({ loading: null, unreadable: tooLarge, failed, waitsForTap: !tooLarge && !failed });
+        update({ loading: null, ...afterFailure(error, demand) });
         return null;
       } finally {
         if (request.current === controller) request.current = null;
@@ -123,8 +135,8 @@ export function useAttachment(options: AttachmentOptions): AttachmentLoad {
   const place = target && `${scopeId} ${groupIdHex} ${target.messageIdHex} ${target.sourceMessageIdHex} ${target.attachmentIndex}`;
   useEffect(() => {
     if (!visible || place === null) return;
-    const { source, failed, unreadable } = latest.current.state;
-    if (!source && !failed && !unreadable && request.current === null) void load("automatic");
+    const { source, failed, unreadable, noKey } = latest.current.state;
+    if (!source && !failed && !unreadable && !noKey && request.current === null) void load("automatic");
     return () => {
       // A press goes on although the row scrolled away; what loads by itself does not.
       if (lastDemand.current !== "automatic" || request.current === null) return;

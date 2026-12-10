@@ -243,4 +243,4 @@ impl OpenWindow {
 // Not in this folder: every file here is an area.
 #[cfg(test)]
 #[path = "../conversation/command_tests.rs"]
-mod command_tests;
+pub(crate) mod command_tests;

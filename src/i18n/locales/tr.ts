@@ -843,6 +843,7 @@ export const tr: Translation = {
   "media.save": "Kaydet",
   "media.save-failed": "Medya kaydedilemedi.",
   "media.saved-to-photos": "Fotoğraflar'a kaydedildi",
+  "media.try-again": "Tekrar dene",
   "media.unavailable": "Medya kullanılamıyor",
   "media.unreadable": "Ek okunamadı",
   "media.unsupported": "Desteklenmeyen ek.",

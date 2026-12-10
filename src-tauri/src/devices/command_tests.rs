@@ -3,12 +3,13 @@
 
 use std::{
     future::Future,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use cgka_traits::TransportEndpoint;
-use marmot_app::AccountSetupRequest;
+use marmot_app::{AccountSetupRequest, MediaUploadAttachmentRequest, MediaUploadRequest};
 use nostr::prelude::{Keys, ToBech32};
 use serde_json::{Value, json};
 use tauri::{
@@ -22,10 +23,16 @@ use crate::{
     accounts::{Accounts, Notice},
     commands::{
         chats::command_tests::{TURN, relay::TestRelay},
+        conversation::command_tests::attachments::MediaServer,
         groups::command_tests::{Kit, code, settled, wire},
+        media_read::{
+            attachment_history_page, attachment_local_assets, attachment_transfer_snapshot,
+            request_explicit_attachment,
+        },
     },
     devices::events::{Told, told},
     groups::lifecycle::events::follow_events,
+    media::read::AttachmentLocalTarget,
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
@@ -65,8 +72,15 @@ struct Device {
 
 impl Device {
     async fn sign_in(relay: &TestRelay, nsec: &str) -> Self {
+        Self::sign_in_with_media(relay, nsec, Vec::new()).await
+    }
+
+    /// The same where new chats keep their attachments on these servers.
+    async fn sign_in_with_media(relay: &TestRelay, nsec: &str, media: Vec<String>) -> Self {
         let app_data = tempfile::tempdir().expect("temporary directory");
-        let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
+        let mut config =
+            testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
+        config.deployment.new_group_media_endpoints = media;
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
         let told_here: Arc<Mutex<Vec<Told>>> = Arc::default();
@@ -706,6 +720,244 @@ async fn a_key_package_is_published_once_and_only_when_a_link_lacks_it() {
         asking(vec![MISSING], Err(AppError::TransportClosed)).await,
         (Err(AppError::TransportClosed), 1, 1)
     ));
+}
+
+/// The account's database on a device, opened for a write of the test's own, as MDK v0.22.0 keeps and keys it: `accounts/<label>/session.sqlite`, with a key
+/// derived from the account's secret and the salt beside it (`marmot-app/src/sqlcipher.rs`,
+/// `derive_sqlcipher_key_material`, kind `Session`).
+fn account_database(app_data: &Path, label: &str, keys: &Keys) -> rusqlite::Connection {
+    fn find(folder: &Path, label: &str) -> Option<PathBuf> {
+        for entry in std::fs::read_dir(folder).ok()?.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(found) = find(&path, label) {
+                    return Some(found);
+                }
+            } else if path.file_name() == Some("session.sqlite".as_ref())
+                && path.parent().and_then(Path::file_name) == Some(label.as_ref())
+            {
+                return Some(path);
+            }
+        }
+        None
+    }
+    let database = find(app_data, label).expect("the account's database");
+    // MDK counts every write to a chat's state; this one it is told of, so that it does not take it for a stranger's.
+    storage_sqlite::expect_uncounted_writes_for_test(&database);
+    let salt = std::fs::read_to_string(database.with_file_name("session.sqlite.salt"));
+    let salt = hex::decode(salt.expect("its salt").trim()).expect("hex");
+    let secret = Zeroizing::new(keys.secret_key().to_secret_bytes());
+    let hkdf = hkdf::Hkdf::<sha2::Sha256>::new(Some(&salt), secret.as_slice());
+    let mut info = Vec::new();
+    let public = keys.public_key().to_bytes();
+    for part in [
+        b"marmot-app-sqlcipher-key".as_slice(),
+        b"marmot-app/session-sqlcipher-key/v2",
+        label.as_bytes(),
+        public.as_slice(),
+    ] {
+        info.extend_from_slice(&(part.len() as u64).to_be_bytes());
+        info.extend_from_slice(part);
+    }
+    let mut key = Zeroizing::new([0_u8; 32]);
+    hkdf.expand(&info, key.as_mut_slice()).expect("a key");
+    let connection = rusqlite::Connection::open(&database).expect("open");
+    let key = storage_sqlite::SqlCipherKey::raw(*key);
+    let hardening = storage_sqlite::SqlCipherHardening::cipher_only();
+    storage_sqlite::open_hardened_sqlcipher(&connection, &key, hardening).expect("the right key");
+    connection
+}
+
+/// A picture of its own for each chat.
+fn picture(chat: &str) -> MediaUploadAttachmentRequest {
+    MediaUploadAttachmentRequest {
+        file_name: format!("{chat}.png"),
+        media_type: "image/png".to_owned(),
+        plaintext: format!("a picture in {chat}").into_bytes(),
+        dim: None,
+        thumbhash: None,
+    }
+}
+
+impl Device {
+    /// The chat's only picture, once it is here.
+    async fn picture(&self, group: &str) -> AttachmentLocalTarget {
+        eventually("the picture on this device", || async {
+            let page = attachment_history_page(
+                self.scope,
+                group.to_owned(),
+                10,
+                None,
+                self.runtime(),
+                self.session(),
+            );
+            let page = wire(page.await.expect("a page"));
+            let entry = page["entries"].as_array()?.first()?.clone();
+            let target = json!({
+                "messageIdHex": entry["messageIdHex"],
+                "sourceMessageIdHex": entry["sourceMessageIdHex"],
+                "attachmentIndex": entry["attachment"]["attachmentIndex"],
+            });
+            Some(serde_json::from_value(target).expect("a target"))
+        })
+        .await
+    }
+
+    async fn transfer(&self, group: &str, target: &AttachmentLocalTarget) -> Value {
+        let read = attachment_transfer_snapshot(
+            self.scope,
+            group.to_owned(),
+            vec![target.clone()],
+            self.runtime(),
+            self.session(),
+        );
+        wire(read.await.expect("a snapshot"))["items"][0].clone()
+    }
+
+    /// Asks for the picture as a tap does, and waits until its download is in one of these states.
+    async fn tap(&self, group: &str, target: &AttachmentLocalTarget, states: &[&str]) -> Value {
+        let tap = request_explicit_attachment(
+            self.scope,
+            group.to_owned(),
+            target.clone(),
+            self.runtime(),
+            self.session(),
+        );
+        assert!(tap.await.expect("asked").is_some());
+        eventually(&format!("one of {states:?}"), || async {
+            let status = self.transfer(group, target).await;
+            let state = status["state"].as_str().unwrap_or_default();
+            states.contains(&state).then_some(status)
+        })
+        .await
+    }
+}
+
+/// #466: pictures sent before a device was linked. The history that the linking device sends carries each one's key, so
+/// the new device opens it although it was not in the epoch it was sent in. One without a key is never downloaded, and
+/// its download says why instead of waiting for ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_key() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let server = MediaServer::start().await;
+    let keys = Keys::generate();
+    let nsec = keys.secret_key().to_bech32().expect("nsec");
+    let first = Device::sign_in_with_media(&relay, &nsec, vec![server.url.clone()]).await;
+    let me = first.account.account_id_hex.clone();
+    let lease = first.owner.lease().expect("lease");
+    let runtime = &lease.runtime;
+    let relays = vec![TransportEndpoint(relay.url().to_owned())];
+    let setup = AccountSetupRequest {
+        default_relays: relays.clone(),
+        bootstrap_relays: relays.clone(),
+        inbox_relays: relays,
+        publish_missing_relay_lists: true,
+        publish_initial_key_package: true,
+        ..Default::default()
+    };
+    let friend = runtime.create_identity(setup).await.expect("a friend");
+    let friend = friend.account.account_id_hex;
+
+    // Before the link: a picture in each of two chats.
+    let mut chats = Vec::new();
+    for name in ["Kept", "Forgotten"] {
+        let group = runtime.create_group(&me, name, std::slice::from_ref(&friend), None);
+        let group = group.await.expect("a chat").operation.expect("a group");
+        let request = MediaUploadRequest {
+            attachments: vec![picture(name)],
+            caption: None,
+            send: false,
+            blossom_server: Some(server.url.clone()),
+            message_tags: vec![],
+        };
+        let uploaded = runtime.upload_media(&me, &group, request).await;
+        let references = uploaded.expect("uploaded").attachments;
+        let references = references.into_iter().map(|one| one.reference).collect();
+        let sent = runtime.send_media_attachments(&me, &group, references, None);
+        sent.await.expect("sent");
+        chats.push(hex::encode(group.as_slice()));
+    }
+    drop(lease);
+    let [kept, forgotten] = [chats[0].clone(), chats[1].clone()];
+
+    // The link, with the history, as the app asks for it.
+    let second = Device::sign_in(&relay, &nsec).await;
+    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    settled(start).await.expect("start");
+    let prompt = first.prompt("comparing").await;
+    let prompt_id = prompt["promptId"].as_str().expect("an id").to_owned();
+    let choices: DeviceLinkChoices = serde_json::from_value(
+        json!({ "label": "Phone", "addToAllChats": true, "bringHistory": true }),
+    )
+    .expect("choices");
+    let linking = || {
+        link_device(
+            first.scope,
+            prompt_id.clone(),
+            choices.clone(),
+            first.runtime(),
+            first.session(),
+        )
+    };
+    settled(linking).await.expect("link");
+    let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
+    settled(confirm).await.expect("confirm");
+    second.link("linked").await;
+
+    // Both pictures came with the history, each with its key; the new device has no media secret of those epochs.
+    let (kept_picture, forgotten_picture) = (
+        second.picture(&kept).await,
+        second.picture(&forgotten).await,
+    );
+    let database = account_database(second._app_data.path(), &second.account.account_ref, &keys);
+    for (group, target) in [(&kept, &kept_picture), (&forgotten, &forgotten_picture)] {
+        let keys = "SELECT count(*) FROM imported_media_file_keys WHERE group_id_hex = ?1 AND message_id_hex = ?2";
+        let imported: i64 = database
+            .query_row(keys, [group, &target.message_id_hex], |row| row.get(0))
+            .expect("keys");
+        let secrets = "SELECT count(*) FROM encrypted_media_epoch_secrets WHERE group_id_hex = ?1 AND source_epoch <= 1";
+        let secrets: i64 = database
+            .query_row(secrets, [group], |row| row.get(0))
+            .expect("secrets");
+        assert_eq!((imported, secrets), (1, 0));
+    }
+    // The second one's key is taken away, as when it does not come: the sending device had no secret of that epoch any
+    // more (MDK sends only what it has; while its MLS state holds an epoch, it derives the secret again).
+    let forget = "DELETE FROM imported_media_file_keys WHERE group_id_hex = ?1";
+    assert_eq!(database.execute(forget, [&forgotten]).expect("forget"), 1);
+    drop(database);
+
+    // The picture whose key came with the history opens, from the epoch the new device was never in.
+    let target = kept_picture;
+    let status = second.tap(&kept, &target, &["ready", "failed"]).await;
+    assert_eq!(status["state"], "ready", "{status}");
+    assert_eq!(status["keyUnavailable"], false);
+    let assets = attachment_local_assets(
+        second.scope,
+        kept.clone(),
+        vec![target],
+        second.runtime(),
+        second.session(),
+    );
+    let assets = wire(assets.await.expect("assets"));
+    assert_eq!(assets[0]["byteCount"], picture("Kept").plaintext.len());
+
+    // The one that came without a key is never downloaded, and says why.
+    let downloads = server.downloads();
+    let target = forgotten_picture;
+    let status = second
+        .tap(&forgotten, &target, &["retryScheduled", "failed", "ready"])
+        .await;
+    assert_eq!(
+        (&status["state"], &status["keyUnavailable"]),
+        (&json!("retryScheduled"), &json!(true)),
+        "{status}"
+    );
+    assert_eq!(status["attempt"], 0);
+    assert_eq!(server.downloads(), downloads, "nothing was fetched");
+    first.shut_down().await;
+    second.shut_down().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

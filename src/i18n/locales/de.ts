@@ -857,6 +857,7 @@ export const de: Translation = {
   "media.save": "Speichern",
   "media.save-failed": "Medien konnten nicht gespeichert werden.",
   "media.saved-to-photos": "In Fotos gespeichert",
+  "media.try-again": "Erneut versuchen",
   "media.unavailable": "Medien nicht verfügbar",
   "media.unreadable": "Anhang konnte nicht gelesen werden",
   "media.unsupported": "Nicht unterstützter Anhang.",

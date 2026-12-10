@@ -857,6 +857,7 @@ export const pt: Translation = {
   "media.save": "Salvar",
   "media.save-failed": "Não foi possível salvar a mídia.",
   "media.saved-to-photos": "Salvo em Fotos",
+  "media.try-again": "Tentar novamente",
   "media.unavailable": "Mídia não disponível",
   "media.unreadable": "Não foi possível ler o anexo",
   "media.unsupported": "Anexo não suportado.",

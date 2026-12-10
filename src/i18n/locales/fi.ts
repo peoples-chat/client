@@ -875,6 +875,7 @@ export const fi: Translation = {
   "media.save": "Tallenna",
   "media.save-failed": "Mediaa ei voitu tallentaa.",
   "media.saved-to-photos": "Tallennettu Kuviin",
+  "media.try-again": "Yritä uudelleen",
   "media.unavailable": "Media ei ole saatavilla",
   "media.unreadable": "Liitettä ei voitu lukea",
   "media.unsupported": "Liitettä ei tueta.",

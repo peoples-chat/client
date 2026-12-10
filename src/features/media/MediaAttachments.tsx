@@ -125,13 +125,18 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
     visible,
     byteLimit: isVideo ? null : imageByteLimit,
   });
-  const { source, loading, failed, unreadable, waitsForTap, load, broke } = attachment;
+  const { source, loading, failed, unreadable, noKey, waitsForTap, load, broke } = attachment;
 
   const press = async () => {
     place.intent.current += 1;
     const pressed = place.intent.current;
     if (item.isGif && source && !failed) {
       setRound((count) => count + 1);
+      return;
+    }
+    // Once more, in case a key came meanwhile: an explicit download also derives what it can (MDK).
+    if (noKey) {
+      await load("retry");
       return;
     }
     if (isVideo) {
@@ -154,8 +159,10 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
   const length = isVideo ? durationLabel(duration) : null;
   if (length) label = `${label}, ${length}`;
   if (hidden > 0) label = `${label}, ${t("media.more-of", { count: hidden })}`;
-  if (!isVideo && waitsForTap) label = `${label}, ${t("media.download")}`;
-  else if (failed) label = `${label}, ${t("ui.retry")}`;
+  const noKeyText = t(isVideo ? "media.no-key-video" : "media.no-key-photo");
+  if (noKey) label = `${label}, ${noKeyText}`;
+  else if (!isVideo && waitsForTap) label = `${label}, ${t("media.download")}`;
+  else if (failed) label = `${label}, ${t("media.try-again")}`;
   else if (unreadable) label = `${label}, ${t("media.unreadable")}`;
   else if (item.isGif && source) label = `${label}, ${t("media.play-gif")}`;
 
@@ -167,6 +174,13 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
         <Spinner size={22} />
       </span>
     );
+  } else if (noKey) {
+    over = (
+      <span className="media-badge media-note" data-testid="media-no-key">
+        <Icon name="lock" size={18} />
+        {noKeyText}
+      </span>
+    );
   } else if (isVideo) {
     over = (
       <span className="media-badge media-round media-play">
@@ -175,9 +189,9 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
     );
   } else if (failed) {
     over = (
-      <span className="media-badge media-pill">
+      <span className="media-badge media-pill" data-testid="media-try-again">
         <RetryIcon size={16} />
-        {t("ui.retry")}
+        {t("media.try-again")}
       </span>
     );
   } else if (unreadable) {
@@ -201,7 +215,9 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
       // Not delivered yet: there is nothing to open.
       disabled={target === null}
       data-kind={item.isGif ? "gif" : item.kind}
-      data-state={failed ? "failed" : unreadable ? "unreadable" : source ? "ready" : spins ? "loading" : waitsForTap ? "tap" : "waiting"}
+      data-state={
+        noKey ? "noKey" : failed ? "failed" : unreadable ? "unreadable" : source ? "ready" : spins ? "loading" : waitsForTap ? "tap" : "waiting"
+      }
       data-testid="media-tile"
       onClick={() => void press()}
     >

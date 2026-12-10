@@ -127,10 +127,53 @@ describe("a picture in a bubble", () => {
     backend.setAttachment(groupIdHex, target(id), { state: "failed" });
     fireEvent.click(tile());
     await waitFor(() => expect(stateOf()).toBe("failed"));
-    expect(tile().getAttribute("aria-label")).toBe("Image, Retry");
+    expect(tile().getAttribute("aria-label")).toBe("Image, Try again");
     fireEvent.click(tile());
     expect(await screen.findByTestId("viewer")).toBeTruthy();
     expect(backend.calls("downloadAttachmentAgain")).toHaveLength(1);
+  });
+
+  // #466: a download that failed for the network, also one that started by itself, offers a retry.
+  it("offers to try again when a download that started by itself failed", async () => {
+    const { backend, ids } = await show([withMedia(ana, "", photo())], { online: false });
+    await waitFor(() => expect(stateOf()).toBe("tap"));
+    const [id = ""] = ids;
+    backend.setAttachment(groupIdHex, target(id), { state: "failed", attempt: 2 });
+    await act(() => backend.commands.setMediaConnectivity(true));
+    await waitFor(() => expect(stateOf()).toBe("failed"));
+    expect(within(tile()).getByTestId("media-try-again").textContent).toBe("Try again");
+    expect(backend.calls("requestExplicitAttachment")).toHaveLength(0);
+    fireEvent.click(tile());
+    await waitFor(() => expect(backend.calls("downloadAttachmentAgain")).toHaveLength(1));
+    expect(await screen.findByTestId("viewer")).toBeTruthy();
+  });
+
+  // #466: sent before this device was linked, and no key came with the history.
+  it("says when this device has no key to open it, instead of staying a blur", async () => {
+    const { backend, ids } = await show(
+      [withMedia(ana, "", fakeReference("a.jpg", "image/jpeg", { thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" }))],
+      { online: false },
+    );
+    await waitFor(() => expect(stateOf()).toBe("tap"));
+    const [id = ""] = ids;
+    backend.setAttachment(groupIdHex, target(id), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
+    await act(() => backend.commands.setMediaConnectivity(true));
+    await waitFor(() => expect(stateOf()).toBe("noKey"));
+    expect(within(tile()).getByTestId("media-no-key").textContent).toBe("Can't open this photo on this device");
+    expect(tile().getAttribute("aria-label")).toBe("Image, Can't open this photo on this device");
+    expect(within(tile()).getByTestId("thumbhash")).toBeTruthy();
+    expect(within(tile()).queryByTestId("media-try-again")).toBeNull();
+
+    // A press asks once more; without a key it stays so, and nothing opens.
+    fireEvent.click(tile());
+    await waitFor(() => expect(backend.calls("downloadAttachmentAgain")).toHaveLength(1));
+    await waitFor(() => expect(stateOf()).toBe("noKey"));
+    expect(screen.queryByTestId("viewer")).toBeNull();
+
+    // Also when the download has given up, and in Danish.
+    backend.setAttachment(groupIdHex, target(id), { state: "failed", attempt: 0, keyUnavailable: true });
+    act(() => setLanguage("da"));
+    await waitFor(() => expect(within(tile()).getByTestId("media-no-key").textContent).toBe("Billedet kan ikke åbnes på denne enhed"));
   });
 
   it("of a message that is not delivered yet cannot be pressed", async () => {

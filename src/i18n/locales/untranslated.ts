@@ -603,6 +603,8 @@ export const untranslated: Missing = {
   "media.at": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.image-zoomed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.more-of": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "media.no-key-photo": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "media.no-key-video": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.play-gif": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.previous": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.save-to-phone": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

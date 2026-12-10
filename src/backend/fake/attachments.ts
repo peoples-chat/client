@@ -43,6 +43,7 @@ const unavailable: AttachmentTransferStatus = {
   received: 0,
   total: null,
   retryAt: null,
+  keyUnavailable: false,
 };
 
 export function createFakeAttachments(
@@ -103,7 +104,12 @@ export function createFakeAttachments(
       return known?.accountIdHex === accountIdHex ? known : undefined;
     },
     download(accountIdHex, groupIdHex, target) {
-      const { attempt } = status(accountIdHex, groupIdHex, target);
+      const { attempt, keyUnavailable } = status(accountIdHex, groupIdHex, target);
+      // MDK puts off what it has no key for, before any download, every time it is asked again.
+      if (keyUnavailable) {
+        change(accountIdHex, groupIdHex, target, { state: "retryScheduled", attempt: 0, received: 0, total: null });
+        return;
+      }
       const total = FAKE_ATTACHMENT_BYTES;
       change(accountIdHex, groupIdHex, target, { state: "downloading", attempt: attempt + 1, received: total / 4, total });
       const finish = () => {

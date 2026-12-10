@@ -856,6 +856,7 @@ export const zhHans: Translation = {
   "media.save": "保存",
   "media.save-failed": "无法保存媒体文件。",
   "media.saved-to-photos": "已保存到“照片”",
+  "media.try-again": "重试",
   "media.unavailable": "媒体不可用",
   "media.unreadable": "无法读取附件",
   "media.unsupported": "不支持的附件。",
