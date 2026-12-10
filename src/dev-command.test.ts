@@ -587,7 +587,7 @@ describe("the port", () => {
   });
 
   it("is checked before anything starts, and the message names what holds it", async () => {
-    const lsof = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncnode\n" : args.includes("cwd,txt") ? "p4242\nfcwd\nn/Users/me/other-checkout\n" : null);
+    const lsof = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncnode\n" : args.includes("cwd") ? "p4242\nfcwd\nn/Users/me/other-checkout\n" : null);
     const taken = computer({ portFree: async (number) => number !== 1500, run: (program, args) => (program === "lsof" ? lsof(args) : null) });
     expect(portHolder(taken, 1500)).toBe("node (pid 4242) in /Users/me/other-checkout");
     await expect(start("web", undefined, taken, [], undefined, "1500")).rejects.toThrow(
@@ -600,20 +600,41 @@ describe("the port", () => {
     await expect(start("desktop", undefined, unknown)).rejects.toThrow("port 1420 is in use, probably another `npm run dev`. Stop that one, or choose another port");
   });
 
-  it("is named after the program, not its main thread, as lsof reports it on Linux", () => {
-    // On Linux lsof's command is /proc/<pid>/comm, which Node sets to its main thread's name; the executable is the first txt.
-    const linux = (args: string[]) =>
-      args.includes("-iTCP:1500")
-        ? "p4242\ncMainThread\nf21\n"
-        : args.includes("cwd,txt")
-          ? "p4242\nfcwd\nn/home/me/other-checkout\nftxt\nn/usr/local/bin/node\nfmem\nn/usr/lib/x86_64-linux-gnu/libc.so.6\n"
-          : null;
-    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? linux(args) : null) }), 1500)).toBe("node (pid 4242) in /home/me/other-checkout");
-    // A program replaced on disk while running, and one whose files lsof may not read: it falls back to the command name.
-    const replaced = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncMainThread\n" : "p4242\nftxt\nn/usr/bin/node (deleted)\n");
-    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? replaced(args) : null) }), 1500)).toBe("node (pid 4242)");
-    const hidden = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncpython3\n" : null);
-    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? hidden(args) : null) }), 1500)).toBe("python3 (pid 4242)");
+  describe("is named after the program, not its main thread as lsof reports it on Linux", () => {
+    // On Linux lsof's command is /proc/<pid>/comm, which Node sets to its main thread's name, and lsof need not list the
+    // executable (GitHub's runner, #462). The working folder still comes from lsof.
+    type Answers = { lsof?: string; cwd?: string | null; readlink?: string | null; ps?: string | null };
+    const holder = ({ lsof = "p4242\ncMainThread\nf21\n", cwd = "p4242\nfcwd\nn/home/me/other-checkout\n", readlink = null, ps = null }: Answers) => {
+      const asked: string[] = [];
+      const run = (program: string, args: string[]) => {
+        asked.push([program, ...args].join(" "));
+        if (program === "lsof") return args.includes("-iTCP:1500") ? lsof : args.join(" ") === "-a -p 4242 -d cwd -Fn" ? cwd : null;
+        if (program === "readlink") return args[0] === "/proc/4242/exe" ? readlink : null;
+        if (program === "ps") return args.join(" ") === "-p 4242 -o args=" ? ps : null;
+        return null;
+      };
+      return { name: portHolder(computer({ run }), 1500), asked };
+    };
+
+    it("first from /proc/<pid>/exe, on Linux, even when lsof says MainThread", () => {
+      const linux = holder({ readlink: "/usr/local/bin/node\n", ps: "python3 server.py\n" });
+      expect(linux.name).toBe("node (pid 4242) in /home/me/other-checkout");
+      expect(linux.asked).not.toContain("ps -p 4242 -o args=");
+      // A program replaced on disk while it runs.
+      expect(holder({ readlink: "/opt/hostedtoolcache/node/22.12.0/x64/bin/node (deleted)\n" }).name).toBe("node (pid 4242) in /home/me/other-checkout");
+    });
+
+    it("else from the first word of its command line, as on macOS, or when /proc cannot be read", () => {
+      // No /proc (macOS), or one this user may not read: readlink fails.
+      expect(holder({ ps: "/usr/local/bin/node /tmp/checkout/node_modules/vite/bin/vite.js --port 1500\n" }).name).toBe("node (pid 4242) in /home/me/other-checkout");
+      expect(holder({ readlink: "", ps: "  node scripts/dev.ts web\n" }).name).toBe("node (pid 4242) in /home/me/other-checkout");    });
+
+    it("and only last from lsof's command name, or says it does not know", () => {
+      expect(holder({}).name).toBe("MainThread (pid 4242) in /home/me/other-checkout");
+      expect(holder({ lsof: "p4242\ncpython3\n", ps: "\n", cwd: null }).name).toBe("python3 (pid 4242)");
+      expect(holder({ lsof: "p4242\n", cwd: null }).name).toBe("a program (pid 4242)");
+      expect(holder({ lsof: "" }).name).toBeUndefined();
+    });
   });
 
   it("is refused for the browser with a device or a relay, and needs the packages", async () => {

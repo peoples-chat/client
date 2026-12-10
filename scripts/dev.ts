@@ -84,7 +84,7 @@ export function takePort(args: string[]): { port?: string; rest: string[] } {
   return { port, rest };
 }
 
-/** The name and path lsof gives for each of the files it lists with `-Fn`, such as `cwd` and `txt`, first one first. */
+/** The name and path lsof gives for each of the files it lists with `-Fn`, such as `cwd`, first one first. */
 function lsofFiles(output: string): [string, string][] {
   const files: [string, string][] = [];
   let descriptor: string | undefined;
@@ -98,18 +98,31 @@ function lsofFiles(output: string): [string, string][] {
   return files;
 }
 
+/** The last part of a path: `node` for `/usr/local/bin/node`. */
+const lastPart = (path: string | undefined) => path?.split(/[/\\]/).pop() || undefined;
+
 /**
- * What listens on the port, from `lsof`: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell.
- * The program is named after its executable (the first `txt` file), not lsof's command name: on Linux that is the name
- * of the process's main thread, which Node calls `MainThread`.
+ * The program a process runs, named after its executable: on Linux the target of `/proc/<pid>/exe`, else (and on macOS)
+ * the first word of its command line, `ps -p <pid> -o args=`. Both work for any process of the same user. Not lsof's
+ * command name: on Linux that is /proc/<pid>/comm, the name of the main thread, which Node calls `MainThread`; nor its
+ * `txt` file, which lsof on GitHub's Linux runner did not give (#451, #462).
+ */
+function programOf(system: System, pid: string): string | undefined {
+  const executable = system.run("readlink", [`/proc/${pid}/exe`])?.trim().replace(/ \(deleted\)$/, "");
+  if (lastPart(executable)) return lastPart(executable);
+  return lastPart(system.run("ps", ["-p", pid, "-o", "args="])?.trim().split(/\s+/)[0]);
+}
+
+/**
+ * What listens on the port: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell. The process and its
+ * working folder come from `lsof`; the program from {@link programOf}, with lsof's command name as the last resort.
  */
 export function portHolder(system: System, port: number): string | undefined {
   const listening = system.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"]);
   const pid = /^p(\d+)$/m.exec(listening ?? "")?.[1];
   if (!pid) return undefined;
-  const files = lsofFiles(system.run("lsof", ["-a", "-p", pid, "-d", "cwd,txt", "-Fn"]) ?? "");
-  const executable = files.find(([descriptor]) => descriptor === "txt")?.[1].replace(/ \(deleted\)$/, "");
-  const program = executable?.split(/[/\\]/).pop() || /^c(.+)$/m.exec(listening ?? "")?.[1] || "a program";
+  const program = programOf(system, pid) || /^c(.+)$/m.exec(listening ?? "")?.[1] || "a program";
+  const files = lsofFiles(system.run("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]) ?? "");
   const folder = files.find(([descriptor]) => descriptor === "cwd")?.[1];
   return `${program} (pid ${pid})${folder ? ` in ${folder}` : ""}`;
 }
