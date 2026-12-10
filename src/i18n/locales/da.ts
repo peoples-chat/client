@@ -1534,6 +1534,7 @@ export const da: Translation = {
   "messages.poll-named": "Afstemning: {question}",
   "messages.poll-unavailable": "Denne afstemning kan ikke vises.",
   "messages.read-more": "Læs mere",
+  "messages.reaction": {"one":"{emoji}, {count} reaktion","other":"{emoji}, {count} reaktioner"},
   "messages.reactions": {"one":"{count} reaktion","other":"{count} reaktioner"},
   "messages.reply-to": "Svar til {name}",
   "messages.reported": "Anmeldt besked",

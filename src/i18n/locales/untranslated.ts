@@ -586,6 +586,7 @@ export const untranslated: Missing = {
   "messages.link-opens-host": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "messages.message-from": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "messages.message-from-you": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "messages.reaction": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "messages.reactions": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "messages.who-reacted": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.content": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

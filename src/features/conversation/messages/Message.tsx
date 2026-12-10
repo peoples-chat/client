@@ -2,7 +2,8 @@
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: MessageBubble.swift, ChatSurfacePresentation.swift
 // (MessageMetadataFooter, MessageFailureNotice), GroupSystemEventRow.swift, AgentEventRow.swift and TimelineStore.swift
 // (replyPreview: no quote of somebody blocked), with MessageBubble.swift's GroupMessageIdentityLane and GroupMessageAvatar
-// and TimelineItem.swift (showsAvatar: the picture at the end of a run). Drawn as m-chat and m-group-chat.
+// and TimelineItem.swift (showsAvatar: the picture at the end of a run). Drawn as m-chat and m-group-chat. The reaction
+// chips follow whitenoise-android ui/conversation/reactions/ReactionPills.kt (no count on a single reaction).
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
 import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
@@ -526,6 +527,14 @@ function Footer({
 
 const maxChips = 4;
 
+type Reaction = TimelineRow["message"]["references"]["reactions"]["items"][number];
+
+/** ReactionPills.kt (ReactionPillSurface): the count shows from two on; a single reaction is its emoji alone. */
+function chipText(item: Reaction): string {
+  const emoji = elided(reactionEmoji(item.emoji), 8);
+  return item.count > 1 ? `${emoji} ${item.count}` : emoji;
+}
+
 function Reactions({
   reactions,
   onShow,
@@ -538,6 +547,7 @@ function Reactions({
   const t = useT();
   const shown = reactions.items.slice(0, maxChips);
   const hidden = reactions.items.length - shown.length + reactions.omittedKinds;
+  const chipLabel = (item: Reaction) => t("messages.reaction", { emoji: elided(reactionEmoji(item.emoji), 8), count: item.count });
   if (onToggle && onShow) {
     return (
       <div className="message-reactions" role="group" aria-label={t("messages.reactions", { count: reactions.totalCount })} data-testid="reactions">
@@ -549,9 +559,10 @@ function Reactions({
             aria-pressed={item.viewerReacted}
             data-reaction={item.emoji}
             data-testid="reaction"
+            aria-label={chipLabel(item)}
             onClick={() => onToggle(item.emoji)}
           >
-            {elided(reactionEmoji(item.emoji), 8)} {item.count}
+            {chipText(item)}
           </button>
         ))}
         {/* Everybody can also be seen by holding a reaction; the keyboard and screen readers have this. */}
@@ -571,8 +582,13 @@ function Reactions({
     <>
       <span className="ui-visually-hidden">{t("messages.reactions", { count: reactions.totalCount })}</span>
       {shown.map((item) => (
-        <span key={item.emoji} className={classes("message-chip", item.viewerReacted && "message-chip-own")}>
-          {elided(reactionEmoji(item.emoji), 8)} {item.count}
+        <span
+          key={item.emoji}
+          className={classes("message-chip", item.viewerReacted && "message-chip-own")}
+          role="img"
+          aria-label={chipLabel(item)}
+        >
+          {chipText(item)}
         </span>
       ))}
       {hidden > 0 && <span className="message-chip">+{hidden}</span>}

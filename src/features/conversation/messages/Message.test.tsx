@@ -675,7 +675,25 @@ describe("lines and cards", () => {
 
   it("show four kinds of reactions and how many more", async () => {
     await show(stateMessages());
-    expect(screen.getByTestId("reactions").textContent).toBe("8 reactions👍 1❤️ 2😂 3🎉 4+2");
+    expect(screen.getByTestId("reactions").textContent).toBe("8 reactions👍❤️ 2😂 3🎉 4+2");
+  });
+
+  // ReactionPills.kt: a count of one is not drawn, and the accessible name still has it.
+  it("show one reaction as its emoji alone, saying how many to a screen reader", async () => {
+    await show(stateMessages());
+    expect(screen.getByRole("img", { name: "👍, 1 reaction" }).textContent).toBe("👍");
+    expect(screen.getByRole("img", { name: "❤️, 2 reactions" }).textContent).toBe("❤️ 2");
+    cleanup();
+    await show(stateMessages(), { actions: { toggleReaction: vi.fn(), showReactions: vi.fn() } });
+    const chips = screen.getAllByTestId("reaction");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["👍", "❤️ 2", "😂 3", "🎉 4"]);
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "👍, 1 reaction",
+      "❤️, 2 reactions",
+      "😂, 3 reactions",
+      "🎉, 4 reactions",
+    ]);
+    expect(screen.getByRole("button", { name: "👍, 1 reaction" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 
