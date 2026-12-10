@@ -53,7 +53,7 @@ test("the radio card's chevron opens This radio: model, firmware, battery, link 
   await shot(page, "this-radio-forget", testInfo);
   await page.getByTestId("radio-forget-dialog").getByTestId("confirm").click();
   await expect(page.getByTestId("radio-settings")).toBeVisible();
-  await expect(page.getByTestId("radio-name")).toHaveText("No radio paired");
+  await expect(page.getByTestId("radio-intro")).toBeVisible();
 });
 
 test("over USB: the cable and its port, and no battery reading", async ({ page }, testInfo) => {

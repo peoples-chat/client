@@ -40,14 +40,18 @@ test("the Radio row is in the settings, after Linked devices", async ({ page }, 
   await shot(page, "settings-row", testInfo);
 });
 
-test("without a radio: No radio paired, Pair a radio, and the contacts by mesh", async ({ page }, testInfo) => {
+// Short before pairing (UI spec U23, #427, board 7.10.1): two sentences and Pair a radio.
+test("without a radio: two sentences and Pair a radio", async ({ page }, testInfo) => {
   await openRadio(page, testInfo);
-  await expect(page.getByTestId("radio-name")).toHaveText("No radio paired");
+  await expect(page.getByTestId("radio-intro")).toHaveText(
+    "Pair a MeshCore radio to keep chatting when the internet is down. Short texts then go by radio to contacts whose radio is in range.",
+  );
   await expect(page.getByTestId("radio-pair")).toContainText("Pair a radio");
-  await expect(page.getByTestId("radio-mesh-meshcore")).toContainText("MeshCore");
-  await expect(page.getByTestId("radio-heard")).toHaveCount(0);
+  for (const gone of ["radio-by-mesh", "radio-heard", "radio-changes", "radio-privacy-row", "radio-card"]) {
+    await expect(page.getByTestId(gone)).toHaveCount(0);
+  }
   await fits(page);
-  await shot(page, "radio-none", testInfo);
+  await page.screenshot({ path: `evidence/427/radio-intro-${testInfo.project.name}.png`, animations: "disabled" });
 });
 
 test("pairing over USB, then the radio card, Pair another radio and Heard recently", async ({ page }, testInfo) => {
@@ -83,7 +87,7 @@ test("pairing over USB, then the radio card, Pair another radio and Heard recent
   await expect(page.getByTestId("radio-forget-dialog")).toBeVisible();
   await shot(page, "forget", testInfo);
   await page.getByTestId("radio-forget-dialog").getByTestId("confirm").click();
-  await expect(page.getByTestId("radio-name")).toHaveText("No radio paired");
+  await expect(page.getByTestId("radio-intro")).toBeVisible();
 });
 
 test("Heard recently tells the hops of the route: 2 hops, direct (#1070)", async ({ page }, testInfo) => {

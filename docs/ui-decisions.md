@@ -131,7 +131,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 120 | Calls | "Switch camera" on the You tile | Added; not in the design | 998 |
 | 121 | Calls | Ringtone and ringback | Generated tones, no sound files | 995, 1000 |
 | 122 | Radio | "Internet is down. Messages now go by radio." | A pill over the composer, not a line in the timeline | 1032 |
-| 123 | Radio | "No internet. Radio is on." banner | On every screen, inside a chat too | 1032 |
+| 123 | Radio | "No internet. Radio is on." banner | Over the chat list only; a chat has its pill (settled, U23) | 1032, 427 |
 | 124 | Radio | Waiting row in the chat list | "Message waits for internet", no count | 1032 |
 | 125 | Radio | "Forget this radio" on the Radio page | Added, with the line on what the app never changes | 1031 |
 | 126 | Radio | Hops in Heard recently | Left out: "5 minutes ago" only | 1031 |
@@ -1147,13 +1147,13 @@ White Noise has neither calls nor radio, so these items differ from the design o
 - **Question for Brian:** keep the pill, or add the timeline line? A timeline line would need the moment to be stored.
 - **Where:** #1032, `evidence/1032/chat-radio-*.png`, `chat-unreachable-*.png`.
 
-### 123. The radio banner also shows inside a chat
-- **Built:** while the internet is down and a radio is connected, the honey banner "No internet. Radio is on." takes the offline band's place. Like the band (item 7), it spans the whole window on every screen, including an open chat.
-- **Why:** the banner is the offline band in radio colours, and the band is on every screen. A chat on radio also has its own pill (item 122).
+### 123. The radio banner, not inside a chat
+- **Built:** (UI spec U23, #427) while the internet is down and a radio is connected, the honey banner "No internet. Radio is on." sits over the chat list, under its search field: the list screen on a phone, the list column on a computer. An open chat has only its pill (item 122), and no band spans the window meanwhile; the neutral offline band (item 7) shows only without a radio. Until #427 the banner took the band's place over the whole window, in a chat too.
+- **Why:** a person is told once that messages go by radio.
 - **White Noise:** no radio. The Mac's offline band shows over the content column, also in a chat.
 - **Design:** the banner over the chat list (`m-chats-radio`, 1.4.2), but not over the chat (`m-chat-radio`, 1.5.2).
-- **Question for Brian:** keep it in the chat too, or hide it there so that only the pill shows?
-- **Where:** #1032, `evidence/1032/chat-radio-*.png`.
+- **Question for Brian:** settled by the UI spec (U23, card #427): the band over the list, the pill in the chat.
+- **Where:** #1032; #427, `evidence/427/list-band-*.png`, `chat-pill-*.png`.
 
 ### 124. "Message waits for internet" without a count
 - **Built:** a chat-list row says "Message waits for internet" when the chat's last message is the user's own and is waiting.

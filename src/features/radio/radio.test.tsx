@@ -119,21 +119,27 @@ describe("the Radio row in Settings", () => {
 });
 
 describe("the Radio settings", () => {
-  it("without a radio: says so, offers pairing, and counts the contacts by mesh", async () => {
+  // UI spec U23 (#427), board 7.10.1: before pairing, two sentences and "Pair a radio"; the rest after pairing.
+  it("without a radio: two sentences and Pair a radio, nothing else", async () => {
     await openRadio();
-    expect(text("radio-name")).toBe("No radio paired");
-    expect(text("radio-connection")).toBe(t("radio.no-radio-hint"));
+    expect(text("radio-intro")).toBe(
+      "Pair a MeshCore radio to keep chatting when the internet is down. Short texts then go by radio to contacts whose radio is in range.",
+    );
     expect(text("radio-pair")).toContain("Pair a radio");
-    expect(screen.queryByTestId("radio-forget")).toBeNull();
-    expect(screen.queryByTestId("radio-preset-warning")).toBeNull();
-    expect(text("radio-changes")).toContain("never changes your radio’s settings");
-    await screen.findByTestId("radio-by-mesh");
-    expect(text("radio-mesh-meshcore")).toBe("MeshCore2");
-    expect(text("radio-mesh-meshtastic")).toBe("Meshtastic1");
-    expect(text("radio-mesh-several")).toBe("Both1");
-    expect(within(screen.getByTestId("radio-mesh-meshcore")).getByLabelText("2 of 4 contacts")).toBeTruthy();
-    // Nothing is heard without a radio.
-    expect(screen.queryByTestId("radio-heard")).toBeNull();
+    // The state and the contacts are read together, so the page is complete here.
+    for (const gone of [
+      "radio-card",
+      "radio-forget",
+      "radio-preset-warning",
+      "radio-privacy-row",
+      "radio-changes",
+      "radio-by-mesh",
+      "radio-heard",
+      "radio-usb-only",
+    ]) {
+      expect(screen.queryByTestId(gone), gone).toBeNull();
+    }
+    expect(within(screen.getByTestId("radio-settings")).getAllByRole("button")).toHaveLength(1);
   });
 
   it("pairs the radio over USB: the card with its connection and preset, Pair another radio, and Heard recently", async () => {
@@ -141,6 +147,15 @@ describe("the Radio settings", () => {
     await pair(FAKE_RADIO_PORT);
     await screen.findByTestId("radio-settings");
     await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
+    // What the page before pairing leaves out shows now (#427).
+    expect(screen.queryByTestId("radio-intro")).toBeNull();
+    expect(text("radio-changes")).toContain("never changes your radio’s settings");
+    expect(screen.getByTestId("radio-privacy-row").textContent).toContain("Radio and privacy");
+    await screen.findByTestId("radio-by-mesh");
+    expect(text("radio-mesh-meshcore")).toBe("MeshCore2");
+    expect(text("radio-mesh-meshtastic")).toBe("Meshtastic1");
+    expect(text("radio-mesh-several")).toBe("Both1");
+    expect(within(screen.getByTestId("radio-mesh-meshcore")).getByLabelText("2 of 4 contacts")).toBeTruthy();
     expect(text("radio-connection")).toBe("Connected by USB");
     expect(text("radio-preset")).toBe("EU/UK (Narrow)");
     expect(text("radio-shared-with")).toBe("Direct contacts");
@@ -211,7 +226,7 @@ describe("the Radio settings", () => {
     expect(dialog.textContent).toContain("Nothing on the radio changes.");
     fireEvent.click(within(dialog).getByTestId("confirm"));
     await screen.findByTestId("radio-settings");
-    await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
+    await screen.findByTestId("radio-intro");
     expect(screen.queryByTestId("this-radio")).toBeNull();
   });
 
@@ -240,7 +255,7 @@ describe("This radio", () => {
   it("is opened only by a paired radio's card, which shows a chevron", async () => {
     await openRadio();
     expect(screen.queryByTestId("radio-card-open")).toBeNull();
-    expect(screen.getByTestId("radio-card").querySelector(".radio-card-chevron")).toBeNull();
+    expect(screen.getByTestId("radio-intro").querySelector(".radio-card-chevron")).toBeNull();
     await pair(FAKE_RADIO_PORT);
     await screen.findByTestId("radio-settings");
     const open = await screen.findByTestId("radio-card-open");
@@ -496,7 +511,7 @@ describe.each([
     fireEvent.click(screen.getByTestId("radio-forget"));
     fireEvent.click(within(await screen.findByTestId("radio-forget-dialog")).getByTestId("confirm"));
     await screen.findByTestId("radio-settings");
-    await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
+    await screen.findByTestId("radio-intro");
   });
 
   it("says when no radio is nearby", async () => {

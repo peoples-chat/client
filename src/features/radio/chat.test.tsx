@@ -146,6 +146,26 @@ describe("the banner (1.4.2)", () => {
     act(() => window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(screen.queryByTestId("radio-banner")).toBeNull());
   });
+
+  // UI spec U23 (#427): told once. The banner is over the chat list, under its search field, and not over the window.
+  it("sits over the chat list, and an open chat on radio has the pill but no band", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(offline);
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+      vi.advanceTimersByTime(3000);
+    });
+    const banner = await screen.findByTestId("radio-banner");
+    const list = screen.getByTestId("chats");
+    expect(list.contains(banner)).toBe(true);
+    expect(screen.getByTestId("chat-search").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("root-main").contains(banner)).toBe(true);
+    await open(ana);
+    expect((await inChat().findByTestId("radio-notice")).textContent).toBe("Internet is down. Messages now go by radio.");
+    expect(inChat().queryByTestId("radio-banner")).toBeNull();
+    expect(screen.queryByTestId("offline-band")).toBeNull();
+    expect(screen.getAllByTestId("radio-banner").every((one) => list.contains(one))).toBe(true);
+  });
 });
 
 describe("a chat on radio (1.5.2)", () => {
@@ -279,8 +299,8 @@ describe("a chat on radio (1.5.2)", () => {
 });
 
 describe("Radio and privacy", () => {
-  it("is a page under Radio in the settings, saying what radio does not protect", async () => {
-    await show();
+  it("is a page under Radio in the settings once a radio is paired, saying what radio does not protect", async () => {
+    await show((fake) => fake.radio.pairNow());
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-radio"));
     fireEvent.click(await screen.findByTestId("radio-privacy-row"));
