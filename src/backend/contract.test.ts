@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#482 is the back end of a join (spike #474, card 1); the screens that start one are the spike's card 3",
+    names: ["showJoinCode", "scanJoinCode"],
+  },
+  {
     why: "docs/uploads.md: the composer sends media behind the screen (sendDraftMedia); the upload-then-send of a draft stays for a send that has to wait for its answer",
     names: ["uploadDraftAttachments", "sendMessageDraftWithUploads", "releaseDraftUpload"],
   },

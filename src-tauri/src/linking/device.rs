@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source for the handover: White Noise has no keyless linking. Built from docs/device-linking-protocol.md
-// sections 6.2, 6.4 to 6.8 and 7. The device-group step drives MDK v0.19.0's own pairing as
+// sections 6.2, 6.4 to 6.8, 6.15 and 7, and docs/spikes/474-join-by-scan.md. The device-group step drives MDK v0.19.0's own pairing as
 // crates/marmot-uniffi/src/commands/device_link.rs offers it (start, confirm the match, link), and as
 // whitenoise-mac/whitenoise-mac/Features/Devices/DeviceLinkingViewModel.swift (startLink) calls it.
 //! Linking by code, flows A and B, on both devices: what the screens show, and the steps from the code to a linked
@@ -16,11 +16,18 @@
 //! the device whose emoji the channel vouched for. When the devices cannot compare for the user, both fall back to MDK's
 //! comparison as it is (6.7 step 5).
 //!
+//! A join (spike #474, docs/device-linking-protocol.md 6.15): a new device that already signed in with the key opens
+//! either flow with S6, the old device answers S8 at once and S7 after its user approved, no key moves, and the devices
+//! go straight to MDK's pairing. Where they cannot compare, a join ends; it never falls back to the user's comparison.
+//!
 //! One link at a time on a device: starting one ends the one before.
 
 use std::{
     future::Future,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -37,7 +44,10 @@ use super::{
     Purpose, Role,
     flow_a::{self, Channel, FlowError, Showing, ShownCode},
     flow_b::{self, ShowingSource},
-    frame::{AbortReason, Frame, Hello, Identity, MAX_DEVICE_NAME_BYTES, MAX_LABEL_BYTES},
+    frame::{
+        AbortReason, Frame, Go, Greeting, Hello, Identity, Join, MAX_DEVICE_NAME_BYTES,
+        MAX_LABEL_BYTES,
+    },
     limits::{self, HourlyLimit, LiveSession, LiveSessions},
     qr::{MAX_RELAY_HINTS, QrCode, QrError, valid_hint},
     session::{SdkRelays, SessionError, rendezvous_relays},
@@ -97,6 +107,17 @@ pub enum CodeLinkEndReason {
     SetupNeeded,
     /// Anything else, including a key that did not install. Nothing was shared.
     Failed,
+    /// A join: the new device is signed in to another profile than the one open on the old device. Nothing was shared.
+    OtherProfile,
+    /// A join: another device of the profile answered the new device's request first, so this one could not check it.
+    /// Nothing was linked.
+    AnsweredElsewhere,
+    /// A join, on the new device: the old device runs an older version, which does not know joins. Update it and try
+    /// again. (The old device ends `timedOut`.)
+    OtherDeviceOutdated,
+    /// A join: the devices could not check MDK's pairing with each other, so nothing was linked. If it repeats, someone
+    /// else may hold the profile key.
+    NotVerified,
 }
 
 /// Where a link by code stands, on this device.
@@ -124,12 +145,14 @@ pub enum CodeLinkState {
         emoji: Vec<CodeLinkEmoji>,
     },
     /// Old device, flow B: "Link …?" with three rows of three emoji and "None of these" (6.4). One row is the new
-    /// device's; which one is not told. The device name is the new device's claim.
+    /// device's; which one is not told. The device name is the new device's claim. `join`: the new device already
+    /// signed in with the key and asks only to be linked; no key is sent (spike #474).
     PickRow {
         device_name: String,
         platform: String,
         account_id_hex: String,
         rows: Vec<Vec<CodeLinkEmoji>>,
+        join: bool,
     },
     /// New device: the key arrived. Ask "Sign in as …?" before anything is stored (6.4). The name and picture are the
     /// other device's claims.
@@ -144,15 +167,18 @@ pub enum CodeLinkState {
     /// The devices are setting up the channel: on the old device after it scanned (flow A) or its code was scanned
     /// (flow B; the code is used up and leaves the screen), on the new device after it scanned (flow B).
     Connecting,
-    /// Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim.
+    /// Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim. `join` as
+    /// for `pickRow`.
     Approve {
         device_name: String,
         platform: String,
         account_id_hex: String,
+        join: bool,
     },
     /// Old device: approved; the key is on its way.
     Sending,
-    /// Both: the key moved; MDK's pairing runs and the devices compare its emoji themselves.
+    /// Both: the key moved, or in a join the old device said go; MDK's pairing runs and the devices compare its emoji
+    /// themselves.
     Linking {
         account_id_hex: String,
     },
@@ -234,6 +260,8 @@ pub struct CodeLinks {
     generation: Mutex<u64>,
     /// Flow B on the old device: the right row, kept from the screens.
     rows: Mutex<Option<RowAnswer>>,
+    /// How often a link here read the profile key to send it (S2). A join never does.
+    key_reads: AtomicUsize,
 }
 
 impl CodeLinks {
@@ -246,7 +274,13 @@ impl CodeLinks {
             live: Mutex::new(None),
             generation: Mutex::new(0),
             rows: Mutex::new(None),
+            key_reads: AtomicUsize::new(0),
         }
+    }
+
+    /// How often a link on this device read the profile key to send it.
+    pub fn key_reads(&self) -> usize {
+        self.key_reads.load(Ordering::Relaxed)
     }
 
     fn generation(&self) -> u64 {
@@ -367,9 +401,35 @@ impl CodeLinks {
         device_name: String,
         platform: String,
     ) -> CodeLinkState {
+        self.show_target_code(handle, hello(&device_name, &platform), None)
+            .await
+    }
+
+    /// New device, signed in with the profile key and not linked (a join, spike #474): shows a code for the old device
+    /// to scan, for the account of `scope_id`, as `show_code` does. The old device sends no key: once its user approved,
+    /// this device asks MDK to be linked and the devices compare MDK's emoji themselves. Never `confirmSignIn` or
+    /// `compareCodes`.
+    pub async fn show_join_code<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        scope_id: U64Text,
+        device_name: String,
+        platform: String,
+    ) -> Result<CodeLinkState, OpenError> {
+        let joiner = Joiner::of_scope(&handle, scope_id)?;
+        Ok(self
+            .show_target_code(handle, hello(&device_name, &platform), Some(joiner))
+            .await)
+    }
+
+    async fn show_target_code<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        hello: Hello,
+        joiner: Option<Joiner>,
+    ) -> CodeLinkState {
         let (generation, live, actions) = self.begin();
         self.set(generation, CodeLinkState::Idle);
-        let hello = hello(&device_name, &platform);
         let links = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut run = Run {
@@ -378,7 +438,7 @@ impl CodeLinks {
                 live,
                 actions,
             };
-            let end = match target(&handle, &mut run, hello).await {
+            let end = match target(&handle, &mut run, hello, joiner).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -451,7 +511,8 @@ impl CodeLinks {
 
     /// Old device, flow B: shows a code for the new device to scan, for the account of `scope_id`, a new one every two
     /// minutes until one is scanned. Answers once the first code can be shown, or why not. Counts towards the ten links
-    /// an hour; an account that signs elsewhere has no key to send and shows no code (6.5).
+    /// an hour. An account that signs elsewhere shows a code too: it has no key to send (6.5), so it ends a session whose
+    /// new device asks for the key (S1) as `remoteSigner`, and links one that already has it (S6, spike #474).
     pub async fn show_source_code<R: Runtime>(
         self: &Arc<Self>,
         handle: tauri::AppHandle<R>,
@@ -503,6 +564,34 @@ impl CodeLinks {
         device_name: String,
         platform: String,
     ) -> CodeLinkState {
+        self.scan_as_target(handle, text, hello(&device_name, &platform), None)
+            .await
+    }
+
+    /// New device, signed in with the profile key and not linked (a join, spike #474), flow B: the code the camera read
+    /// on the old device's screen, for the account of `scope_id`. As `scan_source_code`, except that no key comes: once
+    /// the old device's user picked the right row and approved, this device asks MDK to be linked.
+    pub async fn scan_join_code<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        scope_id: U64Text,
+        text: String,
+        device_name: String,
+        platform: String,
+    ) -> Result<CodeLinkState, OpenError> {
+        let joiner = Joiner::of_scope(&handle, scope_id)?;
+        Ok(self
+            .scan_as_target(handle, text, hello(&device_name, &platform), Some(joiner))
+            .await)
+    }
+
+    async fn scan_as_target<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        text: String,
+        hello: Hello,
+        joiner: Option<Joiner>,
+    ) -> CodeLinkState {
         let text = Zeroizing::new(text);
         let code = match QrCode::parse_for(Role::Target, &text) {
             Ok(code) => code,
@@ -516,7 +605,6 @@ impl CodeLinks {
         drop(text);
         let (generation, live, actions) = self.begin();
         self.set(generation, CodeLinkState::Connecting);
-        let hello = hello(&device_name, &platform);
         let links = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut run = Run {
@@ -525,7 +613,7 @@ impl CodeLinks {
                 live,
                 actions,
             };
-            let end = match target_scans(&handle, &mut run, code, hello).await {
+            let end = match target_scans(&handle, &mut run, code, hello, joiner).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -565,6 +653,35 @@ fn hello(device_name: &str, platform: &str) -> Hello {
         platform: clip(platform, MAX_LABEL_BYTES),
         device_name: clip(device_name.trim(), MAX_DEVICE_NAME_BYTES),
     }
+}
+
+/// The profile a new device that signed in with the key asks to be linked to (a join).
+struct Joiner {
+    account_ref: String,
+    account_id_hex: String,
+}
+
+impl Joiner {
+    fn of_scope<R: Runtime>(
+        handle: &tauri::AppHandle<R>,
+        scope_id: U64Text,
+    ) -> Result<Self, OpenError> {
+        let session = handle.state::<SessionState>();
+        let account = session.scope(scope_id.into())?.account().clone();
+        Ok(Self {
+            account_ref: account.account_ref,
+            account_id_hex: account.account_id_hex,
+        })
+    }
+
+    /// The profile's public key, as S6 and S7 carry it.
+    fn pubkey(&self) -> Option<[u8; 32]> {
+        pubkey_of(&self.account_id_hex)
+    }
+}
+
+fn pubkey_of(account_id_hex: &str) -> Option<[u8; 32]> {
+    hex::decode(account_id_hex).ok()?.try_into().ok()
 }
 
 /// The app's links by code, made at the first use (nothing happens at launch), telling the front end of each change.
@@ -696,6 +813,9 @@ fn reason(error: FlowError) -> CodeLinkEndReason {
         FlowError::Aborted(AbortReason::Cancelled | AbortReason::Declined) => {
             CodeLinkEndReason::CancelledElsewhere
         }
+        FlowError::Aborted(AbortReason::OtherProfile) => CodeLinkEndReason::OtherProfile,
+        FlowError::Aborted(AbortReason::AnsweredElsewhere) => CodeLinkEndReason::AnsweredElsewhere,
+        FlowError::OldPeer => CodeLinkEndReason::OtherDeviceOutdated,
         _ => CodeLinkEndReason::Failed,
     }
 }
@@ -709,6 +829,9 @@ fn abort_reason(reason: CodeLinkEndReason) -> AbortReason {
         CodeLinkEndReason::TwoAnswers => AbortReason::TwoAnswers,
         CodeLinkEndReason::NotMatched => AbortReason::NotMatched,
         CodeLinkEndReason::RemoteSigner => AbortReason::RemoteSigner,
+        CodeLinkEndReason::OtherProfile => AbortReason::OtherProfile,
+        CodeLinkEndReason::AnsweredElsewhere => AbortReason::AnsweredElsewhere,
+        CodeLinkEndReason::NotVerified => AbortReason::NotMatched,
         _ => AbortReason::Failed,
     }
 }
@@ -792,11 +915,37 @@ async fn connect(own: &[String], hints: &[String]) -> Result<SdkRelays, CodeLink
 
 // ----- The new device -----
 
+/// What the new device opens a session with: S6 when it joins as `joiner`, S1 otherwise.
+fn greeting_of(hello: Hello, joiner: Option<&Joiner>) -> Result<Greeting, CodeLinkEndReason> {
+    match joiner {
+        None => Ok(Greeting::Key(hello)),
+        Some(joiner) => Ok(Greeting::Join(Join {
+            hello,
+            account_pubkey: joiner.pubkey().ok_or(CodeLinkEndReason::Failed)?,
+        })),
+    }
+}
+
+/// Both flows on the new device, once the channel is up: the key, or in a join the go.
+async fn target_after<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    channel: Channel<X>,
+    joiner: Option<Joiner>,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    match joiner {
+        Some(joiner) => target_joins(handle, run, channel, joiner).await,
+        None => target_receives(handle, run, channel).await,
+    }
+}
+
 async fn target<R: Runtime>(
     handle: &tauri::AppHandle<R>,
     run: &mut Run,
     hello: Hello,
+    joiner: Option<Joiner>,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
+    let greeting = greeting_of(hello, joiner.as_ref())?;
     // A new code, with a new key and secret, every two minutes, until one is answered.
     let channel = loop {
         let (own, hints) = run.guard(own(handle, None)).await??;
@@ -811,14 +960,14 @@ async fn target<R: Runtime>(
             code: showing.text().to_string(),
             expires_at,
         });
-        match run.guard(showing.answered(&hello)).await? {
+        match run.guard(showing.answered(&greeting)).await? {
             Ok(channel) => break channel,
             Err(FlowError::Session(SessionError::Timeout)) => continue,
             Err(error) => return Err(reason(error)),
         }
     };
     run.set(CodeLinkState::WaitingForApproval);
-    target_receives(handle, run, channel).await
+    target_after(handle, run, channel, joiner).await
 }
 
 /// Flow B on the new device: the scanned code, the handshake, then the three emoji while the user finds them on the old
@@ -828,17 +977,59 @@ async fn target_scans<R: Runtime>(
     run: &mut Run,
     code: QrCode,
     hello: Hello,
+    joiner: Option<Joiner>,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
+    let greeting = greeting_of(hello, joiner.as_ref())?;
     let relays = run.guard(relays(handle, None, &code.relay_hints)).await??;
     let (channel, check) = run
-        .guard(flow_b::scan(relays, &code, Purpose::Link, &hello))
+        .guard(flow_b::scan(relays, &code, Purpose::Link, &greeting))
         .await?
         .map_err(reason)?;
     drop(code);
     run.set(CodeLinkState::CheckEmoji {
         emoji: emoji_of(&check),
     });
-    target_receives(handle, run, channel).await
+    target_after(handle, run, channel, joiner).await
+}
+
+/// A join on the new device, once the channel is up and S6 sent: S8 within thirty seconds (else the old device is of an
+/// older version), S7 after its user approved, then MDK's pairing with its emoji compared over the channel. No key comes
+/// and nothing is signed in; never the emoji screen.
+async fn target_joins<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    mut channel: Channel<X>,
+    joiner: Joiner,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    let Some(pubkey) = joiner.pubkey() else {
+        return Err(end(channel, CodeLinkEndReason::Failed).await);
+    };
+    match run.guard(channel.go_ahead(&pubkey)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(error @ (FlowError::OldPeer | FlowError::BadIdentity | FlowError::Unexpected))) => {
+            return Err(end(channel, reason(error)).await);
+        }
+        Ok(Err(error)) => {
+            let ended = reason(error);
+            channel.close().await;
+            return Err(ended);
+        }
+        Err(interrupt) => return Err(end(channel, interrupt.into()).await),
+    }
+    run.set(CodeLinkState::Linking {
+        account_id_hex: joiner.account_id_hex.clone(),
+    });
+    let linked = target_link(
+        handle,
+        run,
+        &mut channel,
+        &joiner.account_ref,
+        &joiner.account_id_hex,
+        true,
+    )
+    .await;
+    channel.close().await;
+    linked
 }
 
 /// Both flows on the new device, once the channel is up: the key, "Sign in as …?", the sign-in and the link.
@@ -908,7 +1099,15 @@ async fn target_receives<R: Runtime, X: super::session::Relays>(
     run.set(CodeLinkState::Linking {
         account_id_hex: account_id_hex.clone(),
     });
-    let linked = target_link(handle, run, &mut channel, &account_ref, &account_id_hex).await;
+    let linked = target_link(
+        handle,
+        run,
+        &mut channel,
+        &account_ref,
+        &account_id_hex,
+        false,
+    )
+    .await;
     channel.close().await;
     linked
 }
@@ -957,18 +1156,34 @@ async fn sign_in<R: Runtime>(
     }
 }
 
-/// 6.7 on the new device: asks to be linked, and compares MDK's emoji with the old device over the channel.
+/// 6.7 on the new device: asks to be linked, and compares MDK's emoji with the old device over the channel. When the
+/// devices cannot compare, the user compares (`compareCodes`); in a join (`join`) the link ends instead, with the request
+/// cancelled and the old device told: another device answered first, or the devices could not check each other.
 async fn target_link<R: Runtime, X: super::session::Relays>(
     handle: &tauri::AppHandle<R>,
     run: &mut Run,
     channel: &mut Channel<X>,
     account_ref: &str,
     account_id_hex: &str,
+    join: bool,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let runtime = handle.state::<AppRuntime>().inner();
     let compare_codes = || CodeLinkState::CompareCodes {
         account_id_hex: account_id_hex.to_owned(),
     };
+    // Where the devices could not compare. `why` is the join's end.
+    let not_compared = async |channel: &mut Channel<X>, why: CodeLinkEndReason| {
+        if !join {
+            return Ok(compare_codes());
+        }
+        let _ = cancel_own_link(runtime, account_ref).await;
+        let _ = channel.send(&Frame::Abort(abort_reason(why))).await;
+        Err(why)
+    };
+    if join {
+        // A request from before this session (a sign-in with the key asks at once) must not be the one answered.
+        let _ = cancel_own_link(runtime, account_ref).await;
+    }
     let started = run.guard(start_device_link(runtime, account_ref)).await?;
     if started.is_err() {
         let _ = channel.send(&Frame::Abort(AbortReason::Failed)).await;
@@ -991,7 +1206,7 @@ async fn target_link<R: Runtime, X: super::session::Relays>(
     };
     let (Some(emoji), Some(slot)) = (emoji_numbers(&code), own_slot(runtime, account_ref).await)
     else {
-        return Ok(compare_codes());
+        return not_compared(channel, CodeLinkEndReason::NotVerified).await;
     };
     let compared = run
         // The old device looks for MDK's prompt for up to `HANDSHAKE` after this tag arrives: wait past that.
@@ -1000,8 +1215,14 @@ async fn target_link<R: Runtime, X: super::session::Relays>(
             channel.compare(&emoji, slot.as_bytes()),
         ))
         .await?;
-    if !matches!(compared, Ok(Ok(true))) {
-        return Ok(compare_codes());
+    match compared {
+        Ok(Ok(true)) => {}
+        // The old device saw its prompt for this device end: another device answered first, and its emoji are the
+        // ones this device holds. Nothing it vouches for.
+        Ok(Err(FlowError::Aborted(AbortReason::AnsweredElsewhere))) => {
+            return not_compared(channel, CodeLinkEndReason::AnsweredElsewhere).await;
+        }
+        _ => return not_compared(channel, CodeLinkEndReason::NotVerified).await,
     }
     let confirmed = run
         .guard(with_runtime(runtime, |open| async move {
@@ -1009,7 +1230,7 @@ async fn target_link<R: Runtime, X: super::session::Relays>(
         }))
         .await?;
     if confirmed.is_err() {
-        return Ok(compare_codes());
+        return not_compared(channel, CodeLinkEndReason::LinkFailed).await;
     }
     let linked = run
         .guard(tokio::time::timeout(
@@ -1027,6 +1248,15 @@ async fn target_link<R: Runtime, X: super::session::Relays>(
         }),
         _ => Err(CodeLinkEndReason::LinkFailed),
     }
+}
+
+/// As the `cancelDeviceLink` command: ends this device's own request, if it has one.
+async fn cancel_own_link(runtime: &AppRuntime, account_ref: &str) -> Result<(), ()> {
+    with_runtime(runtime, |open| async move {
+        open.runtime.cancel_device_link(account_ref).await
+    })
+    .await
+    .map(|_| ())
 }
 
 /// As the `startDeviceLink` command: publishes a key package first when MDK has none.
@@ -1110,12 +1340,11 @@ async fn source<R: Runtime>(
     let relays = run
         .guard(relays(handle, Some(&account), &code.relay_hints))
         .await??;
-    let (mut channel, hello) = run
+    let (mut channel, greeting) = run
         .guard(flow_a::scan(relays, &code, Purpose::Link))
         .await?
         .map_err(reason)?;
     drop(code);
-    // An account that signs elsewhere has no key to send (6.5).
     let item = {
         let runtime = handle.state::<AppRuntime>();
         let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
@@ -1124,13 +1353,16 @@ async fn source<R: Runtime>(
     let Ok(item) = item else {
         return Err(end(channel, CodeLinkEndReason::Failed).await);
     };
-    if !item.local_signing {
-        return Err(end(channel, CodeLinkEndReason::RemoteSigner).await);
-    }
+    let join = match admit(&mut channel, &greeting, &item).await {
+        Ok(join) => join,
+        Err(why) => return Err(end(channel, why).await),
+    };
+    let hello = greeting.hello();
     run.set(CodeLinkState::Approve {
         device_name: hello.device_name.clone(),
         platform: hello.platform.clone(),
         account_id_hex: item.account_id_hex.clone(),
+        join,
     });
     match user(run, &mut channel, |action| {
         matches!(action, Action::Approve).then_some(())
@@ -1146,26 +1378,103 @@ async fn source<R: Runtime>(
         }
         Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
-    source_releases(handle, run, channel, &item, &hello).await
+    source_approved(handle, run, channel, &item, &greeting).await
+}
+
+/// What the old device makes of the new device's greeting before its user is asked (`admit` without the channel): S1
+/// asks for the key, which an account that signs elsewhere does not have (6.5); S6 must name the profile open here. True
+/// for a join.
+fn admission(
+    greeting: &Greeting,
+    account_id_hex: &str,
+    local_signing: bool,
+) -> Result<bool, CodeLinkEndReason> {
+    match greeting {
+        Greeting::Key(_) if local_signing => Ok(false),
+        Greeting::Key(_) => Err(CodeLinkEndReason::RemoteSigner),
+        // Any profile's devices sign with a key of their own in MDK's pairing: no key is read, so a remote signer joins.
+        Greeting::Join(join) if hex::encode(join.account_pubkey) == account_id_hex => Ok(true),
+        Greeting::Join(_) => Err(CodeLinkEndReason::OtherProfile),
+    }
+}
+
+/// `admission`, and S8 at once for a join of this profile, so that the new device knows this one understood.
+async fn admit<X: super::session::Relays>(
+    channel: &mut Channel<X>,
+    greeting: &Greeting,
+    item: &crate::accounts::AccountItem,
+) -> Result<bool, CodeLinkEndReason> {
+    let join = admission(greeting, &item.account_id_hex, item.local_signing)?;
+    if join {
+        channel.heard().await.map_err(reason)?;
+    }
+    Ok(join)
+}
+
+/// Both flows on the old device, once its user approved: the key (S2), or in a join the go (S7).
+async fn source_approved<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    channel: Channel<X>,
+    item: &crate::accounts::AccountItem,
+    greeting: &Greeting,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    match greeting {
+        Greeting::Key(hello) => source_releases(handle, run, channel, item, hello).await,
+        Greeting::Join(join) => source_joins(handle, run, channel, item, &join.hello).await,
+    }
+}
+
+/// A join on the old device, once its user approved: S7 with the profile's public key and this device's slot, then 6.7
+/// step 4. The profile key is not read.
+async fn source_joins<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    mut channel: Channel<X>,
+    item: &crate::accounts::AccountItem,
+    hello: &Hello,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    let Some(account_pubkey) = pubkey_of(&item.account_id_hex) else {
+        return Err(end(channel, CodeLinkEndReason::Failed).await);
+    };
+    let source_slot = {
+        let runtime = handle.state::<AppRuntime>();
+        own_slot(&runtime, &item.label).await.unwrap_or_default()
+    };
+    run.set(CodeLinkState::Linking {
+        account_id_hex: item.account_id_hex.clone(),
+    });
+    let go = Go {
+        account_pubkey,
+        source_slot,
+    };
+    match run.guard(channel.send_go(go)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            let ended = reason(error);
+            channel.close().await;
+            return Err(ended);
+        }
+        Err(interrupt) => return Err(end(channel, interrupt.into()).await),
+    }
+    let linked = source_link(handle, run, &mut channel, item, hello, true).await;
+    channel.close().await;
+    linked
 }
 
 /// Flow B on the old device: a code, renewed every two minutes until a new device scans it; then the handshake, the
-/// rows, and after the right row and the device's authentication, the key.
+/// rows, and after the right row and the device's authentication, the key, or in a join the go.
 async fn source_shows<R: Runtime>(
     handle: &tauri::AppHandle<R>,
     run: &mut Run,
     account: crate::scope::ScopeAccount,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
-    // An account that signs elsewhere has no key to send (6.5): no code is shown.
     let item = {
         let runtime = handle.state::<AppRuntime>();
         let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
         accounts::resolve(&lease, &account.account_ref).await
     };
     let item = item.map_err(|_| CodeLinkEndReason::Failed)?;
-    if !item.local_signing {
-        return Err(CodeLinkEndReason::RemoteSigner);
-    }
     let knocked = loop {
         let (own, hints) = run.guard(own(handle, Some(&account))).await??;
         let shown = ShownCode::source(hints);
@@ -1187,7 +1496,12 @@ async fn source_shows<R: Runtime>(
     };
     // The code is used up: it leaves the screen.
     run.set(CodeLinkState::Connecting);
-    let (mut channel, hello, check) = run.guard(knocked.handshake()).await?.map_err(reason)?;
+    let (mut channel, greeting, check) = run.guard(knocked.handshake()).await?.map_err(reason)?;
+    let join = match admit(&mut channel, &greeting, &item).await {
+        Ok(join) => join,
+        Err(why) => return Err(end(channel, why).await),
+    };
+    let hello = greeting.hello();
     let (rows, right) = flow_b::rows(check);
     run.links.set_rows(run.generation, right);
     run.set(CodeLinkState::PickRow {
@@ -1195,6 +1509,7 @@ async fn source_shows<R: Runtime>(
         platform: hello.platform.clone(),
         account_id_hex: item.account_id_hex.clone(),
         rows: rows.iter().map(emoji_of).collect(),
+        join,
     });
     let picked = user(run, &mut channel, |action| match action {
         Action::Approve => Some(true),
@@ -1217,7 +1532,7 @@ async fn source_shows<R: Runtime>(
         }
         Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
-    source_releases(handle, run, channel, &item, &hello).await
+    source_approved(handle, run, channel, &item, &greeting).await
 }
 
 /// Both flows on the old device, once the user approved: the key, then the link.
@@ -1229,6 +1544,7 @@ async fn source_releases<R: Runtime, X: super::session::Relays>(
     hello: &Hello,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     run.set(CodeLinkState::Sending);
+    run.links.key_reads.fetch_add(1, Ordering::Relaxed);
     let identity = match identity(handle, item).await {
         Some(identity) => identity,
         None => return Err(end(channel, CodeLinkEndReason::Failed).await),
@@ -1245,7 +1561,7 @@ async fn source_releases<R: Runtime, X: super::session::Relays>(
     run.set(CodeLinkState::Linking {
         account_id_hex: item.account_id_hex.clone(),
     });
-    let linked = source_link(handle, run, &mut channel, item, hello).await;
+    let linked = source_link(handle, run, &mut channel, item, hello, false).await;
     channel.close().await;
     linked
 }
@@ -1286,25 +1602,46 @@ async fn identity<R: Runtime>(
 }
 
 /// 6.7 on the old device: waits for the new device's tag, finds MDK's prompt whose emoji and slot it vouches for, answers
-/// with this side's tag and links that device. Without a match, the user compares as after any sign-in.
+/// with this side's tag and links that device. Without a match, the user compares as after any sign-in; in a join (`join`)
+/// the link ends instead, and the new device is told why: another device answered its request first (a prompt of this
+/// session ended so), or the devices could not check each other.
 async fn source_link<R: Runtime, X: super::session::Relays>(
     handle: &tauri::AppHandle<R>,
     run: &mut Run,
     channel: &mut Channel<X>,
     item: &crate::accounts::AccountItem,
     hello: &Hello,
+    join: bool,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let runtime = handle.state::<AppRuntime>().inner();
     let account_ref = item.label.as_str();
     let compare_codes = || CodeLinkState::CompareCodes {
         account_id_hex: item.account_id_hex.clone(),
     };
+    // Where the devices could not compare. `why` is the join's end, which the new device is told.
+    let not_compared = async |channel: &mut Channel<X>, why: CodeLinkEndReason| {
+        if !join {
+            return Ok(compare_codes());
+        }
+        let _ = channel.send(&Frame::Abort(abort_reason(why))).await;
+        Err(why)
+    };
+    // The new device's request arrives after this: a prompt asked earlier is not of this session. A minute of slack for
+    // the clocks.
+    let since = unix_now().saturating_sub(60);
     // The new device signs in, publishes and asks: MDK's own ten minutes.
     let theirs = match run.guard(channel.next()).await? {
         Ok(Frame::LinkCheck(tag)) => tag,
+        // A join: the new device could not compare, or another device answered it.
+        Err(FlowError::Aborted(AbortReason::NotMatched)) if join => {
+            return Err(CodeLinkEndReason::NotVerified);
+        }
+        Err(error @ FlowError::Aborted(AbortReason::AnsweredElsewhere)) if join => {
+            return Err(reason(error));
+        }
         // The new device has the key but will not ask to be linked now (its setup needs its user, or MDK refused).
         Err(FlowError::Aborted(_)) => return Err(CodeLinkEndReason::LinkFailed),
-        _ => return Ok(compare_codes()),
+        _ => return not_compared(channel, CodeLinkEndReason::NotVerified).await,
     };
     let found = run
         .guard(tokio::time::timeout(limits::HANDSHAKE, async {
@@ -1312,28 +1649,43 @@ async fn source_link<R: Runtime, X: super::session::Relays>(
                 if let Ok(lease) = runtime.lease()
                     && let Ok(snapshot) = lease.runtime.device_link_snapshot(account_ref).await
                 {
+                    let mut elsewhere = false;
                     for prompt in snapshot.prompts {
                         if let (app::DeviceLinkPromptState::Comparing { code }, Some(slot)) =
                             (&prompt.state, prompt.slot_id_hex.as_ref())
                             && let Some(emoji) = emoji_numbers(code)
                             && channel.verify_bind_tag(&emoji, slot.as_bytes(), &theirs)
                         {
-                            return (prompt.prompt_id.clone(), emoji, slot.clone());
+                            return Some((prompt.prompt_id.clone(), emoji, slot.clone()));
                         }
+                        elsewhere |=
+                            prompt.requested_at >= since && answered_elsewhere(&prompt.state);
+                    }
+                    if join && elsewhere {
+                        return None;
                     }
                 }
                 tokio::time::sleep(POLL).await;
             }
         }))
         .await?;
-    let Ok((prompt_id, emoji, slot)) = found else {
-        // No prompt matches: another device answered, or the emoji differ. The new device falls back too.
-        let _ = channel.send(&Frame::Abort(AbortReason::NotMatched)).await;
-        return Ok(compare_codes());
+    let (prompt_id, emoji, slot) = match found {
+        Ok(Some(found)) => found,
+        // Another device of the profile answered the new device's request: its emoji are not this device's.
+        Ok(None) => return not_compared(channel, CodeLinkEndReason::AnsweredElsewhere).await,
+        // No prompt matches: another device answered, or the emoji differ. The new device is told, and falls back too.
+        Err(_) => {
+            let _ = channel.send(&Frame::Abort(AbortReason::NotMatched)).await;
+            return if join {
+                Err(CodeLinkEndReason::NotVerified)
+            } else {
+                Ok(compare_codes())
+            };
+        }
     };
     let own = channel.bind_tag(&emoji, slot.as_bytes());
     if channel.send(&Frame::LinkCheck(own)).await.is_err() {
-        return Ok(compare_codes());
+        return not_compared(channel, CodeLinkEndReason::NotVerified).await;
     }
     let label = device_label(hello);
     let linked = run
@@ -1347,7 +1699,7 @@ async fn source_link<R: Runtime, X: super::session::Relays>(
         }))
         .await?;
     if linked.is_err() {
-        return Ok(compare_codes());
+        return not_compared(channel, CodeLinkEndReason::LinkFailed).await;
     }
     let done = run
         .guard(tokio::time::timeout(limits::APPROVAL, async {
@@ -1378,6 +1730,17 @@ async fn source_link<R: Runtime, X: super::session::Relays>(
         }),
         _ => Err(CodeLinkEndReason::LinkFailed),
     }
+}
+
+/// A prompt whose request another device of the profile answered, or whose device another device added.
+fn answered_elsewhere(state: &app::DeviceLinkPromptState) -> bool {
+    matches!(
+        state,
+        app::DeviceLinkPromptState::AddedElsewhere { .. }
+            | app::DeviceLinkPromptState::Ended {
+                reason: app::DeviceLinkEndReason::AnsweredElsewhere,
+            }
+    )
 }
 
 /// The name the new device is linked under: its own suggestion, else its platform. MDK takes 1 to 64 bytes.
@@ -1505,12 +1868,76 @@ mod tests {
             platform: "macOS".into(),
             account_id_hex: "a".repeat(64),
             rows: vec![emoji_of(&[1, 2, 3]); 3],
+            join: false,
         };
         let json = serde_json::to_value(&state).expect("serialise");
         let keys: Vec<&String> = json.as_object().expect("an object").keys().collect();
         assert_eq!(
             keys,
-            ["accountIdHex", "deviceName", "platform", "rows", "type"]
+            [
+                "accountIdHex",
+                "deviceName",
+                "join",
+                "platform",
+                "rows",
+                "type"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_old_device_admits_a_key_request_only_with_a_key_here_and_a_join_only_for_its_own_profile()
+     {
+        let hello = Hello {
+            app_version: "1".into(),
+            platform: "iOS".into(),
+            device_name: "Anna's phone".into(),
+        };
+        let own = Keys::generate().public_key();
+        let other = Keys::generate().public_key();
+        let join = |key: nostr::prelude::PublicKey| {
+            Greeting::Join(Join {
+                hello: hello.clone(),
+                account_pubkey: key.to_bytes(),
+            })
+        };
+        let key = Greeting::Key(hello.clone());
+        let here = own.to_hex();
+        // S1: the key is sent only from a device that holds it.
+        assert_eq!(admission(&key, &here, true), Ok(false));
+        assert_eq!(
+            admission(&key, &here, false),
+            Err(CodeLinkEndReason::RemoteSigner)
+        );
+        // S6: nothing is read from the key store, so a profile that signs with a remote signer joins as well.
+        assert_eq!(admission(&join(own), &here, true), Ok(true));
+        assert_eq!(admission(&join(own), &here, false), Ok(true));
+        // S6 for another profile: both devices are told so.
+        for local in [true, false] {
+            assert_eq!(
+                admission(&join(other), &here, local),
+                Err(CodeLinkEndReason::OtherProfile)
+            );
+        }
+        assert_eq!(
+            abort_reason(CodeLinkEndReason::OtherProfile),
+            AbortReason::OtherProfile
+        );
+        assert_eq!(
+            reason(FlowError::Aborted(AbortReason::OtherProfile)),
+            CodeLinkEndReason::OtherProfile
+        );
+        assert_eq!(
+            reason(FlowError::Aborted(AbortReason::AnsweredElsewhere)),
+            CodeLinkEndReason::AnsweredElsewhere
+        );
+        assert_eq!(
+            reason(FlowError::OldPeer),
+            CodeLinkEndReason::OtherDeviceOutdated
+        );
+        assert_eq!(
+            abort_reason(CodeLinkEndReason::NotVerified),
+            AbortReason::NotMatched
         );
     }
 }

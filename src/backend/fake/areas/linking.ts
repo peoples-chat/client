@@ -140,7 +140,7 @@ export const linking = ((context: FakeContext) => {
         if (read === "source") return ok(ended("sameRole"));
         if (read !== "target") return ok(ended(read));
         stop();
-        set({ type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex });
+        set({ type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex, join: false });
         return ok(state);
       }),
     approveCodeLink: async (_reason: string) => {
@@ -176,7 +176,7 @@ export const linking = ((context: FakeContext) => {
               set({ type: "connecting" });
               const rows = [...fakeDecoys];
               rows.splice(fakeRightRow, 0, fakeCheckEmoji);
-              set({ type: "pickRow", deviceName: "Anna's laptop", platform: "macOS", accountIdHex, rows });
+              set({ type: "pickRow", deviceName: "Anna's laptop", platform: "macOS", accountIdHex, rows, join: false });
             });
             return ok(state);
           }),
@@ -201,6 +201,37 @@ export const linking = ((context: FakeContext) => {
       );
       return state;
     },
+    // A join (spike #474): the new device signed in with the key; the old device approves, no key comes, and it is linked.
+    showJoinCode: async (scopeId: string, _deviceName: string, _platform: string) =>
+      inScope(scopeId, true, (accountIdHex) => {
+        stop();
+        set({ type: "showingCode", code: fakeTargetCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
+        const scanAfter = fakeLinkTiming.scanNewDeviceAfter;
+        if (scanAfter !== null) {
+          later(scanAfter, () => {
+            set({ type: "waitingForApproval" });
+            later(fakeLinkTiming.approveAfter, () => {
+              set({ type: "linking", accountIdHex });
+              later(500, () => set({ type: "linked", accountIdHex }));
+            });
+          });
+        }
+        return ok(state);
+      }),
+    scanJoinCode: async (scopeId: string, text: string, _deviceName: string, _platform: string) =>
+      inScope(scopeId, true, (accountIdHex) => {
+        const read = scanned(text);
+        if (read === "target") return ok(ended("sameRole"));
+        if (read !== "source") return ok(ended(read));
+        stop();
+        set({ type: "connecting" });
+        set({ type: "checkEmoji", emoji: fakeCheckEmoji });
+        later(fakeLinkTiming.approveAfter, () => {
+          set({ type: "linking", accountIdHex });
+          later(500, () => set({ type: "linked", accountIdHex }));
+        });
+        return ok(state);
+      }),
     pickLinkRow: async (row: number | null, _reason: string) => {
       if (state.type !== "pickRow") return ok(false);
       if (row !== fakeRightRow) {

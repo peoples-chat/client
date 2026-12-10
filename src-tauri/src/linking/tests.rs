@@ -26,7 +26,7 @@ use zeroize::Zeroizing;
 use super::{
     KIND, LABEL_PREFIX, Purpose, Role, VERSION, device,
     frame::{
-        self, AbortReason, FRAME_LEN, Frame, FrameError, Hello, Identity, IdentityError,
+        self, AbortReason, FRAME_LEN, Frame, FrameError, Go, Hello, Identity, IdentityError, Join,
         MAX_RELAYS, PADDED_LEN,
     },
     label,
@@ -552,7 +552,103 @@ fn every_frame() -> Vec<Frame> {
         Frame::Installed,
         Frame::LinkCheck([9; 32]),
         Frame::Abort(AbortReason::NotMatched),
+        Frame::Join(Join {
+            hello: Hello {
+                app_version: "1.2.3".into(),
+                platform: "iOS".into(),
+                device_name: "Anna's phone".into(),
+            },
+            account_pubkey: [0x77; 32],
+        }),
+        Frame::Go(Go {
+            account_pubkey: [0x77; 32],
+            source_slot: "ab".repeat(16),
+        }),
+        Frame::JoinHeard,
+        Frame::Abort(AbortReason::OtherProfile),
+        Frame::Abort(AbortReason::AnsweredElsewhere),
     ]
+}
+
+/// Spike #474's frames of a join, byte by byte, for other implementations: S6 is S1's fields and the profile's public
+/// key, S7 the profile's public key and the Source's slot, S8 empty; the two new S5 reasons are 8 and 9.
+#[test]
+fn a_joins_frames_have_their_pinned_contents() {
+    let join = Frame::Join(Join {
+        hello: Hello {
+            app_version: "1.0".into(),
+            platform: "iOS".into(),
+            device_name: "Bo".into(),
+        },
+        account_pubkey: [0x77; 32],
+    });
+    let mut s6 = hex::decode("03312e3003694f5302426f").expect("hex");
+    s6.extend_from_slice(&[0x77; 32]);
+    assert_eq!(&join.encode().expect("S6")[..], &s6[..]);
+    assert_eq!(Frame::decode(MessageType::S6, &s6).expect("S6"), join);
+
+    let go = Frame::Go(Go {
+        account_pubkey: [0x77; 32],
+        source_slot: "beef".into(),
+    });
+    let mut s7 = vec![0x77; 32];
+    s7.extend_from_slice(&hex::decode("0462656566").expect("hex"));
+    assert_eq!(&go.encode().expect("S7")[..], &s7[..]);
+    assert_eq!(Frame::decode(MessageType::S7, &s7).expect("S7"), go);
+
+    assert!(Frame::JoinHeard.encode().expect("S8").is_empty());
+    assert_eq!(
+        Frame::decode(MessageType::S8, &[]).expect("S8"),
+        Frame::JoinHeard
+    );
+    for (reason, code) in [
+        (AbortReason::OtherProfile, 8),
+        (AbortReason::AnsweredElsewhere, 9),
+    ] {
+        assert_eq!(&Frame::Abort(reason).encode().expect("S5")[..], &[code]);
+        assert_eq!(
+            Frame::decode(MessageType::S5, &[code]).expect("S5"),
+            Frame::Abort(reason)
+        );
+    }
+    // The types and their place in the associated data: an S6 is never read as an S1, nor an S7 as an S2.
+    assert_eq!(
+        [MessageType::S6, MessageType::S7, MessageType::S8].map(|kind| kind as u8),
+        [0x26, 0x27, 0x28]
+    );
+    for kind in [MessageType::S6, MessageType::S7, MessageType::S8] {
+        assert!(kind.is_sealed());
+        assert_eq!(kind.body_len(), FRAME_LEN);
+    }
+    let (source_keys, target_keys) = both(scan_transcript());
+    let (mut target_seal, _) = frame::channel(&target_keys, Role::Target);
+    let (_, mut source_open) = frame::channel(&source_keys, Role::Source);
+    let sealed = target_seal.seal_frame(&join).expect("seal");
+    assert_eq!(
+        source_open.open(MessageType::S1, &sealed).unwrap_err(),
+        FrameError::Open
+    );
+    assert_eq!(
+        source_open
+            .open_frame(MessageType::S6, &sealed)
+            .expect("S6"),
+        join
+    );
+    // Cut short, or with something after the last field.
+    assert_eq!(
+        Frame::decode(MessageType::S6, &s6[..s6.len() - 1]).unwrap_err(),
+        FrameError::Content
+    );
+    assert_eq!(
+        Frame::decode(MessageType::S8, &[0]).unwrap_err(),
+        FrameError::Content
+    );
+    let mut long = s7.clone();
+    long.push(0);
+    assert_eq!(
+        Frame::decode(MessageType::S7, &long).unwrap_err(),
+        FrameError::Content
+    );
 }
 
 #[test]
@@ -859,7 +955,13 @@ fn every_type_has_one_length_and_the_documents_body() {
         assert_eq!(MessageType::from_byte(kind as u8), Some(kind));
         assert_eq!(kind.is_sealed(), kind.body_len() == FRAME_LEN);
     }
-    assert_eq!(MessageType::from_byte(0x26), None);
+    // Until the join (spike #474) this read `0x26`: a release before it drops S6 to S8 as an unknown type, unread, which
+    // is why a join with such a Source ends `OldPeer` on the new device.
+    assert_eq!(MessageType::from_byte(0x29), None);
+    assert_eq!(
+        wire::decode_content(&STANDARD.encode([VERSION, 0x29])).unwrap_err(),
+        WireError::Type
+    );
 }
 
 #[test]
@@ -1212,6 +1314,8 @@ async fn a_second_start_ends_the_first() {
 pub(super) struct Bus {
     events: broadcast::Sender<Event>,
     pub(super) published: Arc<Mutex<Vec<Event>>>,
+    /// Types published but never delivered: what a device of an older version drops unread.
+    unknown: Arc<Mutex<Vec<MessageType>>>,
 }
 
 impl Bus {
@@ -1219,7 +1323,14 @@ impl Bus {
         Self {
             events: broadcast::channel(256).0,
             published: Arc::default(),
+            unknown: Arc::default(),
         }
+    }
+
+    /// From now on, messages of `kind` reach nobody, as a peer of an older version that does not know the type drops
+    /// them (`wire::decode_content` refuses an unknown type).
+    pub(super) fn unknown_to_the_peer(&self, kind: MessageType) {
+        self.unknown.lock().expect("unknown").push(kind);
     }
 
     pub(super) fn relays(&self) -> FakeRelays {
@@ -1258,7 +1369,16 @@ impl Relays for FakeRelays {
             .lock()
             .expect("published")
             .push(event.clone());
-        self.bus.inject(event.clone());
+        let unknown = wire::decode_content(&event.content).is_ok_and(|message| {
+            self.bus
+                .unknown
+                .lock()
+                .expect("unknown")
+                .contains(&message.kind)
+        });
+        if !unknown {
+            self.bus.inject(event.clone());
+        }
         Ok(())
     }
 

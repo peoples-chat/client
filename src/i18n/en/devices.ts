@@ -218,6 +218,8 @@ export const devices = {
   "code-refused-text":
     "You’re online, but the services that pass the link between your devices turned it away. Nothing was shared. Try again later.",
   "code-replaced": "Another link started on this device.",
+  "code-other-profile": "The two devices are signed in to different profiles, so nothing was shared.",
+  "code-update-other-device": "Your other device has an older version of peoples.chat. Update it and try again.",
   "code-link-failed-old": "The new device has your profile, but isn’t linked yet.",
   "code-link-failed-old-text": "It doesn’t get your chats from this device.",
   "code-link-failed-new": "You’re signed in, but this device isn’t linked yet.",

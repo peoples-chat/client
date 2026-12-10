@@ -336,6 +336,8 @@ export const untranslated: Missing = {
   "devices.code-refused": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "devices.code-refused-text": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "devices.code-replaced": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "devices.code-other-profile": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "devices.code-update-other-device": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "devices.code-link-failed-old": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "devices.code-link-failed-old-text": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "devices.code-link-failed-new": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

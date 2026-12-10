@@ -275,6 +275,7 @@ test.describe("the old device: Link a new device", () => {
       platform: "macOS",
       accountIdHex: "",
       rows: [fakeCheckEmoji, fakeCheckEmoji, fakeCheckEmoji],
+      join: false,
     });
     await say(page, { type: "ended", reason: "notMatched" });
     await expect(sheet.getByTestId("link-ended-notMatched")).toContainText(
@@ -418,7 +419,7 @@ test.describe("QR code only, in both directions (#473)", () => {
     const sheet = await openLinkNewDevice(page, testInfo);
     await sheet.getByTestId("link-continue").click();
     // The scan itself is the camera's (the tests above); here the approval that follows it, at both widths.
-    await say(page, { type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex: "" });
+    await say(page, { type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex: "", join: false });
     await expect(sheet.getByTestId("link-approve")).toHaveText("Link");
     await noOtherWay(page);
     await fits(page);

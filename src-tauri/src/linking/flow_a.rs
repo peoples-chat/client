@@ -11,6 +11,9 @@
 //! Then the sealed frames: S1 Hello from the Target, S2 Identity from the Source after the user's approval, S3 Installed
 //! from the Target, and S4 Link check both ways for MDK's pairing (6.7). S5 Abort from either side ends it.
 //!
+//! A join (spike #474), when the Target already signed in with the key: S6 Join in place of S1, S8 Join heard from the
+//! Source at once, S7 Go in place of S2 after the approval, no S3, then S4 as above.
+//!
 //! The Target ignores a wrong A1 tag until the eighth, which ends the session; a second, different valid A1 ends it at any
 //! time ("two answers"). The Source ignores an A2 whose tag is wrong: anybody can send one to its key.
 
@@ -21,7 +24,7 @@ use zeroize::Zeroizing;
 
 use super::{
     Purpose, Role,
-    frame::{AbortReason, Frame, Hello, Identity},
+    frame::{AbortReason, Frame, Go, Greeting, Identity},
     limits::{self, Answers, Verdict, WrongTags},
     qr::{QrCode, Rid},
     schedule::{EphemeralKey, SessionKeys, Transcript},
@@ -61,6 +64,10 @@ pub enum FlowError {
     /// Flow B: the peer's B5 does not confirm the session (6.3).
     #[error("a confirmation that does not verify")]
     BadConfirmation,
+    /// A join: the Source did not acknowledge S6 in time. An older Source drops S6 unread and waits for an S1 that
+    /// never comes (spike #474, section 2).
+    #[error("the other device does not know joins")]
+    OldPeer,
 }
 
 /// One code a device shows: its fresh X25519 key and the code. Both are secret; a new one every two minutes. The Target
@@ -344,9 +351,13 @@ impl<R: Relays> Showing<R> {
         self.session.deadline()
     }
 
-    /// Waits for the Source's A1, answers A2 and S1 with `hello`. `Timeout` when the code's two minutes ran out: show a
-    /// new one. From here the Source has ten minutes to approve (6.8).
-    pub async fn answered(mut self, hello: &Hello) -> Result<Channel<R>, FlowError> {
+    /// Waits for the Source's A1, answers A2 and the greeting: S1 to ask for the key, S6 for a join. `Timeout` when the
+    /// code's two minutes ran out: show a new one. From here the Source has ten minutes to approve (6.8).
+    pub async fn answered(
+        mut self,
+        greeting: impl Into<Greeting>,
+    ) -> Result<Channel<R>, FlowError> {
+        let greeting = greeting.into();
         let keys = loop {
             let received = match self.session.recv().await {
                 Ok(received) => received,
@@ -381,7 +392,7 @@ impl<R: Relays> Showing<R> {
         let tag_t = channel.keys.tag_t();
         let sent = async {
             channel.session.send(MessageType::A2, &tag_t).await?;
-            channel.send(&Frame::Hello(hello.clone())).await
+            channel.send(&greeting.frame()).await
         };
         if let Err(error) = sent.await {
             channel.close().await;
@@ -407,17 +418,56 @@ impl<R: Relays> Channel<R> {
         }
         Ok(identity)
     }
+
+    /// On the Target of a join, after S6: waits thirty seconds for S8, which says the Source knows joins and the profile
+    /// is its own (`OldPeer` without it), then for S7 until the approval's ten minutes run out. A go that names another
+    /// profile than `account_pubkey` is refused as `BadIdentity`.
+    pub async fn go_ahead(&mut self, account_pubkey: &[u8; 32]) -> Result<Go, FlowError> {
+        match tokio::time::timeout(limits::HANDSHAKE, self.next()).await {
+            Ok(Ok(Frame::JoinHeard)) => {}
+            Ok(Ok(_)) => return Err(FlowError::Unexpected),
+            Ok(Err(error)) => return Err(error),
+            Err(_) => return Err(FlowError::OldPeer),
+        }
+        let Frame::Go(go) = self.expect(MessageType::S7).await? else {
+            return Err(FlowError::Unexpected);
+        };
+        if go.account_pubkey != *account_pubkey {
+            return Err(FlowError::BadIdentity);
+        }
+        Ok(go)
+    }
+}
+
+/// The Source after the handshake: waits for S1 or S6, then gives the approval its ten minutes. Another frame ends it.
+pub(super) async fn greeted<R: Relays>(
+    mut channel: Channel<R>,
+) -> Result<(Channel<R>, Greeting), FlowError> {
+    match channel.next().await.map(Greeting::of) {
+        Ok(Some(greeting)) => {
+            channel.extend(limits::APPROVAL);
+            Ok((channel, greeting))
+        }
+        Ok(None) => {
+            channel.abort(AbortReason::Failed).await;
+            Err(FlowError::Unexpected)
+        }
+        Err(error) => {
+            channel.close().await;
+            Err(error)
+        }
+    }
 }
 
 // ----- The Source -----
 
-/// The Source scanned a code: it sends A1, waits ten seconds for A2, then thirty for S1. Answers the channel and the
-/// Target's Hello, for the approval screen. `NoAnswer` when nothing came in time: open the camera again.
+/// The Source scanned a code: it sends A1, waits ten seconds for A2, then thirty for S1 or S6. Answers the channel and
+/// the Target's greeting, for the approval screen. `NoAnswer` when nothing came in time: open the camera again.
 pub async fn scan<R: Relays>(
     relays: R,
     code: &QrCode,
     purpose: Purpose,
-) -> Result<(Channel<R>, Hello), FlowError> {
+) -> Result<(Channel<R>, Greeting), FlowError> {
     let mut session = Session::scan(relays, Role::Source, code.rid(), limits::ANSWER_WAIT).await?;
     let ephemeral = EphemeralKey::generate();
     let nonce = super::random::<16>();
@@ -463,26 +513,13 @@ pub async fn scan<R: Relays>(
     session.set_peer(peer);
     session.establish(&keys);
     session.extend(limits::HANDSHAKE);
-    let mut channel = Channel {
+    greeted(Channel {
         session,
         keys,
         role: Role::Source,
         watch: None,
-    };
-    match channel.expect(MessageType::S1).await {
-        Ok(Frame::Hello(hello)) => {
-            channel.extend(limits::APPROVAL);
-            Ok((channel, hello))
-        }
-        Ok(_) => {
-            channel.abort(AbortReason::Failed).await;
-            Err(FlowError::Unexpected)
-        }
-        Err(error) => {
-            channel.close().await;
-            Err(error)
-        }
-    }
+    })
+    .await
 }
 
 impl<R: Relays> Channel<R> {
@@ -497,5 +534,20 @@ impl<R: Relays> Channel<R> {
             self.watch = None;
         }
         self.expect(MessageType::S3).await.map(|_| ())
+    }
+
+    /// On the Source of a join: S8 at once, when S6 named this profile, before the user is asked.
+    pub async fn heard(&mut self) -> Result<(), FlowError> {
+        self.send(&Frame::JoinHeard).await
+    }
+
+    /// On the Source of a join, after the user's approval: S7, in place of S2. No key. From here a second B1 no longer
+    /// ends a flow B session, as after S2.
+    pub async fn send_go(&mut self, go: Go) -> Result<(), FlowError> {
+        self.send(&Frame::Go(go)).await?;
+        if matches!(self.watch, Some(Openings::B(_))) {
+            self.watch = None;
+        }
+        Ok(())
     }
 }

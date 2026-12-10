@@ -203,6 +203,90 @@ pub struct Hello {
     pub device_name: String,
 }
 
+/// S6: what a Target that already signed in with the profile's key says of itself (a join, spike #474): S1's claims and
+/// the profile it is signed in to. It asks for no key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Join {
+    pub hello: Hello,
+    /// The x-only public key of the profile the Target is signed in to.
+    pub account_pubkey: [u8; 32],
+}
+
+/// S7: the Source's go in a join, after its user approved. Nothing secret: the profile's public key, which the Target
+/// has, and the Source's device slot, which its published KeyPackage shows.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Go {
+    pub account_pubkey: [u8; 32],
+    /// The Source's device slot, as hex; empty when it has none.
+    pub source_slot: String,
+}
+
+/// What the Target opens a session with: S1 asks for the key, S6 for a join.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Greeting {
+    Key(Hello),
+    Join(Join),
+}
+
+impl Greeting {
+    /// The claims the Target makes about itself, the same in both.
+    pub fn hello(&self) -> &Hello {
+        match self {
+            Self::Key(hello) => hello,
+            Self::Join(join) => &join.hello,
+        }
+    }
+
+    pub fn frame(&self) -> Frame {
+        match self {
+            Self::Key(hello) => Frame::Hello(hello.clone()),
+            Self::Join(join) => Frame::Join(join.clone()),
+        }
+    }
+
+    /// The greeting a frame is, if it is one.
+    pub fn of(frame: Frame) -> Option<Self> {
+        match frame {
+            Frame::Hello(hello) => Some(Self::Key(hello)),
+            Frame::Join(join) => Some(Self::Join(join)),
+            _ => None,
+        }
+    }
+}
+
+impl From<&Hello> for Greeting {
+    fn from(hello: &Hello) -> Self {
+        Self::Key(hello.clone())
+    }
+}
+
+impl From<&Greeting> for Greeting {
+    fn from(greeting: &Greeting) -> Self {
+        greeting.clone()
+    }
+}
+
+impl fmt::Debug for Join {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Join { .. }")
+    }
+}
+
+impl fmt::Debug for Go {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Go { .. }")
+    }
+}
+
+impl fmt::Debug for Greeting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Key(_) => f.write_str("Greeting::Key { .. }"),
+            Self::Join(_) => f.write_str("Greeting::Join { .. }"),
+        }
+    }
+}
+
 /// S2: the account, with its key. Erased when dropped.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
@@ -267,6 +351,10 @@ pub enum AbortReason {
     RemoteSigner,
     /// The key could not be installed, or anything else.
     Failed,
+    /// A join: the Target is signed in to another profile than the one open on the Source.
+    OtherProfile,
+    /// A join: another device of the profile answered the Target's request first.
+    AnsweredElsewhere,
     Other(u8),
 }
 
@@ -280,6 +368,8 @@ impl AbortReason {
             Self::Declined => 5,
             Self::RemoteSigner => 6,
             Self::Failed => 7,
+            Self::OtherProfile => 8,
+            Self::AnsweredElsewhere => 9,
             Self::Other(code) => code,
         }
     }
@@ -293,6 +383,8 @@ impl AbortReason {
             5 => Self::Declined,
             6 => Self::RemoteSigner,
             7 => Self::Failed,
+            8 => Self::OtherProfile,
+            9 => Self::AnsweredElsewhere,
             other => Self::Other(other),
         }
     }
@@ -307,6 +399,13 @@ pub enum Frame {
     /// The bind tag of 6.7 step 4.
     LinkCheck([u8; 32]),
     Abort(AbortReason),
+    /// S6: a join's hello.
+    Join(Join),
+    /// S7: a join's go.
+    Go(Go),
+    /// S8: the Source read S6 and the profile is its own; its user is asked now. Sent at once, so that a Target can tell
+    /// a Source that knows joins from an older one, which drops S6 unread and says nothing.
+    JoinHeard,
 }
 
 impl fmt::Debug for Frame {
@@ -323,6 +422,9 @@ impl Frame {
             Self::Installed => MessageType::S3,
             Self::LinkCheck(_) => MessageType::S4,
             Self::Abort(_) => MessageType::S5,
+            Self::Join(_) => MessageType::S6,
+            Self::Go(_) => MessageType::S7,
+            Self::JoinHeard => MessageType::S8,
         }
     }
 
@@ -352,6 +454,17 @@ impl Frame {
             Self::Installed => {}
             Self::LinkCheck(tag) => out.0.extend_from_slice(tag),
             Self::Abort(reason) => out.0.push(reason.code()),
+            Self::Join(join) => {
+                out.text(&join.hello.app_version, MAX_LABEL_BYTES)?;
+                out.text(&join.hello.platform, MAX_LABEL_BYTES)?;
+                out.text(&join.hello.device_name, MAX_DEVICE_NAME_BYTES)?;
+                out.0.extend_from_slice(&join.account_pubkey);
+            }
+            Self::Go(go) => {
+                out.0.extend_from_slice(&go.account_pubkey);
+                out.text(&go.source_slot, u8::MAX as usize)?;
+            }
+            Self::JoinHeard => {}
         }
         if out.0.len() > MAX_CONTENT_LEN {
             return Err(FrameError::TooLarge);
@@ -391,6 +504,19 @@ impl Frame {
             MessageType::S3 => Self::Installed,
             MessageType::S4 => Self::LinkCheck(input.array::<32>()?),
             MessageType::S5 => Self::Abort(AbortReason::from_code(input.take(1)?[0])),
+            MessageType::S6 => Self::Join(Join {
+                hello: Hello {
+                    app_version: input.text(MAX_LABEL_BYTES)?,
+                    platform: input.text(MAX_LABEL_BYTES)?,
+                    device_name: input.text(MAX_DEVICE_NAME_BYTES)?,
+                },
+                account_pubkey: input.array::<32>()?,
+            }),
+            MessageType::S7 => Self::Go(Go {
+                account_pubkey: input.array::<32>()?,
+                source_slot: input.text(u8::MAX as usize)?,
+            }),
+            MessageType::S8 => Self::JoinHeard,
             _ => return Err(FrameError::NotSealed),
         };
         if !input.0.is_empty() {

@@ -737,6 +737,8 @@ export const da: Translation = {
   "devices.code-refused-text":
     "Du er online, men de tjenester, der bringer forbindelsen mellem dine enheder, afviste den. Intet blev delt. Prøv igen senere.",
   "devices.code-replaced": "En anden forbindelse blev startet på denne enhed.",
+  "devices.code-other-profile": "De to enheder er logget ind på hver sin profil, så intet blev delt.",
+  "devices.code-update-other-device": "Din anden enhed har en ældre version af peoples.chat. Opdater den, og prøv igen.",
   "devices.code-link-failed-old": "Den nye enhed har din profil, men er ikke forbundet endnu.",
   "devices.code-link-failed-old-text": "Den får ikke dine chats fra denne enhed.",
   "devices.code-link-failed-new": "Du er logget ind, men denne enhed er ikke forbundet endnu.",

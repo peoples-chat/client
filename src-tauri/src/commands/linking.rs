@@ -124,6 +124,41 @@ pub async fn pick_link_row(
     Ok(links.approve())
 }
 
+/// On a new device that signed in with the profile key and is not linked (a join, spike #474): shows a code for the old
+/// device to scan, for the account of `scopeId`, as `showLinkCode` does. No key comes: once the old device's user
+/// approved, this device asks to be linked and the devices compare MDK's emoji themselves. Ends any link by code here.
+#[tauri::command]
+#[specta::specta]
+pub async fn show_join_code(
+    scope_id: U64Text,
+    device_name: String,
+    platform: String,
+    app: AppHandle,
+) -> Result<CodeLinkState, OpenError> {
+    let links = device::of(&app);
+    links
+        .show_join_code(app, scope_id, device_name, platform)
+        .await
+}
+
+/// On a new device that signed in with the profile key and is not linked, flow B: the text the camera read on the old
+/// device's screen, for the account of `scopeId`. As `scanSourceLinkCode`, except that no key comes. The text is not
+/// logged.
+#[tauri::command]
+#[specta::specta]
+pub async fn scan_join_code(
+    scope_id: U64Text,
+    text: String,
+    device_name: String,
+    platform: String,
+    app: AppHandle,
+) -> Result<CodeLinkState, OpenError> {
+    let links = device::of(&app);
+    links
+        .scan_join_code(app, scope_id, text, device_name, platform)
+        .await
+}
+
 /// On the new device: the answer to "Sign in as …?". Nothing is stored before a yes.
 #[tauri::command]
 #[specta::specta]
@@ -148,6 +183,8 @@ area_commands!($ linking [
     show_source_link_code,
     scan_source_link_code,
     pick_link_row,
+    show_join_code,
+    scan_join_code,
 ]);
 
 // Not in this folder: every file here is an area.

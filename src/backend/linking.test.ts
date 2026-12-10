@@ -93,6 +93,38 @@ describe("the new device, flow B", () => {
   });
 });
 
+describe("a new device signed in with the key (a join, spike #474)", () => {
+  it("shows a code, is scanned and approved, and is linked without Sign in as …?", async () => {
+    fakeLinkTiming.scanNewDeviceAfter = fakeLinkTiming.scanAfter;
+    vi.useFakeTimers();
+    const { commands, told } = await device();
+    const { scopeId } = await unwrap(commands.activateAccountScope(ava.accountIdHex));
+    const shown = await unwrap(commands.showJoinCode(scopeId, "Anna's phone", "iOS"));
+    expect(shown).toMatchObject({ type: "showingCode", code: fakeTargetCode });
+    await vi.advanceTimersByTimeAsync(fakeLinkTiming.scanAfter + fakeLinkTiming.approveAfter + 500);
+    expect(await commands.codeLinkState()).toEqual({ type: "linked", accountIdHex: ava.accountIdHex });
+    expect(told).toEqual(["showingCode", "waitingForApproval", "linking", "linked"]);
+  });
+
+  it("flow B: scans the old device's code, shows three emoji, and is linked without Sign in as …?", async () => {
+    vi.useFakeTimers();
+    const { commands, told } = await device();
+    const { scopeId } = await unwrap(commands.activateAccountScope(ava.accountIdHex));
+    const emoji = await unwrap(commands.scanJoinCode(scopeId, fakeSourceCode, "Anna's laptop", "macOS"));
+    expect(emoji).toEqual({ type: "checkEmoji", emoji: fakeCheckEmoji });
+    await vi.advanceTimersByTimeAsync(fakeLinkTiming.approveAfter + 500);
+    expect(told).toEqual(["connecting", "checkEmoji", "linking", "linked"]);
+    expect(await unwrap(commands.scanJoinCode(scopeId, fakeTargetCode, "", ""))).toEqual({
+      type: "ended",
+      reason: "sameRole",
+    });
+    expect(await commands.scanJoinCode("999", fakeSourceCode, "", "")).toEqual({
+      status: "error",
+      error: { code: "scopeClosed" },
+    });
+  });
+});
+
 describe("the old device", () => {
   it("asks to approve a new device's code, and links it", async () => {
     vi.useFakeTimers();
@@ -100,7 +132,13 @@ describe("the old device", () => {
     const { scopeId } = await unwrap(commands.activateAccountScope(ava.accountIdHex));
     expect(await unwrap(commands.approveCodeLink("Link a device"))).toBe(false);
     const asked = await unwrap(commands.scanLinkCode(scopeId, fakeTargetCode));
-    expect(asked).toEqual({ type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex: ava.accountIdHex });
+    expect(asked).toEqual({
+      type: "approve",
+      deviceName: "Anna's phone",
+      platform: "iOS",
+      accountIdHex: ava.accountIdHex,
+      join: false,
+    });
     expect(await unwrap(commands.approveCodeLink("Link a device"))).toBe(true);
     await vi.advanceTimersByTimeAsync(500);
     expect(await commands.codeLinkState()).toEqual({ type: "linked", accountIdHex: ava.accountIdHex });

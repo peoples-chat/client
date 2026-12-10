@@ -102,6 +102,15 @@ export function endingOf(reason: CodeLinkEndReason, side: CodeLinkSide): Ending 
       return { title: "devices.code-no-answer", text: "devices.code-no-answer-text", retry: true };
     case "failed":
       return { title: "devices.code-failed", text: nothingShared, retry: true };
+    // A join (spike #474): the new device already had the key. The screens that start one are #474's card 3.
+    case "otherProfile":
+      return { title: "devices.code-stopped", text: "devices.code-other-profile", retry: false };
+    case "answeredElsewhere":
+      return { title: "devices.code-stopped", text: "devices.end-answered-elsewhere", retry: true };
+    case "otherDeviceOutdated":
+      return { title: "devices.code-stopped", text: "devices.code-update-other-device", retry: false };
+    case "notVerified":
+      return { title: "devices.code-stopped", text: "devices.end-verification-failed", retry: true };
   }
 }
 
@@ -125,4 +134,8 @@ export const endReasons: readonly CodeLinkEndReason[] = [
   "linkFailed",
   "setupNeeded",
   "failed",
+  "otherProfile",
+  "answeredElsewhere",
+  "otherDeviceOutdated",
+  "notVerified",
 ];

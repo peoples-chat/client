@@ -366,6 +366,9 @@ Frames use ChaCha20-Poly1305 with the direction's key and a 96-bit counter nonce
 | S3 | Target | Installed: sent after the Target derived the public key from the secret, found it equal to the one named, and stored the secret in the system's secret store. |
 | S4 | Either | Link check (6.7), optional. |
 | S5 | Either | Abort, with a reason code. |
+| S6 | Target | Join (6.15): S1's fields and the public key of the profile the Target already signed in to. Asks for no key. |
+| S7 | Source | Go (6.15): the profile's public key and the Source's device slot, in place of S2 after the approval. **No key.** |
+| S8 | Source | Join heard (6.15): empty, sent at once after an S6 for this profile, before the user is asked. |
 
 Rules:
 
@@ -446,14 +449,15 @@ The last row means a relay can connect the link to the account by address and ti
 This document named the fields but left their byte layout open. `src-tauri/src/linking/` fixes it as follows; the pinned vectors are in `src-tauri/src/linking/tests.rs`.
 
 - **QR code.** The base32 is RFC 4648's alphabet, upper case, without `=` padding, so `PCL1:` and the rest fit a QR code's alphanumeric mode. Each relay hint is `length (1) ‖ address (UTF-8)`, at most two, each a `wss://` address with a host. Flag bits other than bit 0 are refused, as are trailing bytes, a hint of length zero and a third hint. Surrounding white space is ignored. Whether the app may contact a hint is decided where it is used, as for every relay.
-- **Message types.** `version = 1`. A1 `0x01`, A2 `0x02`; B1 to B5 `0x11` to `0x15`; S1 to S5 `0x21` to `0x25`. Every type has one body length (A1 80, A2 32, B1 64, B2 16, B3 to B5 32, every S frame 1040), and a message of another length is dropped.
+- **Message types.** `version = 1`. A1 `0x01`, A2 `0x02`; B1 to B5 `0x11` to `0x15`; S1 to S5 `0x21` to `0x25`; S6 to S8 `0x26` to `0x28` (6.15). Every type has one body length (A1 80, A2 32, B1 64, B2 16, B3 to B5 32, every S frame 1040), and a message of another length is dropped.
 - **Events.** Exactly the tags of 6.1, in the order address then `expiration`, and nothing else; an event with any other tag, two addresses or two expirations is dropped. `expiration` is the end of the session's current stage (6.8). A device that scanned never reads messages addressed to a rid. Once a session has a peer, messages to its key from any other key are dropped; first messages to a shown code are still read, so that the flow can end the session on two answers.
 - **Transport.** MDK's relay plane cannot send events signed by another key, so each session has its own relay client, built as MDK's NIP-46 sessions build theirs (`network_proxy::nostr_builder`), so the app's proxy setting applies. A device that shows a code returns from opening its session only once at least one relay has confirmed both subscriptions (`EOSE`).
 - **Sealed frames.** The nonce is the counter as a 96-bit big-endian number, per direction, from zero. A receiver opens only the next number: a replayed, reordered or forged frame does not open and is ignored. The 1024 padded bytes are `length (2, big endian) ‖ content ‖ zeros`; non-zero padding is refused.
 - **Frame contents.** Strings are `length (1) ‖ UTF-8` unless noted; nothing may follow the last field.
   - S1 Hello: app version (at most 32 bytes), platform (at most 32), device name (at most 64, as MDK's device labels).
   - S2 Identity: account public key (32, x-only), the identity key (32), number of relays (1, at most 10) and each relay, display name, picture address (two-byte length), the Source's device slot as hex (empty if none). A frame that does not fit the padding is not sent; the Source must send fewer relays.
-  - S3 Installed: empty. S4 Link check: the bind tag (32). S5 Abort: one reason byte: 1 cancelled, 2 timed out, 3 not matched (wrong row or "None of these"), 4 two answers, 5 declined ("No, stop"), 6 remote signer (no key to send), 7 failed. Unknown codes are still an abort.
+  - S3 Installed: empty. S4 Link check: the bind tag (32). S5 Abort: one reason byte: 1 cancelled, 2 timed out, 3 not matched (wrong row or "None of these"), 4 two answers, 5 declined ("No, stop"), 6 remote signer (no key to send), 7 failed, 8 other profile, 9 answered elsewhere (both 6.15). Unknown codes are still an abort.
+  - S6 Join: S1's three fields, then the profile's public key (32, x-only). S7 Go: the profile's public key (32), the Source's device slot as hex (empty if none). S8 Join heard: empty.
 - **Bind tag (6.7).** The role is one byte, as the QR flag: 0 Target, 1 Source.
 - **Checks before S3.** The Target derives the public key from the secret and refuses a secret that is not a valid key or whose public key differs from the one named.
 
@@ -488,7 +492,7 @@ Deviations and gaps, each a decision of this implementation for reviewers:
 - **A Target that cannot verify B4 sends nothing more.** It never sends B5, so the Source ends by the thirty seconds of the handshake, not by a wrong tag.
 - **The decoys.** Each decoy is three emoji drawn from the 61 that are not in the real row (repeats inside a decoy allowed, as in a real row), and the two decoys differ; the right row's place is uniform among three. The rows go to the screen without saying which is right; the back end keeps that.
 - **The order of the pick and the authentication.** `pickLinkRow` checks the row first. A wrong row or "None of these" ends both devices at once (`notMatched`), without asking for the device's authentication. The right row then asks for it (6.6 item 2) and only then sends S2; if the owner is not proven, the rows stay.
-- **Remote-signer accounts.** The old device shows no code for an account that signs elsewhere: the link ends `remoteSigner` before anything is on the screen, so no new device waits for a key that will not come.
+- **Remote-signer accounts.** The old device shows no code for an account that signs elsewhere: the link ends `remoteSigner` before anything is on the screen, so no new device waits for a key that will not come. *Since #482 it shows one, for a join (6.15), and ends `remoteSigner` when the new device's S1 asks for the key, before any row.*
 - **Two answers.** A valid B1 from a second one-time key ends the session during the handshake, the rows and the approval, and the old device tells the new one (S5 "two answers") once the channel is up. After S2 the watch stops, as 6.3 says ("before S2"). A device that scans an already used code hears no B2 and reports `noAnswer` after ten seconds (section 7); its B1 still ends the first session if it arrives before S2.
 - **Ten an hour.** Each `showSourceLinkCode` counts once towards the Source's ten sessions an hour, however often its code renews; a flow A scan counts against the same limit.
 - **The device-group step** is 6.7 step 4 in flow B too, as the table in 6.7 allows. The cautious alternative (step 5 in flow B) is one line in `device.rs` if reviewers prefer it.
@@ -555,6 +559,15 @@ Not built. Brian decided on 10 December 2026 that linking is by QR code only, wi
 - **Why not pairing values in the code.** A scan authenticates one direction, MDK's confirmations are keyed by a secret that an attacker in the session holds, and marmot-app shows the app only the emoji and the new device's slot. The result of the scan has to come back over a channel the scan keyed, which is 6.1's.
 - **What it adds.** Whoever holds the profile key can no longer get a device linked by one tap on a request they sent: the old device links only inside a session the user started with a camera.
 - **MDK.** Nothing is needed for two devices. For three or more, a host option to answer a request only when asked would remove the race of the open question in section 11 ("Which device answers MDK's request").
+
+**The core, as built (#482, the spike's card 1).** `src-tauri/src/linking/frame.rs` has S6 to S8 and the reasons 8 and 9 (pinned contents in `linking/tests.rs`); `flow_a.rs` and `flow_b.rs` let the Target open with S1 or S6 and the Source read either; `device.rs` runs the join on both devices. The commands are `showJoinCode` and `scanJoinCode` (new device, with the scope's id); the old device's are unchanged and its `approve` and `pickRow` states say `join`. The tests are in `linking/flow_a_tests.rs`, `linking/flow_b_tests.rs` and `linking/command_tests.rs`. Decisions of this implementation, for reviewers:
+
+- **S8, Join heard, is new: the spike has no such frame.** An older Source drops S6 unread (its wire refuses the type) and waits for an S1 that never comes; it ends `timedOut` after thirty seconds and sends nothing. Without a word from the Source the Target could not tell that from a user who takes minutes to approve. So a Source that knows joins sends S8 at once after an S6 for its own profile, and a Target that hears nothing in thirty seconds ends `otherDeviceOutdated` ("Your other device has an older version of peoples.chat. Update it and try again.").
+- **The same-profile check is before the user is asked.** S6 for another profile ends both devices `otherProfile` before the approval or the rows. A go (S7) that names another profile than the Target's ends it `failed`.
+- **No key is read.** The Source never calls `reveal_nsec` in a join, so nothing is audit-logged and the key is not marked as handled insecurely; `CodeLinks::key_reads` counts the reads and the command tests check it is zero after a join. A remote-signer profile shows a flow B code now, and links a join in either flow; only a Target that sends S1 (asks for the key) is refused, `remoteSigner`.
+- **The request is made after the go.** The Target cancels a request it still has (`cancelDeviceLink`), then calls `startDeviceLink`, so no request is live outside the session.
+- **The ends of 6.7 step 4 in a join.** Never `compareCodes`. When a prompt asked in this session ended "answered elsewhere" or "added elsewhere" on the Source, both end `answeredElsewhere`; when no prompt verifies the Target's tag within thirty seconds, both end `notVerified` (the words of `end-verification-failed`). The Target cancels its request in both. The flows A and B with a key keep step 5 until the spike's card 2.
+- **Not in this card** (the spike's cards 2 and 3): asking again after "answered elsewhere", removing step 5 from flows A and B, and the screens that start a join. The words of the four new ends are there so the screens can tell them.
 
 ### 6.16 QR code only, the screens (#473)
 

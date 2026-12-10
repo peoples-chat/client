@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 use super::{
     Purpose, Role,
     flow_a::{self, Channel, FlowError, Showing, ShownCode, a1_body},
-    frame::{AbortReason, Frame, Hello},
+    frame::{AbortReason, Frame, Go, Greeting, Hello, Join},
     limits,
     qr::QrCode,
     schedule::{EphemeralKey, SessionKeys, Transcript},
@@ -99,13 +99,21 @@ fn junk_a1(code: &QrCode, se_pub: [u8; 32]) -> Event {
 
 /// Both sides through the handshake: the Target's channel, the Source's channel and the Hello it got.
 async fn handshake(bus: &Bus) -> (Channel<FakeRelays>, Channel<FakeRelays>, Hello) {
+    let (target, source, got) = greeted(bus, Greeting::Key(hello())).await;
+    (target, source, got.hello().clone())
+}
+
+/// Both sides through the handshake and the Target's `greeting`: as `handshake`, with the greeting the Source read.
+async fn greeted(
+    bus: &Bus,
+    greeting: Greeting,
+) -> (Channel<FakeRelays>, Channel<FakeRelays>, Greeting) {
     let (shown, scanned) = a_code();
     let showing = Showing::open(bus.relays(), shown, Purpose::Link)
         .await
         .expect("show");
-    let hello = hello();
     let (target, source) = tokio::join!(
-        showing.answered(&hello),
+        showing.answered(&greeting),
         flow_a::scan(bus.relays(), &scanned, Purpose::Link)
     );
     let (source, got) = source.expect("the Source's handshake");
@@ -466,4 +474,174 @@ fn a1_is_the_documents_concatenation() {
     assert_eq!(&body[..32], &[1; 32]);
     assert_eq!(&body[32..48], &[2; 16]);
     assert_eq!(&body[48..], &[3; 32]);
+}
+
+// ----- A join (spike #474): the new device already signed in with the key -----
+
+/// The profile both devices are signed in to, in a join.
+const PROFILE: [u8; 32] = [0x77; 32];
+
+fn join_of(profile: [u8; 32]) -> Greeting {
+    Greeting::Join(Join {
+        hello: hello(),
+        account_pubkey: profile,
+    })
+}
+
+fn go_of(profile: [u8; 32]) -> Go {
+    Go {
+        account_pubkey: profile,
+        source_slot: "cd".repeat(16),
+    }
+}
+
+fn published(bus: &Bus, kind: MessageType) -> usize {
+    bus.published
+        .lock()
+        .expect("published")
+        .iter()
+        .filter(|event| wire::decode_content(&event.content).is_ok_and(|m| m.kind == kind))
+        .count()
+}
+
+#[tokio::test]
+async fn a_join_sends_no_key_and_the_devices_compare_mdks_emoji_over_the_channel() {
+    let bus = Bus::new();
+    let (mut target, mut source, got) = greeted(&bus, join_of(PROFILE)).await;
+    // S6: the Source reads a join, with what the approval screen names and the profile to check.
+    let Greeting::Join(join) = got else {
+        panic!("a join, not {got:?}");
+    };
+    assert_eq!(join.hello.device_name, "Anna's phone");
+    assert_eq!(join.account_pubkey, PROFILE);
+
+    // S8 at once, S7 after the approval: the go names the profile and the Source's slot, and nothing else.
+    let (went, sent) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await?;
+        source.send_go(go_of(PROFILE)).await
+    });
+    sent.expect("S8 and S7 sent");
+    assert!(went.expect("the go") == go_of(PROFILE));
+
+    // 6.7 step 4 as after a key: the same seven emoji for the same slot.
+    let emoji = [1, 2, 3, 4, 5, 6, 7];
+    let (t, s) = tokio::join!(
+        target.compare(&emoji, b"slot"),
+        source.compare(&emoji, b"slot")
+    );
+    assert_eq!((t.expect("S4"), s.expect("S4")), (true, true));
+
+    // Neither S1, S2 nor S3 went: no key asked for, none sent. The relays saw no profile and no name.
+    for kind in [MessageType::S1, MessageType::S2, MessageType::S3] {
+        assert_eq!(published(&bus, kind), 0, "{kind:?}");
+    }
+    for kind in [MessageType::S6, MessageType::S8, MessageType::S7] {
+        assert_eq!(published(&bus, kind), 1, "{kind:?}");
+    }
+    for event in bus.published.lock().expect("published").iter() {
+        let bytes = STANDARD.decode(&event.content).expect("base64");
+        for secret in [&PROFILE[..], &SECRET[..], b"Anna".as_slice()] {
+            assert!(!bytes.windows(secret.len()).any(|w| w == secret));
+        }
+    }
+    target.close().await;
+    source.close().await;
+}
+
+#[tokio::test]
+async fn a_join_for_another_profile_ends_on_both_devices() {
+    // The Source finds another profile than its own in S6 and says so; the Target hears why.
+    let bus = Bus::new();
+    let (mut target, source, _) = greeted(&bus, join_of(PROFILE)).await;
+    source.abort(AbortReason::OtherProfile).await;
+    assert_eq!(
+        target.go_ahead(&PROFILE).await.unwrap_err(),
+        FlowError::Aborted(AbortReason::OtherProfile)
+    );
+
+    // A go that names another profile than the Target's is refused.
+    let bus = Bus::new();
+    let (mut target, mut source, _) = greeted(&bus, join_of(PROFILE)).await;
+    let (went, ()) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await.expect("S8");
+        source.send_go(go_of([0x78; 32])).await.expect("S7");
+    });
+    assert_eq!(went.unwrap_err(), FlowError::BadIdentity);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_source_drops_the_join_and_both_devices_end_within_thirty_seconds() {
+    // An older Source does not know S6: its wire refuses the type, so it never reads it and waits for an S1. S8 never
+    // comes.
+    let bus = Bus::new();
+    bus.unknown_to_the_peer(MessageType::S6);
+    let (shown, scanned) = a_code();
+    let showing = Showing::open(bus.relays(), shown, Purpose::Link)
+        .await
+        .expect("show");
+    let started = tokio::time::Instant::now();
+    let (target, source) = tokio::join!(
+        async {
+            let mut target = showing.answered(join_of(PROFILE)).await?;
+            target.go_ahead(&PROFILE).await
+        },
+        flow_a::scan(bus.relays(), &scanned, Purpose::Link)
+    );
+    // The old Source: no S1 in its thirty seconds, so it times out ("took too long"), as it does today.
+    assert_eq!(
+        source.unwrap_err(),
+        FlowError::Session(SessionError::Timeout)
+    );
+    // The new Target: no S8 in thirty seconds, so the other device is of an older version.
+    assert_eq!(target.unwrap_err(), FlowError::OldPeer);
+    assert!(started.elapsed() <= limits::HANDSHAKE + Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn someone_with_the_key_who_answers_first_is_not_vouched_for() {
+    // Someone with the profile key answered MDK's request before the Source: the Target holds the attacker's seven
+    // emoji, the Source its own. The tags differ, so neither side vouches for the other, and the Target does not confirm.
+    let bus = Bus::new();
+    let (mut target, mut source, _) = greeted(&bus, join_of(PROFILE)).await;
+    let (went, ()) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await.expect("S8");
+        source.send_go(go_of(PROFILE)).await.expect("S7");
+    });
+    went.expect("the go");
+    let attackers = [11, 12, 13, 14, 15, 16, 17];
+    let sources = [1, 2, 3, 4, 5, 6, 7];
+    let (t, s) = tokio::join!(
+        target.compare(&attackers, b"slot"),
+        source.compare(&sources, b"slot")
+    );
+    assert_eq!((t.expect("S4"), s.expect("S4")), (false, false));
+
+    // The Source that saw its prompt end "answered elsewhere" says so after the Target's tag, and the Target hears why.
+    let bus = Bus::new();
+    let (mut target, mut source, _) = greeted(&bus, join_of(PROFILE)).await;
+    let (went, ()) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await.expect("S8");
+        source.send_go(go_of(PROFILE)).await.expect("S7");
+    });
+    went.expect("the go");
+    let (t, ()) = tokio::join!(target.compare(&attackers, b"slot"), async {
+        assert!(matches!(source.next().await, Ok(Frame::LinkCheck(_))));
+        source.abort(AbortReason::AnsweredElsewhere).await;
+    });
+    assert_eq!(
+        t.unwrap_err(),
+        FlowError::Aborted(AbortReason::AnsweredElsewhere)
+    );
+
+    // Whoever holds the key but not this channel cannot say go: a go sealed on another channel does not open here.
+    let bus = Bus::new();
+    let (mut target, _source, _) = greeted(&bus, join_of(PROFILE)).await;
+    let (_other_target, mut other_source, _) = greeted(&bus, join_of(PROFILE)).await;
+    other_source.heard().await.expect("S8 on another channel");
+    other_source
+        .send_go(go_of(PROFILE))
+        .await
+        .expect("S7 on another channel");
+    let waited = tokio::time::timeout(Duration::from_millis(300), target.go_ahead(&PROFILE)).await;
+    assert!(waited.is_err(), "no go from another channel");
 }

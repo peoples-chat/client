@@ -546,6 +546,18 @@ export const commands = {
 	 *  not proven; the rows stay then.
 	 */
 	pickLinkRow: (row: number | null, reason: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("pick_link_row", { row, reason }, options)),
+	/**
+	 *  On a new device that signed in with the profile key and is not linked (a join, spike #474): shows a code for the old
+	 *  device to scan, for the account of `scopeId`, as `showLinkCode` does. No key comes: once the old device's user
+	 *  approved, this device asks to be linked and the devices compare MDK's emoji themselves. Ends any link by code here.
+	 */
+	showJoinCode: (scopeId: U64Text, deviceName: string, platform: string, options?: InvokeOptions) => typedError<CodeLinkState, OpenError>(__TAURI_INVOKE("show_join_code", { scopeId, deviceName, platform }, options)),
+	/**
+	 *  On a new device that signed in with the profile key and is not linked, flow B: the text the camera read on the old
+	 *  device's screen, for the account of `scopeId`. As `scanSourceLinkCode`, except that no key comes. The text is not
+	 *  logged.
+	 */
+	scanJoinCode: (scopeId: U64Text, text: string, deviceName: string, platform: string, options?: InvokeOptions) => typedError<CodeLinkState, OpenError>(__TAURI_INVOKE("scan_join_code", { scopeId, text, deviceName, platform }, options)),
 	/**  The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system. */
 	takeNotificationRoutes: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize[]>("take_notification_routes", undefined, options),
 	/**
@@ -3016,7 +3028,24 @@ export type CodeLinkEndReason =
  */
 "setupNeeded" | 
 /**  Anything else, including a key that did not install. Nothing was shared. */
-"failed";
+"failed" | 
+/**  A join: the new device is signed in to another profile than the one open on the old device. Nothing was shared. */
+"otherProfile" | 
+/**
+ *  A join: another device of the profile answered the new device's request first, so this one could not check it.
+ *  Nothing was linked.
+ */
+"answeredElsewhere" | 
+/**
+ *  A join, on the new device: the old device runs an older version, which does not know joins. Update it and try
+ *  again. (The old device ends `timedOut`.)
+ */
+"otherDeviceOutdated" | 
+/**
+ *  A join: the devices could not check MDK's pairing with each other, so nothing was linked. If it repeats, someone
+ *  else may hold the profile key.
+ */
+"notVerified";
 
 /**  Where a link by code stands, on this device. */
 export type CodeLinkState = 
@@ -3036,9 +3065,10 @@ export type CodeLinkState =
 { type: "checkEmoji"; emoji: CodeLinkEmoji[] } | 
 /**
  *  Old device, flow B: "Link …?" with three rows of three emoji and "None of these" (6.4). One row is the new
- *  device's; which one is not told. The device name is the new device's claim.
+ *  device's; which one is not told. The device name is the new device's claim. `join`: the new device already
+ *  signed in with the key and asks only to be linked; no key is sent (spike #474).
  */
-{ type: "pickRow"; deviceName: string; platform: string; accountIdHex: string; rows: CodeLinkEmoji[][] } | 
+{ type: "pickRow"; deviceName: string; platform: string; accountIdHex: string; rows: CodeLinkEmoji[][]; join: boolean } | 
 /**
  *  New device: the key arrived. Ask "Sign in as …?" before anything is stored (6.4). The name and picture are the
  *  other device's claims.
@@ -3051,11 +3081,17 @@ export type CodeLinkState =
  *  (flow B; the code is used up and leaves the screen), on the new device after it scanned (flow B).
  */
 { type: "connecting" } | 
-/**  Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim. */
-{ type: "approve"; deviceName: string; platform: string; accountIdHex: string } | 
+/**
+ *  Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim. `join` as
+ *  for `pickRow`.
+ */
+{ type: "approve"; deviceName: string; platform: string; accountIdHex: string; join: boolean } | 
 /**  Old device: approved; the key is on its way. */
 { type: "sending" } | 
-/**  Both: the key moved; MDK's pairing runs and the devices compare its emoji themselves. */
+/**
+ *  Both: the key moved, or in a join the old device said go; MDK's pairing runs and the devices compare its emoji
+ *  themselves.
+ */
 { type: "linking"; accountIdHex: string } | 
 /**
  *  Both: the devices could not compare for the user, so the user compares MDK's emoji as after any sign-in
