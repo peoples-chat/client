@@ -64,6 +64,10 @@ test("day one: the card about people, Get set up, and on a computer the pane", a
     await expect(page.getByTestId("invite-link")).toBeVisible();
     await page.getByTestId("invite-done").click();
     await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
+  } else {
+    // A new profile's first invite ends on "Invite sent" (#409).
+    await page.getByTestId("invite-sent-done").click();
+    await expect(page.getByTestId("invite-sent")).toHaveCount(0);
   }
   await expect(card.getByTestId("first-invite-title")).toHaveText("Your invite is out");
   await expect(card.getByTestId("first-invite-hint")).toHaveText("Whoever opens it lands here. 7 days left.");

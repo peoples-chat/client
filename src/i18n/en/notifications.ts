@@ -65,4 +65,13 @@ export const notifications = {
   "chat-could-not-load": "Couldn't load notification settings",
   "chat-could-not-update": "Couldn't update notifications",
   "chat-retry": "Retry",
+  // "Invite sent" (#409, board 7.1.6), and the chat list's card while notifications are off.
+  "invite-sent": "Invite sent",
+  "invite-sent-text": "Whoever opens your link lands in a chat with you.",
+  "invite-sent-reason": "To hear when they join, allow notifications. Your phone asks you next.",
+  "go-to-chats": "Go to my chats",
+  "off-card-title": "Notifications are off",
+  "off-card-text": "You won’t hear about new messages.",
+  "off-card-action": "Turn on",
+  "off-card-dismiss": "Not now",
 } as const;

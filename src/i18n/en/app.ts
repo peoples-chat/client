@@ -6,4 +6,6 @@ export const app = {
   offline: "Waiting for internet connection",
   starting: "Starting Marmot",
   "startup-failed": "Startup failed",
+  // The band while the runtime starts again (#409), as a chat's header says it.
+  connecting: "Connecting…",
 } as const;

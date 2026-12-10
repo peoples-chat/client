@@ -15,11 +15,14 @@ import "./devices.css";
 /** Where the settings keep the devices. */
 export const devicesPage = "devices";
 
-/** The banner, and on a device whose setup just finished, the offer to link it. */
-export function DeviceBanner() {
+/**
+ * The banner, when the chat list's one card is it (#409), and on a device whose setup just finished, the offer to link it,
+ * a dialog.
+ */
+export function DeviceBanner({ shown }: { shown: boolean }) {
   return (
     <>
-      <AttentionBanner />
+      {shown && <AttentionBanner />}
       <NewDeviceOffer />
     </>
   );

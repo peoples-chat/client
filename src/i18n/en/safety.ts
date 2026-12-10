@@ -88,4 +88,9 @@ export const safety = {
   "history-beforeRejoin": "You rejoined this chat. Messages from before you rejoined may be missing.",
   "history-dismiss-failed": "Couldn’t dismiss notice",
   "history-notices": "Notices",
+  // Several notices about the account are one card with their count (#409); each is still dismissed on its own.
+  "history-count": {
+    one: "{count} notice",
+    other: "{count} notices",
+  },
 } as const;

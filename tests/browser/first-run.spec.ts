@@ -62,7 +62,10 @@ test("the first steps of a new profile lead to an invite link and the linked dev
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   } else {
-    // `&phone` has the fake's share sheet, which takes it without a word; the words are tested in invites.test.tsx.
+    // `&phone` has the fake's share sheet, which takes it without a word; the words are tested in invites.test.tsx. A new
+    // profile's first invite ends on "Invite sent" (#409).
+    await page.getByTestId("invite-sent-done").click();
+    await expect(page.getByTestId("invite-sent")).toHaveCount(0);
     await expect(page.getByTestId("first-invite-action")).toBeEnabled();
     await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
     await expect(page.getByTestId("toast")).toHaveCount(0);

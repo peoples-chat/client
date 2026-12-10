@@ -12,6 +12,12 @@ export type DeliveryMode = "fcm" | "local";
 /** Push is offered only where it can be used: a build with a server, and a phone with what push needs. */
 export const pushUsable = (status: PushStatus | null) => status !== null && status.unavailable === null;
 
+/** Whether the phone refused to notify: nothing shows, whatever the account chose (the chat list's card, #409). */
+export async function notifyPermissionDenied(commands: Pick<Commands, "pushStatus">): Promise<boolean> {
+  const status = await commands.pushStatus();
+  return status.status === "ok" && status.data.permission === "denied";
+}
+
 /** One truthful choice from the account's setting and the background connection (`notificationDeliveryMode`). */
 export function deliveryMode(
   settings: NotificationSettings | null,

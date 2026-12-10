@@ -56,3 +56,10 @@
 .offline + .app-root {
   --safe-top: 0px;
 }
+
+/* "Connecting…" (#409) is no warning: the muted surface, as a chat's header says it in its muted line. */
+.offline-band-connecting {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}

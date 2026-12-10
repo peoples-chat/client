@@ -81,14 +81,22 @@ test("after Create profile, step 2 of 2 brings people, and Do this later lands o
   expect(errors).toEqual([]);
 });
 
-test("Send my invite link shares in one tap, lands on the list, and then asks to notify", async ({ page }, testInfo) => {
+test("Send my invite link shares in one tap, ends on Invite sent, whose Go to my chats asks to notify", async ({ page }, testInfo) => {
   test.skip(isDesktop(testInfo), "a computer has no step");
   await createProfile(page);
   await page.getByTestId("continue").click();
   await expect(page.getByTestId("bring-people-share")).toBeEnabled();
   await page.getByTestId("bring-people-share").click();
-  await expect(page.getByTestId("shell")).toBeVisible();
+  // #409, board 7.1.6.
+  const sent = page.getByTestId("invite-sent");
+  await expect(sent).toBeVisible();
+  await expect(sent.getByRole("heading", { level: 1 })).toHaveText("Invite sent");
+  await expect(sent.getByTestId("invite-sent-reason")).toBeVisible();
   expect(await calls(page, "makeInvite")).toHaveLength(1);
+  expect(await calls(page, "askToNotify")).toEqual([]);
+  await sent.getByTestId("invite-sent-done").click();
+  await expect(sent).toHaveCount(0);
+  await expect(page.getByTestId("shell")).toBeVisible();
   await expect.poll(() => calls(page, "askToNotify")).toHaveLength(1);
   // The card about people now says the invite is out (#396).
   await expect(page.getByTestId("first-invite")).toHaveAttribute("data-card", "out");
