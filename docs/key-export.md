@@ -1,10 +1,13 @@
-# Exporting the account key
+# Exporting the profile key
 
-Settings → Account → Export account key (board 1.8.4, `m-key-export`), and the private key's copy button above it.
+Settings → the profile row at the top → **Profile key** (the revised m-profile's row, since #1001), a page that is the export
+itself (the revised `m-key-export`, 5.1.l, since #1052), with the public and the private key behind "More options" (5.1.n).
+The app says "profile key", not "account key", since #1051. Checked against the code on 9 December 2026 (#437).
 
 | Where | What it holds |
 | --- | --- |
-| `src/features/settings/account/Keys.tsx` | The keys, the export sheet, and the copy as a QR code or text |
+| `src/features/settings/account/ProfileKeyPage.tsx` | The page the Profile key row opens |
+| `src/features/settings/account/Keys.tsx` | The export, the protected copy's sheet (QR code and text), and the keys behind More options |
 | `src/features/settings/account/rules.ts` | The password's minimum, and what a saved file tells the user |
 | `src/features/profile/qrCode.ts` | The QR encoder (byte mode, level M, versions 1 to 9: up to 180 bytes) |
 | `src-tauri/src/key_export/` | The file (`file.rs`), the clipboard (`clipboard.rs`), and the commands' work (`mod.rs`) |
@@ -14,23 +17,44 @@ Settings → Account → Export account key (board 1.8.4, `m-key-export`), and t
 
 ## The export
 
-- Two kinds of copy, as the design: **Protected with a password** (NIP-49, `ncryptsec1…`, made by MDK) and **Plain key**
-  (`nsec1…`), which is shown as text only after the question White Noise asks.
-- The protected copy takes a password of at least 12 characters, counted as the user sees them (an emoji is one), typed once
-  (the design). White Noise has no minimum and asks for it twice.
+The page opens on the export, in place: no sheet and no choice of a kind of copy.
+
+- One kind of copy is exported: **protected with a password** (NIP-49, `ncryptsec1…`, made by MDK). The plain key (`nsec1…`) is
+  not exported; it is only shown or copied under More options (below). Until #1052 the export was a sheet with two kinds of
+  copy, "Protected with a password" and "Plain key"; their strings are still in the catalogue, unused.
+- First the warning card "Handle with care" ("Anyone who gets this key can act as you, and it can never be changed. Keep your
+  copy offline."), then the field "Password for the copy".
+- The password must be at least 12 characters, counted as the user sees them (an emoji is one), typed once (the design).
+  Its helper says "You need it to open the copy. Nobody can reset it.", and "Use at least 12 characters…" while it is too
+  short. White Noise has no minimum and asks for it twice.
+- Two buttons, enabled once the password is long enough: **Save as a file** and **Show as a QR code**.
 - **Save as a file**: `saveAccountKey(accountRef, passphrase, fileName, title)`. The back end makes the copy and writes it; the
-  page gives the password and the name only, and never learns a key or a path.
-  - A computer: the system's save panel, opened in Documents, offering `peoples.chat account key.txt`. The file holds the key on
+  page gives the password and the name only, and never learns a key or a path. The name the page offers is
+  "peoples.chat profile key"; the back end (`file_name` in `file.rs`) makes it safe and adds `.txt`.
+  - A computer: the system's save panel, opened in Documents, offering `peoples.chat profile key.txt`. The file holds the key on
     one line and a newline (White Noise Mac's `PrivateKeyExport.swift`), is staged in the chosen folder so the name never holds
-    half a key, refuses a link at that name, and only its owner may read it (0600 on macOS and Linux). Saved: "Saved as
-    “name”." and the export closes. A closed panel says nothing.
+    half a key, refuses a link at that name, and only its owner may read it (0600 on macOS and Linux). Saved: a toast "Saved as
+    “name”.". A closed panel says nothing.
   - A phone: the file is written in the app's caches (`key-export/<random>/`), handed to the share sheet (Save to Files, AirDrop,
     a password manager…), and deleted when the sheet answers. Whatever a sheet still had when the app ended is deleted at the
-    next launch. When the user chose a target, the export closes; Android cannot tell and always closes. No target: "No share
-    target available". Not written or not opened: "Couldn’t save the file. Try again."
-- **Show as a QR code**: the protected copy as a code of 53 modules (version 9), black on white in both themes, with its text
-  and a copy button below. Only the protected copy has a code (#1010 scans it at sign-in).
+    next launch. No target: "No share target available". Not written or not opened: "Couldn’t save the file. Try again."
+  - The page stays where it is after either; there is nothing to close.
+- **Show as a QR code**: a sheet "Protected copy" with the copy as a code of 53 modules (version 9), black on white in both
+  themes, the hint "Scan it with your other device. It opens there with the password.", and the copy's text with a copy
+  button below. #1010 scans this code at sign-in.
 - The password is emptied however an action ends; the copy shown is let go of when its sheet closes.
+
+## More options: the keys themselves
+
+A row "More options" ("Public key and private key") under the export opens, in place:
+
+- **Public key**: the `npub`, cut in the middle where there is no room, with the ordinary copy button.
+- **Private key**: dots, with Copy and Show. Each first asks White Noise's question ("Copy private key?" / "Show private
+  key?", "Keep this key safe and don’t share it with anyone…"); Show then shows the `nsec` until hidden again. A copy goes
+  through `copySecretText` (below) and the hint says "Copied. It leaves the clipboard in two minutes."
+
+A profile whose key is not on this device has no export: the page shows the public key, and either the remote signer's
+section or "This account cannot export a private key."
 
 ## Signing in with the protected copy (#1010)
 

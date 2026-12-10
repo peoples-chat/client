@@ -2,6 +2,7 @@
 
 These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **128 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
+**Checked against the build on 2026-12-09 (#437):** items 12, 13, 15, 17, 26, 27, 29, 30, 31, 33 and 97 had changed since they were written. Each now starts with an "Update 2026-12-09 (#437)" line saying what is built and since which task, and its row in the summary says the same; the rest of each item is left as it was, and no decision was changed.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
 
 ## Summary
@@ -19,10 +20,10 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 9 | Look | Initials and avatar colours | 2 letters; WN hash over design's 3 tones | 206 |
 | 10 | Look | Small visual choices | Badge 22, outline icons | 206 |
 | 11 | Missing | Design features White Noise lacks | Calls and radio built; guardians, invites and others not | many |
-| 12 | Onboarding | About field on Create profile | Shown (WN) | 214 |
-| 13 | Onboarding | Public-profile note | Shown (WN) | 214 |
+| 12 | Onboarding | About field on Create profile | Not asked since #975 (design) | 214, 975 |
+| 13 | Onboarding | Public-profile note | Not on Create profile since #975; on the profile page and the sign-in's profile step | 214, 975 |
 | 14 | Onboarding | Terms step | Built, switched off | 214 |
-| 15 | Onboarding | Suggested name | Filled in (WN) | 214 |
+| 15 | Onboarding | Suggested name | Starts empty since #975 (design) | 214, 975 |
 | 16 | Onboarding | Texts, footer button, desktop layout | Design's texts; centred welcome; card form | 214 |
 | 17 | Onboarding | "Welcome back" ways in | Chooser: other device, then key (guardians wait) | 216, 414 |
 | 18 | Onboarding | Sign-in checks screens | Mac's screens in place | 216 |
@@ -33,14 +34,14 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 23 | Accounts | One account left after sign-out | Unsettled: Mac moves in, iOS asks | 213, 208, 247 |
 | 24 | Accounts | Removing a selected background account | Always asks | 213 |
 | 25 | Accounts | Account signed out elsewhere | Cleared at once, onboarding at once | 208 |
-| 26 | Settings | Account page | Design's page with WN's content | 247 |
-| 27 | Settings | Profile row and its place | WN: Share & Connect; Profile after Account | 242 |
+| 26 | Settings | Account page | None since #1001: its rows are on the profile page and under More settings | 247, 1001 |
+| 27 | Settings | Profile row and its place | Design since #1001: the top row opens the profile | 242, 1001 |
 | 28 | Settings | "Username" | Short public key; "Verified Nostr Address" | 247, 242 |
-| 29 | Settings | Key export form | Design's choice of kind; WN's password rules | 247 |
-| 30 | Settings | Key export result | Text with Copy and Share; no file, no QR | 247 |
-| 31 | Settings | Copied key on the clipboard | Stays there | 247 |
+| 29 | Settings | Key export form | Design's: 12 characters, once (#976); protected copy only (#1052) | 247, 976, 1052 |
+| 30 | Settings | Key export result | Save as a file, or a QR code with the text (#976) | 247, 976 |
+| 31 | Settings | Copied key on the clipboard | Leaves after two minutes, this device only (#976) | 247, 976 |
 | 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
-| 33 | Settings | Erase app data | On Account page; removes accounts only | 247 |
+| 33 | Settings | Erase app data | More settings → Advanced, last (#1001); erases everything on this device (#942) | 247, 942, 1001 |
 | 34 | Chat list | Filters | Fixed chips All, Direct, Groups, Archived; no folders; left groups stay in the list | 219, 978, 1079 |
 | 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
 | 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
@@ -104,7 +105,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 94 | Safety | Blocked page; moderation team | Own page; Block and Report hidden | 244, 243 |
 | 95 | Devices | Linking a device and new sign-ins | WN's emoji flow, not the design's QR | 246 |
 | 96 | Devices | Devices page wording, buttons, default name | WN's; "Computer" etc. | 246 |
-| 97 | Settings | Settings home rows | Mix of design and WN rows | 248 |
+| 97 | Settings | Settings home rows | Revised m-settings and More settings (#1001) | 248, 1001 |
 | 98 | Settings | Notifications page | WN's switches, no push | 248, 253 |
 | 99 | Settings | Chats and storage, Relays | WN's content | 248 |
 | 100 | Settings | Swipes as buttons | Trash buttons, Refresh | 248 |
@@ -226,6 +227,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 2. Onboarding and sign-in
 
 ### 12. About field on Create profile
+- **Update 2026-12-09 (#437):** since #975 (2026-12-03, "Create profile as the original board") Create profile asks for the photo and the name only, as `m-profile-create`; there is no About field. About is still asked where a key that has no profile signs in (the setup's profile step, `SetupStepScreen.tsx`), and edited on the own profile page. The line "Built" below describes the form before #975.
 - **Built:** Name and About.
 - **White Noise:** asks for both (`CreateIdentityView.swift`).
 - **Design:** Name only (`m-profile-create`).
@@ -233,6 +235,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #214, `profile-phone-light.png`.
 
 ### 13. Public-profile note with "Learn more"
+- **Update 2026-12-09 (#437):** since #975 (2026-12-03) Create profile shows only the design's key card ("Your profile key is created on this device. Nobody else holds a copy."), not the note. The note (`PrivacyNote.tsx`) is still shown under About on the own profile page and on the setup's profile step of a sign-in. The line "Built" below describes Create profile before #975.
 - **Built:** shown, beside the design's key card.
 - **White Noise:** has it (`WNProfilePrivacyNote.swift`).
 - **Design:** key card only.
@@ -247,6 +250,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #214, `welcome-terms-phone-light.png`.
 
 ### 15. Suggested name
+- **Update 2026-12-09 (#437):** since #975 (2026-12-03) the name field starts empty, as the design; no name is suggested, also not after Start over. The line "Built" below describes the form before #975.
 - **Built:** the name field is filled with a suggested name.
 - **White Noise:** fills one in.
 - **Design:** shows a typed name.
@@ -261,6 +265,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #214, `profile-low-phone-light.png`, `welcome-desktop-light.png`, `profile-desktop-light.png`.
 
 ### 17. "Welcome back": the ways into an existing account
+- **Update 2026-12-09 (#437):** #1002 (2026-12-03) built the chooser as `WelcomeBack.tsx`; since #1019 (2026-12-04, "Linking screens on phone and computer") the app turns it on (`<Onboarding linksDevices />`), and since #414 the ways have their current names. "I already have a profile" opens "Welcome back" with two ways: "I have my other device here" ("One device shows a code and the other scans it. Your chats come along.") and "Use my profile key" ("No other device at hand? You get your profile, without your earlier chats."), which opens the key form. "Recover with guardians" is built but not offered: there are no guardians. The intro says "onto this phone" or "onto this computer".
 - **Built:** the revised chooser under "Welcome back": "I have my other device here", then "Use my profile key"
   (guardians between them once #354 builds them). See the #414 note below.
 - **White Noise:** opens the key form directly (`ImportIdentityView.swift`).
@@ -333,6 +338,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 4. Settings: account and keys
 
 ### 26. Account page
+- **Update 2026-12-09 (#437):** since #1001 (2026-12-04, "Settings home, profile and Advanced, as the revised 1.8.1") there is no Account page (`AccountPage.tsx` was removed). The settings home's top row opens the own profile page, which ends with three rows: "Profile key" (the key export, see 29 to 31), "Sign out" and "Delete profile". Erase app data is the last row of More settings, under "Advanced" (see 33). The line "Built" below describes the page before #1001.
 - **Built:** the design's Account page holding White Noise's Profile Keys, Delete and Sign Out; Erase is on it too.
 - **White Noise:** those are rows on the settings home (`SettingsView.swift`); Erase is in Privacy & Security.
 - **Design:** `m-account`.
@@ -340,6 +346,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `account-*`, `account-end-*`.
 
 ### 27. Profile row of the settings
+- **Update 2026-12-09 (#437):** since #1001 (2026-12-04) the top row opens the own profile page, as `m-settings` draws it, and a desktop opens that page first; there is no separate Profile row. The row's QR icon opens the own code. The line "Built" below describes the home before #1001.
 - **Built:** White Noise's: the top row opens Share & Connect; Profile is its own row, after Account, so that a desktop opens Account first.
 - **White Noise:** same, with Profile as a row.
 - **Design:** the top row is the profile (`m-settings`).
@@ -354,6 +361,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247 `home-1-*`; #242 `own-*`.
 
 ### 29. Export account key: form
+- **Update 2026-12-09 (#437):** since #976 (2026-12-03) the password must be at least 12 characters, typed once, with the design's helper ("You need it to open the copy. Nobody can reset it."). Since #1052 (2026-12-06) the profile page's "Profile key" row opens the export in place, and only the password-protected copy is exported: the choice of a kind of copy and the plain copy are gone; the plain key is shown or copied, after White Noise's question, under "More options". Since #1051 the texts say "profile key". [key-export.md](key-export.md) describes it. The line "Built" below describes the form before #976.
 - **Built:** the design's choice between a password-protected and a plain key, with consent before a plain key. Password rules are White Noise's: no minimum, typed twice. Hint is White Noise's ("Use a long, unique password…"). The design's note about recovery words is not shown.
 - **White Noise:** two backup buttons; no minimum; typed twice (`EncryptedNsecExportSheet.swift`).
 - **Design:** at least 12 characters, typed once, "You need it to open the copy. Nobody can reset it." (`m-key-export`).
@@ -361,6 +369,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `export-*`, `export-plain-*`.
 
 ### 30. Export account key: result
+- **Update 2026-12-09 (#437):** since #976 (2026-12-03) the protected copy is saved as a file ("Save as a file": the save panel on a computer, the share sheet on a phone, `peoples.chat profile key.txt` since #1051) or shown as a QR code with its text and a copy button ("Show as a QR code"), as the design; there is no Share of the text. The line "Built" below describes the result before #976.
 - **Built:** the key shown as text with Copy and Share.
 - **White Noise:** shares it as text (`IdentityView.swift`).
 - **Design:** "Save as a file" and "Show as a QR code".
@@ -368,6 +377,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `exported-*`.
 
 ### 31. A copied private key stays on the clipboard
+- **Update 2026-12-09 (#437):** since #976 (2026-12-03) every copy of a private key, plain or protected, goes through the native command `copySecretText`: it leaves the clipboard after two minutes, stays on this device, and is kept out of clipboard history; the hint says "Copied. It leaves the clipboard in two minutes." [key-export.md](key-export.md), "The clipboard", has each system. The line "Built" below describes the copy before #976.
 - **Built:** the key stays on the clipboard.
 - **White Noise:** it expires after 120 seconds and stays on this device.
 - **Design:** not drawn.
@@ -382,6 +392,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `delete-*`.
 
 ### 33. Erase app data
+- **Update 2026-12-09 (#437):** since #1001 (2026-12-04) the row is not on an Account page (there is none) but the last row of More settings, under "Advanced", after Relays and servers, Quarantined groups and Developer tools. Its hint is "Signs out every profile and permanently removes all peoples.chat data from this device." What it does is as #942 left it, below. "Still open: its place" now compares More settings → Advanced with White Noise's Privacy & Security.
 - **Built:** on the Account page, as White Noise does it since #942. One Rust command (`eraseAppData`) removes every account on this device only (no relay is asked anything, so it works offline), closes the runtime, empties the storage folder except its lock file, deletes `notification-preferences.json`, and starts the runtime again, empty. The front end then resets its own settings. Read-only profiles no longer block it. The row uses White Noise's text ("permanently removes all peoples.chat data").
 - **Changed in #942:** before, it signed each account out (asking relays to delete key packages), removed accounts one by one, left the storage folder and the preferences file, and was refused while a read-only account existed. The Fable review of 2026-12-02 (F4) found that wrong.
 - **White Noise:** in Privacy & Security; `AppState.eraseAppData` removes each account locally, `closeForAppErasure`, `AppDataErasure.eraseClosedRuntime` and `clearContainerFiles`.
@@ -905,6 +916,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 15. Settings
 
 ### 97. Settings home rows
+- **Update 2026-12-09 (#437):** since #1001 (2026-12-04) the settings are the revised `m-settings` and `m-settings-more` (`pages.ts`, `pageIds.ts`). The home: the profile row (opens the own profile; its QR icon the code), "Add profile", or the other profile (several: "Switch profile") that opens the switcher, then Linked devices, Radio (only where a radio can be paired: over USB on a computer, #1031), Appearance, Privacy (on every device since #1005; Blocked is its first row), Desktop (computers only), Help, and "More settings" ("Notifications, storage, advanced"). More settings: Notifications and Chats and storage, then "Advanced" ("Most people never need to change these."): Relays and servers (named so since #1057), Quarantined groups, Developer tools, and Erase app data last. Diagnostics & Improvements is not offered (#1021). Profile key, Sign out and Delete profile are rows of the own profile page. The line "Built" below describes the home before #1001.
 - **Built:** "Chats and storage" (design's row holding White Noise's Data Usage and Manage Storage), "Notifications", "Relays", "Diagnostics & Improvements", "Developer Tools" as top-level rows; Desktop (computers), Quarantined, Blocked as own pages. Privacy is phone-only (app lock).
 - **White Noise:** Notifications, Data Usage, Manage Storage, Relays, Developer Tools top level; Diagnostics under Privacy & Security.
 - **Design:** Account, Linked devices, Appearance, Chats and storage, Notifications, Privacy (with "Relays and servers" inside), Help, Invite friends (`m-settings`, `m-privacy`).
