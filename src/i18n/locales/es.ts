@@ -1198,6 +1198,7 @@ export const es: Translation = {
   "onboarding.issue-authentication": "Un relay requiere autenticación.",
   "onboarding.issue-payment": "Un relay requiere un pago.",
   "onboarding.issue-restricted": "Un relay restringió el acceso.",
+  "onboarding.issue-rate-limited": "Un relé limitó la frecuencia de esta comprobación. Espera un momento y reintenta.",
   "onboarding.issue-no-route": "No se encontró ninguna ruta de relay utilizable.",
   "onboarding.issue-publication": "La publicación no terminó. Reintenta para continuar desde el progreso guardado.",
   "onboarding.issue-changed": "Los ajustes publicados cambiaron. Compruébalos de nuevo antes de aprobar una reparación.",

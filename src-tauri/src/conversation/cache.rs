@@ -120,6 +120,9 @@ fn stripped(row: &app::TimelineMessageRecord, trusted: bool) -> app::TimelineMes
         recipient_confirmed: row.recipient_confirmed,
         imported_from: row.imported_from.clone(),
         history_import_provenance: row.history_import_provenance.clone(),
+        agent_item: row.agent_item.clone(),
+        agent_item_first_event_missing: row.agent_item_first_event_missing,
+        timeline_order_seq: row.timeline_order_seq,
     }
 }
 
@@ -156,6 +159,10 @@ fn visible_key(row: &app::TimelineMessageRecord, trusted: bool) -> impl PartialE
         recipient_confirmed,
         imported_from,
         history_import_provenance,
+        // Agent items (kind 1201, new in MDK after v0.19.0): the app shows none; a change to one is still a change.
+        agent_item,
+        agent_item_first_event_missing,
+        timeline_order_seq,
     } = row;
     (
         (
@@ -192,6 +199,11 @@ fn visible_key(row: &app::TimelineMessageRecord, trusted: bool) -> impl PartialE
             imported_from,
             history_import_provenance,
             thread,
+        ),
+        (
+            agent_item,
+            agent_item_first_event_missing,
+            timeline_order_seq,
         ),
     )
 }

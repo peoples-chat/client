@@ -86,7 +86,7 @@ describe("a fake command", () => {
     const backend = createFakeBackend();
     backend.refuse("appInfo");
     await expect(backend.commands.appInfo()).rejects.toThrow("The back end refused the call.");
-    expect((await backend.commands.appInfo()).mdkVersion).toBe("0.19.0");
+    expect((await backend.commands.appInfo()).mdkVersion).toBe("0.22.0");
   });
 
   it("waits at a gate, and answers what is true after it", async () => {

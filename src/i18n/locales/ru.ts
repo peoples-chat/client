@@ -1198,6 +1198,7 @@ export const ru: Translation = {
   "onboarding.issue-authentication": "Ретранслятор требует аутентификации.",
   "onboarding.issue-payment": "Ретранслятор требует оплаты.",
   "onboarding.issue-restricted": "Ретранслятор ограничил доступ.",
+  "onboarding.issue-rate-limited": "Релей ограничил частоту этой проверки. Подождите немного и повторите.",
   "onboarding.issue-no-route": "Доступный маршрут через ретрансляторы не найден.",
   "onboarding.issue-publication": "Публикация не завершена. Повторите попытку, чтобы продолжить с сохранённого места.",
   "onboarding.issue-changed": "Опубликованные настройки изменились. Проверьте их снова перед подтверждением исправления.",

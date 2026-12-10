@@ -9,7 +9,7 @@ that one wins.
 Words used here: the **inviter** makes and shares the link. The **joiner** opens it. A **request** is a direct chat that
 reached the inviter but that the inviter has not accepted: MDK's pending invitation (`pending_confirmation`), which the
 app shows as "Wants to chat with you" with Block, Delete and Accept (`docs/ui-decisions.md`, #980). **MDK** is
-`marmot-app` v0.19.0 (tag `v0.19.0`, commit `3fce9546`), which the app pins in `src-tauri/Cargo.toml`.
+`marmot-app` v0.22.0 (tag `v0.22.0`, commit `6ef5a348`), which the app pins in `src-tauri/Cargo.toml`.
 
 ## 1. Summary
 
@@ -53,17 +53,18 @@ app shows as "Wants to chat with you" with Block, Delete and Accept (`docs/ui-de
 
 ## 3. Confirmed in MDK
 
-Both facts the protocol rests on, from MDK's source at `v0.19.0` (paths under
-`~/.cargo/git/checkouts/mdk-*/3fce954/crates/`) and from a test of this app over a local relay.
+Both facts the protocol rests on, from MDK's source at `v0.22.0` (paths under
+`~/.cargo/git/checkouts/mdk-*/6ef5a34/crates/`; first read at `v0.19.0`, confirmed again for #402) and from a test of
+this app over a local relay.
 
 **A device reads the messages of a chat whose invitation it has not accepted.**
 
-- `marmot-app/README.md:451-453`: "Incoming welcomes are joined automatically at the MLS/session layer, then projected
+- `marmot-app/README.md:480-482`: "Incoming welcomes are joined automatically at the MLS/session layer, then projected
   as pending local chats. Clients render accept/decline UI from the group record: accept clears
   `pending_confirmation`; decline publishes a leave, clears the pending flag, and archives the local projection". So
   the inviter's device is a full MLS member of the request from the moment the welcome arrives, and decrypts and stores
   what is sent to it; "pending" is a flag on the device.
-- `marmot-app/src/runtime/mod.rs:3176-3184`: `accept_group_invite(account_ref, group_id)` is a method of the runtime,
+- `marmot-app/src/runtime/mod.rs:3463-3471`: `accept_group_invite(account_ref, group_id)` is a method of the runtime,
   callable without the interface. The app's back end already calls it (`acceptGroupInvite` in `docs/groups.md`).
 - Test: `a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted` in `src-tauri/tests/two_clients.rs`. The
   joiner starts a direct chat; the inviter's chat is a request; the joiner sends a kind-9910 message; the inviter's
@@ -71,16 +72,18 @@ Both facts the protocol rests on, from MDK's source at `v0.19.0` (paths under
 
 **A message of a custom kind is sent and received in such a chat.**
 
-- `marmot-app/src/runtime/mod.rs:3444-3464`: `send_custom_event(account_ref, group_id, kind, tags, content)`. "Custom
+- `marmot-app/src/runtime/mod.rs:3699-3719`: `send_custom_event(account_ref, group_id, kind, tags, content)`. "Custom
   events project into the timeline as standalone rows with the `custom_event` trigger but do not bump the chat-list
   preview or raise push notifications."
-- `marmot-app/src/messages/intents.rs:798-827`: the kinds a custom event may not have are MDK's own (`RESERVED_APP_EVENT_KINDS`:
-  chat, reactions, edits, deletions, reports, polls, agent, group system, push tokens) and the device group's. 9910 is
+- `marmot-app/src/messages/intents.rs:729-758`: the kinds a custom event may not have are MDK's own (`RESERVED_APP_EVENT_KINDS`:
+  chat, reactions, edits, deletions, reports, polls, an agent stream's start, group system, push tokens) and the device
+  group's. Agent items (1201) and answers (1202) are no longer reserved in v0.22.0. 9910 is
   none of them.
-- `storage-sqlite/src/app/chat_list.rs:1186-1208`: only kinds 9 and the poll, a thread message (1111 with a parent) and
+- `storage-sqlite/src/app/chat_list.rs:1308-1331`: only kinds 9 and the poll, a thread message (1111 with a parent) and
   some kind-1210 rows are chat activity, which sets the list's preview and counts as unread. A kind-9910 message does
   neither.
-- `marmot-app/src/client/push.rs:1235-1269`: a custom event wakes no one by push, unless it is a thread message.
+- `marmot-app/src/client/push.rs:1248-1271` (`event_wakes_members`): a custom event wakes no one by push, unless it is
+  a thread message (and not an agent's comment under its own item).
 - The joiner's side: the joiner created the chat, so it is accepted there and the joiner can send at once, as
   call signals of kind 10 are sent with `send_custom_event` in `src-tauri/tests/calls.rs`.
 - The same test proves it: the token arrives, the request's preview is not the token and its unread count stays 0,
@@ -170,10 +173,10 @@ turned off: it is spent.
 | Where | Today, for kind 10 (call signals) | For kind 9910 |
 | --- | --- | --- |
 | Conversation | `calls::is_call_signal` keeps them out of the window (`src-tauri/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
-| Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1186-1208`) | The same, by MDK |
+| Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1308-1331`) | The same, by MDK |
 | Unread count | The same, by MDK | The same, by MDK; the test asserts it |
 | Search | Only kind 9 is searched (`src-tauri/src/search/mod.rs`) | The same |
-| Notification and push | A custom event wakes no one by push (`push.rs:1235-1269`) | The same; the card that builds it tests that no local notification shows either, and filters in `src-tauri/src/notify/` if one does |
+| Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `src-tauri/src/notify/` if one does |
 | Call history | `calls/history.rs` reads only kind 10 | Not concerned |
 
 The request itself may still have notified the inviter ("wants to chat") before the token was read: the welcome comes
@@ -261,7 +264,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | --- | --- |
 | Brian's answers of 9 December 2026 | GitHub issues #389 and #390, recorded in [invite-links.md](invite-links.md) |
 | The old app's personal invitations | `git show 289ad9e:docs/core-interface.md`, "Personal invitations" and "Links" |
-| MDK | `marmot-app` v0.19.0, commit `3fce9546`; files and lines in [section 3](#3-confirmed-in-mdk) |
+| MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
 | This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `src-tauri/src/calls/mod.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |

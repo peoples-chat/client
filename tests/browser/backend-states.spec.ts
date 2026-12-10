@@ -37,7 +37,7 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   await expect(page.getByRole("alert")).toBeVisible();
 
   await openSettings(page, "", desktop);
-  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.19.0");
+  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.22.0");
   // The screen covers the window to its last pixel.
   const bottom = await page.evaluate(() => document.querySelector(".shell")?.getBoundingClientRect().bottom);
   expect(bottom).toBe(page.viewportSize()?.height);

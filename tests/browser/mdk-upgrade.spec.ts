@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a person sees of the move to MDK v0.22.0 (#402): the version in Settings, and the setup check's text for a relay
+// that refused it for too many requests (White Noise: AccountSetupPresentation.swift `issue(_:)`, `.rateLimited`).
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/402/${name}-${project.name}.png` });
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+test("Settings names the MDK the app links", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(page.getByTestId("shell")).toBeVisible();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.22.0");
+  await page.getByTestId("version").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot(page, "settings-version", testInfo);
+});
+
+test("a relay that limits the check's rate is said so", async ({ page }, testInfo) => {
+  await page.goto("/tests/browser/onboarding/setup.html?setup=device-rate-limited");
+  await page.getByTestId("review").click();
+  await expect(page.getByTestId("setup-callout")).toContainText("A relay rate-limited this check. Wait a moment and retry.");
+  await fits(page);
+  await shot(page, "setup-rate-limited", testInfo);
+});

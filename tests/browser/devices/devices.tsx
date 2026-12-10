@@ -125,7 +125,7 @@ function seed() {
             },
           ]
         : [],
-      chatProgress: params.has("progress") ? [{ slotIdHex: slot("2"), onNewDevice: false, total: 12, remaining: 5 }] : [],
+      chatProgress: params.has("progress") ? [{ slotIdHex: slot("2"), onNewDevice: false, total: 12, remaining: 5, closed: 0 }] : [],
     },
     linkedDevices: params.has("devices") || params.has("stalled") ? devices : [],
     signIns: params.has("signins")

@@ -1198,6 +1198,7 @@ export const de: Translation = {
   "onboarding.issue-authentication": "Ein Relay erfordert eine Authentifizierung.",
   "onboarding.issue-payment": "Ein Relay erfordert eine Zahlung.",
   "onboarding.issue-restricted": "Ein Relay hat den Zugriff eingeschränkt.",
+  "onboarding.issue-rate-limited": "Ein Relay hat diese Prüfung gedrosselt. Warte einen Moment und versuche es erneut.",
   "onboarding.issue-no-route": "Keine nutzbare Relay-Route gefunden.",
   "onboarding.issue-publication": "Die Veröffentlichung wurde nicht abgeschlossen. Versuche es erneut, um beim gespeicherten Fortschritt fortzufahren.",
   "onboarding.issue-changed": "Die veröffentlichten Einstellungen haben sich geändert. Prüfe sie erneut, bevor du eine Reparatur genehmigst.",

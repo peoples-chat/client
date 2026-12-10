@@ -309,7 +309,8 @@ pub async fn chats_closed_to_linked_devices(
         .lease
         .runtime
         .chats_closed_to_linked_devices(asked.account());
-    Ok(chats.await?)
+    // From MDK v0.20.0 a list with each chat's reason; Settings → Devices shows how many (MDK's CHANGELOG, 0.20.0).
+    Ok(u32::try_from(chats.await?.len()).unwrap_or(u32::MAX))
 }
 
 /// The sign-ins this device does not know, the earliest first.

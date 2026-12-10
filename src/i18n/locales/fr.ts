@@ -1198,6 +1198,7 @@ export const fr: Translation = {
   "onboarding.issue-authentication": "Un relais exige une authentification.",
   "onboarding.issue-payment": "Un relais exige un paiement.",
   "onboarding.issue-restricted": "Un relais a restreint l’accès.",
+  "onboarding.issue-rate-limited": "Un relais a limité le débit de cette vérification. Attends un instant et réessaie.",
   "onboarding.issue-no-route": "Aucune route de relais utilisable n’a été trouvée.",
   "onboarding.issue-publication": "La publication n’est pas terminée. Réessayez pour reprendre la progression enregistrée.",
   "onboarding.issue-changed": "Les paramètres publiés ont changé. Vérifiez à nouveau avant d’approuver une réparation.",

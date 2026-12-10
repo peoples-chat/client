@@ -229,6 +229,7 @@ export const onboarding = {
   "issue-authentication": "A relay requires authentication.",
   "issue-payment": "A relay requires payment.",
   "issue-restricted": "A relay restricted access.",
+  "issue-rate-limited": "A relay rate-limited this check. Wait a moment and retry.",
   "issue-no-route": "No usable relay route was found.",
   "issue-publication": "Publishing did not finish. Retry to continue from the saved progress.",
   "issue-changed": "The published settings changed. Check again before approving a repair.",

@@ -7,6 +7,8 @@
 
 use std::collections::{HashSet, VecDeque};
 
+use serde_json::{Value, json};
+
 use marmot_app::{
     NotificationTrafficClass, NotificationTrigger, NotificationUpdate, NotificationUser,
 };
@@ -34,37 +36,43 @@ pub fn radio_update(
     received: &ReceivedText,
     sender_name: Option<String>,
 ) -> NotificationUpdate {
-    NotificationUpdate {
+    notification(json!({
         // Empty: the identifier is then made of the account, the chat and the message (`notification_identifier`).
-        notification_key: String::new(),
-        conversation_key: String::new(),
-        trigger: NotificationTrigger::NewMessage,
-        traffic_class: NotificationTrafficClass::Standard,
-        account_ref: receiver.account_ref.clone(),
-        account_id_hex: receiver.account_id_hex.clone(),
-        group_id_hex: received.chat_id.clone(),
-        group_name: None,
-        is_dm: true,
+        "notification_key": "",
+        "conversation_key": "",
+        "trigger": NotificationTrigger::NewMessage,
+        "traffic_class": NotificationTrafficClass::Standard,
+        "account_ref": receiver.account_ref,
+        "account_id_hex": receiver.account_id_hex,
+        "group_id_hex": received.chat_id,
+        "group_name": None::<String>,
+        "is_dm": true,
         // A text with mentions never goes by radio (docs/radio.md).
-        is_mention: false,
-        message_id_hex: Some(received.message_id.clone()),
-        sender: NotificationUser {
+        "is_mention": false,
+        "message_id_hex": Some(&received.message_id),
+        "sender": NotificationUser {
             account_id_hex: received.sender.clone(),
             display_name: sender_name,
             picture_url: None,
         },
-        receiver: NotificationUser {
+        "receiver": NotificationUser {
             account_id_hex: receiver.account_id_hex.clone(),
             display_name: None,
             picture_url: None,
         },
-        preview_text: Some(received.text.clone()),
-        sticker: None,
-        reaction_emoji: None,
-        reacted_to_preview: None,
-        timestamp_ms: i64::from(received.sent_at) * 1_000,
-        is_from_self: false,
-    }
+        "preview_text": Some(&received.text),
+        "sticker": None::<String>,
+        "reaction_emoji": None::<String>,
+        "reacted_to_preview": None::<String>,
+        "timestamp_ms": i64::from(received.sent_at) * 1_000,
+        "is_from_self": false,
+    }))
+}
+
+/// A notification made here. From MDK v0.22.0 one field is MDK's own (`delivery_key`, which only its subscriptions read
+/// and its serde form leaves out), so it is built from that form. Every other field must be named: one missing fails.
+pub fn notification(fields: Value) -> NotificationUpdate {
+    serde_json::from_value(fields).expect("every field of MDK's NotificationUpdate")
 }
 
 /// The radio mark on a notification's title. Not in the generic preview mode: that one must not tell anything a wake

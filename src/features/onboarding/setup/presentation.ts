@@ -148,6 +148,8 @@ export const issueText: Record<OnboardingIssue, MessageKey | null> = {
   discoveryIncomplete: "onboarding.issue-discovery",
   // A relay that answered is no problem, and no proof that it takes what is published.
   inspectionCompleted: null,
+  // White Noise: AccountSetupPresentation.swift `issue(_:)`, `.rateLimited`.
+  rateLimited: "onboarding.issue-rate-limited",
 };
 
 /** A line of a step's explanation. Addresses come from relays: plain text, bounded and without invisible characters. */

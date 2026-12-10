@@ -1192,6 +1192,7 @@ export const fi: Translation = {
   "onboarding.issue-authentication": "Rele vaatii todennuksen.",
   "onboarding.issue-payment": "Rele vaatii maksun.",
   "onboarding.issue-restricted": "Rele rajoitti pääsyä.",
+  "onboarding.issue-rate-limited": "Rele rajoitti tämän tarkistuksen nopeutta. Odota hetki ja yritä uudelleen.",
   "onboarding.issue-no-route": "Käyttökelpoista reittiä releisiin ei löytynyt.",
   "onboarding.issue-publication": "Julkaisu jäi kesken. Yritä uudelleen, niin jatketaan tallennetusta kohdasta.",
   "onboarding.issue-changed": "Julkaistut asetukset muuttuivat. Tarkista uudelleen ennen kuin hyväksyt korjauksen.",

@@ -47,7 +47,7 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
 
 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future and at most 30 days ahead. `messageTags` are others,
 such as a reply's `e`: at most 32 with the poll's own (`option`, `polltype`, `endsAt`, `response`), which they cannot be. A vote
-has at least one option, and one only in a `singleChoice` poll. MDK v0.19.0 cannot take a vote back. All of this is `Runtime`
+has at least one option, and one only in a `singleChoice` poll. The app cannot take a vote back (MDK can since v0.20.0; not offered yet). All of this is `Runtime`
 when it is wrong. A poll's tally is on its message; `pollVotes` has blocked people too, since the tally counts them.
 
 ## Disappearing messages

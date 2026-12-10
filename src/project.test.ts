@@ -49,7 +49,11 @@ it("has its launcher icons, made from design/assets", () => {
 });
 
 it("links the MDK release and its Rust channel", () => {
-  expect(read("src-tauri/Cargo.toml")).toContain('git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0"');
+  expect(read("src-tauri/Cargo.toml")).toContain('git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0"');
+  // Every MDK crate on the one tag: the store's migrations go one way, so no process may open it with another.
+  const pins = read("src-tauri/Cargo.toml").match(/marmot-protocol\/mdk", tag = "v[\d.]+"/g) ?? [];
+  expect(pins.length).toBeGreaterThanOrEqual(7);
+  expect(pins.filter((pin) => !pin.endsWith('"v0.22.0"'))).toEqual([]);
   expect(read("rust-toolchain.toml")).toContain('channel = "1.97.1"');
 });
 

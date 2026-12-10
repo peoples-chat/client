@@ -158,6 +158,8 @@ const setups: Record<string, OnboardingSnapshot> = {
   "device-other": waitingFor("singleDevice", {}, { singleDeviceNotice: notice("otherInstallationPossible") }),
   "device-unknown": waitingFor("singleDevice", {}, { singleDeviceNotice: notice("unknown") }),
   "device-failed": waitingFor("singleDevice", failed(["retry"], [finding("unreachable", "wss://relay.example.com", "unknown")])),
+  // MDK v0.22.0's issue for a relay that refused a check for too many requests (#402).
+  "device-rate-limited": waitingFor("singleDevice", failed(["retry"], [finding("rateLimited", null, "unknown")])),
   messaging: waitingFor("keyPackage", failed(["retry"], [finding("publicationFailed", null, "unknown")])),
   stuck: waitingFor("keyPackage", failed(["cancelOnboarding"])),
   follows: waitingFor("follows", { status: "waitingForSigner", actions: ["reconnectSigner", "cancelOnboarding"] }),

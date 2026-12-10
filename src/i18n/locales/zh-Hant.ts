@@ -1198,6 +1198,7 @@ export const zhHant: Translation = {
   "onboarding.issue-authentication": "某個中繼要求身分驗證。",
   "onboarding.issue-payment": "某個中繼要求付款。",
   "onboarding.issue-restricted": "某個中繼限制了存取。",
+  "onboarding.issue-rate-limited": "中繼限制了此檢查的頻率。請稍候重試。",
   "onboarding.issue-no-route": "未找到可用的中繼路由。",
   "onboarding.issue-publication": "發布未完成。請重試以從已儲存的進度繼續。",
   "onboarding.issue-changed": "已發布的設定已變更。核准修復前請重新檢查。",

@@ -1182,6 +1182,7 @@ export const tr: Translation = {
   "onboarding.issue-authentication": "Bir röle kimlik doğrulaması gerektiriyor.",
   "onboarding.issue-payment": "Bir röle ödeme gerektiriyor.",
   "onboarding.issue-restricted": "Bir röle erişimi kısıtladı.",
+  "onboarding.issue-rate-limited": "Bir aktarıcı bu kontrolü hız sınırına aldı. Biraz bekleyip yeniden deneyin.",
   "onboarding.issue-no-route": "Kullanılabilir röle yolu bulunamadı.",
   "onboarding.issue-publication": "Yayınlama tamamlanmadı. Kayıtlı ilerlemeden devam etmek için tekrar dene.",
   "onboarding.issue-changed": "Yayınlanmış ayarlar değişti. Onarımı onaylamadan önce tekrar kontrol et.",

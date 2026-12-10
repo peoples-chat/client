@@ -30,7 +30,7 @@ toml = "0.9"
 # The radio transport's trait is held as `dyn Radio`, of one mesh or another (src/radio/). MDK and Tauri link the version.
 async-trait = "0.1"
 base64 = "0.22"
-cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 # Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
 # HMAC over SHA-256, X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already
 # link: no new crate in the lockfile.
@@ -42,8 +42,8 @@ hmac = "0.12"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 # A linking session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
 # client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor. The revision and tag MDK uses.
-nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
-transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+nostr-sdk = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
+transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 hex = "0.4"
 # Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
 # Tauri already link: no new crate.
@@ -54,15 +54,15 @@ log = "0.4"
 # Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
 # the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
 libwebrtc = { version = "=0.4.2", optional = true }
-marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
-marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 # Parses the Markdown of messages. marmot-app links it too, but does not export its types.
-marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 # Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
 # marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
-marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 # The fork and revision MDK uses: marmot-account's secret store trait names its key type.
-nostr = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
+nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -72,7 +72,7 @@ serde_json = "1.0.154"
 sha2 = "0.10"
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 # Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
-storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0" }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # "Open link": the system's browser, on every platform. Tauri's own plugin; its scope allows http and https only
 # (capabilities/main.json).
@@ -160,7 +160,9 @@ ndk-context = "0.1"
 # Keep them as they are in MDK's Cargo.toml at the tag above.
 [patch.crates-io]
 hax-lib-macros = { git = "https://github.com/cryspen/hax.git", rev = "8f9cb576e58f6cc7e9ed249a7d4439b0f7ed0da7" }
-libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }
+# MDK v0.22.0 patches libsqlite3-sys 0.39.1 to SQLCipher 4.20.0 (RUSTSEC-2026-0502); the test
+# `sqlcipher_is_the_one_mdk_patches_in` checks that the lock file keeps it.
+libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "0f1ab7393ae5d62d44a94a5a5107c00b23d4ed58" }
 
 [profile.dev.package."*"]
 debug = false
@@ -201,10 +203,10 @@ strip = "symbols"
 [dev-dependencies]
 # MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full
 # fsync per commit, which made up most of the test time here. Nothing happens in the app: it never calls it.
-storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
-marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
+storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0", features = ["test-support"] }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.22.0", features = ["test-support"] }
 # A relay in the test's own process. MDK builds the same crate with the same feature.
-nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589", features = ["local-relay"] }
+nostr-sdk = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["local-relay"] }
 # The relay of the two-client tests, as in MDK's own tests.
 nostr-relay-builder = "0.44"
 # The sticker packs' format, as MDK links it, to publish packs in tests.

@@ -2,5 +2,5 @@
 import type { FakeArea } from "../context";
 
 export const app = (() => ({
-  appInfo: async () => ({ version: "0.1.0", mdkVersion: "0.19.0", mdkCommit: "0".repeat(40) }),
+  appInfo: async () => ({ version: "0.1.0", mdkVersion: "0.22.0", mdkCommit: "0".repeat(40) }),
 })) satisfies FakeArea;

@@ -82,7 +82,7 @@ One Tauri 2 app: a React front end in the system web view, and a Rust back end o
 | Front end | React 19, TypeScript, Vite | The screens. Own design system (`src/ui/`, `src/styles/tokens.css`), no CSS framework |
 | Boundary | tauri-specta | Generates `src/backend/bindings.ts` from the Rust commands and events |
 | Back end | Rust (edition 2024), Tokio | A thin, typed layer: commands, events, error mapping |
-| Protocol | `marmot-app`, MDK v0.19.0 | MLS groups over Nostr: accounts, messages, storage, relays |
+| Protocol | `marmot-app`, MDK v0.22.0 | MLS groups over Nostr: accounts, messages, storage, relays |
 | Storage | SQLite with SQLCipher, the platform keychain | Encrypted data on the device, and the account keys |
 | Calls | Google's libwebrtc, through LiveKit's `libwebrtc` crate | One media engine in Rust for every platform, not the web view's |
 | Radio | `meshcore-rs` | MeshCore's companion protocol over Bluetooth and USB serial |

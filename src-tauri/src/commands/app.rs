@@ -40,8 +40,8 @@ mod tests {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).expect("tauri.conf.json");
         assert_eq!(Some(info.version.as_str()), conf["version"].as_str());
-        assert_eq!(info.mdk_version, "0.19.0");
-        assert_eq!(info.mdk_commit, "3fce95465cdea1edc8456dbd1c6691d1c8dc1f2e");
+        assert_eq!(info.mdk_version, "0.22.0");
+        assert_eq!(info.mdk_commit, "6ef5a3480b93e1f7ba7ab2f12b997b6ce535b91b");
     }
 
     #[test]
@@ -51,13 +51,14 @@ mod tests {
         assert!(json.get("mdkCommit").is_some());
     }
 
-    /// Cargo drops a patch without failing when another version is locked; MDK relies on this one for SQLCipher 4.17.
+    /// Cargo drops a patch without failing when another version is locked; MDK v0.22.0 relies on this one for SQLCipher
+    /// 4.20.0 (its Cargo.toml, RUSTSEC-2026-0502).
     #[test]
     fn sqlcipher_is_the_one_mdk_patches_in() {
         let lock = include_str!("../../Cargo.lock");
         assert!(!lock.contains("[[patch.unused]]"));
         assert!(lock.contains(
-            "name = \"libsqlite3-sys\"\nversion = \"0.38.1\"\nsource = \"git+https://github.com/rusqlite/rusqlite.git"
+            "name = \"libsqlite3-sys\"\nversion = \"0.39.1\"\nsource = \"git+https://github.com/rusqlite/rusqlite.git?rev=0f1ab7393ae5d62d44a94a5a5107c00b23d4ed58"
         ));
     }
 }

@@ -1866,6 +1866,7 @@ export const da: Translation = {
   "onboarding.issue-authentication": "Et relay kræver godkendelse.",
   "onboarding.issue-payment": "Et relay kræver betaling.",
   "onboarding.issue-restricted": "Et relay har begrænset adgangen.",
+  "onboarding.issue-rate-limited": "Et relay har begrænset, hvor tit dette tjek må køre. Vent et øjeblik, og prøv igen.",
   "onboarding.issue-no-route": "Der blev ikke fundet nogen relay-rute, der kan bruges.",
   "onboarding.issue-publication": "Udgivelsen blev ikke færdig. Prøv igen for at fortsætte, hvor du slap.",
   "onboarding.issue-changed": "De udgivne indstillinger er ændret. Tjek igen, før du godkender en rettelse.",

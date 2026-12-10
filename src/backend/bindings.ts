@@ -5208,6 +5208,8 @@ export type LinkChatProgress = {
 	onNewDevice: boolean,
 	total: number,
 	remaining: number,
+	/**  The approver's chats that take no device of the account, left out of `total` (MDK v0.20.0). */
+	closed: number,
 };
 
 /**  The system opened the app with a link. `takeOpenedLink` has it. */
@@ -6267,7 +6269,9 @@ export type OnboardingFinding_Serialize = {
 
 export type OnboardingIssue = "missing" | "malformed" | "futureDated" | "invalidRelay" | "retiredRelay" | "unsafeRelay" | "unreachable" | "timedOut" | "authenticationRequired" | "paymentRequired" | "accessRestricted" | "noUsableRoute" | "publicationFailed" | "signerUnavailable" | "signerRejected" | "recordChanged" | "interrupted" | "tooManyRelays" | "multiDeviceUnsupported" | "otherInstallationPossible" | "discoveryIncomplete" | 
 /**  The relay answered. No fault, and no promise that it takes what is published. */
-"inspectionCompleted";
+"inspectionCompleted" | 
+/**  A relay refused the check for too many requests (new in MDK after v0.19.0). */
+"rateLimited";
 
 export type OnboardingRelayCapability = "none" | "read" | "write" | "readAndWrite" | "inbox";
 

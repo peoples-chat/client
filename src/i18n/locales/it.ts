@@ -1198,6 +1198,7 @@ export const it: Translation = {
   "onboarding.issue-authentication": "Un relay richiede l’autenticazione.",
   "onboarding.issue-payment": "Un relay richiede un pagamento.",
   "onboarding.issue-restricted": "Un relay ha limitato l’accesso.",
+  "onboarding.issue-rate-limited": "Un relay ha limitato la frequenza di questo controllo. Attendi un momento e riprova.",
   "onboarding.issue-no-route": "Nessun percorso relay utilizzabile trovato.",
   "onboarding.issue-publication": "La pubblicazione non è terminata. Riprova per riprendere dai progressi salvati.",
   "onboarding.issue-changed": "Le impostazioni pubblicate sono cambiate. Ricontrolla prima di approvare una riparazione.",

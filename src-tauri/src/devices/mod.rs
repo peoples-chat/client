@@ -275,6 +275,8 @@ pub struct LinkChatProgress {
     pub on_new_device: bool,
     pub total: u32,
     pub remaining: u32,
+    /// The approver's chats that take no device of the account, left out of `total` (MDK v0.20.0).
+    pub closed: u32,
 }
 redact!(LinkChatProgress);
 
@@ -285,6 +287,7 @@ impl From<app::LinkChatProgress> for LinkChatProgress {
             on_new_device: value.on_new_device,
             total: value.total,
             remaining: value.remaining,
+            closed: value.closed,
         }
     }
 }

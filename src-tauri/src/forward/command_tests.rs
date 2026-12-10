@@ -198,11 +198,14 @@ async fn the_bytes_kept_here_go_into_the_other_chat_with_the_caption() {
     let copy = accepted.message_id_hex.clone();
     assert_ne!(copy, source.message_id_hex);
 
-    // The same token sends nothing again: MDK refuses it, and `local_send_status` answers what it sent.
+    // The same token sends nothing again: from MDK v0.20.0 it answers the first acceptance (its CHANGELOG: "retrying the
+    // same accepted request with its original client token returns the original ID"), and `local_send_status` what it
+    // sent.
     let again = kit
         .forward(vec![forwarded(source)], &other, "forward-1")
-        .await;
-    assert_eq!(code(again.expect_err("refused")), "Runtime");
+        .await
+        .expect("the first answer again");
+    assert_eq!(again.message_id_hex, copy);
 
     // The copy is the other chat's own: kept there, the same bytes, with the caption.
     let other_hex = hex::encode(other.as_slice());

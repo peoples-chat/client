@@ -1198,6 +1198,7 @@ export const zhHans: Translation = {
   "onboarding.issue-authentication": "某个中继要求身份验证。",
   "onboarding.issue-payment": "某个中继要求付款。",
   "onboarding.issue-restricted": "某个中继限制了访问。",
+  "onboarding.issue-rate-limited": "中继限制了此检查的频率。请稍候重试。",
   "onboarding.issue-no-route": "未找到可用的中继路由。",
   "onboarding.issue-publication": "发布未完成。请重试以从已保存的进度继续。",
   "onboarding.issue-changed": "已发布的设置已更改。批准修复前请重新检查。",
