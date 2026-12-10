@@ -291,7 +291,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
             <GroupsInCommonRow {...row} onOpenChat={openChat} />
             {/* 5.3.29: after Groups in common, before Block. */}
             <ShareContactRow npub={member.npub} name={title} />
-            <FollowRow scopeId={scopeId} accountIdHex={id} blocked={blocked} contacts />
+            <FollowRow scopeId={scopeId} accountIdHex={id} blocked={blocked} />
             <BlockUserSection scopeId={scopeId} accountIdHex={id} />
             {team && (
               <ListRow

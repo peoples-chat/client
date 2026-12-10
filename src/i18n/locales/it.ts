@@ -1257,8 +1257,6 @@ export const it: Translation = {
   "profile.nickname-hint": "Solo tu vedi questo su questo dispositivo. Cancellandolo, viene ripristinato il nome del profilo.",
   "profile.remove": "Rimuovi",
   "profile.save": "Salva",
-  "profile.follow": "Segui",
-  "profile.unfollow": "Smetti di seguire",
   "profile.follow-failed": "Impossibile aggiornare lo stato di follow",
   "profile.follow-load-failed": "Impossibile caricare lo stato di follow. Riprova.",
   "profile.try-again": "Riprova.",

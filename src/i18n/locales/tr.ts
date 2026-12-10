@@ -1243,8 +1243,6 @@ export const tr: Translation = {
   "profile.nickname-hint": "Bunu bu cihazda yalnızca siz görürsünüz. Temizlediğinizde profil adı geri gelir.",
   "profile.remove": "Kaldır",
   "profile.save": "Kaydet",
-  "profile.follow": "Takip et",
-  "profile.unfollow": "Takibi bırak",
   "profile.follow-failed": "Takip durumu güncellenemedi",
   "profile.follow-load-failed": "Takip durumu yüklenemedi. Tekrar deneyin.",
   "profile.try-again": "Lütfen tekrar deneyin.",

@@ -1272,8 +1272,6 @@ export const es: Translation = {
   "profile.nickname-hint": "Solo tú ves esto en este dispositivo. Si lo borras, se restaura el nombre de su perfil.",
   "profile.remove": "Eliminar",
   "profile.save": "Guardar",
-  "profile.follow": "Seguir",
-  "profile.unfollow": "Dejar de seguir",
   "profile.follow-failed": "No se pudo actualizar el estado de seguimiento",
   "profile.follow-load-failed": "No se pudo cargar el estado de seguimiento. Reintentar.",
   "profile.try-again": "Inténtalo de nuevo.",

@@ -1257,8 +1257,6 @@ export const zhHans: Translation = {
   "profile.nickname-hint": "仅你在本设备上可见。清除后将恢复其个人资料名称。",
   "profile.remove": "移除",
   "profile.save": "保存",
-  "profile.follow": "关注",
-  "profile.unfollow": "取消关注",
   "profile.follow-failed": "无法更新关注状态",
   "profile.follow-load-failed": "无法加载关注状态。请重试。",
   "profile.try-again": "请重试。",

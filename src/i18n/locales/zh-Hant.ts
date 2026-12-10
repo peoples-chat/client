@@ -1257,8 +1257,6 @@ export const zhHant: Translation = {
   "profile.nickname-hint": "僅你在本裝置上可見。清除後將恢復其個人檔案名稱。",
   "profile.remove": "移除",
   "profile.save": "儲存",
-  "profile.follow": "關注",
-  "profile.unfollow": "取消關注",
   "profile.follow-failed": "無法更新關注狀態",
   "profile.follow-load-failed": "無法載入關注狀態。請重試。",
   "profile.try-again": "請再試一次。",

@@ -24,8 +24,6 @@ export const profile = {
   save: "Save",
 
   // Following
-  follow: "Follow",
-  unfollow: "Unfollow",
   "follow-failed": "Couldn't update follow status",
   "follow-load-failed": "Couldn't load follow status. Retry.",
   "try-again": "Please try again.",

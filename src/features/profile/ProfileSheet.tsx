@@ -210,35 +210,23 @@ function DirectChatNotificationsRow({ scopeId, groupIdHex }: { scopeId: string; 
 }
 
 /**
- * Follow (ProfileFollowButton). `contacts` words it as the chat's details do (5.1.v: "Add to contacts", today's Follow,
- * saying that the list is public).
+ * Follow (ProfileFollowButton), worded "Add to contacts" (5.1.v, saying that the list is public): the words a profile
+ * opened from a link offers with Message (docs/invite-links.md, decision 3; #460), and the chat's details.
  */
-export function FollowRow({
-  scopeId,
-  accountIdHex,
-  blocked,
-  contacts = false,
-}: {
-  scopeId: string;
-  accountIdHex: string;
-  blocked: boolean;
-  contacts?: boolean;
-}) {
+export function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accountIdHex: string; blocked: boolean }) {
   const t = useT();
   const { accounts } = useSession();
   // For one of this device's own accounts the row is there, and does nothing.
   const allowed = canFollow(accountIdHex, accounts.map((account) => account.accountIdHex));
   const follow = useFollow(scopeId, accountIdHex, allowed);
   const busy = follow.loading || follow.updating;
-  const words = contacts
-    ? { follow: "chatDetails.add-to-contacts", unfollow: "chatDetails.remove-from-contacts" } as const
-    : { follow: "profile.follow", unfollow: "profile.unfollow" } as const;
-  const label = t(follow.failed ? "profile.follow-load-failed" : follow.isFollowing ? words.unfollow : words.follow);
+  const words = follow.isFollowing ? "chatDetails.remove-from-contacts" : "chatDetails.add-to-contacts";
+  const label = t(follow.failed ? "profile.follow-load-failed" : words);
   return (
     <ListRow
       icon={follow.isFollowing ? "user" : "user-plus"}
       label={label}
-      subtitle={contacts && !follow.failed ? t("chatDetails.contacts-public") : undefined}
+      subtitle={follow.failed ? undefined : t("chatDetails.contacts-public")}
       trailing={busy && <Spinner />}
       disabled={blocked || !allowed || follow.loading || (follow.isFollowing === null && !follow.failed)}
       data-testid="follow"
