@@ -873,6 +873,7 @@ export const ru: Translation = {
   "media.save": "Сохранить",
   "media.save-failed": "Не удалось сохранить медиафайл.",
   "media.saved-to-photos": "Сохранено в «Фото»",
+  "media.try-again": "Повторить",
   "media.unavailable": "Медиафайл недоступен",
   "media.unreadable": "Не удалось прочитать вложение",
   "media.unsupported": "Неподдерживаемое вложение.",

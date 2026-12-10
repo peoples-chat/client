@@ -28,15 +28,15 @@ use crate::{
 };
 
 /// Keeps what is uploaded, in its encrypted form, and gives it back. `hold` makes downloads wait.
-pub(super) struct MediaServer {
-    url: String,
+pub(crate) struct MediaServer {
+    pub(crate) url: String,
     downloads: Arc<Mutex<usize>>,
     held: Arc<Mutex<Option<Arc<Notify>>>>,
     server: JoinHandle<()>,
 }
 
 impl MediaServer {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("an address"));
         let blobs = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
@@ -94,7 +94,7 @@ impl MediaServer {
         (server, kit)
     }
 
-    fn downloads(&self) -> usize {
+    pub(crate) fn downloads(&self) -> usize {
         *self.downloads.lock().expect("lock")
     }
 

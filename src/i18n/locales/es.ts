@@ -868,6 +868,7 @@ export const es: Translation = {
   "media.save": "Guardar",
   "media.save-failed": "No se pudo guardar el archivo multimedia.",
   "media.saved-to-photos": "Guardado en Fotos",
+  "media.try-again": "Volver a intentar",
   "media.unavailable": "Archivo multimedia no disponible",
   "media.unreadable": "No se pudo leer el archivo adjunto",
   "media.unsupported": "Archivo adjunto no compatible.",

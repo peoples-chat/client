@@ -20,6 +20,9 @@ export const media = {
   more: "More",
   "more-of": { one: "{count} more", other: "{count} more" },
   next: "Next",
+  // Not in White Noise (#466): a picture or film sent before this device joined, whose key did not come with the history.
+  "no-key-photo": "Can't open this photo on this device",
+  "no-key-video": "Can't open this video on this device",
   ok: "OK",
   "open-attachment": "Open attachment",
   "page-of": "{page} of {total}",
@@ -32,6 +35,8 @@ export const media = {
   // White Noise Android's media_saved; iOS names its library Photos.
   "saved-to-gallery": "Saved to gallery",
   "saved-to-photos": "Saved to Photos",
+  // A download that failed (#466). White Noise's tile says "Retry".
+  "try-again": "Try again",
   unavailable: "Media unavailable",
   unreadable: "Attachment couldn’t be read",
   unsupported: "Unsupported attachment.",

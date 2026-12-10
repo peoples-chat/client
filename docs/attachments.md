@@ -58,10 +58,26 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 | `explicit` | A tap: `tapDemand(false)` | stay |
 | `retry` | A tap on one that shows its failure: `tapDemand(true)` | start again |
 
-Only a load the user asked for shows the retry (`failureOffersRetry`). It fails with an `AttachmentReadError`:
-`unavailable`, `storageBlocked` (no room), `stale` (start again). `canAwait` and `needsRetry` judge a state.
+Only a load the user asked for shows the retry (`failureOffersRetry`), and one whose download failed or gave up (`failed`,
+`retryExhausted`), also when it started by itself (#466). It fails with an `AttachmentReadError`: `unavailable`, `failed`,
+`noKey`, `storageBlocked` (no room), `stale` (start again). `canAwait` and `needsRetry` judge a state.
 
 `received` and `total` count encrypted bytes, and start again with another `attempt`.
+
+### No key on this device (#466)
+
+An attachment's key comes from the media secret of the epoch it was sent in (Marmot `features/encrypted-media-v1.md`, "Key
+Derivation", at 487afcd). A device linked later was never in that epoch. The device that linked it sends the chat's history
+(MDK `client/chat_history.rs`), and with each message the key of each of its attachments, if it still has that epoch's secret;
+the new device keeps them, and a download uses one when it has no secret (MDK `client/mod.rs`, `MediaDownloadKey::File`). The
+app has nothing to do for this beyond asking for the history (`bringHistory`, which the approval sheet does).
+
+Without a key MDK never starts the download: it puts the job off (`retryScheduled`) for about eight minutes and then fails it,
+and says no more than that. Only a started download counts an `attempt`, so the back end sets `keyUnavailable` on a status
+that is `retryScheduled` or `failed` with `attempt` 0. The bubble then says "Can't open this photo on this device" on the
+blur (`noKey`); a press asks once more (`retry`), as an explicit download also derives what it can. A download that failed for
+the network offers "Try again". The two-device test is `pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_key`
+in `src-tauri/src/devices/command_tests.rs`.
 
 ## Automatic downloads
 

@@ -127,7 +127,7 @@ test("a picture that is downloaded, and one whose download failed", async ({ pag
     window.fake.setAttachment(window.group, { messageIdHex: id, sourceMessageIdHex: id, attachmentIndex: 0 }, { state: "failed" });
   });
   await expect(photo).toHaveAttribute("data-state", "failed");
-  await expect(photo).toContainText("Retry");
+  await expect(photo).toContainText("Try again");
   await shot(page, "download-failed", testInfo);
   await page.evaluate(() => window.fake.holdDownloads(false));
   await photo.click();

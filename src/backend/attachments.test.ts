@@ -177,18 +177,31 @@ describe("a demand", () => {
   it("ends with the state that ends its download", async () => {
     const { backend, place, target } = await open();
     backend.holdDownloads(true);
-    for (const [state, expected] of [
-      ["storageBlocked", "storageBlocked"],
-      ["failed", "unavailable"],
-      ["paused", "unavailable"],
+    for (const [status, expected] of [
+      [{ state: "storageBlocked" }, "storageBlocked"],
+      [{ state: "failed", attempt: 1 }, "failed"],
+      [{ state: "retryExhausted", attempt: 9 }, "failed"],
+      [{ state: "paused" }, "unavailable"],
+      // #466: put off, or failed, before it ever started: there is no key here.
+      [{ state: "retryScheduled", attempt: 0, keyUnavailable: true }, "noKey"],
+      [{ state: "failed", attempt: 0, keyUnavailable: true }, "noKey"],
     ] as const) {
-      backend.setAttachment(ana, target(0), { state: "notRequested" });
+      backend.setAttachment(ana, target(0), { state: "notRequested", attempt: 0, keyUnavailable: false });
       const fetching = fetchAttachment(backend, place(0), "explicit");
       await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
-      backend.setAttachment(ana, target(0), { state });
+      backend.setAttachment(ana, target(0), status);
       expect(await code(fetching)).toBe(expected);
       expect(backend.openSubscriptions(), "nothing is followed any more").toHaveLength(0);
     }
+  });
+
+  it("that is automatic says at once when there is no key, or the download failed before", async () => {
+    const { backend, place, target } = await open();
+    backend.setAttachment(ana, target(0), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
+    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("noKey");
+    backend.setAttachment(ana, target(0), { state: "failed", attempt: 3, keyUnavailable: false });
+    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("failed");
+    expect(backend.openSubscriptions()).toHaveLength(0);
   });
 
   it("is waited for until the caller stops, which stops no download", async () => {

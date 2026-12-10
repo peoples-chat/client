@@ -46,7 +46,7 @@ mod search;
 
 /// Those for reading attachments.
 #[path = "../media/read/command_tests.rs"]
-mod attachments;
+pub(crate) mod attachments;
 
 /// Those for sending attachments.
 #[path = "../media/write/command_tests.rs"]

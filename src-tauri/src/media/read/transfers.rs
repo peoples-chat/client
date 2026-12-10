@@ -108,8 +108,20 @@ pub struct AttachmentTransferStatus {
     /// Unix seconds.
     #[specta(type = Option<u32>)]
     pub retry_at: Option<u64>,
+    /// This device holds no key for it: it was sent in an epoch this device was not in, and no key for it came with the
+    /// history from the account's other device. The download waits (`retryScheduled`) and then ends (`failed`); neither
+    /// waiting nor a retry is likely to help.
+    pub key_unavailable: bool,
 }
 redact!(AttachmentTransferStatus);
+
+/// MDK v0.22.0 says no more than the state. It prepares the key before the first download, and puts a job off without
+/// starting it while it has none (storage-sqlite `defer_attachment_preparation`); only a started download counts an
+/// attempt (`progress_epoch`). So a job that waits or failed without ever having started had no key.
+fn key_unavailable(state: app::AttachmentTransferState, attempt: u64) -> bool {
+    use app::AttachmentTransferState as Native;
+    matches!(state, Native::RetryScheduled | Native::Failed) && attempt == 0
+}
 
 impl From<Option<app::AttachmentTransferStatus>> for AttachmentTransferStatus {
     fn from(value: Option<app::AttachmentTransferStatus>) -> Self {
@@ -121,9 +133,11 @@ impl From<Option<app::AttachmentTransferStatus>> for AttachmentTransferStatus {
                 received: 0,
                 total: None,
                 retry_at: None,
+                key_unavailable: false,
             },
             Some(status) => Self {
                 reference: status.reference.map(|reference| reference.to_opaque()),
+                key_unavailable: key_unavailable(status.state, status.attempt),
                 state: status.state.into(),
                 attempt: status.attempt,
                 received: status.received,
@@ -232,7 +246,7 @@ mod tests {
         use app::AttachmentTransferState as Native;
         assert_eq!(
             wire(None),
-            json!({ "reference": null, "state": "unavailable", "attempt": 0, "received": 0, "total": null, "retryAt": null })
+            json!({ "reference": null, "state": "unavailable", "attempt": 0, "received": 0, "total": null, "retryAt": null, "keyUnavailable": false })
         );
         for (state, name) in [
             (Native::NotRequested, "notRequested"),
@@ -280,8 +294,36 @@ mod tests {
             serde_json::to_value(request).expect("serialise"),
             json!({ "newlyQueued": true, "status": {
                 "reference": LOCATOR, "state": "retryScheduled", "attempt": 3, "received": 23, "total": 47, "retryAt": 71,
+                "keyUnavailable": false,
             }})
         );
+    }
+
+    #[test]
+    fn a_download_put_off_or_failed_before_it_ever_started_had_no_key() {
+        use app::AttachmentTransferState as Native;
+        let says = |state, attempt| {
+            let status = app::AttachmentTransferStatus {
+                attempt,
+                ..native(state)
+            };
+            wire(Some(status))["keyUnavailable"].clone()
+        };
+        for state in [Native::RetryScheduled, Native::Failed] {
+            assert_eq!(says(state, 0), true, "{state:?}, never started");
+            assert_eq!(says(state, 1), false, "{state:?}, the network failed");
+        }
+        for state in [
+            Native::NotRequested,
+            Native::Queued,
+            Native::Ready,
+            Native::Cancelled,
+            Native::RetryExhausted,
+            Native::PolicyBlocked,
+            Native::Paused,
+        ] {
+            assert_eq!(says(state, 0), false, "{state:?}");
+        }
     }
 
     #[test]

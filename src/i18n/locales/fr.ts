@@ -881,6 +881,7 @@ export const fr: Translation = {
   "media.save": "Enregistrer",
   "media.save-failed": "Impossible d’enregistrer le média.",
   "media.saved-to-photos": "Enregistré dans Photos",
+  "media.try-again": "Réessayer",
   "media.unavailable": "Média indisponible",
   "media.unreadable": "Impossible de lire la pièce jointe",
   "media.unsupported": "Pièce jointe non prise en charge.",

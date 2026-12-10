@@ -216,6 +216,9 @@ tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
+# To open an account's database in the two-device test of #466 and take a chat's media secrets away, as on a device that
+# never kept them. MDK links the same version (SQLCipher through its patched libsqlite3-sys): no new crate in the lockfile.
+rusqlite = { version = "0.41.1", default-features = false }
 # Fake MeshCore companion radios over TCP (../fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../fake-radio" }

@@ -856,6 +856,7 @@ export const zhHant: Translation = {
   "media.save": "儲存",
   "media.save-failed": "無法儲存媒體檔案。",
   "media.saved-to-photos": "已儲存到「照片」",
+  "media.try-again": "重試",
   "media.unavailable": "媒體不可用",
   "media.unreadable": "無法讀取附件",
   "media.unsupported": "不支援的附件。",

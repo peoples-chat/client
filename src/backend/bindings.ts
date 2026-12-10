@@ -1957,6 +1957,12 @@ export type AttachmentTransferStatus_Deserialize = {
 	total?: number | null,
 	/**  Unix seconds. */
 	retryAt?: number | null,
+	/**
+	 *  This device holds no key for it: it was sent in an epoch this device was not in, and no key for it came with the
+	 *  history from the account's other device. The download waits (`retryScheduled`) and then ends (`failed`); neither
+	 *  waiting nor a retry is likely to help.
+	 */
+	keyUnavailable: boolean,
 };
 
 export type AttachmentTransferStatus_Serialize = {
@@ -1970,6 +1976,12 @@ export type AttachmentTransferStatus_Serialize = {
 	total: number | null,
 	/**  Unix seconds. */
 	retryAt: number | null,
+	/**
+	 *  This device holds no key for it: it was sent in an epoch this device was not in, and no key for it came with the
+	 *  history from the account's other device. The download waits (`retryScheduled`) and then ends (`failed`); neither
+	 *  waiting nor a retry is likely to help.
+	 */
+	keyUnavailable: boolean,
 };
 
 /**  Where the call's sound goes. */
