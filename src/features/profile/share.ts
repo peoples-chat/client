@@ -7,7 +7,7 @@ import { initials, initialsSize } from "../../ui/Avatar";
 import { logoShapes } from "../../ui/Logo";
 import { toasts } from "../../ui";
 import { reportShare, type ShareResult } from "../share/shareOut";
-import { qrPath } from "./qrCode";
+import { qrPathOf } from "./useQrPath";
 import { profileLink } from "./rules";
 
 const wasCancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
@@ -108,7 +108,7 @@ const card = { width: 480, height: 540, scale: 3 };
 
 /** The same for every theme and text size. */
 export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> {
-  const code = qrPath(profileLink(npub));
+  const code = qrPathOf(profileLink(npub));
   const canvas = document.createElement("canvas");
   canvas.width = card.width * card.scale;
   canvas.height = card.height * card.scale;

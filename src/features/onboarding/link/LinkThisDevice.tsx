@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
-import { Avatar, Button, LoadingState, Logo } from "../../../ui";
+import { Avatar, Button, Logo } from "../../../ui";
 import { type CodeLinkSide, looksLikeLinkCode, platformName } from "../../devices/codeLink";
 import { CheckEmoji, LinkCode, LinkEnded, LinkWaiting } from "../../devices/CodeLinkParts";
 import { defaultDeviceName } from "../../devices/NewDeviceLinkSheet";
@@ -179,21 +179,24 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
     onImportKey();
   }
 
+  /** Flow A's screen; without its code while the relays connect (#465), and its other ways already there. */
+  const codeScreen = (code: string | null) => (
+    <div className="link-new-split">
+      <div className="link-new-text">
+        <div className="link-heading">
+          <h2 className="link-title link-new-title">{t("onboarding.link-show-title")}</h2>
+          <p className="link-text link-new-intro">{t("onboarding.link-open-there")}</p>
+        </div>
+        {instead}
+      </div>
+      <LinkCode code={code} label={t("onboarding.link-code-label")} />
+    </div>
+  );
+
   const body = () => {
     switch (state.type) {
       case "showingCode":
-        return (
-          <div className="link-new-split">
-            <div className="link-new-text">
-              <div className="link-heading">
-                <h2 className="link-title link-new-title">{t("onboarding.link-show-title")}</h2>
-                <p className="link-text link-new-intro">{t("onboarding.link-open-there")}</p>
-              </div>
-              {instead}
-            </div>
-            <LinkCode code={state.code} label={t("onboarding.link-code-label")} />
-          </div>
-        );
+        return codeScreen(state.code);
       case "waitingForApproval":
       case "connecting":
         return (
@@ -287,16 +290,8 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
             </div>
           );
         }
-        // A slow relay must not keep a new person from the sign-up.
-        if (welcome) {
-          return (
-            <>
-              <LoadingState label={t("ui.loading")} />
-              {instead}
-            </>
-          );
-        }
-        return <LoadingState label={t("ui.loading")} />;
+        // The code is on its way. A slow relay must not keep a new person from the sign-up: the other ways are there.
+        return codeScreen(null);
       // The old device's states: not this device's.
       case "pickRow":
       case "approve":

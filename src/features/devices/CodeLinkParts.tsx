@@ -10,7 +10,20 @@ import { type CodeLinkSide, endingOf } from "./codeLink";
 import "./codeLink.css";
 
 /** The code to scan. Secret in flow B: it is drawn, never written out, copied or offered to share (6.6). */
-export function LinkCode({ code, label }: { code: string; label: string }) {
+export function LinkCode({ code, label }: { code: string | null; label: string }) {
+  const t = useT();
+  // No code yet: the session's relays still connect (#465). The tile stands where the code will be, with a spinner as
+  // whitenoise-ios/whitenoise-ios/Components/WNQRCodeCard.swift shows one while it has no image, and says why.
+  if (code === null) {
+    return (
+      <div className="link-code link-code-pending" data-testid="link-code-pending">
+        <p className="link-code-progress" role="status">
+          <Spinner />
+          <span>{t("app.connecting")}</span>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="link-code" data-testid="link-code">
       <QrCode text={code} label={label} />

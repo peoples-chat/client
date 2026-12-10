@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "../../app/context";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
-import { Button, Icon, LoadingState, Sheet } from "../../ui";
+import { Button, Icon, Sheet } from "../../ui";
 import { appLockOf } from "../lock/appLock";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { CodeScanner } from "../lock/scanner/Scanner";
@@ -77,23 +77,26 @@ export function CodeLinkSheet() {
     }
   };
 
+  /** Flow B's screen; without its code while the relays connect (#465). */
+  const showing = (code: string | null) => (
+    <>
+      <div className="link-heading">
+        <h2 className="link-title">{t("devices.code-show-title")}</h2>
+        <p className="link-text">{t("devices.code-show-text")}</p>
+      </div>
+      <LinkCode code={code} label={t("devices.code-label")} />
+      {camera && (
+        <Button emphasis="text" data-testid="link-scan-instead" onClick={() => void scan()}>
+          {t("devices.code-scan-instead")}
+        </Button>
+      )}
+    </>
+  );
+
   const body = () => {
     switch (state.type) {
       case "showingCode":
-        return (
-          <>
-            <div className="link-heading">
-              <h2 className="link-title">{t("devices.code-show-title")}</h2>
-              <p className="link-text">{t("devices.code-show-text")}</p>
-            </div>
-            <LinkCode code={state.code} label={t("devices.code-label")} />
-            {camera && (
-              <Button emphasis="text" data-testid="link-scan-instead" onClick={() => void scan()}>
-                {t("devices.code-scan-instead")}
-              </Button>
-            )}
-          </>
-        );
+        return showing(state.code);
       case "connecting":
         return <LinkWaiting text={t("devices.code-connecting")} />;
       case "approve":
@@ -206,7 +209,8 @@ export function CodeLinkSheet() {
             </>
           );
         }
-        return <LoadingState label={t("ui.loading")} />;
+        // The code is on its way.
+        return showing(null);
     }
   };
 
