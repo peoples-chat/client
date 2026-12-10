@@ -65,7 +65,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 54 | Conversation | Own wording for failures | "Couldn't show the message", strip | 221, 224 |
 | 55 | Conversation | When the time shows on a bubble | End of a run only (WN) | 222 |
 | 56 | Conversation | Ticks | No receipts; single tick for Sent | 222 |
-| 57 | Conversation | Sender name and avatar in groups | Name inside bubble, no avatar; 3 colours | 222 |
+| 57 | Conversation | Sender name and avatar in groups | Name inside bubble, picture at the end of a run; 8 colours per group | 222, 431 |
 | 58 | Conversation | Failed and sending looks | "Not delivered. Tap for options."; clock only | 222 |
 | 59 | Conversation | Quotes | One line, both directions | 222 |
 | 60 | Conversation | Reactions on a bubble | Design's chip "❤️ 1" | 222, 226 |
@@ -591,11 +591,18 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
   wait for `docs/presence-protocol.md` (`docs/scope.md`: later). #412 `chat-*`, `group-*`, `radio-*`.
 
 ### 57. Sender name and avatar in groups
-- **Built:** the design's: name inside the bubble, no avatar; the name opens the profile. Three name colours (design's plum and blue, and the link green).
-- **White Noise:** name above the bubble and an avatar lane; nine name colours.
-- **Design:** name inside, no avatar.
-- **Question for Brian:** keep, and are three colours enough?
-- **Where:** #222, `states-*`.
+- **Built (UI spec U26, #431):** the name inside the bubble at the start of a person's run, as the design draws it, and
+  White Noise's lane beside somebody else's messages in a group: 30 px, 7 px from the bubble, with their picture (or
+  initials) level with the bottom of the last bubble of their run. The name and the picture open their profile. Eight
+  name colours: the design's plum and blue, the link green, and brick, teal, indigo, rose and olive; none is honey (U15).
+  They are given out among the group's members, in the order of their keys, each taking its hashed colour or the next
+  free one, so that up to eight members all differ and every member's device shows the same. Somebody no longer a member
+  has the hashed colour.
+- **White Noise:** name above the bubble and an avatar lane, the avatar at the end of a run; nine name colours by a hash
+  of the key, so that two people can share one.
+- **Design:** name inside, no avatar; two name colours (m-group-chat).
+- **Settled:** U26 moves toward White Noise for the picture, and past it for the colours, which are per group.
+- **Where:** #222, `states-*`; #431, `group-chat-*`.
 
 ### 58. Failed and sending bubbles
 - **Built:** failed shows White Noise's "Not delivered. Tap for options." below the bubble. Sending shows a clock only; the bubble keeps full contrast.

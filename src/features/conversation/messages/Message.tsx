@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: MessageBubble.swift, ChatSurfacePresentation.swift
 // (MessageMetadataFooter, MessageFailureNotice), GroupSystemEventRow.swift, AgentEventRow.swift and TimelineStore.swift
-// (replyPreview: no quote of somebody blocked). Drawn as m-chat and m-group-chat.
+// (replyPreview: no quote of somebody blocked), with MessageBubble.swift's GroupMessageIdentityLane and GroupMessageAvatar
+// and TimelineItem.swift (showsAvatar: the picture at the end of a run). Drawn as m-chat and m-group-chat.
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
 import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
 import { callLineView } from "../../calls/line";
 import { waitingKey } from "../../radio/rules";
 import { useT } from "../../../i18n";
-import { classes, Icon, paletteIndex, Sheet } from "../../../ui";
+import { classes, Icon, Sheet } from "../../../ui";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { MessageActions } from "./actions";
 import { npubOf } from "./bech32";
@@ -40,6 +42,7 @@ import {
   systemText,
 } from "./rules";
 import { elided, graphemePrefix, reactionEmoji } from "./sanitize";
+import { type SenderTone, toneOf } from "./senderTones";
 import { UnsupportedEventCard } from "./UnsupportedEvent";
 import { useDisplayLocale, useMarkdown } from "./useMarkdown";
 
@@ -66,6 +69,10 @@ export interface MessageProps extends TimelineRow {
   offline?: boolean;
   /** The user's newest message in the chat (`newestOwnMessage`): once it went out, "Sent" is under it (U10). */
   newest?: boolean;
+  /** In a group, the colours of its members' names, given out among them (`groupTones`, U26). */
+  senderTones?: ReadonlyMap<string, SenderTone>;
+  /** Messages are being chosen: no lane of pictures beside them (ConversationView.swift, isSelectingMessages). */
+  choosing?: boolean;
 }
 
 export function Message(props: MessageProps) {
@@ -124,9 +131,6 @@ function AgentOperation({ message: { timeline }, identities }: MessageProps) {
 
 type BubbleKind = "chat" | "poll" | "agentActivity" | "unsupported";
 
-const senderTones = ["plum", "blue", "green"] as const;
-const senderTone = (accountIdHex: string) => senderTones[paletteIndex(accountIdHex, senderTones.length)] ?? "plum";
-
 function Bubble({
   kind,
   message,
@@ -141,6 +145,8 @@ function Bubble({
   loaded,
   offline = false,
   newest = false,
+  senderTones,
+  choosing = false,
 }: MessageProps & { kind: BubbleKind }) {
   const t = useT();
   const { timeline: row } = message;
@@ -181,45 +187,62 @@ function Bubble({
       waits={waits}
     />
   );
+  // In a group somebody else's messages have a lane beside them, with their picture at the end of their run and their
+  // name, in their colour, at its start (MessageBubble.swift: GroupMessageIdentityLane, showsSenderName).
+  const laned = !mine && group && !choosing;
+  const sender = !mine && group && cluster.startsCluster && (
+    <Sender row={row} name={name} tone={toneOf(senderTones, row.sender)} actions={actions} />
+  );
+  const surface =
+    emoji !== null ? (
+      <div className="message-emoji" data-testid="standalone-emoji">
+        {sender}
+        <span>{emoji}</span>
+        {footerView}
+      </div>
+    ) : (
+      <div
+        className={classes(
+          "message-bubble",
+          mine && radio !== null && "message-bubble-radio",
+          waits && "message-bubble-waiting",
+        )}
+        data-testid="bubble"
+      >
+        {sender}
+        {quote && (
+          <button
+            type="button"
+            className="message-quote"
+            aria-label={`${t("messages.reply-to", { name: quote.name })}: ${quote.text}`}
+            data-testid="quote"
+            onClick={() => showMessage(row.replyToMessageIdHex ?? "")}
+          >
+            <span className="message-quote-name">{quote.name}</span>
+            <span className="message-quote-text">{quote.text}</span>
+          </button>
+        )}
+        <Content kind={kind} row={row} mine={mine} name={name} agent={agent} markdown={markdown} parts={parts} />
+        {footerView}
+      </div>
+    );
   return (
     <div
-      className={classes("message", mine && "message-own")}
+      className={classes("message", mine && "message-own", laned && "message-laned")}
       role="group"
       aria-label={mine ? t("messages.message-from-you") : t("messages.message-from", { name })}
       data-testid="message"
       data-state={state}
     >
-      {emoji !== null ? (
-        <div className="message-emoji" data-testid="standalone-emoji">
-          {!mine && group && cluster.startsCluster && <Sender row={row} name={name} actions={actions} />}
-          <span>{emoji}</span>
-          {footerView}
+      {laned ? (
+        <div className="message-line">
+          <div className="message-lane" data-testid="sender-lane">
+            {cluster.endsCluster && <SenderAvatar row={row} name={name} actions={actions} />}
+          </div>
+          {surface}
         </div>
       ) : (
-        <div
-          className={classes(
-            "message-bubble",
-            mine && radio !== null && "message-bubble-radio",
-            waits && "message-bubble-waiting",
-          )}
-          data-testid="bubble"
-        >
-          {!mine && group && cluster.startsCluster && <Sender row={row} name={name} actions={actions} />}
-          {quote && (
-            <button
-              type="button"
-              className="message-quote"
-              aria-label={`${t("messages.reply-to", { name: quote.name })}: ${quote.text}`}
-              data-testid="quote"
-              onClick={() => showMessage(row.replyToMessageIdHex ?? "")}
-            >
-              <span className="message-quote-name">{quote.name}</span>
-              <span className="message-quote-text">{quote.text}</span>
-            </button>
-          )}
-          <Content kind={kind} row={row} mine={mine} name={name} agent={agent} markdown={markdown} parts={parts} />
-          {footerView}
-        </div>
+        surface
       )}
       {reactions && (reactions.items.length > 0 || reactions.omittedKinds > 0) && (
         <Reactions
@@ -262,11 +285,22 @@ function WaitingMedia({ row }: { row: TimelineMessageRecord }) {
   );
 }
 
-function Sender({ row, name, actions }: { row: TimelineMessageRecord; name: string; actions: MessageActions }) {
+function Sender({
+  row,
+  name,
+  tone,
+  actions,
+}: {
+  row: TimelineMessageRecord;
+  name: string;
+  tone: SenderTone;
+  actions: MessageActions;
+}) {
   return (
     <button
       type="button"
-      className={`message-sender message-sender-${senderTone(row.sender)}`}
+      className={`message-sender message-sender-${tone}`}
+      data-tone={tone}
       data-testid="sender"
       onClick={() => actions.openProfile(npubOf(row.sender.toLowerCase()))}
     >
@@ -274,6 +308,26 @@ function Sender({ row, name, actions }: { row: TimelineMessageRecord; name: stri
     </button>
   );
 }
+
+/** At the end of a person's run, level with the bottom of the bubble: their picture, or their initials. */
+function SenderAvatar({ row, name, actions }: { row: TimelineMessageRecord; name: string; actions: MessageActions }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="message-avatar"
+      aria-label={name}
+      title={t("safety.view-profile")}
+      data-testid="sender-avatar"
+      onClick={() => actions.openProfile(npubOf(row.sender.toLowerCase()))}
+    >
+      <PersonAvatar accountIdHex={row.sender} name={name} size={laneWidth} />
+    </button>
+  );
+}
+
+/** White Noise's lane: 30 points, 7 from the bubble (MessageBubble.swift, GroupMessageIdentityLane). */
+const laneWidth = 30;
 
 function standaloneEmoji(kind: BubbleKind, row: TimelineMessageRecord, quotes: boolean, markdown: BuiltMarkdown): string | null {
   const stands = kind === "chat" && !row.deleted && !quotes && !row.sticker && row.media.length === 0 && !markdown.truncated;

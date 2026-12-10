@@ -30,6 +30,12 @@
   --color-danger-text: #a3271f;
   --color-sender-blue: #2c5c8a;
   --color-sender-plum: #7a4470;
+  /* The other names' colours in a group (U26), with plum, blue and the link green. None is honey (U15). */
+  --color-sender-brick: #a0392c;
+  --color-sender-teal: #1d6466;
+  --color-sender-indigo: #4b4aa0;
+  --color-sender-rose: #a33463;
+  --color-sender-olive: #5a6614;
   /* The third tone of a picture-less avatar, with sender-blue on it; it was honey before U15. */
   --color-blue-soft: #dde7f0;
   --color-scrim: rgba(18, 26, 21, 0.45);
@@ -157,6 +163,11 @@
     --color-danger-text: #f0a59e;
     --color-sender-blue: #9cc3ea;
     --color-sender-plum: #e0b0d8;
+    --color-sender-brick: #f2a99c;
+    --color-sender-teal: #8fd3d0;
+    --color-sender-indigo: #b9b8f2;
+    --color-sender-rose: #f3a7c6;
+    --color-sender-olive: #c8d47e;
     --color-blue-soft: #1c2836;
     --color-scrim: rgba(0, 0, 0, 0.6);
     --color-call-bg: #0b110e;
@@ -192,6 +203,11 @@
   --color-danger-text: #f0a59e;
   --color-sender-blue: #9cc3ea;
   --color-sender-plum: #e0b0d8;
+  --color-sender-brick: #f2a99c;
+  --color-sender-teal: #8fd3d0;
+  --color-sender-indigo: #b9b8f2;
+  --color-sender-rose: #f3a7c6;
+  --color-sender-olive: #c8d47e;
   --color-blue-soft: #1c2836;
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-call-bg: #0b110e;

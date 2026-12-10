@@ -34,7 +34,11 @@ export interface GroupStatus {
   inPlaceOfComposer: ReactNode;
   /** The group as it was read last. */
   group: GroupConversationSnapshot["details"]["group"] | null;
+  /** Its members as it was read last, for the colours of their names (U26). None until it is read. */
+  members: GroupConversationSnapshot["details"]["members"];
 }
+
+const noMembers: GroupConversationSnapshot["details"]["members"] = [];
 
 /**
  * What is wrong with being in step with the group of an open conversation, for its screen to place. `epoch` is the
@@ -50,7 +54,7 @@ export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow, epoch: 
   const history = useHistoryNotices(scope.scopeId);
   const [reviewing, setReviewing] = useState<GroupRejoinInvitation | null>(null);
   const { status, snapshot } = recovery;
-  if (!answered) return { banners: null, inPlaceOfComposer: null, group: null };
+  if (!answered) return { banners: null, inPlaceOfComposer: null, group: null, members: noMembers };
   const state = snapshot?.managementState;
   const notice = snapshot ? composerNotice(disbandState(snapshot.managementState, snapshot.details.group).lifecycle) : null;
   const noticeIds = status?.historyMayBeIncomplete ? status.historyNoticeIds : [];
@@ -173,7 +177,7 @@ export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow, epoch: 
       )}
     </div>
   );
-  return { banners, inPlaceOfComposer, group: snapshot?.details.group ?? null };
+  return { banners, inPlaceOfComposer, group: snapshot?.details.group ?? null, members: snapshot?.details.members ?? noMembers };
 }
 
 function Banner({

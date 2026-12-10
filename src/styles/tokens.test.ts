@@ -55,6 +55,11 @@ const pairs = [
   ["sender-blue", "blue-soft"],
   ["sender-blue", "bubble-in"],
   ["sender-plum", "bubble-in"],
+  ["sender-brick", "bubble-in"],
+  ["sender-teal", "bubble-in"],
+  ["sender-indigo", "bubble-in"],
+  ["sender-rose", "bubble-in"],
+  ["sender-olive", "bubble-in"],
   ["call-text", "call-bg"],
   ["call-text-muted", "call-bg"],
 ] as const;
@@ -198,4 +203,25 @@ describe("tokens", () => {
   it("has no colours of its own in the components", () => {
     expect(readFileSync("src/ui/ui.css", "utf8")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
   });
+});
+
+/** Degrees, 0 to 360. */
+function hue(hex: string): number {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const range = max - Math.min(r, g, b);
+  if (range === 0) return 0;
+  const sector = max === r ? (g - b) / range : max === g ? (b - r) / range + 2 : (r - g) / range + 4;
+  return (sector * 60 + 360) % 360;
+}
+
+// U26: eight names' colours in a group, each readable on a received bubble (above), none of them honey (U15).
+describe("the names' colours", () => {
+  const tones = ["plum", "blue", "brick", "teal", "indigo", "rose", "olive"];
+  for (const [name, theme] of Object.entries(themes)) {
+    it.each(tones)(`${name}: %s is not honey`, (tone) => {
+      const distance = Math.abs(hue(theme[`color-sender-${tone}`] ?? "") - hue(theme["color-radio"] ?? ""));
+      expect(Math.min(distance, 360 - distance)).toBeGreaterThan(25);
+    });
+  }
 });
