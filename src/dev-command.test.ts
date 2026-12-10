@@ -587,7 +587,7 @@ describe("the port", () => {
   });
 
   it("is checked before anything starts, and the message names what holds it", async () => {
-    const lsof = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncnode\n" : args.includes("cwd") ? "p4242\nfcwd\nn/Users/me/other-checkout\n" : null);
+    const lsof = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncnode\n" : args.includes("cwd,txt") ? "p4242\nfcwd\nn/Users/me/other-checkout\n" : null);
     const taken = computer({ portFree: async (number) => number !== 1500, run: (program, args) => (program === "lsof" ? lsof(args) : null) });
     expect(portHolder(taken, 1500)).toBe("node (pid 4242) in /Users/me/other-checkout");
     await expect(start("web", undefined, taken, [], undefined, "1500")).rejects.toThrow(
@@ -598,6 +598,22 @@ describe("the port", () => {
     const unknown = computer({ portFree: async () => false });
     expect(portHolder(unknown, 1420)).toBeUndefined();
     await expect(start("desktop", undefined, unknown)).rejects.toThrow("port 1420 is in use, probably another `npm run dev`. Stop that one, or choose another port");
+  });
+
+  it("is named after the program, not its main thread, as lsof reports it on Linux", () => {
+    // On Linux lsof's command is /proc/<pid>/comm, which Node sets to its main thread's name; the executable is the first txt.
+    const linux = (args: string[]) =>
+      args.includes("-iTCP:1500")
+        ? "p4242\ncMainThread\nf21\n"
+        : args.includes("cwd,txt")
+          ? "p4242\nfcwd\nn/home/me/other-checkout\nftxt\nn/usr/local/bin/node\nfmem\nn/usr/lib/x86_64-linux-gnu/libc.so.6\n"
+          : null;
+    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? linux(args) : null) }), 1500)).toBe("node (pid 4242) in /home/me/other-checkout");
+    // A program replaced on disk while running, and one whose files lsof may not read: it falls back to the command name.
+    const replaced = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncMainThread\n" : "p4242\nftxt\nn/usr/bin/node (deleted)\n");
+    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? replaced(args) : null) }), 1500)).toBe("node (pid 4242)");
+    const hidden = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncpython3\n" : null);
+    expect(portHolder(computer({ run: (program, args) => (program === "lsof" ? hidden(args) : null) }), 1500)).toBe("python3 (pid 4242)");
   });
 
   it("is refused for the browser with a device or a relay, and needs the packages", async () => {
