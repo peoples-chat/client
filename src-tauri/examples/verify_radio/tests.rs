@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/tests.rs, without the Bluetooth
-// radio (P21). Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
+// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/tests.rs; the Bluetooth radio's
+// tests are new (#481), here and in fake_lab_tests.rs. Brian allowed taking the radio code from main (2026-12-03). White
+// Noise has no radio.
 //! The harness against fake radios on fake USB ports: no hardware, no serial port. The fakes speak the serial framing and
 //! answer as companion firmware v1.18.0 does.
 
@@ -17,12 +18,12 @@ use peoples_chat_lib::radio::Port;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
-use crate::config::{self, Config, HubPort};
+use crate::config::{self, Config, HubPort, Pair};
 use crate::lab::{Lab, Timing, Usb};
 use crate::link::{FrameLog, Io, Link};
 use crate::lock::LabLock;
 use crate::power::{Power, Uhubctl};
-use crate::{End, Mode, Paths, locked, mode, verify};
+use crate::{End, Mode, Paths, locked, options, verify};
 
 const FIRMWARE: &str = "v1.18.0-81dbae5";
 
@@ -143,6 +144,11 @@ impl Usb for Bench {
         let (app, device) = tokio::io::duplex(4096);
         tokio::spawn(serve(self.clone(), radio, device));
         Ok(Box::new(app))
+    }
+
+    /// This bench has no Bluetooth bridge; fake_lab_tests.rs has one.
+    async fn bridge(&self, _port: u16) -> Result<Box<dyn Io>, String> {
+        Err("Connection refused".to_owned())
     }
 }
 
@@ -287,7 +293,7 @@ async fn run(
         timing: timing(),
     };
     let mut out = Vec::new();
-    let result = lab.run(dry_run, &mut out).await;
+    let result = lab.run(dry_run, &mut out).await.map(|_| ());
     let frames = std::fs::read_to_string(log.path()).unwrap();
     (result, String::from_utf8(out).unwrap(), frames)
 }
@@ -309,18 +315,120 @@ fn package_json_has_the_verify_radio_script_apart_from_verify() {
     assert!(!verify.contains("verify_radio") && !verify.contains("verify:radio"));
 }
 
+fn args(line: &str) -> Vec<String> {
+    line.split_whitespace().map(str::to_owned).collect()
+}
+
+fn mode(line: &str) -> Result<Mode, String> {
+    options(&args(line)).map(|options| options.mode)
+}
+
+fn pair(line: &str) -> Result<Pair, String> {
+    options(&args(line)).map(|options| options.pair)
+}
+
 #[test]
 fn the_command_line_takes_a_dry_run_or_the_outage_and_nothing_else() {
-    assert_eq!(mode(&[]), Ok(Mode::Messages));
-    assert_eq!(mode(&["--dry-run".to_owned()]), Ok(Mode::DryRun));
-    assert_eq!(mode(&["--outage".to_owned()]), Ok(Mode::Outage));
+    assert_eq!(mode(""), Ok(Mode::Messages));
+    assert_eq!(mode("--dry-run"), Ok(Mode::DryRun));
+    assert_eq!(mode("--outage"), Ok(Mode::Outage));
+    assert_eq!(mode("--outage-noticed"), Ok(Mode::OutageNoticed));
+    assert!(mode("--usb-only").is_err());
+    assert!(mode("--dry-run x").is_err());
+    assert!(mode("--dry-run --outage").is_err());
+    assert!(mode("--dry-run=yes").is_err());
+}
+
+#[test]
+fn the_command_line_picks_the_pair_by_kind_or_by_label() {
+    use crate::config::Kind::{Ble, Usb};
+    // By default, the first two USB radios.
+    assert_eq!(pair(""), Ok(Pair::Kinds([Usb, Usb])));
+    assert_eq!(pair("--outage"), Ok(Pair::default()));
+    assert_eq!(pair("--pair usb,ble"), Ok(Pair::Kinds([Usb, Ble])));
+    assert_eq!(pair("--pair=BLE,usb"), Ok(Pair::Kinds([Ble, Usb])));
     assert_eq!(
-        mode(&["--outage-noticed".to_owned()]),
-        Ok(Mode::OutageNoticed)
+        pair("--radios R1,R3 --outage"),
+        Ok(Pair::Labels(["R1".to_owned(), "R3".to_owned()]))
     );
-    assert!(mode(&["--usb-only".to_owned()]).is_err());
-    assert!(mode(&["--dry-run".to_owned(), "x".to_owned()]).is_err());
-    assert!(mode(&["--dry-run".to_owned(), "--outage".to_owned()]).is_err());
+    assert_eq!(mode("--outage --pair usb,ble"), Ok(Mode::Outage));
+    for wrong in [
+        "--pair",
+        "--pair usb",
+        "--pair usb,wifi",
+        "--pair usb,ble,usb",
+        "--radios R1,",
+        "--pair usb,ble --radios R1,R3",
+    ] {
+        assert!(pair(wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn the_pair_is_found_in_the_lab_file_in_its_order() {
+    let lab = lab();
+    let labels = |line: &str| {
+        lab.pair(&pair(line).unwrap())
+            .map(|radios| radios.map(|radio| radio.label.clone()))
+    };
+    assert_eq!(labels(""), Ok(["R1".to_owned(), "R2".to_owned()]));
+    assert_eq!(
+        labels("--pair usb,ble"),
+        Ok(["R1".to_owned(), "R3".to_owned()])
+    );
+    assert_eq!(
+        labels("--pair ble,usb"),
+        Ok(["R3".to_owned(), "R1".to_owned()])
+    );
+    assert_eq!(
+        labels("--radios R2,r3"),
+        Ok(["R2".to_owned(), "R3".to_owned()])
+    );
+    let error = labels("--pair ble,ble").unwrap_err();
+    assert!(error.contains("needs 2 Bluetooth radios"), "{error}");
+    assert!(
+        labels("--radios R1,R9")
+            .unwrap_err()
+            .contains("no radio labelled R9")
+    );
+    assert!(
+        labels("--radios R1,R1")
+            .unwrap_err()
+            .contains("names R1 twice")
+    );
+    // The bridge connects one radio, so radios.toml names one.
+    let two = format!("{LAB}\n[[radio]]\nlabel = \"R4\"\nrole = \"ble\"\nfirmware = \"v1\"\n");
+    let error = config::parse(&two).unwrap_err();
+    assert!(
+        error.contains("R3 and R4 both have role = \"ble\""),
+        "{error}"
+    );
+    // Its port is 5535 unless [lab] says otherwise.
+    assert_eq!(lab.lab.bridge_port(), 5535);
+    let elsewhere = LAB.replace(
+        "max_tx_power_dbm = 2",
+        "max_tx_power_dbm = 2\nbridge_port = 6000",
+    );
+    assert_eq!(config::parse(&elsewhere).unwrap().lab.bridge_port(), 6000);
+}
+
+#[test]
+fn a_pair_the_lab_file_lacks_fails_before_the_lock() {
+    let folder = TempDir::new().unwrap();
+    let paths = Paths {
+        config: folder.path().join("radios.toml"),
+        lock: folder.path().join("locks/radio-lab"),
+        logs: folder.path().join("logs"),
+        uhubctl: "uhubctl".into(),
+    };
+    std::fs::write(&paths.config, LAB).unwrap();
+    let options = options(&args("--radios R1,R7")).unwrap();
+    let End::Failed(error) = verify(&paths, options, &mut Vec::new()) else {
+        panic!("a run with an unknown radio passed");
+    };
+    assert!(error.contains("no radio labelled R7"), "{error}");
+    assert!(!paths.lock.exists());
+    assert!(!paths.logs.exists());
 }
 
 #[test]
@@ -348,7 +456,7 @@ fn a_missing_lab_file_fails_cleanly_and_takes_no_lock() {
         uhubctl: "uhubctl".into(),
     };
     let mut out = Vec::new();
-    let End::Failed(error) = verify(&paths, Mode::Messages, &mut out) else {
+    let End::Failed(error) = verify(&paths, options(&[]).unwrap(), &mut out) else {
         panic!("a run without a lab file passed");
     };
     assert!(error.contains("No radio lab file at"), "{error}");
@@ -420,11 +528,15 @@ async fn a_dry_run_finds_radios_by_serial_number_and_lists_their_firmware() {
     assert!(r1.contains("firmware v1.18.0-81dbae5"), "{r1}");
     let r2 = out.lines().find(|line| line.starts_with("R2:")).unwrap();
     assert!(r2.contains("/dev/cu.usbmodem1101 (USB BBBB2222)"), "{r2}");
+    // The bench has no Bluetooth bridge: R3 is skipped in one line, and the run goes on.
     assert!(
-        out.contains("R3: not on USB (MeshCore-TEST), not checked"),
+        out.contains(
+            "R3: the Bluetooth bridge isn't running: nothing answers on 127.0.0.1:5535 \
+             (Connection refused); skipped\n"
+        ),
         "{out}"
     );
-    assert!(out.contains("2 USB radios match"), "{out}");
+    assert!(out.contains("2 radios match"), "{out}");
     // A dry run sends nothing and sets no clock: it only greets the radio and reads its description and contacts.
     for radio in [0, 1] {
         let sent = bench.radio(radio).commands;

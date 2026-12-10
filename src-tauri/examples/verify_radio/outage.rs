@@ -2,7 +2,8 @@
 // After the earlier peoples.chat client's headline bench scenario (its issue #49, "one chat survives an outage"), on this
 // app's radio path over MDK (src/radio/) and with the relay's return handled as src/connectivity/ handles the network's
 // (translated from White Noise's connectivity recovery), or noticed by the apps (#1042). White Noise has no radio.
-//! `npm run verify:radio -- --outage`: one direct chat through a relay outage, on the lab's first two USB radios.
+//! `npm run verify:radio -- --outage`: one direct chat through a relay outage, on the lab's first two USB radios
+//! or the pair the command line chose (`--pair usb,ble`, `--radios R1,R3`).
 //!
 //! Every send is the app's own: MDK's `submit_text`, then the radio path's `after_submit`, which picks the relay, the
 //! radio or waiting. The relay is the harness's own, on this computer; it goes offline and comes back.

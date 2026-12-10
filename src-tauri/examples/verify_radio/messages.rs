@@ -2,7 +2,8 @@
 // Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/messages.rs, on this app's radio
 // path over MDK (src/radio/, wired as tests/radio_sending.rs and src/radio/scope.rs wire it). Brian allowed taking the
 // radio code from main (2026-12-03). White Noise has no radio.
-//! The over-the-air tests: two apps, each with its own MDK runtime and radio path, on the lab's first two USB radios.
+//! The over-the-air tests: two apps, each with its own MDK runtime and radio path, on the lab's first two USB radios or
+//! the pair the command line chose, one of which may be the Bluetooth radio through the Mac's bridge.
 //!
 //! The apps start a direct chat through a relay inside this process, which also carries their radio records. The relay
 //! is then cut off, so that only the radios can carry what follows. Both paths pair their radio as the app does, through
@@ -35,8 +36,8 @@ use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use crate::config::{Config, HubPort, RadioEntry};
-use crate::lab::{Lab, Timing, Usb, find_port};
+use crate::config::{Config, HubPort, Pair, RadioEntry, Via};
+use crate::lab::{Lab, Timing, Usb, bridge_place};
 use crate::link::{FrameLog, Link};
 use crate::power::Power;
 use crate::support::{Client, TestRelay};
@@ -90,6 +91,8 @@ pub struct Bench {
     pub log: Arc<FrameLog>,
     pub timing: Timing,
     pub waits: Waits,
+    /// The two radios on the air.
+    pub pair: Pair,
 }
 
 impl Bench {
@@ -225,10 +228,6 @@ impl LabPorts {
         })
     }
 
-    fn serial(&self) -> &str {
-        self.entry.usb_serial.as_deref().unwrap_or_default()
-    }
-
     fn radio(&self) -> Result<Arc<LabRadio>, String> {
         self.open
             .lock()
@@ -247,26 +246,42 @@ impl LabPorts {
         self.unplugged.store(false, Ordering::SeqCst);
     }
 
+    /// The port the app pairs on: the one listed.
     async fn path(&self) -> Result<String, String> {
-        let ports = self.list().await.map_err(|error| error.to_string())?;
-        find_port(&ports, self.serial())
-            .map_err(|_| format!("{}: its USB port is gone", self.entry.label))
+        match &self.list().await.map_err(|error| error.to_string())?[..] {
+            [port] => Ok(port.path.clone()),
+            _ => Err(format!("{}: its port is gone", self.entry.label)),
+        }
     }
 }
 
 #[async_trait]
 impl RadioPorts for LabPorts {
+    /// The radio's USB port, found by its serial number; or for the Bluetooth radio the bridge's, named
+    /// `127.0.0.1:<port>`, which the app opens through the harness as it opens a USB port.
     async fn list(&self) -> Result<Vec<Port>, RadioError> {
         if self.unplugged.load(Ordering::SeqCst) {
             return Ok(Vec::new());
         }
+        let serial = match self.entry.via() {
+            Via::Usb(serial) => serial,
+            Via::Bridge => {
+                return Ok(vec![Port {
+                    path: bridge_place(self.config.lab.bridge_port()),
+                    description: Some("Bluetooth bridge".to_owned()),
+                    serial_number: self.entry.ble_name.clone(),
+                    signal_dbm: None,
+                }]);
+            }
+            Via::Nowhere => return Ok(Vec::new()),
+        };
         let ports = self.usb.list().await.map_err(RadioError::Link)?;
         Ok(ports
             .into_iter()
             .filter(|port| {
                 port.serial_number
                     .as_deref()
-                    .is_some_and(|serial| serial.eq_ignore_ascii_case(self.serial()))
+                    .is_some_and(|found| found.eq_ignore_ascii_case(serial))
             })
             .collect())
     }
@@ -456,22 +471,21 @@ pub async fn within<T>(
     }
 }
 
-/// Runs the over-the-air tests on the lab's first two USB radios, or with `outage` the outage scenario (`outage.rs`), the
-/// relay's return told to MDK by the run or noticed by the apps.
+/// Runs the over-the-air tests on the bench's pair (the lab's first two USB radios unless the command line chose others),
+/// or with `outage` the outage scenario (`outage.rs`), the relay's return told to MDK by the run or noticed by the apps.
 pub async fn run(
     bench: &Bench,
     outage: Option<crate::outage::Return>,
     out: &mut (dyn Write + Send),
 ) -> Result<(), String> {
-    let usb: Vec<&RadioEntry> = bench
-        .config
-        .radios
-        .iter()
-        .filter(|radio| radio.usb_serial.is_some())
-        .collect();
-    let [first, second, ..] = usb[..] else {
-        let _ = writeln!(out, "Over the air: needs two USB radios, not run");
-        return Ok(());
+    let [first, second] = match bench.config.pair(&bench.pair) {
+        Ok(pair) => pair,
+        // Without a pair asked for, a lab of one USB radio passes on its checks.
+        Err(_) if bench.pair == Pair::default() => {
+            let _ = writeln!(out, "Over the air: needs two USB radios, not run");
+            return Ok(());
+        }
+        Err(error) => return Err(error),
     };
     let _ = writeln!(out, "Over the air: {} and {}", first.label, second.label);
 
@@ -619,8 +633,9 @@ async fn scenario(
     .await?;
     let _ = writeln!(
         out,
-        "ok {}: serial port closed, the app shows its radio as gone",
-        bea.label
+        "ok {}: {} closed, the app shows its radio as gone",
+        bea.label,
+        bea.ports.entry.link_name()
     );
     tokio::time::sleep(waits.closed).await;
     let back = Instant::now();
@@ -633,9 +648,10 @@ async fn scenario(
     .await?;
     let _ = writeln!(
         out,
-        "ok {}: reconnected by itself {:.1} s after the port came back",
+        "ok {}: reconnected by itself {:.1} s after its {} came back",
         bea.label,
-        back.elapsed().as_secs_f32()
+        back.elapsed().as_secs_f32(),
+        bea.ports.entry.link_name()
     );
     exchange(waits.delivery, ada, bea, group, "Lab message 2", out).await?;
     Ok(())

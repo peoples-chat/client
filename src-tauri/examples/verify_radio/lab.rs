@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/lab.rs, without its Bluetooth radio
-// (P21). Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
-//! A run against the lab: find each USB radio by its serial number, check it against `radios.toml`, and bring a radio
-//! that stops responding back by cycling its power.
+// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/lab.rs; the Bluetooth radio
+// through the Mac's bridge is new (#481). Brian allowed taking the radio code from main (2026-12-03). White Noise has no
+// radio.
+//! A run against the lab: find each USB radio by its serial number and the Bluetooth radio through the Mac's bridge,
+//! check them against `radios.toml`, and bring a USB radio that stops responding back by cycling its power.
 
 use std::io::Write;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use peoples_chat_lib::radio::{
 use tokio::time::Instant;
 use tokio_serial::SerialPortBuilderExt;
 
-use crate::config::{Config, Preset, RadioEntry};
+use crate::config::{Config, Preset, RadioEntry, Via};
 use crate::link::{FrameLog, Io, Link};
 use crate::power::Power;
 
@@ -24,11 +25,14 @@ const BAUD_RATE: u32 = 115_200;
 /// How far, in seconds, a clock just set may read from the time it was set to.
 const CLOCK_SLACK: u32 = 10;
 
-/// The computer's USB ports.
+/// The computer's USB ports, and the Bluetooth bridge's TCP port.
 #[async_trait]
 pub trait Usb: Send + Sync {
     async fn list(&self) -> Result<Vec<Port>, String>;
     fn open(&self, path: &str) -> Result<Box<dyn Io>, String>;
+    /// Connects to the Bluetooth bridge on `127.0.0.1:<port>`. Fakes that have no bridge refuse, so that no test reaches
+    /// the lab's own.
+    async fn bridge(&self, port: u16) -> Result<Box<dyn Io>, String>;
 }
 
 pub struct Computer;
@@ -45,6 +49,23 @@ impl Usb for Computer {
             .map_err(|error| error.to_string())?;
         Ok(Box::new(port))
     }
+
+    async fn bridge(&self, port: u16) -> Result<Box<dyn Io>, String> {
+        bridge_stream(port).await
+    }
+}
+
+/// The host the Bluetooth bridge listens on: this computer only.
+pub const BRIDGE_HOST: &str = "127.0.0.1";
+
+/// A TCP connection to the bridge. It carries MeshCore's companion protocol with the serial link's framing, so the
+/// harness's own [`Link`] runs over it unchanged. Connecting starts, stops and configures nothing.
+pub async fn bridge_stream(port: u16) -> Result<Box<dyn Io>, String> {
+    let stream = tokio::net::TcpStream::connect((BRIDGE_HOST, port))
+        .await
+        .map_err(|error| error.to_string())?;
+    let _ = stream.set_nodelay(true);
+    Ok(Box::new(stream))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -76,18 +97,22 @@ pub enum Trouble {
     Silent(String),
     /// Anything cycling its power wouldn't mend: a busy port, or the wrong firmware or settings.
     Wrong(String),
+    /// The Bluetooth bridge isn't running, or doesn't reach its radio. The run skips the radio, and never starts, stops
+    /// or reconfigures the bridge or the radio.
+    Away(String),
 }
 
 impl Trouble {
     fn stopped_responding(&self) -> bool {
-        !matches!(self, Trouble::Wrong(_))
+        matches!(self, Trouble::Missing(_) | Trouble::Silent(_))
     }
 
     pub fn message(&self) -> &str {
         match self {
-            Trouble::Missing(message) | Trouble::Silent(message) | Trouble::Wrong(message) => {
-                message
-            }
+            Trouble::Missing(message)
+            | Trouble::Silent(message)
+            | Trouble::Wrong(message)
+            | Trouble::Away(message) => message,
         }
     }
 }
@@ -124,32 +149,29 @@ pub struct Lab<'a> {
 }
 
 impl Lab<'_> {
-    /// Opens the radio with the entry's USB serial number and checks it, without touching its power.
+    /// Opens the radio, on USB by the entry's serial number or through the Bluetooth bridge, and checks it, without
+    /// touching its power.
     pub async fn connect(&self, entry: &RadioEntry) -> Result<Station, Trouble> {
         let label = &entry.label;
-        let serial = entry.usb_serial.as_deref().unwrap_or_default();
-        let ports =
-            self.usb.list().await.map_err(|error| {
-                Trouble::Wrong(format!("{label}: could not list ports: {error}"))
-            })?;
-        let port = find_port(&ports, serial).map_err(|found| match found {
-            0 => Trouble::Missing(format!(
-                "{label}: no USB port has serial number {serial}. Is it plugged in?"
-            )),
-            _ => Trouble::Wrong(format!(
-                "{label}: {found} USB ports have serial number {serial}"
-            )),
-        })?;
-        let stream = self.usb.open(&port).map_err(|error| {
-            Trouble::Wrong(format!(
-                "{label}: could not open {port}: {error}. Is another program using it?"
-            ))
-        })?;
+        let (port, stream) = match entry.via() {
+            Via::Usb(serial) => self.open_usb(label, serial).await?,
+            Via::Bridge => self.open_bridge(label).await?,
+            Via::Nowhere => {
+                return Err(Trouble::Wrong(format!(
+                    "{label}: neither on USB nor on the Bluetooth bridge"
+                )));
+            }
+        };
         let link = Link::open(label, stream, self.log.clone(), self.timing.reply);
-        let silent = |error: RadioError| {
-            Trouble::Silent(format!(
+        let silent = |error: RadioError| match entry.via() {
+            // The bridge is there, its radio isn't: out of range, off, or not connected yet.
+            Via::Bridge => Trouble::Away(format!(
+                "{label}: the Bluetooth bridge on {port} doesn't reach {}: {error}",
+                entry.ble_name.as_deref().unwrap_or("its radio")
+            )),
+            _ => Trouble::Silent(format!(
                 "{label}: the radio on {port} doesn't respond: {error}"
-            ))
+            )),
         };
         let radio = MeshCoreRadio::over(link.commands.clone(), &link.dispatcher)
             .await
@@ -170,6 +192,40 @@ impl Lab<'_> {
             station.close().await;
             Err(Trouble::Wrong(message))
         }
+    }
+
+    /// The one USB port with this serial number, opened.
+    async fn open_usb(&self, label: &str, serial: &str) -> Result<(String, Box<dyn Io>), Trouble> {
+        let ports =
+            self.usb.list().await.map_err(|error| {
+                Trouble::Wrong(format!("{label}: could not list ports: {error}"))
+            })?;
+        let port = find_port(&ports, serial).map_err(|found| match found {
+            0 => Trouble::Missing(format!(
+                "{label}: no USB port has serial number {serial}. Is it plugged in?"
+            )),
+            _ => Trouble::Wrong(format!(
+                "{label}: {found} USB ports have serial number {serial}"
+            )),
+        })?;
+        let stream = self.usb.open(&port).map_err(|error| {
+            Trouble::Wrong(format!(
+                "{label}: could not open {port}: {error}. Is another program using it?"
+            ))
+        })?;
+        Ok((port, stream))
+    }
+
+    /// A connection to the Bluetooth bridge's port.
+    async fn open_bridge(&self, label: &str) -> Result<(String, Box<dyn Io>), Trouble> {
+        let port = self.config.lab.bridge_port();
+        let place = bridge_place(port);
+        let stream = self.usb.bridge(port).await.map_err(|error| {
+            Trouble::Away(format!(
+                "{label}: the Bluetooth bridge isn't running: nothing answers on {place} ({error})"
+            ))
+        })?;
+        Ok((place, stream))
     }
 
     /// Like [`Lab::connect`], and cycles the radio's power once if it doesn't respond.
@@ -242,6 +298,13 @@ impl Lab<'_> {
         let label = station.entry.label.clone();
         match station.radio.contacts().await {
             Ok(contacts) => Ok((station, contacts.len())),
+            // The bridge's radio has no power the harness may switch.
+            Err(error) if station.entry.via() == Via::Bridge => {
+                station.close().await;
+                Err(format!(
+                    "{label}: stopped responding through the Bluetooth bridge: {error}"
+                ))
+            }
             Err(error) => {
                 let _ = writeln!(out, "{label}: stopped responding: {error}");
                 let entry = station.entry.clone();
@@ -308,22 +371,29 @@ impl Lab<'_> {
         }
     }
 
-    /// The checks of the whole run. Every USB radio is checked before any test starts. A dry run lists what it finds,
-    /// and never touches a radio's power or clock. Any other run sets every clock.
-    pub async fn run(&self, dry_run: bool, out: &mut (dyn Write + Send)) -> Result<(), String> {
-        for station in self.stations(dry_run, out).await? {
+    /// The checks of the whole run. Every radio is checked before any test starts. A dry run lists what it finds, and
+    /// never touches a radio's power or clock. Any other run sets every clock. Gives the labels of the radios skipped
+    /// because the Bluetooth bridge isn't running or doesn't reach its radio.
+    pub async fn run(
+        &self,
+        dry_run: bool,
+        out: &mut (dyn Write + Send),
+    ) -> Result<Vec<String>, String> {
+        let (stations, skipped) = self.stations(dry_run, out).await?;
+        for station in stations {
             station.close().await;
         }
-        Ok(())
+        Ok(skipped)
     }
 
-    /// Every USB radio of the lab file, found and checked, and (unless it's a dry run) asked whether it responds, with
-    /// its clock set. Radios on Bluetooth are listed and left alone.
+    /// Every radio of the lab file on USB or the Bluetooth bridge, found and checked, and (unless it's a dry run) asked
+    /// whether it responds, with its clock set; and the labels of those skipped, as the bridge isn't running or doesn't
+    /// reach its radio. Radios on neither are listed and left alone.
     pub async fn stations(
         &self,
         dry_run: bool,
         out: &mut (dyn Write + Send),
-    ) -> Result<Vec<Station>, String> {
+    ) -> Result<(Vec<Station>, Vec<String>), String> {
         let preset = &self.config.lab;
         let _ = writeln!(
             out,
@@ -337,29 +407,35 @@ impl Lab<'_> {
         );
         let mut stations = Vec::new();
         let mut problems = Vec::new();
+        let mut skipped = Vec::new();
         for entry in &self.config.radios {
-            if entry.usb_serial.is_none() {
-                let _ = writeln!(
-                    out,
-                    "{}: not on USB ({}), not checked",
-                    entry.label,
-                    entry.ble_name.as_deref().unwrap_or("no usb_serial")
-                );
-                continue;
-            }
-            let station = if dry_run {
-                self.connect(entry)
+            let station = match entry.via() {
+                Via::Nowhere => {
+                    let _ = writeln!(
+                        out,
+                        "{}: not on USB ({}), not checked",
+                        entry.label,
+                        entry.ble_name.as_deref().unwrap_or("no usb_serial")
+                    );
+                    continue;
+                }
+                Via::Usb(_) if !dry_run => self
+                    .connect_or_recover(entry, out)
                     .await
-                    .map_err(|trouble| trouble.message().to_owned())
-            } else {
-                self.connect_or_recover(entry, out).await
+                    .map_err(Trouble::Wrong),
+                Via::Usb(_) | Via::Bridge => self.connect(entry).await,
             };
             match station {
                 Ok(station) => {
                     let _ = writeln!(out, "{}", describe(&station));
                     stations.push(station);
                 }
-                Err(problem) => {
+                Err(Trouble::Away(problem)) => {
+                    let _ = writeln!(out, "{problem}; skipped");
+                    skipped.push(entry.label.clone());
+                }
+                Err(trouble) => {
+                    let problem = trouble.message().to_owned();
                     let _ = writeln!(out, "FAIL {problem}");
                     problems.push(problem);
                 }
@@ -375,12 +451,8 @@ impl Lab<'_> {
             ));
         }
         if dry_run {
-            let _ = writeln!(
-                out,
-                "Dry run: {} USB radios match radios.toml.",
-                stations.len()
-            );
-            return Ok(stations);
+            let _ = writeln!(out, "Dry run: {} radios match radios.toml.", stations.len());
+            return Ok((stations, skipped));
         }
         let mut checked = Vec::new();
         for station in stations {
@@ -396,7 +468,7 @@ impl Lab<'_> {
         for station in &checked {
             self.set_clock(station, out).await?;
         }
-        Ok(checked)
+        Ok((checked, skipped))
     }
 }
 
@@ -476,14 +548,27 @@ pub fn mismatches(preset: &Preset, entry: &RadioEntry, info: &RadioInfo) -> Vec<
     wrong
 }
 
+/// Where the Bluetooth bridge listens, as the run prints it and the app's port is named.
+pub fn bridge_place(port: u16) -> String {
+    format!("{BRIDGE_HOST}:{port}")
+}
+
 fn describe(station: &Station) -> String {
     let info = &station.info;
     let settings = info.settings;
+    let entry = &station.entry;
+    let via = match entry.via() {
+        Via::Bridge => format!(
+            "Bluetooth {} through the bridge",
+            entry.ble_name.as_deref().unwrap_or("radio")
+        ),
+        Via::Usb(serial) => format!("USB {serial}"),
+        Via::Nowhere => "nowhere".to_owned(),
+    };
     format!(
-        "{}: {} (USB {}), firmware {}, key {}…, {} MHz, {} kHz, SF {}, CR {}, {} dBm",
+        "{}: {} ({via}), firmware {}, key {}…, {} MHz, {} kHz, SF {}, CR {}, {} dBm",
         station.entry.label,
         station.port,
-        station.entry.usb_serial.as_deref().unwrap_or_default(),
         info.firmware.as_deref().unwrap_or("unknown"),
         info.public_key.get(..12).unwrap_or(&info.public_key),
         settings.frequency_mhz,

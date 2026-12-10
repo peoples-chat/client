@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/main.rs, without the Bluetooth
-// radio (P21), the path spike and the adverts listen. Brian allowed taking the radio code from main (2026-12-03). White
-// Noise has no radio.
+// Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/main.rs, without the path spike
+// and the adverts listen; the Bluetooth radio through the Mac's bridge and the choice of pair are new (#481). Brian
+// allowed taking the radio code from main (2026-12-03). White Noise has no radio.
 //! `npm run verify:radio`: the lab run on real radios, safely. See docs/radio-lab.md.
 //!
 //! ```sh
 //! npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
+//! npm run verify:radio -- --pair usb,ble     # the same, between the first USB radio and the Bluetooth one
+//! npm run verify:radio -- --radios R1,R3     # the same, between two radios by label
 //! npm run verify:radio -- --dry-run  # lists the radios found and their firmware; sends nothing
 //! npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (outage.rs)
 //! npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves
 //! ```
 //!
-//! It holds the lab lock for the whole run, finds radios by their USB serial numbers, refuses to go on when a radio's
-//! firmware or settings differ from `radios.toml`, and logs every frame to and from a USB radio. It never changes a
-//! radio's firmware, frequency, preset or power; it does set each USB radio's clock, except in a dry run. The
-//! over-the-air tests are in `messages.rs`; `tests.rs` and `fake_lab_tests.rs` run all of it against fake radios.
+//! It holds the lab lock for the whole run, finds radios by their USB serial numbers and the Bluetooth radio through the
+//! Mac's bridge (`127.0.0.1:5535`), refuses to go on when a radio's firmware or settings differ from `radios.toml`, and
+//! logs every frame to and from a radio. It never changes a radio's firmware, frequency, preset or power, and never
+//! starts, stops or reconfigures the bridge; it does set each radio's clock, except in a dry run. The over-the-air tests
+//! are in `messages.rs`; `tests.rs` and `fake_lab_tests.rs` run all of it against fake radios.
 
-#[cfg(unix)]
+/// Also on other systems, for the command line's `--pair`.
+#[cfg_attr(not(unix), allow(dead_code))]
 mod config;
 #[cfg(all(test, unix))]
 mod fake_lab_tests;
@@ -45,6 +49,8 @@ use std::{future::Future, io::Write, path::PathBuf, sync::Arc};
 #[cfg(unix)]
 use tokio::signal::unix::{SignalKind, signal};
 
+use crate::config::Pair;
+
 #[cfg(unix)]
 use crate::{
     lab::{Computer, Lab, Timing},
@@ -54,11 +60,18 @@ use crate::{
     power::Uhubctl,
 };
 
-const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed]
+const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed] [--pair A,B | --radios L1,L2]
 
   --dry-run         lists the radios and checks them against the lab; sends nothing
   --outage          after the checks, one chat through a relay outage instead of the message tests
   --outage-noticed  the same outage, but the run doesn't tell the apps that the relay is back: they notice it
+  --pair usb,ble    the two radios on the air, by kind (usb or ble), the first of each in radios.toml
+                    (default: usb,usb, the first two USB radios)
+  --radios R1,R3    the two radios on the air, by label
+
+The Bluetooth radio (role = \"ble\") is reached through the Mac's Bluetooth bridge on 127.0.0.1, port
+bridge_port in [lab] (default 5535). When the bridge isn't running or doesn't reach its radio, the radio
+is skipped, and a run that would put it on the air fails.
 
 Environment:
   RADIOS_TOML     the lab file (default: ~/factory/radios.toml)
@@ -163,24 +176,66 @@ enum Mode {
     OutageNoticed,
 }
 
-/// What the command line asks for.
-fn mode(args: &[String]) -> Result<Mode, String> {
-    match args {
-        [] => Ok(Mode::Messages),
-        [only] if only == "--dry-run" => Ok(Mode::DryRun),
-        [only] if only == "--outage" => Ok(Mode::Outage),
-        [only] if only == "--outage-noticed" => Ok(Mode::OutageNoticed),
-        [other, ..] => Err(format!("Unknown argument {other:?}")),
+/// What the command line asks for: what to run, and on which two radios.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Options {
+    mode: Mode,
+    pair: Pair,
+}
+
+/// Reads the command line: at most one of the modes, and at most one of `--pair` and `--radios`, each with its value
+/// after a space or `=`.
+fn options(args: &[String]) -> Result<Options, String> {
+    let mut mode = None;
+    let mut pair = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let (flag, value) = match arg.split_once('=') {
+            Some((flag, value)) => (flag, Some(value.to_owned())),
+            None => (arg.as_str(), None),
+        };
+        let chosen = match (flag, &value) {
+            ("--dry-run", None) => Mode::DryRun,
+            ("--outage", None) => Mode::Outage,
+            ("--outage-noticed", None) => Mode::OutageNoticed,
+            ("--pair" | "--radios", _) => {
+                let value = value
+                    .or_else(|| args.next().cloned())
+                    .ok_or_else(|| format!("{flag} needs two radios, such as {flag} usb,ble"))?;
+                let chosen = match flag {
+                    "--pair" => Pair::kinds(&value)?,
+                    _ => Pair::labels(&value)?,
+                };
+                if pair.replace(chosen).is_some() {
+                    return Err("Give --pair or --radios once.".to_owned());
+                }
+                continue;
+            }
+            _ => return Err(format!("Unknown argument {arg:?}")),
+        };
+        if mode.replace(chosen).is_some() {
+            return Err("Give at most one of --dry-run, --outage and --outage-noticed.".to_owned());
+        }
     }
+    Ok(Options {
+        mode: mode.unwrap_or(Mode::Messages),
+        pair: pair.unwrap_or_default(),
+    })
 }
 
 #[cfg(unix)]
-fn verify(paths: &Paths, mode: Mode, out: &mut (dyn Write + Send)) -> End {
-    // Before the lock: a missing lab file needs no radios.
+fn verify(paths: &Paths, options: Options, out: &mut (dyn Write + Send)) -> End {
+    let Options { mode, pair } = options;
+    // Before the lock: a missing lab file needs no radios, and a pair it doesn't have isn't looked for.
     let config = match config::load(&paths.config) {
         Ok(config) => config,
         Err(error) => return End::Failed(error),
     };
+    if pair != Pair::default()
+        && let Err(error) = config.pair(&pair)
+    {
+        return End::Failed(format!("{}: {error}", paths.config.display()));
+    }
     let _ = writeln!(out, "Radio lab: {}", paths.config.display());
     locked(&paths.lock, move || async move {
         let log = FrameLog::create(&paths.logs)?;
@@ -195,7 +250,7 @@ fn verify(paths: &Paths, mode: Mode, out: &mut (dyn Write + Send)) -> End {
             log: log.clone(),
             timing: Timing::default(),
         };
-        checks_and_tests(&lab, Waits::default(), mode, out).await?;
+        checks_and_tests(&lab, Waits::default(), mode, &pair, out).await?;
         if log.failed() {
             return Err(format!(
                 "Some frames could not be written to {}.",
@@ -206,17 +261,27 @@ fn verify(paths: &Paths, mode: Mode, out: &mut (dyn Write + Send)) -> End {
     })
 }
 
-/// Checks every radio and sets its clock, then, unless it is a dry run, tests over the air.
+/// Checks every radio and sets its clock, then, unless it is a dry run, tests `pair` over the air. A radio of the pair that
+/// was skipped (the Bluetooth bridge isn't running, or doesn't reach it) fails the run before anything is sent.
 #[cfg(unix)]
 async fn checks_and_tests(
     lab: &Lab<'_>,
     waits: Waits,
     mode: Mode,
+    pair: &Pair,
     out: &mut (dyn Write + Send),
 ) -> Result<(), String> {
-    lab.run(mode == Mode::DryRun, out).await?;
+    let skipped = lab.run(mode == Mode::DryRun, out).await?;
     if mode == Mode::DryRun {
         return Ok(());
+    }
+    if let Ok(radios) = lab.config.pair(pair)
+        && let Some(away) = radios.iter().find(|radio| skipped.contains(&radio.label))
+    {
+        return Err(format!(
+            "{} was skipped (above), so nothing went on the air between {} and {}",
+            away.label, radios[0].label, radios[1].label
+        ));
     }
     let bench = Bench {
         config: lab.config.clone(),
@@ -224,6 +289,7 @@ async fn checks_and_tests(
         log: lab.log.clone(),
         timing: lab.timing,
         waits,
+        pair: pair.clone(),
     };
     let outage = match mode {
         Mode::Outage => Some(outage::Return::Told),
@@ -240,8 +306,8 @@ fn main() {
         println!("{USAGE}");
         return;
     }
-    let mode = match mode(&args) {
-        Ok(mode) => mode,
+    let options = match options(&args) {
+        Ok(options) => options,
         Err(error) => {
             eprintln!("{error}\n\n{USAGE}");
             std::process::exit(2);
@@ -249,14 +315,14 @@ fn main() {
     };
     #[cfg(not(unix))]
     {
-        let _ = mode;
+        let _ = options;
         eprintln!("verify:radio runs on macOS and Linux only.");
         std::process::exit(1);
     }
     #[cfg(unix)]
     {
         let end = match Paths::from_env(|name| std::env::var_os(name).map(PathBuf::from)) {
-            Ok(paths) => verify(&paths, mode, &mut std::io::stdout()),
+            Ok(paths) => verify(&paths, options, &mut std::io::stdout()),
             Err(error) => End::Failed(error),
         };
         match end {
