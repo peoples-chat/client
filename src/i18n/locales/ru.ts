@@ -30,6 +30,7 @@ export const ru: Translation = {
   "accountSettings.show-question": "Показать закрытый ключ?",
   "accountSettings.copy-question": "Скопировать закрытый ключ?",
   "accountSettings.handle-key-message": "Храните этот ключ в безопасности и никому его не передавайте. Любой, у кого он есть, может пользоваться вашим профилем.",
+  "accountSettings.backup-card-dismiss": "Не сейчас",
   "accountSettings.enter-password": "Введите парольную фразу.",
   "accountSettings.encryption-failed": "Не удалось экспортировать зашифрованные данные: {message}",
   "accountSettings.sign-out": "Выход",

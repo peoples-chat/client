@@ -38,7 +38,7 @@ test("the own profile says profile, and keeps “Verified Nostr address” (7.9.
   const own = page.getByTestId("page-profile");
   await expect(own).toBeVisible();
   await expect(page.getByLabel("Verified Nostr address", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("profile-key")).toContainText("Profile key");
+  await expect(page.getByTestId("profile-key")).toContainText("Back up your profile");
   await expect(own).not.toContainText(/\baccount|private key|npub/i);
   await fits(page);
   await shot(page, "own-profile", testInfo);

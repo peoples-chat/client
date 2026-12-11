@@ -30,6 +30,7 @@ export const zhHant: Translation = {
   "accountSettings.show-question": "顯示私鑰？",
   "accountSettings.copy-question": "複製私鑰？",
   "accountSettings.handle-key-message": "請妥善保管此金鑰，不要與任何人分享。任何持有它的人都能使用你的個人檔案。",
+  "accountSettings.backup-card-dismiss": "暫時不用",
   "accountSettings.enter-password": "輸入密碼短語。",
   "accountSettings.encryption-failed": "加密匯出失敗：{message}",
   "accountSettings.sign-out": "登出",

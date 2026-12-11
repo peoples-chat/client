@@ -7,6 +7,7 @@ import { deviceStorage, type SessionStorage } from "../../../app/session";
 import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
 import { clearNicknames } from "../../profile/nicknames";
 import { setDeveloperMode } from "../system/rules";
+import { forgetBackup } from "./backup";
 
 /** For every way an account leaves the device: deleted, removed here only, wiped after an unlink, or erased. */
 export function forgetAccount(
@@ -16,4 +17,5 @@ export function forgetAccount(
   forgetHiddenMessages(accountIdHex, storage);
   clearNicknames(accountIdHex);
   setDeveloperMode(label, false, storage);
+  forgetBackup(accountIdHex, storage);
 }

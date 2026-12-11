@@ -97,8 +97,8 @@ describe("docs/ui-decisions.md (#437)", () => {
 describe("docs/key-export.md (#437)", () => {
   const doc = read("docs/key-export.md");
 
-  it("is reached through Profile key, and no longer speaks of the account key's export", () => {
-    expect(doc).toContain(`**${english("accountSettings.profile-key")}**`);
+  it("is reached through Back up your profile, and no longer speaks of the account key's export", () => {
+    expect(doc).toContain(`**${english("accountSettings.export-account-key")}**`);
     expect(doc).not.toContain("Export account key");
     expect(doc).not.toContain("account key.txt");
     expect(doc).not.toMatch(/^- Two kinds of copy/m);
@@ -110,11 +110,26 @@ describe("docs/key-export.md (#437)", () => {
     for (const key of [
       "accountSettings.save-as-file",
       "accountSettings.show-as-qr",
-      "accountSettings.handle-with-care",
+      "accountSettings.backup-why",
+      "accountSettings.backup-why-text",
       "accountSettings.password",
       "accountSettings.protected-copy",
       "accountSettings.more-options",
       "accountSettings.more-options-hint",
+    ]) {
+      expect(doc).toContain(english(key));
+    }
+  });
+
+  it("says what the device remembers of a backup and when the chat list offers it (#410)", () => {
+    expect(doc).toContain("profile.backup");
+    for (const key of [
+      "accountSettings.backup-none",
+      "accountSettings.backup-file",
+      "accountSettings.backup-code",
+      "accountSettings.backup-card-text",
+      "accountSettings.backup-card-action",
+      "accountSettings.backup-card-dismiss",
     ]) {
       expect(doc).toContain(english(key));
     }

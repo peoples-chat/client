@@ -190,7 +190,36 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
   // MDK keeps one read state for a chat: what its conversation marked as read shows in the list too.
   conversations.onChange((accountIdHex, groupIdHex) => {
     const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === groupIdHex);
-    const read = conversations.of(accountIdHex, groupIdHex)?.row;
+    const conversation = conversations.of(accountIdHex, groupIdHex);
+    // A chat that had no message shows its first one (#410: the first real chat). Later ones leave the row as seeded.
+    const first = conversation?.messages.at(-1)?.timeline;
+    if (known && known.row.lastMessage === null && first) {
+      known.row = {
+        ...known.row,
+        lastMessage: {
+          groupSystem: null,
+          messageIdHex: first.messageIdHex,
+          sender: first.sender,
+          senderDisplayName: null,
+          plaintext: first.plaintext,
+          kind: 9,
+          sticker: null,
+          timelineAt: first.timelineAt,
+          retentionSeconds: 0,
+          retentionExpiresAt: null,
+          deleted: false,
+          deletionSource: "unknown",
+          attachmentKind: null,
+          attachmentCount: 0,
+          deliveryState: "notApplicable",
+          radio: null,
+        },
+        activitySortAt: Math.max(known.row.activitySortAt, first.timelineAt),
+      };
+      if (known.preview.type === "empty") known.preview = { type: "message" };
+      refresh(accountIdHex);
+    }
+    const read = conversation?.row;
     if (!known || !read || readFields.every((field) => known.row[field] === read[field])) return;
     known.row = { ...known.row, ...Object.fromEntries(readFields.map((field) => [field, read[field]])) };
     refresh(accountIdHex);

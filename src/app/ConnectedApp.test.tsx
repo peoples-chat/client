@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, it } from "vitest";
 import { createFakeBackend, fakeAccount, fakeOnboarding, fakePeople, fakeSignIn } from "../backend/fake";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
+import { markBackedUp } from "../features/settings/account/backup";
 import { ConnectedApp } from "./ConnectedApp";
 import { themeStore } from "./theme/theme";
 
@@ -53,6 +54,9 @@ function secondDevice() {
   backend.setAccounts([fakeAccount(id, ava?.npub ?? "", "Ava")]);
   backend.setOnboarding(id, fakeOnboarding(id));
   backend.setDevices(id, { signIns: [fakeSignIn("77".repeat(32), { beforeThisDevice: true })] });
+  // The fake's chats have messages, which a device that just signed in would not have yet. Backed up, so the card that
+  // backs up the profile (#410, before this one in the list's order) does not take the bring-chats card's place.
+  markBackedUp(id, "file");
   const checks = backend.hold("advanceOnboarding");
   render(<ConnectedApp backend={backend} />);
   return { backend, id, checks };
