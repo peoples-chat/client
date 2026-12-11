@@ -98,8 +98,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.9
-        CFBundleVersion: "0.1.9"
+        CFBundleShortVersionString: 0.1.10
+        CFBundleVersion: "0.1.10"
     entitlements:
       path: peoples-chat_iOS/peoples-chat_iOS.entitlements
       properties:

@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.10] - 2026-12-11
+
+Radio ready to show: messages by radio arrive reliably over Bluetooth, and devices link by scanning a code.
+
+### Added
+- Radio: after pairing, the app checks the radio's settings against the law in your country, the settings most of your contacts use and your country's community preset, and offers to change them. Nothing changes without your tap.
+- Radio: a radio log on This radio → Advanced, to copy or share when something goes wrong. It never holds message text or keys.
+- Radio: a short page before pairing, and one quiet notice in a chat when it is reachable by radio.
+- Linking by QR code in both directions: the new device shows its code and the old one scans it, or the old device shows its code, the new one scans it and you pick the matching pictures. After signing in with your profile key, a device joins your others the same way, without comparing emoji.
+- After linking: one page that says how far your chats have come across, and which wait for what.
+- "Invite sent", and one card at a time on the chat list.
+
+### Changed
+- One vocabulary: "profile" and "profile key" throughout, and no protocol words outside Advanced.
+- A profile opened from a link always offers Message and Add to contacts.
+- QR codes appear at once.
+
+### Fixed
+- Radio: on a phone, messages could stay in the radio after one failed fetch over Bluetooth until the next message came, and a dropped link was rebuilt too fast.
+- Linking by code failed with "Couldn't reach the network" on the real relays: a link now meets on relays that carry it.
+- On a linked device, older photos stayed blurred: they open with the keys the other device sends, and a photo that cannot open says so.
+
+### Known limits
+- An iPhone keeps the radio only while peoples.chat is open; keep it open and Auto-Lock off for a radio demo.
+- As in 0.1.9: push notifications are not in release builds yet, calls have no relay (TURN), and the Windows app has no calls.
+
 ## [0.1.9] - 2026-12-10
 
 Invite the people you talk to: a link or a code puts you in a chat together, and nobody starts on an empty list.
