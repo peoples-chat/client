@@ -7,6 +7,7 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 | [.github/workflows/build.yml](../../.github/workflows/build.yml) | installed |
 | [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
+| [play-completed.patch](play-completed.patch) | `git apply docs/release/play-completed.patch`: `.github/workflows/build.yml`, internal-track Play uploads `completed` (#378) |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.
@@ -205,7 +206,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `APPLE_SIGNING_IDENTITY` | `build-macos-appstore` | Name of the distribution certificate |
 | `APPLE_INSTALLER_IDENTITY` | `build-macos-appstore` | Name of the installer certificate |
 | `PLAY_TRACK` | `upload-play` | Play track: `internal` when unset; `alpha`, `beta` or `production` |
-| `PLAY_RELEASE_STATUS` | `upload-play` | `draft` when unset, as Play requires until the app has passed review; then `completed` |
+| `PLAY_RELEASE_STATUS` | `upload-play` | `completed` when unset on the `internal` track, so testers get each build at once; `draft` when unset on the other tracks. Set it to `draft` to roll out by hand in the Play Console, or to `completed` for another track ([play-completed.patch](play-completed.patch), not installed yet: until then `draft` when unset) |
 
 A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
 while there is no `src-tauri/entitlements.plist`.
@@ -367,6 +368,18 @@ Added 2026-12-04 at Brian's request. Play signs the app with its own app key (Pl
 
 Each version gets its own `versionCode` from the version number (Tauri: major × 1,000,000 + minor × 1,000 + patch), so
 every release needs a new version, as Play refuses a code twice.
+
+**Testers get each build at once** ([play-completed.patch](play-completed.patch), #378, card 2 of
+[the updates plan](../updates-plan.md#12-implementation-cards-in-order); Brian's answer 7 of 11 December 2026). With
+`PLAY_RELEASE_STATUS` unset, an upload to the internal track goes out as `completed`: internal testers can install it as
+soon as Play has processed it, and Play updates their installs from then on, with no rollout by hand in the Play Console.
+Uploads to `alpha`, `beta` or `production` stay drafts unless the variable says `completed`, so a public track never goes
+out by accident. No Play in-app updates (the same answer): Play updates the app.
+
+- **If Play answers "Only releases with status draft may be created on draft app"**, the app has never been rolled out on
+  any track. Roll out one internal-testing release by hand in the Play Console once, or set `PLAY_RELEASE_STATUS` to
+  `draft` until then *(to check on the first tag after installing)*.
+- **To stop automatic rollout** without a workflow change, set the variable `PLAY_RELEASE_STATUS` to `draft`.
 
 ### `release-stable`
 
