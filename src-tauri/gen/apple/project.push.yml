@@ -100,8 +100,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.9
-        CFBundleVersion: "0.1.9"
+        CFBundleShortVersionString: 0.1.10
+        CFBundleVersion: "0.1.10"
     entitlements:
       path: peoples-chat_iOS/peoples-chat_iOS.entitlements
       properties:
@@ -162,8 +162,8 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
-        CFBundleShortVersionString: 0.1.9
-        CFBundleVersion: "0.1.9"
+        CFBundleShortVersionString: 0.1.10
+        CFBundleVersion: "0.1.10"
     entitlements:
       path: NotificationService/NotificationService.entitlements
       properties:
