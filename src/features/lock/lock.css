@@ -100,3 +100,10 @@ html[data-shield] body > :not(.shield) * {
   font-size: var(--text-secondary);
   text-align: center;
 }
+
+/* Privacy's last row, Advanced (UI spec U13): apart from the section above it. */
+.privacy-advanced {
+  margin-top: 16px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+}

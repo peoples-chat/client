@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the profile row and the
-// switcher row). Layout: the revised m-settings and d-settings: the profile row opens the profile and its QR icon the code;
-// the account's own rows are on the profile, the rest of White Noise's rows under More settings.
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the profile row). Layout: the
+// settings home of UI spec U13 (boards 7.9.1 and 7.9.13): the profile row opens the profile and its QR icon the code, then
+// "Invite people" and the everyday pages; what most people never need is on Advanced, behind Privacy.
 import { type ReactNode, useState } from "react";
 import { useApp, useNavigation } from "../../../app/context";
 import { useT, userFacingError } from "../../../i18n";
@@ -10,13 +10,14 @@ import { useLayout } from "../../../shell/layout";
 import { BackButton, ErrorState, HeadingLevel, Icon, IconButton, ListRow, LoadingState } from "../../../ui";
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { AddSomeoneHereSheet } from "../../profile/AddSomeoneHere";
+import { useInviteDialog } from "../../profile/InviteDialog";
+import { useInvites } from "../../profile/useInvites";
 import { useCanPairRadio } from "../../radio/useRadio";
-import { useAccountExit } from "./exit";
 import { PaneActionsSlot } from "./paneActions";
-import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
+import { AccountSummary } from "./Profiles";
 import { homePages, settingsPages } from "./pages";
 import { parentOf, profilePageId } from "./pageIds";
-import { keyMissingAccounts, nameOf, switcherAccounts } from "./rules";
+import { nameOf } from "./rules";
 import "./account.css";
 import { useAccounts } from "./useAccounts";
 
@@ -34,16 +35,18 @@ function homeRowOf(id: string | null): string | null {
 export function SettingsHome({ footer }: { footer?: ReactNode }) {
   const t = useT();
   const { navigation } = useApp();
-  const { items } = useNavigation();
+  const { items, trail } = useNavigation();
   const { columns } = useLayout();
   const phone = usePhoneSystem() !== null;
   const radio = useCanPairRadio();
-  // A desktop opens the first page by itself.
-  const open = homeRowOf(items.settings ?? (columns === 2 ? firstPage : null));
+  // A desktop opens the first page by itself. A page reached through others has the row it was reached from: the
+  // profile key is under the profile (#410) or under Privacy's Advanced (U13).
+  const open = homeRowOf(trail.settings[0] ?? items.settings ?? (columns === 2 ? firstPage : null));
   return (
     <div className="settings-home" data-testid="settings-home">
       <Profile saysTrouble={columns === 1 || open !== profilePageId} selected={open === profilePageId} />
       <nav aria-label={t("accountSettings.pages")} className="settings-pages">
+        <InviteRow />
         {homePages(phone, radio).map(({ id, icon, label, subtitle }) => (
           <ListRow
             key={id}
@@ -63,7 +66,29 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
   );
 }
 
-/** The rows of a page that opens pages, such as More settings: each opens its page with back to this one. */
+/**
+ * "Invite people", the home's first row (U13): a new one-time invite link (#393), to the share sheet on a phone and in
+ * "Invite people" on a computer, as the chat list's first steps do it.
+ */
+function InviteRow() {
+  const t = useT();
+  const oneColumn = useLayout().columns === 1;
+  const invites = useInvites();
+  const inviting = useInviteDialog();
+  return (
+    <>
+      <ListRow
+        icon="user-plus"
+        label={t("people.invite-people")}
+        data-testid="settings-invite"
+        onClick={() => (oneColumn ? void invites.share(null) : inviting.open())}
+      />
+      {inviting.dialog}
+    </>
+  );
+}
+
+/** The rows of a page that opens pages, such as Advanced: each opens its page with back to this one. */
 export function PageRows({ pages }: { pages: typeof settingsPages }) {
   const t = useT();
   const { navigation } = useApp();
@@ -86,9 +111,7 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
   const t = useT();
   const { navigation } = useApp();
   const { columns } = useLayout();
-  const { exit, state: exiting } = useAccountExit();
   const { state, reload } = useAccounts();
-  const [switching, setSwitching] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   if (state.status !== "ready" && !saysTrouble) return null;
@@ -98,14 +121,7 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
       <ErrorState title={t("accountSettings.could-not-load")} message={userFacingError(state.error)} onRetry={reload} />
     );
   }
-  // A profile to sign in to again is reached through the switcher too.
-  const others = [
-    ...switcherAccounts(state.accounts, null).filter(({ label }) => label !== state.active?.label),
-    ...keyMissingAccounts(state.accounts),
-  ];
-  const [only] = others;
-  const disabled = exiting.busy || exiting.activating !== null;
-  const openSwitcher = () => setSwitching(true);
+  // Adding and switching profiles is under Advanced's "Other profiles" (U13).
   return (
     <>
       {state.active && (
@@ -133,26 +149,6 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
         </div>
       )}
       {sharing && <AddSomeoneHereSheet mode="profile" onClose={() => setSharing(false)} />}
-      {!only ? (
-        <ListRow
-          icon="user-plus"
-          iconTone="accent"
-          label={t("accountSettings.add-profile")}
-          disabled={disabled}
-          data-testid="add-profile"
-          onClick={exit.addProfile}
-        />
-      ) : (
-        <ListRow
-          avatar={others.length === 1 ? <AccountAvatar account={only} size={32} /> : <AvatarStack accounts={others} />}
-          label={others.length === 1 ? nameOf(only) : t("accountSettings.switch-profile")}
-          chevron
-          disabled={disabled}
-          data-testid="switch-profile"
-          onClick={openSwitcher}
-        />
-      )}
-      {switching && <ProfileSwitcher onClose={() => setSwitching(false)} />}
     </>
   );
 }

@@ -35,14 +35,17 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
     </StrictMode>,
   );
   fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
-  // Every page here is under More settings (m-settings-more).
-  fireEvent.click(await screen.findByTestId("settings-more"));
+  // Notifications and Chats and storage are on the home; the others under Privacy → Advanced (U13).
+  if (!["notifications", "storage"].includes(page)) {
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+  }
   fireEvent.click(await screen.findByTestId(`settings-${page}`));
   return backend;
 }
 
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
-/** Leaves the relays for More settings and opens them again, so they are read afresh. */
+/** Leaves the relays for Advanced and opens them again, so they are read afresh. */
 async function reopenRelays() {
   press("page-back");
   fireEvent.click(await screen.findByTestId("settings-relays"));
@@ -103,7 +106,7 @@ describe("relays: what the page shows (s-m-relays)", () => {
       "relay.three.exampleConnected",
     ]);
     expect(rowText("inbox")).toEqual(["relay.one.exampleConnected", "relay.two.exampleConnected"]);
-    // Its row under More settings has the page's name (#1057).
+    // Its row on Advanced has the page's name (#1057).
     press("page-back");
     expect((await screen.findByTestId("settings-relays")).textContent).toMatch(/^Relays and servers/);
   });
@@ -219,7 +222,7 @@ describe("relays and servers: Other servers (m-relays, #1057)", () => {
     await screen.findByTestId("relays");
     await waitFor(() => expect(backend.openSubscriptions().length).toBeGreaterThan(0));
     const before = backend.openSubscriptions().length;
-    // Back to More settings.
+    // Back to Advanced.
     press("page-back");
     await waitFor(() => expect(backend.openSubscriptions().length).toBe(before - 1));
   });
@@ -745,8 +748,9 @@ describe("diagnostics", () => {
 
       fireEvent.click(await screen.findByTestId(width === 390 ? "open-settings" : "rail-profile"));
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
-      // Nor under More settings, where the advanced pages are (#1001).
-      fireEvent.click(await screen.findByTestId("settings-more"));
+      // Nor on Advanced, behind Privacy (U13).
+      fireEvent.click(await screen.findByTestId("settings-privacy"));
+      fireEvent.click(await screen.findByTestId("settings-advanced"));
       await screen.findByTestId("settings-developer");
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
       expect(screen.queryByText(/Diagnostics & improvements/i)).toBeNull();

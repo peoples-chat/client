@@ -15,15 +15,14 @@ export async function createAccount(person: Person) {
 }
 
 /**
- * Settings > Profile > Profile key's Copy, after its question, until the app says it copied; then the key it copied. The
+ * Settings > Privacy > Advanced > Profile key and ID's Copy, after its question, until the app says it copied; then the key it copied. The
  * Copy puts the key on the computer's clipboard from Rust (#976), which is the whole Mac's, shared with every other app
  * and test on it; a nightly run read it empty for two minutes (#1037). So the key is read with the command the Copy reads
  * it with (see revealKey).
  */
 export async function copyKey(person: Person): Promise<string> {
   const { page } = person;
-  await openSettings(person, "profile");
-  await page.getByTestId("profile-key").click();
+  await openSettings(person, "keys");
   // The page is the export; the keys themselves are behind "More options" (#1052).
   await page.getByTestId("key-more-options").click();
   await page.getByTestId("copy-private-key").click();
@@ -92,12 +91,10 @@ export async function enterKey(person: Person, key: string) {
   }
 }
 
-/** The person's npub, from Settings > Profile > Profile key as they would copy it to give it to somebody. */
+/** The person's npub, from Settings > Privacy > Advanced > Profile key and ID as they would copy it to give it to somebody. */
 export async function ownNpub(person: Person): Promise<string> {
   const { page } = person;
-  await page.getByTestId("rail-profile").click();
-  await page.getByTestId("settings-profile").click();
-  await page.getByTestId("profile-key").click();
+  await openSettings(person, "keys");
   await page.getByTestId("key-more-options").click();
   const npub = (await page.getByTestId("public-key").textContent())?.trim() ?? "";
   expect(npub).toMatch(/^npub1/);
@@ -358,16 +355,16 @@ export async function linkByCode(old: Person, added: Person, shot: (step: string
   await added.page.getByTestId("link-summary-done").click();
 }
 
-/** The pages whose rows are under More settings. */
-const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
-/** The pages whose rows are on Privacy: Blocked is its first row (#1005). */
-const underPrivacy = new Set(["blocked"]);
+/** The pages whose rows are on Advanced, Privacy's last row (UI spec U13, #415). */
+const onAdvanced = new Set(["relays", "keys", "signer", "quarantined", "developer"]);
+/** The pages whose rows are on Privacy: Blocked is its first row (#1005), Advanced its last. */
+const underPrivacy = new Set(["blocked", "advanced", ...onAdvanced]);
 
-/** Opens a page of the settings (`profile`, `blocked`, `devices`, `relays`, …). */
+/** Opens a page of the settings (`profile`, `blocked`, `devices`, `advanced`, `relays`, `keys`, …). */
 export async function openSettings(person: Person, id: string) {
   await person.page.getByTestId("rail-profile").click();
-  if (underMore.has(id)) await person.page.getByTestId("settings-more").click();
   if (underPrivacy.has(id)) await person.page.getByTestId("settings-privacy").click();
+  if (onAdvanced.has(id)) await person.page.getByTestId("settings-advanced").click();
   await person.page.getByTestId(`settings-${id}`).click();
 }
 

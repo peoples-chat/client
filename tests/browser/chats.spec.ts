@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced } from "./advanced";
 
 const url = (query = "") => `/tests/browser/chats/index.html?${query}`;
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -522,7 +523,8 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
   await drawn(page.getByTestId("account-summary").first());
   await fits(page);
   await shot944("settings");
-  await page.getByTestId("switch-profile").click();
+  await openAdvanced(page);
+  await page.getByTestId("other-profiles").click();
   const profiles = page.getByTestId("switcher").getByTestId(/^profile-/);
   await expect(profiles).toHaveCount(3);
   await drawn(profiles.nth(0));

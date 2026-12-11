@@ -105,7 +105,6 @@ test("a card opens from the keyboard after the same question as a link", async (
 test("the switch is under Chats in Chats and storage (m-storage), off at first, on every device", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-storage").click();
   const toggle = page.getByTestId("storage-chats").getByTestId("link-previews");
   await expect(toggle).toBeEnabled();

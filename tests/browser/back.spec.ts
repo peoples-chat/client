@@ -2,6 +2,7 @@
 // The system's back (Android's back gesture, a browser's Back) closes the top sheet, dialog, menu or viewer and steps back
 // in onboarding before it leaves a screen (#928).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced } from "./advanced";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 import type { FakeBackend } from "../../src/backend/fake";
@@ -215,10 +216,13 @@ test.describe("in the app", () => {
   test("layers over layers close one at a time, the top one first", async ({ page }, testInfo) => {
     await start(page);
     await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-    const settingsDepth = isDesktop(testInfo) ? 0 : 1;
+    await expect.poll(() => depth(page)).toBe(isDesktop(testInfo) ? 0 : 1);
+    // The fake has two profiles: Add Profile is in the switcher, from Advanced's "Other profiles" (U13). On a phone,
+    // Advanced is three screens up: the settings, Privacy, Advanced.
+    await openAdvanced(page);
+    const settingsDepth = isDesktop(testInfo) ? 0 : 3;
     await expect.poll(() => depth(page)).toBe(settingsDepth);
-    // The fake has two profiles: Add Profile is in the switcher.
-    await page.getByTestId("switch-profile").click();
+    await page.getByTestId("other-profiles").click();
     await page.getByTestId("switcher-add").click();
     const sheet = page.getByTestId("add-profile-sheet");
     await sheet.getByTestId("create-account").click();
@@ -227,14 +231,18 @@ test.describe("in the app", () => {
     await expect.poll(() => depth(page)).toBe(settingsDepth + 2);
     await shot(page, "step-in-sheet", testInfo);
 
-    // The step in the sheet, then the sheet, then (on a phone) the settings.
+    // The step in the sheet, then the sheet, then (on a phone) Advanced, Privacy and the settings.
     await page.goBack();
     await expect(sheet.getByTestId("welcome")).toBeVisible();
     await page.goBack();
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByTestId("switch-profile")).toBeVisible();
+    await expect(page.getByTestId("other-profiles")).toBeVisible();
     await expect.poll(() => depth(page)).toBe(settingsDepth);
     if (!isDesktop(testInfo)) {
+      await page.goBack();
+      await expect(page.getByTestId("page-privacy")).toBeVisible();
+      await page.goBack();
+      await expect(page.getByTestId("settings-home")).toBeVisible();
       await page.goBack();
       await expect(page.getByTestId("chats")).toBeVisible();
     }

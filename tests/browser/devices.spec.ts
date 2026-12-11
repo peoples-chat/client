@@ -266,7 +266,7 @@ test.describe("one device", () => {
     await openDevices(page, testInfo, "devices");
     await page.getByTestId("this-device").click();
     await expect(page.getByTestId("sign-out-hint")).toHaveText(
-      "To remove this device you’re using, sign out with “Wipe local data” turned on.",
+      "To remove this device you’re using, sign out and choose “Remove my chats from this device”.",
     );
     await expect(page.getByTestId("setting-keep-while-inactive")).toHaveCount(0);
     await page.keyboard.press("Escape");

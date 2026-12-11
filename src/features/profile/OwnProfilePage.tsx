@@ -185,8 +185,9 @@ function EditableProfile({ account, editor }: ProfileProps) {
 }
 
 /**
- * The revised m-profile: the profile's own rows under the code card, which White Noise has on its settings home
- * (SettingsView.swift: Profile Keys, Delete Profile, Sign Out).
+ * The profile's own rows under the code card, which White Noise has on its settings home (SettingsView.swift: Profile
+ * Keys, Sign Out): "Back up your profile" (#410, UI spec U8, board 7.9.2) and Sign out. Delete Profile is on Advanced,
+ * behind Privacy, where the profile key is reached as "Profile key and ID" too (UI spec U13, #415).
  */
 function AccountRows({ account }: { account: AccountItem }) {
   const t = useT();
@@ -211,15 +212,6 @@ function AccountRows({ account }: { account: AccountItem }) {
         disabled={exiting.busy}
         data-testid="sign-out"
         onClick={() => exit.ask("signOut", account)}
-      />
-      <ListRow
-        icon="trash"
-        danger
-        label={t("accountSettings.delete-profile")}
-        subtitle={t("accountSettings.delete-profile-hint")}
-        disabled={exiting.busy}
-        data-testid="delete-profile"
-        onClick={() => exit.ask("deleteProfile", account)}
       />
     </div>
   );

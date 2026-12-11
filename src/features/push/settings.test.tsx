@@ -36,7 +36,6 @@ async function open(
     </StrictMode>,
   );
   fireEvent.click(await screen.findByTestId("rail-profile"));
-  fireEvent.click(await screen.findByTestId("settings-more"));
   fireEvent.click(await screen.findByTestId("settings-notifications"));
   await screen.findByTestId("local-notifications");
   return backend;
@@ -82,7 +81,6 @@ describe("a build without push", () => {
       </BackendProvider>,
     );
     fireEvent.click(await screen.findByTestId("rail-profile"));
-    fireEvent.click(await screen.findByTestId("settings-more"));
     fireEvent.click(await screen.findByTestId("settings-notifications"));
     await waitFor(() => expect(backend.calls("pushStatus").length).toBeGreaterThan(0));
     expect(screen.queryByTestId("native-push")).toBeNull();

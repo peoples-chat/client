@@ -18,7 +18,6 @@ test.beforeEach(async ({ page }) => {
 test("Notifications: Notify me about calls, under Calls, on until turned off", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-notifications").click();
   const row = page.getByTestId("call-notifications");
   await expect(row).toHaveAttribute("aria-checked", "true");

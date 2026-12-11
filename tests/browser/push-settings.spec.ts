@@ -28,7 +28,6 @@ async function fits(page: Page) {
 async function openNotifications(page: Page, testInfo: TestInfo, search: string) {
   await page.goto(`/tests/browser/system-settings/index.html?${search}`);
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-notifications").click();
   await expect(page.getByTestId("page-notifications")).toBeVisible();
   await expect(page.getByTestId("local-notifications")).toBeEnabled();

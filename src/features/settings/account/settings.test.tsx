@@ -7,7 +7,7 @@ import { App } from "../../../app/App";
 import { profileSelectionKey } from "../../../app/session";
 import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
-import { createFakeBackend, fakeAccount, fakePeople, fakePhone } from "../../../backend/fake";
+import { createFakeBackend, fakeAccount, fakePeople, fakePhone, fakeRemoteSignerStatus } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { unwrap } from "../../../backend/call";
@@ -61,19 +61,20 @@ async function openSettings(count: number, options?: Parameters<typeof open>[1])
   return backend;
 }
 
-/** The profile's "Profile key" page (the revised m-profile). */
-async function openKeys(count: number, options?: Parameters<typeof open>[1]) {
+/** Advanced, Privacy's last row (UI spec U13), on a computer. */
+async function openAdvanced(count: number, options?: Parameters<typeof open>[1]) {
   const backend = await openSettings(count, options);
-  press("profile-key");
-  await screen.findByTestId("page-keys");
+  press("settings-privacy");
+  fireEvent.click(await screen.findByTestId("settings-advanced"));
+  await screen.findByTestId("advanced");
   return backend;
 }
 
-/** More settings, which holds Erase under "Advanced" (m-settings-more). */
-async function openMore(count: number, options?: Parameters<typeof open>[1]) {
-  const backend = await openSettings(count, options);
-  press("settings-more");
-  await screen.findByTestId("more-settings");
+/** Advanced's "Profile key and ID" page. */
+async function openKeys(count: number, options?: Parameters<typeof open>[1]) {
+  const backend = await openAdvanced(count, options);
+  press("settings-keys");
+  await screen.findByTestId("page-keys");
   return backend;
 }
 
@@ -126,25 +127,78 @@ describe("the home", () => {
       .getAllByRole("button")
       .map((row) => row.dataset.testid);
 
-  it("has the revised m-settings' rows, with the account's and the advanced ones elsewhere", async () => {
+  it("has eight rows with Invite people first, and Desktop as a ninth on a computer (U13)", async () => {
     await openSettings(1);
-    // Recovery and Invite friends wait until they are built; This computer stays here. Chat folders went with #1079.
-    // Blocked is Privacy's first row (#1005). Radio is where the device can pair one, as this computer (#1031).
+    // Radio is where the device can pair one, as this computer (#1031); Desktop only on a computer. Blocked is Privacy's
+    // first row (#1005), and Advanced its last.
     await screen.findByTestId("settings-radio");
     expect(homeRows()).toEqual([
+      "settings-invite",
       "settings-devices",
-      "settings-radio",
+      "settings-notifications",
       "settings-appearance",
       "settings-privacy",
+      "settings-storage",
+      "settings-radio",
       "settings-desktop",
       "settings-help",
-      "settings-more",
     ]);
-    expect(screen.getByTestId("settings-more").textContent).toBe("More settings");
-    for (const gone of ["account", "notifications", "storage", "relays", "quarantined", "diagnostics", "developer"]) {
+    expect(screen.getByTestId("settings-invite").textContent).toBe("Invite people");
+    // "More settings" is gone, and so are the rows that are on Advanced now.
+    for (const gone of ["more", "advanced", "relays", "keys", "signer", "quarantined", "developer"]) {
       expect(screen.queryByTestId(`settings-${gone}`)).toBeNull();
     }
-    expect(screen.queryByTestId("erase-app-data")).toBeNull();
+    for (const gone of ["add-profile", "switch-profile", "other-profiles", "erase-app-data", "delete-profile"]) {
+      expect(screen.queryByTestId(gone)).toBeNull();
+    }
+  });
+
+  it("has the eight rows on a phone: no Desktop, and the radio where one can be paired", async () => {
+    window.innerWidth = 390;
+    const backend = createFakeBackend({}, { phone: fakePhone() });
+    await open(1, { backend });
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    await screen.findByTestId("settings-radio");
+    const eight = [
+      "settings-invite",
+      "settings-devices",
+      "settings-notifications",
+      "settings-appearance",
+      "settings-privacy",
+      "settings-storage",
+      "settings-radio",
+      "settings-help",
+    ];
+    expect(homeRows()).toEqual(eight);
+    cleanup();
+    // Seven where no radio can be paired.
+    const noRadio = createFakeBackend({}, { phone: fakePhone() });
+    noRadio.fail("radioState", { code: "StorageFull", details: "" }, 10);
+    await open(1, { backend: noRadio });
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    await screen.findByTestId("settings-help");
+    expect(homeRows()).toEqual(eight.filter((row) => row !== "settings-radio"));
+  });
+
+  it("invites people with a new one-time link: the dialog of #393 on a computer", async () => {
+    const backend = await openSettings(1);
+    press("settings-invite");
+    const dialog = await screen.findByTestId("invite-dialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe("Invite people");
+    expect(await within(dialog).findByTestId("invite-link")).toBeTruthy();
+    expect(backend.calls("makeInvite")).toHaveLength(1);
+  });
+
+  it("invites people with a new one-time link: the share sheet on a phone", async () => {
+    window.innerWidth = 390;
+    const shared: ShareData[] = [];
+    Object.defineProperty(navigator, "share", { configurable: true, value: async (data: ShareData) => void shared.push(data) });
+    const backend = await open(1);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("settings-invite"));
+    await waitFor(() => expect(shared).toHaveLength(1));
+    expect(backend.calls("makeInvite")).toHaveLength(1);
+    expect(screen.queryByTestId("invite-dialog")).toBeNull();
   });
 
   it("opens the profile from the profile row and the code from its QR icon", async () => {
@@ -161,19 +215,14 @@ describe("the home", () => {
 });
 
 describe("the profile page", () => {
-  it("holds the profile key, sign out and delete profile (the revised m-profile)", async () => {
+  it("holds Back up your profile (#410) and sign out; delete is on Advanced (U13)", async () => {
     await openSettings(1);
     const rows = within(screen.getByTestId("profile-account-rows"));
-    expect(rows.getAllByRole("button").map((row) => row.dataset.testid)).toEqual([
-      "profile-key",
-      "sign-out",
-      "delete-profile",
-    ]);
+    expect(rows.getAllByRole("button").map((row) => row.dataset.testid)).toEqual(["profile-key", "sign-out"]);
     expect(rows.getByTestId("profile-key").textContent).toBe(
       "Back up your profileNot backed up yet. Your profile key is only on this device.",
     );
-    press("delete-profile");
-    expect(await screen.findByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("delete-profile")).toBeNull();
   });
 
   // #410 (UI spec U8): the row shows the backup's state, kept per profile on this device.
@@ -235,7 +284,9 @@ describe("the profile page", () => {
   });
 
   it("opens the profile key, which is the export itself, and back leads to the profile, on a computer", async () => {
-    await openKeys(1);
+    await openSettings(1);
+    press("profile-key");
+    await screen.findByTestId("page-keys");
     // One tap from the profile to the export (5.1.l): why, and the password, are on the page; neutral, no warning (#410).
     expect(screen.getByTestId("backup-why").textContent).toContain("Why back up");
     expect(screen.getByTestId("backup-why").className).toContain("ui-card-info");
@@ -283,7 +334,7 @@ describe("the privacy page", () => {
     await waitFor(() => expect(blocked.textContent).toBe("Blocked2"));
     // A computer has the rows that apply there: Blocked and the default timer, then App security (d-settings) without
     // the phone's app switcher. Link previews are in Chats and storage (m-storage).
-    expect(privacyRows()).toEqual(["settings-blocked"]);
+    expect(privacyRows()).toEqual(["settings-blocked", "settings-advanced"]);
     expect(screen.getByTestId("default-timer")).toBeTruthy();
     expect(await screen.findByTestId("app-lock")).toBeTruthy();
     expect(screen.getByTestId("hide-message-text")).toBeTruthy();
@@ -328,66 +379,123 @@ describe("the privacy page", () => {
   });
 });
 
-describe("more settings", () => {
-  it("holds Notifications and storage, then the advanced pages and Erase (m-settings-more)", async () => {
-    await openMore(1);
-    const page = within(screen.getByTestId("more-settings"));
-    expect(page.getByRole("heading", { name: "Advanced" })).toBeTruthy();
-    expect(page.getByText("Most people never need to change these.")).toBeTruthy();
-    expect(page.getAllByRole("button").map((row) => row.dataset.testid)).toEqual([
-      "settings-notifications",
-      "settings-storage",
+// UI spec U13 (board 7.9.11): Privacy's last row, with what most people never need.
+describe("advanced", () => {
+  /** The rows of Advanced, in order. */
+  const advancedRows = () =>
+    within(screen.getByTestId("advanced"))
+      .getAllByRole("button")
+      .map((row) => row.dataset.testid);
+
+  it("is Privacy's last row, with one line", async () => {
+    await openSettings(1);
+    press("settings-privacy");
+    const row = await screen.findByTestId("settings-advanced");
+    expect(row.textContent).toBe("AdvancedMost people never need to change these.");
+    const rows = [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("button[data-testid]")];
+    expect(rows.at(-1)).toBe(row);
+  });
+
+  it("holds its rows in the card's order, each with one plain line, the two that remove last", async () => {
+    await openAdvanced(2);
+    expect(advancedRows()).toEqual([
       "settings-relays",
+      "settings-keys",
+      "other-profiles",
       "settings-quarantined",
       "settings-developer",
+      "delete-profile",
       "erase-app-data",
     ]);
-    expect(page.getByTestId("settings-relays").textContent).toContain("The servers that carry your messages");
-    expect(screen.getByTestId("settings-more").getAttribute("aria-current")).toBe("true");
+    const text = (testId: string) => screen.getByTestId(testId).textContent;
+    expect(text("settings-relays")).toBe("Relays and serversThe servers that carry your messages");
+    // Whether the key was backed up is said on the profile (#410), not here.
+    expect(text("settings-keys")).toBe("Profile key and IDSee your public ID");
+    expect(text("other-profiles")).toBe("Other profilesAstrid Holm");
+    expect(text("settings-quarantined")).toBe(
+      "Chats that could not be openedGroups this device couldn’t read, to try again",
+    );
+    expect(text("settings-developer")).toBe("Developer toolsChecks for finding faults");
+    expect(text("delete-profile")).toBe("Delete my profileRemoves it from this device and leaves every chat");
+    expect(text("erase-app-data")).toBe(
+      "Erase everythingSigns out every profile and permanently removes all peoples.chat data from this device.",
+    );
+    // Its row on the home is Privacy's.
+    expect(screen.getByTestId("settings-privacy").getAttribute("aria-current")).toBe("true");
   });
 
-  it("opens its pages with back to it, and keeps its row chosen, on a computer", async () => {
-    await openMore(1);
-    press("settings-relays");
-    expect(await screen.findByTestId("page-relays")).toBeTruthy();
-    expect(screen.getByTestId("settings-more").getAttribute("aria-current")).toBe("true");
+  it("has Signer app only where a signer app holds the key, and its page shows the signer", async () => {
+    const backend = createFakeBackend();
+    backend.setRemoteSignerStatus(id(0), fakeRemoteSignerStatus("paired"));
+    await openAdvanced(1, { backend, first: { localSigning: false, externalSigning: true } });
+    expect(advancedRows().slice(0, 3)).toEqual(["settings-relays", "settings-keys", "settings-signer"]);
+    expect(screen.getByTestId("settings-keys").textContent).toBe("Profile key and IDSee your public ID");
+    expect(screen.getByTestId("settings-signer").textContent).toBe("Signer appThe app that holds your profile key");
+    press("settings-signer");
+    const page = await screen.findByTestId("page-signer");
+    expect(await within(page).findByTestId("signer-info")).toBeTruthy();
+  });
+
+  it("has no Signer app where no signer app holds the key", async () => {
+    await openAdvanced(1, { first: { localSigning: false } });
+    expect(screen.getByTestId("settings-keys").textContent).toBe("Profile key and IDSee your public ID");
+    expect(screen.queryByTestId("settings-signer")).toBeNull();
+  });
+
+  it("opens the profile key, which is the export itself, and back leads to Advanced, on a computer", async () => {
+    await openKeys(1);
+    // One tap from Advanced to the export (5.1.l), the page "Back up your profile" (#410), with the password.
+    expect(screen.getByTestId("page-keys").textContent).toContain("Back up your profile");
+    expect(screen.getByTestId("backup-why").textContent).toContain("Why back up");
+    expect(screen.getByTestId("password")).toBeTruthy();
+    expect(screen.queryByTestId("public-key")).toBeNull();
+    expect(screen.getByTestId("settings-privacy").getAttribute("aria-current")).toBe("true");
     press("page-back");
-    expect(await screen.findByTestId("more-settings")).toBeTruthy();
+    expect(await screen.findByTestId("advanced")).toBeTruthy();
+    // And on to Privacy, where Advanced is.
+    press("page-back");
+    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
+    expect(screen.queryByTestId("page-back")).toBeNull();
   });
 
-  it("opens its pages with back to it on a phone", async () => {
+  it("opens its pages with back to it, then to Privacy and the home, on a phone", async () => {
     window.innerWidth = 390;
     await open(1);
     fireEvent.click(await screen.findByTestId("open-settings"));
-    press("settings-more");
-    press("settings-notifications");
-    expect(await screen.findByTestId("page-notifications")).toBeTruthy();
+    press("settings-privacy");
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+    fireEvent.click(await screen.findByTestId("settings-relays"));
+    expect(await screen.findByTestId("page-relays")).toBeTruthy();
     paneBack();
-    expect(await screen.findByTestId("more-settings")).toBeTruthy();
+    expect(await screen.findByTestId("page-advanced")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
     paneBack();
     expect(await screen.findByTestId("settings-home")).toBeTruthy();
   });
+
+  it("deletes the profile after asking", async () => {
+    await openAdvanced(1);
+    press("delete-profile");
+    expect(await screen.findByTestId("leave-sheet")).toBeTruthy();
+  });
 });
 
-describe("the home's profile switcher", () => {
-
-  it("offers to add a profile when there is one, else to switch", async () => {
-    await openSettings(1);
-    expect(screen.getByTestId("add-profile").textContent).toBe("Add profile");
-    press("add-profile");
+describe("other profiles, on Advanced", () => {
+  it("adds a profile when there is no other", async () => {
+    await openAdvanced(1);
+    expect(screen.getByTestId("other-profiles").textContent).toBe("Other profilesAdd a profile on this device");
+    press("other-profiles");
     expect(within(screen.getByTestId("add-profile-sheet")).getByTestId("create-account")).toBeTruthy();
     fireEvent.click(screen.getByTestId("onboarding-back"));
     expect(screen.queryByTestId("add-profile-sheet")).toBeNull();
   });
 
-  it.each([
-    [2, "Astrid Holm"],
-    [3, "Switch profile"],
-    [5, "+1Switch profile"],
-  ])("for %i accounts says %s", async (count, text) => {
-    await openSettings(count);
-    expect(screen.getByTestId("switch-profile").textContent?.endsWith(text.replace("+1", ""))).toBe(true);
-    if (count === 5) expect(screen.getByTestId("switch-profile").textContent).toContain("+1");
+  it("names the others, and opens the switcher", async () => {
+    await openAdvanced(3);
+    expect(screen.getByTestId("other-profiles").textContent).toBe("Other profilesAstrid Holm, Jonas Kjær");
+    press("other-profiles");
+    expect(screen.getByTestId("switcher")).toBeTruthy();
   });
 
   it("says once that the accounts could not be read, and tries again", async () => {
@@ -421,8 +529,8 @@ describe("switching", () => {
   ].map((ref) => [ref]);
 
   it("activates the account in the back end, and keeps the order while it closes", async () => {
-    const backend = await openSettings(3);
-    press("switch-profile");
+    const backend = await openAdvanced(3);
+    press("other-profiles");
     const sheet = within(screen.getByTestId("switcher"));
     const rows = () => sheet.getAllByTestId(/^profile-/).map((row) => row.getAttribute("data-testid"));
     expect(rows()).toEqual([0, 1, 2].map((index) => `profile-${id(index)}`));
@@ -434,9 +542,9 @@ describe("switching", () => {
   });
 
   it("stays, and says why, when the back end refuses", async () => {
-    const backend = await openSettings(3);
+    const backend = await openAdvanced(3);
     backend.fail("activateAccountScope", { code: "AccountUnlinked", accountRef: id(1) });
-    press("switch-profile");
+    press("other-profiles");
     press(`profile-${id(1)}`);
     expect((await screen.findByTestId("toast")).textContent).toContain("Couldn’t switch profile");
     expect(activeRef()).toBe(id(0));
@@ -444,9 +552,9 @@ describe("switching", () => {
   });
 
   it("does one at a time", async () => {
-    const backend = await openSettings(3);
+    const backend = await openAdvanced(3);
     const gate = backend.hold("activateAccountScope");
-    press("switch-profile");
+    press("other-profiles");
     press(`profile-${id(1)}`);
     expect(screen.getByTestId(`profile-${id(2)}`)).toHaveProperty("disabled", true);
     gate.release();
@@ -478,38 +586,40 @@ describe("switching", () => {
     const settings = async (count: number) => {
       const backend = await open(count);
       fireEvent.click(await screen.findByTestId(width < 600 ? "open-settings" : "rail-profile"));
-      await screen.findByTestId("switch-profile");
+      fireEvent.click(await screen.findByTestId("settings-privacy"));
+      fireEvent.click(await screen.findByTestId("settings-advanced"));
+      await screen.findByTestId("other-profiles");
       return backend;
     };
 
     it("with one other profile", async () => {
       await settings(2);
-      press("switch-profile");
+      press("other-profiles");
       press(`profile-${id(1)}`);
       await expectChatsOf(1);
     });
 
     it("with several", async () => {
       await settings(4);
-      press("switch-profile");
+      press("other-profiles");
       press(`profile-${id(2)}`);
       await expectChatsOf(2);
     });
 
     it("stays in the settings when the switch is cancelled", async () => {
       await settings(3);
-      press("switch-profile");
+      press("other-profiles");
       press("sheet-close");
       await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
       expect(section()).toBe("settings");
-      expect(screen.getByTestId("settings-home")).toBeTruthy();
+      expect(screen.getByTestId("advanced")).toBeTruthy();
       expect(activeRef()).toBe(id(0));
     });
 
     it("stays in the settings when the switch fails", async () => {
       const backend = await settings(3);
       backend.fail("activateAccountScope", { code: "AccountUnlinked", accountRef: id(1) });
-      press("switch-profile");
+      press("other-profiles");
       press(`profile-${id(1)}`);
       await screen.findByTestId("toast");
       expect(section()).toBe("settings");
@@ -518,7 +628,7 @@ describe("switching", () => {
 
     it("stays in the settings when the current profile is chosen", async () => {
       await settings(3);
-      press("switch-profile");
+      press("other-profiles");
       press(`profile-${id(0)}`);
       await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
       expect(section()).toBe("settings");
@@ -526,8 +636,8 @@ describe("switching", () => {
   });
 
   it("leads to adding another", async () => {
-    await openSettings(2);
-    press("switch-profile");
+    await openAdvanced(2);
+    press("other-profiles");
     press("switcher-add");
     expect(screen.queryByTestId("switcher")).toBeNull();
     expect(screen.getByTestId("add-profile-sheet")).toBeTruthy();
@@ -546,8 +656,8 @@ describe("a profile whose private key is not on this device", () => {
 
   it("is in the switcher after the others, to be signed in again", async () => {
     const backend = await withMissing(3);
-    await openSettings(0, { backend, keep: true });
-    press("switch-profile");
+    await openAdvanced(0, { backend, keep: true });
+    press("other-profiles");
     const sheet = within(screen.getByTestId("switcher"));
     expect(sheet.getAllByTestId(/^profile-/).map((row) => row.getAttribute("data-testid"))).toEqual([
       `profile-${id(0)}`,
@@ -585,17 +695,17 @@ describe("a profile whose private key is not on this device", () => {
 
   it("is reached from the settings when it is the only other profile", async () => {
     const backend = await withMissing(2);
-    await openSettings(0, { backend, keep: true });
-    expect(screen.getByTestId("switch-profile").textContent).toContain("Astrid Holm");
-    press("switch-profile");
+    await openAdvanced(0, { backend, keep: true });
+    expect(screen.getByTestId("other-profiles").textContent).toContain("Astrid Holm");
+    press("other-profiles");
     expect(within(screen.getByTestId("switcher")).getByTestId(`key-missing-${id(1)}`)).toBeTruthy();
   });
 
   it("is not shown when it was signed out with its key", async () => {
     const backend = createFakeBackend();
     backend.setAccounts([account(0), account(1), account(2, { signedOut: true, running: false })]);
-    await openSettings(0, { backend, keep: true });
-    press("switch-profile");
+    await openAdvanced(0, { backend, keep: true });
+    press("other-profiles");
     expect(screen.queryByTestId(`key-missing-${id(2)}`)).toBeNull();
     expect(screen.queryByTestId(`profile-${id(2)}`)).toBeNull();
   });
@@ -648,8 +758,9 @@ describe("the keys", () => {
       await new Promise((resolve) => setTimeout(resolve));
     });
     expect(copied).toEqual([]);
-    fireEvent.click(await screen.findByTestId("settings-profile"));
-    fireEvent.click(await screen.findByTestId("profile-key"));
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+    fireEvent.click(await screen.findByTestId("settings-keys"));
     fireEvent.click(await screen.findByTestId("key-more-options"));
     expect((await screen.findByTestId("private-key")).textContent).not.toContain("nsec");
   });
@@ -913,10 +1024,87 @@ describe("signing out", () => {
   });
 });
 
+describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
+  const radio = (testId: string) => screen.getByTestId(testId).getAttribute("aria-checked");
+
+  it("offers to keep or remove the chats on this device, as two choices in words, keeping them first", async () => {
+    await openSettings(2);
+    press("sign-out");
+    const choice = within(screen.getByTestId("chats-choice"));
+    expect(choice.getAllByRole("radio").map((option) => option.textContent)).toEqual([
+      "Keep my chats on this deviceYour profile and chats will stay on this device.",
+      "Remove my chats from this deviceLeaves every chat and removes this profile from this device.",
+    ]);
+    expect(screen.getByTestId("chats-choice").getAttribute("aria-label")).toBe("Your chats on this device");
+    expect([radio("keep-chats"), radio("remove-chats")]).toEqual(["true", "false"]);
+    // No switch any more.
+    expect(within(screen.getByTestId("leave-sheet")).queryByRole("switch")).toBeNull();
+    expect(screen.queryByTestId("confirm-name")).toBeNull();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out");
+
+    press("remove-chats");
+    expect([radio("keep-chats"), radio("remove-chats")]).toEqual(["false", "true"]);
+    expect(screen.getByTestId("leave-sheet").textContent).toContain("You’ll lose all chats");
+    expect(screen.getByTestId("confirm-name")).toBeTruthy();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out and delete data");
+
+    press("keep-chats");
+    expect(screen.queryByTestId("confirm-name")).toBeNull();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out");
+  });
+
+  it("warns when this device knows of no backup, and Back up first opens the backup", async () => {
+    await openSettings(2);
+    press("sign-out");
+    const warning = screen.getByTestId("backup-warning");
+    expect(warning.textContent).toContain("This profile isn’t backed up");
+    expect(warning.textContent).toContain("Without a saved copy you can’t sign in to this profile again.");
+    // The warning is there whichever way the chats go.
+    press("remove-chats");
+    expect(screen.getByTestId("backup-warning")).toBeTruthy();
+
+    press("back-up-first");
+    expect(screen.queryByTestId("leave-sheet")).toBeNull();
+    expect(await screen.findByTestId("page-keys")).toBeTruthy();
+    expect(screen.getByTestId("key-export")).toBeTruthy();
+    // Nothing was left.
+    expect(activeRef()).toBe(id(0));
+  });
+
+  it("has no warning once the profile is backed up, nor for a key that a signer app holds", async () => {
+    markBackedUp(id(0), "file", Date.parse("2026-12-01T12:00:00Z"));
+    await openSettings(2);
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("backup-warning")).toBeNull();
+    cleanup();
+
+    localStorage.clear();
+    await openSettings(2, { first: { localSigning: false, externalSigning: true } });
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("backup-warning")).toBeNull();
+  });
+
+  it("warns on Delete my profile too, and Back up first leads back to Advanced", async () => {
+    window.innerWidth = 390;
+    await open(2);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    press("settings-privacy");
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+    press("delete-profile");
+    expect(screen.getByTestId("backup-warning")).toBeTruthy();
+    press("back-up-first");
+    expect(await screen.findByTestId("page-keys")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("page-advanced")).toBeTruthy();
+  });
+});
+
 describe("wiping", () => {
   async function fill(name: string) {
     press("sign-out");
-    press("wipe-data");
+    press("remove-chats");
     type("confirm-name", name);
   }
 
@@ -955,19 +1143,19 @@ describe("wiping", () => {
   it("forgets the typed name when it is turned off", async () => {
     await openSettings(2);
     await fill("Emil Dahl");
-    press("wipe-data");
-    press("wipe-data");
+    press("keep-chats");
+    press("remove-chats");
     expect(screen.getByTestId("confirm-name")).toHaveProperty("value", "");
   });
 
   it("is what deleting the profile does, with everything it means", async () => {
-    const backend = await openSettings(2);
+    const backend = await openAdvanced(2);
     press("delete-profile");
     const sheet = screen.getByTestId("leave-sheet");
     for (const heading of ["Chats and media", "Profile key", "Groups", "Profile settings", "Copies elsewhere"]) {
       expect(within(sheet).getByRole("heading", { name: heading })).toBeTruthy();
     }
-    expect(screen.queryByTestId("wipe-data")).toBeNull();
+    expect(screen.queryByTestId("chats-choice")).toBeNull();
     const gate = backend.hold("removeAccount");
     type("confirm-name", "Emil Dahl");
     press("leave-confirm");
@@ -1059,7 +1247,7 @@ describe("wiping", () => {
 describe("erasing everything", () => {
   it("asks for three words, erases on this device only, and leads to the welcome", async () => {
     const backend = createFakeBackend();
-    await openMore(2, { backend });
+    await openAdvanced(2, { backend });
     backend.setAccounts([account(0), account(1, { signedOut: true, running: false })]);
     localStorage.setItem("onboarding.acceptedTerms", "true");
     act(() => chatColourStore.set("plum"));
@@ -1084,7 +1272,7 @@ describe("erasing everything", () => {
 
   it("is tried again until it is finished, also after a restart", async () => {
     const backend = createFakeBackend();
-    await openMore(2, { backend });
+    await openAdvanced(2, { backend });
     backend.fail("eraseAppData", { code: "StorageBusy", details: "x" });
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -1108,7 +1296,7 @@ describe("erasing everything", () => {
 
   it("is offered with a read-only profile here too, and erases it", async () => {
     const backend = createFakeBackend();
-    await openMore(2, { backend, first: { localSigning: false } });
+    await openAdvanced(2, { backend, first: { localSigning: false } });
     const row = screen.getByTestId("erase-app-data");
     expect(row).toHaveProperty("disabled", false);
     expect(row.textContent).toContain("Signs out every profile and permanently removes all peoples.chat data");
@@ -1129,7 +1317,7 @@ describe("erasing everything", () => {
         return source.load();
       },
     };
-    await openMore(2, { backend, accounts });
+    await openAdvanced(2, { backend, accounts });
     localStorage.setItem(chatColourKey, "plum");
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -1150,7 +1338,7 @@ describe("erasing everything", () => {
   });
 
   it("can be thought better of", async () => {
-    const backend = await openMore(1);
+    const backend = await openAdvanced(1);
     press("erase-app-data");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("erase-sheet")).toBeNull();

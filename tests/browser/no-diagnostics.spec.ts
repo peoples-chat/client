@@ -2,6 +2,7 @@
 // #1021, at both widths, light and dark: "Diagnostics & improvements" and its question at the start are not offered, as
 // there is nowhere to send usage data. Whatever the device answered before, no path leads to the switch.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -38,23 +39,17 @@ for (const [answer, search] of [
     await nothingOffered(page);
 
     await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-    await expect(page.getByTestId("settings-more")).toBeVisible();
+    await expect(page.getByTestId("settings-privacy")).toBeVisible();
     await nothingOffered(page);
-    // More settings lists the pages that are left (#1001), Developer tools last.
-    await page.getByTestId("settings-more").click();
+    // Advanced lists the pages that are left (U13), Developer tools last.
+    await openAdvanced(page);
     await expect(page.getByTestId("settings-developer")).toBeVisible();
     await nothingOffered(page);
     const rows = await page
-      .getByTestId("more-settings")
+      .getByTestId("advanced")
       .locator('[data-testid^="settings-"]')
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
-    expect(rows).toEqual([
-      "settings-notifications",
-      "settings-storage",
-      "settings-relays",
-      "settings-quarantined",
-      "settings-developer",
-    ]);
+    expect(rows).toEqual(["settings-relays", "settings-keys", "settings-quarantined", "settings-developer"]);
 
     // Developer tools say what the exporters do, and offer no switch.
     await page.getByTestId("settings-developer").click();
@@ -75,7 +70,7 @@ test("the settings that changed", async ({ page }, testInfo) => {
   await shot(page, "chats-no-question", testInfo);
 
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-more").click();
+  await openAdvanced(page);
   await expect(page.getByTestId("settings-developer")).toBeVisible();
   await page.getByTestId("settings-developer").scrollIntoViewIfNeeded();
   await shot(page, "settings-home", testInfo);

@@ -16,6 +16,7 @@ import {
 } from "../../../backend/fake";
 import { t } from "../../../i18n";
 import { Keys } from "./Keys";
+import { RemoteSignerSection } from "./RemoteSigner";
 import { signerActions, signerStatusText } from "./remoteSignerRules";
 
 const person = fakePeople[0];
@@ -34,7 +35,7 @@ function show(account = signerAccount) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <Keys account={account} />
+        <RemoteSignerSection account={account} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -95,7 +96,7 @@ describe("what is offered", () => {
 });
 
 describe("the section", () => {
-  it("takes the private key's place, and says who holds the key", async () => {
+  it("says who holds the key", async () => {
     backend.setRemoteSignerStatus(id, fakeRemoteSignerStatus("paired"));
     show();
     const info = await screen.findByTestId("signer-info");
@@ -108,9 +109,19 @@ describe("the section", () => {
     expect(rows()).toEqual(["signer-disconnect"]);
   });
 
-  it("is not there for an account with its own key", async () => {
-    show({ ...signerAccount, localSigning: true, externalSigning: false });
+  it("is on its own page (Advanced's Signer app, U13): the key's page shows the public key, and nothing to export", async () => {
+    const renderKeys = (account: AccountItem) =>
+      render(
+        <BackendProvider backend={backend}>
+          <Keys account={account} />
+        </BackendProvider>,
+      );
+    renderKeys(signerAccount);
+    expect(screen.getByTestId("public-key")).toBeTruthy();
+    expect(screen.getByTestId("cannot-export")).toBeTruthy();
     expect(screen.queryByTestId("signer-status-loading")).toBeNull();
+    cleanup();
+    renderKeys({ ...signerAccount, localSigning: true, externalSigning: false });
     expect(screen.getByTestId("key-export")).toBeTruthy();
     expect(backend.calls("remoteSignerStatus")).toEqual([]);
   });

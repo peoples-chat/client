@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SignOutForm.swift, SignOutView.swift,
-// WipeOutcomeReportView.swift, EraseAppDataView.swift and AccountsView.swift (AddProfileSheet)
+// WipeOutcomeReportView.swift, EraseAppDataView.swift and AccountsView.swift (AddProfileSheet). Sign out's sheet: UI spec
+// U24, board 7.9.12 (#428), its switch as two choices in words, and a warning while the key has no backup.
 // What stays on screen while the account's own screens go away.
 import { useState } from "react";
-import { useSession } from "../../../app/context";
+import { useApp, useSession } from "../../../app/context";
 import { resolvePresentation } from "../../../app/session";
 import { type MessageKey, useT } from "../../../i18n";
-import { Button, Icon, InfoCard, SectionHeading, Sheet, SwitchRow, TextField } from "../../../ui";
+import { Button, Icon, InfoCard, RadioGroup, SectionHeading, Sheet, TextField } from "../../../ui";
 import { Onboarding } from "../../onboarding/Onboarding";
+import { useBackup } from "./backup";
 import { type AccountExit, type ExitState, useAccountExit } from "./exit";
+import { advancedPageId, keysPageId, openSettingsPage, profilePageId } from "./pageIds";
 import { AccountSummary } from "./Profiles";
 import { canExit, erasePhrase, hasExtraSpaces, matchesPhrase } from "./rules";
 import { Mark } from "./SettingsHome";
@@ -49,6 +52,9 @@ const deletion: [MessageKey, MessageKey][] = [
   ["accountSettings.delete-again", "accountSettings.delete-again-text"],
 ];
 
+/** What signing out does with the profile's chats on this device: White Noise's "Wipe local data", as two choices in words. */
+type ChatsChoice = "keep" | "remove";
+
 /** Stands for the name until it is drawn apart, also when the name is in the sentence itself. */
 const placeholder = "￼";
 
@@ -62,11 +68,15 @@ function LeaveSheet({
   leaving: NonNullable<ExitState["leaving"]>;
 }) {
   const t = useT();
-  const [wipeData, setWipeData] = useState(false);
+  const { navigation } = useApp();
+  const [chats, setChats] = useState<ChatsChoice>("keep");
   const [input, setInput] = useState("");
+  const backup = useBackup(account.accountIdHex);
   const { busy, error } = state;
   const deleting = intent === "deleteProfile";
-  const wiping = deleting || wipeData;
+  const wiping = deleting || chats === "remove";
+  // Said only of a key this device holds, which it knows no backup of (#410); a signer app holds the other kind.
+  const unbackedKey = account.localSigning && backup.backedUp === undefined;
   const allowed = canExit({ wiping, input, name, busy });
   const title = t(deleting ? "accountSettings.delete-profile" : "accountSettings.sign-out");
   const [before = "", after = ""] = t("accountSettings.type-to-confirm", { name: placeholder }).split(placeholder);
@@ -81,19 +91,55 @@ function LeaveSheet({
     <Sheet title={title} onClose={exit.cancel} dismissible={!busy} data-testid="leave-sheet">
       <div className="account-sheet">
         <AccountSummary account={account} size={48} />
+        {unbackedKey && (
+          <InfoCard icon="key" tone="warning" title={t("accountSettings.not-backed-up")} data-testid="backup-warning">
+            <p>{t("accountSettings.not-backed-up-text")}</p>
+            <div className="card-more">
+              <Button
+                emphasis="secondary"
+                size="compact"
+                disabled={busy}
+                data-testid="back-up-first"
+                onClick={() => {
+                  // Back to the sheet is a new start: nothing was done yet.
+                  exit.cancel();
+                  openSettingsPage(navigation, keysPageId, deleting ? advancedPageId : profilePageId);
+                }}
+              >
+                {t("accountSettings.back-up-first")}
+              </Button>
+            </div>
+          </InfoCard>
+        )}
         {!deleting && (
           <div className="account-sheet-wide">
-            <SwitchRow
-              label={t("accountSettings.wipe-local-data")}
-              subtitle={wiping ? undefined : t("accountSettings.sign-out-hint")}
-              checked={wipeData}
+            <RadioGroup<ChatsChoice>
+              label={t("accountSettings.chats-on-device")}
+              value={chats}
               disabled={busy}
-              onChange={(checked) => {
-                setWipeData(checked);
+              options={[
+                {
+                  value: "keep",
+                  label: t("accountSettings.keep-chats"),
+                  subtitle: t("accountSettings.sign-out-hint"),
+                  icon: "smartphone",
+                  "data-testid": "keep-chats",
+                },
+                {
+                  value: "remove",
+                  label: t("accountSettings.remove-chats"),
+                  subtitle: t("accountSettings.remove-chats-hint"),
+                  icon: "trash",
+                  "data-testid": "remove-chats",
+                },
+              ]}
+              onChange={(choice) => {
+                if (choice === chats) return;
+                setChats(choice);
                 setInput("");
                 exit.clearError();
               }}
-              data-testid="wipe-data"
+              data-testid="chats-choice"
             />
           </div>
         )}

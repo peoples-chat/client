@@ -312,6 +312,9 @@ describe("a nickname", () => {
     localStorage.setItem(key, JSON.stringify({ [`${self.accountIdHex}:${cleo.accountIdHex}`]: "Captain" }));
     show({}, { own: [self, bo] });
     await press("rail-profile");
+    // On Advanced, behind Privacy (U13).
+    await press("settings-privacy");
+    await press("settings-advanced");
     await press("delete-profile");
     await type("confirm-name", "Emil Dahl");
     await press("leave-confirm");
@@ -493,12 +496,12 @@ describe("the own profile", () => {
     expect(value("edit-name")).toBe("Ava Lind");
     expect(value("edit-address")).toBe("ava@example.com");
     expect(value("edit-about")).toBe("");
-    // No Edit and Done any more: nothing to save yet, and the code card and the key are on the same page.
+    // No Edit and Done any more: nothing to save yet, and the code card and Sign out are on the same page.
     expect(screen.queryByTestId("edit-profile")).toBeNull();
     expect(screen.queryByTestId("save-profile")).toBeNull();
     expect(screen.queryByTestId("cancel-edit")).toBeNull();
     expect(screen.getByTestId("code-and-link")).toBeTruthy();
-    expect(screen.getByTestId("profile-key")).toBeTruthy();
+    expect(screen.getByTestId("sign-out")).toBeTruthy();
     // The field does not take the focus: opening the page opens no keyboard.
     expect(document.activeElement).not.toBe(screen.getByTestId("edit-name"));
     await type("edit-about", "Aarhus.");

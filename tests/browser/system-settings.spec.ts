@@ -2,6 +2,7 @@
 // The system settings at both widths, light and dark: relays, key packages, notifications, chats and storage, and
 // developer tools, with their loading, empty and failed states.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 declare global {
   interface Window {
@@ -37,13 +38,10 @@ const toast = (page: Page) => page.getByTestId("toast");
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(`/tests/browser/system-settings/index.html?${search}`);
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  // These pages are under More settings (m-settings-more).
-  if (underMore.has(id)) await page.getByTestId("settings-more").click();
-  await page.getByTestId(`settings-${id}`).click();
+  // Relays, quarantined groups and the developer tools are on Advanced, behind Privacy (U13).
+  await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
-
-const underMore = new Set(["notifications", "storage", "relays", "quarantined", "diagnostics", "developer"]);
 
 /** Boards 5.4.12 to 5.4.14 (#1003). */
 const shot1003 = (page: Page, name: string, { project }: TestInfo) =>

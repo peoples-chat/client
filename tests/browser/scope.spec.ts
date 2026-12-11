@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app as main.tsx starts it in a plain browser: an Add Profile dismissed half way leaves the shown account's chats live.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced } from "./advanced";
 import { exampleNsec } from "../../src/features/onboarding/setup/fakeSource";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -18,8 +19,9 @@ test("a dismissed Add Profile leaves the shown account's chats live", async ({ p
   await expect(page.getByTestId("chats")).toBeVisible();
 
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  // The fake has two profiles: Add Profile is in the switcher.
-  await page.getByTestId("switch-profile").click();
+  // The fake has two profiles: Add Profile is in the switcher, from Advanced's "Other profiles" (U13).
+  await openAdvanced(page);
+  await page.getByTestId("other-profiles").click();
   await page.getByTestId("switcher-add").click();
   const sheet = page.getByTestId("add-profile-sheet");
   await sheet.getByTestId("sign-in").click();
@@ -33,7 +35,7 @@ test("a dismissed Add Profile leaves the shown account's chats live", async ({ p
   await expect(sheet).toHaveCount(0);
 
   if (isDesktop(testInfo)) await page.getByTestId("rail-chats").click();
-  else while (!(await page.getByTestId("chats").isVisible())) await page.getByTestId("back").click();
+  else while (!(await page.getByTestId("chats").isVisible())) await page.getByTestId("back").last().click();
   await page.getByText("See you at eight").click();
   const conversation = page.getByTestId("conversation");
   await expect(conversation.getByText("See you at eight")).toBeVisible();

@@ -40,7 +40,6 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
 async function openNotifications(backend: FakeBackend) {
   await screen.findByTestId("shell");
   fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
-  fireEvent.click(await screen.findByTestId("settings-more"));
   fireEvent.click(await screen.findByTestId("settings-notifications"));
   await screen.findByTestId("notifications");
   return backend;
@@ -82,7 +81,8 @@ describe("Notify me about calls (Notifications, board 1.8.8)", () => {
     expect(await backend.commands.callNotifications(scopeId)).toEqual({ status: "ok", data: false });
 
     // Shown again, the page shows what the back end kept.
-    fireEvent.click(screen.getByTestId("page-back"));
+    fireEvent.click(screen.getByTestId("settings-appearance"));
+    await screen.findByTestId("page-appearance");
     fireEvent.click(await screen.findByTestId("settings-notifications"));
     await waitFor(() => expect(checked(screen.getByTestId("call-notifications"))).toBe("false"));
   });

@@ -18,7 +18,7 @@ import {
   OFFER_AGAIN_AFTER_MS,
   useBackup,
 } from "../settings/account/backup";
-import { keysPageId, openSettingsPage } from "../settings/account/pageIds";
+import { keysPageId, openSettingsPage, profilePageId } from "../settings/account/pageIds";
 import type { ChatScope } from "./scope";
 import { useNotesToSelfKnown } from "./useNoteToSelf";
 import "./backup.css";
@@ -124,7 +124,8 @@ export function useBackupCard(scope: ChatScope) {
     dismiss: () => setClosed(true),
     backUp() {
       setClosed(true);
-      openSettingsPage(navigation, keysPageId);
+      // From the profile, where "Back up your profile" is (#410), not from Advanced's "Profile key and ID" (#415).
+      openSettingsPage(navigation, keysPageId, profilePageId);
     },
   };
 }

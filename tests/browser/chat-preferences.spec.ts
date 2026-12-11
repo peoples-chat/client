@@ -45,7 +45,6 @@ async function openSettings(page: Page, testInfo: TestInfo, search = "") {
 
 async function openStorage(page: Page, testInfo: TestInfo, search = "") {
   await openSettings(page, testInfo, search);
-  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-storage").click();
   await expect(page.getByTestId("page-storage")).toBeVisible();
 }

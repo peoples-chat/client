@@ -8,12 +8,18 @@ export const accountSettings = {
   // Home and profiles
   appearance: "Appearance",
   pages: "Settings sections",
-  // The revised m-settings, m-settings-more and m-profile
+  // The settings home and Advanced (UI spec U13, #415), and m-profile
   "open-profile": "Open your profile, {name}",
-  more: "More settings",
-  "more-hint": "Notifications, storage, advanced",
   advanced: "Advanced",
   "advanced-hint": "Most people never need to change these.",
+  "profile-key-and-id": "Profile key and ID",
+  "profile-key-and-id-hint": "See your public ID",
+  "signer-app": "Signer app",
+  "signer-app-hint": "The app that holds your profile key",
+  "other-profiles": "Other profiles",
+  "other-profiles-none": "Add a profile on this device",
+  "delete-my-profile": "Delete my profile",
+  "erase-everything": "Erase everything",
   "profile-key": "Profile key",
   // The row "Back up your profile" and what this device knows of the backup (#410, UI spec U8). {day} is a date.
   "backup-none": "Not backed up yet. Your profile key is only on this device.",
@@ -85,8 +91,17 @@ export const accountSettings = {
   "sign-out": "Sign out",
   "sign-out-hint": "Your profile and chats will stay on this device.",
   "delete-profile": "Delete profile",
-  "delete-profile-hint": "Removes your profile and leaves every chat",
-  "wipe-local-data": "Wipe local data",
+  // What it does, as White Noise's Delete Profile: the profile leaves this device only (#428, UI spec U24)
+  "delete-profile-hint": "Removes it from this device and leaves every chat",
+  // The sign-out sheet's two choices in words (#428, UI spec U24, board 7.9.12), in place of White Noise's switch
+  "chats-on-device": "Your chats on this device",
+  "keep-chats": "Keep my chats on this device",
+  "remove-chats": "Remove my chats from this device",
+  "remove-chats-hint": "Leaves every chat and removes this profile from this device.",
+  // When this device knows of no backup of a key it holds (#410)
+  "not-backed-up": "This profile isn’t backed up",
+  "not-backed-up-text": "Your profile key is only on this device. Without a saved copy you can’t sign in to this profile again.",
+  "back-up-first": "Back up first",
   "sign-out-and-delete": "Sign out and delete data",
   deleting: "Deleting…",
   "signing-out": "Signing out…",

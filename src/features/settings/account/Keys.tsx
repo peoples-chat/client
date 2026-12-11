@@ -25,7 +25,6 @@ import {
 } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
 import { backupText, markBackedUp, useBackup } from "./backup";
-import { RemoteSignerSection } from "./RemoteSigner";
 import { isKeyPasswordLongEnough, keyExportError, keyFileMessage } from "./rules";
 
 type RawAction = "reveal" | "copy";
@@ -90,30 +89,23 @@ const MiddleCut = ({ value }: { value: string }) => (
 );
 
 /**
- * The page "Profile key" opens. With the key on this device it is the export (5.1.l), and the public and private key are
- * one tap further, behind "More options" (5.1.n). A key held by a signer app has nothing to export: its page shows the
- * public key and the signer, as White Noise's IdentityView does.
+ * The page "Profile key and ID" opens. With the key on this device it is the export (5.1.l), and the public and private
+ * key are one tap further, behind "More options" (5.1.n). A key held elsewhere has nothing to export: its page shows the
+ * public key. The signer that holds it has its own row on Advanced, "Signer app" (U13), where White Noise's IdentityView
+ * shows it below the public key.
  */
 export function Keys({ account }: { account: AccountItem }) {
   const t = useT();
   const [more, setMore] = useState(false);
-  const remoteSigner = account.externalSigning && !account.localSigning;
 
   if (!account.localSigning) {
     return (
       <>
         <PublicKey account={account} />
-        {remoteSigner ? (
-          // A remote signer holds the key: its section is in place of the key's.
-          <RemoteSignerSection account={account} />
-        ) : (
-          <>
-            <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>
-            <p className="settings-hint" data-testid="cannot-export">
-              {t("accountSettings.cannot-export")}
-            </p>
-          </>
-        )}
+        <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>
+        <p className="settings-hint" data-testid="cannot-export">
+          {t("accountSettings.cannot-export")}
+        </p>
       </>
     );
   }

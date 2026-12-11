@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced, openSettingsRow } from "./advanced";
 import { stopClock } from "./clock";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -27,12 +28,18 @@ async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
-/** A page of the settings; `keys` is the profile's "Profile key" (the revised m-profile). */
-async function openPage(page: Page, testInfo: TestInfo, id: "profile" | "keys" | "more" | "appearance", search = "") {
+/** A page of the settings; `keys` is Advanced's "Profile key and ID", and Advanced is behind Privacy (U13). */
+async function openPage(page: Page, testInfo: TestInfo, id: "profile" | "keys" | "advanced" | "appearance", search = "") {
   await openSettings(page, testInfo, search);
-  await page.getByTestId(`settings-${id === "keys" ? "profile" : id}`).click();
-  if (id === "keys") await page.getByTestId("profile-key").click();
+  if (id === "advanced") await openAdvanced(page);
+  else await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
+}
+
+/** Advanced's "Other profiles", from the home. */
+async function otherProfiles(page: Page) {
+  await openAdvanced(page);
+  await page.getByTestId("other-profiles").click();
 }
 
 /** Before another page is opened: the phone's stack has left the history, and nothing is remembered. */
@@ -53,12 +60,12 @@ test("home with one, two, and many profiles", async ({ page }, testInfo) => {
   });
   for (const count of [1, 2, 3, 5]) {
     await openSettings(page, testInfo, `?accounts=${count}`);
-    await expect(page.getByTestId(count === 1 ? "add-profile" : "switch-profile")).toBeVisible();
+    await expect(page.getByTestId("settings-invite")).toBeVisible();
     await fits(page);
     await shot(page, `home-${count}`, testInfo);
   }
   // Every row can be pressed with a thumb.
-  for (const id of ["switch-profile", "settings-profile", "settings-appearance", "settings-more"]) {
+  for (const id of ["settings-profile", "settings-invite", "settings-appearance", "settings-help"]) {
     expect((await page.getByTestId(id).boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   expect(errors).toEqual([]);
@@ -86,12 +93,20 @@ test("with the keyboard", async ({ page }, testInfo) => {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
-  await openPage(page, testInfo, "profile");
-  await page.getByTestId("profile-key").focus();
-  for (const id of ["sign-out", "delete-profile"]) {
+  await openPage(page, testInfo, "advanced");
+  await page.getByTestId("settings-relays").focus();
+  for (const id of [
+    "settings-keys",
+    "other-profiles",
+    "settings-quarantined",
+    "settings-developer",
+    "delete-profile",
+    "erase-app-data",
+  ]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
+  await openPage(page, testInfo, "profile");
   await page.getByTestId("sign-out").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("leave-sheet")).toBeVisible();
@@ -101,13 +116,13 @@ test("with the keyboard", async ({ page }, testInfo) => {
 
 test("switching", async ({ page }, testInfo) => {
   await openSettings(page, testInfo, "?accounts=5&unread");
-  await page.getByTestId("switch-profile").click();
+  await otherProfiles(page);
   await expect(page.getByTestId("switcher")).toBeVisible();
   await expect(page.getByTestId("switcher").getByText("99+")).toBeVisible();
   await expect(page.getByLabel("Unread count unavailable")).toBeVisible();
   await fits(page);
   await shot(page, "switcher", testInfo);
-  await page.getByRole("button", { name: /Sofie Lund/ }).click();
+  await page.getByTestId("switcher").getByRole("button", { name: /Sofie Lund/ }).click();
   await expect(page.getByTestId("switcher")).toBeHidden();
   // The chosen profile's chats open (#518).
   await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "chats");
@@ -115,7 +130,7 @@ test("switching", async ({ page }, testInfo) => {
 
   await page.clock.install();
   await openSettings(page, testInfo, "?accounts=2&fail=activateAccountScope:AccountUnlinked");
-  await page.getByTestId("switch-profile").click();
+  await otherProfiles(page);
   await stopClock(page);
   await page.getByRole("dialog").getByRole("button", { name: /Astrid Holm/ }).click();
   await expect(page.getByTestId("toast")).toContainText("Couldn’t switch profile");
@@ -124,15 +139,15 @@ test("switching", async ({ page }, testInfo) => {
 
 test("adding a profile", async ({ page }, testInfo) => {
   await openSettings(page, testInfo, "?accounts=1");
-  await page.getByTestId("add-profile").click();
+  await otherProfiles(page);
   await expect(page.getByTestId("create-account")).toBeInViewport();
   await fits(page);
   await shot(page, "add-profile", testInfo);
 });
 
 test("account", async ({ page }, testInfo) => {
-  // Erase is under More settings' "Advanced" (m-settings-more).
-  await openPage(page, testInfo, "more");
+  // Erase is the last row of Advanced, behind Privacy (U13).
+  await openPage(page, testInfo, "advanced");
   await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("erase-app-data")).toContainText("permanently removes all peoples.chat data");
   await shot(page, "account-end", testInfo);
@@ -154,7 +169,7 @@ test("account", async ({ page }, testInfo) => {
   await expect(page.getByTestId("cannot-export")).toBeVisible();
   await shot(page, "account-read-only", testInfo);
   // Erasing removes every account on this device only, so a read-only one does not stand in its way (#942).
-  await openPage(page, testInfo, "more", "?readonly");
+  await openPage(page, testInfo, "advanced","?readonly");
   await expect(page.getByTestId("erase-app-data")).toBeEnabled();
   await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
   await shot(page, "account-read-only-end", testInfo);
@@ -253,13 +268,13 @@ test("signing out", async ({ page }, testInfo) => {
   await page.getByTestId("sign-out").click();
   await fits(page);
   await shot(page, "sign-out", testInfo);
-  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("remove-chats").click();
   await page.getByTestId("confirm-name").fill("Emil Dahl ");
   await expect(page.getByTestId("leave-confirm")).toBeDisabled();
   await page.getByTestId("leave-confirm").scrollIntoViewIfNeeded();
   await fits(page);
   await shot(page, "sign-out-wipe", testInfo);
-  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("keep-chats").click();
   await page.getByTestId("leave-confirm").click();
   await expect(page.getByTestId("profile-selection")).toBeVisible();
   await expect(page.getByRole("button", { name: /Emil Dahl/ })).toHaveCount(0);
@@ -282,7 +297,7 @@ test("signing out", async ({ page }, testInfo) => {
 });
 
 test("deleting the profile, and what it leaves behind", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "profile", "?wipe=issues");
+  await openPage(page, testInfo, "advanced", "?wipe=issues");
   await page.getByTestId("delete-profile").click();
   await fits(page);
   await shot(page, "delete", testInfo);
@@ -310,7 +325,7 @@ test("deleting the profile, and what it leaves behind", async ({ page }, testInf
   await expect(page.getByTestId("shell")).toBeVisible();
   await expect(page.getByTestId("settings-home")).toHaveCount(0);
   await startOver(page);
-  await openPage(page, testInfo, "profile", "?wipe=stays");
+  await openPage(page, testInfo, "advanced", "?wipe=stays");
   await page.getByTestId("delete-profile").click();
   await page.getByTestId("confirm-name").fill("Emil Dahl");
   await page.getByTestId("leave-confirm").click();
@@ -318,7 +333,7 @@ test("deleting the profile, and what it leaves behind", async ({ page }, testInf
   await page.getByTestId("leave-error").scrollIntoViewIfNeeded();
   await shot(page, "delete-failed", testInfo);
 
-  await openPage(page, testInfo, "profile", "?hold=removeAccount");
+  await openPage(page, testInfo, "advanced", "?hold=removeAccount");
   await page.getByTestId("delete-profile").click();
   await page.getByTestId("confirm-name").fill("Emil Dahl");
   await page.getByTestId("leave-confirm").click();
@@ -329,7 +344,7 @@ test("deleting the profile, and what it leaves behind", async ({ page }, testInf
 });
 
 test("erasing everything", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "more");
+  await openPage(page, testInfo, "advanced");
   await page.getByTestId("erase-app-data").click();
   await fits(page);
   await shot(page, "erase", testInfo);
@@ -342,7 +357,7 @@ test("erasing everything", async ({ page }, testInfo) => {
   await shot942(page, "erased-welcome", testInfo);
 
   await startOver(page);
-  await openPage(page, testInfo, "more", "?fail=eraseAppData:StorageBusy");
+  await openPage(page, testInfo, "advanced","?fail=eraseAppData:StorageBusy");
   await page.getByTestId("erase-app-data").click();
   await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
   await page.getByTestId("erase").click();
@@ -359,7 +374,7 @@ test("erasing everything", async ({ page }, testInfo) => {
   await expect(page.getByTestId("erase-sheet")).toBeHidden();
 
   await page.evaluate(() => localStorage.clear());
-  await openPage(page, testInfo, "more", "?hold=eraseAppData");
+  await openPage(page, testInfo, "advanced","?hold=eraseAppData");
   await page.getByTestId("erase-app-data").click();
   await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
   await page.getByTestId("erase").click();
@@ -406,8 +421,8 @@ test("the account list loading and failed", async ({ page }, testInfo) => {
 test("a low window scrolls to the end of each sheet", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
   for (const [id, row, last] of [
-    ["profile", "delete-profile", "leave-confirm"],
-    ["more", "erase-app-data", "erase"],
+    ["advanced", "delete-profile", "leave-confirm"],
+    ["advanced", "erase-app-data", "erase"],
     ["keys", "key-more-options", "private-key-hint"],
   ] as const) {
     await openPage(page, testInfo, id);
@@ -425,7 +440,7 @@ const shot968 = (page: Page, name: string, { project }: TestInfo) =>
 test("a profile whose private key is not on this device is offered to sign in again", async ({ page }, testInfo) => {
   // Two signed in, and Jonas Kjær signed out by the start: his key is not here.
   await openSettings(page, testInfo, "?accounts=3&keymissing");
-  await page.getByTestId("switch-profile").click();
+  await otherProfiles(page);
   const row = page.getByTestId("switcher").getByTestId(/^key-missing-/);
   await expect(row).toContainText("Jonas Kjær");
   await expect(row).toContainText("Sign in again");
@@ -437,8 +452,7 @@ test("a profile whose private key is not on this device is offered to sign in ag
   await page.getByTestId("onboarding-back").click();
 
   // The choice of a profile, after signing out.
-  await page.getByTestId("settings-profile").click();
-  await expect(page.getByTestId("page-profile")).toBeVisible();
+  await openPage(page, testInfo, "profile", "?accounts=3&keymissing");
   await page.getByTestId("sign-out").click();
   await page.getByTestId("leave-confirm").click();
   await expect(page.getByTestId("profile-selection")).toBeVisible();

@@ -76,12 +76,12 @@ afterEach(() => {
 });
 
 describe("the settings", () => {
-  it("have a Help row before More settings, which holds Developer Tools, as the revised m-settings draws it", async () => {
+  it("have Help as the home's last row (U13)", async () => {
     await openHelp();
     const rows = [...screen.getByTestId("settings-home").querySelectorAll("[data-testid^='settings-']")].map((row) =>
       row.getAttribute("data-testid"),
     );
-    expect(rows.slice(-2)).toEqual(["settings-help", "settings-more"]);
+    expect(rows.at(-1)).toBe("settings-help");
     expect(screen.getByTestId("settings-help")).toHaveTextContent("Help");
   });
 

@@ -49,7 +49,6 @@ async function openSettings() {
 async function openNotifications(backend: FakeBackend) {
   renderApp(backend);
   await openSettings();
-  fireEvent.click(await screen.findByTestId("settings-more"));
   fireEvent.click(await screen.findByTestId("settings-notifications"));
   await screen.findByTestId("notifications");
 }
@@ -62,7 +61,8 @@ async function openPrivacy(backend: FakeBackend) {
 }
 
 const checked = (element: HTMLElement) => element.getAttribute("aria-checked");
-const back = () => fireEvent.click(screen.getByTestId("page-back"));
+/** Away from Notifications, a row of the home (U13), to another page. */
+const back = () => fireEvent.click(screen.getByTestId("settings-appearance"));
 
 describe("A contact comes within radio range (Notifications)", () => {
   it("is under Radio, off until turned on, and kept", async () => {
@@ -126,7 +126,7 @@ describe("Share my radio address (Privacy)", () => {
     expect(backend.calls("setRadioSharing").at(-1)?.slice(1, 2)).toEqual([false]);
 
     // Another page, then Privacy again.
-    fireEvent.click(screen.getByTestId("settings-more"));
+    fireEvent.click(screen.getByTestId("settings-appearance"));
     await waitFor(() => expect(screen.queryByTestId("privacy")).toBeNull());
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     await waitFor(() => expect(checked(screen.getByTestId("radio-sharing"))).toBe("false"));

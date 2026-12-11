@@ -27,10 +27,10 @@ function decision(doc: string, number: number): string {
   return doc.slice(start, end === -1 ? undefined : end);
 }
 
-/** The update #437 put at the top of an item. */
+/** The update at the top of an item: #437's, or one that replaced it since (#415 for 26, 33 and 97). */
 function update(doc: string, number: number): string {
   const first = decision(doc, number).split("\n")[2] ?? "";
-  expect(first, `item ${number}`).toMatch(/^- \*\*Update 2026-12-09 \(#437\):\*\* /);
+  expect(first, `item ${number}`).toMatch(/^- \*\*Update (2026-12-09 \(#437\)|2026-12-11 \(#415\)):\*\* /);
   return first;
 }
 
@@ -67,23 +67,39 @@ describe("docs/ui-decisions.md (#437)", () => {
     expect(text).toContain(`"${english("onboarding.way-guardians")}" is built but not offered`);
   });
 
-  it("puts the account page's rows where they are now (26, 33, since #1001)", () => {
-    for (const key of ["accountSettings.profile-key", "accountSettings.sign-out", "accountSettings.delete-profile"]) {
+  it("puts the account page's rows where they are now (26, 33, since #415)", () => {
+    for (const key of [
+      "accountSettings.profile-key-and-id",
+      "accountSettings.signer-app",
+      "accountSettings.other-profiles",
+      "accountSettings.sign-out",
+      "accountSettings.delete-my-profile",
+      "accountSettings.erase-everything",
+    ]) {
       expect(update(doc, 26)).toContain(english(key));
     }
     expect(update(doc, 33)).toContain(english("accountSettings.erase-hint"));
-    expect(update(doc, 33)).toContain(`${english("accountSettings.more")}, under "${english("accountSettings.advanced")}"`);
+    expect(update(doc, 33)).toContain(`"${english("accountSettings.erase-everything")}", the last row of Privacy → Advanced`);
   });
 
-  it("names every row of the settings home and of More settings (97, since #1001)", () => {
+  it("names every row of the settings home, of Privacy and of Advanced (97, since #415)", () => {
     const text = update(doc, 97);
     const rows = settingsPages.filter(
-      ({ id }) => id !== "profile" && (pageParents[id] === undefined || ["more", "privacy"].includes(pageParents[id])),
+      ({ id }) =>
+        id !== "profile" && (pageParents[id] === undefined || ["advanced", "privacy"].includes(pageParents[id] ?? "")),
     );
     expect(rows.length).toBeGreaterThan(10);
     for (const { label } of rows) expect(text).toContain(english(label));
-    expect(text).toContain(english("accountSettings.more-hint"));
-    expect(text).toContain(english("accountSettings.erase-app-data"));
+    for (const key of [
+      "people.invite-people",
+      "accountSettings.advanced-hint",
+      "accountSettings.other-profiles",
+      "accountSettings.delete-my-profile",
+      "accountSettings.erase-everything",
+    ]) {
+      expect(text).toContain(english(key));
+    }
+    expect(text).toContain('"More settings" is gone');
   });
 
   it("says what the key export is now (29 to 31, since #976 and #1052)", () => {
@@ -97,8 +113,9 @@ describe("docs/ui-decisions.md (#437)", () => {
 describe("docs/key-export.md (#437)", () => {
   const doc = read("docs/key-export.md");
 
-  it("is reached through Back up your profile, and no longer speaks of the account key's export", () => {
+  it("is reached through Back up your profile and Profile key and ID, and no longer speaks of the account key's export", () => {
     expect(doc).toContain(`**${english("accountSettings.export-account-key")}**`);
+    expect(doc).toContain(`Privacy → Advanced → **${english("accountSettings.profile-key-and-id")}**`);
     expect(doc).not.toContain("Export account key");
     expect(doc).not.toContain("account key.txt");
     expect(doc).not.toMatch(/^- Two kinds of copy/m);

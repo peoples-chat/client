@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Leaving, handing over, ending, the recovery card and quarantined groups, at phone and desktop width, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 
@@ -47,8 +48,7 @@ async function openDetails(page: Page, group: string, query = "") {
 async function openQuarantined(page: Page, query: string) {
   await load(page, query);
   await page.getByTestId(page.viewportSize()?.width === 390 ? "open-settings" : "rail-profile").click();
-  await page.getByTestId("settings-more").click();
-  await page.getByTestId("settings-quarantined").click();
+  await openSettingsRow(page, "quarantined");
 }
 
 test.beforeEach(async ({ page }) => {
