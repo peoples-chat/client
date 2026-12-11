@@ -3,7 +3,7 @@
 // The version script, the release workflow (.github/workflows/build.yml) and its helper scripts.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -118,19 +118,6 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-/** build.yml with patches of docs/release/ applied, in order: proposals for the foreman to install. */
-function patchedWorkflow(...patches: string[]): string {
-  const root = mkdtempSync(join(tmpdir(), "peoples-chat-workflow-"));
-  try {
-    mkdirSync(join(root, ".github/workflows"), { recursive: true });
-    cpSync(".github/workflows/build.yml", join(root, ".github/workflows/build.yml"));
-    for (const patch of patches) execFileSync("git", ["apply", join(process.cwd(), "docs/release", patch)], { cwd: root });
-    return read(join(root, ".github/workflows/build.yml"));
-  } finally {
-    rmSync(root, { recursive: true });
-  }
-}
-
 type Value = string | boolean | null | Value[];
 
 /**
@@ -204,17 +191,10 @@ function evaluate(expression: string, vars: Record<string, string>): string {
   return new Function(`return (${js});`)() as string;
 }
 
-// The installed workflow keeps every release's symbols (#1098, applied by the foreman on 2026-12-08).
-// play-completed.patch rolls internal-track Play uploads out at once (#378, updates plan card 2): not installed yet.
-// release-cache.patch builds no simulator app on tags, and fills main's Rust cache for them (#514): not installed yet.
-const proposals = [
-  ["build.yml", read(".github/workflows/build.yml"), true, false, false],
-  ["build.yml with play-completed.patch", patchedWorkflow("play-completed.patch"), true, true, false],
-  ["build.yml with release-cache.patch", patchedWorkflow("release-cache.patch"), true, false, true],
-  ["build.yml with both patches", patchedWorkflow("play-completed.patch", "release-cache.patch"), true, true, true],
-] as const;
-
-describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns) => {
+// The workflow keeps every release's symbols (#1098), rolls internal-track Play uploads out at once (#378, updates plan
+// card 2), builds no simulator app on tags, and fills main's Rust cache for them (#514).
+describe("build.yml", () => {
+  const source = read(".github/workflows/build.yml");
   const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
@@ -233,14 +213,10 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
   // Brian, 2026-12-11: a full build for a release or by hand, not on every push to main.
   // #514: and a cache run on a push to main that changes the Rust dependencies or toolchain, or by hand.
   it("runs on the decided triggers", () => {
-    expect(workflow.on).toEqual(
-      cacheRuns
-        ? {
-            push: { tags: ["v*"], branches: ["main"], paths: ["src-tauri/Cargo.lock", "rust-toolchain.toml"] },
-            workflow_dispatch: { inputs: { cache_only: { description: expect.any(String), type: "boolean", default: false } } },
-          }
-        : { push: { tags: ["v*"] }, workflow_dispatch: null },
-    );
+    expect(workflow.on).toEqual({
+      push: { tags: ["v*"], branches: ["main"], paths: ["src-tauri/Cargo.lock", "rust-toolchain.toml"] },
+      workflow_dispatch: { inputs: { cache_only: { description: expect.any(String), type: "boolean", default: false } } },
+    });
     expect(source).toContain("# A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).");
   });
 
@@ -270,11 +246,11 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
     const build = (config = '{"build":{"devUrl":null}}') => `run tauri -- build --target the-target --no-sign --config ${config}`;
     // With symbols (#1098): cargo strips only the macOS app (and makes its .dSYM: the profile's packed split); Linux keeps
     // them in the binary, not a .dwp, and splits them off before the bundler packs it.
-    const strip = (os: string) => (withSymbols && os !== "macOS" ? "none" : "unset") + (withSymbols && os === "Linux" ? " split=off" : "");
+    const strip = (os: string) => (os !== "macOS" ? "none" : "unset") + (os === "Linux" ? " split=off" : "");
     const split = '{"build":{"devUrl":null,"beforeBundleCommand":"node scripts/symbols.ts split the-target"}}';
     expect(run("Windows")).toBe(`${build()} -- --no-default-features perl=C:\\Strawberry\\perl\\bin\\perl.exe strip=${strip("Windows")}`);
     expect(run("macOS")).toBe(`${build()} perl=unset strip=unset`);
-    expect(run("Linux")).toBe(`${build(withSymbols ? split : undefined)} perl=unset strip=${strip("Linux")}`);
+    expect(run("Linux")).toBe(`${build(split)} perl=unset strip=${strip("Linux")}`);
     expect(read("docs/release/README.md")).toContain("`OPENSSL_SRC_PERL`");
   });
 
@@ -306,12 +282,11 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
     expect((upload as { with?: Record<string, string> } | undefined)?.with?.packageName).toBe(identifier(join(import.meta.dirname, ".."), "android"));
   });
 
-  it(playCompleted ? "rolls internal-track Play uploads out at once, other tracks stay drafts" : "leaves Play uploads as drafts", () => {
+  it("rolls internal-track Play uploads out at once, other tracks stay drafts", () => {
     const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@")) as Step & { with: { track: string; status: string } };
     const play = (vars: Record<string, string>) => ({ track: evaluate(upload.with.track, vars), status: evaluate(upload.with.status, vars) });
-    const internal = playCompleted ? "completed" : "draft";
-    expect(play({})).toEqual({ track: "internal", status: internal });
-    expect(play({ PLAY_TRACK: "internal" })).toEqual({ track: "internal", status: internal });
+    expect(play({})).toEqual({ track: "internal", status: "completed" });
+    expect(play({ PLAY_TRACK: "internal" })).toEqual({ track: "internal", status: "completed" });
     for (const track of ["alpha", "beta", "production"]) expect(play({ PLAY_TRACK: track })).toEqual({ track, status: "draft" });
     // The variable still decides when it is set: draft to roll out by hand, completed on another track.
     expect(play({ PLAY_RELEASE_STATUS: "draft" })).toEqual({ track: "internal", status: "draft" });
@@ -388,7 +363,7 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
     }
   });
 
-  it.runIf(withSymbols)("keeps every release build's symbols as an artifact named with the version (#1098)", () => {
+  it("keeps every release build's symbols as an artifact named with the version (#1098)", () => {
     const uploads = steps.filter(({ name }) => name === "Upload symbols") as (Step & { job: string; with?: Record<string, string> })[];
     const artifact = (build: string) => `symbols-\${{ needs.config.outputs.version }}-${build}`;
     expect(uploads.map(({ job, with: options }) => [job, options?.name, options?.path])).toEqual([
@@ -402,7 +377,7 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
       expect(options?.["retention-days"]).toBe(90);
     }
     // Android keeps them for a release build: a tag's (and not a cache run's).
-    const tagOnly = cacheRuns ? "startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'" : "startsWith(github.ref, 'refs/tags/v')";
+    const tagOnly = "startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'";
     expect(uploads.at(-1)?.if).toBe(tagOnly);
     // What each desktop build keeps: rustc's .dSYM, the Linux split's .debug, MSVC's .pdb.
     const matrix = job("build-desktop").strategy?.matrix.include as { target: string; symbols: string }[];
@@ -437,9 +412,8 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns
   });
 });
 
-describe("release-cache.patch (#514)", () => {
-  const installed = parse(read(".github/workflows/build.yml")) as Workflow;
-  const patched = parse(patchedWorkflow("release-cache.patch")) as Workflow;
+describe("build.yml's Rust cache runs (#514)", () => {
+  const workflow = parse(read(".github/workflows/build.yml")) as Workflow;
   const compiling = ["build-desktop", "build-macos-appstore", "build-ios-appstore", "build-android"];
   const outputs = (value: "true" | "false", cache: "true" | "false") =>
     ({ cache, publish: value, upload: value, "macos-appstore": value, "ios-appstore": value, "android-signing": value, play: value }) as const;
@@ -459,28 +433,62 @@ describe("release-cache.patch (#514)", () => {
     return { ...step, with: options };
   };
   const key = (step: Step & { job: string }) => `${step.job}: ${step.name}`;
-  // config's script changed (it knows a cache run): its outputs are compared below by running both scripts.
-  const same = (steps: (Step & { job: string })[]) => steps.filter((step) => key(step) !== "config: Look for secrets and variables").map(what);
+  /** The jobs a run runs, and the steps of those jobs it leaves out. */
+  const shape = (run: Run) => {
+    const steps = runningSteps(workflow, run);
+    const jobs = [...new Set(steps.map(({ job }) => job))];
+    const ran = new Set(steps.map(key));
+    const skipped = jobs.flatMap((job) => (workflow.jobs[job] as Job).steps.map((step) => key({ job, ...step }))).filter((name) => !ran.has(name));
+    return { jobs, skipped };
+  };
+  const androidTagOnly = [
+    "build-android: Decode Android upload key",
+    "build-android: Build Android app (APK and App Bundle)",
+    "build-android: Remove Android upload key",
+    "build-android: Check the symbols",
+    "build-android: Upload symbols",
+  ];
 
-  it("runs a tag's release as before, without the simulator app", () => {
-    for (const value of ["true", "false"] as const) {
-      const before = runningSteps(installed, tag(value)).filter(({ job }) => job !== "build-ios-simulator");
-      expect(same(runningSteps(patched, tag(value)))).toEqual(same(before));
-      expect(runningSteps(installed, tag(value)).some(({ job }) => job === "build-ios-simulator")).toBe(true);
-    }
-    expect(patched.jobs["release-stable"]?.needs).toEqual(["config", "build-desktop", "build-macos-appstore", "build-ios-appstore", "build-android"]);
+  it("runs a tag's release in full, without the simulator app or the cache run's builds", () => {
+    expect(shape(tag("true"))).toEqual({
+      jobs: ["config", ...compiling, "upload-play", "release-stable"],
+      skipped: [
+        "build-ios-appstore: Build iOS app for the Rust cache (unsigned)",
+        "build-android: Build Android debug APK",
+        "build-android: Build Android app for the Rust cache (unsigned)",
+      ],
+    });
+    // Without secrets or publishing: the unsigned builds, and an unsigned Android release build.
+    expect(shape(tag("false"))).toEqual({
+      jobs: ["config", "build-desktop", "build-android"],
+      skipped: [
+        "build-android: Build Android debug APK",
+        "build-android: Build Android app for the Rust cache (unsigned)",
+        "build-android: Decode Android upload key",
+      ],
+    });
+    expect(workflow.jobs["release-stable"]?.needs).toEqual(["config", "build-desktop", "build-macos-appstore", "build-ios-appstore", "build-android"]);
   });
 
-  it("runs a plain run by hand as before, simulator app included", () => {
-    for (const value of ["true", "false"] as const) {
-      const steps = runningSteps(patched, dispatch(value));
-      expect(same(steps)).toEqual(same(runningSteps(installed, dispatch(value))));
-      expect(steps.some(({ job }) => job === "build-ios-simulator")).toBe(true);
-    }
+  it("runs a plain run by hand with the simulator app, and none of a tag's own steps", () => {
+    expect(shape(dispatch("true"))).toEqual({
+      jobs: ["config", "build-desktop", "build-macos-appstore", "build-ios-appstore", "build-ios-simulator", "build-android"],
+      skipped: [
+        "config: Check that a release tag is the version",
+        "build-ios-appstore: Build iOS app for the Rust cache (unsigned)",
+        "build-ios-appstore: Set TestFlight release notes",
+        "build-android: Build Android app for the Rust cache (unsigned)",
+        ...androidTagOnly,
+      ],
+    });
+    expect(shape(dispatch("false"))).toEqual({
+      jobs: ["config", "build-desktop", "build-ios-simulator", "build-android"],
+      skipped: ["config: Check that a release tag is the version", "build-android: Build Android app for the Rust cache (unsigned)", ...androidTagOnly],
+    });
   });
 
   it.each(cacheRuns)("on %s compiles every release job's Rust, and signs, uploads and publishes nothing", (_, run) => {
-    const steps = runningSteps(patched, run);
+    const steps = runningSteps(workflow, run);
     const jobs = [...new Set(steps.map(({ job }) => job))];
     expect(jobs).toEqual(["config", ...compiling]);
     const unsafe = steps.filter(
@@ -491,7 +499,7 @@ describe("release-cache.patch (#514)", () => {
     );
     expect(unsafe.map(key)).toEqual([]);
     // Each compiling job restores and saves its cache as a tag's run of it does: same job, same inputs, so the same keys.
-    const release = runningSteps(patched, tag("true"));
+    const release = runningSteps(workflow, tag("true"));
     const cache = (list: typeof steps, job: string) => what(list.find((step) => step.job === job && step.uses?.startsWith("swatinem/rust-cache@")) as Step & { job: string });
     for (const job of compiling) expect([job, cache(steps, job)]).toEqual([job, cache(release, job)]);
     // It runs nothing a tag's run does not, apart from the unsigned builds of the two jobs whose release build signs.
@@ -503,7 +511,7 @@ describe("release-cache.patch (#514)", () => {
   });
 
   it("builds what a tag builds: the same targets, profile and configuration", () => {
-    const step = (job: string, name: string) => patched.jobs[job]?.steps.find((step) => step.name === name);
+    const step = (job: string, name: string) => workflow.jobs[job]?.steps.find((step) => step.name === name);
     const ios = step("build-ios-appstore", "Build iOS app for the Rust cache (unsigned)");
     expect(ios?.run).toBe(`npm run tauri -- ios build --ci --no-sign --archive-only --config '{"build":{"devUrl":null}}'`);
     expect(ios?.env).toBeUndefined();
@@ -513,14 +521,14 @@ describe("release-cache.patch (#514)", () => {
     const android = step("build-android", "Build Android app for the Rust cache (unsigned)");
     expect(android?.run).toBe(step("build-android", "Build Android app (APK and App Bundle)")?.run);
     expect(android?.env).toBeUndefined();
-    // Desktop and the Mac App Store build compile unsigned already: a cache run runs the same step.
+    // Desktop and the Mac App Store build compile unsigned already: a cache run runs the same step as a tag.
     for (const [job, name] of [["build-desktop", "Build Tauri app"], ["build-macos-appstore", "Build Tauri app (Apple Silicon)"]] as const) {
-      expect(step(job, name)).toEqual(installed.jobs[job]?.steps.find((step) => step.name === name));
+      expect([job, step(job, name)?.if, JSON.stringify(step(job, name)).includes("secrets.")]).toEqual([job, undefined, false]);
     }
   });
 
   it("saves the Rust caches on main, not on a tag, whose caches nothing else could restore", () => {
-    const caches = Object.entries(patched.jobs).flatMap(([job, { steps }]) =>
+    const caches = Object.entries(workflow.jobs).flatMap(([job, { steps }]) =>
       steps.filter(({ uses }) => uses?.startsWith("swatinem/rust-cache@")).map((step) => [job, (step as Step & { with: Record<string, string> }).with["save-if"]]),
     );
     const saveIf = "${{ !startsWith(github.ref, 'refs/tags/') }}";
@@ -536,7 +544,7 @@ describe("release-cache.patch (#514)", () => {
   });
 
   it("knows a cache run in config, and then lets nothing be signed, uploaded or published", () => {
-    const step = patched.jobs.config?.steps.find(({ name }) => name === "Look for secrets and variables") as Step & { env: Record<string, string> };
+    const step = workflow.jobs.config?.steps.find(({ name }) => name === "Look for secrets and variables") as Step & { env: Record<string, string> };
     const cache = (event: string, ref: string, cacheOnly: boolean | null) =>
       expression(step.env.CACHE as string, { "github.event_name": event, "github.ref": ref, "inputs.cache_only": cacheOnly });
     expect(cache("push", "refs/heads/main", null)).toBe(true);
@@ -545,14 +553,13 @@ describe("release-cache.patch (#514)", () => {
     expect(cache("workflow_dispatch", "refs/heads/main", false)).toBe(false);
     expect(cache("workflow_dispatch", "refs/tags/v1.2.3", false)).toBe(false);
     // The step's own script, with every secret there (or none) and publishing on (or off).
-    const before = installed.jobs.config?.steps.find(({ name }) => name === "Look for secrets and variables") as Step;
-    const run = (cacheRun: boolean, value = "true", script = step.run) => {
+    const run = (cacheRun: boolean, value = "true") => {
       const dir = mkdtempSync(join(tmpdir(), "peoples-chat-config-"));
       try {
         const output = join(dir, "output");
         const names = ["PUBLISH", "STORE_API", "SIGNING", "MACOS", "MACOS_ENTITLEMENTS", "IOS", "ANDROID_SIGNING", "PLAY"];
         const secrets = Object.fromEntries(names.map((name) => [name, value]));
-        execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script as string], {
+        execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run as string], {
           env: { ...process.env, ...secrets, CACHE: String(cacheRun), GITHUB_OUTPUT: output },
           stdio: "ignore",
         });
@@ -565,19 +572,19 @@ describe("release-cache.patch (#514)", () => {
     expect(run(true)).toEqual({ cache: "true", ...all("false") });
     expect(run(true, "false")).toEqual({ cache: "true", ...all("false") });
     expect(run(false)).toEqual({ cache: "false", ...all("true") });
-    // Any other run gets what it got before.
-    for (const value of ["true", "false"]) expect(run(false, value)).toEqual({ cache: "false", ...run(false, value, before.run) });
-    expect((patched.jobs.config as Job & { outputs: Record<string, string> }).outputs.cache).toBe("${{ steps.config.outputs.cache }}");
+    // Any other run gets what its secrets and variables allow.
+    expect(run(false, "false")).toEqual({ cache: "false", ...all("false") });
+    expect((workflow.jobs.config as Job & { outputs: Record<string, string> }).outputs.cache).toBe("${{ steps.config.outputs.cache }}");
   });
 
   it("builds the simulator app only by hand", () => {
-    expect(patched.jobs["build-ios-simulator"]?.if).toBe("github.event_name == 'workflow_dispatch' && needs.config.outputs.cache != 'true'");
-    expect(installed.jobs["build-ios-simulator"]?.if).toBeUndefined();
+    expect(workflow.jobs["build-ios-simulator"]?.if).toBe("github.event_name == 'workflow_dispatch' && needs.config.outputs.cache != 'true'");
   });
 
-  it("is documented", () => {
+  it("is documented as installed: no patches wait for the foreman", () => {
     const readme = read("docs/release/README.md");
-    expect(readme).toContain("| [release-cache.patch](release-cache.patch) |");
+    expect(readme).not.toMatch(/\.patch\b|not installed yet/i);
+    expect(existsSync("docs/release/play-completed.patch") || existsSync("docs/release/release-cache.patch")).toBe(false);
     expect(readme).toContain("## The Rust cache");
     expect(readme).toContain("`cache_only`");
   });

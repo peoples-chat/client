@@ -340,7 +340,8 @@ describe("no dev server in a release build", () => {
   it("leaves it out of every release build of the CI workflow too, and only debug builds keep it", () => {
     const workflow = read(".github/workflows/build.yml").split("\n");
     const builds = workflow.filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
-    expect(builds.length).toBe(6);
+    // Six, and the cache run's unsigned iOS and Android release builds (#514).
+    expect(builds.length).toBe(8);
     // The desktop build passes its patch in `$config` (#1098: Linux adds the symbols split); each value it may take.
     const assigned = workflow
       .map((line) => /^\s*config=(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*$/.exec(line))
