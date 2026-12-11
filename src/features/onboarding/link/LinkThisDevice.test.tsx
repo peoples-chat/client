@@ -260,19 +260,23 @@ describe("how a link ends on the new device", () => {
     await shown("sign-in-screen");
   });
 
-  // Devices link by QR code only (#473): no emoji comparison follows, neither offered nor opened.
+  // Devices link by QR code only (#473): no emoji comparison follows, neither offered nor opened. Where the devices could
+  // not check MDK's emoji with each other, or another device kept answering first, the link ends (spike #474, card 2).
   it.each([
-    ["the link failed (section 7)", { type: "ended", reason: "linkFailed" }],
-    ["the devices could not compare MDK's emoji themselves (6.7 step 5)", { type: "compareCodes", accountIdHex: fakeLinkedAccount.accountIdHex }],
-  ] as const)("says it is signed in but not linked, and opens the chats with no emoji comparison, when %s", async (_, state) => {
+    ["the link failed (section 7)", "linkFailed", "You’re signed in, but this device isn’t linked yet."],
+    ["the devices could not check MDK's emoji with each other", "notVerified", "someone else may have your profile key"],
+    ["another device answered first three times", "answeredElsewhere", "Another of your devices answered this request."],
+  ] as const)("says it is signed in but not linked, and opens the chats with no emoji comparison, when %s", async (_, reason, words) => {
     fakeLinkTiming.scanAfter = 60_000;
     const page = await openLink();
     await within(page).findByTestId("link-code");
     // The key moved and was installed; MDK did not link.
     signedInAsAnna();
-    say(state);
-    const ended = await within(page).findByTestId("link-ended-linkFailed");
-    expect(ended.textContent).toBe("You’re signed in, but this device isn’t linked yet.It doesn’t get the chats of your other device.");
+    say({ type: "ended", reason });
+    const ended = await within(page).findByTestId(`link-ended-${reason}`);
+    expect(ended.textContent).toContain(words);
+    // Signed in: no code again, the way on is into the chats.
+    expect(within(page).queryByTestId("link-retry")).toBeNull();
     expect(page.textContent).not.toContain("emoji");
     await press("link-open-chats");
     await shown("chats");

@@ -5,7 +5,10 @@
 //! by the devices. And the ways the user stops it.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -268,9 +271,7 @@ async fn a_new_device_shows_a_code_the_old_one_scans_and_it_is_signed_in_and_lin
     let done = |state: &CodeLinkState| {
         matches!(
             state,
-            CodeLinkState::Linked { .. }
-                | CodeLinkState::CompareCodes { .. }
-                | CodeLinkState::Ended { .. }
+            CodeLinkState::Linked { .. } | CodeLinkState::Ended { .. }
         )
     };
     // No code is left in these states: their JSON can show in a failure.
@@ -551,9 +552,7 @@ async fn an_old_device_shows_a_code_the_new_one_scans_the_user_taps_its_emoji_an
     let done = |state: &CodeLinkState| {
         matches!(
             state,
-            CodeLinkState::Linked { .. }
-                | CodeLinkState::CompareCodes { .. }
-                | CodeLinkState::Ended { .. }
+            CodeLinkState::Linked { .. } | CodeLinkState::Ended { .. }
         )
     };
     let json = |state: CodeLinkState| serde_json::to_value(state).expect("serialise");
@@ -853,9 +852,7 @@ async fn both_done(
     let done = |state: &CodeLinkState| {
         matches!(
             state,
-            CodeLinkState::Linked { .. }
-                | CodeLinkState::CompareCodes { .. }
-                | CodeLinkState::Ended { .. }
+            CodeLinkState::Linked { .. } | CodeLinkState::Ended { .. }
         )
     };
     let json = |state: CodeLinkState| serde_json::to_value(state).expect("serialise");
@@ -1029,11 +1026,14 @@ async fn a_device_signed_in_to_another_profile_is_told_so_on_both_devices() {
     new.owner.shut_down().await;
 }
 
-/// Someone else holds the profile key and runs it on a device of their own, which answers the new device's request
-/// before the old device can and links it at once (spike #474, section 4). The new device must not join their group, and
-/// nothing is linked to the user's.
+/// Someone else holds the profile key and runs it on a device of their own, which answers whatever asks and links it at
+/// once (spike #474, section 4); the old device's MDK pauses as it says go, so the attacker answers the new device's
+/// first request first. Which device wins the requests after that is MDK's race (`link_step_tests.rs` drives it
+/// exactly). Whatever happens, the new device never joins the attacker's group and nobody compares emoji: it is
+/// linked to the user's own group, or both devices end "answered elsewhere" or "not verified" with nothing linked and
+/// no request of the new device left live.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
+async fn an_attacker_with_the_key_who_answers_first_never_gets_the_new_device() {
     let _turn = TURN.lock().await;
     let relay = TestRelay::start().await;
     let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
@@ -1043,17 +1043,15 @@ async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
 
     // The old device's MDK pauses as it says go, so that the attacker's answers the request first.
     let pausing = old.owner.clone();
-    let paused = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let paused = Arc::new(AtomicBool::new(false));
     let once = paused.clone();
     *old.on_state.lock().expect("hook") = Some(Box::new(move |state| {
-        if matches!(state, CodeLinkState::Linking { .. })
-            && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
+        if matches!(state, CodeLinkState::Linking { .. }) && !once.swap(true, Ordering::SeqCst) {
             tokio::spawn(pausing.suspend());
         }
     }));
     // The attacker's device links whatever asks, at once.
-    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
     let attacking = {
         let lease = attacker.owner.lease().expect("lease");
         let runtime = lease.runtime.clone();
@@ -1061,7 +1059,7 @@ async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
         let stop = stop.clone();
         tokio::spawn(async move {
             let mut answered = false;
-            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            while !stop.load(Ordering::SeqCst) {
                 if let Ok(snapshot) = runtime.device_link_snapshot(&account_ref).await {
                     for prompt in snapshot.prompts {
                         if matches!(
@@ -1088,7 +1086,7 @@ async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
         .await
         .expect("scan");
     assert!(old.links.approve());
-    // Once the attacker has answered, the old device's MDK runs again and sees the request answered elsewhere.
+    // Once the attacker has answered, the old device's MDK runs again.
     let resumed =
         async {
             loop {
@@ -1110,49 +1108,67 @@ async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
     tokio::time::timeout(Duration::from_secs(120), resumed)
         .await
         .expect("the attacker answered");
-    assert!(paused.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(paused.load(Ordering::SeqCst));
 
     let (new_end, old_end) = both_done(&new, &old).await;
-    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    stop.store(true, Ordering::SeqCst);
     assert!(
         attacking.await.expect("the attacker"),
         "the attacker answered"
     );
-    // Both devices end, with the same words: another device answered, or the devices could not check each other.
-    let ended = |reason| serde_json::to_value(CodeLinkState::Ended { reason }).expect("serialise");
-    assert!(
-        [
-            CodeLinkEndReason::AnsweredElsewhere,
-            CodeLinkEndReason::NotVerified
-        ]
-        .into_iter()
-        .any(|reason| new_end == ended(reason)),
-        "{new_end}"
-    );
-    assert_eq!(new_end, old_end);
-    // The new device did not confirm the attacker's code, so it joined no group: neither the attacker's group nor the
-    // user's has another device, and the new device is not joining or linked.
+    // The attacker's group never got the new device.
     assert_eq!(attacker.devices(&account).await, 0);
-    assert_eq!(old.devices(&account).await, 0);
-    let lease = new.owner.lease().expect("lease");
-    let snapshot = lease
-        .runtime
-        .device_link_snapshot(&account.account_ref)
-        .await
-        .expect("snapshot");
-    drop(lease);
-    assert!(
-        !matches!(
-            snapshot.new_device,
-            Some(
-                marmot_app::NewDeviceLinkState::Joining
-                    | marmot_app::NewDeviceLinkState::Linked
-                    | marmot_app::NewDeviceLinkState::WaitingForOtherDevice
-            )
-        ),
-        "{:?}",
-        snapshot.new_device
+    let linked = serde_json::to_value(CodeLinkState::Linked {
+        account_id_hex: account.account_id_hex.clone(),
+    })
+    .expect("serialise");
+    if new_end == linked {
+        // The old device won a later request: linked to the user's own group, on both devices.
+        assert_eq!(old_end, linked);
+        assert_eq!(old.devices(&account).await, 2);
+    } else {
+        let ended =
+            |reason| serde_json::to_value(CodeLinkState::Ended { reason }).expect("serialise");
+        assert!(
+            [
+                CodeLinkEndReason::AnsweredElsewhere,
+                CodeLinkEndReason::NotVerified
+            ]
+            .into_iter()
+            .any(|reason| new_end == ended(reason)),
+            "{new_end}"
+        );
+        assert_eq!(new_end, old_end);
+        assert_eq!(old.devices(&account).await, 0);
+        let lease = new.owner.lease().expect("lease");
+        let snapshot = lease
+            .runtime
+            .device_link_snapshot(&account.account_ref)
+            .await
+            .expect("snapshot");
+        drop(lease);
+        assert!(
+            !matches!(
+                snapshot.new_device,
+                Some(
+                    marmot_app::NewDeviceLinkState::Joining
+                        | marmot_app::NewDeviceLinkState::Linked
+                        | marmot_app::NewDeviceLinkState::WaitingForOtherDevice
+                        | marmot_app::NewDeviceLinkState::WaitingForAnswer
+                        | marmot_app::NewDeviceLinkState::Comparing { .. }
+                )
+            ),
+            "{:?}",
+            snapshot.new_device
+        );
+    }
+    // Never an emoji screen on the new device.
+    let states = names(&new.told);
+    assert_eq!(
+        states[..3],
+        ["showingCode", "waitingForApproval", "linking"]
     );
+    assert_eq!(states.len(), 4);
     assert_eq!(old.links.key_reads(), 0);
     old.owner.shut_down().await;
     new.owner.shut_down().await;

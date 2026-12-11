@@ -3059,8 +3059,8 @@ export type CodeLinkEndReason =
 /**  A join: the new device is signed in to another profile than the one open on the old device. Nothing was shared. */
 "otherProfile" | 
 /**
- *  A join: another device of the profile answered the new device's request first, so this one could not check it.
- *  Nothing was linked.
+ *  Another device of the profile answered the new device's request first, three times in a row, so the old device
+ *  could not check it. Nothing was linked: close the app on the other devices and try again.
  */
 "answeredElsewhere" | 
 /**
@@ -3069,8 +3069,9 @@ export type CodeLinkEndReason =
  */
 "otherDeviceOutdated" | 
 /**
- *  A join: the devices could not check MDK's pairing with each other, so nothing was linked. If it repeats, someone
- *  else may hold the profile key.
+ *  The devices could not check MDK's pairing with each other (the emoji differ, no request came, or two were live
+ *  at once), so nothing was linked. If it repeats, someone else may hold the profile key. After the key moved, the
+ *  new device stays signed in and can be linked by code again.
  */
 "notVerified";
 
@@ -3117,14 +3118,9 @@ export type CodeLinkState =
 { type: "sending" } | 
 /**
  *  Both: the key moved, or in a join the old device said go; MDK's pairing runs and the devices compare its emoji
- *  themselves.
+ *  themselves. The user never compares them: where the devices cannot, the link ends (spike #474, section 2).
  */
 { type: "linking"; accountIdHex: string } | 
-/**
- *  Both: the devices could not compare for the user, so the user compares MDK's emoji as after any sign-in
- *  (`deviceLinkSnapshot`).
- */
-{ type: "compareCodes"; accountIdHex: string } | 
 /**  Both: linked. */
 { type: "linked"; accountIdHex: string } | { type: "ended"; reason: CodeLinkEndReason };
 
