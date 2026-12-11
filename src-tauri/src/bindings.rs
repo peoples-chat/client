@@ -57,6 +57,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             push::PushStatusChanged,
             radio::notice::RadioContactInRange,
             runtime::RuntimeStateChanged,
+            crate::updates::UpdateStatusChanged,
         ])
         // What the next areas need on both sides, before a command uses it.
         .typ::<ipc::SelfMembership>()

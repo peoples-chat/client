@@ -672,3 +672,70 @@ describe("TestFlight notes", () => {
     expect(never.waits()).toBe(29);
   });
 });
+
+// The updater of the direct downloads (docs/updates.md, docs/updates-plan.md 4.1 and card 3, #379).
+describe("the updater", () => {
+  const cargo = read("src-tauri/Cargo.toml");
+  const conf = JSON.parse(read("src-tauri/tauri.updater.conf.json")) as {
+    plugins: { updater: Record<string, unknown> & { pubkey: string; endpoints: string[] } };
+  };
+  const placeholder = conf.plugins.updater.pubkey.includes("PLACEHOLDER-UPDATER-PUBLIC-KEY");
+  const workflow = parse(read(".github/workflows/build.yml")) as Workflow;
+  const asksForUpdater = (job: Job) => /features[^"\n]*\bupdater\b|tauri\.updater\.conf\.json/.test(JSON.stringify(job.steps));
+
+  it("is a feature that is off by default, with the plugin on computers only", () => {
+    expect(cargo).toMatch(/^updater = \["dep:tauri-plugin-updater"\]$/m);
+    expect(cargo).toMatch(/^default = \["calls-media"\]$/m);
+    const desktop = cargo.slice(cargo.indexOf(`[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]`));
+    const section = desktop.slice(0, desktop.indexOf("\n[", 1));
+    expect(section).toMatch(/^tauri-plugin-updater = \{ version = "2", optional = true \}$/m);
+    expect(cargo.match(/^tauri-plugin-updater = /gm)).toHaveLength(1);
+  });
+
+  it("is linked only with the feature, and never into a phone's build", () => {
+    const tree = (...options: string[]) =>
+      execFileSync(
+        "cargo",
+        ["tree", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--edges", "normal,build", "--prefix", "none", ...options],
+        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      );
+    const plugin = /^tauri-plugin-updater v/m;
+    const byDefault = tree("--target", "all");
+    expect(byDefault).toMatch(/^tauri v/m);
+    expect(byDefault).not.toMatch(plugin);
+    for (const phone of ["aarch64-apple-ios", "aarch64-linux-android"]) {
+      expect([phone, plugin.test(tree("--features", "updater", "--target", phone))]).toEqual([phone, false]);
+    }
+    for (const computer of ["aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]) {
+      expect([computer, plugin.test(tree("--features", "updater", "--target", computer))]).toEqual([computer, true]);
+    }
+  });
+
+  it("is never built into the Mac App Store's, the phones' or the simulator's builds", () => {
+    for (const name of ["build-macos-appstore", "build-ios-appstore", "build-ios-simulator", "build-android"]) {
+      expect([name, asksForUpdater(workflow.jobs[name] as Job)]).toEqual([name, false]);
+    }
+  });
+
+  it("stays out of every release build while its public key is the placeholder (#511)", () => {
+    expect(placeholder).toBe(true);
+    for (const [name, job] of Object.entries(workflow.jobs)) expect([name, asksForUpdater(job)]).toEqual([name, false]);
+    // And a release build with it does not compile (build.rs, src-tauri/src/updates/key.rs).
+    expect(read("src-tauri/build.rs")).toContain('env::var("PROFILE").as_deref() != Ok("release")');
+  });
+
+  it("asks GitHub's latest release for a manifest whose signatures carry their version", () => {
+    const { updater } = conf.plugins;
+    expect(updater.endpoints).toEqual(["https://github.com/peoples-chat/client/releases/latest/download/latest.json"]);
+    expect(updater.requireSignedVersion).toBe(true);
+    expect(Object.keys(updater).sort()).toEqual(["endpoints", "pubkey", "requireSignedVersion", "windows"]);
+    expect(updater.windows).toEqual({ installMode: "passive" });
+  });
+
+  it("has its configuration in its own file, and the page cannot reach the plugin", () => {
+    const base = JSON.parse(read("src-tauri/tauri.conf.json")) as { plugins: object; bundle: object };
+    expect(base.plugins).not.toHaveProperty("updater");
+    expect(base.bundle).not.toHaveProperty("createUpdaterArtifacts");
+    expect(read("src-tauri/capabilities/main.json")).not.toContain("updater");
+  });
+});

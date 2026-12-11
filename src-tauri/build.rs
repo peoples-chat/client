@@ -19,8 +19,28 @@ fn main() {
         }
         renamed_engine();
     }
+    updater_key();
     build_id(&os);
     tauri_build::build();
+}
+
+#[path = "src/updates/key.rs"]
+mod key;
+
+/// No release build has the updater without the real public key (docs/updates.md, #511): the plugin would check every
+/// download against the placeholder and install nothing, and the app would still ask GitHub.
+fn updater_key() {
+    let conf = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("manifest directory"))
+        .join("tauri.updater.conf.json");
+    println!("cargo:rerun-if-changed={}", conf.display());
+    if env::var_os("CARGO_FEATURE_UPDATER").is_none()
+        || env::var("PROFILE").as_deref() != Ok("release")
+    {
+        return;
+    }
+    if let Some(refusal) = key::release_refusal(&fs::read_to_string(&conf).unwrap_or_default()) {
+        panic!("{refusal}");
+    }
 }
 
 /// A GNU build id in the ELF binaries (#1098): a tombstone names the library by it, Google Play matches the symbols of

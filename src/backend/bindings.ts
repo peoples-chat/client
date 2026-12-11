@@ -1333,6 +1333,16 @@ export const commands = {
 	 *  unavailable") in its details, and nothing is sent. It answers once the message was published, as a poll does.
 	 */
 	sendThreadMessage: (scopeId: U64Text, groupIdHex: string, parentMessageIdHex: string, text: string, tags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_thread_message", { scopeId, groupIdHex, parentMessageIdHex, text, tags }, options)),
+	/**  Where the updater is, the version that runs and the choice of automatic checks. */
+	updateStatus: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateStatus_Serialize>("update_status", undefined, options),
+	/**  "Check now": asks at once, whatever the time of the last check. A check under way is waited for. */
+	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateStatus_Serialize>("check_for_update", undefined, options),
+	/**  Downloads the update the last check found, after the user agreed. `updateStatusChanged` tells its progress. */
+	downloadUpdate: (options?: InvokeOptions) => typedError<UpdateStatus_Serialize, UpdateError>(__TAURI_INVOKE("download_update", undefined, options)),
+	/**  "Restart now": installs the downloaded update and starts the app again. When installing fails, the status says so. */
+	restartToUpdate: (options?: InvokeOptions) => typedError<UpdateStatus_Serialize, UpdateError>(__TAURI_INVOKE("restart_to_update", undefined, options)),
+	/**  Turns the automatic checks on or off. They are on until the user turns them off. */
+	setAutomaticUpdateChecks: (enabled: boolean, options?: InvokeOptions) => typedError<UpdateStatus_Serialize, UpdateError>(__TAURI_INVOKE("set_automatic_update_checks", { enabled }, options)),
 };
 
 /** Events */
@@ -1365,6 +1375,7 @@ export const events = {
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
+	updateStatusChanged: makeEvent<UpdateStatusChanged_Serialize, UpdateStatusChanged_Deserialize>("update-status-changed"),
 };
 
 /* Constants */
@@ -8811,6 +8822,108 @@ export type UnrecognizedSignIn_Serialize = {
 	/**  A device this one linked is missing from the list. False says nothing. */
 	previouslyLinkedHere: boolean,
 };
+
+export type UpdateError = {
+	code: UpdateErrorCode,
+};
+
+/**  Why an update command did nothing. */
+export type UpdateErrorCode = 
+/**  There is no updater here: `UpdatePhase::Off` says why. */
+"off" | 
+/**  No update was found to download. */
+"nothingToDownload" | 
+/**  A download is under way. */
+"busy" | 
+/**  Nothing is downloaded to install. */
+"notReady" | 
+/**  The choice could not be written. Nothing changed. */
+"preferencesUnwritable";
+
+/**  Where the updater is. */
+export type UpdatePhase = UpdatePhase_Serialize | UpdatePhase_Deserialize;
+
+/**  Where the updater is. */
+export type UpdatePhase_Deserialize = 
+/**  No updater here, and why. */
+{ type: "off"; reason: UpdatesOff } | 
+/**  Nothing newer was found, or nothing was asked yet. */
+{ type: "idle" } | { type: "checking" } | 
+/**  A newer version is there. It is downloaded only when the user asks. */
+{ type: "available"; version: string; notes?: string | null } | 
+/**  Bytes so far, of `total` when the server said. */
+{ type: "downloading"; version: string; downloaded: number; total?: number | null } | 
+/**  Downloaded and its signature checked: "Restart now" installs it. */
+{ type: "ready"; version: string } | 
+/**  The last step failed. `version` is the update it was for, which can be downloaded again. */
+{ type: "failed"; stage: UpdateStage; version?: string | null };
+
+/**  Where the updater is. */
+export type UpdatePhase_Serialize = 
+/**  No updater here, and why. */
+{ type: "off"; reason: UpdatesOff } | 
+/**  Nothing newer was found, or nothing was asked yet. */
+{ type: "idle" } | { type: "checking" } | 
+/**  A newer version is there. It is downloaded only when the user asks. */
+{ type: "available"; version: string; notes: string | null } | 
+/**  Bytes so far, of `total` when the server said. */
+{ type: "downloading"; version: string; downloaded: number; total: number | null } | 
+/**  Downloaded and its signature checked: "Restart now" installs it. */
+{ type: "ready"; version: string } | 
+/**  The last step failed. `version` is the update it was for, which can be downloaded again. */
+{ type: "failed"; stage: UpdateStage; version: string | null };
+
+/**  What the updater failed at. */
+export type UpdateStage = "check" | "download" | "install";
+
+/**  The updater as the page shows it. */
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  The updater moved on: a check, a download's progress, a choice. */
+export type UpdateStatusChanged = UpdateStatusChanged_Serialize | UpdateStatusChanged_Deserialize;
+
+/**  The updater moved on: a check, a download's progress, a choice. */
+export type UpdateStatusChanged_Deserialize = {
+	status: UpdateStatus_Deserialize,
+};
+
+/**  The updater moved on: a check, a download's progress, a choice. */
+export type UpdateStatusChanged_Serialize = {
+	status: UpdateStatus_Serialize,
+};
+
+/**  The updater as the page shows it. */
+export type UpdateStatus_Deserialize = {
+	phase: UpdatePhase_Deserialize,
+	/**  The version that runs. */
+	currentVersion: string,
+	/**  Whether the app looks for updates by itself: at launch and a day after the last check. */
+	automaticChecks: boolean,
+	/**  Unix seconds of the last check that got an answer. */
+	lastCheckedAt?: number | null,
+};
+
+/**  The updater as the page shows it. */
+export type UpdateStatus_Serialize = {
+	phase: UpdatePhase_Serialize,
+	/**  The version that runs. */
+	currentVersion: string,
+	/**  Whether the app looks for updates by itself: at launch and a day after the last check. */
+	automaticChecks: boolean,
+	/**  Unix seconds of the last check that got an answer. */
+	lastCheckedAt: number | null,
+};
+
+/**  Why this app does not update itself. */
+export type UpdatesOff = 
+/**  This build has no updater: a phone, the Mac App Store, or a build without the feature `updater`. Its store updates it. */
+"notInBuild" | 
+/**  The build has the updater but not the real public key yet (#511): it would install nothing. */
+"noKey" | 
+/**  A `.deb` or `.rpm`: the user updates the system's packages (Brian's answer 8, 11 December 2026). */
+"packageManaged" | 
+/**  The app has a proxy that the updater would not go through, so nothing is asked of GitHub (White Noise's rule). */
+"proxy";
 
 /**  What a draft's attachments became on the media servers. The references stay in Rust, under `uploadId`. */
 export type UploadedAttachment = UploadedAttachment_Serialize | UploadedAttachment_Deserialize;

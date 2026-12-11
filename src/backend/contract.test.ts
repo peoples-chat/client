@@ -109,6 +109,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     why: "#423 (UI spec U35) is the back end only; #424 shows what each chat waits for, and Turn On Now is another card",
     names: ["accountDevicesActivation"],
   },
+  {
+    why: "#379 is the updater in the back end only (docs/updates.md); #381 has its screens: Settings > About, the dialog and Restart now",
+    names: ["updateStatus", "checkForUpdate", "downloadUpdate", "restartToUpdate", "setAutomaticUpdateChecks", "updateStatusChanged"],
+  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 

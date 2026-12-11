@@ -21,6 +21,10 @@ default = ["calls-media"]
 # call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does
 # not collide with SQLCipher's OpenSSL: scripts/webrtc-engine.ts prepares it, build.rs checks it (docs/calls.md).
 calls-media = ["dep:libwebrtc", "dep:tokio-stream"]
+# The updater of the direct downloads (docs/updates.md): only the jobs that build the .dmg, the Windows installer and the
+# AppImage may pass it, never the Mac App Store's or a phone's. Off by default, so a forgotten flag leaves it out. A release
+# build with it does not compile while tauri.updater.conf.json has the placeholder key (build.rs, #511).
+updater = ["dep:tauri-plugin-updater"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -110,6 +114,9 @@ tauri-plugin-autostart = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# Only with the feature `updater`: Tauri's own updater, which checks a minisign signature against the built-in key before
+# it installs (docs/updates.md). Desktop only, as the plugin is.
+tauri-plugin-updater = { version = "2", optional = true }
 # The radio fallback (src/radio/, docs/radio.md): MeshCore's companion protocol, MIT, pinned exactly as in the earlier
 # client. On computers it reaches radios over USB serial, which brings in `serialport` (MPL-2.0, per file), and over TCP,
 # which is how the radio lab reaches a Bluetooth radio through a bridge. Phones build it without a link of its own.

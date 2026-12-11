@@ -52,6 +52,8 @@ mod smoke;
 pub mod stickers;
 pub mod storage;
 pub mod subscriptions;
+// The updater of the direct downloads (docs/updates.md).
+pub mod updates;
 pub mod wake;
 
 use tauri::Manager;
@@ -143,6 +145,7 @@ pub fn run() {
             invites::launch(app.handle());
             devices::events::launch(app.handle());
             desktop::launch(app.handle());
+            updates::launch(app.handle());
             nip46::launch(app.handle());
             key_export::launch(app.handle());
             Ok(())
