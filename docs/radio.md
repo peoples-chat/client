@@ -161,6 +161,17 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
   - A dropped `MeshCore` keeps its tasks and the serial port, so the adapter disconnects it when dropped.
 - **The radio keeps 16 messages** for its app and drops new ones when full, so the adapter collects them as soon as the
   radio says some wait and someone listens. Collecting takes them off the radio.
+- **Collecting until none wait (#488).** The radio says that messages wait (`MESSAGES_WAITING`) only when a new one
+  arrives. So a collection (`collect_waiting`, one at a time, beside the loop that passes the radio's events on) goes on
+  until the radio answers that none wait: a `SYNC_NEXT_MESSAGE` without an answer, or with an error, is tried again after
+  0.5 s, 1 s, 2 s and then every 10 s (`COLLECT_RETRY`), and each failure is logged with its cause (never the message).
+  It stops early only when nobody listens (listening starts it again), when the link ends (the next link starts with a
+  collection), or while a link check is unanswered: a message taken off the radio while the link is going could be lost
+  with it, so it waits, and the next answered link check goes on with it. Each early stop leaves the collection marked
+  unfinished (`uncollected`), also when it stops between two messages, so the listener or link check that goes on with
+  it knows that some may still wait. An answer that comes after meshcore-rs gave up
+  waiting still brings its message, once: every message the radio sends is passed on, whichever command waited for it.
+  Before #488 a failed try waited for the next new message, and the ones before it stayed on the radio until then.
 
 ### The fake companion radio
 
@@ -530,9 +541,9 @@ receives are not the app's, and are not counted.
 | --- | --- | --- | --- |
 | `path.rs` `send_by_radio` | The user sends a plain text in a direct chat while no relay can be reached and the chat is reachable by radio | `SEND_TXT_MSG` (2), once | Yes: one text message to the contact's radio |
 | `path.rs` `retry_by_radio` | That message isn't confirmed in time, while the chat is still direct and reachable by radio, no relay is, and the hour's airtime allows | `SEND_TXT_MSG` (2), the same message, at most once (`RADIO_RETRIES`) | Yes: one more. Not after a restart |
-| `meshcore.rs` `greet`, `info` | Pairing (`pairRadio`), opening the paired radio as the account becomes active, and the reconnect after a lost link (1 s, then twice as long, up to 10 s) | `APP_START` (1), `DEVICE_QUERY` (22), `GET_CONTACTS` (4) | No: reads |
+| `meshcore.rs` `greet`, `info` | Pairing (`pairRadio`), opening the paired radio as the account becomes active, and the reconnect after a lost link (1 s, then twice as long, up to 10 s; after a link that held less than 60 s, on from the last wait, #488) | `APP_START` (1), `DEVICE_QUERY` (22), `GET_CONTACTS` (4) | No: reads |
 | `records.rs` (`set_contact`, `remove_contact`) | A contact's radio record arrives, changes or goes: on attach, MDK's epochs and every 60 s | `GET_CONTACTS` (4), `ADD_UPDATE_CONTACT` (9), `REMOVE_CONTACT` (15) | No: the radio's contact table |
-| `meshcore.rs` `collect_waiting` | The radio says messages wait | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
+| `meshcore.rs` `collect_waiting` | The radio says messages wait, the app starts listening, or a link check is answered while a collection didn't finish; a failed try again after 0.5 s, 1 s, 2 s, then every 10 s until none wait (#488) | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
 | `meshcore.rs` `watch_link` | Every 10 s on a link that can end silently (TCP, and Bluetooth with P21); not on USB serial | `GET_BATT_AND_STORAGE` (20) | No: the battery level |
 | `meshcore.rs` `advertise` | Nothing in the app: only the lab run (`examples/verify_radio`) calls it | `SEND_SELF_ADVERT` (7) | Yes: one zero-hop advert |
 
@@ -633,6 +644,7 @@ again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bo
 | --- | --- |
 | Pair a radio, on a phone | Scans 5 s (`list`), the strongest first; Pair bonds (the system's PIN dialog), connects, reads the radio as over USB, without a second scan (`find` keeps what the scan found) |
 | The radio restarts, or goes out of range | `connecting`; the path looks for it as over USB (1 s, then twice as long, up to 10 s), among the bonded devices by address (`reachable`), without scanning |
+| The link drops again within 60 s of coming back | The looks go on from the last wait (2 s, 4 s, … 10 s), not from 1 s again (`STEADY_LINK`, #488) |
 | The link goes silent | The link checks find it lost after two unanswered checks; the link is closed and opened again |
 | A device that doesn't answer as a companion radio | `noAnswer`; its link is closed |
 | Bluetooth off; nearby devices not allowed; the PIN cancelled or wrong | `bluetoothOff`, `noPermission`, `notBonded`, each with its sentence |
@@ -642,6 +654,16 @@ again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bo
 - **Framing.** Over USB a frame is `<` or `>`, its length and the payload; over Bluetooth each frame is one
   characteristic value. The phone asks for an MTU of 512; with a smaller one a notification of the full size is the first
   piece of a longer frame and is joined with what follows (`Joiner`), and the app's longer frames are written in pieces.
+- **One link per radio, ended once (#488).** The phone ends links by the radio's address, and a new link to the radio
+  takes the address over. A `BleLink` (and the Android USB `CableLink`, by device name) therefore ends the phone's link
+  only once, and not after the phone said it ended: before, a radio let go of late (still held by a send in flight, or
+  dropped after the path had already opened the radio again) ended the link that replaced it, and the path connected
+  again: the likeliest cause of the lab Pixel's link being rebuilt five times in seven seconds (10 December 2026), not
+  yet confirmed on the phone. Together with the growing waits above, a link that keeps failing is opened again less
+  and less often.
+- **Another app on the radio** can't be told: the companion protocol says nothing about other connections, and a
+  message another app took off the radio is simply not there any more. Other MeshCore apps should stay disconnected from
+  the radio (a point for the demo checklist).
 - **Nothing more on the air.** The commands are those of [what the app sends](#what-the-app-sends-and-when-52); the link
   checks are the battery level, as on TCP.
 - **The screens** (boards 1.8.5, 1.8.6): on an Android phone Pair a radio says "Turn your radio on and keep it close to
@@ -657,7 +679,14 @@ fake companion radios (`fake-radio`) through `BluetoothPorts` over a fake phone 
 notifications of the MTU's size: a text each way received and confirmed at an MTU of 512 and of 23 (every frame in
 pieces), the contacts sync, one scan and one bond for pairing and the foreground service kept until forgetting, a dropped
 link and a radio out of range coming back without a scan, a silent link found and opened again, a device that never
-answers let go of, and each refusal; `plugins::radio` (the native codes); `src/radio-plugin.test.ts` (the manifest's
+answers let go of, and each refusal; `radio::collect_tests` (#488), a fake companion radio behind a fake phone Bluetooth
+stack that can lose a command, hold an answer back past its timeout and end the link just after an answer: messages
+still waiting after a failed collection come without a new push, a collection tried again until the radio answers, ten
+queued messages in order at an MTU of 23 (frames of exactly one, two and three notifications among them), ten arriving
+while collecting at an MTU of 23, a late answer bringing its message once, a message taken off the radio just before
+the link ends passed on first, messages waiting while a link check is unanswered, a collection stopped between two messages by an unanswered link
+check going on with the next answer, and a radio let go of late leaving the
+link that replaced it open; `radio::pairing` (the growing waits after a link that keeps dropping); `plugins::radio` (the native codes); `src/radio-plugin.test.ts` (the manifest's
 permissions and service, and that Kotlin and Rust agree on commands, UUIDs and codes); the Kotlin rules
 (`RadioPolicyTest`); `src/backend/radio.test.ts` and `src/features/radio/radio.test.tsx` (the fake's Android phone, the
 screens, the refusals); `tests/browser/radio-bluetooth.spec.ts` (the screens at phone width, light and dark).

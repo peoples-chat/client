@@ -25,6 +25,19 @@ use crate::radio::{Port, PortLink, RadioPorts, ble};
 const FIRST_RECONNECT_WAIT: Duration = Duration::from_secs(1);
 /// The longest wait between looks. A look only lists the ports until the radio's own is there, so it costs little.
 const LONGEST_RECONNECT_WAIT: Duration = Duration::from_secs(10);
+/// How long a link must have held for the looks after its drop to start from [`FIRST_RECONNECT_WAIT`] again. A link that
+/// drops sooner goes on from the last wait, so that a link that keeps dropping as it comes back is opened again less and
+/// less often, not every second (#488: the Pixel's link was rebuilt five times in seven seconds).
+const STEADY_LINK: Duration = Duration::from_secs(60);
+
+/// The wait the looks after a drop grow from: none for a link that held [`STEADY_LINK`] or longer (or that the path
+/// didn't open itself), else `last`, the wait of the looks that opened it.
+fn grow_from(held: Option<Duration>, last: Duration) -> Duration {
+    match held {
+        Some(held) if held < STEADY_LINK => last,
+        _ => Duration::ZERO,
+    }
+}
 /// How long a contact's radio counts as heard recently: the Radio settings' "Heard recently".
 pub const HEARD_RECENTLY_MS: u64 = 24 * 60 * 60 * 1000;
 /// How long a contact's radios must have gone unheard for the next time one is heard to count as coming within radio
@@ -133,6 +146,8 @@ pub(super) struct PairingParts {
     reconnect: Mutex<Option<JoinHandle<()>>>,
     /// How long to wait between looks, when a test sets it.
     reconnect_wait: Mutex<Option<Duration>>,
+    /// When the looks last opened the paired radio, and the wait before that look ([`grow_from`]).
+    reopened: Mutex<Option<(std::time::Instant, Duration)>>,
     /// Pairing, forgetting, opening the paired radio again and changing its settings (apply.rs) happen one at a time.
     pub(super) one_at_a_time: tokio::sync::Mutex<()>,
 }
@@ -234,6 +249,8 @@ impl RadioPath {
             self.tell(RadioUpdate::Radio);
             return Err(pairing_problem(&error));
         }
+        // The person paired it: a drop after this starts the looks from the shortest wait.
+        *self.reopened() = None;
         log::info!("a radio was paired");
         Ok(())
     }
@@ -381,8 +398,22 @@ impl RadioPath {
             .pairing()
             .is_some_and(|pairing| pairing.radio.addr.key().eq_ignore_ascii_case(radio));
         if paired {
-            self.start_reconnect(self.next_reconnect_wait(Duration::ZERO));
+            let reopened = *self.reopened();
+            let last = grow_from(
+                reopened.map(|(at, _)| at.elapsed()),
+                reopened.map_or(Duration::ZERO, |(_, wait)| wait),
+            );
+            let first = self.next_reconnect_wait(last);
+            log::info!("the paired radio's link dropped: looking for it again in {first:?}");
+            self.start_reconnect(first);
         }
+    }
+
+    fn reopened(&self) -> MutexGuard<'_, Option<(std::time::Instant, Duration)>> {
+        self.pairing
+            .reopened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn stop_reconnect(&self) {
@@ -541,6 +572,7 @@ async fn reconnect(path: Weak<RadioPath>, first: Duration) {
                 // (#1049). It ends only with the link up, and leaves its place so that a drop after this starts one.
                 let mut looking = path.reconnect_task();
                 if path.paired_radio_connected() || path.store().pairing().is_none() {
+                    *path.reopened() = Some((std::time::Instant::now(), wait));
                     looking.take();
                     drop(looking);
                     path.tell(RadioUpdate::Radio);
@@ -629,6 +661,26 @@ mod tests {
             waits.push(wait.as_secs());
         }
         assert_eq!(waits, [1, 2, 4, 8, 10, 10, 10]);
+    }
+
+    #[test]
+    fn a_link_that_keeps_dropping_as_it_comes_back_is_looked_for_less_and_less_often() {
+        // #488: each time the link came back and dropped within a second, the look after waited the same second again.
+        let mut last = Duration::ZERO;
+        let mut waits = Vec::new();
+        for _ in 0..6 {
+            let first = next_wait(grow_from(Some(Duration::from_secs(1)), last));
+            waits.push(first.as_secs());
+            last = first;
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 10, 10]);
+        // A link that held starts from the shortest wait again, as does one the person paired.
+        let after_steady = next_wait(grow_from(Some(STEADY_LINK), Duration::from_secs(10)));
+        assert_eq!(after_steady, FIRST_RECONNECT_WAIT);
+        assert_eq!(
+            next_wait(grow_from(None, Duration::from_secs(10))),
+            FIRST_RECONNECT_WAIT
+        );
     }
 
     #[test]

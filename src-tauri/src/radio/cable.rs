@@ -16,6 +16,7 @@
 //! again after the cable came out asks once for each time it is plugged in, so that a "Deny" is not asked again every few
 //! seconds (`UsbSerial.kt`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -195,13 +196,16 @@ fn name_of(path: &str) -> Result<String, RadioError> {
 }
 
 /// An open link to a radio on the USB port: meshcore-rs's command handler and event dispatcher on one side, the plugin on
-/// the other. Closing or dropping it ends the link.
+/// the other. Closing or dropping it ends the link, once, and not after the plugin said it ended: the plugin closes devices
+/// by name, and a link opened again takes the name over (as `BleLink`, #488).
 pub struct CableLink {
     pub commands: Arc<tokio::sync::Mutex<CommandHandler>>,
     pub dispatcher: Arc<EventDispatcher>,
     host: Arc<dyn UsbHost>,
     name: String,
     tasks: Vec<JoinHandle<()>>,
+    /// The plugin said that the link ended, or this side ended it.
+    ended: Arc<AtomicBool>,
 }
 
 impl CableLink {
@@ -220,6 +224,7 @@ impl CableLink {
         if let Some(timeout) = reply_timeout {
             handler.set_default_timeout(timeout);
         }
+        let ended = Arc::new(AtomicBool::new(false));
         let tasks = vec![
             tokio::spawn(write_frames(
                 Arc::clone(&host),
@@ -227,7 +232,12 @@ impl CableLink {
                 frames,
                 Arc::clone(&dispatcher),
             )),
-            tokio::spawn(read_frames(received, reader, Arc::clone(&dispatcher))),
+            tokio::spawn(read_frames(
+                received,
+                reader,
+                Arc::clone(&dispatcher),
+                Arc::clone(&ended),
+            )),
         ];
         Self {
             commands: Arc::new(tokio::sync::Mutex::new(handler)),
@@ -235,6 +245,7 @@ impl CableLink {
             host,
             name,
             tasks,
+            ended,
         }
     }
 }
@@ -245,7 +256,9 @@ impl OwnedLink for CableLink {
         for task in &self.tasks {
             task.abort();
         }
-        self.host.close(&self.name).await;
+        if !self.ended.swap(true, Ordering::SeqCst) {
+            self.host.close(&self.name).await;
+        }
     }
 }
 
@@ -253,6 +266,9 @@ impl Drop for CableLink {
     fn drop(&mut self) {
         for task in &self.tasks {
             task.abort();
+        }
+        if self.ended.swap(true, Ordering::SeqCst) {
+            return;
         }
         let host = Arc::clone(&self.host);
         let name = self.name.clone();
@@ -293,6 +309,7 @@ async fn read_frames(
     mut received: mpsc::UnboundedReceiver<LinkEvent>,
     reader: Arc<MessageReader>,
     dispatcher: Arc<EventDispatcher>,
+    ended: Arc<AtomicBool>,
 ) {
     let mut unframer = Unframer::default();
     while let Some(LinkEvent::Notified(bytes)) = received.recv().await {
@@ -300,6 +317,7 @@ async fn read_frames(
             handle(&reader, frame).await;
         }
     }
+    ended.store(true, Ordering::SeqCst);
     disconnected(&dispatcher).await;
 }
 

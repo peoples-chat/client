@@ -15,6 +15,7 @@
 //! and joined with what follows until a shorter piece comes or the link stays quiet for [`JOIN_WAIT`].
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -260,12 +261,19 @@ fn address_of(path: &str) -> Result<String, RadioError> {
 
 /// An open link to a radio over Bluetooth: meshcore-rs's command handler and event dispatcher on one side, the phone's
 /// Bluetooth on the other. Closing or dropping it ends the link.
+///
+/// The phone ends links by the radio's address, and a new link to the radio takes the address over. So a link ends the
+/// phone's link only once, and only while it is its own: not after the phone said it ended, nor after it was closed.
+/// Before #488 a radio let go of later (an Arc held by a send in flight) ended the link that replaced it, and the path
+/// connected again, and again.
 pub struct BleLink {
     pub commands: Arc<tokio::sync::Mutex<CommandHandler>>,
     pub dispatcher: Arc<EventDispatcher>,
     central: Arc<dyn BleCentral>,
     address: String,
     tasks: Vec<JoinHandle<()>>,
+    /// The phone said that the link ended, or this side ended it.
+    ended: Arc<AtomicBool>,
 }
 
 impl BleLink {
@@ -286,6 +294,7 @@ impl BleLink {
             handler.set_default_timeout(timeout);
         }
         let payload = usize::from(mtu.saturating_sub(3)).max(1);
+        let ended = Arc::new(AtomicBool::new(false));
         let tasks = vec![
             tokio::spawn(write_frames(
                 Arc::clone(&central),
@@ -299,6 +308,7 @@ impl BleLink {
                 payload,
                 reader,
                 Arc::clone(&dispatcher),
+                Arc::clone(&ended),
             )),
         ];
         Self {
@@ -307,6 +317,7 @@ impl BleLink {
             central,
             address,
             tasks,
+            ended,
         }
     }
 }
@@ -317,7 +328,9 @@ impl OwnedLink for BleLink {
         for task in &self.tasks {
             task.abort();
         }
-        self.central.disconnect(&self.address).await;
+        if !self.ended.swap(true, Ordering::SeqCst) {
+            self.central.disconnect(&self.address).await;
+        }
     }
 }
 
@@ -325,6 +338,9 @@ impl Drop for BleLink {
     fn drop(&mut self) {
         for task in &self.tasks {
             task.abort();
+        }
+        if self.ended.swap(true, Ordering::SeqCst) {
+            return;
         }
         let central = Arc::clone(&self.central);
         let address = self.address.clone();
@@ -359,6 +375,7 @@ async fn read_frames(
     payload: usize,
     reader: Arc<MessageReader>,
     dispatcher: Arc<EventDispatcher>,
+    ended: Arc<AtomicBool>,
 ) {
     let mut joiner = Joiner::new(payload);
     loop {
@@ -377,13 +394,16 @@ async fn read_frames(
         };
         match next {
             Some(LinkEvent::Notified(piece)) => {
-                if let Some(frame) = joiner.push(&piece) {
+                for frame in joiner.push(&piece) {
                     handle(&reader, frame).await;
                 }
             }
             Some(LinkEvent::Closed) | None => break,
         }
     }
+    // The phone let go of the link: the address may soon be a new link's.
+    ended.store(true, Ordering::SeqCst);
+    log::info!("the phone says the radio's Bluetooth link ended");
     disconnected(&dispatcher).await;
 }
 
@@ -402,9 +422,21 @@ pub(super) async fn disconnected(dispatcher: &EventDispatcher) {
         .await;
 }
 
+/// The codes of the frames that bring a received text (MeshCore's `CONTACT_MSG_RECV`, `CHANNEL_MSG_RECV` and their V3
+/// forms): the text runs to the frame's end.
+const TEXT_FRAMES: [u8; 4] = [7, 8, 16, 17];
+/// The codes of the frames the radio pushes without being asked (`0x80` to `0x8F`): that a message waits, a confirmation,
+/// an advert and the like.
+const PUSH_CODES: std::ops::RangeInclusive<u8> = 0x80..=0x8f;
+
 /// Puts frames together from notifications. With an MTU that holds every frame, each notification is a frame. With a
 /// smaller one, a notification of the full `payload` is the start of a longer frame, which ends with a shorter piece, at
 /// [`LONGEST_FRAME`], or when nothing more comes ([`Joiner::flush`]).
+///
+/// A text whose frame is a whole number of pieces long waits for the rest that doesn't come, and the radio's next push,
+/// such as that another message waits, can come meanwhile (#488: at an MTU of 23 one was taken as the text's last byte).
+/// So while a text's frame waits, a notification that starts with a push code starts a frame of its own: the app's texts
+/// are base64, which never holds such a byte.
 #[derive(Debug)]
 pub struct Joiner {
     payload: usize,
@@ -419,20 +451,27 @@ impl Joiner {
         }
     }
 
-    /// Takes a notification; a whole frame comes back once there is one.
-    pub fn push(&mut self, piece: &[u8]) -> Option<Vec<u8>> {
-        if piece.is_empty() {
-            return None;
+    /// Takes a notification; the frames it completes come back, in order.
+    pub fn push(&mut self, piece: &[u8]) -> Vec<Vec<u8>> {
+        let Some(first) = piece.first() else {
+            return Vec::new();
+        };
+        let mut frames = Vec::new();
+        let text_waits = self
+            .pending
+            .first()
+            .is_some_and(|code| TEXT_FRAMES.contains(code));
+        if text_waits && PUSH_CODES.contains(first) {
+            frames.push(std::mem::take(&mut self.pending));
         }
         self.pending.extend_from_slice(piece);
         let more_may_follow = self.payload < LONGEST_FRAME
             && piece.len() == self.payload
             && self.pending.len() < LONGEST_FRAME;
-        if more_may_follow {
-            None
-        } else {
-            Some(std::mem::take(&mut self.pending))
+        if !more_may_follow {
+            frames.push(std::mem::take(&mut self.pending));
         }
+        frames
     }
 
     /// Whether a piece waits for the rest.
@@ -453,44 +492,76 @@ mod tests {
     #[test]
     fn each_notification_is_a_frame_when_the_mtu_holds_every_frame() {
         let mut joiner = Joiner::new(usize::from(WANTED_MTU) - 3);
-        assert_eq!(joiner.push(&[5, 1, 2]), Some(vec![5, 1, 2]));
-        assert_eq!(joiner.push(&[7; 176]), Some(vec![7; 176]));
+        assert_eq!(joiner.push(&[5, 1, 2]), [vec![5, 1, 2]]);
+        assert_eq!(joiner.push(&[7; 176]), [vec![7; 176]]);
         assert!(!joiner.waiting());
         // An empty notification is nothing.
-        assert_eq!(joiner.push(&[]), None);
+        assert!(joiner.push(&[]).is_empty());
     }
 
     #[test]
     fn pieces_of_the_full_size_are_joined_until_a_shorter_one() {
         // Android's default MTU of 23: 20 bytes a notification.
         let mut joiner = Joiner::new(20);
-        assert_eq!(joiner.push(&[1; 20]), None);
-        assert_eq!(joiner.push(&[2; 20]), None);
+        assert!(joiner.push(&[1; 20]).is_empty());
+        assert!(joiner.push(&[2; 20]).is_empty());
         assert_eq!(
             joiner.push(&[3; 7]),
-            Some([vec![1; 20], vec![2; 20], vec![3; 7]].concat())
+            [[vec![1; 20], vec![2; 20], vec![3; 7]].concat()]
         );
         // A short frame on its own.
-        assert_eq!(joiner.push(&[4; 3]), Some(vec![4; 3]));
+        assert_eq!(joiner.push(&[4; 3]), [vec![4; 3]]);
     }
 
     #[test]
     fn a_frame_of_exactly_the_full_size_comes_out_when_nothing_follows() {
         let mut joiner = Joiner::new(20);
-        assert_eq!(joiner.push(&[9; 20]), None);
+        assert!(joiner.push(&[9; 20]).is_empty());
         assert!(joiner.waiting());
         assert_eq!(joiner.flush(), Some(vec![9; 20]));
         assert_eq!(joiner.flush(), None);
     }
 
     #[test]
+    fn a_push_ends_a_text_frame_that_waits_for_more() {
+        // #488: a text whose frame is exactly three notifications long, then the radio's push that a message waits.
+        let mut joiner = Joiner::new(20);
+        let text = [vec![16], vec![b'A'; 59]].concat();
+        for piece in text.chunks(20) {
+            assert!(joiner.push(piece).is_empty());
+        }
+        assert_eq!(joiner.push(&[0x83]), [text.clone(), vec![0x83]]);
+        assert!(!joiner.waiting());
+        // A confirmation, then an advert in two pieces, after such a text.
+        for piece in text.chunks(20) {
+            joiner.push(piece);
+        }
+        assert_eq!(joiner.push(&[0x82; 9]), [text.clone(), vec![0x82; 9]]);
+        let advert = [vec![0x80], vec![7; 32]].concat();
+        for piece in text.chunks(20) {
+            joiner.push(piece);
+        }
+        assert_eq!(joiner.push(&advert[..20]), std::slice::from_ref(&text));
+        assert_eq!(joiner.push(&advert[20..]), std::slice::from_ref(&advert));
+        // A text goes on with text; other frames, such as a contact, go on with any byte.
+        assert!(joiner.push(&text[..20]).is_empty());
+        assert!(joiner.push(&[b'B'; 20]).is_empty());
+        let contact = [vec![3], vec![0x83; 19]].concat();
+        let mut joiner = Joiner::new(20);
+        assert!(joiner.push(&contact).is_empty());
+        assert!(joiner.push(&[0x83; 20]).is_empty());
+        assert_eq!(joiner.flush().map(|frame| frame.len()), Some(40));
+    }
+
+    #[test]
     fn a_frame_stops_growing_at_the_longest_the_firmware_sends() {
         let mut joiner = Joiner::new(20);
         for _ in 0..8 {
-            assert_eq!(joiner.push(&[1; 20]), None);
+            assert!(joiner.push(&[1; 20]).is_empty());
         }
         // 180 bytes: past the longest frame, so it ends here.
-        assert_eq!(joiner.push(&[1; 20]).map(|frame| frame.len()), Some(180));
+        let frames = joiner.push(&[1; 20]);
+        assert_eq!(frames.iter().map(Vec::len).collect::<Vec<_>>(), [180]);
     }
 
     #[test]
