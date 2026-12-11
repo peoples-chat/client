@@ -9,6 +9,7 @@ and 36 heights of waveform).
 | `rules.ts` | The hold (lock 78 px up, cancel 90 px left, 260 ms), ten minutes at most, the level meter, waveforms, the speeds, the times |
 | `recorder.ts` | One recording: pressing, recording, locked; cancelling; the levels; the limit. The microphone is given |
 | `microphone.ts` | The web view's microphone: `getUserMedia`, `MediaRecorder` (AAC in MP4 where it can, else Opus), an analyser for the level |
+| `format.ts` | What a recording really holds, read from its bytes; the types asked for. What each platform records: [voice-formats.md](voice-formats.md) |
 | `model.ts` | A recording into the draft, in place of the text and of an earlier voice note, and sent at once when the hold ended it |
 | `useVoice.tsx` | All of it for a conversation's composer |
 | `Recording.tsx` | The mic, the bubble under the thumb, the lock, the recording's field, the voice note in the draft |

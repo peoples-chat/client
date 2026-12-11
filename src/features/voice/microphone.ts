@@ -3,12 +3,9 @@
 // microphone, starting a take, its meter and its clock) and VoiceAudioSession.swift (letting go of the microphone afterwards)
 // The web view's microphone: `getUserMedia` and `MediaRecorder`, with an analyser for the level.
 import { sendQuality, voiceBitrate } from "../media/quality";
+import { audioFormatOf, describeAudioFormat, preferredTypes } from "./format";
 import { decibelsOf } from "./rules";
 import { type Microphone, RecordingFailure, type Take } from "./recorder";
-
-/** What is recorded, best first: AAC in MP4 is what White Noise sends (`voice-….m4a`) and what every app can play. */
-const preferredTypes = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
-
 
 /** The type this web view records, or null when it cannot record. */
 export function recordingType(): string | null {
@@ -19,6 +16,11 @@ export function recordingType(): string | null {
 /** Whether there is a microphone to ask for at all. */
 export const canRecord = () =>
   typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function" && recordingType() !== null;
+
+async function logFormat(blob: Blob, said: string) {
+  const format = audioFormatOf(new Uint8Array(await blob.arrayBuffer()));
+  console.info(`voice message: ${describeAudioFormat(format)} (MediaRecorder said ${said || "nothing"})`);
+}
 
 const isDenied = (error: unknown) =>
   error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
@@ -81,7 +83,10 @@ export const webMicrophone: Microphone = {
         end();
         await stopped;
         if (chunks.length === 0) return null;
-        return new Blob(chunks, { type: (recorder.mimeType || type || "audio/mp4").split(";")[0] });
+        const blob = new Blob(chunks, { type: (recorder.mimeType || type || "audio/mp4").split(";")[0] });
+        // In a debug build, what this platform really recorded (#420, docs/voice-formats.md): the web inspector shows it.
+        if (import.meta.env.DEV) void logFormat(blob, recorder.mimeType || type || "");
+        return blob;
       },
       discard() {
         end();
