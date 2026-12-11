@@ -20,6 +20,7 @@ import { useAccountExit } from "../settings/account/exit";
 import { wipeReport } from "../settings/account/wipeReport";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { CodeLinkSheet } from "./CodeLinkSheet";
+import { JoinLinkSheet } from "./JoinLinkSheet";
 import { LinkSummarySheet } from "./LinkSummary";
 import { unlinkedMessage } from "./presentation";
 import { useActiveAccountIdHex, useDeviceLinks } from "./useDeviceLinks";
@@ -77,6 +78,8 @@ function Sheets() {
       return <ApprovalSheet key={state.sheet.promptId} promptId={state.sheet.promptId} />;
     case "codeLink":
       return <CodeLinkSheet />;
+    case "joinLink":
+      return <JoinLinkSheet />;
     case "linkSummary":
       return <LinkSummarySheet />;
     default:

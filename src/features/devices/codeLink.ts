@@ -26,6 +26,12 @@ export function linkRuns(state: CodeLinkState): boolean {
   return !["idle", "ended", "linked", "linking"].includes(state.type);
 }
 
+/**
+ * A code that nobody scanned stops renewing after this long, and the screen offers a new one (#413): showing a code keeps
+ * a session open on a relay, and a new one every two minutes (6.8, 6.11).
+ */
+export const codeShownFor = 10 * 60 * 1000;
+
 /** The name this device gives itself until the user gives it one: what it is. */
 export function defaultDeviceName(system: PhoneSystem | null, t: Translate): string {
   if (system === "ios") return t("devices.kind-iphone");

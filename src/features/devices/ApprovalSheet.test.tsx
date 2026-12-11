@@ -51,23 +51,48 @@ async function openApproval(phone: FakePhone | null = null, ownName: string | nu
   return { sheet, scopeId };
 }
 
-describe("a request of a device that signed in with its key (#473: devices link by QR code only)", () => {
+// Spike #474 question 1, answered by Brian on 10 December 2026 ("no Yes/No comparison anywhere"): a request from outside a
+// link by code is a sign-in to review, with "This was not me", and "To link it, scan its code".
+describe("a request of a device that signed in with its key, from outside a link by code (spike #474 question 1)", () => {
   it.each([
     ["a computer", null],
     ["an iPhone", "ios"],
-  ] as const)("shows no emoji and no way to link, says to link by code, and offers This was not me and Not now, on %s", async (_, system) => {
+  ] as const)("is a sign-in to review: no emoji, no Yes or No, scan its code, This was not me and Not now, on %s", async (_, system) => {
     const { sheet } = await openApproval(system === null ? null : fakePhone({ system }));
     expect(within(sheet).queryByTestId("emoji-code")).toBeNull();
     expect(within(sheet).queryByTestId("link-device")).toBeNull();
-    expect(within(sheet).queryByText(/They match/)).toBeNull();
-    expect(sheet.textContent).toContain("Link new devices with a code.");
-    expect(sheet.textContent).toContain("peoples.chat links devices only with a code");
+    expect(within(sheet).queryByText(/They match|Do they match|emoji/i)).toBeNull();
+    expect(sheet.textContent).not.toMatch(/emoji|match/i);
+    expect(within(sheet).getByRole("heading", { level: 2 }).textContent).toBe("New sign-in");
+    expect(sheet.textContent).toContain("A device signed in with your profile key");
+    expect(sheet.textContent).toContain("To link it, scan its code.");
+    expect(within(sheet).getByTestId("outside-scan").textContent).toBe("Scan its code");
     expect(within(sheet).getByTestId("mismatch").textContent).toBe("This was not me");
     expect(within(sheet).getByTestId("not-now").textContent).toBe("Not now");
     // Not now once, beside This was not me, not under the sheet again.
     expect(within(sheet).getAllByTestId("not-now")).toHaveLength(1);
     expect(within(sheet).queryAllByRole("textbox")).toEqual([]);
     expect(within(sheet).queryAllByRole("switch")).toEqual([]);
+  });
+
+  it("is a sign-in to review while MDK still prepares it, too", async () => {
+    const { sheet } = await openApproval();
+    act(() =>
+      backend.setDevices(id, { snapshot: { ...empty, prompts: [{ ...prompt, state: { type: "preparing" } }] } } as never),
+    );
+    await waitFor(() => expect(within(sheet).getByTestId("sign-in-review")).toBeTruthy());
+    expect(sheet.textContent).toContain("To link it, scan its code.");
+  });
+
+  it("opens Link a new device on Scan its code, links nothing itself, and keeps the request", async () => {
+    const { sheet } = await openApproval(fakePhone());
+    fireEvent.click(within(sheet).getByTestId("outside-scan"));
+    const link = await screen.findByTestId("code-link-sheet");
+    expect(within(link).getByTestId("link-warning")).toBeTruthy();
+    expect(screen.queryByTestId("approve-link")).toBeNull();
+    expect(backend.calls("linkDevice")).toEqual([]);
+    expect(backend.calls("declineDeviceLink")).toEqual([]);
+    expect(deviceLinksOf(backend).prompt("p1")).toBeDefined();
   });
 
   it("declines on This was not me, after saying someone else may have the key", async () => {

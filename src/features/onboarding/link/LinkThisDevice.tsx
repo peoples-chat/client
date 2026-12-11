@@ -11,7 +11,13 @@ import type { CodeLinkEndReason } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { Avatar, Button, Logo } from "../../../ui";
-import { type CodeLinkSide, defaultDeviceName, looksLikeLinkCode, platformName } from "../../devices/codeLink";
+import {
+  type CodeLinkSide,
+  codeShownFor,
+  defaultDeviceName,
+  looksLikeLinkCode,
+  platformName,
+} from "../../devices/codeLink";
 import { CheckEmoji, LinkCode, LinkEnded, LinkWaiting } from "../../devices/CodeLinkParts";
 import { useCodeLink } from "../../devices/useCodeLink";
 import { deviceLinksOf } from "../../devices/useDeviceLinks";
@@ -44,11 +50,7 @@ export interface LinkThisDeviceProps {
   };
 }
 
-/**
- * A code that nobody scanned stops renewing after this long, and the screen offers a new one (#413): showing a code keeps
- * a session open on a relay, and a new one every two minutes (6.8, 6.11).
- */
-export const codeShownFor = 10 * 60 * 1000;
+export { codeShownFor };
 
 export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }: LinkThisDeviceProps) {
   const t = useT();

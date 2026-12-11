@@ -5,10 +5,12 @@
 // answered at once by "Anna's phone". In flow B the old device's code is scanned after `scanAfter` by "Anna's laptop",
 // whose emoji are `fakeCheckEmoji` in row `fakeRightRow`; on the new device, an old device's code shows those emoji and
 // the key arrives after `approveAfter`. MDK's emoji are always compared by the devices, so it ends linked. A yes to "Sign in
-// as …?" signs the new device in to the account the other device sent.
+// as …?" signs the new device in to the account the other device sent. A join (spike #474) goes the same way without a key,
+// and leaves the account with a device group of this device and "Anna's phone".
 import type { CodeLinkEmoji, CodeLinkEndReason, CodeLinkState } from "../../backend";
 import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, ok } from "../context";
+import { fakeLinkedDevice } from "../devices";
 import { scopedCommands } from "../scoped";
 
 /**
@@ -107,6 +109,25 @@ export const linking = ((context: FakeContext) => {
     timers.push(setTimeout(then, milliseconds));
   };
   const ended = (reason: CodeLinkEndReason): CodeLinkState => ({ type: "ended", reason });
+  /**
+   * A join went through: MDK's pairing links, and the account's device group has this device and the fake's other one,
+   * "Anna's phone", unless the account already had one.
+   */
+  const joined = (accountIdHex: string, deviceName: string, platform: string) => {
+    set({ type: "linking", accountIdHex });
+    later(500, () => {
+      if (context.devices.of(accountIdHex).linkedDevices.length === 0) {
+        const now = Math.floor(Date.now() / 1000);
+        context.devices.setDevices(accountIdHex, {
+          linkedDevices: [
+            fakeLinkedDevice("e".repeat(64), { isThisDevice: true, label: deviceName, platform, linkedAt: now }),
+            fakeLinkedDevice("f".repeat(64), { label: "Anna's phone", platform: "iOS", linkedAt: now, lastActiveAt: now }),
+          ],
+        });
+      }
+      set({ type: "linked", accountIdHex });
+    });
+  };
 
   return {
     codeLinkState: async () => state,
@@ -202,7 +223,7 @@ export const linking = ((context: FakeContext) => {
       return state;
     },
     // A join (spike #474): the new device signed in with the key; the old device approves, no key comes, and it is linked.
-    showJoinCode: async (scopeId: string, _deviceName: string, _platform: string) =>
+    showJoinCode: async (scopeId: string, deviceName: string, platform: string) =>
       inScope(scopeId, true, (accountIdHex) => {
         stop();
         set({ type: "showingCode", code: fakeTargetCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
@@ -210,15 +231,12 @@ export const linking = ((context: FakeContext) => {
         if (scanAfter !== null) {
           later(scanAfter, () => {
             set({ type: "waitingForApproval" });
-            later(fakeLinkTiming.approveAfter, () => {
-              set({ type: "linking", accountIdHex });
-              later(500, () => set({ type: "linked", accountIdHex }));
-            });
+            later(fakeLinkTiming.approveAfter, () => joined(accountIdHex, deviceName, platform));
           });
         }
         return ok(state);
       }),
-    scanJoinCode: async (scopeId: string, text: string, _deviceName: string, _platform: string) =>
+    scanJoinCode: async (scopeId: string, text: string, deviceName: string, platform: string) =>
       inScope(scopeId, true, (accountIdHex) => {
         const read = scanned(text);
         if (read === "target") return ok(ended("sameRole"));
@@ -226,10 +244,7 @@ export const linking = ((context: FakeContext) => {
         stop();
         set({ type: "connecting" });
         set({ type: "checkEmoji", emoji: fakeCheckEmoji });
-        later(fakeLinkTiming.approveAfter, () => {
-          set({ type: "linking", accountIdHex });
-          later(500, () => set({ type: "linked", accountIdHex }));
-        });
+        later(fakeLinkTiming.approveAfter, () => joined(accountIdHex, deviceName, platform));
         return ok(state);
       }),
     pickLinkRow: async (row: number | null, _reason: string) => {

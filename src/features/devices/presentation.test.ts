@@ -18,6 +18,7 @@ import {
   endMessage,
   isLabelTooLong,
   isNewSignIn,
+  isOutsideRequest,
   lastActive,
   linkedLine,
   moveSiblings,
@@ -28,6 +29,7 @@ import {
   pendingPrompts,
   promptSummary,
   promptToPresent,
+  shouldOfferNewDeviceLink,
   relativeTime,
   shortDate,
   siblingMessage,
@@ -60,7 +62,9 @@ describe("a link's end", () => {
   it("words every reason a link ended", () => {
     expect(endMessage("cancelled", t)).toBe("Linking was cancelled.");
     expect(endMessage("cancelledElsewhere", t)).toBe("Linking was cancelled on the other device.");
-    expect(endMessage("codesDiffer", t)).toBe("The emoji didn’t match, so the devices weren’t linked.");
+    // Nobody compares MDK's emoji (spike #474): emoji that differ are devices that could not verify each other.
+    expect(endMessage("codesDiffer", t)).toBe(endMessage("verificationFailed", t));
+    expect(endMessage("codesDiffer", t)).not.toMatch(/emoji/i);
     expect(endMessage("verificationFailed", t)).toContain("someone else may have your profile key");
     expect(endMessage("timedOut", t)).toBe("Linking took too long and stopped. Try again with both devices open.");
     expect(endMessage("answeredElsewhere", t)).toBe("Another of your devices answered this request.");
@@ -301,7 +305,31 @@ describe("the rest", () => {
     ).toEqual(["ab"]);
   });
 
-  it("says that a request to compare emoji is not linked that way: devices link by code (#473)", () => {
-    expect(promptSummary(comparing, t, now, locale)).toBe("Can’t be linked by comparing emoji. Devices link with a code.");
+  it("says a request from outside a link by code is a sign-in, linked by scanning its code (spike #474 question 1)", () => {
+    for (const state of [comparing, { type: "preparing" } as const]) {
+      expect(promptSummary(state, t, now, locale)).toBe("Signed in with your profile key. To link it, scan its code.");
+      expect(isOutsideRequest(state)).toBe(true);
+    }
+    expect(isOutsideRequest({ type: "linking" })).toBe(false);
+    expect(isOutsideRequest({ type: "competingRequests" })).toBe(false);
+  });
+
+  it("offers Signed in on another device? once, on the device whose setup just finished, while it is not linked", () => {
+    const earlier = [fakeSignIn("77".repeat(32), { beforeThisDevice: true })];
+    const base = {
+      finishedSetupThisLaunch: true,
+      dismissed: false,
+      signIns: earlier,
+      hasDeviceGroup: false,
+      startedFresh: false,
+      newDeviceState: null,
+    };
+    expect(shouldOfferNewDeviceLink(base)).toBe(true);
+    expect(shouldOfferNewDeviceLink({ ...base, newDeviceState: { type: "waitingForAnswer" } })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...base, finishedSetupThisLaunch: false })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...base, dismissed: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...base, hasDeviceGroup: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...base, startedFresh: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...base, signIns: [] })).toBe(false);
   });
 });

@@ -25,6 +25,7 @@ import {
   type OtherProfileRequest,
   pendingPrompts,
   promptToPresent,
+  shouldOfferNewDeviceLink,
   unlinkedAccounts,
 } from "./presentation";
 
@@ -35,13 +36,22 @@ export interface DeviceScope {
 
 /**
  * Devices link by QR code only (Brian, 2026-12-10, #473). White Noise's sheets for linking by MDK's emoji comparison (Link
- * This Device on the new device, Add a New Device on the old one) are not here.
+ * This Device on the new device, Add a New Device on the old one) are links by code here: Link this device is a join
+ * (spike #474), Link a new device flows A and B.
  */
 export type DeviceSheet =
-  /** On a device that is signed in: a request of a device that signed in with the key, which says to link by code. */
+  /**
+   * On a device that is signed in: a request of a device that signed in with the key, from outside a link by code. It is
+   * a sign-in to review: This was not me, Not now, or scan its code (Brian, 2026-12-10, spike #474 question 1).
+   */
   | { type: "approve"; promptId: string }
   /** On a device that is signed in: Link a new device, by code (docs/device-linking-protocol.md, flows A and B). */
   | { type: "codeLink" }
+  /**
+   * On a device that signed in with the profile key and is not linked: Link this device, a join by code (spike #474). It
+   * shows its code for the other device to scan, or on a phone scans the other device's.
+   */
+  | { type: "joinLink" }
   /** On a new device that a link by code signed in: how far its chats came over, then what came over (#424, UI spec U35). */
   | { type: "linkSummary" };
 
@@ -75,9 +85,13 @@ export interface DeviceLinksState {
    * MDK about them. Only then is its scope opened for this store.
    */
   wanted: string | null;
+  /** The account whose setup finished on this device in this launch: this is its new device. */
+  setupFinished: string | null;
+  /** "Signed in on another device?" was answered. */
+  newDeviceOfferDismissed: boolean;
 }
 
-type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted";
+type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted" | "setupFinished" | "newDeviceOfferDismissed";
 
 const empty: Omit<DeviceLinksState, Kept> = {
   scope: null,
@@ -113,6 +127,8 @@ export function createDeviceLinks(backend: Backend) {
     otherRequests: [],
     unlinked: null,
     wanted: null,
+    setupFinished: null,
+    newDeviceOfferDismissed: false,
   };
   /** The account a link by code just signed in: the summary of its chats opens once it is bound. */
   let summaryAfterBind: string | null = null;
@@ -366,8 +382,24 @@ export function createDeviceLinks(backend: Backend) {
       await Promise.all([readRequests(), links.remindUnlinked()]);
     },
 
-    // The new device, after a link by code. White Noise offers "Signed in on another device?" after a sign-in with the key,
-    // which leads to MDK's emoji comparison; devices link by code only (#473), so there is no such offer.
+    // The new device, after its setup. White Noise's "Signed in on another device?" leads to MDK's emoji comparison; here it
+    // leads to Link this device, a join by code (spike #474).
+
+    /** The setup of that account finished on this device: it is the new one, and is offered linking. */
+    noteSetupFinished(accountIdHex: string) {
+      set({ setupFinished: accountIdHex, newDeviceOfferDismissed: false });
+      links.want(accountIdHex);
+    },
+    dismissNewDeviceOffer() {
+      if (!state.newDeviceOfferDismissed) set({ newDeviceOfferDismissed: true });
+    },
+    /** "Link this device" on the offer: opens Link this device, which shows its code. */
+    linkFromNewDeviceOffer() {
+      set({ newDeviceOfferDismissed: true });
+      present({ type: "joinLink" });
+    },
+
+    // The new device, after a link by code.
 
     /** A link by code signed this device in to that account and opened its chats: the summary of its chats follows. */
     linkedByCode(accountIdHex: string) {
@@ -506,6 +538,22 @@ export const thisDevice = (state: DeviceLinksState) => state.devices?.find(({ is
 export const otherDevices = (state: DeviceLinksState) => state.devices?.filter(({ isThisDevice }) => !isThisDevice) ?? [];
 export const pendingOf = (state: DeviceLinksState) => pendingPrompts(state.snapshot?.prompts ?? []);
 export const stalledOf = (state: DeviceLinksState) => state.snapshot?.deviceGroupStalled ?? false;
+
+/**
+ * "Signed in on another device?" (White Noise's NewDeviceLinkOffer): on the device whose setup just finished, while it is
+ * not linked and has earlier sign-ins to link to, once, and not over another sheet.
+ */
+export const offersNewDeviceLink = (state: DeviceLinksState) =>
+  state.available &&
+  state.sheet === null &&
+  shouldOfferNewDeviceLink({
+    finishedSetupThisLaunch: state.setupFinished !== null && state.setupFinished === state.scope?.accountIdHex,
+    dismissed: state.newDeviceOfferDismissed,
+    signIns: state.signIns ?? [],
+    hasDeviceGroup: hasDeviceGroup(state),
+    startedFresh: state.startedFresh,
+    newDeviceState: state.snapshot?.newDevice ?? null,
+  });
 
 /** The one device item above the chats. */
 export function bannerOf(links: DeviceLinks): AttentionBanner | null {
