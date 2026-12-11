@@ -206,6 +206,11 @@ of its own tag or of `main`, and `main` no longer builds. So:
 - **Saved on main, not on tags.** A cache saved by a tag run can only be restored by that tag, so the caches set
   `save-if` to skip saving on a tag. A tag run restores main's newest cache of the job; when the Cargo.lock differs,
   rust-cache falls back to its key without the lock file's hash, and cargo rebuilds only what changed.
+- **Only the Apple jobs save** (Brian, 2026-12-11). The first cache run measured about 2 GB per cache (Linux 2.04 GB,
+  Windows 1.87 GB), well above the estimates below, so one set of all seven would not fit GitHub's 10 GB and the caches
+  would push each other out. The macOS legs of `build-desktop`, `build-macos-appstore` and `build-ios-appstore` save:
+  macOS runners are scarce and slow, and their caches are what shortens a release. Linux, Windows and Android restore
+  whatever is there but never save (`save-if` false), as their runners are plentiful. A cache run still compiles them.
 
 To check that it works: run the workflow by hand on `main` with `cache_only`, then the next tag run's "Rust cache"
 steps should report "Cache restored from key" (not "No cache found").
