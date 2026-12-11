@@ -428,6 +428,18 @@ Brian holds every key and account; the factory only reads secret names in CI.
    - Or leave them to the user, with the notice only?
    - Or wait for an APT/RPM repository later, which is an outside service?
 
+### Answers (Brian, 11 December 2026)
+
+1. Yes: GitHub Releases is the desktop update source.
+2. On by default, with a switch in Settings to turn automatic checks off.
+3. Brian creates the updater signing key, keeps an offline copy and adds the two secrets (card #511).
+4. Unsigned for now: Windows shows the SmartScreen warning. Signing can come later; card 6 is not planned for now.
+5. Brian creates a Developer ID Application certificate under the existing Apple team and adds it as secrets (card #512).
+6. Yes to a signed release announcement on our relays, with a separate key Brian holds (card #511). Below the minimum
+   version only warns; sending is never blocked.
+7. Yes: internal-track releases go out as `completed`. No Play in-app updates.
+8. Linux `.deb` and `.rpm` get the notice only; the user updates them. No updater path and no package repository.
+
 ## 12. Implementation cards, in order
 
 | # | Card | Size | Needs |

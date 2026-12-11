@@ -217,8 +217,14 @@ fn unix_now() -> u32 {
         .as_secs() as u32
 }
 
+/// Two radios whose clocks are a minute behind, so the run always sets them. A fake's clock starts at the computer's
+/// time, and when the second turned between the run reading the computer's time and the radio taking it, the radio
+/// refused the time as one in its past and the clock was "left alone" (#504: under load).
 async fn radios() -> (FakeRadio, FakeRadio) {
-    pair(Fake::default(), Fake::default()).await.unwrap()
+    let radios = pair(Fake::default(), Fake::default()).await.unwrap();
+    radios.0.set_clock(unix_now() - 60);
+    radios.1.set_clock(unix_now() - 60);
+    radios
 }
 
 /// The commands the harness sent, in order: to which radio, and their codes.
@@ -796,6 +802,8 @@ async fn a_bridge_without_its_radio_is_skipped_in_one_line() {
     support::scenario(async {
         let radios = radios().await;
         for behaves in [Without::Silent, Without::Closing] {
+            // The first run set R1's clock to now: put it behind again, as in `radios`.
+            radios.0.set_clock(unix_now() - 60);
             let (port, received) = bridge_without_radio(behaves).await;
             let (result, out, _folder, _) = run_lab(
                 bridged(port),
