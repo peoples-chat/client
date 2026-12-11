@@ -166,13 +166,14 @@ jobs:
         run: npm ci
 
       # Restored on a tag from main's cache run under the same key (job ID and target); saved on main, not on a tag,
-      # whose caches nothing else can restore (docs/release/README.md, "The Rust cache").
+      # whose caches nothing else can restore (docs/release/README.md, "The Rust cache"). Only the macOS legs save: the
+      # repository's 10 GB hold the Apple jobs' caches, whose runners are scarce (Brian, 2026-12-11).
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: src-tauri -> target
           key: ${{ matrix.target }}
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') && startsWith(matrix.platform, 'macos') }}
 
       - name: Build Tauri app
         env:
@@ -713,11 +714,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Not saved: the repository's 10 GB hold the Apple jobs' caches, and Linux runners are plentiful (Brian, 2026-12-11).
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: src-tauri -> target
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          save-if: false
 
       # Debug builds carry the debug key every Android SDK makes for itself, so they can be installed.
       - name: Build Android debug APK

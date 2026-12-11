@@ -527,20 +527,25 @@ describe("build.yml's Rust cache runs (#514)", () => {
     }
   });
 
-  it("saves the Rust caches on main, not on a tag, whose caches nothing else could restore", () => {
+  it("saves only the Apple jobs' Rust caches, on main, not on a tag, whose caches nothing else could restore", () => {
     const caches = Object.entries(workflow.jobs).flatMap(([job, { steps }]) =>
       steps.filter(({ uses }) => uses?.startsWith("swatinem/rust-cache@")).map((step) => [job, (step as Step & { with: Record<string, string> }).with["save-if"]]),
     );
     const saveIf = "${{ !startsWith(github.ref, 'refs/tags/') }}";
+    const desktop = "${{ !startsWith(github.ref, 'refs/tags/') && startsWith(matrix.platform, 'macos') }}";
     expect(caches).toEqual([
-      ["build-desktop", saveIf],
+      ["build-desktop", desktop],
       ["build-macos-appstore", saveIf],
       ["build-ios-appstore", saveIf],
       ["build-ios-simulator", undefined],
-      ["build-android", saveIf],
+      ["build-android", false],
     ]);
     const save = (ref: string) => expression(saveIf, { "github.ref": ref });
     expect([save("refs/tags/v1.2.3"), save("refs/heads/main")]).toEqual([false, true]);
+    // The 10 GB GitHub keeps per repository hold one set of the Apple caches; Linux, Windows and Android never save.
+    const leg = (ref: string, platform: string) => expression(desktop, { "github.ref": ref, "matrix.platform": platform });
+    expect(["macos-latest", "ubuntu-22.04", "windows-latest"].map((platform) => leg("refs/heads/main", platform))).toEqual([true, false, false]);
+    expect(leg("refs/tags/v1.2.3", "macos-latest")).toBe(false);
   });
 
   it("knows a cache run in config, and then lets nothing be signed, uploaded or published", () => {
