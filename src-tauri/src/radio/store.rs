@@ -582,6 +582,11 @@ impl RadioStore {
         self.folder.join(STORE_FILE)
     }
 
+    /// The account's folder, where the store is: the radio log goes beside it (`radio_log`, #498).
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// This device's current key for the chat `chat_id` and `mesh`.
     pub fn own_key(&self, chat_id: &str, mesh: Mesh) -> Option<OwnKey> {
         let data = self.lock();

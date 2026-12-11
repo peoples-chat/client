@@ -17,6 +17,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -52,6 +53,14 @@ internal class WriteArgs {
     lateinit var address: String
     lateinit var value: IntArray
 }
+
+@InvokeArg
+internal class LogArgs {
+    lateinit var line: String
+}
+
+/** The tag the radio log's lines go to logcat with (#498). */
+internal const val LOG_TAG = "PeoplesRadio"
 
 @InvokeArg
 internal class KeepArgs {
@@ -246,6 +255,13 @@ class RadioPlugin(private val activity: Activity) : Plugin(activity) {
     fun disconnect(invoke: Invoke) {
         val address = invoke.parseArgs(AddressArgs::class.java).address
         connections.remove(address)?.close()
+        invoke.resolve()
+    }
+
+    /** A line of the radio log (#498), to logcat: `adb logcat -s PeoplesRadio` follows a phone live. */
+    @Command
+    fun log(invoke: Invoke) {
+        Log.i(LOG_TAG, invoke.parseArgs(LogArgs::class.java).line)
         invoke.resolve()
     }
 

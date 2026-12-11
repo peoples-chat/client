@@ -2274,6 +2274,11 @@ export const da: Translation = {
   "radio.airtime-hint":
     "Appen sender højst {cap} sekunders beskeder i timen via radio, så nettet er frit for andre. Når de er brugt, venter beskeder på internettet.",
   "radio.this-read-only": "Appen læser kun disse.",
+  "radio.log-title": "Radiolog",
+  "radio.log-hint":
+    "Hvad der skete på forbindelsen til radioen, nyeste først: forbindelse, kommandoer og deres svar, hentede beskeder. Aldrig hvad en besked siger, en nøgle eller PIN-koden.",
+  "radio.log-empty": "Der er ikke sket noget på radioforbindelsen endnu.",
+  "radio.log-copy-failed": "Loggen kunne ikke kopieres. Prøv igen.",
   "radio.settings-title": "Radioens indstillinger",
   "radio.settings-row": "Indstillinger",
   "radio.settings-review": "Gennemse",

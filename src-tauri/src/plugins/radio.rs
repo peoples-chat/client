@@ -19,14 +19,31 @@ use crate::radio::ble::BluetoothProblem;
 /// here touches Bluetooth: the system asks for it when the user first looks for radios. On Windows and Linux the state
 /// was managed with the app (`RadioPortsState::system`).
 pub(crate) fn launch(app: &AppHandle) {
+    // The radio's modules write the radio log from now on (#498).
+    crate::radio::radio_log::install();
     #[cfg(any(mobile, target_os = "macos"))]
     {
         use std::sync::Arc;
 
         use tauri::Manager;
+        use tauri_plugin_radio::RadioLinkExt;
 
         use crate::radio::ble::BluetoothPorts;
         use crate::radio::scope::RadioPortsState;
+
+        // Each line to the system's log too, in order: logcat under `PeoplesRadio` on Android, the unified log under
+        // `chat.peoples.radio` on iOS and macOS. A line the system's log didn't take is not written about: that line
+        // would be one more for it.
+        let (lines, mut mirrored) = tokio::sync::mpsc::unbounded_channel::<String>();
+        crate::radio::radio_log::set_mirror(move |line| {
+            let _ = lines.send(line.to_owned());
+        });
+        let mirror = app.clone();
+        tauri::async_runtime::spawn(async move {
+            while let Some(line) = mirrored.recv().await {
+                let _ = mirror.radio_link().log(&line).await;
+            }
+        });
 
         let bluetooth = Arc::new(BluetoothPorts::new(Arc::new(plugin::PluginCentral(
             app.clone(),
@@ -89,6 +106,20 @@ mod plugin {
         }
     }
 
+    /// What the native side sent on a link: its bytes and its end to the link, and a step of its own (bonded, services
+    /// found, notifications on) to the radio log (#498).
+    fn pass_on(events: &mpsc::UnboundedSender<LinkEvent>, message: LinkMessage) {
+        match message {
+            LinkMessage::Notified { value } => {
+                let _ = events.send(LinkEvent::Notified(value));
+            }
+            LinkMessage::Closed => {
+                let _ = events.send(LinkEvent::Closed);
+            }
+            LinkMessage::Step { step } => log::info!("{step}"),
+        }
+    }
+
     fn nearby(found: Found) -> Nearby {
         Nearby {
             address: found.address,
@@ -118,10 +149,7 @@ mod plugin {
             self.0
                 .radio_link()
                 .connect(address, WANTED_MTU, move |message| {
-                    let _ = events.send(match message {
-                        LinkMessage::Notified { value } => LinkEvent::Notified(value),
-                        LinkMessage::Closed => LinkEvent::Closed,
-                    });
+                    pass_on(&events, message);
                 })
                 .await
                 .map_err(error)
@@ -178,10 +206,7 @@ mod plugin {
             self.0
                 .radio_link()
                 .usb_open(name, ask, move |message| {
-                    let _ = events.send(match message {
-                        LinkMessage::Notified { value } => LinkEvent::Notified(value),
-                        LinkMessage::Closed => LinkEvent::Closed,
-                    });
+                    pass_on(&events, message);
                 })
                 .await
                 .map_err(error)

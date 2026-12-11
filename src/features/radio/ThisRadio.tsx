@@ -12,6 +12,7 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { ConfirmDialog, Icon, ListRow, LoadingState, SectionHeading, toasts } from "../../ui";
+import { radioLogPageId } from "./RadioLog";
 import { SettingsCheckSection } from "./RadioSettingsCheck";
 import { airtimeRows, batteryText, connectionKey } from "./rules";
 import { useRadio } from "./useRadio";
@@ -45,7 +46,26 @@ export function ThisRadioPage() {
           {t("radio.no-radio")}
         </p>
       )}
+      <Advanced />
     </div>
+  );
+}
+
+/** Advanced (#498): the radio log, which tells what happened on the link, also when no radio is paired. */
+function Advanced() {
+  const t = useT();
+  const { navigation } = useApp();
+  return (
+    <section aria-labelledby="this-radio-advanced" data-testid="this-radio-advanced">
+      <SectionHeading id="this-radio-advanced">{t("accountSettings.advanced")}</SectionHeading>
+      <ListRow
+        icon="file"
+        label={t("radio.log-title")}
+        chevron
+        data-testid="this-radio-log"
+        onClick={() => navigation.select(radioLogPageId, thisRadioPageId)}
+      />
+    </section>
   );
 }
 

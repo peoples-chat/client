@@ -64,6 +64,8 @@ pub struct Config {
     /// The frequency the radio says it is on, in kHz. The rest of its preset is fixed: 62.5 kHz,
     /// SF 8, CR 8.
     pub frequency_khz: u32,
+    /// The Bluetooth PIN the radio tells in its DEVICE_INFO, as firmware does; 0 for none.
+    pub ble_pin: u32,
 }
 
 impl Default for Config {
@@ -78,6 +80,7 @@ impl Default for Config {
             seed: 0,
             reply_latency: Duration::from_millis(20),
             frequency_khz: 869_618,
+            ble_pin: 0,
         }
     }
 }
@@ -594,7 +597,9 @@ impl Shared {
             }
             frames::CMD_SET_RADIO_PARAMS => self.set_radio_params(body),
             frames::CMD_SET_RADIO_TX_POWER => self.set_tx_power(body),
-            frames::CMD_DEVICE_QUERY => frames::device_info(self.config.max_contacts),
+            frames::CMD_DEVICE_QUERY => {
+                frames::device_info(self.config.max_contacts, self.config.ble_pin)
+            }
             frames::CMD_GET_CONTACTS => return (self.contacts(body), None),
             frames::CMD_SEND_TXT_MSG => {
                 let (answer, packet) = self.send_text(body);

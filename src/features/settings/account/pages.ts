@@ -14,6 +14,7 @@ import { DesktopPage } from "../../desktop/DesktopPage";
 import { PairRadioPage } from "../../radio/PairRadioPage";
 import { pairRadioPageId, RadioPage, radioPageId } from "../../radio/RadioPage";
 import { RadioPrivacyPage, radioPrivacyPageId } from "../../radio/RadioPrivacy";
+import { RadioLogPage, radioLogPageId } from "../../radio/RadioLog";
 import { ThisRadioPage, thisRadioPageId } from "../../radio/ThisRadio";
 import { HelpPage } from "../about/HelpPage";
 import { DeveloperPage } from "../system/DeveloperPage";
@@ -69,6 +70,8 @@ export const settingsPages: SettingsPage[] = [
   { id: radioPrivacyPageId, icon: "eye", label: "radio.privacy-title", Page: RadioPrivacyPage, radio: true },
   // The radio card's chevron (#1071).
   { id: thisRadioPageId, icon: "info", label: "radio.this-title", Page: ThisRadioPage, radio: true },
+  // This radio → Advanced (#498).
+  { id: radioLogPageId, icon: "file", label: "radio.log-title", Page: RadioLogPage, radio: true },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: privacyPageId, icon: "lock", label: "lock.privacy", Page: PrivacyPage },
   // Privacy's first row, with its count (m-privacy, d-settings).

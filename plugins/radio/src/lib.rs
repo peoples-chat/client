@@ -39,6 +39,8 @@ pub enum LinkMessage {
     Notified { value: Vec<u8> },
     /// The link ended.
     Closed,
+    /// A step of the native side's own, for the radio log (#498): bonding, connected, services found, notifications on.
+    Step { step: String },
 }
 
 /// A USB device on an Android phone's port with a CDC-ACM serial interface (#1072).
@@ -189,6 +191,18 @@ impl<R: Runtime> RadioLink<R> {
             keep: bool,
         }
         self.call::<serde::de::IgnoredAny>("keepLinks", Args { keep })
+            .await
+            .map(|_| ())
+    }
+
+    /// Writes a line of the radio log to the system's log (#498): logcat under the tag `PeoplesRadio` on Android, the
+    /// unified log under the subsystem `chat.peoples.radio` on iOS and macOS.
+    pub async fn log(&self, line: &str) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            line: &'a str,
+        }
+        self.call::<serde::de::IgnoredAny>("log", Args { line })
             .await
             .map(|_| ())
     }

@@ -94,6 +94,8 @@ interface Plugged {
 
 /** As `PortLink::of` in src-tauri/src/radio/ports.rs. */
 const linkOf = (port: string): RadioLinkView => (port.startsWith("ble:") ? "bluetooth" : "usb");
+/** As `KEPT_LINES` in src-tauri/src/radio/radio_log.rs. */
+export const RADIO_LOG_LINES = 2_000;
 
 /** What tests can do to the fake's radio. */
 export interface FakeRadioControl {
@@ -184,6 +186,33 @@ export function createFakeRadio(
     ...(links.includes("bluetooth") ? nearby : []),
   ]);
   let paired: { port: string; radio: FakeRadio; connected: boolean } | null = null;
+  // The radio log (#498), as src-tauri/src/radio/radio_log.rs keeps it: the last lines, each with its time in UTC, and the
+  // lines the back end writes for what the fake does.
+  const radioLog: string[] = [];
+  const note = (...texts: string[]) => {
+    for (const text of texts) radioLog.push(`${new Date().toISOString().replace("T", " ")} ${text}`);
+    radioLog.splice(0, Math.max(0, radioLog.length - RADIO_LOG_LINES));
+  };
+  const noteConnect = (path: string, radio: FakeRadio) => {
+    if (linkOf(path) === "bluetooth") {
+      const address = path.slice("ble:".length);
+      note(
+        `connecting to ${address}, asking for an MTU of 512`,
+        "bonded already",
+        "connected over LE, asking for an MTU of 512",
+        "MTU 512 granted (GATT status 0)",
+        "services found: MeshCore's companion service",
+        "notifications on",
+        `connected to ${address}: MTU 512 granted`,
+      );
+    }
+    note(
+      "APP_START: SELF_INFO",
+      "DEVICE_QUERY: DEVICE_INFO",
+      `APP_START: SELF_INFO of ${radio.name}, ${(radio.frequencyKhz / 1000).toFixed(3)} MHz, ${radio.bandwidthHz / 1000} kHz, SF ${radio.spreadingFactor}, CR ${radio.codingRate}, ${radio.txPowerDbm} dBm; firmware ${radio.firmware}, ${radio.model}`,
+      "SYNC_NEXT_MESSAGE: NO_MORE_MESSAGES",
+    );
+  };
   const heard = new Map<string, number>([
     [onMeshCore[1] ?? "", Date.now() - 5 * 60_000],
     [onMeshCore[2] ?? "", Date.now() - 12 * 60_000],
@@ -323,12 +352,24 @@ export function createFakeRadio(
       // The paired radio is found again, on its port or another.
       if (paired && !paired.connected && radio?.publicKey === paired.radio.publicKey) {
         paired = { port: path, radio, connected: true };
+        noteConnect(path, radio);
+        note("reconnected: the paired radio is back");
       }
       changed();
     },
     unplug(path) {
       ports.delete(path);
-      if (paired?.port === path) paired = { ...paired, connected: false };
+      if (paired?.port === path) {
+        paired = { ...paired, connected: false };
+        note(
+          linkOf(path) === "bluetooth"
+            ? "link lost: the phone says the radio's Bluetooth link ended"
+            : "link lost: the radio's cable was pulled",
+          "the radio's link ended",
+          "the paired radio's link dropped: reconnecting in 1s",
+          "the paired radio isn't back yet (it isn't plugged in): reconnecting in 2s",
+        );
+      }
       changed();
     },
     hear(accountIdHex, agoMs) {
@@ -354,6 +395,8 @@ export function createFakeRadio(
       const radio = ports.get(path)?.radio;
       if (!radio) throw new Error(`no radio at ${path}`);
       paired = { port: path, radio, connected: true };
+      noteConnect(path, radio);
+      note("a radio was paired");
       changed();
     },
     setInternet(up) {
@@ -462,14 +505,32 @@ export function createFakeRadio(
       if (phone !== null && linkOf(path) === "usb" && usbDenied) return problem("usbRefused");
       if (!plugged.radio) return problem("noAnswer");
       paired = { port: path, radio: plugged.radio, connected: true };
+      noteConnect(path, plugged.radio);
+      note("a radio was paired");
       changed();
       return ok(null);
     },
     forget() {
       paired = null;
+      note("the paired radio was forgotten");
       changed();
       return ok(null);
     },
+    /** As `BluetoothPorts::list`: a scan, and what it found. */
+    scanned() {
+      const found = nearby.filter(([path]) => ports.has(path));
+      note(
+        "scan started, for 5 s",
+        found.length === 0
+          ? "scan found no radio"
+          : `scan found ${found.length}: ${found
+              .map(([path, { description, signalDbm }]) => `${description} (${path.slice("ble:".length)}, ${signalDbm} dBm)`)
+              .join(", ")}`,
+      );
+    },
+    /** The lines of the radio log, the newest first. */
+    log: (): string[] => [...radioLog].reverse(),
+    pairsBy: () => links,
     contacts: (accountIdHex: string): RadioContactsView => {
       const others = fakePeople.filter((person) => person.accountIdHex !== accountIdHex).map((p) => p.accountIdHex);
       const meshcore = onMeshCore.filter((contact) => others.includes(contact));
@@ -561,13 +622,20 @@ export const radio = ((context: FakeContext) => {
       });
     },
     async radioPorts(scopeId: string, link: RadioLinkView | null) {
-      return inScope<RadioPortView[]>(scopeId, true, () => (fake.canPair() ? ok(fake.ports(link)) : cantPair()));
+      return inScope<RadioPortView[]>(scopeId, true, () => {
+        if (!fake.canPair()) return cantPair();
+        if (link !== "usb" && fake.pairsBy().includes("bluetooth")) fake.scanned();
+        return ok(fake.ports(link));
+      });
     },
     async pairRadio(scopeId: string, path: string) {
       return inScope<null>(scopeId, true, () => (fake.canPair() ? fake.pair(path) : cantPair()));
     },
     async forgetRadio(scopeId: string) {
       return inScope<null>(scopeId, true, () => (fake.canPair() ? fake.forget() : cantPair()));
+    },
+    async radioLog(scopeId: string) {
+      return inScope<string[]>(scopeId, false, () => ok(fake.log()));
     },
     async radioContacts(scopeId: string) {
       return inScope<RadioContactsView>(scopeId, false, (accountIdHex) => ok(fake.contacts(accountIdHex)));

@@ -6,6 +6,7 @@ import CoreBluetooth
 import Foundation
 import Tauri
 import WebKit
+import os
 
 struct ScanArgs: Decodable {
   let durationMs: UInt64?
@@ -30,6 +31,13 @@ struct WriteArgs: Decodable {
 struct KeepArgs: Decodable {
   let keep: Bool
 }
+
+struct LogArgs: Decodable {
+  let line: String
+}
+
+/// Where the radio log's lines go in the unified log (#498): Console.app follows a phone, or the Mac, live.
+let radioLog = OSLog(subsystem: "chat.peoples.radio", category: "radio")
 
 /// A radio as Rust reads it (`Found` in plugins/radio/src/lib.rs). The address is the identifier iOS gives the radio for
 /// this app: iOS shows no Bluetooth addresses.
@@ -190,6 +198,13 @@ class RadioPlugin: Plugin, CBCentralManagerDelegate {
       }
       invoke.resolve()
     }
+  }
+
+  /// A line of the radio log (#498), to the unified log. Public: it holds no message, key or PIN, and is there to be read.
+  @objc public func log(_ invoke: Invoke) throws {
+    let line = try invoke.parseArgs(LogArgs.self).line
+    os_log("%{public}@", log: radioLog, type: .default, line)
+    invoke.resolve()
   }
 
   /// On: the radios linked now are kept, connected again by the system when they drop, and the app relaunched for them;

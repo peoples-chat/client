@@ -193,6 +193,8 @@ pub struct RadioPath {
     following: AtomicBool,
     /// The ports, and the look for the paired radio (pairing.rs).
     pairing: pairing::PairingParts,
+    /// The account's radio log (#498): the radio's modules write to it while this is the newest path.
+    log: Arc<super::radio_log::RadioLog>,
 }
 
 impl RadioPath {
@@ -209,6 +211,7 @@ impl RadioPath {
         known: KnownMessage,
         updates: broadcast::Sender<RadioUpdate>,
     ) -> Arc<Self> {
+        let log = super::radio_log::use_folder(records.store().folder());
         let path = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             records,
@@ -226,6 +229,7 @@ impl RadioPath {
             updates,
             following: AtomicBool::new(true),
             pairing: pairing::PairingParts::default(),
+            log,
         });
         let store = path.store();
         let now = now_ms();
@@ -257,6 +261,11 @@ impl RadioPath {
 
     pub fn records(&self) -> &Arc<RadioRecords> {
         &self.records
+    }
+
+    /// The lines of the account's radio log, the newest first (#498).
+    pub fn log_lines(&self) -> Vec<String> {
+        self.log.lines()
     }
 
     /// Follows what changes for the screens from now on.
@@ -867,9 +876,18 @@ impl RadioPath {
     async fn receive(&self, from_radio: Option<&str>, text: &str, arrival: Arrival) {
         if format::from_text_message(text).is_err() {
             // Ordinary text, most likely from someone on a stock MeshCore app.
+            log::info!("a message that is no packet of this app's was left alone");
             return;
         }
         let from_chat = from_radio.and_then(|radio| self.chat_of_radio(radio));
+        log::info!(
+            "handed a packet to the inbox, {}",
+            if from_chat.is_some() {
+                "from a contact's radio"
+            } else {
+                "from a radio no direct chat names"
+            }
+        );
         let mut received = self.open(text, from_chat.as_deref(), arrival);
         if matches!(
             received,
@@ -884,16 +902,18 @@ impl RadioPath {
         let received = match received {
             Ok(received) => received,
             Err(error) => {
-                log::info!("a radio packet was dropped: {error}");
+                log::info!("the inbox refused the packet: {error}");
                 return;
             }
         };
         // The relay copy may have come while this one was being taken: then MDK told it.
         if (self.known)(&received.chat_id, &received.message_id) {
+            log::info!("the inbox took the packet: its relay copy came first");
             if let Err(error) = self.store().drop_text(&received.message_id) {
                 log::warn!("could not drop a radio message's text: {error}");
             }
         } else {
+            log::info!("the inbox took the packet: a new message");
             let hook = self
                 .text_received
                 .lock()

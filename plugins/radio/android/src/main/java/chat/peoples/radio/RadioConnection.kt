@@ -69,9 +69,11 @@ internal class RadioConnection(
     /** Bonds first if the phone isn't bonded with the radio yet, then connects. */
     fun open() {
         if (device.bondState == RadioPolicy.BOND_BONDED) {
+            step("bonded already")
             connectGatt()
             return
         }
+        step("bonding: the system asks for the PIN")
         val receiver =
             object : BroadcastReceiver() {
                 override fun onReceive(
@@ -84,6 +86,7 @@ internal class RadioConnection(
                     val current = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, RadioPolicy.BOND_NONE)
                     when (RadioPolicy.bondOutcome(previous, current)) {
                         BondOutcome.Bonded -> {
+                            step("bonded")
                             stopWaitingForBond()
                             connectGatt()
                         }
@@ -119,10 +122,12 @@ internal class RadioConnection(
         newState: Int,
     ) {
         if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+            step("connected over LE, asking for an MTU of $wantedMtu")
             if (!gatt.requestMtu(wantedMtu)) gatt.discoverServices()
             return
         }
         if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+            step("the link ended (GATT status $status)")
             fail(RadioPolicy.LINK, "the link ended (status $status)")
         }
     }
@@ -132,7 +137,9 @@ internal class RadioConnection(
         mtu: Int,
         status: Int,
     ) {
-        synchronized(lock) { this.mtu = if (status == BluetoothGatt.GATT_SUCCESS) mtu else RadioPolicy.DEFAULT_MTU }
+        val agreed = if (status == BluetoothGatt.GATT_SUCCESS) mtu else RadioPolicy.DEFAULT_MTU
+        synchronized(lock) { this.mtu = agreed }
+        step("MTU $agreed granted (GATT status $status)")
         gatt.discoverServices()
     }
 
@@ -149,6 +156,7 @@ internal class RadioConnection(
             return
         }
         synchronized(lock) { this.rx = rx }
+        step("services found: MeshCore's companion service")
         gatt.setCharacteristicNotification(tx, true)
         val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         val started =
@@ -180,8 +188,17 @@ internal class RadioConnection(
                 ready = true
                 mtu
             }
+        step("notifications on")
         stopWaitingForBond()
         answer.connected(agreed)
+    }
+
+    /** A step of the link, for the radio log (#498): Rust writes it, and sends it back to logcat. */
+    private fun step(text: String) {
+        val event = JSObject()
+        event.put("type", "step")
+        event.put("step", text)
+        events.send(event)
     }
 
     override fun onCharacteristicChanged(

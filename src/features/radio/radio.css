@@ -478,3 +478,43 @@ button.radio-card-top:focus-visible {
 .radio-settings-section {
   margin-top: 10px;
 }
+
+/* The radio log (#498): This radio → Advanced → Radio log. Each line its time, then what happened, in monospace. */
+.radio-log-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 16px 12px;
+}
+
+.radio-log-lines {
+  margin: 0 16px 16px;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+
+.radio-log-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.radio-log-line:last-child {
+  border-bottom: none;
+}
+
+.radio-log-time {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.radio-log-text {
+  color: var(--color-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

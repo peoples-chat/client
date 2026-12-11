@@ -45,6 +45,7 @@ mod on_air_tests;
 pub mod overlay;
 mod path;
 mod ports;
+pub mod radio_log;
 mod reach;
 mod record;
 mod records;
