@@ -10,6 +10,7 @@ import { openExternal } from "../../../backend/external";
 import { useLoad } from "../../../backend/hooks";
 import { useT } from "../../../i18n";
 import { Button, ConfirmDialog, InfoCard, ListRow, LoadingState, SectionHeading } from "../../../ui";
+import { AboutUpdates } from "../../updates/AboutUpdates";
 import { RetryRow, Subpage } from "../system/Subpage";
 import { bugReportUrl, loadLicense, loadLicenses, loadNotice, reflow, sourceUrl, type ThirdParty } from "./documents";
 import "./about.css";
@@ -146,6 +147,7 @@ function About({ onBack, onView }: { onBack: () => void; onView: (view: View) =>
           data-testid="about-mdk"
         />
       </section>
+      <AboutUpdates />
       <section aria-label={t("help.legal")}>
         <SectionHeading>{t("help.legal")}</SectionHeading>
         <ListRow

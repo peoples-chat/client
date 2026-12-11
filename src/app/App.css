@@ -52,8 +52,8 @@
   font-weight: 600;
 }
 
-/* The band has the safe area. */
-.offline + .app-root {
+/* The band has the safe area; so has the update band (features/updates), the one of them that is at the top. */
+.offline ~ .app-root {
   --safe-top: 0px;
 }
 

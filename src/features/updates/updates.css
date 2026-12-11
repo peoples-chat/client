@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The update band: the design's full-width call banner (m-group-chat, d-group), primary-soft, over every screen. */
+.update-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+  font-size: calc(0.9375 * var(--rem));
+}
+
+/* Under the connectivity band, which has the safe area. */
+.offline + .offline .update-band {
+  padding-top: 8px;
+}
+
+.update-band > svg {
+  flex-shrink: 0;
+  color: var(--color-on-primary-soft);
+}
+
+.update-band-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.update-band-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.update-band-title {
+  font-weight: 700;
+}
+
+.update-band-detail {
+  font-size: calc(0.84375 * var(--rem));
+  color: var(--color-text-muted);
+}
+
+.update-band .ui-button {
+  flex-shrink: 0;
+}
+
+@media (min-width: 700px) {
+  .update-band {
+    padding-inline: 24px 16px;
+  }
+}
+
+/* The dialog: its bar is the design's bar track (surface-muted) filled with primary. */
+.update-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-bottom: 8px;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.update-progress::-webkit-progress-bar {
+  background: var(--color-surface-muted);
+}
+
+.update-progress::-webkit-progress-value {
+  background: var(--color-primary);
+}
+
+.update-progress::-moz-progress-bar {
+  background: var(--color-primary);
+}
+
+.update-notes {
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--color-surface-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.update-notes p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.update-notes .update-notes-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.about-update-action {
+  flex-shrink: 0;
+  display: flex;
+}

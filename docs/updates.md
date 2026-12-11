@@ -57,7 +57,22 @@ no capability names it.
 | `failed` + stage | `check`, `download` or `install`; a found update can be downloaded again |
 
 The status also has the running version, whether automatic checks are on, and the time of the last check that got an
-answer. The screens are #381.
+answer.
+
+## The screens (#381)
+
+In `src/features/updates/`, after White Noise Android's `SettingsAppUpdates.kt`, `AppUpdateUi.kt` and
+`AppSelfUpdateDialog.kt`.
+
+- **Settings > Help > About & licenses** has an "Updates" section wherever the updater is not `notInBuild`: the "App
+  updates" row says where the updater is (Check for updates, Up to date, a failed check, a version, why it is off) with
+  one button (Check now, Update, Show, Restart now), and the switch "Automatically check for updates". A `.deb` or
+  `.rpm` has no switch. A phone, the Mac App Store and builds without the feature show nothing.
+- **The band** at the top of every screen, under the connectivity band, while there is an update: available (Update
+  opens the dialog), downloading (Show), downloaded ("Restart now" installs), or a failed download or install (Retry).
+  A failed check is told in About only.
+- **The dialog** only opens when the user asks: "Download update?" with the notes, the download's progress (Hide; the
+  download cannot be cancelled), "Ready to install" with "Restart now", and "Update failed" with Retry.
 
 ## The fake
 

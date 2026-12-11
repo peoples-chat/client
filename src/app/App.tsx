@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/RootView.swift,
 // whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (DetailPaneView, StartupView, FailureView) and
-// whitenoise-mac/whitenoise-mac/Views/TopNoticeViews.swift (OfflineNoticeBand)
+// whitenoise-mac/whitenoise-mac/Views/TopNoticeViews.swift (OfflineNoticeBand); the update dialog at the root, as
+// whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt shows AppSelfUpdateDialog
 import { Fragment, useEffect } from "react";
 import { answeredError } from "../backend/backend";
 import { InviteJoinedNotices } from "../features/invites/InviteJoinedNotices";
@@ -9,6 +10,9 @@ import { NotificationQuestion } from "../features/notifications/NotificationQues
 import { useNicknameAccounts } from "../features/profile/nicknames";
 import { radioConnected, useRadioLive } from "../features/radio/live";
 import { usePushNotices } from "../features/push/push";
+import { UpdateBand } from "../features/updates/UpdateBand";
+import { UpdateDialog } from "../features/updates/UpdateDialog";
+import { UpdatesProvider } from "../features/updates/UpdatesProvider";
 import { t as translate, useT, userFacingError } from "../i18n";
 import { asRuntimeError, runtimeErrorMessage } from "../runtime/runtimeError";
 import { Shell } from "../shell/Shell";
@@ -36,9 +40,12 @@ export function App({
   return (
     <ErrorBoundary fallback={() => <Crashed reload={reload} />}>
       <AppProvider accounts={accounts}>
-        <Root screens={screens} />
-        {screens.Overlay && <screens.Overlay />}
-        <ToastHost />
+        <UpdatesProvider>
+          <Root screens={screens} />
+          {screens.Overlay && <screens.Overlay />}
+          <UpdateDialog />
+          <ToastHost />
+        </UpdatesProvider>
       </AppProvider>
     </ErrorBoundary>
   );
@@ -76,6 +83,7 @@ function Root({ screens }: { screens: Screens }) {
   return (
     <div className="app">
       <Band signedIn={presentation === "main"} />
+      <UpdateBand />
       {/* Each root has its own stack: nothing is carried from one to the next. */}
       <div key={presentation} className="app-root" data-testid={`root-${presentation}`}>
         {presentation === "bootstrap" && <Startup />}
