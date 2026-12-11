@@ -79,9 +79,16 @@ pub struct MeshCoreRadio {
 struct Shared {
     events: broadcast::Sender<RadioEvent>,
     connected: AtomicBool,
-    /// Messages may wait on the radio, and nobody listened when it said so. Collecting them
-    /// takes them off the radio, so it waits for a listener.
+    /// Messages may wait on the radio: it said so, or a collection didn't finish. Collecting them takes them off the
+    /// radio, so it waits for a listener.
     uncollected: AtomicBool,
+    /// A collection runs ([`collect_waiting`]): there is one at a time.
+    collecting: AtomicBool,
+    /// The last link check went unanswered: the link may be going, and a message taken off the radio now could be lost
+    /// with it. Collecting waits for an answer.
+    doubtful: AtomicBool,
+    /// The waits between tries of a collection that failed ([`COLLECT_RETRY`]); tests shorten them.
+    collect_retry: Mutex<[Duration; 4]>,
     /// The battery level the link checks last passed on, in per cent; [`BATTERY_UNKNOWN`] before the first.
     battery_percent: AtomicU16,
     /// The contacts the radio holds, by the prefix messages name them with.
@@ -113,6 +120,42 @@ impl Shared {
             let _ = self.events.send(RadioEvent::Disconnected);
         }
     }
+
+    /// The wait before try `after_failures + 1` of a collection: the first waits, then the last one again and again.
+    fn collect_wait(&self, after_failures: usize) -> Duration {
+        let waits = *self
+            .collect_retry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        waits[after_failures.clamp(1, waits.len()) - 1]
+    }
+}
+
+/// The waits between tries of a collection that failed: the first three, then the last one until the radio says that
+/// none wait. The radio says again that messages wait only when a new one arrives, so a collection that gave up would
+/// leave the rest on the radio until then (#488).
+pub const COLLECT_RETRY: [Duration; 4] = [
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+];
+
+/// Starts collecting the messages waiting on the radio ([`collect_waiting`]), unless a collection runs already, or
+/// nobody listens: then they wait for the listener ([`Radio::events`]).
+fn start_collecting(commands: &Arc<tokio::sync::Mutex<CommandHandler>>, state: &Arc<Shared>) {
+    state.uncollected.store(true, Ordering::SeqCst);
+    if state.events.receiver_count() == 0 || !state.connected.load(Ordering::SeqCst) {
+        return;
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    if state.collecting.swap(true, Ordering::SeqCst) {
+        // The one running sees `uncollected` and asks once more.
+        return;
+    }
+    runtime.spawn(collect_waiting(commands.clone(), state.clone()));
 }
 
 impl MeshCoreRadio {
@@ -176,6 +219,9 @@ impl MeshCoreRadio {
             events,
             connected: AtomicBool::new(true),
             uncollected: AtomicBool::new(true),
+            collecting: AtomicBool::new(false),
+            doubtful: AtomicBool::new(false),
+            collect_retry: Mutex::new(COLLECT_RETRY),
             battery_percent: AtomicU16::new(BATTERY_UNKNOWN),
             contacts: Mutex::new(HashMap::new()),
             routes: Mutex::new(HashMap::new()),
@@ -231,6 +277,15 @@ impl MeshCoreRadio {
         if let Some(previous) = previous {
             previous.abort();
         }
+    }
+
+    /// Waits `waits` between the tries of a collection that failed, in place of [`COLLECT_RETRY`]: for tests.
+    pub fn set_collect_retry(&self, waits: [Duration; 4]) {
+        *self
+            .state
+            .collect_retry
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = waits;
     }
 
     /// Has the radio announce itself to the radios in direct range, which is how MeshCore radios
@@ -406,13 +461,8 @@ impl Radio for MeshCoreRadio {
     fn events(&self) -> broadcast::Receiver<RadioEvent> {
         let events = self.state.events.subscribe();
         // Someone listens now: collect what waited for a listener.
-        if self.state.uncollected.swap(false, Ordering::SeqCst) {
-            match tokio::runtime::Handle::try_current() {
-                Ok(runtime) => {
-                    runtime.spawn(collect_waiting(self.commands.clone(), self.state.clone()));
-                }
-                Err(_) => self.state.uncollected.store(true, Ordering::SeqCst),
-            }
+        if self.state.uncollected.load(Ordering::SeqCst) {
+            start_collecting(&self.commands, &self.state);
         }
         events
     }
@@ -507,13 +557,8 @@ async fn pump(
                     ack: hex::encode(tag),
                 });
             }
-            (EventType::MessagesWaiting, _) => {
-                if state.events.receiver_count() > 0 {
-                    collect_waiting(commands.clone(), state.clone()).await;
-                } else {
-                    state.uncollected.store(true, Ordering::SeqCst);
-                }
-            }
+            // Collected beside this loop, which passes on the messages collected meanwhile.
+            (EventType::MessagesWaiting, _) => start_collecting(&commands, &state),
             (EventType::NewContact, EventPayload::Contact(contact)) => {
                 state.hold(&contact);
                 let public_key = contact.public_key_hex();
@@ -573,12 +618,18 @@ async fn watch(
         match answer {
             Ok(answer) => {
                 missed = 0;
+                state.doubtful.store(false, Ordering::SeqCst);
                 if let EventPayload::Battery(battery) = answer.payload {
                     battery_read(&state, battery.battery_mv, battery.percentage());
+                }
+                // A collection that didn't finish, or that waited for this answer, goes on.
+                if state.uncollected.load(Ordering::SeqCst) {
+                    start_collecting(&commands, &state);
                 }
             }
             Err(error) => {
                 missed += 1;
+                state.doubtful.store(true, Ordering::SeqCst);
                 log::info!("the radio left a link check unanswered ({missed}): {error}");
                 if missed >= MISSED_CHECKS {
                     log::warn!("the radio's link is lost: it stopped answering");
@@ -624,19 +675,63 @@ async fn refresh_contacts(
     Ok(contacts)
 }
 
-/// Collects the messages waiting on the radio. Each arrives as its own event, which [`pump`]
-/// passes on. The radio keeps only 16, so this runs as soon as it says some are waiting and
-/// someone listens.
+/// Collects the messages waiting on the radio, one at a time ([`Shared::collecting`]). Each arrives as its own event,
+/// which [`pump`] passes on: also an answer that comes after its wait ran out. The radio keeps only 16, so this runs as
+/// soon as it says some are waiting and someone listens.
+///
+/// It ends when the radio says that none wait. A try that fails is tried again after [`COLLECT_RETRY`], as the radio
+/// doesn't say again that messages wait until a new one arrives (#488). It stops early, leaving [`Shared::uncollected`]
+/// set, when nobody listens any more ([`Radio::events`] goes on), when the link ends (the next link starts with a
+/// collection), or while a link check is unanswered (the next answered one goes on).
 async fn collect_waiting(commands: Arc<tokio::sync::Mutex<CommandHandler>>, state: Arc<Shared>) {
     loop {
+        collect(&commands, &state).await;
+        state.collecting.store(false, Ordering::SeqCst);
+        // The radio said that messages wait as this collection ended.
+        let again = state.uncollected.load(Ordering::SeqCst)
+            && state.events.receiver_count() > 0
+            && state.connected.load(Ordering::SeqCst)
+            && !state.doubtful.load(Ordering::SeqCst);
+        if !again || state.collecting.swap(true, Ordering::SeqCst) {
+            return;
+        }
+    }
+}
+
+/// One collection of [`collect_waiting`].
+async fn collect(commands: &Arc<tokio::sync::Mutex<CommandHandler>>, state: &Shared) {
+    let mut failures = 0;
+    loop {
+        if failures > 0 {
+            tokio::time::sleep(state.collect_wait(failures)).await;
+        }
+        // A collection that stops early leaves `uncollected` set, so the next listener or answered link check goes on
+        // with what may still wait (it was cleared before the last try).
+        if !state.connected.load(Ordering::SeqCst) || state.events.receiver_count() == 0 {
+            state.uncollected.store(true, Ordering::SeqCst);
+            return;
+        }
+        if state.doubtful.load(Ordering::SeqCst) {
+            state.uncollected.store(true, Ordering::SeqCst);
+            log::info!(
+                "radio messages wait for the link to answer a check before they are collected"
+            );
+            return;
+        }
+        state.uncollected.store(false, Ordering::SeqCst);
         match commands.lock().await.get_msg().await {
-            Ok(Some(_)) => {}
-            Ok(None) => return,
+            Ok(Some(_)) => failures = 0,
+            // Unless the radio said again that messages wait meanwhile.
+            Ok(None) if !state.uncollected.load(Ordering::SeqCst) => return,
+            Ok(None) => failures = 0,
             Err(error) => {
-                log::warn!("could not collect a waiting radio message: {error}");
-                // Try again when the radio next says messages wait.
                 state.uncollected.store(true, Ordering::SeqCst);
-                return;
+                failures += 1;
+                // The cause only: the message itself never gets here.
+                log::warn!(
+                    "could not collect a waiting radio message (try {failures}), trying again in {:?}: {error}",
+                    state.collect_wait(failures)
+                );
             }
         }
     }

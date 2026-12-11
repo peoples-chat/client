@@ -31,6 +31,8 @@ pub mod cable;
 #[cfg(test)]
 mod cable_tests;
 #[cfg(test)]
+mod collect_tests;
+#[cfg(test)]
 mod fake_state;
 pub mod format;
 mod inbox;
