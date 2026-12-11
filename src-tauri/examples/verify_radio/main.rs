@@ -11,6 +11,7 @@
 //! npm run verify:radio -- --dry-run  # lists the radios found and their firmware; sends nothing
 //! npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (outage.rs)
 //! npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves
+//! npm run verify:radio -- --channel  # the same checks, then one message each way on the radios' Public channel (#509)
 //! ```
 //!
 //! It holds the lab lock for the whole run, finds radios by their USB serial numbers and the Bluetooth radio through the
@@ -19,6 +20,8 @@
 //! starts, stops or reconfigures the bridge; it does set each radio's clock, except in a dry run. The over-the-air tests
 //! are in `messages.rs`; `tests.rs` and `fake_lab_tests.rs` run all of it against fake radios.
 
+#[cfg(unix)]
+mod channel;
 /// Also on other systems, for the command line's `--pair`.
 #[cfg_attr(not(unix), allow(dead_code))]
 mod config;
@@ -60,11 +63,13 @@ use crate::{
     power::Uhubctl,
 };
 
-const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed] [--pair A,B | --radios L1,L2]
+const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed | --channel] [--pair A,B | --radios L1,L2]
 
   --dry-run         lists the radios and checks them against the lab; sends nothing
   --outage          after the checks, one chat through a relay outage instead of the message tests
   --outage-noticed  the same outage, but the run doesn't tell the apps that the relay is back: they notice it
+  --channel         after the checks, one message each way on the two radios' \"Public\" channel instead of the
+                    message tests; anyone on that channel hears them. The radios' channels are read, never changed
   --pair usb,ble    the two radios on the air, by kind (usb or ble), the first of each in radios.toml
                     (default: usb,usb, the first two USB radios)
   --radios R1,R3    the two radios on the air, by label
@@ -174,6 +179,8 @@ enum Mode {
     Outage,
     /// The same, the relay's return noticed by the apps (#1042).
     OutageNoticed,
+    /// One message each way on the radios' Public channel, `channel.rs` (#509).
+    Channel,
 }
 
 /// What the command line asks for: what to run, and on which two radios.
@@ -198,6 +205,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             ("--dry-run", None) => Mode::DryRun,
             ("--outage", None) => Mode::Outage,
             ("--outage-noticed", None) => Mode::OutageNoticed,
+            ("--channel", None) => Mode::Channel,
             ("--pair" | "--radios", _) => {
                 let value = value
                     .or_else(|| args.next().cloned())
@@ -214,7 +222,10 @@ fn options(args: &[String]) -> Result<Options, String> {
             _ => return Err(format!("Unknown argument {arg:?}")),
         };
         if mode.replace(chosen).is_some() {
-            return Err("Give at most one of --dry-run, --outage and --outage-noticed.".to_owned());
+            return Err(
+                "Give at most one of --dry-run, --outage, --outage-noticed and --channel."
+                    .to_owned(),
+            );
         }
     }
     Ok(Options {
@@ -294,6 +305,7 @@ async fn checks_and_tests(
     let outage = match mode {
         Mode::Outage => Some(outage::Return::Told),
         Mode::OutageNoticed => Some(outage::Return::Noticed),
+        Mode::Channel => return channel::run(&bench, out).await,
         Mode::DryRun | Mode::Messages => None,
     };
     messages::run(&bench, outage, out).await

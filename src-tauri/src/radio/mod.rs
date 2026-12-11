@@ -66,12 +66,14 @@ pub use self::inbox::{
 };
 pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_hex};
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio, OwnedLink};
-pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio, SettingsAnswer};
+pub use self::mock::{
+    MOCK_SETTINGS, MockMesh, MockPorts, MockRadio, PUBLIC_CHANNEL, SettingsAnswer,
+};
 pub use self::path::{
     ApplyOutcome, ApplyProblem, Battery, CONFIRM_MARGIN, Carrying, ChatReach, Connection,
     ContactInRange, HEARD_RECENTLY_MS, HeardContact, InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS,
-    RADIO_RETRIES, REACH_REFRESH, RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate,
-    RelaysBack, SendPath, StatusRadio, TextReceived, came_within_range, follow_relays,
+    RADIO_RETRIES, REACH_REFRESH, RadioChannelProblem, RadioPairingProblem, RadioPath, RadioStatus,
+    RadioUpdate, RelaysBack, SendPath, StatusRadio, TextReceived, came_within_range, follow_relays,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
@@ -86,9 +88,10 @@ pub use self::records::{
     chat_to_sync, follow,
 };
 pub use self::store::{
-    AIRTIME_WINDOW_MS, AccountSecret, Arrival, ContactKey, ContactRadio, KEEP_TRANSMISSIONS_MS,
-    LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey, OwnRecord, Pairing, RadioMessage, RadioStore,
-    STORE_FILE, SendingKey, StoreError, Transmission, TransmissionReason, account_secret,
+    AIRTIME_WINDOW_MS, AccountSecret, Arrival, CHANNEL_HISTORY, ChannelMessage, ContactKey,
+    ContactRadio, KEEP_TRANSMISSIONS_MS, LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey,
+    OwnRecord, Pairing, RadioMessage, RadioStore, STORE_FILE, SendingKey, StoreError, Transmission,
+    TransmissionReason, account_secret,
 };
 
 /// How many events a listener may fall behind before it misses some.
@@ -226,6 +229,20 @@ pub enum RadioEvent {
     },
     /// The radio learned a new route to a contact it holds, or lost one: [`Radio::hops`] tells the new one.
     RouteChanged { public_key: String },
+    /// A message on one of the radio's channels (#509): plain MeshCore group text, which anyone with the channel's key
+    /// reads. Not Marmot, and nothing of it goes to the relays or into MDK.
+    ChannelTextReceived {
+        /// The channel's index on this radio ([`RadioChannel::index`]).
+        channel: u8,
+        /// As the radio gives it: MeshCore puts the sender's name in front, `Name: text` ([`channel_sender`]).
+        text: String,
+        /// When the sender sent it, by the sender's clock, in milliseconds since the Unix epoch.
+        sent_at: u64,
+        /// Signal-to-noise ratio of the last hop, in dB, when the radio tells.
+        snr: Option<f32>,
+        /// How many repeaters passed it on, as for [`RadioEvent::TextReceived`].
+        hops: Option<u8>,
+    },
     /// The link to the radio ended.
     Disconnected,
 }
@@ -237,6 +254,8 @@ pub enum RadioError {
     NotConnected,
     #[error("the radio doesn't know the contact {0}")]
     UnknownContact(String),
+    #[error("the radio has no channel {0}")]
+    UnknownChannel(u8),
     #[error("the radio didn't answer in time")]
     Timeout,
     #[error("the radio refused: {0}")]
@@ -299,6 +318,42 @@ pub trait Radio: Send + Sync {
             "the app can't change this radio's settings".to_owned(),
         ))
     }
+
+    /// The channels set up on the radio, by index (#509). Only reads them: the app never adds, removes or re-keys one. A
+    /// radio without channels has none.
+    async fn channels(&self) -> Result<Vec<RadioChannel>, RadioError> {
+        Ok(Vec::new())
+    }
+
+    /// Sends `text` to everyone on the radio's channel `channel`. The radio puts its own name in front, as MeshCore does
+    /// (`Name: text`), and nobody confirms it. Returns once the radio has sent it.
+    async fn send_channel_text(&self, channel: u8, _text: &str) -> Result<(), RadioError> {
+        Err(RadioError::UnknownChannel(channel))
+    }
+}
+
+/// A channel set up on a radio: a name and a shared key, the key never leaving the radio. The best known is MeshCore's
+/// "Public", whose key is well known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadioChannel {
+    /// Its slot on the radio, from 0.
+    pub index: u8,
+    pub name: String,
+}
+
+/// The sender's name and the text of a channel message as the radio gives it: MeshCore sends `Name: text`. None for the
+/// name when the text holds no `": "`, as from an app that sends without one.
+pub fn channel_sender(text: &str) -> (Option<&str>, &str) {
+    match text.split_once(": ") {
+        Some((name, rest)) if !name.is_empty() => (Some(name), rest),
+        _ => (None, text),
+    }
+}
+
+/// The most text a channel message from a radio called `radio_name` holds, in bytes: MeshCore puts `Name: ` in front, and
+/// the whole fits in [`MAX_TEXT_BYTES`] (firmware v1.18.0 cuts what doesn't).
+pub fn channel_text_limit(radio_name: &str) -> usize {
+    MAX_TEXT_BYTES.saturating_sub(radio_name.len() + 2)
 }
 
 /// The longest name a radio's contact holds, in bytes of UTF-8: MeshCore keeps 32, the last of

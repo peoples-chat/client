@@ -12,6 +12,7 @@ use crate::{Contact, Route};
 // Commands, app to radio.
 pub const CMD_APP_START: u8 = 1;
 pub const CMD_SEND_TXT_MSG: u8 = 2;
+pub const CMD_SEND_CHANNEL_TXT_MSG: u8 = 3;
 pub const CMD_GET_CONTACTS: u8 = 4;
 pub const CMD_GET_DEVICE_TIME: u8 = 5;
 pub const CMD_SET_DEVICE_TIME: u8 = 6;
@@ -23,6 +24,9 @@ pub const CMD_SET_RADIO_TX_POWER: u8 = 12;
 pub const CMD_REMOVE_CONTACT: u8 = 15;
 pub const CMD_GET_BATT_AND_STORAGE: u8 = 20;
 pub const CMD_DEVICE_QUERY: u8 = 22;
+pub const CMD_GET_CHANNEL: u8 = 31;
+/// The fake answers it with ERR_UNSUPPORTED: the app must never change a radio's channels (#509).
+pub const CMD_SET_CHANNEL: u8 = 32;
 
 // Error codes.
 pub const ERR_UNSUPPORTED: u8 = 1;
@@ -107,10 +111,11 @@ pub fn self_info(public_key: &[u8; 32], name: &str, settings: &crate::Settings) 
     frame
 }
 
-/// DEVICE_INFO: firmware code 14 (v1.18.0). The table's size travels halved; the Bluetooth PIN is a little-endian u32.
-pub fn device_info(max_contacts: usize, ble_pin: u32) -> Vec<u8> {
+/// DEVICE_INFO: firmware code 14 (v1.18.0). The table's size travels halved, then the number of channel slots; the
+/// Bluetooth PIN is a little-endian u32.
+pub fn device_info(max_contacts: usize, max_channels: u8, ble_pin: u32) -> Vec<u8> {
     let halved = u8::try_from(max_contacts / 2).unwrap_or(u8::MAX);
-    let mut frame = vec![13, 14, halved, 40];
+    let mut frame = vec![13, 14, halved, max_channels];
     frame.extend_from_slice(&ble_pin.to_le_bytes());
     frame.extend_from_slice(&padded(b"15 Oct 2026", 12));
     frame.extend_from_slice(&padded(b"Fake radio", 40));
@@ -131,6 +136,23 @@ pub fn message(from: &[u8; 32], sent_at: u32, text: &[u8]) -> Vec<u8> {
     frame.extend_from_slice(&[0xff, 0]); // arrived direct, plain text
     frame.extend_from_slice(&sent_at.to_le_bytes());
     frame.extend_from_slice(text);
+    frame
+}
+
+/// A received channel message, in the format with the signal strength (CHANNEL_MSG_RECV_V3): the channel's index on this
+/// radio, a flood that came in direct range, plain text whose sender put their name in front (`Name: text`).
+pub fn channel_message(channel: u8, sent_at: u32, text: &[u8]) -> Vec<u8> {
+    let mut frame = vec![17, 29, 0, 0, channel, 0, 0]; // SNR 7.25 dB, two reserved bytes, index, 0 hops, plain
+    frame.extend_from_slice(&sent_at.to_le_bytes());
+    frame.extend_from_slice(text);
+    frame
+}
+
+/// CHANNEL_INFO: the slot's index, its name in 32 bytes and its key in 16. An empty slot has neither.
+pub fn channel_info(index: u8, name: &str, secret: &[u8; 16]) -> Vec<u8> {
+    let mut frame = vec![18, index];
+    frame.extend_from_slice(&padded(name.as_bytes(), 32));
+    frame.extend_from_slice(secret);
     frame
 }
 

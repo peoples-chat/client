@@ -83,6 +83,7 @@ const specific = {
   EmojiSetInstallCancelled: "errors.emoji-set-cancelled",
   StorageFull: "errors.storage-full",
   RadioPairing: "errors.radio-failed",
+  RadioChannel: "errors.radio-channel-failed",
   Call: "errors.call-wrong-state",
 } as const satisfies Partial<Record<ErrorCode, ErrorKey>>;
 
@@ -200,6 +201,16 @@ const radioPairing: Record<Reason<"RadioPairing", "problem">, ErrorKey> = {
   usbRefused: "errors.radio-usb-refused",
 };
 
+const radioChannel: Record<Reason<"RadioChannel", "problem">, ErrorKey> = {
+  noRadio: "errors.radio-channel-no-radio",
+  unknownChannel: "errors.radio-channel-failed",
+  empty: "errors.radio-channel-failed",
+  tooLong: "errors.radio-channel-too-long",
+  invalidText: "errors.radio-channel-failed",
+  airtimeUsed: "errors.radio-channel-airtime",
+  failed: "errors.radio-channel-failed",
+};
+
 const callProblems: Record<Reason<"Call", "problem">, ErrorKey> = {
   busy: "errors.call-busy",
   notFound: "errors.call-not-found",
@@ -257,6 +268,8 @@ function specificKey(error: CommandError): ErrorKey | undefined {
       return error.kind === "unsupportedFormat" ? "errors.media-unsupported" : specific.MediaAttachmentRejected;
     case "RadioPairing":
       return radioPairing[error.problem];
+    case "RadioChannel":
+      return radioChannel[error.problem];
     case "Call":
       return callProblems[error.problem];
     case "Runtime": {

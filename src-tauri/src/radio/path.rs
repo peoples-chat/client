@@ -47,6 +47,9 @@ pub use self::pairing::{
 #[path = "apply.rs"]
 mod apply;
 pub use self::apply::{ApplyOutcome, ApplyProblem};
+#[path = "channels.rs"]
+mod channels;
+pub use self::channels::RadioChannelProblem;
 
 /// What the app adds to the radio's own estimate of how long a confirmation may take: the confirmation still has to come
 /// over the link from the radio. Provisional, until the lab run measures it.
@@ -86,6 +89,9 @@ pub enum RadioUpdate {
     Reach { chat_id: String, reach: ChatReach },
     /// A message that travelled by radio: sent, confirmed, timed out or received.
     Message { chat_id: String, message_id: String },
+    /// A message on a radio's channel was kept, received or sent (#509): `radio` is the radio's public key, `channel`
+    /// the channel's index on it.
+    Channel { radio: String, channel: u8 },
 }
 
 /// A channel for a path's [`RadioUpdate`]s.
@@ -100,6 +106,8 @@ struct Link {
     connected: bool,
     /// What the link checks last read of its battery, until the link is replaced.
     battery: Option<Battery>,
+    /// The radio's channels, once read (#509), until the link is replaced.
+    channels: Option<Vec<super::RadioChannel>>,
     watcher: JoinHandle<()>,
 }
 
@@ -291,6 +299,7 @@ impl RadioPath {
             info: info.clone(),
             connected: true,
             battery: None,
+            channels: None,
             watcher,
         });
         drop(previous);
@@ -832,6 +841,13 @@ impl RadioPath {
                     self.hear(radio);
                 }
             }
+            RadioEvent::ChannelTextReceived {
+                channel,
+                text,
+                sent_at,
+                snr,
+                hops,
+            } => self.channel_text_received(channel, &text, sent_at, Arrival::new(hops, snr)),
             RadioEvent::Delivered { ack } => self.confirmed(&ack),
             RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
             RadioEvent::Battery {

@@ -66,6 +66,21 @@ pub struct Config {
     pub frequency_khz: u32,
     /// The Bluetooth PIN the radio tells in its DEVICE_INFO, as firmware does; 0 for none.
     pub ble_pin: u32,
+    /// How many channel slots the radio has, as it tells in its DEVICE_INFO. A radio starts with MeshCore's "Public" in
+    /// slot 0 ([`PUBLIC_CHANNEL_KEY`]) and the others empty.
+    pub max_channels: u8,
+}
+
+/// The key of MeshCore's "Public" channel, which every MeshCore radio starts with and anyone may read: well known.
+pub const PUBLIC_CHANNEL_KEY: [u8; 16] = [
+    0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a, 0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72,
+];
+
+/// A channel set up in one of a radio's slots: a name and the key everyone on it shares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Channel {
+    pub name: String,
+    pub secret: [u8; 16],
 }
 
 impl Default for Config {
@@ -81,6 +96,7 @@ impl Default for Config {
             reply_latency: Duration::from_millis(20),
             frequency_khz: 869_618,
             ble_pin: 0,
+            max_channels: 40,
         }
     }
 }
@@ -197,6 +213,8 @@ struct State {
     /// Its settings: [`Config::frequency_khz`] with the rest of MeshCore's EU/UK (Narrow) preset at the start.
     settings: Settings,
     on_settings: SettingsAnswer,
+    /// The channels in its slots, by index; other slots are empty.
+    channels: HashMap<u8, Channel>,
 }
 
 /// A packet a fake radio put on the air.
@@ -208,12 +226,16 @@ pub enum OnAir {
     Ack,
     /// An advert, sent by the app's `SEND_SELF_ADVERT`.
     Advert,
+    /// A channel message, sent by the app's `SEND_CHANNEL_TXT_MSG`. Nobody confirms it.
+    Channel,
 }
 
 struct Waiting {
     from: [u8; 32],
     sent_at: u32,
     text: Vec<u8>,
+    /// The index of the channel it came on, here; None for a direct message.
+    channel: Option<u8>,
 }
 
 /// A fixture being replayed.
@@ -270,6 +292,14 @@ enum Packet {
         /// The sender's clock when it sent it.
         at: u32,
     },
+    /// Group text on a channel: every radio with the channel's key reads it.
+    Channel {
+        from: [u8; 32],
+        secret: [u8; 16],
+        sent_at: u32,
+        /// `Name: text`, as the firmware puts it together.
+        text: Vec<u8>,
+    },
 }
 
 impl FakeRadio {
@@ -323,6 +353,13 @@ impl FakeRadio {
                 tx_power_dbm: MAX_TX_POWER_DBM,
             },
             on_settings: SettingsAnswer::Take,
+            channels: HashMap::from([(
+                0,
+                Channel {
+                    name: "Public".to_owned(),
+                    secret: PUBLIC_CHANNEL_KEY,
+                },
+            )]),
         };
         let shared = Arc::new(Shared {
             config,
@@ -408,6 +445,28 @@ impl FakeRadio {
     /// What the radio does from now on when the app sets its settings.
     pub fn on_settings(&self, answer: SettingsAnswer) {
         self.shared.state().on_settings = answer;
+    }
+
+    /// Sets up the slot `index` with `channel`, or empties it with None: as someone does with another app.
+    pub fn set_channel(&self, index: u8, channel: Option<Channel>) {
+        let mut state = self.shared.state();
+        match channel {
+            Some(channel) => state.channels.insert(index, channel),
+            None => state.channels.remove(&index),
+        };
+    }
+
+    /// The channels in the radio's slots, by index.
+    pub fn channels(&self) -> Vec<(u8, Channel)> {
+        let mut channels: Vec<_> = self
+            .shared
+            .state()
+            .channels
+            .iter()
+            .map(|(index, channel)| (*index, channel.clone()))
+            .collect();
+        channels.sort_by_key(|(index, _)| *index);
+        channels
     }
 
     /// Every packet the radio put on the air, in order, also those then lost.
@@ -597,8 +656,17 @@ impl Shared {
             }
             frames::CMD_SET_RADIO_PARAMS => self.set_radio_params(body),
             frames::CMD_SET_RADIO_TX_POWER => self.set_tx_power(body),
-            frames::CMD_DEVICE_QUERY => {
-                frames::device_info(self.config.max_contacts, self.config.ble_pin)
+            frames::CMD_DEVICE_QUERY => frames::device_info(
+                self.config.max_contacts,
+                self.config.max_channels,
+                self.config.ble_pin,
+            ),
+            frames::CMD_GET_CHANNEL => self.channel_info(body),
+            // The app must leave a radio's channels as they are (#509): tests look for this command.
+            frames::CMD_SET_CHANNEL => frames::error(frames::ERR_UNSUPPORTED),
+            frames::CMD_SEND_CHANNEL_TXT_MSG => {
+                let (answer, packet) = self.send_channel_text(body);
+                return (vec![answer], packet);
             }
             frames::CMD_GET_CONTACTS => return (self.contacts(body), None),
             frames::CMD_SEND_TXT_MSG => {
@@ -611,13 +679,15 @@ impl Shared {
                 let advert = self.advert();
                 return (vec![frames::ok()], Some(advert));
             }
-            frames::CMD_SYNC_NEXT_MESSAGE => self
-                .state()
-                .waiting
-                .pop_front()
-                .map_or_else(frames::no_more_messages, |m| {
-                    frames::message(&m.from, m.sent_at, &m.text)
-                }),
+            frames::CMD_SYNC_NEXT_MESSAGE => {
+                self.state()
+                    .waiting
+                    .pop_front()
+                    .map_or_else(frames::no_more_messages, |m| match m.channel {
+                        Some(channel) => frames::channel_message(channel, m.sent_at, &m.text),
+                        None => frames::message(&m.from, m.sent_at, &m.text),
+                    })
+            }
             frames::CMD_GET_BATT_AND_STORAGE => frames::battery(),
             frames::CMD_ADD_UPDATE_CONTACT => self.add_update_contact(body),
             frames::CMD_REMOVE_CONTACT => self.remove_contact(body),
@@ -822,6 +892,45 @@ impl Shared {
         (frames::sent(ack, timeout), Some(packet))
     }
 
+    /// GET_CHANNEL: the slot's index. Past the last slot NOT_FOUND, as firmware answers; an empty slot has no name or key.
+    fn channel_info(&self, body: &[u8]) -> Vec<u8> {
+        let Some(&index) = body.first() else {
+            return frames::error(frames::ERR_ILLEGAL_ARG);
+        };
+        if index >= self.config.max_channels {
+            return frames::error(frames::ERR_NOT_FOUND);
+        }
+        match self.state().channels.get(&index) {
+            Some(channel) => frames::channel_info(index, &channel.name, &channel.secret),
+            None => frames::channel_info(index, "", &[0; 16]),
+        }
+    }
+
+    /// SEND_CHANNEL_TXT_MSG: text type, the channel's index, time, text. As the firmware, it puts the radio's name in
+    /// front (`Name: text`) and cuts the whole to [`MAX_TEXT_BYTES`]; nobody confirms it.
+    fn send_channel_text(&self, body: &[u8]) -> (Vec<u8>, Option<Packet>) {
+        let refuse = |code| (frames::error(code), None);
+        let Some((&[kind, index, t0, t1, t2, t3], text)) = body.split_first_chunk::<6>() else {
+            return refuse(frames::ERR_ILLEGAL_ARG);
+        };
+        if kind != 0 {
+            return refuse(frames::ERR_UNSUPPORTED);
+        }
+        let Some(channel) = self.state().channels.get(&index).cloned() else {
+            return refuse(frames::ERR_NOT_FOUND);
+        };
+        let mut on_air = format!("{}: ", self.config.name).into_bytes();
+        on_air.extend_from_slice(text);
+        on_air.truncate(MAX_TEXT_BYTES);
+        let packet = Packet::Channel {
+            from: self.public_key,
+            secret: channel.secret,
+            sent_at: u32::from_le_bytes([t0, t1, t2, t3]),
+            text: on_air,
+        };
+        (frames::ok(), Some(packet))
+    }
+
     /// Puts a packet on the air, where it may be delayed, lost or duplicated.
     fn transmit(&self, packet: Packet) {
         let (copies, peers) = {
@@ -830,6 +939,7 @@ impl Shared {
                 Packet::Text { .. } => OnAir::Text,
                 Packet::Ack { .. } => OnAir::Ack,
                 Packet::Advert { .. } => OnAir::Advert,
+                Packet::Channel { .. } => OnAir::Channel,
             });
             let mut lost = state.rng.gen_bool(self.config.loss);
             if matches!(packet, Packet::Text { .. }) && state.lose_texts > 0 {
@@ -877,10 +987,39 @@ impl Shared {
                         from,
                         sent_at,
                         text,
+                        channel: None,
                     });
                 }
                 self.to_app(vec![frames::message_waiting()]);
                 self.transmit(Packet::Ack { to: from, ack });
+            }
+            Packet::Channel {
+                from,
+                secret,
+                sent_at,
+                text,
+            } => {
+                {
+                    let mut state = self.state();
+                    // Only a radio with the channel's key reads it, on its own slot for it.
+                    let index = state
+                        .channels
+                        .iter()
+                        .filter(|(_, channel)| channel.secret == secret)
+                        .map(|(index, _)| *index)
+                        .min();
+                    let Some(index) = index else { return };
+                    if state.waiting.len() >= QUEUE_SIZE {
+                        return;
+                    }
+                    state.waiting.push_back(Waiting {
+                        from,
+                        sent_at,
+                        text,
+                        channel: Some(index),
+                    });
+                }
+                self.to_app(vec![frames::message_waiting()]);
             }
             Packet::Advert { from, name, at } => {
                 // A contact's advert counts only if stamped later than the last one taken from

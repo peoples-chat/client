@@ -16,6 +16,9 @@ import type {
   DesktopSystem,
   MessageRadio,
   RadioChange,
+  RadioChannelMessageView,
+  RadioChannelProblem,
+  RadioChannelView,
   RadioContactsView,
   RadioLinkView,
   RadioPairingProblem,
@@ -134,7 +137,16 @@ export interface FakeRadioControl {
   onSettings(answer: "take" | "refuse" | "ignore"): void;
   /** The contacts' radios move to `preset` (EU/UK (Narrow) at first), as their records then say (#487). */
   setContactPreset(preset: Omit<RadioSettingsView, "txPowerDbm">): void;
+  /** The radio's channels are these, by index, as set up with another app (#509): MeshCore's Public in slot 0 at first. */
+  setChannels(channels: RadioChannelView[]): void;
+  /** Someone's radio sends `text` on the paired radio's channel `index`, as MeshCore gives it: `sender` in front (#509). */
+  receiveOnChannel(index: number, sender: string | null, text: string): void;
 }
+
+/** As `CHANNEL_HISTORY` in src-tauri/src/radio/store.rs (#509). */
+export const RADIO_CHANNEL_HISTORY = 500;
+/** As `MAX_TEXT_BYTES` in src-tauri/src/radio/meshcore.rs: a channel message holds `Name: ` and its text in these. */
+const RADIO_MESSAGE_BYTES = 160;
 
 /** What the radio tells with a received message (#1081): `null` where it tells nothing. */
 export interface FakeArrival {
@@ -346,6 +358,44 @@ export function createFakeRadio(
     txPowerDbm: radio.txPowerDbm,
   });
 
+  /** The paired radio's channels (#509): MeshCore's Public in slot 0, as a radio comes. */
+  let channels: RadioChannelView[] = [{ index: 0, name: "Public" }];
+  /** Each radio's channel messages, by `radio/index`, oldest first, at most `RADIO_CHANNEL_HISTORY`, as the radio store. */
+  const channelMessages = new Map<string, RadioChannelMessageView[]>([
+    [
+      `${fakeRadio.publicKey}/0`,
+      [
+        {
+          channelIndex: 0,
+          sender: "Hilltop-Rpt",
+          text: "Repeater back up after the storm. Signal check anyone?",
+          outgoing: false,
+          sentAtMs: Date.now() - 42 * 60_000,
+          keptAtMs: Date.now() - 42 * 60_000,
+          hops: 1,
+          snrQuarterDb: 26,
+        },
+        {
+          channelIndex: 0,
+          sender: "Sofie T1000",
+          text: "Loud and clear from the harbour 👍",
+          outgoing: false,
+          sentAtMs: Date.now() - 39 * 60_000,
+          keptAtMs: Date.now() - 39 * 60_000,
+          hops: 2,
+          snrQuarterDb: 14,
+        },
+      ],
+    ],
+  ]);
+  /** As `RadioStore::add_channel_message`, and the `channelMessage` change of `RadioPath::keep_channel_message`. */
+  function keepOnChannel(radio: FakeRadio, message: RadioChannelMessageView) {
+    const key = `${radio.publicKey}/${message.channelIndex}`;
+    channelMessages.set(key, [...(channelMessages.get(key) ?? []), message].slice(-RADIO_CHANNEL_HISTORY));
+    for (const accountIdHex of new Set(open.values()))
+      send(accountIdHex, { kind: "channelMessage", radioPublicKey: radio.publicKey, channelIndex: message.channelIndex });
+  }
+
   const control: FakeRadioControl = {
     plug(path, radio = fakeRadio, description) {
       ports.set(path, { description: description ?? (radio ? "T1000-E" : "USB serial"), radio });
@@ -444,6 +494,24 @@ export function createFakeRadio(
     setContactPreset(preset) {
       contactPreset = { ...preset };
       changed();
+    },
+    setChannels(next) {
+      channels = next.map((channel) => ({ ...channel }));
+    },
+    receiveOnChannel(index, sender, text) {
+      if (!paired?.connected || !channels.some((channel) => channel.index === index)) return;
+      const now = Date.now();
+      note(`fetched a message on channel ${index}: ${bytes(sender === null ? text : `${sender}: ${text}`)} bytes, SNR 9.5 dB, 0 hops`);
+      keepOnChannel(paired.radio, {
+        channelIndex: index,
+        sender,
+        text,
+        outgoing: false,
+        sentAtMs: Math.floor(now / 1000) * 1000,
+        keptAtMs: now,
+        hops: 0,
+        snrQuarterDb: 38,
+      });
     },
   };
 
@@ -594,8 +662,43 @@ export function createFakeRadio(
       return reach;
     },
     travelled: (accountIdHex: string, groupIdHex: string) => travelled.get(key(accountIdHex, groupIdHex)) ?? [],
+    /** As `RadioPath::channels` (#509). */
+    channels() {
+      if (!paired?.connected) return channelProblem("noRadio");
+      return ok(channels.map((channel) => ({ ...channel })));
+    },
+    /** As `RadioPath::channel_messages`: the paired radio's, also while its link is down. */
+    channelMessages: (index: number): RadioChannelMessageView[] =>
+      paired ? [...(channelMessages.get(`${paired.radio.publicKey}/${index}`) ?? [])] : [],
+    /** As `RadioPath::send_channel`: within the hour's airtime, which the fake puts at 0.6 s a channel message. */
+    sendOnChannel(index: number, text: string) {
+      if (text.trim() === "") return channelProblem("empty");
+      if (text.includes("\0")) return channelProblem("invalidText");
+      if (!paired?.connected) return channelProblem("noRadio");
+      if (bytes(text) > RADIO_MESSAGE_BYTES - bytes(paired.radio.name) - 2) return channelProblem("tooLong");
+      if (!channels.some((channel) => channel.index === index)) return channelProblem("unknownChannel");
+      if (HOURLY_AIRTIME_MS - airtime.usedMs < 600) return channelProblem("airtimeUsed");
+      const now = Date.now();
+      airtime = { ...airtime, usedMs: airtime.usedMs + 600, freesAtMs: airtime.freesAtMs ?? now + 60 * 60_000 };
+      note(`SEND_CHANNEL_TXT_MSG to channel ${index}: OK (${bytes(text)} bytes)`);
+      const sent: RadioChannelMessageView = {
+        channelIndex: index,
+        sender: paired.radio.name,
+        text,
+        outgoing: true,
+        sentAtMs: Math.floor(now / 1000) * 1000,
+        keptAtMs: now,
+        hops: null,
+        snrQuarterDb: null,
+      };
+      keepOnChannel(paired.radio, sent);
+      changed();
+      return ok(sent);
+    },
   };
 }
+
+const channelProblem = (problem: RadioChannelProblem) => fail({ code: "RadioChannel", problem });
 
 export type FakeRadioState = ReturnType<typeof createFakeRadio>;
 
@@ -651,6 +754,15 @@ export const radio = ((context: FakeContext) => {
     },
     async radioMessages(scopeId: string, groupIdHex: string) {
       return inChat<MessageRadio[]>(scopeId, groupIdHex, false, (accountIdHex, group) => ok(fake.travelled(accountIdHex, group)));
+    },
+    async radioChannels(scopeId: string) {
+      return inScope<RadioChannelView[]>(scopeId, false, () => fake.channels());
+    },
+    async radioChannelMessages(scopeId: string, channelIndex: number) {
+      return inScope<RadioChannelMessageView[]>(scopeId, false, () => ok(fake.channelMessages(channelIndex)));
+    },
+    async sendRadioChannelMessage(scopeId: string, channelIndex: number, text: string) {
+      return inScope<RadioChannelMessageView>(scopeId, true, () => fake.sendOnChannel(channelIndex, text));
     },
     async openRadioChanges(scopeId: string, channel: ChannelId) {
       const snapshot: RadioChange = { kind: "radio" };

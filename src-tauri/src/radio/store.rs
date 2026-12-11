@@ -354,6 +354,42 @@ pub enum TransmissionReason {
     Message,
     /// The same message once more, because no confirmation came.
     Retry,
+    /// A message the user sent to one of the radio's channels (#509).
+    Channel,
+}
+
+/// How many messages the store keeps of each channel of each radio: the newest (#509).
+pub const CHANNEL_HISTORY: usize = 500;
+
+/// A message on one of a radio's channels (#509), received or sent: plain MeshCore group text, not Marmot. Kept by the
+/// radio's public key and the channel's index on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelMessage {
+    /// The channel's index on the radio.
+    pub channel: u8,
+    /// The sender's name as the radio gives it, which anyone can choose; None when the text named nobody. This radio's
+    /// name for one sent from here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<String>,
+    pub text: String,
+    /// When the sender sent it, by the sender's clock, in milliseconds since the Unix epoch.
+    pub sent_at: u64,
+    /// When this device kept it, by its own clock.
+    pub kept_at: u64,
+    /// Sent from this device.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outgoing: bool,
+    /// Received: how many repeaters passed it on, when the radio told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hops: Option<u8>,
+    /// Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snr_quarter_db: Option<i16>,
+}
+
+/// The key of a radio's channel in [`Data::channel_messages`].
+fn channel_key(radio: &str, channel: u8) -> String {
+    format!("{}/{channel}", radio.to_ascii_lowercase())
 }
 
 /// How long the transmission log keeps an entry: long enough for a 24-hour idle run.
@@ -495,6 +531,10 @@ struct Data {
     /// A contact's radio's public key → when the paired radio last heard it, in milliseconds since the Unix epoch.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     last_heard: BTreeMap<String, u64>,
+    /// A radio's public key and a channel's index on it (`radio/index`) → its messages, oldest first, at most
+    /// [`CHANNEL_HISTORY`] (#509).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    channel_messages: BTreeMap<String, Vec<ChannelMessage>>,
 }
 
 /// The radio paired over a cable, remembered so that it is opened again: at start, and after it restarts or is plugged in
@@ -1373,6 +1413,29 @@ impl RadioStore {
             .first()
             .map(|transmission| transmission.at.saturating_add(AIRTIME_WINDOW_MS));
         (used, frees_at)
+    }
+
+    /// Keeps `message` on its channel of the radio `radio` (a public key in hex), and forgets the oldest of the channel's
+    /// beyond [`CHANNEL_HISTORY`].
+    pub fn add_channel_message(&self, radio: &str, message: ChannelMessage) -> std::io::Result<()> {
+        let mut data = self.lock();
+        let kept = data
+            .channel_messages
+            .entry(channel_key(radio, message.channel))
+            .or_default();
+        kept.push(message);
+        let over = kept.len().saturating_sub(CHANNEL_HISTORY);
+        kept.drain(..over);
+        self.save(&data)
+    }
+
+    /// The messages kept of the channel `channel` of the radio `radio`, oldest first.
+    pub fn channel_messages(&self, radio: &str, channel: u8) -> Vec<ChannelMessage> {
+        self.lock()
+            .channel_messages
+            .get(&channel_key(radio, channel))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// The radio paired over a cable, if one is.

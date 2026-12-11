@@ -61,6 +61,25 @@ pub fn meshcore_text_bytes(text_bytes: usize) -> usize {
     1 + 1 + 1 + 1 + 2 + encrypted
 }
 
+/// How many bytes a MeshCore channel message (group text, #509) takes on air at the start of its flood, with
+/// `text_bytes` of text from a radio whose name has `name_bytes`: header, path length, the channel's hash and the MAC, and
+/// the encrypted timestamp, flags and `Name: text` in 16-byte blocks.
+pub fn meshcore_channel_bytes(name_bytes: usize, text_bytes: usize) -> usize {
+    let encrypted = (4 + 1 + name_bytes + 2 + text_bytes).div_ceil(16) * 16;
+    1 + 1 + 1 + 2 + encrypted
+}
+
+/// The size on air, and the time on air with `settings`, of a channel message of `text_bytes` from a radio whose name has
+/// `name_bytes`.
+pub fn channel_airtime(
+    settings: &RadioSettings,
+    name_bytes: usize,
+    text_bytes: usize,
+) -> (usize, Duration) {
+    let bytes = meshcore_channel_bytes(name_bytes, text_bytes);
+    (bytes, time_on_air(settings, bytes))
+}
+
 /// The size on air, and the time on air with `settings`, of the MeshCore text message that carries a packet with
 /// `text_bytes` of the user's text: the packet's header and tag, in base64.
 pub fn packet_airtime(settings: &RadioSettings, text_bytes: usize) -> (usize, Duration) {
@@ -121,6 +140,16 @@ mod tests {
         let fit = |each: Duration| (HOURLY_AIRTIME.as_secs_f64() / each.as_secs_f64()) as u32;
         assert_eq!(fit(longest), 22);
         assert!(fit(short) >= 40, "{}", fit(short));
+    }
+
+    #[test]
+    fn a_channel_message_carries_the_radio_name_in_front_of_its_text() {
+        // "Ana: hi": 4 + 1 + 7 bytes make one block; header, path length, channel hash and MAC add 5.
+        assert_eq!(meshcore_channel_bytes(3, 2), 5 + 16);
+        // Twelve bytes of text more spill into a second block.
+        assert_eq!(meshcore_channel_bytes(3, 14), 5 + 32);
+        let (bytes, airtime) = channel_airtime(&NARROW, 3, 2);
+        assert_eq!(airtime, time_on_air(&NARROW, bytes));
     }
 
     #[test]

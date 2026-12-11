@@ -11,8 +11,8 @@ use async_trait::async_trait;
 use tokio::sync::broadcast;
 
 use super::{
-    ContactKind, EVENT_BUFFER, Mesh, MeshtasticInfo, Port, Radio, RadioContact, RadioError,
-    RadioEvent, RadioInfo, RadioPorts, RadioSettings, Sent, check_text, key_prefix,
+    ContactKind, EVENT_BUFFER, Mesh, MeshtasticInfo, Port, Radio, RadioChannel, RadioContact,
+    RadioError, RadioEvent, RadioInfo, RadioPorts, RadioSettings, Sent, check_text, key_prefix,
 };
 
 /// The settings a mock radio reports unless it is given others: MeshCore's EU/UK narrow preset.
@@ -73,7 +73,15 @@ struct Node {
     on_settings: SettingsAnswer,
     /// How many times the app set its settings.
     settings_set: u32,
+    /// Its channels, by index: their names. Radios hear each other's channel messages on channels of the same name,
+    /// as real ones do on channels of the same key.
+    channels: BTreeMap<u8, String>,
+    /// The channel messages it sent, as `(index, text)`, in order: also those nobody heard.
+    channel_sent: Vec<(u8, String)>,
 }
+
+/// The channel every MeshCore radio comes with, in slot 0: MeshCore's "Public", whose key is well known.
+pub const PUBLIC_CHANNEL: &str = "Public";
 
 impl MockMesh {
     pub fn new() -> Self {
@@ -120,6 +128,12 @@ impl MockMesh {
                 connected: true,
                 on_settings: SettingsAnswer::Take,
                 settings_set: 0,
+                channels: if mesh == Mesh::MeshCore {
+                    BTreeMap::from([(0, PUBLIC_CHANNEL.to_owned())])
+                } else {
+                    BTreeMap::new()
+                },
+                channel_sent: Vec::new(),
             },
         );
         MockRadio {
@@ -170,6 +184,26 @@ impl MockMesh {
             .radios
             .get(public_key)
             .map(|node| (node.settings, node.settings_set))
+    }
+
+    /// Sets up the channels of the radio with `public_key`, by index, in place of those it had: as someone does with
+    /// another app. The app itself never changes a radio's channels.
+    pub fn set_channels(&self, public_key: &str, channels: &[(u8, &str)]) {
+        if let Some(node) = self.state().radios.get_mut(public_key) {
+            node.channels = channels
+                .iter()
+                .map(|(index, name)| (*index, (*name).to_owned()))
+                .collect();
+        }
+    }
+
+    /// The channel messages the radio with `public_key` sent, as `(index, text)`, in order.
+    pub fn channel_sent(&self, public_key: &str) -> Vec<(u8, String)> {
+        self.state()
+            .radios
+            .get(public_key)
+            .map(|node| node.channel_sent.clone())
+            .unwrap_or_default()
     }
 
     /// Opens the link to the radio with `public_key`, or drops it, as when its port is opened or
@@ -323,6 +357,52 @@ impl Radio for MockRadio {
             ack,
             timeout: ACK_TIMEOUT,
         })
+    }
+
+    async fn channels(&self) -> Result<Vec<RadioChannel>, RadioError> {
+        let state = self.mesh.state();
+        self.connected(&state)?;
+        Ok(state.radios[&self.public_key]
+            .channels
+            .iter()
+            .map(|(index, name)| RadioChannel {
+                index: *index,
+                name: name.clone(),
+            })
+            .collect())
+    }
+
+    /// Every other connected radio in range with a channel of the same name hears `Name: text` on it, at its own index.
+    async fn send_channel_text(&self, channel: u8, text: &str) -> Result<(), RadioError> {
+        check_text(text)?;
+        let mut state = self.mesh.state();
+        self.connected(&state)?;
+        let sender = &state.radios[&self.public_key];
+        let Some(name) = sender.channels.get(&channel).cloned() else {
+            return Err(RadioError::UnknownChannel(channel));
+        };
+        let on_air = format!("{}: {text}", sender.name);
+        let sent_at = now_ms() / 1000 * 1000;
+        if !state.out_of_range.contains(&self.public_key) {
+            for (key, node) in &state.radios {
+                if key == &self.public_key || !node.connected || state.out_of_range.contains(key) {
+                    continue;
+                }
+                for (index, _) in node.channels.iter().filter(|(_, held)| **held == name) {
+                    let _ = node.events.send(RadioEvent::ChannelTextReceived {
+                        channel: *index,
+                        text: on_air.clone(),
+                        sent_at,
+                        snr: Some(9.5),
+                        hops: Some(0),
+                    });
+                }
+            }
+        }
+        if let Some(node) = state.radios.get_mut(&self.public_key) {
+            node.channel_sent.push((channel, text.to_owned()));
+        }
+        Ok(())
     }
 
     fn events(&self) -> broadcast::Receiver<RadioEvent> {

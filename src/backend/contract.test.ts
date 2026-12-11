@@ -98,6 +98,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["radioMessages"],
   },
   {
+    why: "#509 is the radio side of public radio channels; #510 shows them in the chat list",
+    names: ["radioChannels", "radioChannelMessages", "sendRadioChannelMessage"],
+  },
+  {
     why: "#996: the media engine sends the offer, answer and candidates (docs/calls.md); #994 has no media",
     names: ["sendCallSignal"],
   },

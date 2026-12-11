@@ -10,6 +10,7 @@ npm run verify:radio               # checks every radio, then tests the first tw
 npm run verify:radio -- --dry-run  # lists the radios it found and their firmware; sends nothing
 npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (below)
 npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves (#1042)
+npm run verify:radio -- --channel  # the same checks, then one message each way on the radios' Public channel (#509)
 npm run verify:radio -- --pair usb,ble    # the message tests between the first USB radio and the Bluetooth one
 npm run verify:radio -- --radios R1,R3 --outage  # the outage run between two radios by label
 ```
@@ -147,6 +148,13 @@ when the system reports the network back.
 while the network stayed up. Each app's radio path notices the relay in MDK's relay liveness and runs the app's recovery
 (in the run, the same two calls); step 4 passes when both apps noticed it, and the four relay copies arrived, within 15 s
 of the relay's return. The run prints when each app noticed it. See [radio.md](radio.md#the-relays-return-1042).
+
+**`--channel`** (#509) runs the checks, then, instead of the message tests, reads each radio's channels (`GET_CHANNEL`,
+31, for each slot the radio has; `SET_CHANNEL`, 32, stays refused) and finds "Public" on both. The first radio sends
+`peoples.chat lab check <seconds>` on it (`SEND_CHANNEL_TXT_MSG`, 3), and the run waits up to a minute for the second
+radio to hear it on its own Public slot with the sender's name in front; then the same the other way. No app, relay or
+MDK: the channels are the radio's. Anyone on the lab preset with the Public key hears the two messages.
+`the_channel_check_sends_one_message_each_way_on_public` runs it against two fake radios.
 
 `fake_lab_tests.rs` runs the outage against two fake radios in `npm run test:rust`
 (`one_chat_survives_a_relay_outage_over_two_radios`, and `the_apps_notice_the_relays_return_without_being_told` for

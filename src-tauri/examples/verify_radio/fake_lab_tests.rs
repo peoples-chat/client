@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use peoples_chat_fake_radio::{Config as Fake, Contact, FakeRadio, pair};
+use peoples_chat_fake_radio::{Config as Fake, Contact, FakeRadio, OnAir, pair};
 use peoples_chat_lib::radio::Port;
 use tempfile::TempDir;
 
@@ -225,6 +225,40 @@ async fn radios() -> (FakeRadio, FakeRadio) {
     radios.0.set_clock(unix_now() - 60);
     radios.1.set_clock(unix_now() - 60);
     radios
+}
+
+/// `--channel` (#509): after the checks, each radio's channels are read, one message goes each way on Public and is
+/// heard; nothing writes a channel, and nothing else goes on the air.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_channel_check_sends_one_message_each_way_on_public() {
+    let radios = radios().await;
+    let (result, out, _folder, log) = run_as(&radios, Mode::Channel).await;
+    result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+    in_order(
+        &out,
+        &[
+            "Channel \"Public\": R1 and R2",
+            "ok R1: 1 channels, \"Public\" in slot 0",
+            "ok R2: 1 channels, \"Public\" in slot 0",
+            "ok R2: heard R1's channel message",
+            "ok R1: heard R2's channel message",
+        ],
+    );
+    let sent = sent_commands(&log);
+    // SET_CHANNEL never; SEND_CHANNEL_TXT_MSG once from each radio.
+    assert!(!sent.iter().any(|(_, code)| *code == 32), "{sent:?}");
+    for radio in ["R1", "R2"] {
+        assert_eq!(
+            sent.iter()
+                .filter(|(to, code)| to == radio && *code == 3)
+                .count(),
+            1,
+            "{sent:?}"
+        );
+    }
+    for fake in [&radios.0, &radios.1] {
+        assert_eq!(fake.on_air(), vec![OnAir::Channel]);
+    }
 }
 
 /// The commands the harness sent, in order: to which radio, and their codes.

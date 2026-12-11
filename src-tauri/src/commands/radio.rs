@@ -17,12 +17,13 @@ use crate::{
     ids::group_id_from_hex,
     ipc::U64Text,
     radio::{
-        self, Mesh, RadioPairingProblem, RadioPath, RadioUpdate,
+        self, Mesh, RadioChannelProblem, RadioPairingProblem, RadioPath, RadioUpdate,
         scope::{RadioChanges, RadioPortsState},
         settings_view::{ApplyOutcomeView, RadioSettingsCheckView, RadioSettingsView},
         view::{
-            AirtimeView, ChatReachView, MessageRadio, RadioChange, RadioContactsView,
-            RadioLinkView, RadioPortView, RadioState, RadioView, TransmissionView,
+            AirtimeView, ChatReachView, MessageRadio, RadioChange, RadioChannelMessageView,
+            RadioChannelView, RadioContactsView, RadioLinkView, RadioPortView, RadioState,
+            RadioView, TransmissionView,
         },
     },
     runtime::AppRuntime,
@@ -269,9 +270,64 @@ pub async fn radio_messages(
         .collect())
 }
 
+/// The channels set up on the connected radio, by index (#509), such as MeshCore's `Public`: read from the radio the first
+/// time after its link opened. Nothing on the radio changes. Fails with `noRadio` while no MeshCore radio is connected.
+#[tauri::command]
+#[specta::specta]
+pub async fn radio_channels(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<Vec<RadioChannelView>, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    let channels = path.channels().await.map_err(channel_error)?;
+    Ok(channels.iter().map(RadioChannelView::from).collect())
+}
+
+/// The messages kept of the paired radio's channel `channel_index`, oldest first: the last 500, received and sent, also
+/// while its link is down. Plain MeshCore group text: none of it is from MDK or goes to the relays.
+#[tauri::command]
+#[specta::specta]
+pub async fn radio_channel_messages(
+    scope_id: U64Text,
+    channel_index: u8,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<Vec<RadioChannelMessageView>, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    Ok(path
+        .channel_messages(channel_index)
+        .iter()
+        .map(RadioChannelMessageView::from)
+        .collect())
+}
+
+/// Sends `text` to everyone on the connected radio's channel `channel_index`, within the hour's airtime as a direct radio
+/// message is, and answers it as kept. The radio puts its name in front; nobody confirms it. A `channelMessage` change
+/// follows. Only by radio: nothing goes to the relays or into MDK.
+#[tauri::command]
+#[specta::specta]
+pub async fn send_radio_channel_message(
+    scope_id: U64Text,
+    channel_index: u8,
+    text: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<RadioChannelMessageView, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    let sent = path
+        .send_channel(channel_index, &text)
+        .await
+        .map_err(channel_error)?;
+    Ok(RadioChannelMessageView::from(&sent))
+}
+
 /// What changes on the account's radio path, followed: the radio, its link, the hour's airtime or a contact's radio heard
-/// (`radio`); the reach of a chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`).
-/// The first is `radio`.
+/// (`radio`); the reach of a chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`); a
+/// message on one of the radio's channels, received or sent (`channelMessage`, #509). The first is `radio`.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_radio_changes(
@@ -312,6 +368,9 @@ area_commands!($ radio [
     apply_radio_settings,
     chat_reach,
     radio_messages,
+    radio_channels,
+    radio_channel_messages,
+    send_radio_channel_message,
     open_radio_changes
 ]);
 
@@ -331,6 +390,10 @@ async fn open(
 
 fn pairing_error(problem: RadioPairingProblem) -> OpenError {
     OpenError::Command(CommandError::RadioPairing { problem })
+}
+
+fn channel_error(problem: RadioChannelProblem) -> OpenError {
+    OpenError::Command(CommandError::RadioChannel { problem })
 }
 
 /// The radio store could not be written, or a chat's state not changed.

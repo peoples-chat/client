@@ -191,7 +191,12 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
 - **Fixtures** (`fake-radio/fixtures/`, `FIXTURES`): captured frames, one per line, `app` or `radio` and the payload
   in hex. `FakeRadio::replay` answers with them. `receive-and-send.frames` is built by hand; `lab-r1` and `lab-r2` are
   the earlier client's captures from two real radios.
-- **What it isn't:** one hop, no routing, no channels, no airtime. The signal strength is always 7.25 dB.
+- **Channels** (#509): every fake radio starts with MeshCore's "Public" (its well-known key) in slot 0 of
+  `max_channels` slots (40, as `DEVICE_INFO` tells). `GET_CHANNEL` reads a slot (`NOT_FOUND` past the last),
+  `SEND_CHANNEL_TXT_MSG` puts `Name: text` on the air for every radio in range with the same key, which receives it on
+  its own slot for that key; `SET_CHANNEL` is refused, so a test sees if the app ever sends it. `set_channel` and
+  `channels` set up and read the slots, as another app would.
+- **What it isn't:** one hop, no routing, no airtime. The signal strength is always 7.25 dB.
 
 ### Tests
 
@@ -546,14 +551,16 @@ receives are not the app's, and are not counted.
 | `meshcore.rs` `collect_waiting` | The radio says messages wait, the app starts listening, or a link check is answered while a collection didn't finish; a failed try again after 0.5 s, 1 s, 2 s, then every 10 s until none wait (#488) | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
 | `meshcore.rs` `watch_link` | Every 10 s on a link that can end silently (TCP, and Bluetooth with P21); not on USB serial | `GET_BATT_AND_STORAGE` (20) | No: the battery level |
 | `meshcore.rs` `advertise` | Nothing in the app: only the lab run (`examples/verify_radio`) calls it | `SEND_SELF_ADVERT` (7) | Yes: one zero-hop advert |
+| `meshcore.rs` `channels` (#509) | The front end asks for the radio's channels (`radioChannels`), once per link | `DEVICE_QUERY` (22), then `GET_CHANNEL` (31) for each slot | No: reads |
+| `channels.rs` `send_channel` (#509) | The user sends a message to one of the radio's channels (`sendRadioChannelMessage`), within the hour's airtime | `SEND_CHANNEL_TXT_MSG` (3), once | Yes: one group text on the channel. Nobody confirms it; no retry |
 
 - **Nothing else transmits.** A message that waited for the internet never goes by radio later; a text with mentions, a
   reply or one over 96 bytes waits; a group never goes by radio; reach is never probed ("nothing is sent to find out");
   a received packet, accepted or refused, is answered with nothing; no typing, read receipt, presence or key exchange
   goes by radio, and the radio records travel only in the chat's state, over the relays.
 - **The limits** are those of [the design carried over](#the-design-carried-over): one retry, and at most 36 seconds of
-  airtime an hour (`HOURLY_AIRTIME`), retries included. Every transmission is logged with its reason (`message` or
-  `retry`) in the radio store and shown by `radioState`.
+  airtime an hour (`HOURLY_AIRTIME`), retries and channel messages included. Every transmission is logged with its
+  reason (`message`, `retry` or `channel`) in the radio store and shown by `radioState`.
 
 **Tests** (no hardware), `radio::on_air_tests`: two radio paths pair fake MeshCore radios (`fake-radio`, which logs every
 command the app writes and every packet it puts on the air) through ports, as the app does.
@@ -1024,3 +1031,46 @@ own); and `src/backend/radio.test.ts` (the fake back end, which knows Denmark on
 - **The country** is the device's region from its language settings (`navigator.languages`: the first tag with a region,
   else the first language's likely one), never a location; the person can choose one of the list's countries instead
   (kept in `localStorage`) or go back to the region.
+
+## Channels (#509)
+
+Besides direct messages, MeshCore radios carry channels: group text under a key that everyone on the channel shares. The
+best known is "Public", with its well-known key, which every MeshCore radio comes with in slot 0. A channel message is
+**not Marmot and not end-to-end encrypted** to anyone in particular: anyone with the key reads it, and the sender's name
+in front of it (`Name: text`) is whatever their radio calls itself. Nothing of it goes to the relays or into MDK. This is
+the radio side; the chat list shows the channels in #510.
+
+- **Reading the channels** (`radio/channels.rs`, `meshcore.rs` `channels`): `DEVICE_INFO` says how many slots the radio
+  has (8 when older firmware doesn't say), and `GET_CHANNEL` (31) reads each until the radio answers one with an error,
+  as firmware does past its last. A slot without a name is empty. meshcore-rs 0.2.0's `get_channel` waits for the channel
+  only, so a refusal would read as a timeout: the adapter writes the frame and takes an error as an answer. The path
+  reads them the first time they are asked for after a link opened, and keeps them until the link is replaced. The app
+  never adds, removes or re-keys a channel: `SET_CHANNEL` (32) is never sent, and the lab harness refuses it.
+- **Receiving**: the radio queues a channel message as it does a direct one, and the collection (`SYNC_NEXT_MESSAGE`)
+  brings it as `CHANNEL_MSG_RECV(_V3)`, which meshcore-rs parses (`parse_channel_msg`, `parse_channel_msg_v3`). The
+  adapter reports it as `RadioEvent::ChannelTextReceived` with the channel's index on this radio; the path splits the
+  sender's name off at the first `": "` and keeps it.
+- **Keeping**: in the account's radio store (encrypted, beside the radio messages), by the radio's public key and the
+  channel's index on it: sender, text, the sender's time, when it was kept, and for one received its hops and SNR. The
+  last 500 of each channel (`CHANNEL_HISTORY`); older ones are dropped as new ones come. Shown also while the radio's link
+  is down.
+- **Sending** (`send_channel`, `SEND_CHANNEL_TXT_MSG`, 3): only with a MeshCore radio connected, to a channel it has,
+  text that isn't empty and fits with the radio's name in front (`Name: ` and the text in 160 bytes; firmware v1.18.0
+  cuts what doesn't). Its airtime (`airtime::channel_airtime`: header, path length, channel hash, MAC, and the encrypted
+  time, flags and `Name: text` in 16-byte blocks) counts against the same 36 seconds an hour as direct messages
+  (`HOURLY_AIRTIME`); a message that would go over is refused and nothing is sent. It is logged as a `channel`
+  transmission and kept as sent. Nobody confirms a channel message, so there is no retry.
+- **Commands** (`commands/radio.rs`): `radioChannels` (index and name), `radioChannelMessages(channelIndex)`, oldest
+  first, and `sendRadioChannelMessage(channelIndex, text)`, which answers the message as kept. Failures are
+  `RadioChannel` errors (`noRadio`, `unknownChannel`, `empty`, `tooLong`, `invalidText`, `airtimeUsed`, `failed`). A
+  message received or sent is a `channelMessage` change of `openRadioChanges`, with the radio's public key and the
+  channel's index.
+- **Without hardware**: the mock radios (`MockMesh::set_channels`, `channel_sent`) hear each other on channels of the
+  same name; the fake companion radio on channels of the same key; the fake back end has the paired radio's Public with
+  two messages, and `receiveOnChannel` and `setChannels` for tests.
+
+**Tests**: `radio::path::channels::tests` (reading, no radio, receiving by channel and slot, the store across a restart,
+the bound of 500, sending with its airtime logged, the hour's airtime shared with direct messages, what is refused; and
+the MeshCore adapter against two fake companion radios: slots read and none written, a message each way on two
+channels, an unknown slot); `radio::airtime` (the size on air); `src/backend/radio.test.ts` (the fake back end and the
+commands' wire); and on the lab radios `npm run verify:radio -- --channel` ([radio-lab.md](radio-lab.md)).

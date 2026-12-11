@@ -445,7 +445,79 @@ describe("the radio's settings over the fake (#486)", () => {
   });
 });
 
+describe("the radio's channels in the fake (#509)", () => {
+  const channelProblem = (problem: string) => ({ status: "error", error: { code: "RadioChannel", problem } });
+
+  it("lists the paired radio's channels, keeps what arrives on them and tells it", async () => {
+    const backend = createFakeBackend();
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    expect(await commands.radioChannels(scopeId)).toEqual(channelProblem("noRadio"));
+    expect(await unwrap(commands.radioChannelMessages(scopeId, 0))).toEqual([]);
+
+    const updates: unknown[] = [];
+    await unwrap(commands.openRadioChanges(scopeId, backend.channel<unknown>((message) => updates.push(message))));
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+    expect(await unwrap(commands.radioChannels(scopeId))).toEqual([{ index: 0, name: "Public" }]);
+    const before = await unwrap(commands.radioChannelMessages(scopeId, 0));
+
+    backend.radio.setChannels([
+      { index: 0, name: "Public" },
+      { index: 2, name: "Hikers" },
+    ]);
+    backend.radio.receiveOnChannel(2, "Cai", "trail is clear");
+    const [message] = await unwrap(commands.radioChannelMessages(scopeId, 2));
+    expect(message).toMatchObject({ channelIndex: 2, sender: "Cai", text: "trail is clear", outgoing: false, hops: 0 });
+    expect(await unwrap(commands.radioChannelMessages(scopeId, 0))).toEqual(before);
+    expect(updates).toContainEqual(
+      expect.objectContaining({
+        type: "update",
+        data: { kind: "channelMessage", radioPublicKey: fakeRadio.publicKey, channelIndex: 2 },
+      }),
+    );
+  });
+
+  it("sends to a channel within the hour's airtime, with the radio's name in front", async () => {
+    const backend = createFakeBackend();
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    expect(await commands.sendRadioChannelMessage(scopeId, 0, "hi")).toEqual(channelProblem("noRadio"));
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+
+    const sent = await unwrap(commands.sendRadioChannelMessage(scopeId, 0, "hi all"));
+    expect(sent).toMatchObject({ channelIndex: 0, sender: fakeRadio.name, text: "hi all", outgoing: true });
+    expect((await unwrap(commands.radioChannelMessages(scopeId, 0))).at(-1)).toEqual(sent);
+    expect((await unwrap(commands.radioState(scopeId))).airtime.usedMs).toBeGreaterThan(0);
+
+    expect(await commands.sendRadioChannelMessage(scopeId, 3, "hi")).toEqual(channelProblem("unknownChannel"));
+    expect(await commands.sendRadioChannelMessage(scopeId, 0, " ")).toEqual(channelProblem("empty"));
+    // "MeshCore-4F2A: " goes in front of the text, in 160 bytes.
+    const room = 160 - fakeRadio.name.length - 2;
+    expect(await commands.sendRadioChannelMessage(scopeId, 0, "x".repeat(room + 1))).toEqual(channelProblem("tooLong"));
+    await unwrap(commands.sendRadioChannelMessage(scopeId, 0, "x".repeat(room)));
+    backend.radio.setAirtime(HOURLY_AIRTIME_MS, Date.now() + 60_000);
+    expect(await commands.sendRadioChannelMessage(scopeId, 0, "hi")).toEqual(channelProblem("airtimeUsed"));
+  });
+});
+
 describe("the real commands", () => {
+  it("send the channel's index and text (#509)", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      return command === "send_radio_channel_message" ? {} : [];
+    });
+    const { commands } = createTauriBackend();
+    await unwrap(commands.radioChannels("7"));
+    await unwrap(commands.radioChannelMessages("7", 2));
+    await unwrap(commands.sendRadioChannelMessage("7", 2, "hello"));
+    expect(calls).toEqual([
+      ["radio_channels", { scopeId: "7" }],
+      ["radio_channel_messages", { scopeId: "7", channelIndex: 2 }],
+      ["send_radio_channel_message", { scopeId: "7", channelIndex: 2, text: "hello" }],
+    ]);
+  });
+
   it("send the scope and the chat", async () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {
