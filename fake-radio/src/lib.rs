@@ -114,6 +114,31 @@ impl Default for Route {
     }
 }
 
+/// The most transmit power a fake radio can, in dBm, as an SX1262's 22: it refuses more.
+pub const MAX_TX_POWER_DBM: u8 = 22;
+
+/// A radio's LoRa settings and transmit power, in the units of `SELF_INFO`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    pub frequency_khz: u32,
+    pub bandwidth_hz: u32,
+    pub spreading_factor: u8,
+    pub coding_rate: u8,
+    pub tx_power_dbm: u8,
+}
+
+/// What a radio does with `SET_RADIO_PARAMS` and `SET_RADIO_TX_POWER` ([`FakeRadio::on_settings`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SettingsAnswer {
+    /// Takes settings in range and answers OK; refuses others with an error.
+    #[default]
+    Take,
+    /// Refuses every change with an error, as a radio does with settings it doesn't support.
+    Refuse,
+    /// Answers OK and keeps its own, so that reading back finds the old ones.
+    Ignore,
+}
+
 /// The contact table has no room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TableFull;
@@ -166,6 +191,9 @@ struct State {
     commands: Vec<Vec<u8>>,
     /// Every packet this radio put on the air, in order, also those then lost.
     on_air: Vec<OnAir>,
+    /// Its settings: [`Config::frequency_khz`] with the rest of MeshCore's EU/UK (Narrow) preset at the start.
+    settings: Settings,
+    on_settings: SettingsAnswer,
 }
 
 /// A packet a fake radio put on the air.
@@ -284,6 +312,14 @@ impl FakeRadio {
             last_advert_sent: 0,
             commands: Vec::new(),
             on_air: Vec::new(),
+            settings: Settings {
+                frequency_khz: config.frequency_khz,
+                bandwidth_hz: 62_500,
+                spreading_factor: 8,
+                coding_rate: 8,
+                tx_power_dbm: MAX_TX_POWER_DBM,
+            },
+            on_settings: SettingsAnswer::Take,
         };
         let shared = Arc::new(Shared {
             config,
@@ -359,6 +395,16 @@ impl FakeRadio {
     /// Every command the app wrote that the radio read, in order: each frame's payload, its command code first.
     pub fn commands(&self) -> Vec<Vec<u8>> {
         self.shared.state().commands.clone()
+    }
+
+    /// The radio's settings now.
+    pub fn settings(&self) -> Settings {
+        self.shared.state().settings
+    }
+
+    /// What the radio does from now on when the app sets its settings.
+    pub fn on_settings(&self, answer: SettingsAnswer) {
+        self.shared.state().on_settings = answer;
     }
 
     /// Every packet the radio put on the air, in order, also those then lost.
@@ -542,11 +588,12 @@ impl Shared {
             return (vec![frames::error(frames::ERR_ILLEGAL_ARG)], None);
         };
         let answer = match code {
-            frames::CMD_APP_START => frames::self_info(
-                &self.public_key,
-                &self.config.name,
-                self.config.frequency_khz,
-            ),
+            frames::CMD_APP_START => {
+                let settings = self.state().settings;
+                frames::self_info(&self.public_key, &self.config.name, &settings)
+            }
+            frames::CMD_SET_RADIO_PARAMS => self.set_radio_params(body),
+            frames::CMD_SET_RADIO_TX_POWER => self.set_tx_power(body),
             frames::CMD_DEVICE_QUERY => frames::device_info(self.config.max_contacts),
             frames::CMD_GET_CONTACTS => return (self.contacts(body), None),
             frames::CMD_SEND_TXT_MSG => {
@@ -628,6 +675,63 @@ impl Shared {
         state.contacts.remove(index);
         state.routes.remove(public_key);
         frames::ok()
+    }
+
+    /// SET_RADIO_PARAMS: the frequency in kHz and the bandwidth in Hz, little-endian u32s, then SF and CR. Values out
+    /// of range (137–1020 MHz, 7.8–500 kHz, SF 5–12, CR 5–8) are refused with ILLEGAL_ARG.
+    fn set_radio_params(&self, body: &[u8]) -> Vec<u8> {
+        let refuse = || frames::error(frames::ERR_ILLEGAL_ARG);
+        let Some((frequency, rest)) = body.split_first_chunk::<4>() else {
+            return refuse();
+        };
+        let Some((bandwidth, rest)) = rest.split_first_chunk::<4>() else {
+            return refuse();
+        };
+        let Some(&[spreading_factor, coding_rate]) = rest.first_chunk::<2>() else {
+            return refuse();
+        };
+        let (frequency_khz, bandwidth_hz) = (
+            u32::from_le_bytes(*frequency),
+            u32::from_le_bytes(*bandwidth),
+        );
+        let in_range = (137_000..=1_020_000).contains(&frequency_khz)
+            && (7_800..=500_000).contains(&bandwidth_hz)
+            && (5..=12).contains(&spreading_factor)
+            && (5..=8).contains(&coding_rate);
+        let mut state = self.state();
+        match state.on_settings {
+            SettingsAnswer::Refuse => return refuse(),
+            SettingsAnswer::Ignore => return frames::ok(),
+            SettingsAnswer::Take if !in_range => return refuse(),
+            SettingsAnswer::Take => {}
+        }
+        state.settings = Settings {
+            frequency_khz,
+            bandwidth_hz,
+            spreading_factor,
+            coding_rate,
+            ..state.settings
+        };
+        frames::ok()
+    }
+
+    /// SET_RADIO_TX_POWER: one byte, in dBm. More than [`MAX_TX_POWER_DBM`] is refused with ILLEGAL_ARG.
+    fn set_tx_power(&self, body: &[u8]) -> Vec<u8> {
+        let Some(&power) = body.first() else {
+            return frames::error(frames::ERR_ILLEGAL_ARG);
+        };
+        let mut state = self.state();
+        match state.on_settings {
+            SettingsAnswer::Refuse => frames::error(frames::ERR_ILLEGAL_ARG),
+            SettingsAnswer::Ignore => frames::ok(),
+            SettingsAnswer::Take if power > MAX_TX_POWER_DBM => {
+                frames::error(frames::ERR_ILLEGAL_ARG)
+            }
+            SettingsAnswer::Take => {
+                state.settings.tx_power_dbm = power;
+                frames::ok()
+            }
+        }
     }
 
     /// SET_DEVICE_TIME. As the firmware, it refuses to move the clock back.

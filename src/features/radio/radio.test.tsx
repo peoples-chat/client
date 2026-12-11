@@ -149,7 +149,7 @@ describe("the Radio settings", () => {
     await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
     // What the page before pairing leaves out shows now (#427).
     expect(screen.queryByTestId("radio-intro")).toBeNull();
-    expect(text("radio-changes")).toContain("never changes your radio’s settings");
+    expect(text("radio-changes")).toContain("changes your radio’s settings (frequency, preset, power) only when you ask");
     expect(screen.getByTestId("radio-privacy-row").textContent).toContain("Radio and privacy");
     await screen.findByTestId("radio-by-mesh");
     expect(text("radio-mesh-meshcore")).toBe("MeshCore2");
@@ -324,12 +324,15 @@ describe("This radio", () => {
     expect(meter.querySelector(".radio-airtime-full")).toBeTruthy();
   });
 
-  it("is read-only: Forget is its one control", async () => {
+  it("is read-only but for the settings check (#487): the country and Forget are its controls", async () => {
     await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "ios" }) }));
     await pair(fakeRadio.name);
     const page = await openThisRadio();
     await waitFor(() => expect(text("this-radio-model")).toBe(fakeRadio.model));
-    expect(within(page).getAllByRole("button").map((button) => button.dataset.testid)).toEqual(["radio-forget"]);
+    expect(within(page).getAllByRole("button").map((button) => button.dataset.testid)).toEqual([
+      "radio-country-row",
+      "radio-forget",
+    ]);
     expect(within(page).queryAllByRole("switch")).toHaveLength(0);
     expect(within(page).queryAllByRole("textbox")).toHaveLength(0);
     expect(text("this-radio-read-only")).toBe(t("radio.this-read-only"));
@@ -358,7 +361,7 @@ describe("Pair a radio", () => {
     ]);
     expect(text("radio-contacts-use")).toContain("What your contacts use");
     expect(text("radio-contacts-use")).toContain("MeshCore 2, Meshtastic 1. Most use the EU/UK (Narrow) preset.");
-    expect(text("radio-pair-changes")).toContain("never changes your radio’s settings");
+    expect(text("radio-pair-changes")).toContain("only when you ask, and never its firmware");
 
     await pair(FAKE_OTHER_PORT);
     expect(await screen.findByTestId("radio-pair-error")).toBeTruthy();

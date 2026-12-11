@@ -18,6 +18,8 @@ pub const CMD_SET_DEVICE_TIME: u8 = 6;
 pub const CMD_SEND_SELF_ADVERT: u8 = 7;
 pub const CMD_ADD_UPDATE_CONTACT: u8 = 9;
 pub const CMD_SYNC_NEXT_MESSAGE: u8 = 10;
+pub const CMD_SET_RADIO_PARAMS: u8 = 11;
+pub const CMD_SET_RADIO_TX_POWER: u8 = 12;
 pub const CMD_REMOVE_CONTACT: u8 = 15;
 pub const CMD_GET_BATT_AND_STORAGE: u8 = 20;
 pub const CMD_DEVICE_QUERY: u8 = 22;
@@ -90,16 +92,17 @@ pub fn contact(contact: &Contact, route: &Route, last_modified: u32) -> Vec<u8> 
     frame
 }
 
-/// SELF_INFO with the rest of MeshCore's EU/UK narrow preset (869.618 MHz): 62.5 kHz, SF 8,
-/// CR 8.
-pub fn self_info(public_key: &[u8; 32], name: &str, frequency_khz: u32) -> Vec<u8> {
-    let mut frame = vec![5, 1, 22, 22]; // chat node, TX power, its maximum
+/// SELF_INFO with the radio's settings: frequency in kHz, bandwidth in Hz, SF, CR, and the
+/// transmit power with its maximum in dBm.
+pub fn self_info(public_key: &[u8; 32], name: &str, settings: &crate::Settings) -> Vec<u8> {
+    // A chat node, its TX power, the most it can.
+    let mut frame = vec![5, 1, settings.tx_power_dbm, crate::MAX_TX_POWER_DBM];
     frame.extend_from_slice(public_key);
     frame.extend_from_slice(&[0; 8]); // latitude, longitude
     frame.extend_from_slice(&[0; 4]); // multi ACKs, location policy, telemetry, manual add
-    frame.extend_from_slice(&frequency_khz.to_le_bytes());
-    frame.extend_from_slice(&62_500u32.to_le_bytes()); // Hz
-    frame.extend_from_slice(&[8, 8]);
+    frame.extend_from_slice(&settings.frequency_khz.to_le_bytes());
+    frame.extend_from_slice(&settings.bandwidth_hz.to_le_bytes());
+    frame.extend_from_slice(&[settings.spreading_factor, settings.coding_rate]);
     frame.extend_from_slice(name.as_bytes());
     frame
 }

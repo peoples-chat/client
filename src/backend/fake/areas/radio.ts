@@ -10,6 +10,7 @@
 // and is confirmed, and every send waits for a relay (#1032).
 import type {
   AirtimeView,
+  ApplyOutcomeView,
   ChannelId,
   ChatReachView,
   DesktopSystem,
@@ -19,11 +20,14 @@ import type {
   RadioLinkView,
   RadioPairingProblem,
   RadioPortView,
+  RadioSettingsCheckView,
+  RadioSettingsView,
   RadioState,
   RadioView,
   Reach,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { checkSettings, mayApply } from "../radioSettings";
 import type { FakeConversationState } from "../conversations";
 import { fakePeople } from "../fixtures";
 import { bytes, scopedCommands } from "../scoped";
@@ -51,6 +55,8 @@ interface FakeRadio {
   bandwidthHz: number;
   spreadingFactor: number;
   codingRate: number;
+  /** In dBm, as the radio is set (#486). */
+  txPowerDbm: number;
   /** What it says of itself on a device query (command 22). */
   model: string;
   firmware: string;
@@ -66,6 +72,7 @@ export const fakeRadio: FakeRadio = {
   bandwidthHz: 62_500,
   spreadingFactor: 8,
   codingRate: 8,
+  txPowerDbm: 22,
   model: "Seeed Tracker T1000-E",
   firmware: "v1.18.0",
   battery: { millivolts: 3_861, percent: 92 },
@@ -121,6 +128,10 @@ export interface FakeRadioControl {
   receiveByRadio(groupIdHex: string, text: string, how?: FakeArrival): string;
   /** The radio copy of a message MDK has already comes too, after its relay copy (#1081). */
   radioCopyOf(groupIdHex: string, messageIdHex: string, how?: FakeArrival): void;
+  /** What the paired radio does when the app sets its settings (#486): takes them, refuses, or says yes and keeps its own. */
+  onSettings(answer: "take" | "refuse" | "ignore"): void;
+  /** The contacts' radios move to `preset` (EU/UK (Narrow) at first), as their records then say (#487). */
+  setContactPreset(preset: Omit<RadioSettingsView, "txPowerDbm">): void;
 }
 
 /** What the radio tells with a received message (#1081): `null` where it tells nothing. */
@@ -289,6 +300,23 @@ export function createFakeRadio(
     window.addEventListener("online", () => control.setInternet(true));
   }
 
+  /** What the paired radio does when the app sets its settings (#486). */
+  let settingsAnswer: "take" | "refuse" | "ignore" = "take";
+  /** The preset of the contacts' radios (#487). */
+  let contactPreset: Omit<RadioSettingsView, "txPowerDbm"> = {
+    frequencyKhz: 869_618,
+    bandwidthHz: 62_500,
+    spreadingFactor: 8,
+    codingRate: 8,
+  };
+  const settingsOf = (radio: FakeRadio): RadioSettingsView => ({
+    frequencyKhz: radio.frequencyKhz,
+    bandwidthHz: radio.bandwidthHz,
+    spreadingFactor: radio.spreadingFactor,
+    codingRate: radio.codingRate,
+    txPowerDbm: radio.txPowerDbm,
+  });
+
   const control: FakeRadioControl = {
     plug(path, radio = fakeRadio, description) {
       ports.set(path, { description: description ?? (radio ? "T1000-E" : "USB serial"), radio });
@@ -366,6 +394,13 @@ export function createFakeRadio(
     },
     radioCopyOf(groupIdHex, messageIdHex, how) {
       received(groupIdHex, messageIdHex, how);
+    },
+    onSettings(answer) {
+      settingsAnswer = answer;
+    },
+    setContactPreset(preset) {
+      contactPreset = { ...preset };
+      changed();
     },
   };
 
@@ -461,6 +496,26 @@ export function createFakeRadio(
           : [],
       };
     },
+    /** As `RadioPath::check_settings`: the contacts' radios are on `contactPreset`, EU/UK (Narrow) at first. */
+    checkSettings(accountIdHex: string, country: string | null): RadioSettingsCheckView | null {
+      if (!paired) return null;
+      const contacts = onMeshCore.filter((contact) => contact !== accountIdHex && contactRadios.has(contact));
+      return checkSettings(
+        settingsOf(paired.radio),
+        country,
+        contacts.map(() => contactPreset),
+      );
+    },
+    /** As `RadioPath::apply_settings`. */
+    applySettings(country: string | null, settings: RadioSettingsView): ApplyOutcomeView {
+      if (!paired?.connected) return { kind: "noRadio" };
+      if (!mayApply(country, settings)) return { kind: "notAllowed" };
+      if (settingsAnswer === "refuse") return { kind: "failed", problem: "refused" };
+      if (settingsAnswer === "ignore") return { kind: "notTaken", readBack: settingsOf(paired.radio) };
+      paired = { ...paired, radio: { ...paired.radio, ...settings } };
+      changed();
+      return { kind: "applied", settings: settingsOf(paired.radio) };
+    },
     setSwitch(accountIdHex: string, name: "sharing" | "inRangeNotices", on: boolean) {
       const now = switchesOf(accountIdHex);
       if (now[name] === on) return;
@@ -516,6 +571,12 @@ export const radio = ((context: FakeContext) => {
     },
     async radioContacts(scopeId: string) {
       return inScope<RadioContactsView>(scopeId, false, (accountIdHex) => ok(fake.contacts(accountIdHex)));
+    },
+    async radioSettingsCheck(scopeId: string, country: string | null) {
+      return inScope<RadioSettingsCheckView | null>(scopeId, false, (accountIdHex) => ok(fake.checkSettings(accountIdHex, country)));
+    },
+    async applyRadioSettings(scopeId: string, country: string | null, settings: RadioSettingsView) {
+      return inScope<ApplyOutcomeView>(scopeId, true, () => ok(fake.applySettings(country, settings)));
     },
     async chatReach(scopeId: string, groupIdHex: string) {
       return inChat<ChatReachView>(scopeId, groupIdHex, false, (accountIdHex, group) => ok(fake.reach(accountIdHex, group)));

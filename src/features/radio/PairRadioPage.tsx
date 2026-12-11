@@ -5,7 +5,8 @@
 // phone Nearby with its "Connect with a USB cable instead" row, which shows the phone's USB port in its place (#1072); on
 // an iPhone a line that says it has no such way.
 // Pair a radio, reached from Radio: the radios nearby, and the USB ports a radio may be plugged into. Choosing one pairs
-// the radio there (over Bluetooth, the phone or the Mac asks for its PIN), and Radio then shows it.
+// the radio there (over Bluetooth, the phone or the Mac asks for its PIN), and Radio then shows it, with the suggested
+// settings where they differ from the radio's (#487).
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useApp } from "../../app/context";
 import { commandErrorOf, type RadioLinkView, type RadioPortView } from "../../backend/backend";
@@ -15,6 +16,7 @@ import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, Icon, ListRow, LoadingState, SectionHeading } from "../../ui";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { contactsUse, nearbySubtitle, pairingLinks, pairsByUsbOnly } from "./rules";
+import { needsOffer, offerAfterPairing, useRadioCountry } from "./settingsCheck";
 import { useRadio } from "./useRadio";
 import "./radio.css";
 
@@ -26,6 +28,7 @@ export function PairRadioPage() {
   const { navigation } = useApp();
   const { scopeId, state, contacts } = useRadio();
   const phone = usePhoneSystem();
+  const country = useRadioCountry();
   const { links: pairsBy, mac, cableInstead } = pairingLinks(state?.pairsBy ?? [], phone);
   // An Android phone shows Nearby, or the USB port once the user chose the cable (#1072).
   const [cable, setCable] = useState(false);
@@ -72,6 +75,10 @@ export function PairRadioPage() {
     setErrors((before) => ({ ...before, pair: undefined }));
     try {
       await unwrap(backend.commands.pairRadio(scopeId, path));
+      // The radio's settings against the law and the contacts (#487): Radio offers the suggestion once it is back there.
+      // A check that fails offers nothing here; This radio shows it.
+      const check = await unwrap(backend.commands.radioSettingsCheck(scopeId, country.code)).catch(() => null);
+      offerAfterPairing(check && needsOffer(check) ? { scopeId, check } : null);
       navigation.back();
     } catch (failure) {
       setErrors((before) => ({ ...before, pair: problemText(failure) }));

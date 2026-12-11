@@ -133,8 +133,8 @@ pub(super) struct PairingParts {
     reconnect: Mutex<Option<JoinHandle<()>>>,
     /// How long to wait between looks, when a test sets it.
     reconnect_wait: Mutex<Option<Duration>>,
-    /// Pairing, forgetting and opening the paired radio again happen one at a time.
-    one_at_a_time: tokio::sync::Mutex<()>,
+    /// Pairing, forgetting, opening the paired radio again and changing its settings (apply.rs) happen one at a time.
+    pub(super) one_at_a_time: tokio::sync::Mutex<()>,
 }
 
 impl Drop for PairingParts {

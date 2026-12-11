@@ -47,6 +47,13 @@ const MISSED_CHECKS: u32 = 2;
 /// MeshCore's command for the battery level and storage: what a link check asks for. It changes
 /// nothing on the radio and puts nothing on the air.
 const CMD_GET_BATT_AND_STORAGE: u8 = 20;
+/// MeshCore's command that sets the frequency, bandwidth, spreading factor and coding rate (`CMD_SET_RADIO_PARAMS`;
+/// meshcore-rs 0.2.0 names it and sends nothing with it).
+const CMD_SET_RADIO_PARAMS: u8 = 11;
+/// MeshCore's command that sets the transmit power (`CMD_SET_RADIO_TX_POWER`).
+const CMD_SET_RADIO_TX_POWER: u8 = 12;
+/// How long a radio may take to answer a change of its settings, at most: meshcore-rs's own wait for a command.
+const SETTINGS_REPLY: Duration = Duration::from_secs(5);
 /// The battery level before a link check has read one: no per cent is this.
 const BATTERY_UNKNOWN: u16 = u16::MAX;
 /// MeshCore's contact type for a person's radio.
@@ -408,6 +415,35 @@ impl Radio for MeshCoreRadio {
             }
         }
         events
+    }
+
+    /// MeshCore's companion commands `SET_RADIO_PARAMS` (11), then `SET_RADIO_TX_POWER` (12). meshcore-rs 0.2.0 has a
+    /// call for the second only (`set_tx_power`), which waits for OK alone, so a refusal would read as a timeout: both
+    /// frames are written here, and an error answer counts as a refusal. The first is laid out as the radio reports its
+    /// settings in `SELF_INFO`, which meshcore-rs reads: the frequency in kHz and the bandwidth in Hz, each a
+    /// little-endian u32, then the spreading factor and the coding rate, a byte each. The power is one byte, in dBm.
+    async fn set_settings(&self, settings: &RadioSettings) -> Result<(), RadioError> {
+        self.ensure_connected()?;
+        let frequency_khz = (settings.frequency_mhz * 1000.0).round() as u32;
+        let bandwidth_hz = (settings.bandwidth_khz * 1000.0).round() as u32;
+        let mut params = vec![CMD_SET_RADIO_PARAMS];
+        params.extend_from_slice(&frequency_khz.to_le_bytes());
+        params.extend_from_slice(&bandwidth_hz.to_le_bytes());
+        params.extend_from_slice(&[settings.spreading_factor, settings.coding_rate]);
+        let commands = self.commands.lock().await;
+        for frame in [params, vec![CMD_SET_RADIO_TX_POWER, settings.tx_power_dbm]] {
+            let answer = commands
+                .send_multi(&frame, &[EventType::Ok, EventType::Error], SETTINGS_REPLY)
+                .await
+                .map_err(command_error)?;
+            if answer.event_type == EventType::Error {
+                return Err(RadioError::Refused(format!(
+                    "command {}: {:?}",
+                    frame[0], answer.payload
+                )));
+            }
+        }
+        Ok(())
     }
 
     async fn disconnect(&self) -> Result<(), RadioError> {

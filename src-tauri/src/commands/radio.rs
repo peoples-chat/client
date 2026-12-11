@@ -19,6 +19,7 @@ use crate::{
     radio::{
         self, Mesh, RadioPairingProblem, RadioPath, RadioUpdate,
         scope::{RadioChanges, RadioPortsState},
+        settings_view::{ApplyOutcomeView, RadioSettingsCheckView, RadioSettingsView},
         view::{
             AirtimeView, ChatReachView, MessageRadio, RadioChange, RadioContactsView,
             RadioLinkView, RadioPortView, RadioState, RadioView, TransmissionView,
@@ -181,6 +182,42 @@ pub async fn radio_contacts(
     ))
 }
 
+/// The paired radio's settings, checked for the country `country` (ISO 3166-1 alpha-2, the device's region setting; no
+/// location) against its legal limits, the presets of the direct contacts' radios and the country's community preset,
+/// with what the radio should be set to and why. Null without a radio. Changes nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn radio_settings_check(
+    scope_id: U64Text,
+    country: Option<String>,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<Option<RadioSettingsCheckView>, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    Ok(path.check_settings(country.as_deref()).map(Into::into))
+}
+
+/// Sets the paired radio to `settings`, once the person confirmed: only inside the legal limits of `country`. Reads the
+/// radio back, and once it has them, writes a record with them into every direct chat, as pairing does, and a `radio`
+/// change follows. Says what came of it; on any failure nothing of the app's changed.
+#[tauri::command]
+#[specta::specta]
+pub async fn apply_radio_settings(
+    scope_id: U64Text,
+    country: Option<String>,
+    settings: RadioSettingsView,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<ApplyOutcomeView, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    Ok(path
+        .apply_settings(country.as_deref(), settings.into())
+        .await
+        .into())
+}
+
 /// How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
 /// the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
 /// change of `openRadioChanges`.
@@ -256,6 +293,8 @@ area_commands!($ radio [
     set_radio_sharing,
     set_radio_in_range_notices,
     radio_contacts,
+    radio_settings_check,
+    apply_radio_settings,
     chat_reach,
     radio_messages,
     open_radio_changes

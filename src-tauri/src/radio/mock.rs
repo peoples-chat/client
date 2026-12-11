@@ -52,12 +52,27 @@ struct MeshState {
     next_ack: u32,
 }
 
+/// What a mock radio does when the app sets its settings ([`MockMesh::on_settings`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsAnswer {
+    /// Takes them, as a radio does.
+    #[default]
+    Take,
+    /// Refuses, as a radio does with settings it doesn't support.
+    Refuse,
+    /// Says yes and keeps its own, so that reading back finds the old ones.
+    Ignore,
+}
+
 struct Node {
     mesh: Mesh,
     name: String,
     settings: RadioSettings,
     events: broadcast::Sender<RadioEvent>,
     connected: bool,
+    on_settings: SettingsAnswer,
+    /// How many times the app set its settings.
+    settings_set: u32,
 }
 
 impl MockMesh {
@@ -103,6 +118,8 @@ impl MockMesh {
                 settings,
                 events,
                 connected: true,
+                on_settings: SettingsAnswer::Take,
+                settings_set: 0,
             },
         );
         MockRadio {
@@ -138,6 +155,21 @@ impl MockMesh {
                 public_key: contact.to_owned(),
             });
         }
+    }
+
+    /// What the radio with `public_key` does from now on when the app sets its settings.
+    pub fn on_settings(&self, public_key: &str, answer: SettingsAnswer) {
+        if let Some(node) = self.state().radios.get_mut(public_key) {
+            node.on_settings = answer;
+        }
+    }
+
+    /// The settings of the radio with `public_key` now, and how many times the app set them.
+    pub fn settings(&self, public_key: &str) -> Option<(RadioSettings, u32)> {
+        self.state()
+            .radios
+            .get(public_key)
+            .map(|node| (node.settings, node.settings_set))
     }
 
     /// Opens the link to the radio with `public_key`, or drops it, as when its port is opened or
@@ -297,6 +329,24 @@ impl Radio for MockRadio {
         self.mesh.state().radios[&self.public_key]
             .events
             .subscribe()
+    }
+
+    async fn set_settings(&self, settings: &RadioSettings) -> Result<(), RadioError> {
+        let mut state = self.mesh.state();
+        self.connected(&state)?;
+        let node = state
+            .radios
+            .get_mut(&self.public_key)
+            .ok_or(RadioError::NotConnected)?;
+        node.settings_set += 1;
+        match node.on_settings {
+            SettingsAnswer::Take => node.settings = *settings,
+            SettingsAnswer::Refuse => {
+                return Err(RadioError::Refused("illegal argument".to_owned()));
+            }
+            SettingsAnswer::Ignore => {}
+        }
+        Ok(())
     }
 
     async fn disconnect(&self) -> Result<(), RadioError> {

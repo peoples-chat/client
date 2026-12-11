@@ -1114,6 +1114,18 @@ export const commands = {
 	 */
 	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView_Serialize, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
 	/**
+	 *  The paired radio's settings, checked for the country `country` (ISO 3166-1 alpha-2, the device's region setting; no
+	 *  location) against its legal limits, the presets of the direct contacts' radios and the country's community preset,
+	 *  with what the radio should be set to and why. Null without a radio. Changes nothing.
+	 */
+	radioSettingsCheck: (scopeId: U64Text, country: string | null, options?: InvokeOptions) => typedError<RadioSettingsCheckView_Serialize | null, OpenError>(__TAURI_INVOKE("radio_settings_check", { scopeId, country }, options)),
+	/**
+	 *  Sets the paired radio to `settings`, once the person confirmed: only inside the legal limits of `country`. Reads the
+	 *  radio back, and once it has them, writes a record with them into every direct chat, as pairing does, and a `radio`
+	 *  change follows. Says what came of it; on any failure nothing of the app's changed.
+	 */
+	applyRadioSettings: (scopeId: U64Text, country: string | null, settings: RadioSettingsView, options?: InvokeOptions) => typedError<ApplyOutcomeView, OpenError>(__TAURI_INVOKE("apply_radio_settings", { scopeId, country, settings }, options)),
+	/**
 	 *  How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
 	 *  the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
 	 *  change of `openRadioChanges`.
@@ -1684,6 +1696,21 @@ export type Appearance = {
 	theme: ThemeChoice,
 	dark: boolean,
 };
+
+/**  What came of `applyRadioSettings`. */
+export type ApplyOutcomeView = 
+/**  The radio has them: read back, the same. Every direct chat's record follows, and a `radio` change. */
+{ kind: "applied"; settings: RadioSettingsView } | 
+/**  Outside the country's legal limits, or they aren't known: nothing was sent to the radio. */
+{ kind: "notAllowed" } | 
+/**  No radio is connected, or it doesn't run MeshCore: nothing was sent. */
+{ kind: "noRadio" } | 
+/**  The radio refused, didn't answer, or its link went. Nothing of the app's changed. */
+{ kind: "failed"; problem: ApplyProblemView } | 
+/**  The radio said yes and kept other settings: `readBack`. Nothing of the app's changed. */
+{ kind: "notTaken"; readBack: RadioSettingsView };
+
+export type ApplyProblemView = "refused" | "noAnswer" | "linkLost";
 
 export type AttachmentBodyRemoval = {
 	groupIdHex: string,
@@ -3640,6 +3667,13 @@ export type CopySecretOutcome =
 /**  The system's clipboard could not be written. Nothing was copied. */
 { type: "failed" };
 
+export type CountryView = {
+	/**  ISO 3166-1 alpha-2. */
+	code: string,
+	/**  In English, as the list has it. */
+	name: string,
+};
+
 export type CreateGroupOptions = CreateGroupOptions_Serialize | CreateGroupOptions_Deserialize;
 
 export type CreateGroupOptions_Deserialize = {
@@ -5319,6 +5353,31 @@ export type LaunchAtLoginState = {
 	failed: boolean,
 };
 
+/**  The radio's settings against the country's legal limits. `outsideBands` and `abovePower` are always shown. */
+export type LegalView = LegalView_Serialize | LegalView_Deserialize;
+
+/**  The radio's settings against the country's legal limits. `outsideBands` and `abovePower` are always shown. */
+export type LegalView_Deserialize = 
+/**  Inside the band `band`. `maxPowerDbm` (ERP) is null where the list doesn't know it: the power isn't checked. */
+{ kind: "inside"; band: string; maxPowerDbm?: number | null } | 
+/**  No band of the country holds the whole channel. */
+{ kind: "outsideBands" } | 
+/**  Inside the band `band`, above its maximum power. */
+{ kind: "abovePower"; band: string; maxPowerDbm: number | null } | 
+/**  No country, or no legal bands for it in the list. */
+{ kind: "unknown" };
+
+/**  The radio's settings against the country's legal limits. `outsideBands` and `abovePower` are always shown. */
+export type LegalView_Serialize = 
+/**  Inside the band `band`. `maxPowerDbm` (ERP) is null where the list doesn't know it: the power isn't checked. */
+{ kind: "inside"; band: string; maxPowerDbm: number | null } | 
+/**  No band of the country holds the whole channel. */
+{ kind: "outsideBands" } | 
+/**  Inside the band `band`, above its maximum power. */
+{ kind: "abovePower"; band: string; maxPowerDbm: number | null } | 
+/**  No country, or no legal bands for it in the list. */
+{ kind: "unknown" };
+
 /**  How many of the chats a linked device is to be added to are left. On the new device: those it has yet to join. */
 export type LinkChatProgress = {
 	slotIdHex: string,
@@ -6912,6 +6971,15 @@ export type PollVotePage = {
 	hasMoreAfter: boolean,
 };
 
+/**  What the suggestion does with the transmit power: never a contact's or a community's. */
+export type PowerView = 
+/**  The radio's own. */
+{ kind: "kept" } | 
+/**  The radio's own was above the band's legal maximum, `maxPowerDbm` ERP: lowered below it by a margin. */
+{ kind: "belowLimit"; maxPowerDbm: number | null } | 
+/**  The list doesn't know the band's maximum, and the radio's own was above the default it gets then. */
+{ kind: "default" };
+
 /**  Why the device's notification choices were not saved. */
 export type PreferencesErrorCode = 
 /**  The file could not be written. Nothing changed. */
@@ -7224,6 +7292,52 @@ export type RadioPortView_Serialize = {
 	link: RadioLinkView,
 	/**  How strongly a Bluetooth radio was heard, in dBm. */
 	signalDbm: number | null,
+};
+
+/**  The paired radio's settings, checked for a country. */
+export type RadioSettingsCheckView = RadioSettingsCheckView_Serialize | RadioSettingsCheckView_Deserialize;
+
+/**  The paired radio's settings, checked for a country. */
+export type RadioSettingsCheckView_Deserialize = {
+	/**  What the radio is set to now. */
+	current: RadioSettingsView,
+	/**  The community's name for its preset, such as "EU/UK (Narrow)", where it has one. */
+	currentName?: string | null,
+	/**
+	 *  The country checked against. Null when none was given, the list doesn't have it, or the list is incomplete:
+	 *  then nothing is checked and nothing suggested.
+	 */
+	country?: CountryView | null,
+	legal: LegalView_Deserialize,
+	/**  What the radio should be set to. Null when nothing can be suggested; `changes` false when it is set so already. */
+	suggestion?: SuggestionView_Deserialize | null,
+};
+
+/**  The paired radio's settings, checked for a country. */
+export type RadioSettingsCheckView_Serialize = {
+	/**  What the radio is set to now. */
+	current: RadioSettingsView,
+	/**  The community's name for its preset, such as "EU/UK (Narrow)", where it has one. */
+	currentName: string | null,
+	/**
+	 *  The country checked against. Null when none was given, the list doesn't have it, or the list is incomplete:
+	 *  then nothing is checked and nothing suggested.
+	 */
+	country: CountryView | null,
+	legal: LegalView_Serialize,
+	/**  What the radio should be set to. Null when nothing can be suggested; `changes` false when it is set so already. */
+	suggestion: SuggestionView_Serialize | null,
+};
+
+/**  A radio's LoRa settings and transmit power. Frequency in kHz and bandwidth in Hz, as in a radio record. */
+export type RadioSettingsView = {
+	frequencyKhz: number,
+	bandwidthHz: number,
+	spreadingFactor: number,
+	/**  As the 8 of 4/8. */
+	codingRate: number,
+	/**  In dBm, as the radio is set: not counting the antenna. */
+	txPowerDbm: number,
 };
 
 /**  The radio this device sends with, and the hour's airtime. */
@@ -8236,6 +8350,28 @@ export type SubscriptionMessage<T> =
 /**  Nothing more comes. Open again for as long as it is needed. Not sent for a subscription that was closed. */
 { type: "ended"; subId: U64Text };
 
+export type SuggestionView = SuggestionView_Serialize | SuggestionView_Deserialize;
+
+export type SuggestionView_Deserialize = {
+	settings: RadioSettingsView,
+	/**  The community's name for the preset, where it has one. */
+	presetName?: string | null,
+	why: WhyView_Deserialize,
+	power: PowerView,
+	/**  It differs from what the radio is set to now. */
+	changes: boolean,
+};
+
+export type SuggestionView_Serialize = {
+	settings: RadioSettingsView,
+	/**  The community's name for the preset, where it has one. */
+	presetName: string | null,
+	why: WhyView_Serialize,
+	power: PowerView,
+	/**  It differs from what the radio is set to now. */
+	changes: boolean,
+};
+
 /**  The app's theme, as the system's own parts are to show it: the status bar, the keyboard, the cover. */
 export type ThemeChoice = 
 /**  The system's. */
@@ -8780,6 +8916,32 @@ export type WakeReport_Serialize = {
 	fallbackTitle: string,
 	fallbackBody: string,
 };
+
+/**
+ *  Why a preset is suggested: "8 of your 9 contacts with a radio use EU/UK (Narrow)", "the Danish community's preset
+ *  (meshguide.dk)".
+ */
+export type WhyView = WhyView_Serialize | WhyView_Deserialize;
+
+/**
+ *  Why a preset is suggested: "8 of your 9 contacts with a radio use EU/UK (Narrow)", "the Danish community's preset
+ *  (meshguide.dk)".
+ */
+export type WhyView_Deserialize = 
+/**  `using` of the `withRadio` direct contacts with a MeshCore radio on a legal preset use it. */
+{ kind: "contacts"; using: number; withRadio: number } | 
+/**  The community preset of `country` (its English name), from `sourceSite`, the host of `sourceUrl`. */
+{ kind: "community"; country: string; sourceTitle: string; sourceUrl?: string | null; sourceSite?: string | null };
+
+/**
+ *  Why a preset is suggested: "8 of your 9 contacts with a radio use EU/UK (Narrow)", "the Danish community's preset
+ *  (meshguide.dk)".
+ */
+export type WhyView_Serialize = 
+/**  `using` of the `withRadio` direct contacts with a MeshCore radio on a legal preset use it. */
+{ kind: "contacts"; using: number; withRadio: number } | 
+/**  The community preset of `country` (its English name), from `sourceSite`, the host of `sourceUrl`. */
+{ kind: "community"; country: string; sourceTitle: string; sourceUrl: string | null; sourceSite: string | null };
 
 /**  What each stage of removing an account's data did. */
 export type WipeOutcome = WipeOutcome_Serialize | WipeOutcome_Deserialize;

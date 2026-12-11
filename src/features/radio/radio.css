@@ -374,3 +374,107 @@ button.radio-card-top:focus-visible {
   display: flex;
   color: var(--color-radio-text);
 }
+
+/* Checking the radio's settings (#487): the sheet after pairing and from This radio, in the radio boards' cards. */
+.radio-settings-check {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radio-settings-check .radio-warning {
+  margin-top: 0;
+}
+
+/* Outside the law: first, and plainly. */
+.radio-warning-illegal {
+  font-weight: 600;
+}
+
+.radio-warning-illegal > svg {
+  color: var(--color-danger-text);
+}
+
+.radio-settings-compare {
+  margin: 10px 16px 0;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+
+.radio-settings-compare dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-settings-values {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.radio-settings-why,
+.radio-settings-lead {
+  margin: 12px var(--gutter-row) 0;
+  font-size: 15.5px;
+}
+
+.radio-settings-country {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+
+.radio-settings-country .settings-hint {
+  margin: 0;
+}
+
+.radio-settings-country > button {
+  margin-left: calc(var(--gutter-row) - 21px);
+}
+
+.radio-settings-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px var(--gutter-row) 0;
+  color: var(--color-text-muted);
+}
+
+.radio-settings-check .settings-error {
+  margin: 8px var(--gutter-row) 0;
+}
+
+.radio-settings-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px var(--gutter-row) 0;
+}
+
+.radio-settings-actions .settings-hint {
+  padding: 0;
+  text-align: center;
+}
+
+/* The quiet notice on This radio when most contacts moved to another preset. */
+.radio-settings-moved {
+  margin-bottom: 4px;
+}
+
+.radio-settings-moved p {
+  margin: 0;
+}
+
+.radio-settings-moved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 -8px -21px;
+}
+
+/* On This radio, below the card: the Settings and Country rows. */
+.radio-settings-section {
+  margin-top: 10px;
+}

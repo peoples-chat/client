@@ -2,8 +2,8 @@
 
 The starting list of radio settings for someone who pairs a new radio and has no contacts with radios (#476). The app
 is to suggest, in this order: the legal limits of the user's country, then the preset most of their direct contacts'
-radio records use ([radio-format-v0.md](radio-format-v0.md), #128), then this list. Nothing here touches a radio, and
-nothing in the app reads this list yet.
+radio records use ([radio-format-v0.md](radio-format-v0.md), #128), then this list. Nothing here touches a radio. The
+back end's check of the paired radio's settings reads it (#486, [radio.md](radio.md#checking-the-radios-settings-486)).
 
 **Status: researched, checked 2026-12-10.** Every value is from the sources listed under [Sources](#sources), fetched
 on 2026-12-10; none is from memory. Where the sources do not give a value, the list says so and the data has `null`.

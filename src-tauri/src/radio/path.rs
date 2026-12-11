@@ -44,6 +44,9 @@ pub use self::pairing::{
     Connection, HEARD_RECENTLY_MS, HeardContact, OUT_OF_RANGE_AFTER_MS, RadioPairingProblem,
     RadioStatus, StatusRadio, came_within_range,
 };
+#[path = "apply.rs"]
+mod apply;
+pub use self::apply::{ApplyOutcome, ApplyProblem};
 
 /// What the app adds to the radio's own estimate of how long a confirmation may take: the confirmation still has to come
 /// over the link from the radio. Provisional, until the lab run measures it.

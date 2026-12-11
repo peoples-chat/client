@@ -13,8 +13,9 @@
 //! has its own constructors; everything after that goes through [`Radio`]. [`RadioPorts`] finds
 //! and opens radios plugged in over USB, for pairing. Public keys are hex strings.
 //!
-//! Nothing here changes a radio's firmware, frequency, preset or power: the app reads them, and
-//! writes only the radio's contacts.
+//! Nothing here changes a radio's firmware. The app reads its frequency, preset and power, and writes
+//! the radio's contacts; it changes the settings only when the person asks ([`Radio::set_settings`],
+//! [`settings`], #486).
 //!
 //! What travels over a radio is a packet of [`format`] v0, sealed with the sender's radio key ([`keys`]). The
 //! [`RadioStore`] keeps the keys, their counters and the messages that travelled by radio, encrypted, in the account's
@@ -46,6 +47,8 @@ mod reach;
 mod record;
 mod records;
 pub(crate) mod scope;
+pub mod settings;
+pub mod settings_view;
 mod store;
 pub mod view;
 
@@ -60,12 +63,12 @@ pub use self::inbox::{
 };
 pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_hex};
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio, OwnedLink};
-pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
+pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio, SettingsAnswer};
 pub use self::path::{
-    Battery, CONFIRM_MARGIN, Carrying, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS,
-    HeardContact, InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS, RADIO_RETRIES, REACH_REFRESH,
-    RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate, RelaysBack, SendPath, StatusRadio,
-    TextReceived, came_within_range, follow_relays,
+    ApplyOutcome, ApplyProblem, Battery, CONFIRM_MARGIN, Carrying, ChatReach, Connection,
+    ContactInRange, HEARD_RECENTLY_MS, HeardContact, InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS,
+    RADIO_RETRIES, REACH_REFRESH, RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate,
+    RelaysBack, SendPath, StatusRadio, TextReceived, came_within_range, follow_relays,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
@@ -284,6 +287,15 @@ pub trait Radio: Send + Sync {
 
     /// Ends the link to the radio. Emits [`RadioEvent::Disconnected`].
     async fn disconnect(&self) -> Result<(), RadioError>;
+
+    /// Sets the radio's frequency, bandwidth, spreading factor, coding rate and transmit power to `settings`. Only when
+    /// the person asked for it ([`RadioPath::apply_settings`]); [`Radio::info`] reads back what the radio took. A radio
+    /// whose settings the app can't change refuses.
+    async fn set_settings(&self, _settings: &RadioSettings) -> Result<(), RadioError> {
+        Err(RadioError::Refused(
+            "the app can't change this radio's settings".to_owned(),
+        ))
+    }
 }
 
 /// The longest name a radio's contact holds, in bytes of UTF-8: MeshCore keeps 32, the last of

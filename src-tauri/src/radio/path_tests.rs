@@ -17,6 +17,7 @@ use crate::radio::airtime::{self, meshcore_text_bytes, time_on_air};
 use crate::radio::fake_state::{Chat, FakeState, SharedWorld, World, direct};
 use crate::radio::{
     AIRTIME_WINDOW_MS, DOWN_AFTER, MOCK_SETTINGS, MockMesh, MockPorts, MockRadio, RadioSettings,
+    SettingsAnswer,
 };
 
 const ADA: &str = "aaaa000000000000000000000000000000000000000000000000000000000000";
@@ -1155,4 +1156,226 @@ async fn a_contacts_radio_heard_is_heard_recently() {
             .is_some_and(|at| at > before)
     })
     .await;
+}
+
+// Checking and setting the radio's settings (#486).
+
+/// MeshCore's EU/UK (Deprecated) preset: legal in Denmark's 869.4–869.65 MHz band.
+const EU_WIDE: RadioSettings = RadioSettings {
+    frequency_mhz: 869.525,
+    bandwidth_khz: 250.0,
+    spreading_factor: 11,
+    coding_rate: 5,
+    tx_power_dbm: 22,
+};
+/// 869.9 MHz at 22 dBm: outside Denmark's legal limits, where that band allows 25 mW (13.97 dBm).
+const UPPER_AT_22: RadioSettings = RadioSettings {
+    frequency_mhz: 869.9,
+    ..MOCK_SETTINGS
+};
+const CAI_CHAT: &str = "c2c2";
+
+fn own_freq(side: &Side, chat: &str) -> Option<u32> {
+    side.path
+        .records()
+        .own_record(chat, Mesh::MeshCore)
+        .map(|own| own.record.freq)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_settings_are_checked_against_the_law_and_the_contacts_records_and_nothing_is_applied()
+{
+    use crate::radio::settings::{Legal, PowerChoice, Why};
+
+    // Ada has direct chats with Bea and Cai, whose radios are on EU/UK (Deprecated); hers is on 869.9 MHz at 22 dBm.
+    let world = world_of(vec![(CHAT, direct(ADA, BEA)), (CAI_CHAT, direct(ADA, CAI))]);
+    let mesh = MockMesh::new();
+    let ada = Side::new(ADA, &world);
+    let bea = Side::new(BEA, &world);
+    let cai = Side::new(CAI, &world);
+    assert_eq!(ada.path.check_settings(Some("DK")), None, "no radio yet");
+    let ada_radio = mesh.radio_with("Ada's radio", UPPER_AT_22);
+    ada.path.attach_radio(Arc::new(ada_radio)).await.unwrap();
+    let ada_key = ada.path.radio().unwrap().0.public_key;
+    bea.path
+        .attach_radio(Arc::new(mesh.radio_with("Bea's radio", EU_WIDE)))
+        .await
+        .unwrap();
+    cai.path
+        .attach_radio(Arc::new(mesh.radio_with("Cai's radio", EU_WIDE)))
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        for side in [&ada, &bea, &cai] {
+            side.path.records().refresh().await;
+        }
+    }
+
+    let checked = ada.path.check_settings(Some("DK")).unwrap();
+    assert_eq!(checked.current, UPPER_AT_22);
+    assert_eq!(
+        checked.legal,
+        Legal::AbovePower {
+            band: "869.7–870 MHz".to_owned(),
+            max_power_dbm: 13.97
+        }
+    );
+    let suggestion = checked.suggestion.unwrap();
+    assert_eq!(
+        suggestion.why,
+        Why::Contacts {
+            using: 2,
+            with_radio: 2
+        }
+    );
+    assert_eq!(suggestion.preset_name, None);
+    // Ada's own power: EU_WIDE's band allows 26.98 dBm.
+    assert_eq!(suggestion.settings, EU_WIDE);
+    assert_eq!(suggestion.power, PowerChoice::Kept);
+    assert!(suggestion.changes);
+
+    // No country: flagged as unknown, nothing suggested.
+    let unknown = ada.path.check_settings(None).unwrap();
+    assert_eq!(unknown.legal, Legal::Unknown);
+    assert_eq!(unknown.suggestion, None);
+
+    // Checking changed nothing on the radio.
+    assert_eq!(mesh.settings(&ada_key), Some((UPPER_AT_22, 0)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn applying_sets_the_radio_reads_it_back_and_updates_the_records_and_the_pairing() {
+    let Bench {
+        ada,
+        bea,
+        mesh,
+        ada_radio,
+        ..
+    } = bench().await;
+    // Ada pairs her radio on a port, as the app does. Mock radios share their link: the one attached is let go first,
+    // so that pairing doesn't close the link it opens.
+    ada.path.detach_radio();
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &ada_radio);
+    ada.path.use_ports(Arc::new(ports));
+    ada.path.pair_radio(RADIO_PORT).await.unwrap();
+    let before = ada.path.records().own_record(CHAT, Mesh::MeshCore).unwrap();
+    assert_eq!(before.record.freq, 869_618);
+    assert_eq!(
+        bea.path
+            .store()
+            .contact_record(CHAT, Mesh::MeshCore)
+            .unwrap()
+            .freq,
+        869_618
+    );
+    let mut updates = ada.path.updates();
+
+    let wanted = RadioSettings {
+        tx_power_dbm: 14,
+        ..EU_WIDE
+    };
+    assert_eq!(
+        ada.path.apply_settings(Some("dk"), wanted).await,
+        ApplyOutcome::Applied(wanted)
+    );
+    // The radio has them, once.
+    assert_eq!(mesh.settings(ada_radio.public_key()), Some((wanted, 1)));
+    // The path, the pairing and the status show them.
+    assert_eq!(ada.path.radio().unwrap().0.settings, wanted);
+    let pairing = ada.path.store().pairing().unwrap();
+    assert_eq!((pairing.radio.freq, pairing.radio.bw), (869_525, 250_000));
+    assert_eq!(ada.path.status().radio.unwrap().radio.sf, 11);
+    let mut told = false;
+    while let Ok(update) = updates.try_recv() {
+        told |= update == RadioUpdate::Radio;
+    }
+    assert!(told, "a `radio` update");
+
+    // A new record in the direct chat, with a new key, as on pairing; Bea takes it.
+    let after = ada.path.records().own_record(CHAT, Mesh::MeshCore).unwrap();
+    assert_eq!((after.record.freq, after.record.sf), (869_525, 11));
+    assert!(after.record.rkn > before.record.rkn);
+    for _ in 0..2 {
+        ada.path.records().refresh().await;
+        bea.path.records().refresh().await;
+    }
+    let seen = bea
+        .path
+        .store()
+        .contact_record(CHAT, Mesh::MeshCore)
+        .unwrap();
+    assert_eq!(
+        (seen.freq, seen.bw, seen.sf, seen.cr),
+        (869_525, 250_000, 11, 5)
+    );
+    // The transmit power isn't in a record.
+    let json = seen.to_json();
+    assert!(!json.contains("pow") && !json.contains("tx"), "{json}");
+    // Now Ada and Bea are on different presets: Bea can't reach Ada by radio until she follows.
+    ada.relays_gone();
+    assert_eq!(
+        ada.reach(CHAT).await,
+        (Reach::Unreachable, Some(RadioIssue::OtherPreset))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_apply_says_so_and_leaves_the_record_as_it_was() {
+    let Bench {
+        ada,
+        mesh,
+        ada_radio,
+        ..
+    } = bench().await;
+    let key = ada_radio.public_key().to_owned();
+    let record = || ada.path.records().own_record(CHAT, Mesh::MeshCore).unwrap();
+    let before = record();
+    let wanted = RadioSettings {
+        tx_power_dbm: 14,
+        ..EU_WIDE
+    };
+
+    // Outside the legal limits, or without a country to check against: nothing reaches the radio.
+    assert_eq!(
+        ada.path.apply_settings(Some("DK"), UPPER_AT_22).await,
+        ApplyOutcome::NotAllowed
+    );
+    assert_eq!(
+        ada.path.apply_settings(None, wanted).await,
+        ApplyOutcome::NotAllowed
+    );
+    assert_eq!(
+        ada.path.apply_settings(Some("JP"), wanted).await,
+        ApplyOutcome::NotAllowed
+    );
+    assert_eq!(mesh.settings(&key), Some((MOCK_SETTINGS, 0)));
+
+    // The radio refuses.
+    mesh.on_settings(&key, SettingsAnswer::Refuse);
+    assert_eq!(
+        ada.path.apply_settings(Some("DK"), wanted).await,
+        ApplyOutcome::Failed(ApplyProblem::Refused)
+    );
+    // It says yes and keeps its own: what was read back.
+    mesh.on_settings(&key, SettingsAnswer::Ignore);
+    assert_eq!(
+        ada.path.apply_settings(Some("DK"), wanted).await,
+        ApplyOutcome::NotTaken(MOCK_SETTINGS)
+    );
+    for _ in 0..2 {
+        ada.path.records().refresh().await;
+    }
+    assert_eq!(record(), before);
+    assert_eq!(own_freq(&ada, CHAT), Some(869_618));
+    assert_eq!(ada.path.radio().unwrap().0.settings, MOCK_SETTINGS);
+
+    // Without a radio: nothing.
+    ada.path.detach_radio();
+    mesh.on_settings(&key, SettingsAnswer::Take);
+    assert_eq!(
+        ada.path.apply_settings(Some("DK"), wanted).await,
+        ApplyOutcome::NoRadio
+    );
+    assert_eq!(mesh.settings(&key), Some((MOCK_SETTINGS, 2)));
 }

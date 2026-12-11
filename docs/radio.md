@@ -112,7 +112,9 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
 - **Keys** are hex strings. **Text** is at most 160 bytes of UTF-8 without a NUL (`MAX_TEXT_BYTES`); `send_text`
   refuses anything else before it reaches the radio. The packet's 96 bytes (P14) are a limit above this one.
 - **A contact's name** is cut to 31 bytes between two characters, without control characters (`contact_name`).
-- **Nothing writes a setting.** The app reads firmware, frequency, preset and power, and writes only contacts.
+- **Nothing writes a setting by itself.** The app reads firmware, frequency, preset and power, and writes contacts. It
+  changes the frequency, preset and power only when the person asks
+  ([below](#checking-the-radios-settings-486)), never the firmware.
 
 **Implementations:**
 
@@ -895,3 +897,101 @@ keeps the same runtime; a radio that starts after the suspension opens nothing; 
 real runtime, the App Group root is locked while kept and free before the task ends); `radio::path`
 (`the_radio_carries_the_messages_while_its_link_is_up_and_no_relay_is`,
 `a_path_that_ends_while_the_radio_carries_the_messages_says_so`); `radio::background` (the count of paths).
+
+## Checking the radio's settings (#486)
+
+The core of "verify the radio's settings when pairing, and offer to reconfigure it" (Brian, 10 December 2026):
+`src-tauri/src/radio/settings.rs` (the rules), `apply.rs` (a part of the path), `settings_view.rs` (the wire), and
+`radioSettingsCheck` and `applyRadioSettings` in `commands/radio.rs`. New for peoples.chat: White Noise has no radio. The
+screens are [below](#the-screens-487).
+
+**Inputs.** The radio in use and its settings as it reported them (frequency, bandwidth, SF, CR and transmit power: what
+`radioState` reads); the country, an ISO 3166-1 code the screens pass from the device's region setting, never a
+location; the list of [radio-presets.md](radio-presets.md) (`src/features/radio/presets.json`, compiled in); and the
+MeshCore records of the direct contacts (#1028), their preset only: a record has no power.
+
+**The check** (`radioSettingsCheck(country)`, null without a radio; it changes nothing):
+
+1. **Legal first.** The channel, centre ± half the bandwidth, has to lie wholly inside one of the country's bands, as
+   `checkPreset` in `presets.ts`, at no more than that band's maximum power (dBm ERP, rounded down). Where several bands
+   hold it (Denmark's 869.7–870 MHz at 5 mW and at 25 mW), the one that allows the power counts. `legal` is `inside`
+   (with the band and its maximum; null where the list doesn't know it, as outside Europe), `outsideBands`, `abovePower`
+   (with the band and its maximum), or `unknown`: no country, a country the list doesn't have (Iceland), one without
+   legal bands (Japan, India, South Korea), or a list whose `status` isn't `researched`. Outside is always flagged, the
+   rest of the check whatever it finds.
+2. **The suggestion is never outside the limits**, and there is none where they are `unknown`, nor for a Meshtastic
+   radio. In this order:
+   - **The contacts' consensus:** of the direct contacts with a MeshCore record, those whose preset some band of the
+     country holds (a contact on an illegal preset is left out, as if they had no radio): when two or more remain, the
+     preset at least half of them use. Two halves tie: the radio's own preset if it is one of them, else the country's
+     community preset if it is, else neither, and the next rule.
+   - **The country's community preset**, where the list has one inside its bands.
+   - **Otherwise none.**
+3. **Power** is never a contact's or a community's: the radio keeps its own, unless it is above the legal maximum of the
+   suggested preset's band; then that maximum less 3 dB (`POWER_MARGIN_DB`), rounded down, so that an antenna of up to
+   about 5 dBi stays under an ERP limit. Where the list doesn't know the band's maximum, a radio above 10 dBm
+   (`DEFAULT_POWER_DBM`) gets 10 dBm.
+4. **Why**, as data the screens put into words: `contacts` with `using` and `withRadio` ("8 of your 9 contacts with a
+   radio use EU/UK (Narrow)"), or `community` with the country, the source's title, URL and site ("the Danish
+   community's preset (meshguide.dk)"); the power as `kept`, `belowLimit` with the maximum, or `default`; and the legal
+   flag with the band and maximum ("outside the legal limits for Denmark: 869.9 MHz at 22 dBm"). `presetName` and
+   `currentName` are the community's name for a preset (MeshCore's list), where it has one. `changes` is false when the
+   radio is set so already.
+
+**Applying** (`applyRadioSettings(country, settings)`), only when the screens call it, after the person confirmed;
+nothing calls it by itself:
+
+| What happens | Answer |
+| --- | --- |
+| No radio, its link down, or not MeshCore | `noRadio`; nothing is sent |
+| The settings are outside the country's limits, the limits are unknown, or the band's maximum is unknown and the power above 10 dBm | `notAllowed`; nothing is sent |
+| The radio refuses either command, doesn't answer, or its link goes | `failed` with `refused`, `noAnswer` or `linkLost`; nothing of the app's changes |
+| The radio answers OK, and reading it back (app start, command 1) finds other settings | `notTaken` with what it read; nothing of the app's changes |
+| Read back the same | `applied`: the path and the pairing take the new settings, a `radio` change follows, and every direct chat gets a new record with a new key, as when a radio with other settings is attached (#1028), so that contacts reach it again |
+
+- **The commands**, MeshCore's companion protocol, one after the other under the path's pairing lock:
+  `SET_RADIO_PARAMS` (11) with the frequency in kHz and the bandwidth in Hz as little-endian u32s, then the spreading
+  factor and the coding rate, a byte each; then `SET_RADIO_TX_POWER` (12) with the power in dBm, one byte. Each is
+  answered with OK (0) or an error (1). meshcore-rs 0.2.0 names command 11 (`CMD_SET_RADIO_PARAMS`, unused) and has
+  `set_tx_power` for 12, which waits for OK only, so that a refusal would look like a five-second timeout: the adapter
+  writes both frames itself with `send_multi` and takes OK or an error. The layout of 11 is the one the radio reports
+  its settings in, `SELF_INFO`, as meshcore-rs reads it (`radio_freq` in kHz, `radio_bw` in Hz, `sf`, `cr`).
+- **Whether the radio needs a restart** to use new settings could not be checked: MeshCore's firmware and its companion
+  protocol docs were not among the sources this task could read (no GitHub), and meshcore-rs says nothing about it. So
+  the app doesn't restart the radio, and takes only what reading it back shows. If the firmware keeps the new settings
+  for its next start only, the read-back may show them before the radio uses them; the lab run on real radios has to
+  tell (see the PR).
+- **The fake companion radio** takes both commands, refuses values out of range (137–1020 MHz, 7.8–500 kHz, SF 5–12,
+  CR 5–8, more than 22 dBm) with ILLEGAL_ARG, reports its settings in `SELF_INFO`, and can refuse every change or say OK
+  and keep its own (`on_settings`). Mock radios do the same (`MockMesh::on_settings`).
+
+**Tests** (no hardware): `radio::settings` (the legal flag per country of the list, the consensus with 0, 1, 2 and many
+contacts, exactly half, ties, contacts on illegal presets, the community fallback and none, power kept, lowered and
+defaulted and never raised, no suggestion outside the limits over every country, preset, power and set of contacts,
+an incomplete list); `radio::settings_view` (the wire); `radio::path` over mock radios and a chat state shared by two or
+three accounts (`the_settings_are_checked_against_the_law_and_the_contacts_records_and_nothing_is_applied`,
+`applying_sets_the_radio_reads_it_back_and_updates_the_records_and_the_pairing`,
+`a_failed_apply_says_so_and_leaves_the_record_as_it_was`); `tests/radio_transport/meshcore.rs` against the fake
+companion radio over TCP (the two frames and the read-back; a refusal at once, too much power, a radio that keeps its
+own); and `src/backend/radio.test.ts` (the fake back end, which knows Denmark only, and the real commands' wire).
+
+### The screens (#487)
+
+`src/features/radio/RadioSettingsCheck.tsx` and `settingsCheck.ts` (the words and what is kept on the device):
+
+- **After pairing**, Pair a radio checks the radio and, where the suggestion differs from the radio's settings or the
+  settings are outside the law, Radio opens a sheet: the radio's settings and the suggested ones, why (the contacts'
+  count, or the country's community and its site), what happens to the power, the country checked for, and "Use these
+  settings" / "Keep mine". Settings outside the law come first, in the warning card; "Keep mine" stays and says what it
+  means. Nothing is offered when the check finds nothing to change, or fails.
+- **Applying** shows progress and can't be closed meanwhile; then the values the radio reported back, or what went wrong
+  (refused, no answer, link lost, not taken with the values read back, not allowed, no radio) and that nothing changed,
+  with Try again.
+- **This radio** has a Settings row ("EU/UK (Narrow), as most of your contacts", "Differs from most of your contacts",
+  "Not allowed in Denmark") with Review where there is something to do, and a Country row.
+- **When the contacts move** to another preset, This radio shows one quiet notice with Review and Not now, never a sheet.
+  The suggestion last seen per radio (by public key) is kept in `localStorage`; the first one This radio sees is the
+  baseline, so a radio paired before this check gets no notice for what was already so.
+- **The country** is the device's region from its language settings (`navigator.languages`: the first tag with a region,
+  else the first language's likely one), never a location; the person can choose one of the list's countries instead
+  (kept in `localStorage`) or go back to the region.
