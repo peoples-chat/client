@@ -118,6 +118,20 @@ pub async fn forget_radio(
     Ok(())
 }
 
+/// The account's radio log (#498), the newest line first: the link's events, the commands sent to the radio and their
+/// answers, and the messages fetched from it, each with its time. No message's text, key or PIN. At most 2,000 lines.
+#[tauri::command]
+#[specta::specta]
+pub async fn radio_log(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<Vec<String>, OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    Ok(path.log_lines())
+}
+
 /// Turns "Share my radio address" on or off (Privacy, board 1.8.9). Off empties this device's record in every direct
 /// chat's state; on writes new ones with new keys. Kept until changed. A `radio` change follows.
 #[tauri::command]
@@ -290,6 +304,7 @@ area_commands!($ radio [
     radio_ports,
     pair_radio,
     forget_radio,
+    radio_log,
     set_radio_sharing,
     set_radio_in_range_notices,
     radio_contacts,

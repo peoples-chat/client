@@ -324,7 +324,7 @@ describe("This radio", () => {
     expect(meter.querySelector(".radio-airtime-full")).toBeTruthy();
   });
 
-  it("is read-only but for the settings check (#487): the country and Forget are its controls", async () => {
+  it("is read-only but for the settings check (#487): the country and Forget are its controls, and the log its link", async () => {
     await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "ios" }) }));
     await pair(fakeRadio.name);
     const page = await openThisRadio();
@@ -332,6 +332,7 @@ describe("This radio", () => {
     expect(within(page).getAllByRole("button").map((button) => button.dataset.testid)).toEqual([
       "radio-country-row",
       "radio-forget",
+      "this-radio-log",
     ]);
     expect(within(page).queryAllByRole("switch")).toHaveLength(0);
     expect(within(page).queryAllByRole("textbox")).toHaveLength(0);
@@ -345,6 +346,90 @@ describe("This radio", () => {
     await openThisRadio();
     await waitFor(() => expect(text("this-radio-battery")).toBe("92 % (3,86 V)"));
     expect(screen.getByTestId("this-radio").textContent).toContain("Sendetid denne time");
+  });
+});
+
+// The radio log (#498): This radio → Advanced → Radio log, the newest line first, to copy or share.
+describe("The radio log", () => {
+  async function openLog(backend: FakeBackend) {
+    await openRadio(backend);
+    await pair(fakeRadio.name);
+    await openThisRadio();
+    const advanced = await screen.findByTestId("this-radio-advanced");
+    expect(within(advanced).getByRole("heading").textContent).toBe(t("accountSettings.advanced"));
+    fireEvent.click(within(advanced).getByTestId("this-radio-log"));
+    return screen.findByTestId("radio-log-lines");
+  }
+
+  const lineTexts = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector(".radio-log-text")?.textContent ?? "");
+
+  it("is under This radio's Advanced, and shows the lines newest first, each with its time", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+    const list = await openLog(backend);
+    expect(parentOf("radio-log")).toBe("radio-this");
+    const lines = lineTexts(list);
+    // Pairing scanned, connected, greeted the radio, and paired it: the last first.
+    expect(lines[0]).toBe("a radio was paired");
+    const at = (wanted: string) => lines.findIndex((line) => line.startsWith(wanted));
+    for (const [later, earlier] of [
+      ["a radio was paired", "APP_START: SELF_INFO"],
+      ["APP_START: SELF_INFO", "connected to C8:2B:96:0A:4F:2A: MTU 512 granted"],
+      ["notifications on", "services found: MeshCore's companion service"],
+      ["connecting to C8:2B:96:0A:4F:2A", "scan found 2: MeshCore-4F2A (C8:2B:96:0A:4F:2A, -58 dBm)"],
+      ["scan found 2", "scan started, for 5 s"],
+    ] as const) {
+      expect(at(later), `${later} after ${earlier}`).toBeGreaterThanOrEqual(0);
+      expect(at(later)).toBeLessThan(at(earlier));
+    }
+    for (const time of within(list).getAllByRole("listitem").map((item) => item.querySelector("time")?.textContent)) {
+      expect(time).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}Z$/);
+    }
+    // The page reads the log again as the radio changes: the link drops and comes back.
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+    await waitFor(() => expect(lineTexts(screen.getByTestId("radio-log-lines"))[0]).toBe("reconnected: the paired radio is back"));
+    const now = lineTexts(screen.getByTestId("radio-log-lines"));
+    expect(now.indexOf("link lost: the phone says the radio's Bluetooth link ended")).toBeGreaterThan(0);
+    expect(now.indexOf("the paired radio's link dropped: reconnecting in 1s")).toBeGreaterThan(0);
+  });
+
+  it("copies the lines as they are shown", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void written.push(text) },
+    });
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "ios" }) });
+    const list = await openLog(backend);
+    const shown = within(list)
+      .getAllByRole("listitem")
+      .map((item) => `${item.querySelector("time")?.textContent} ${item.querySelector(".radio-log-text")?.textContent}`);
+    fireEvent.click(screen.getByTestId("radio-log-copy"));
+    await waitFor(() => expect(written).toEqual([shown.join("\n")]));
+  });
+
+  it("shares the lines through the system's share sheet", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+    await openLog(backend);
+    const lines = await backend.commands.radioLog(backend.calls("radioLog")[0]?.[0] as string);
+    fireEvent.click(screen.getByTestId("radio-log-share"));
+    await waitFor(() => expect(backend.calls("shareOut").length).toBe(1));
+    const request = backend.calls("shareOut")[0]?.[0];
+    expect(lines.status === "ok" && request?.text?.split("\n")).toEqual(lines.status === "ok" && lines.data);
+  });
+
+  it("says so when nothing happened on the link yet, with nothing to copy or share", async () => {
+    const backend = createFakeBackend({ radioLog: async () => ok([]) }, { phone: fakePhone({ system: "ios" }) });
+    await openRadio(backend);
+    await pair(fakeRadio.name);
+    await openThisRadio();
+    fireEvent.click(await screen.findByTestId("this-radio-log"));
+    expect((await screen.findByTestId("radio-log-empty")).textContent).toBe(t("radio.log-empty"));
+    expect(screen.getByTestId("radio-log-copy")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("radio-log-share")).toHaveProperty("disabled", true);
   });
 });
 

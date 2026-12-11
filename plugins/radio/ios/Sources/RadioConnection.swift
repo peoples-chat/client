@@ -15,6 +15,12 @@ struct Closed: Encodable {
   let type = "closed"
 }
 
+/// A step of the link, for the radio log (#498): Rust writes it, and sends it back to the unified log.
+struct Step: Encodable {
+  let type = "step"
+  let step: String
+}
+
 /// A write waiting for its turn: one write with a response at a time.
 struct PendingWrite {
   let value: Data
@@ -60,8 +66,13 @@ final class RadioConnection: NSObject, CBPeripheralDelegate {
   func connected() {
     guard !ended, !discovering else { return }
     discovering = true
+    step("connected, finding the services")
     peripheral.delegate = self
     peripheral.discoverServices([RadioPolicy.service])
+  }
+
+  private func step(_ text: String) {
+    try? events.send(Step(step: text))
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -90,6 +101,7 @@ final class RadioConnection: NSObject, CBPeripheralDelegate {
       return
     }
     self.rx = rx
+    step("services found: MeshCore's companion service; turning notifications on (iOS asks for the PIN the first time)")
     peripheral.setNotifyValue(true, for: tx)
   }
 
@@ -108,6 +120,7 @@ final class RadioConnection: NSObject, CBPeripheralDelegate {
     guard let answer else { return }
     self.answer = nil
     ready = true
+    step("notifications on")
     answer(.success(RadioPolicy.mtu(fromLongestWrite: peripheral.maximumWriteValueLength(for: .withoutResponse))))
   }
 
@@ -160,6 +173,7 @@ final class RadioConnection: NSObject, CBPeripheralDelegate {
 
   /// The peripheral was disconnected, or Bluetooth went off.
   func dropped(_ message: String) {
+    if !ended { step(message) }
     if let answer {
       self.answer = nil
       answer(.failure(Refusal(code: RadioPolicy.link, message: message)))

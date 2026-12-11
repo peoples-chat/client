@@ -761,3 +761,40 @@ async fn a_radio_that_refuses_settings_is_reported_at_once_and_keeps_its_own() {
     adapter.set_settings(&WIDE_AT_14).await.unwrap();
     assert_eq!(adapter.info().await.unwrap().settings, now);
 }
+
+/// The radio log (#498): each settings command the app sends, and the radio's answer, OK or ERROR.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_radio_log_tells_each_settings_command_and_its_answer() {
+    use peoples_chat_lib::radio::radio_log;
+
+    radio_log::install();
+    let folder = tempfile::tempdir().unwrap();
+    let log = radio_log::use_folder(folder.path());
+    let radio = fake("Ada").await;
+    let adapter = connect(&radio).await;
+    adapter.set_settings(&WIDE_AT_14).await.unwrap();
+    radio.on_settings(SettingsAnswer::Refuse);
+    adapter.set_settings(&WIDE_AT_14).await.unwrap_err();
+
+    let mut lines = log.lines();
+    lines.reverse();
+    let texts: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.splitn(3, ' ').nth(2))
+        .filter(|text| text.starts_with("SET_RADIO"))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "SET_RADIO_PARAMS: OK",
+            "SET_RADIO_TX_POWER: OK",
+            "SET_RADIO_PARAMS: ERROR"
+        ]
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.ends_with("APP_START: SELF_INFO")),
+        "{lines:?}"
+    );
+}

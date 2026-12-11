@@ -404,7 +404,7 @@ impl RadioPath {
                 reopened.map_or(Duration::ZERO, |(_, wait)| wait),
             );
             let first = self.next_reconnect_wait(last);
-            log::info!("the paired radio's link dropped: looking for it again in {first:?}");
+            log::info!("the paired radio's link dropped: reconnecting in {first:?}");
             self.start_reconnect(first);
         }
     }
@@ -484,7 +484,7 @@ impl RadioPath {
         self.attach_radio(radio)
             .await
             .map_err(|error| error.to_string())?;
-        log::info!("the paired radio is back");
+        log::info!("reconnected: the paired radio is back");
         Ok(())
     }
 
@@ -578,11 +578,16 @@ async fn reconnect(path: Weak<RadioPath>, first: Duration) {
                     path.tell(RadioUpdate::Radio);
                     return;
                 }
-                log::info!("the paired radio's link dropped again as it came back");
+                wait = path.next_reconnect_wait(wait);
+                log::info!(
+                    "the paired radio's link dropped again as it came back: reconnecting in {wait:?}"
+                );
             }
-            Err(why) => log::info!("the paired radio isn't back yet: {why}"),
+            Err(why) => {
+                wait = path.next_reconnect_wait(wait);
+                log::info!("the paired radio isn't back yet ({why}): reconnecting in {wait:?}");
+            }
         }
-        wait = path.next_reconnect_wait(wait);
     }
 }
 

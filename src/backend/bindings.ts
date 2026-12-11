@@ -1099,6 +1099,11 @@ export const commands = {
 	/**  Stops using the paired radio, closes its link and forgets it. Nothing on the radio changes. A `radio` change follows. */
 	forgetRadio: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("forget_radio", { scopeId }, options)),
 	/**
+	 *  The account's radio log (#498), the newest line first: the link's events, the commands sent to the radio and their
+	 *  answers, and the messages fetched from it, each with its time. No message's text, key or PIN. At most 2,000 lines.
+	 */
+	radioLog: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("radio_log", { scopeId }, options)),
+	/**
 	 *  Turns "Share my radio address" on or off (Privacy, board 1.8.9). Off empties this device's record in every direct
 	 *  chat's state; on writes new ones with new keys. Kept until changed. A `radio` change follows.
 	 */

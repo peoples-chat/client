@@ -248,11 +248,18 @@ impl MeshCoreRadio {
         {
             let commands = self.commands.lock().await;
             // The radio expects an app to introduce itself before it pushes anything.
-            commands.send_appstart().await.map_err(command_error)?;
+            match commands.send_appstart().await {
+                Ok(_) => log::info!("APP_START: SELF_INFO"),
+                Err(error) => {
+                    log::info!("APP_START failed: {error}");
+                    return Err(command_error(error));
+                }
+            }
             // Asking for the device information also makes the radio send messages with their
             // signal strength. Older firmware may not answer.
-            if let Err(error) = commands.send_device_query().await {
-                log::info!("the radio didn't describe itself: {error}");
+            match commands.send_device_query().await {
+                Ok(_) => log::info!("DEVICE_QUERY: DEVICE_INFO"),
+                Err(error) => log::info!("the radio didn't describe itself: {error}"),
             }
         }
         refresh_contacts(&self.commands, &self.state).await?;
@@ -334,9 +341,29 @@ impl Radio for MeshCoreRadio {
     async fn info(&self) -> Result<RadioInfo, RadioError> {
         self.ensure_connected()?;
         let commands = self.commands.lock().await;
-        let me = commands.send_appstart().await.map_err(command_error)?;
+        let me = commands.send_appstart().await.map_err(|error| {
+            log::info!("APP_START failed: {error}");
+            command_error(error)
+        })?;
         // Older firmware may not answer; the rest is still worth having.
         let device = commands.send_device_query().await.ok();
+        log::info!(
+            "APP_START: SELF_INFO of {}, {:.3} MHz, {} kHz, SF {}, CR {}, {} dBm; firmware {}, {}",
+            me.name,
+            f64::from(me.radio_freq) / 1000.0,
+            f64::from(me.radio_bw) / 1000.0,
+            me.sf,
+            me.cr,
+            me.tx_power,
+            device
+                .as_ref()
+                .and_then(|device| device.version.as_deref())
+                .unwrap_or("not told"),
+            device
+                .as_ref()
+                .and_then(|device| device.model.as_deref())
+                .unwrap_or("no model told")
+        );
         Ok(RadioInfo {
             mesh: Mesh::MeshCore,
             public_key: hex::encode(me.public_key),
@@ -451,7 +478,17 @@ impl Radio for MeshCoreRadio {
             .await
             .send_msg(Destination::Bytes(key), text, None)
             .await
-            .map_err(command_error)?;
+            .map_err(|error| {
+                log::info!("SEND_TXT_MSG to {} failed: {error}", key_prefix(to));
+                command_error(error)
+            })?;
+        log::info!(
+            "SEND_TXT_MSG to {}: SENT ({} bytes, ack {}, confirmation within {} ms)",
+            key_prefix(to),
+            text.len(),
+            hex::encode(sent.expected_ack),
+            sent.suggested_timeout
+        );
         Ok(Sent {
             ack: hex::encode(sent.expected_ack),
             timeout: Duration::from_millis(u64::from(sent.suggested_timeout)),
@@ -482,10 +519,26 @@ impl Radio for MeshCoreRadio {
         params.extend_from_slice(&[settings.spreading_factor, settings.coding_rate]);
         let commands = self.commands.lock().await;
         for frame in [params, vec![CMD_SET_RADIO_TX_POWER, settings.tx_power_dbm]] {
+            let name = if frame[0] == CMD_SET_RADIO_PARAMS {
+                "SET_RADIO_PARAMS"
+            } else {
+                "SET_RADIO_TX_POWER"
+            };
             let answer = commands
                 .send_multi(&frame, &[EventType::Ok, EventType::Error], SETTINGS_REPLY)
                 .await
-                .map_err(command_error)?;
+                .map_err(|error| {
+                    log::info!("{name} failed: {error}");
+                    command_error(error)
+                })?;
+            log::info!(
+                "{name}: {}",
+                if answer.event_type == EventType::Error {
+                    "ERROR"
+                } else {
+                    "OK"
+                }
+            );
             if answer.event_type == EventType::Error {
                 return Err(RadioError::Refused(format!(
                     "command {}: {:?}",
@@ -543,6 +596,19 @@ async fn pump(
             {
                 let from_prefix = hex::encode(message.sender_prefix);
                 let from = state.contacts().get(&from_prefix).cloned();
+                // What came and how, never what it says.
+                log::info!(
+                    "fetched a message from {from_prefix}{}: {} bytes, SNR {}, {}",
+                    if from.is_some() { "" } else { " (no contact)" },
+                    message.text.len(),
+                    message
+                        .snr
+                        .map_or_else(|| "not told".to_owned(), |snr| format!("{snr} dB")),
+                    received_hops(message.path_len).map_or_else(
+                        || "by a known route".to_owned(),
+                        |hops| format!("{hops} hops")
+                    )
+                );
                 let _ = state.events.send(RadioEvent::TextReceived {
                     from_prefix,
                     from,
@@ -553,12 +619,16 @@ async fn pump(
                 });
             }
             (EventType::Ack, EventPayload::Ack { tag }) => {
+                log::info!("ACK: confirmation {}", hex::encode(tag));
                 let _ = state.events.send(RadioEvent::Delivered {
                     ack: hex::encode(tag),
                 });
             }
             // Collected beside this loop, which passes on the messages collected meanwhile.
-            (EventType::MessagesWaiting, _) => start_collecting(&commands, &state),
+            (EventType::MessagesWaiting, _) => {
+                log::info!("MSG_WAITING: messages wait on the radio");
+                start_collecting(&commands, &state);
+            }
             (EventType::NewContact, EventPayload::Contact(contact)) => {
                 state.hold(&contact);
                 let public_key = contact.public_key_hex();
@@ -630,9 +700,11 @@ async fn watch(
             Err(error) => {
                 missed += 1;
                 state.doubtful.store(true, Ordering::SeqCst);
-                log::info!("the radio left a link check unanswered ({missed}): {error}");
+                log::info!(
+                    "link check (GET_BATT_AND_STORAGE) unanswered, {missed} in a row: {error}"
+                );
                 if missed >= MISSED_CHECKS {
-                    log::warn!("the radio's link is lost: it stopped answering");
+                    log::warn!("link lost: the radio stopped answering its link checks");
                     state.disconnected();
                     return;
                 }
@@ -720,16 +792,25 @@ async fn collect(commands: &Arc<tokio::sync::Mutex<CommandHandler>>, state: &Sha
         }
         state.uncollected.store(false, Ordering::SeqCst);
         match commands.lock().await.get_msg().await {
-            Ok(Some(_)) => failures = 0,
+            Ok(Some(_)) => {
+                log::info!("SYNC_NEXT_MESSAGE: a message");
+                failures = 0;
+            }
             // Unless the radio said again that messages wait meanwhile.
-            Ok(None) if !state.uncollected.load(Ordering::SeqCst) => return,
-            Ok(None) => failures = 0,
+            Ok(None) if !state.uncollected.load(Ordering::SeqCst) => {
+                log::info!("SYNC_NEXT_MESSAGE: NO_MORE_MESSAGES");
+                return;
+            }
+            Ok(None) => {
+                log::info!("SYNC_NEXT_MESSAGE: NO_MORE_MESSAGES, and more wait");
+                failures = 0;
+            }
             Err(error) => {
                 state.uncollected.store(true, Ordering::SeqCst);
                 failures += 1;
                 // The cause only: the message itself never gets here.
                 log::warn!(
-                    "could not collect a waiting radio message (try {failures}), trying again in {:?}: {error}",
+                    "SYNC_NEXT_MESSAGE failed: could not collect a waiting radio message (try {failures}), trying again in {:?}: {error}",
                     state.collect_wait(failures)
                 );
             }

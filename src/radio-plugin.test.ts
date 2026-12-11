@@ -78,6 +78,7 @@ describe("Kotlin and Rust", () => {
       "connect",
       "disconnect",
       "keepLinks",
+      "log",
       "scan",
       "usbClose",
       "usbDevices",
@@ -149,6 +150,20 @@ describe("Kotlin and Rust", () => {
     expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(bluetooth\)\)\);/);
   });
 
+  // The radio log (#498): the link's own steps go to Rust with what the link brings, and every line comes back to logcat.
+  it("send the link's steps to the radio log, and write its lines to logcat under PeoplesRadio", () => {
+    expect(plugin).toContain('internal const val LOG_TAG = "PeoplesRadio"');
+    expect(plugin).toMatch(/fun log\(invoke: Invoke\) \{\n\s+Log\.i\(LOG_TAG, invoke\.parseArgs\(LogArgs::class\.java\)\.line\)/);
+    expect(connection).toContain('event.put("type", "step")');
+    expect(connection).toContain('event.put("step", text)');
+    for (const step of ["bonding: the system asks for the PIN", "bonded", "connected over LE", "MTU $agreed granted", "services found", "notifications on", "the link ended (GATT status $status)"]) {
+      expect(connection).toContain(`step("${step}`);
+    }
+    expect(rust).toMatch(/Step \{ step: String \}/);
+    expect(glue).toContain('LinkMessage::Step { step } => log::info!("{step}")');
+    expect(glue).toContain("crate::radio::radio_log::set_mirror(");
+  });
+
   it("bond before connecting, so that the system shows its PIN dialog", () => {
     expect(connection).toContain("device.createBond()");
     expect(connection.indexOf("createBond")).toBeLessThan(connection.indexOf("connectGatt(context"));
@@ -166,7 +181,7 @@ describe("Swift and Rust", () => {
 
   it("call the same commands as on Android", () => {
     const commands = [...swift.matchAll(/@objc public func (\w+)\(_ invoke: Invoke\)/g)].map(([, name]) => name).sort();
-    expect(commands).toEqual(["bonded", "connect", "disconnect", "keepLinks", "scan", "write"]);
+    expect(commands).toEqual(["bonded", "connect", "disconnect", "keepLinks", "log", "scan", "write"]);
     expect(swift).toContain('@_cdecl("init_plugin_radio")');
     expect(rust).toContain("tauri::ios_plugin_binding!(init_plugin_radio);");
     expect(rust).toContain("register_ios_plugin(init_plugin_radio)");
@@ -177,7 +192,7 @@ describe("Swift and Rust", () => {
     );
   });
 
-  it("run on a Mac as they are (#1045): the same sources, the same six commands through the bridge", () => {
+  it("run on a Mac as they are (#1045): the same sources, the same seven commands through the bridge", () => {
     const pkg = read("plugins/radio/Package.swift");
     expect(pkg).toContain('sources: ["ios/Sources", "macos/Bridge"]');
     expect(pkg).toContain('.linkedFramework("CoreBluetooth")');
@@ -185,7 +200,7 @@ describe("Swift and Rust", () => {
     const bridge = read("plugins/radio/macos/Bridge/RadioBridge.swift");
     const dispatched = [...bridge.matchAll(/case "(\w+)": try plugin\.(\w+)\(invoke\)/g)];
     expect(dispatched.map(([, name, method]) => [name, method === name])).toEqual(
-      ["scan", "bonded", "connect", "write", "disconnect", "keepLinks"].map((name) => [name, true]),
+      ["scan", "bonded", "connect", "write", "disconnect", "keepLinks", "log"].map((name) => [name, true]),
     );
     expect(bridge).toContain('@_cdecl("peoples_chat_radio_invoke")');
     expect(read("plugins/radio/src/macos.rs")).toContain("fn peoples_chat_radio_invoke(");
@@ -229,6 +244,15 @@ describe("Swift and Rust", () => {
     expect(swift).toContain("let mtu: UInt16");
     expect(swift).toMatch(/struct FoundRadio: Encodable \{\n\s+let address: String\n\s+let name: String\?\n\s+let rssi: Int\?/);
     expect(swift).toMatch(/struct WriteArgs: Decodable \{\n\s+let address: String\n\s+let value: \[UInt8\]/);
+  });
+
+  it("send the link's steps to the radio log, and write its lines to the unified log under chat.peoples.radio (#498)", () => {
+    expect(swift).toContain('let radioLog = OSLog(subsystem: "chat.peoples.radio", category: "radio")');
+    expect(swift).toContain('os_log("%{public}@", log: radioLog, type: .default, line)');
+    expect(swiftConnection).toContain('let type = "step"');
+    for (const step of ["connected, finding the services", "services found", "notifications on"]) {
+      expect(swiftConnection).toContain(`step("${step}`);
+    }
   });
 
   it("pair where iOS shows its PIN dialog: turning the radio's notifications on, a cancelled PIN as notBonded", () => {

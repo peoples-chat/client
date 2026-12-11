@@ -319,6 +319,22 @@ impl Side {
         address: &'static str,
         mtu: u16,
     ) -> Self {
+        let config = Config {
+            name: name.to_owned(),
+            ..Config::default()
+        };
+        Self::with_config(account, world, config, address, mtu).await
+    }
+
+    /// As [`Side::new`], with a fake radio of `config`.
+    async fn with_config(
+        account: &'static str,
+        world: &SharedWorld,
+        config: Config,
+        address: &'static str,
+        mtu: u16,
+    ) -> Self {
+        let name = config.name.clone();
         let folder = tempfile::tempdir().unwrap();
         let summary = AccountSummary {
             label: account.to_owned(),
@@ -333,14 +349,9 @@ impl Side {
         let records = Arc::new(RadioRecords::new(state, Arc::new(store)));
         let path = RadioPath::new(records, Arc::new(|_, _| false));
         path.set_reconnect_wait(Duration::from_millis(100));
-        let fake = FakeRadio::start(Config {
-            name: name.to_owned(),
-            ..Config::default()
-        })
-        .await
-        .unwrap();
+        let fake = FakeRadio::start(config).await.unwrap();
         let central = FakeCentral::new(mtu);
-        central.add(address, name, -60, Some(&fake));
+        central.add(address, &name, -60, Some(&fake));
         Self {
             _folder: folder,
             account,
@@ -864,4 +875,261 @@ async fn a_mac_pairs_over_bluetooth_and_over_usb() {
     // Forgetting it lets go of what Bluetooth kept too.
     ada.path.forget_radio().await.unwrap();
     assert_eq!(ada.central.kept().last(), Some(&false));
+}
+
+// The radio log (#498): what the phone can show of a link, and nothing private.
+
+/// Every line the log files in the sides' folders hold, the oldest first.
+fn logged(sides: &[&Side]) -> Vec<String> {
+    use super::radio_log::{LOG_FILE, OLD_LOG_FILE};
+    let mut lines = Vec::new();
+    for side in sides {
+        for file in [OLD_LOG_FILE, LOG_FILE] {
+            if let Ok(text) = std::fs::read_to_string(side._folder.path().join(file)) {
+                lines.extend(text.lines().map(str::to_owned));
+            }
+        }
+    }
+    lines
+}
+
+/// Whether a line after the first `from` of the sides' logs holds `wanted`.
+fn logged_since(sides: &[&Side], from: usize, wanted: &str) -> bool {
+    logged(sides)
+        .iter()
+        .skip(from)
+        .any(|line| line.contains(wanted))
+}
+
+/// Asserts that `lines` hold a line with each of `wanted`, in that order.
+fn assert_in_order(lines: &[String], wanted: &[&str]) {
+    let mut from = 0;
+    for each in wanted {
+        let Some(at) = lines[from..].iter().position(|line| line.contains(each)) else {
+            panic!(
+                "no line with {each:?} after line {from} of:\n{}",
+                lines.join("\n")
+            );
+        };
+        from += at + 1;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_radio_log_tells_the_pairing_and_a_reconnect_in_order() {
+    super::radio_log::install();
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", ANDROID[0], WANTED_MTU).await;
+    ada.pair().await;
+    let paired = logged(&[&ada]);
+    assert_in_order(
+        &paired,
+        &[
+            "scan started, for 5 s",
+            "scan found 1: MeshCore-Ada (C8:2B:96:0A:11:01, -60 dBm)",
+            "connecting to C8:2B:96:0A:11:01, asking for an MTU of 512",
+            "connected to C8:2B:96:0A:11:01: MTU 512 granted",
+            "APP_START: SELF_INFO",
+            "DEVICE_QUERY: DEVICE_INFO",
+            "a radio was paired",
+        ],
+    );
+    // Each line starts with its time.
+    for line in &paired {
+        let (date, rest) = line.split_once(' ').unwrap();
+        assert_eq!(date.len(), 10, "{line}");
+        assert!(rest.split_once(' ').unwrap().0.ends_with('Z'), "{line}");
+    }
+    // The page shows the same lines, the newest first.
+    let shown = ada.path.log_lines();
+    assert_eq!(shown.len(), paired.len());
+    assert_eq!(shown.first(), paired.last());
+
+    // The radio restarts: lost, reconnecting with the wait, connected again, back.
+    let from = paired.len();
+    ada.central.drop_link(ada.address);
+    until("the radio is back in the log", || {
+        logged_since(&[&ada], from, "reconnected")
+    })
+    .await;
+    assert_in_order(
+        &logged(&[&ada])[from..],
+        &[
+            "link lost: the phone says the radio's Bluetooth link ended",
+            "the radio's link ended",
+            "the paired radio's link dropped: reconnecting in 100ms",
+            "connecting to C8:2B:96:0A:11:01",
+            "connected to C8:2B:96:0A:11:01: MTU 512 granted",
+            "APP_START: SELF_INFO",
+            "reconnected: the paired radio is back",
+        ],
+    );
+
+    // Out of range: each look that fails, with the wait before the next.
+    let from = logged(&[&ada]).len();
+    ada.central.set_in_range(ada.address, false);
+    until("a look failed", || {
+        logged_since(&[&ada], from, "isn't back yet")
+    })
+    .await;
+    ada.central.set_in_range(ada.address, true);
+    until("back in range", || {
+        logged_since(&[&ada], from, "reconnected")
+    })
+    .await;
+    assert_in_order(
+        &logged(&[&ada])[from..],
+        &[
+            "link lost",
+            "reconnecting in 100ms",
+            "connecting to C8:2B:96:0A:11:01",
+            "connecting to C8:2B:96:0A:11:01 failed: out of range",
+            "the paired radio isn't back yet (out of range): reconnecting in 100ms",
+            "connected to C8:2B:96:0A:11:01: MTU 512 granted",
+            "reconnected: the paired radio is back",
+        ],
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_radio_log_tells_failed_link_checks_and_the_lost_link() {
+    super::radio_log::install();
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", ANDROID[0], WANTED_MTU).await;
+    ada.pair().await;
+    until("the link is checked", || {
+        ada.count(GET_BATT_AND_STORAGE) >= 2
+    })
+    .await;
+    let before = logged(&[&ada]);
+    assert!(
+        !before.iter().any(|line| line.contains("link check")),
+        "answered checks are not logged: {before:?}"
+    );
+    ada.fake.go_quiet();
+    until("the radio is back in the log", || {
+        logged_since(&[&ada], before.len(), "reconnected")
+    })
+    .await;
+    assert_in_order(
+        &logged(&[&ada])[before.len()..],
+        &[
+            "link check (GET_BATT_AND_STORAGE) unanswered, 1 in a row",
+            "link check (GET_BATT_AND_STORAGE) unanswered, 2 in a row",
+            "warning: link lost: the radio stopped answering its link checks",
+            "reconnecting in 100ms",
+            "reconnected: the paired radio is back",
+        ],
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_radio_log_tells_a_messages_way_and_never_its_text_keys_or_pin() {
+    use base64::Engine as _;
+
+    super::radio_log::install();
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let pins: [u32; 2] = [271_828, 314_159];
+    // Ada's radio puts every packet on the air twice: Bea's inbox takes the first and refuses the second.
+    let ada_radio = Config {
+        name: "MeshCore-Ada".to_owned(),
+        ble_pin: pins[0],
+        duplication: 1.0,
+        ..Config::default()
+    };
+    let bea_radio = Config {
+        name: "MeshCore-Bea".to_owned(),
+        ble_pin: pins[1],
+        ..Config::default()
+    };
+    let ada = Side::with_config(ADA, &world, ada_radio, ANDROID[0], WANTED_MTU).await;
+    let bea = Side::with_config(BEA, &world, bea_radio, ANDROID[1], WANTED_MTU).await;
+    put_in_range(&ada.fake, &bea.fake);
+    ada.pair().await;
+    bea.pair().await;
+    for _ in 0..2 {
+        ada.path.records().refresh().await;
+        bea.path.records().refresh().await;
+    }
+    ada.relays_gone();
+    bea.relays_gone();
+
+    let text = "Meet me at the north gate at noon";
+    let (id, went) = ada.send(text).await;
+    assert_eq!(went, SendPath::Radio);
+    until("received", || bea.path.store().message(&id).is_some()).await;
+    until("confirmed", || {
+        ada.path
+            .store()
+            .message(&id)
+            .is_some_and(|message| message.confirmed)
+    })
+    .await;
+    until("the duplicate is refused", || {
+        logged_since(&[&ada, &bea], 0, "the inbox refused the packet")
+    })
+    .await;
+
+    let all = logged(&[&ada, &bea]).join("\n");
+    // What happened to it is there: sent, waiting, fetched, handed to the inbox, taken, refused again, confirmed.
+    for each in [
+        "SEND_TXT_MSG to ",
+        ": SENT (",
+        "MSG_WAITING: messages wait on the radio",
+        "SYNC_NEXT_MESSAGE: a message",
+        "fetched a message from ",
+        "handed a packet to the inbox, from a contact's radio",
+        "the inbox took the packet: a new message",
+        "the inbox refused the packet: refused: ",
+        "SYNC_NEXT_MESSAGE: NO_MORE_MESSAGES",
+        "ACK: confirmation ",
+    ] {
+        assert!(all.contains(each), "no {each:?} in:\n{all}");
+    }
+
+    // Never its text, nor a word of it.
+    assert!(!all.contains(text), "the text is in the log:\n{all}");
+    assert!(!all.contains("north gate"));
+    // Never a radio key, in hex or base64, nor the account's secret.
+    for side in [&ada, &bea] {
+        let own = side
+            .path
+            .store()
+            .own_key(CHAT, super::Mesh::MeshCore)
+            .expect("a radio key for the chat");
+        for form in [
+            hex::encode(own.key.as_slice()),
+            hex::encode(own.key.as_slice()).to_uppercase(),
+            base64::engine::general_purpose::STANDARD.encode(own.key.as_slice()),
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(own.key.as_slice()),
+        ] {
+            assert!(!all.contains(&form[..16]), "a key is in the log:\n{all}");
+        }
+    }
+    assert!(
+        !all.contains(&hex::encode([9u8; 32])[..16]),
+        "the account's secret"
+    );
+    // Never the PIN the radios tell.
+    for pin in pins {
+        assert!(
+            !all.contains(&pin.to_string()),
+            "a PIN is in the log:\n{all}"
+        );
+        assert!(!all.contains(&hex::encode(pin.to_le_bytes())));
+    }
+    // A radio's public key only as its first six bytes, what the mesh carries anyway.
+    for side in [&ada, &bea] {
+        let key = hex::encode(side.fake.public_key());
+        assert!(
+            !all.contains(&key[..13]),
+            "a whole public key is in the log"
+        );
+    }
 }

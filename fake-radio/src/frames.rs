@@ -107,11 +107,11 @@ pub fn self_info(public_key: &[u8; 32], name: &str, settings: &crate::Settings) 
     frame
 }
 
-/// DEVICE_INFO: firmware code 14 (v1.18.0). The table's size travels halved.
-pub fn device_info(max_contacts: usize) -> Vec<u8> {
+/// DEVICE_INFO: firmware code 14 (v1.18.0). The table's size travels halved; the Bluetooth PIN is a little-endian u32.
+pub fn device_info(max_contacts: usize, ble_pin: u32) -> Vec<u8> {
     let halved = u8::try_from(max_contacts / 2).unwrap_or(u8::MAX);
     let mut frame = vec![13, 14, halved, 40];
-    frame.extend_from_slice(&[0; 4]); // BLE PIN
+    frame.extend_from_slice(&ble_pin.to_le_bytes());
     frame.extend_from_slice(&padded(b"15 Oct 2026", 12));
     frame.extend_from_slice(&padded(b"Fake radio", 40));
     frame.extend_from_slice(&padded(b"v1.18.0", 20));

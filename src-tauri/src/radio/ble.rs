@@ -158,13 +158,13 @@ impl BluetoothPorts {
 impl RadioPorts for BluetoothPorts {
     /// The radios a scan finds, the strongest first.
     async fn list(&self) -> Result<Vec<Port>, RadioError> {
-        let mut ports: Vec<Port> = self
-            .central
-            .scan(SCAN_FOR)
-            .await?
-            .into_iter()
-            .map(port)
-            .collect();
+        log::info!("scan started, for {} s", SCAN_FOR.as_secs());
+        let found = self.central.scan(SCAN_FOR).await.map_err(|error| {
+            log::info!("scan failed: {error}");
+            error
+        })?;
+        log::info!("scan found {}", describe_found(&found));
+        let mut ports: Vec<Port> = found.into_iter().map(port).collect();
         ports.sort_by(|a, b| {
             b.signal_dbm
                 .unwrap_or(i16::MIN)
@@ -180,20 +180,27 @@ impl RadioPorts for BluetoothPorts {
 
     async fn open(&self, path: &str) -> Result<Arc<dyn Radio>, RadioError> {
         let address = address_of(path)?;
+        log::info!("connecting to {address}, asking for an MTU of {WANTED_MTU}");
         let (events, notified) = mpsc::unbounded_channel();
         let connected =
             tokio::time::timeout(self.connect_within, self.central.connect(&address, events)).await;
         let mtu = match connected {
             Ok(Ok(mtu)) => mtu,
             Ok(Err(error)) => {
+                log::info!("connecting to {address} failed: {error}");
                 self.central.disconnect(&address).await;
                 return Err(error);
             }
             Err(_) => {
+                log::info!(
+                    "connecting to {address} failed: no link within {} s",
+                    self.connect_within.as_secs()
+                );
                 self.central.disconnect(&address).await;
                 return Err(RadioError::Timeout);
             }
         };
+        log::info!("connected to {address}: MTU {mtu} granted");
         if mtu < MIN_MTU {
             log::warn!("the radio agreed to an MTU of {mtu}: longer frames go in pieces");
         }
@@ -249,6 +256,24 @@ fn port(nearby: Nearby) -> Port {
         serial_number: Some(nearby.address),
         signal_dbm: nearby.signal_dbm,
     }
+}
+
+/// What a scan found, for the radio log: each radio's name, address and signal, or that it found none.
+fn describe_found(found: &[Nearby]) -> String {
+    if found.is_empty() {
+        return "no radio".to_owned();
+    }
+    let radios: Vec<String> = found
+        .iter()
+        .map(|radio| {
+            let name = radio.name.as_deref().unwrap_or("a radio without a name");
+            match radio.signal_dbm {
+                Some(signal) => format!("{name} ({}, {signal} dBm)", radio.address),
+                None => format!("{name} ({})", radio.address),
+            }
+        })
+        .collect();
+    format!("{}: {}", radios.len(), radios.join(", "))
 }
 
 /// The Bluetooth address in a port's path.
@@ -403,7 +428,7 @@ async fn read_frames(
     }
     // The phone let go of the link: the address may soon be a new link's.
     ended.store(true, Ordering::SeqCst);
-    log::info!("the phone says the radio's Bluetooth link ended");
+    log::info!("link lost: the phone says the radio's Bluetooth link ended");
     disconnected(&dispatcher).await;
 }
 

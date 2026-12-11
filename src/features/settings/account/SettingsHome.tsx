@@ -23,8 +23,12 @@ import { useAccounts } from "./useAccounts";
 /** What a desktop shows before a page is chosen: the profile, whose row is at the top. */
 const firstPage = profilePageId;
 
-/** The page of the home whose row leads to `id`. */
-const homeRowOf = (id: string | null) => (id === null ? null : (parentOf(id) ?? id));
+/** The page of the home whose row leads to `id`, through the pages between: the radio log is under This radio (#498). */
+function homeRowOf(id: string | null): string | null {
+  let row = id;
+  for (let parent = row === null ? null : parentOf(row); parent !== null; parent = parentOf(parent)) row = parent;
+  return row;
+}
 
 /** The list of the settings section. `footer` is below everything. */
 export function SettingsHome({ footer }: { footer?: ReactNode }) {

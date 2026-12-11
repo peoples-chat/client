@@ -155,6 +155,12 @@ export const radio = {
   "airtime-hint":
     "The app sends at most {cap} seconds of messages an hour by radio, so the mesh stays free for others. When they are used, messages wait for the internet.",
   "this-read-only": "The app only reads these.",
+  // The radio log (#498): This radio → Advanced → Radio log.
+  "log-title": "Radio log",
+  "log-hint":
+    "What happened on the link to the radio, newest first: connecting, commands and their answers, messages fetched. Never what a message says, a key or the PIN.",
+  "log-empty": "Nothing has happened on the radio link yet.",
+  "log-copy-failed": "Couldn’t copy the log. Try again.",
   // Checking the radio's settings (#487): after pairing, on This radio, and when the contacts move to another preset.
   "settings-title": "The radio’s settings",
   "settings-row": "Settings",

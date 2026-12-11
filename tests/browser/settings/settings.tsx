@@ -105,6 +105,19 @@ if (params.has("contactsMove")) {
     backend.radio.setContactPreset({ frequencyKhz: 869_525, bandwidthHz: 250_000, spreadingFactor: 11, codingRate: 5 });
   document.body.append(move);
 }
+// ?radioDrop: a button outside the app, `harness-radio-drop`, has the paired Bluetooth radio drop its link and come back,
+// for the radio log (#498).
+if (params.has("radioDrop")) {
+  const drop = document.createElement("button");
+  drop.textContent = "Radio drops";
+  drop.dataset.testid = "harness-radio-drop";
+  drop.style.cssText = "position:fixed;left:0;bottom:0;opacity:0.01;z-index:-1";
+  drop.onclick = () => {
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+  };
+  document.body.append(drop);
+}
 // ?airtime=12400: the app used this many milliseconds of the hour's airtime, the oldest of it freeing up in 23 minutes
 // (#1071).
 const airtime = Number(params.get("airtime") ?? 0);

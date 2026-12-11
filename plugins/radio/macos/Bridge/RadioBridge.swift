@@ -96,6 +96,7 @@ public func peoplesChatRadioInvoke(
     case "write": try plugin.write(invoke)
     case "disconnect": try plugin.disconnect(invoke)
     case "keepLinks": try plugin.keepLinks(invoke)
+    case "log": try plugin.log(invoke)
     default: invoke.reject("no such command: \(name)", code: RadioPolicy.link)
     }
   } catch {
