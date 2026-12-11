@@ -5,7 +5,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -49,13 +49,23 @@ struct FakeSystem {
     root: Option<PathBuf>,
     /// How many tasks have ended, for tests that wait for it.
     ends: watch::Sender<usize>,
+    /// The main thread: one piece of work at a time, as on iOS. On a runtime with several threads, work sent from two
+    /// of them would otherwise run at once, which no phone does (#496).
+    main: Arc<Mutex<()>>,
 }
 
 impl FakeSystem {
-    /// Not under the lock: a handler can begin another task.
+    /// On the main thread, as iOS calls expiration handlers. Not under the handlers' lock: a handler can begin another
+    /// task.
     fn expire(&self, task: usize) {
         let handler = self.handlers.lock().unwrap()[task].clone();
-        handler();
+        self.main(handler.as_ref());
+    }
+
+    /// Runs `work` on the main thread, for what the app does there (`Lifecycle::handle`).
+    fn main<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _main = self.main.lock().unwrap_or_else(PoisonError::into_inner);
+        work()
     }
 }
 
@@ -84,8 +94,9 @@ impl BackgroundTasks for FakeSystem {
         self.ends.send_modify(|ends| *ends += 1);
     }
 
+    /// At once, on the thread that asks, but one at a time.
     fn on_main(&self, work: Box<dyn FnOnce() + Send>) {
-        work();
+        self.main(work);
     }
 }
 
@@ -620,6 +631,47 @@ mod calls {
         assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
         assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
     }
+
+    /// #496: launched in the background for a call that ends at once (a caller who hangs up). The start's `Running`
+    /// reaches `keep_closed` only after the call ended, and its suspension reaches the main thread before the call's end
+    /// does: the call's end finds the suspension asked for, and begins no second one. The lifecycle runs on a runtime of
+    /// its own, polled only when the test drives it, so the order is the same on every machine.
+    #[test]
+    fn a_call_that_ends_after_a_late_start_begins_one_suspension() {
+        let build = || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime")
+        };
+        let (main, late) = (build(), build());
+        let host = FakeHost::new(&Log::default());
+        let log = host.log.clone();
+        let system = FakeSystem {
+            log: log.clone(),
+            ..FakeSystem::default()
+        };
+        let owner = RuntimeOwner::new(host);
+        let calls = watch::Sender::new(false);
+        let lifecycle = Lifecycle::new(
+            owner.clone(),
+            system,
+            calls.subscribe(),
+            watch::Sender::new(false).subscribe(),
+            late.handle().clone(),
+        );
+        main.block_on(owner.start()).expect("start");
+        calls.send_replace(true);
+        lifecycle.handle(ScenePhase::Background);
+        calls.send_replace(false);
+        // `keep_closed` was spawned first, so it runs first; the call's end comes after the close.
+        late.block_on(settle());
+        assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(
+            lines(&log),
+            ["open", KEEP, SUSPEND_2, "close", "end 2", "end 1"]
+        );
+    }
 }
 
 /// A call and the radio in one background: the call keeps the runtime for as long as it lasts, the radio for as long as
@@ -911,7 +963,7 @@ mod radio {
         owner.start().await.expect("start");
 
         // Kept or suspended is decided in `handle`, on the main thread: a suspension would be asked for by now.
-        lifecycle.handle(ScenePhase::Background);
+        system.main(|| lifecycle.handle(ScenePhase::Background));
         assert!(owner.is_wanted());
         assert_eq!(owner.state().phase, RuntimePhase::Running);
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
@@ -924,14 +976,25 @@ mod radio {
             &system.log,
         )
         .await;
+        // The radio's task ends on the main thread right after the suspension's begins, while the close runs on another
+        // thread: the root is locked then, unless that thread got there first (#496). The suspension's task ends after
+        // the close, on the main thread, with the root free.
+        let log = lines(&system.log);
+        assert_eq!(log.len(), 4, "{log:?}");
         assert_eq!(
-            lines(&system.log),
+            [
+                log[0].as_str(),
+                log[1].as_str(),
+                log[2].trim_end_matches(" locked"),
+                log[3].as_str(),
+            ],
             [
                 "begin 1 Keep Marmot runtime for the radio",
                 "begin 2 Suspend Marmot runtime",
-                "end 1 locked",
+                "end 1",
                 "end 2",
-            ]
+            ],
+            "{log:?}"
         );
         owner.shut_down().await;
     }
@@ -1032,7 +1095,7 @@ mod the_app_group {
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
         let spent = owner.lease().expect("lease").clone();
 
-        lifecycle.handle(ScenePhase::Background);
+        system.main(|| lifecycle.handle(ScenePhase::Background));
         until(
             "the task ends",
             system.ends.subscribe(),
@@ -1043,7 +1106,7 @@ mod the_app_group {
         assert_eq!(lines(&system.log), [BEGIN, "end 1"]);
         assert!(spent.runtime.storage_is_closed());
 
-        lifecycle.handle(ScenePhase::Active);
+        system.main(|| lifecycle.handle(ScenePhase::Active));
         until(
             "the runtime runs again",
             owner.subscribe(),
@@ -1081,7 +1144,7 @@ mod the_app_group {
         calls.send_replace(true);
 
         // Kept or suspended is decided in `handle`, on the main thread: a suspension would be asked for by now.
-        lifecycle.handle(ScenePhase::Background);
+        system.main(|| lifecycle.handle(ScenePhase::Background));
         assert!(owner.is_wanted());
         assert_eq!(owner.state().phase, RuntimePhase::Running);
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
@@ -1094,12 +1157,15 @@ mod the_app_group {
             &system.log,
         )
         .await;
-        assert_eq!(count(&system.log, "begin"), 2, "{:?}", lines(&system.log));
-        assert_eq!(
-            lines(&system.log).last().map(String::as_str),
-            Some("end 2"),
-            "{:?}",
-            lines(&system.log)
+        // One suspension, and the root is free when it ends and when the last task ends. Which task ends last depends on
+        // which reaches the main thread first: the call's end, or the start's `Running` that `keep_closed` saw late (#496).
+        let log = lines(&system.log);
+        assert_eq!(count(&system.log, "begin"), 2, "{log:?}");
+        assert_eq!(count(&system.log, "end"), 2, "{log:?}");
+        assert!(log.contains(&"end 2".to_owned()), "{log:?}");
+        assert!(
+            log.last().is_some_and(|last| !last.ends_with("locked")),
+            "{log:?}"
         );
         assert_eq!(owner.state().phase, RuntimePhase::Suspended);
         owner.shut_down().await;
