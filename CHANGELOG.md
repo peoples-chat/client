@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.11] - 2026-12-11
+
+Groups you can tell apart at a glance.
+
+### Changed
+- One circle is one person; two overlapping circles are a group. A group's photo sits in front of a second circle, and a group without a photo shows two of its members: the first two who joined after you, so the picture stays the same. Members without a photo show their initials. The same in the chat header, search and the pickers.
+
+### Known limits
+- As in 0.1.10: an iPhone keeps the radio only while peoples.chat is open; push notifications are not in release builds yet; calls have no relay (TURN), and the Windows app has no calls.
+
 ## [0.1.10] - 2026-12-11
 
 Radio ready to show: messages by radio arrive reliably over Bluetooth, and devices link by scanning a code.

@@ -1,6 +1,6 @@
 [package]
 name = "peoples-chat"
-version = "0.1.10"
+version = "0.1.11"
 description = "A private messenger compatible with Marmot apps"
 license = "AGPL-3.0-only"
 edition = "2024"
