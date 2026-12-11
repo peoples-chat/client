@@ -139,7 +139,8 @@
   flex-direction: column;
 }
 
-.devices .device-actions-row {
+.devices .device-actions-row,
+.devices .device-join-actions {
   padding: 4px 20px 8px;
 }
 

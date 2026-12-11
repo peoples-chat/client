@@ -23,8 +23,11 @@ export const devices = {
   },
   "try-again": "Try again",
   "add-device": "Link a new device",
-  "link-requests": "Link requests",
-  "wants-to-link": "A device wants to link",
+  // A request to link from outside a link by code is a sign-in to review (spike #474 question 1)
+  "sign-ins-to-review": "Sign-ins to review",
+  // Link this device, on a device that is not linked: a join by code (spike #474), as White Noise's Link to Another Device
+  "link-this-device": "Link to another device",
+  "link-footer": "Use this on a new device, to bring your chats to it from a device that already has them.",
   "other-profiles": "Other profiles",
   "wants-to-link-profile": "A device wants to link {name}.",
   review: "Review",
@@ -131,7 +134,6 @@ export const devices = {
   // Why a link ended
   "end-cancelled": "Linking was cancelled.",
   "end-cancelled-elsewhere": "Linking was cancelled on the other device.",
-  "end-codes-differ": "The emoji didn’t match, so the devices weren’t linked.",
   "end-verification-failed": "The devices couldn’t verify each other, so they weren’t linked. If this keeps happening, someone else may have your profile key.",
   "end-timed-out": "Linking took too long and stopped. Try again with both devices open.",
   "end-answered-elsewhere": "Another of your devices answered this request.",
@@ -145,13 +147,10 @@ export const devices = {
   "mismatch-title": "Device not linked",
   "mismatch-alert": "If you didn’t try to link a device, someone else may have your profile key. Review sign-ins in Settings → Linked devices.",
   ok: "OK",
-  "checking-title": "Checking the new device",
-  "checking-message": "A device signed in to your profile wants to link. The emoji appear in a moment.",
   "already-linked-title": "Already linked",
   "cannot-link-title": "Can’t link this device",
   "cannot-link-now-title": "Can’t link right now",
   // What a request says
-  "prompt-preparing": "Checking the new device…",
   "prompt-competing":
     "More than one device is asking to link at the same time. To keep your profile safe, none of them can be linked. Cancel on the new device and try again.",
   "prompt-rate-limited": "Too many link requests. Try again {when}.",
@@ -227,11 +226,17 @@ export const devices = {
   "code-setup-needed": "Finish setting up your profile.",
   "code-setup-needed-text": "Then link this device from Linked devices.",
   "code-no-answer": "No answer from that code.",
-  // A request of a device that signed in with the key: devices link by QR code only (Brian, 2026-12-10, #473)
-  "code-only-title": "Link new devices with a code.",
-  "code-only-message":
-    "A device that signed in with your profile key asks to link by comparing emoji. peoples.chat links devices only with a code, so it can’t be linked this way. If it wasn’t you, tap This was not me.",
-  "prompt-code-only": "Can’t be linked by comparing emoji. Devices link with a code.",
+  // A request of a device that signed in with the key, from outside a link by code: a sign-in to review, with no
+  // comparison (Brian, 2026-12-10; spike #474 question 1)
+  "outside-title": "A device signed in with your profile key",
+  "outside-message":
+    "It asks to be linked, but devices link only with a code. To link it, scan its code. If it wasn’t you, tap This was not me.",
+  "outside-scan": "Scan its code",
+  "prompt-outside": "Signed in with your profile key. To link it, scan its code.",
+  // After setup, on a device that signed in with the key (White Noise's LinkThisDeviceCopy.swift, ChatsListView.swift)
+  "offer-title": "Signed in on another device?",
+  "offer-message": "Link this device to your other device to bring your chats here.",
+  "offer-action": "Link this device",
   "review-switches-profile": "Review switches to that profile.",
   "code-no-answer-text":"A code changes every two minutes, so that one may have expired. Scan the code it shows now.",
   // The code

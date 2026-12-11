@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkApprovalView.swift. Layout: m-device-link,
 // board 7.9.14 (UI spec U33)
-// On a device that is signed in: a device that signed in with the profile key asks to be linked. In White Noise the user
-// compares MDK's emoji here and links it. Devices link by QR code only (Brian, 2026-12-10, #473: no "Do they match?"
-// anywhere), so this sheet shows no emoji and no way to link: it says to link by code, and offers "This was not me" and
-// "Not now".
+// On a device that is signed in: a device that signed in with the profile key asks to be linked, from outside a link by
+// code (White Noise, or an older peoples.chat, after a sign-in with the key). In White Noise the user compares MDK's emoji
+// here and links it. Devices link by QR code only (Brian, 2026-12-10, #473: no "Do they match?" anywhere), so it is a
+// sign-in to review (spike #474 question 1): no emoji and no way to link here; "To link it, scan its code", with the way to
+// Link a new device; "This was not me"; and "Not now".
 import { useState } from "react";
 import type { DeviceLinkPrompt } from "../../backend/backend";
 import { useLanguage, useT } from "../../i18n";
 import { Button, ConfirmDialog, type IconName, Sheet } from "../../ui";
 import { RunError, StatusHeader, useRun } from "./LinkParts";
-import { canDecline, promptSummary } from "./presentation";
+import { canDecline, isOutsideRequest, promptSummary } from "./presentation";
 import { now, useDeviceLinks } from "./useDeviceLinks";
 
 export function ApprovalSheet({ promptId }: { promptId: string }) {
@@ -21,14 +22,20 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
   const [mismatch, setMismatch] = useState(false);
   const close = () => links.sheetDismissed(promptId);
   const declinable = prompt !== undefined && canDecline(prompt.state);
+  const outside = prompt !== undefined && isOutsideRequest(prompt.state);
   const decline = () =>
     run("decline", async () => {
       await links.decline(promptId);
       links.sheetDismissed(promptId);
     });
+  /** "Scan its code": Link a new device, whose camera reads the new device's code. The request stays listed. */
+  const scan = () => {
+    links.sheetDismissed(promptId);
+    links.present({ type: "codeLink" });
+  };
 
   return (
-    <Sheet title={t("devices.link-new-title")} onClose={close} data-testid="approve-link">
+    <Sheet title={t(outside ? "devices.new-sign-in" : "devices.link-new-title")} onClose={close} data-testid="approve-link">
       <div className="device-flow">
         {prompt ? (
           <Content
@@ -36,6 +43,7 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
             busy={busy}
             onMismatch={() => setMismatch(true)}
             onDecline={decline}
+            onScan={scan}
             onClose={close}
           />
         ) : (
@@ -44,8 +52,8 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
           </p>
         )}
         <RunError error={error} />
-        {/* While MDK waits for a comparison, Not now is beside This was not me. */}
-        {declinable && prompt?.state.type !== "comparing" && (
+        {/* On a sign-in to review, Not now is beside This was not me. */}
+        {declinable && !outside && (
           <Button
             emphasis="text"
             size="standard"
@@ -81,12 +89,14 @@ function Content({
   busy,
   onMismatch,
   onDecline,
+  onScan,
   onClose,
 }: {
   prompt: DeviceLinkPrompt;
   busy: string | null;
   onMismatch: () => void;
   onDecline: () => void;
+  onScan: () => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -105,12 +115,9 @@ function Content({
     </>
   );
   switch (prompt.state.type) {
-    case "comparing":
-      return <CodeOnly busy={busy} onMismatch={onMismatch} onDecline={onDecline} />;
     case "preparing":
-      return (
-        <StatusHeader icon="clock" progress title={t("devices.checking-title")} message={t("devices.checking-message")} />
-      );
+    case "comparing":
+      return <SignInToReview busy={busy} onMismatch={onMismatch} onDecline={onDecline} onScan={onScan} />;
     case "linking":
       return status("link", "accent", t("devices.linking-title"), true, true);
     case "linked":
@@ -129,13 +136,29 @@ function Content({
   }
 }
 
-/** In place of White Noise's comparison: how devices link, and the two answers that link nothing. */
-function CodeOnly({ busy, onMismatch, onDecline }: { busy: string | null; onMismatch: () => void; onDecline: () => void }) {
+/**
+ * In place of White Noise's comparison: a sign-in to review. Linking it takes its code, scanned on Link a new device; the
+ * two other answers link nothing.
+ */
+function SignInToReview({
+  busy,
+  onMismatch,
+  onDecline,
+  onScan,
+}: {
+  busy: string | null;
+  onMismatch: () => void;
+  onDecline: () => void;
+  onScan: () => void;
+}) {
   const t = useT();
   return (
     <>
-      <StatusHeader icon="info" tone="warning" title={t("devices.code-only-title")} message={t("devices.code-only-message")} />
-      <div className="device-actions" data-testid="code-only">
+      <StatusHeader icon="shield" tone="warning" title={t("devices.outside-title")} message={t("devices.outside-message")} />
+      <div className="device-actions" data-testid="sign-in-review">
+        <Button icon="qr-code" disabled={busy !== null} data-testid="outside-scan" onClick={onScan}>
+          {t("devices.outside-scan")}
+        </Button>
         <div className="device-approve-others">
           <Button emphasis="danger-text" size="standard" disabled={busy !== null} data-testid="mismatch" onClick={onMismatch}>
             {t("devices.approve-not-me")}

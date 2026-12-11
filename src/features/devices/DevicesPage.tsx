@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/LinkedDevicesView.swift. Layout: m-devices (1.9.1)
 // Settings → Linked devices: this profile's devices with when each was linked and last active, a new sign-in as the
-// yellow "Was this you?" card, the requests to link that wait here, and one "Link a new device" button. The earlier
-// sign-ins are behind an Advanced row, as the revised board asks. Devices link by QR code only (Brian, 2026-12-10, #473):
-// White Noise's ways to link by MDK's emoji comparison (Link to Another Device, Link This Device… on a sign-in) are not here.
+// yellow "Was this you?" card, the requests to link that wait here (as sign-ins to review, spike #474), and one "Link a
+// new device" button. The earlier sign-ins are behind an Advanced row, as the revised board asks. Devices link by QR code
+// only (Brian, 2026-12-10, #473): White Noise's Link to Another Device is "Link this device", a join by code (spike #474),
+// shown while this device is not linked; its Link This Device… on a sign-in is not here.
 import { useState } from "react";
 import { useApp, useSession } from "../../app/context";
 import type { LinkedDevice, UnrecognizedSignIn } from "../../backend/backend";
@@ -247,13 +248,13 @@ function Requests({ state, links }: Part) {
   if (pending.length === 0) return null;
   return (
     <section aria-labelledby="link-requests">
-      <SectionHeading id="link-requests">{t("devices.link-requests")}</SectionHeading>
+      <SectionHeading id="link-requests">{t("devices.sign-ins-to-review")}</SectionHeading>
       {pending.map(({ promptId, state: promptState }) => (
         <ListRow
           key={promptId}
-          icon="link"
+          icon="shield"
           iconTone="accent"
-          label={t("devices.wants-to-link")}
+          label={t("devices.new-sign-in")}
           subtitle={promptSummary(promptState, t, now(), locale)}
           chevron
           data-testid="link-request"
@@ -326,6 +327,19 @@ function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) 
             {t("devices.started-fresh")}
           </p>
         )}
+        {/* White Noise's Link to Another Device; here a join by code (spike #474). */}
+        <div className="device-actions device-join-actions">
+          <Button
+            size="standard"
+            emphasis="secondary"
+            icon="qr-code"
+            data-testid="link-this-device"
+            onClick={() => links.present({ type: "joinLink" })}
+          >
+            {t("devices.link-this-device")}
+          </Button>
+        </div>
+        <p className="device-footnote">{t("devices.link-footer")}</p>
       </section>
     );
   }

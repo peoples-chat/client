@@ -2,7 +2,7 @@
 // The chat list on day one (#396, boards 7.1.7, 7.2.4 and 7.1.12): never "No chats yet" for a signed-in profile, one card
 // about people until three chats besides the note to self, "Get set up" while the note is the only chat, and a computer's
 // pane that brings people.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
@@ -15,7 +15,7 @@ import { createFakeBackend, type FakeBackend, fakeLinkCode, fakePeople } from ".
 import type { FakeChat } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { ChatList } from "./ChatList";
-import { peopleCardOf } from "./dayOne";
+import { peopleCardOf, usePeopleCard } from "./dayOne";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, fakeChat } from "./fixtures";
 import { makeNoteToSelf } from "./noteToSelf";
@@ -131,6 +131,46 @@ describe("what the card says", () => {
     // A new link that is out says so, also after somebody joined with an earlier one.
     expect(peopleCardOf([invite("open"), invite("used")], 0)).toMatchObject({ type: "out" });
   });
+});
+
+describe("an invite that runs out while the card is shown", () => {
+  // #489: a timer may fire a few milliseconds before the clock reaches the time it was set for (Node on Linux).
+  it.each([0, 5])("changes the card, also with timers that fire %i ms early", async (early) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(new Date("2026-12-10T21:09:00.000Z"));
+    // Not a spy: restoreAllMocks would bring the fake back after the real timers.
+    const fake = globalThis.setTimeout;
+    globalThis.setTimeout = ((run: () => void, ms = 0) => fake(run, Math.max(0, ms - early))) as typeof setTimeout;
+    try {
+      await runsOut();
+    } finally {
+      cleanup();
+      globalThis.setTimeout = fake;
+      vi.useRealTimers();
+    }
+  });
+
+  async function runsOut() {
+    const fakeBackend = createFakeBackend();
+    const opened = await fakeBackend.commands.activateAccountScope(self.accountIdHex);
+    if (opened.status !== "ok") throw new Error("no scope");
+    const { scopeId } = opened.data;
+    const made = await fakeBackend.commands.makeInvite(scopeId, null);
+    if (made.status !== "ok") throw new Error("no invite");
+    // It runs out in four seconds.
+    fakeBackend.inviting.age(made.data.token, 7 * 24 * 60 * 60 * 1000 - 4000);
+    const { result } = renderHook(() => usePeopleCard(scopeId), {
+      wrapper: ({ children }) => <BackendProvider backend={fakeBackend}>{children}</BackendProvider>,
+    });
+    const advance = async (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    for (let step = 0; step < 50 && result.current === null; step += 1) await advance(0);
+    expect(result.current).toMatchObject({ type: "out", daysLeft: 1 });
+    await advance(3999);
+    expect(result.current).toMatchObject({ type: "out" });
+    // The card looks again at least a second later.
+    await advance(1001);
+    expect(result.current).toEqual({ type: "bring" });
+  }
 });
 
 describe("the card on a phone", () => {

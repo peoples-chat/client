@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { reportConnectivity } from "../backend/attachments";
 import type { Backend } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
+import { deviceLinksOf } from "../features/devices/useDeviceLinks";
 import { createIdentityService } from "../features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
 import { createSignIn } from "../features/onboarding/setup/signIn";
@@ -16,9 +17,14 @@ import { reportAppearance } from "./theme/theme";
 
 function connect(backend: Backend) {
   const signUp = createSignUp({ service: createIdentityService(backend) });
-  // Devices can be linked: the setup acknowledges the single-device notice itself. White Noise then offers the new device
-  // linking by MDK's emoji comparison; devices link by code only (#473), so nothing is offered after a sign-in with the key.
-  const signIn = createSignIn({ backend, linksDevices: true });
+  // Devices can be linked: the setup acknowledges the single-device notice itself, and the new device is offered linking.
+  // White Noise's offer leads to MDK's emoji comparison; this one to Link this device, by code (spike #474).
+  const devices = deviceLinksOf(backend);
+  const signIn = createSignIn({
+    backend,
+    linksDevices: true,
+    onSetupFinished: (accountIdHex) => devices.noteSetupFinished(accountIdHex),
+  });
   // An account is not opened half made: not before its sign-up or its setup is finished.
   return { signUp, signIn, accounts: signUp.accounts(signIn.accounts(backendAccounts(backend))) };
 }

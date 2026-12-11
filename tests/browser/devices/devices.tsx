@@ -3,7 +3,9 @@
 // Besides what fromUrl.ts understands, the address says:
 //   ?devices       this device is linked to three others: named, unnamed and inactive
 //   ?signins       a new sign-in, and one from before this device
-//   ?request       another device asks to be linked, with the emoji there
+//   ?request       a device that signed in with the key asks to be linked from outside a link by code (MDK's emoji there)
+//   ?setup         this device's setup just finished after a sign-in with the key: it is the new one (with ?signins and
+//                  without ?devices, it is offered Link this device)
 //   ?compromise    somebody else may have the key
 //   ?stalled       this device cannot catch up with the others
 //   ?overdue       the key package was not refreshed for a week
@@ -218,6 +220,8 @@ function Seeded() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
+    // As a sign-in's setup tells the store once its chats are open (src/app/ConnectedApp.tsx).
+    if (params.has("setup")) deviceLinksOf(backend).noteSetupFinished(self);
     setReady(true);
   }, []);
   return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;

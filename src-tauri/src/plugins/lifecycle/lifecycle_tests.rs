@@ -47,6 +47,8 @@ struct FakeSystem {
     handlers: Arc<Mutex<Vec<Expiring>>>,
     /// A storage root that must be free when a task ends.
     root: Option<PathBuf>,
+    /// How many tasks have ended, for tests that wait for it.
+    ends: watch::Sender<usize>,
 }
 
 impl FakeSystem {
@@ -79,6 +81,7 @@ impl BackgroundTasks for FakeSystem {
             _ => "",
         };
         self.log.lock().unwrap().push(format!("end {id}{locked}"));
+        self.ends.send_modify(|ends| *ends += 1);
     }
 
     fn on_main(&self, work: Box<dyn FnOnce() + Send>) {
@@ -295,6 +298,7 @@ mod scenes {
         app.owner.start().await.expect("start");
         let _lease = app.owner.lease().expect("lease");
         app.lifecycle.handle(ScenePhase::Background);
+        // On the paused clock: these sleeps move Tokio's time when nothing else can run, however slow the machine is.
         tokio::time::sleep(Duration::from_millis(1_900)).await;
         assert_eq!(lines(&app.log), ["open", BEGIN]);
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -451,6 +455,39 @@ mod scenes {
         app.lifecycle.handle(ScenePhase::Background);
         settle().await;
         assert_eq!(lines(&app.log), ["open", "refused", "close"]);
+    }
+
+    /// #489: the lifecycle's own tasks run late, on a busy machine. The start's `Running` reaches `keep_closed` only
+    /// after the app left, while the suspension is under way: that suspension closes the runtime, and no second task
+    /// begins. Here the lifecycle runs on a runtime of its own that runs only when the test drives it.
+    #[test]
+    fn a_start_seen_late_after_the_app_left_begins_no_second_suspension() {
+        let build = || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime")
+        };
+        let (main, late) = (build(), build());
+        let host = FakeHost::new(&Log::default());
+        let log = host.log.clone();
+        let system = FakeSystem {
+            log: log.clone(),
+            ..FakeSystem::default()
+        };
+        let owner = RuntimeOwner::new(host);
+        let lifecycle = Lifecycle::new(
+            owner.clone(),
+            system,
+            watch::Sender::new(false).subscribe(),
+            watch::Sender::new(false).subscribe(),
+            late.handle().clone(),
+        );
+        main.block_on(owner.start()).expect("start");
+        lifecycle.handle(ScenePhase::Background);
+        late.block_on(settle());
+        assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(lines(&log), ["open", BEGIN, "close", "end 1"]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -873,13 +910,20 @@ mod radio {
         );
         owner.start().await.expect("start");
 
+        // Kept or suspended is decided in `handle`, on the main thread: a suspension would be asked for by now.
         lifecycle.handle(ScenePhase::Background);
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(owner.is_wanted());
         assert_eq!(owner.state().phase, RuntimePhase::Running);
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
 
         system.expire(0);
-        the_app_group::wait(|| count(&system.log, "end") == 2).await;
+        the_app_group::until(
+            "both tasks end",
+            system.ends.subscribe(),
+            |ends| *ends >= 2,
+            &system.log,
+        )
+        .await;
         assert_eq!(
             lines(&system.log),
             [
@@ -989,12 +1033,24 @@ mod the_app_group {
         let spent = owner.lease().expect("lease").clone();
 
         lifecycle.handle(ScenePhase::Background);
-        wait(|| count(&system.log, "end") == 1).await;
+        until(
+            "the task ends",
+            system.ends.subscribe(),
+            |ends| *ends >= 1,
+            &system.log,
+        )
+        .await;
         assert_eq!(lines(&system.log), [BEGIN, "end 1"]);
         assert!(spent.runtime.storage_is_closed());
 
         lifecycle.handle(ScenePhase::Active);
-        wait(|| owner.state().phase == RuntimePhase::Running).await;
+        until(
+            "the runtime runs again",
+            owner.subscribe(),
+            |state| state.phase == RuntimePhase::Running,
+            &system.log,
+        )
+        .await;
         assert_eq!(owner.state().generation, 2);
         assert!(!owner.lease().expect("lease").runtime.storage_is_closed());
         owner.shut_down().await;
@@ -1024,13 +1080,21 @@ mod the_app_group {
         owner.start().await.expect("start");
         calls.send_replace(true);
 
+        // Kept or suspended is decided in `handle`, on the main thread: a suspension would be asked for by now.
         lifecycle.handle(ScenePhase::Background);
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(owner.is_wanted());
         assert_eq!(owner.state().phase, RuntimePhase::Running);
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
 
         calls.send_replace(false);
-        wait(|| count(&system.log, "end") == 2).await;
+        until(
+            "both tasks end",
+            system.ends.subscribe(),
+            |ends| *ends >= 2,
+            &system.log,
+        )
+        .await;
+        assert_eq!(count(&system.log, "begin"), 2, "{:?}", lines(&system.log));
         assert_eq!(
             lines(&system.log).last().map(String::as_str),
             Some("end 2"),
@@ -1070,13 +1134,20 @@ mod the_app_group {
         host.close(open).await;
     }
 
-    pub(super) async fn wait(condition: impl Fn() -> bool) {
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while !condition() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("in time");
+    /// Waits until what `values` holds is `ready`, looking again each time it changes: a count that passes the awaited
+    /// value is not missed, as it was between two looks of a poll (#489). The deadline is only a safety net, far above the
+    /// fraction of a second these take, and one that never comes fails naming what and the log.
+    pub(super) async fn until<T>(
+        what: &str,
+        mut values: watch::Receiver<T>,
+        ready: impl FnMut(&T) -> bool,
+        log: &Log,
+    ) {
+        let waited = tokio::time::timeout(Duration::from_secs(120), values.wait_for(ready)).await;
+        assert!(
+            matches!(waited, Ok(Ok(_))),
+            "never came: {what}; {:?}",
+            lines(log)
+        );
     }
 }

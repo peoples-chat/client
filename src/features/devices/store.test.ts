@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AccountItem, DeviceLinkPrompt } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../backend/fake";
-import { bannerOf, createDeviceLinks, hasDeviceGroup } from "./store";
+import { bannerOf, createDeviceLinks, hasDeviceGroup, offersNewDeviceLink } from "./store";
 
 const [ava, bo] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
@@ -168,9 +168,9 @@ describe("requests to link", () => {
     expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" });
   });
 
-  it("offer no way to link: the store has no link, start, match or offer (#473)", async () => {
+  it("offer no way to link by MDK's emoji: the store has no link, start, match or compare (#473, spike #474)", async () => {
     const { links } = await open();
-    for (const gone of ["link", "startLink", "confirmMatch", "cancelLink", "noteSetupFinished", "compareAfterCodeLink"]) {
+    for (const gone of ["link", "startLink", "confirmMatch", "cancelLink", "compareAfterCodeLink"]) {
       expect(Object.hasOwn(links, gone)).toBe(false);
     }
   });
@@ -216,6 +216,46 @@ describe("requests to link", () => {
       return true;
     });
     expect(links.state().sheet).toEqual({ type: "approve", promptId: "q1" });
+  });
+});
+
+// whitenoise-ios: DeviceLinkStore.swift (noteSetupFinished, the new device's offer). Its offer starts MDK's emoji
+// comparison; here it opens Link this device, a join by code (spike #474, card 3).
+describe("the new device after a sign-in with the key", () => {
+  it("is offered linking once its setup finished, and the offer opens Link this device", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    links.noteSetupFinished(account);
+    expect(links.state().wanted).toBe(account);
+    await links.bind(scope);
+    expect(offersNewDeviceLink(links.state())).toBe(true);
+    links.linkFromNewDeviceOffer();
+    expect(links.state().sheet).toEqual({ type: "joinLink" });
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+    // Not offered again once answered.
+    links.sheetDismissed();
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+  });
+
+  it("is not offered linking once Not now put the offer away, nor once it is linked", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    links.noteSetupFinished(account);
+    await links.bind(scope);
+    links.dismissNewDeviceOffer();
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+    links.noteSetupFinished(account);
+    expect(offersNewDeviceLink(links.state())).toBe(true);
+    backend.setDevices(account, { linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true }), fakeLinkedDevice(phone)] });
+    await settled(() => expect(hasDeviceGroup(links.state())).toBe(true));
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+  });
+
+  it("is not offered linking on a device whose setup did not finish in this launch", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    expect(offersNewDeviceLink(links.state())).toBe(false);
   });
 });
 

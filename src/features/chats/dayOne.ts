@@ -104,10 +104,12 @@ export function usePeopleCard(scopeId: string): PeopleCard | null {
   const at = Math.max(now, read?.at ?? 0);
   const card = read?.scopeId === scopeId ? peopleCardOf(read.invites, at) : null;
   const next = card?.type === "out" ? Math.min(card.invite.expiresAtMs, at + DAY_MS / 24) : null;
+  // A timer may fire a little before the clock reaches its time (#489): each tick sets the next one, also for the same
+  // moment, so the card still changes once the invite has run out.
   useEffect(() => {
     if (next === null) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.max(1000, next - Date.now()));
     return () => clearTimeout(timer);
-  }, [next]);
+  }, [next, now]);
   return card;
 }

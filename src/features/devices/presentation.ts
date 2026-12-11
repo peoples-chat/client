@@ -16,6 +16,7 @@ import type {
   DeviceLinkPromptState,
   LinkChatProgress,
   LinkedDevice,
+  NewDeviceLinkState,
   UnrecognizedSignIn,
 } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
@@ -41,7 +42,8 @@ export function relativeTime(unixSeconds: number, now: Date, locale: string): st
 const endKeys: Record<DeviceLinkEndReason, MessageKey> = {
   cancelled: "devices.end-cancelled",
   cancelledElsewhere: "devices.end-cancelled-elsewhere",
-  codesDiffer: "devices.end-codes-differ",
+  // Nobody compares MDK's emoji here (spike #474): emoji that differ are devices that could not verify each other.
+  codesDiffer: "devices.end-verification-failed",
   verificationFailed: "devices.end-verification-failed",
   timedOut: "devices.end-timed-out",
   answeredElsewhere: "devices.end-answered-elsewhere",
@@ -63,14 +65,19 @@ export function canDecline(state: DeviceLinkPromptState): boolean {
   return needsAttention(state) && state.type !== "linking";
 }
 
+/**
+ * A request this device can only review: MDK answered it by itself and waits for the user's comparison, which this app
+ * never asks for (Brian, 2026-12-10). A link by code links its own request without the user (spike #474).
+ */
+export const isOutsideRequest = ({ type }: DeviceLinkPromptState): boolean => type === "preparing" || type === "comparing";
+
 /** What a request says, in the list and while it links. */
 export function promptSummary(state: DeviceLinkPromptState, t: Translate, now: Date, locale: string): string {
   switch (state.type) {
     case "preparing":
-      return t("devices.prompt-preparing");
     case "comparing":
-      // Devices link by code only: a request that asks for MDK's emoji comparison is not offered one (#473).
-      return t("devices.prompt-code-only");
+      // A request from outside a link by code is a sign-in to review, never compared (spike #474 question 1).
+      return t("devices.prompt-outside");
     case "competingRequests":
       return t("devices.prompt-competing");
     case "rateLimited":
@@ -269,6 +276,35 @@ export function offersStartFresh(
   startedFresh: boolean,
 ): boolean {
   return !hasDeviceGroup && !startedFresh && signIns.some((signIn) => signIn.beforeThisDevice && signIn.state === "prompt");
+}
+
+/**
+ * "Signed in on another device?" after setup: offered only on the device that just finished setup in this launch, so it is
+ * the new one, and only while there is a device it can link to that it does not yet trust. Here it opens Link this device,
+ * a join by code (spike #474), not MDK's emoji comparison.
+ */
+export function shouldOfferNewDeviceLink({
+  finishedSetupThisLaunch,
+  dismissed,
+  signIns,
+  hasDeviceGroup,
+  startedFresh,
+  newDeviceState,
+}: {
+  finishedSetupThisLaunch: boolean;
+  dismissed: boolean;
+  signIns: readonly UnrecognizedSignIn[];
+  hasDeviceGroup: boolean;
+  startedFresh: boolean;
+  /** MDK's pairing of this device, which a join runs: none while one is under way or done. */
+  newDeviceState: NewDeviceLinkState | null;
+}): boolean {
+  return (
+    finishedSetupThisLaunch &&
+    !dismissed &&
+    newDeviceState === null &&
+    offersStartFresh(signIns, hasDeviceGroup, startedFresh)
+  );
 }
 
 export function compromiseDetail(item: CompromiseWarningItem, t: Translate, now: Date, locale: string): string {

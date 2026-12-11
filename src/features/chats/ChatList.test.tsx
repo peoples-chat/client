@@ -272,14 +272,34 @@ describe("the list", () => {
     await row(1);
   });
 
-  it("shows what expires until it does", async () => {
-    // Enough time to be drawn first, also on a busy machine.
-    const seconds = Math.floor(Date.now() / 1000) + 4;
-    const message = { plaintext: "Hi", retentionSeconds: 60, retentionExpiresAt: seconds };
-    show([fakeChat({ title: "Astrid", direct: true, message }, 1)]);
-    expect((await row(1)).textContent).toContain("Hi");
-    await waitFor(async () => expect((await row(1)).textContent).toContain("Message expired"), { timeout: 9000 });
-  }, 12_000);
+  // #489: the test owns the clock. A timer may fire a few milliseconds before the wall clock reaches the time it was set
+  // for (Node on Linux reads a cached loop time); the row still stops showing the message.
+  it.each([0, 5])("shows what expires until it does, with timers that fire %i ms early", async (early) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(new Date("2026-12-10T21:09:00.000Z"));
+    // Not a spy: restoreAllMocks would bring the fake back after the real timers.
+    const fake = globalThis.setTimeout;
+    globalThis.setTimeout = ((run: () => void, ms = 0) => fake(run, Math.max(0, ms - early))) as typeof setTimeout;
+    try {
+      // Sooner than the list's half-minute tick, as on the runner, where the test failed.
+      const expiry = Date.now() + 4000;
+      const message = { plaintext: "Hi", retentionSeconds: 60, retentionExpiresAt: expiry / 1000 };
+      show([fakeChat({ title: "Astrid", direct: true, message }, 1)]);
+      const text = () => screen.queryByTestId(`chat-${chatId(1)}`)?.textContent;
+      const advance = async (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      for (let step = 0; step < 50 && !text(); step += 1) await advance(0);
+      expect(text()).toContain("Hi");
+      await advance(expiry - 1 - Date.now());
+      expect(text()).toContain("Hi");
+      await advance(1);
+      await advance(0);
+      expect(text()).toContain("Message expired");
+    } finally {
+      cleanup();
+      globalThis.setTimeout = fake;
+      vi.useRealTimers();
+    }
+  });
 
   // ChatsListViewModel.Item.init with BlockedUsersModel.showsBlockedPeerPreview.
   it("does not show a blocked person's last message in a direct chat, and shows it again when unblocked", async () => {

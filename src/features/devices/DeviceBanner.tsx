@@ -7,6 +7,7 @@ import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Button, Icon, type IconName } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
+import { NewDeviceOffer } from "./NewDeviceOffer";
 import { bannerOf } from "./store";
 import { useDeviceLinks } from "./useDeviceLinks";
 import "./devices.css";
@@ -15,11 +16,16 @@ import "./devices.css";
 export const devicesPage = "devices";
 
 /**
- * The banner, when the chat list's one card is it (#409). White Noise also offers "Signed in on another device?" here
- * after a sign-in with the key, which leads to MDK's emoji comparison; devices link by code only (#473).
+ * The banner, when the chat list's one card is it (#409), and on a device whose setup just finished, the offer to link it,
+ * a dialog. White Noise's offer leads to MDK's emoji comparison; this one to Link this device, by code (spike #474).
  */
 export function DeviceBanner({ shown }: { shown: boolean }) {
-  return shown ? <AttentionBanner /> : null;
+  return (
+    <>
+      {shown && <AttentionBanner />}
+      <NewDeviceOffer />
+    </>
+  );
 }
 
 function AttentionBanner() {
@@ -53,7 +59,8 @@ function AttentionBanner() {
     case "compromiseWarning":
       return card("shield", true, t("devices.compromise-title"), t("devices.compromise-short"), t("devices.review"), openDevices);
     case "linkRequest":
-      return card("link", false, t("devices.wants-to-link"), t("devices.code-only-title"), t("devices.review"), () =>
+      // A request from outside a link by code: a sign-in to review (spike #474 question 1).
+      return card("shield", false, t("devices.new-sign-in"), t("devices.prompt-outside"), t("devices.review"), () =>
         links.present({ type: "approve", promptId: banner.promptId }),
       );
     case "otherProfileLinkRequest": {

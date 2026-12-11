@@ -300,10 +300,12 @@ function useRowContext(scope: ChatScope, rows: PresentedChatRow[]): RowContext {
   const [now, setNow] = useState(() => new Date());
   const expiries = rows.flatMap((chat) => expiryOf(chat) ?? []).filter((at) => at > now.getTime());
   const next = Math.min(now.getTime() + 30_000, ...expiries);
+  // A timer may fire a little before the clock reaches its time (#489): each tick sets the next one, also for the same
+  // moment, so the message still goes once that moment has come.
   useEffect(() => {
     const timer = setTimeout(() => setNow(new Date()), Math.max(0, next - Date.now()));
     return () => clearTimeout(timer);
-  }, [next]);
+  }, [next, now]);
   // A direct chat with somebody blocked does not show their last message.
   const blockedAccountIds = useBlockedAccountIds(scope.scopeId);
   return { ownAccountIdHex: scope.accountIdHex, now, locale, t, blockedAccountIds };

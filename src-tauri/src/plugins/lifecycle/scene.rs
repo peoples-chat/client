@@ -289,20 +289,28 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
     /// The page still runs for a moment in the background, and a command of it can bring the runtime back
     /// (`lease_for_user`). Closes what is opened after the suspension; `suspend` looks for what was asked before. While
     /// the system holds a call, or the runtime is kept for the radio, what opens stays open.
+    ///
+    /// Only a runtime that is wanted again is closed: a state this task sees late, from before a suspension that is under
+    /// way (the start's `Running` on a busy device), is closed by that suspension, and begins no second task (#489).
     async fn keep_closed(self, mut states: watch::Receiver<RuntimeState>) {
         while states.changed().await.is_ok() {
             let phase = states.borrow_and_update().phase;
             let open = matches!(phase, RuntimePhase::Starting | RuntimePhase::Running);
-            if open && self.in_background() && !self.kept_open() {
+            if open && self.reopened_in_background() {
                 let lifecycle = self.clone();
                 self.inner.system.on_main(Box::new(move || {
                     // The app can be active by now; that is decided on this thread.
-                    if lifecycle.in_background() && !lifecycle.kept_open() {
+                    if lifecycle.reopened_in_background() {
                         lifecycle.suspend();
                     }
                 }));
             }
         }
+    }
+
+    /// In the background, nothing keeps the runtime open, and it was asked for again since the last suspension.
+    fn reopened_in_background(&self) -> bool {
+        self.in_background() && !self.kept_open() && self.inner.owner.is_wanted()
     }
 
     fn in_background(&self) -> bool {
