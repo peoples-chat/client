@@ -44,6 +44,7 @@ import { createIdentityService } from "../../../src/features/onboarding/backendS
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
+import { markBackedUp } from "../../../src/features/settings/account/backup";
 import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -175,6 +176,9 @@ function seed() {
       ? [{ groupIdHex: chats.Neighbours ?? "", state: { type: "receiving", retrying: false } }]
       : [],
   });
+  // The seeded chats have messages, which a device that just signed in with the key would not have yet. Backed up, so the
+  // card that backs up the profile (#410, before it in the list's order) does not take the bring-chats card's place.
+  if (params.has("signins")) markBackedUp(self, "file");
   if (params.has("other")) {
     backend.setDevices(second, { snapshot: { ...snapshot, prompts: [comparing("other-1")] } });
   }

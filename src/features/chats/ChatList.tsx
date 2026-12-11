@@ -45,6 +45,7 @@ import { NotificationsOffCard, useNotificationsOffCard } from "../notifications/
 import "./chats.css";
 import { PEOPLE_CARD_UNTIL, type PeopleCard, useOtherChats, usePeopleCard } from "./dayOne";
 import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
+import { BackupCard, useBackupCard } from "./BackupCard";
 import { firstCard } from "./listCard";
 import { useWarmPeerProfiles } from "./peerProfiles";
 import { useNotesToSelf } from "./useNoteToSelf";
@@ -106,6 +107,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const bringChats = useBringChatsDue();
   const dayOne = useDayOne(scope);
   const notificationsOff = useNotificationsOffCard();
+  const backup = useBackupCard(scope);
   const [filter, setFilter] = useState<ChatFilter>("all");
   // Radio channels is a chip while a radio is connected; when it goes, the list goes back to All (#510).
   const radio = radioConnected(useRadioLive());
@@ -130,6 +132,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
     history: accountNotices(history.notices).length > 0,
     people: !searching && peopleCardActs(dayOne.card, firstSteps),
     notifications: notificationsOff.due,
+    backup: backup.due,
     bringChats,
   });
   const setUp = !collapsed && dayOne.setUp ? <GetSetUp {...firstSteps} /> : null;
@@ -156,6 +159,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           {card === "history" && <AccountHistoryNotices history={history} />}
           {card === "people" && dayOne.card && <PeopleCardView card={dayOne.card} steps={firstSteps} />}
           {card === "notifications" && <NotificationsOffCard card={notificationsOff} />}
+          {card === "backup" && <BackupCard card={backup} />}
           {card === "bringChats" && <BringChatsCard />}
         </>
       )}

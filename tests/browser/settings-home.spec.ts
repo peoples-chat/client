@@ -50,12 +50,12 @@ test("the home: the profile row, the QR icon, and More settings", async ({ page 
   await expect(page.getByTestId("page-profile")).toBeVisible();
 });
 
-test("the profile: its code card, then Profile key, Sign out and Delete profile", async ({ page }, testInfo) => {
+test("the profile: its code card, then Back up your profile, Sign out and Delete profile", async ({ page }, testInfo) => {
   await openSettings(page, testInfo);
   await page.getByTestId("settings-profile").click();
   const profile = page.getByTestId("page-profile");
   await expect(profile.getByTestId("profile-account-rows").getByRole("button")).toHaveText([
-    "Profile keyKept on this device only. Save a copy.",
+    "Back up your profileNot backed up yet. Your profile key is only on this device.",
     "Sign out",
     "Delete profileRemoves your profile and leaves every chat",
   ]);

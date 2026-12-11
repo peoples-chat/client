@@ -58,7 +58,8 @@ export interface SettingsPage {
 export const settingsPages: SettingsPage[] = [
   // Opened by the profile row at the top of the home, not by a row of its own (m-settings).
   { id: profilePageId, icon: "user", label: "profile.own", Page: OwnProfilePage, undivided: true },
-  { id: keysPageId, icon: "key", label: "accountSettings.profile-key", Page: ProfileKeyPage },
+  // "Back up your profile" (#410, UI spec U8; board 7.9.3).
+  { id: keysPageId, icon: "key", label: "accountSettings.export-account-key", Page: ProfileKeyPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   // Linked devices' "Sync status" row (#424, UI spec U35; board 7.9.15).
   { id: syncStatusPageId, icon: "activity", label: "devices.sync-status", Page: SyncStatusPage },

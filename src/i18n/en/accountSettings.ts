@@ -15,7 +15,10 @@ export const accountSettings = {
   advanced: "Advanced",
   "advanced-hint": "Most people never need to change these.",
   "profile-key": "Profile key",
-  "profile-key-hint": "Kept on this device only. Save a copy.",
+  // The row "Back up your profile" and what this device knows of the backup (#410, UI spec U8). {day} is a date.
+  "backup-none": "Not backed up yet. Your profile key is only on this device.",
+  "backup-file": "Backed up on {day}, saved as a file.",
+  "backup-code": "Backed up on {day}, shown as a QR code.",
   unnamed: "Profile",
   "add-profile": "Add profile",
   "switch-profile": "Switch profile",
@@ -53,9 +56,14 @@ export const accountSettings = {
   "copy-question": "Copy your profile key?",
   "handle-key-message": "Keep this key safe and don’t share it with anyone. Anyone with it can use your profile.",
   "export-account-key": "Back up your profile",
-  "handle-with-care": "Handle with care",
-  "handle-with-care-text":
-    "Anyone who gets this key can act as you, and it can never be changed. Keep your copy offline.",
+  // A neutral card, not a warning (#410)
+  "backup-why": "Why back up",
+  "backup-why-text":
+    "Your profile lives on this device only. With a saved copy and its password you can sign in again on a new device. Keep the copy offline: with its password, anyone can act as you.",
+  // The chat list's card (#410): after the first real chat, once more a week later
+  "backup-card-text": "Save a copy of your profile key, so you can sign in again if you lose this device.",
+  "backup-card-action": "Back up",
+  "backup-card-dismiss": "Not now",
   password: "Password for the copy",
   "enter-password": "Enter a passphrase.",
   "encryption-failed": "Couldn’t protect the copy: {message}",

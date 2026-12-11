@@ -141,7 +141,7 @@ export const onboarding = {
   // The field is the profile key, as on the revised boards 1.1.2 and 5.1.2 (#1051); the error keeps White Noise's words.
   "profile-key": "Profile key",
   "profile-key-placeholder": "Your profile key",
-  "profile-key-hint": "The long code you saved. On your other phone you find it in Settings, your profile, Profile key.",
+  "profile-key-hint": "The long code you saved. On your other phone you find it in Settings, your profile, Back up your profile.",
   "key-invalid": "That profile key isn't valid. Check it and try again.",
   "show-key": "Show profile key",
   "hide-key": "Hide profile key",

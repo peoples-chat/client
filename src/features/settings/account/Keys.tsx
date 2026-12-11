@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { AccountItem } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
-import { type MessageKey, useT } from "../../../i18n";
+import { type MessageKey, useLanguage, useT } from "../../../i18n";
 import {
   Button,
   ConfirmDialog,
@@ -24,6 +24,7 @@ import {
   toasts,
 } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
+import { backupText, markBackedUp, useBackup } from "./backup";
 import { RemoteSignerSection } from "./RemoteSigner";
 import { isKeyPasswordLongEnough, keyExportError, keyFileMessage } from "./rules";
 
@@ -260,8 +261,10 @@ type Running = "file" | "qr";
 /** Of m-key-export as revised (5.1.l): the warning, the password once, and where the protected copy goes. */
 function ExportKey({ account }: { account: AccountItem }) {
   const t = useT();
+  const { locale } = useLanguage();
   const { commands } = useBackend();
   const alive = useAlive();
+  const backup = useBackup(account.accountIdHex);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<Running | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -286,6 +289,8 @@ function ExportKey({ account }: { account: AccountItem }) {
     setError(null);
     try {
       const key = await unwrap(commands.exportEncryptedSecretKey(account.label, password));
+      // Shown, so it can be scanned: that is a backup too (#410).
+      markBackedUp(account.accountIdHex, "code");
       if (alive.current) setExported(key);
     } catch (failure) {
       if (alive.current) setError(keyExportError(failure));
@@ -301,8 +306,10 @@ function ExportKey({ account }: { account: AccountItem }) {
       const outcome = await unwrap(
         commands.saveAccountKey(account.label, password, t("accountSettings.key-file-name"), t("share.chooser-title")),
       );
+      const { done, error: failure, saved } = keyFileMessage(outcome);
+      // Saved, or handed to a share target that took it: a closed panel or sheet is no backup (#410).
+      if (done) markBackedUp(account.accountIdHex, "file");
       if (!alive.current) return;
-      const { error: failure, saved } = keyFileMessage(outcome);
       if (failure) setError(failure);
       if (saved) toasts.success({ title: saved });
     } catch (failure) {
@@ -316,9 +323,13 @@ function ExportKey({ account }: { account: AccountItem }) {
   const short = password !== "" && !ready;
   return (
     <section className="key-export" aria-label={t("accountSettings.export-account-key")} data-testid="key-export">
-      <InfoCard icon="shield" tone="warning" title={t("accountSettings.handle-with-care")}>
-        {t("accountSettings.handle-with-care-text")}
+      {/* Neutral, not a warning: backing up is offered, not alarmed about (#410). */}
+      <InfoCard icon="shield" tone="info" title={t("accountSettings.backup-why")} data-testid="backup-why">
+        {t("accountSettings.backup-why-text")}
       </InfoCard>
+      <p className="settings-hint" role="status" data-testid="backup-state">
+        {backupText(backup, t, locale)}
+      </p>
       <TextField
         ref={field}
         kind="secure"

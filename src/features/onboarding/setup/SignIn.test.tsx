@@ -144,7 +144,7 @@ describe("the key's field", () => {
     expect(field().placeholder).toBe("Your profile key");
     expect(
       screen.getByText(
-        "The long code you saved. On your other phone you find it in Settings, your profile, Profile key.",
+        "The long code you saved. On your other phone you find it in Settings, your profile, Back up your profile.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Private Key|It starts with nsec/)).toBeNull();

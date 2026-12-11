@@ -30,6 +30,7 @@ export const fi: Translation = {
   "accountSettings.show-question": "Näytetäänkö yksityinen avain?",
   "accountSettings.copy-question": "Kopioidaanko yksityinen avain?",
   "accountSettings.handle-key-message": "Pidä tämä avain turvassa äläkä jaa sitä kenellekään. Kuka tahansa, jolla se on, voi käyttää profiiliasi.",
+  "accountSettings.backup-card-dismiss": "Ei nyt",
   "accountSettings.enter-password": "Anna salalause.",
   "accountSettings.encryption-failed": "Salattu vienti epäonnistui: {message}",
   "accountSettings.sign-out": "Kirjaudu ulos",

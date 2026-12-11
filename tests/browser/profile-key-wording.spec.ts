@@ -24,7 +24,7 @@ test("the sign-in field is the profile key, with the hint of 5.1.2", async ({ pa
   await expect(page.getByLabel("Profile key", { exact: true })).toHaveAttribute("placeholder", "Your profile key");
   const form = page.getByTestId("sign-in-screen");
   await expect(form).toContainText(
-    "The long code you saved. On your other phone you find it in Settings, your profile, Profile key.",
+    "The long code you saved. On your other phone you find it in Settings, your profile, Back up your profile.",
   );
   await expect(form).not.toContainText(/Private Key|It starts with nsec/);
   await fits(page);

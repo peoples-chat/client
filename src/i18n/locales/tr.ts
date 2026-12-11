@@ -30,6 +30,7 @@ export const tr: Translation = {
   "accountSettings.show-question": "Özel Anahtar Gösterilsin mi?",
   "accountSettings.copy-question": "Özel Anahtar Kopyalansın mı?",
   "accountSettings.handle-key-message": "Bu anahtarı güvende tutun ve kimseyle paylaşmayın. Anahtara sahip olan herkes profilinizi kullanabilir.",
+  "accountSettings.backup-card-dismiss": "Şimdi değil",
   "accountSettings.enter-password": "Bir parola girin.",
   "accountSettings.encryption-failed": "Şifreli dışa aktarma başarısız oldu: {message}",
   "accountSettings.sign-out": "Çıkış yap",

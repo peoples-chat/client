@@ -30,6 +30,7 @@ export const de: Translation = {
   "accountSettings.show-question": "Privaten Schlüssel anzeigen?",
   "accountSettings.copy-question": "Privaten Schlüssel kopieren?",
   "accountSettings.handle-key-message": "Bewahre diesen Schlüssel sicher auf und teile ihn mit niemandem. Jeder, der ihn besitzt, kann dein Profil verwenden.",
+  "accountSettings.backup-card-dismiss": "Nicht jetzt",
   "accountSettings.enter-password": "Gib eine Passphrase ein.",
   "accountSettings.encryption-failed": "Verschlüsselter Export fehlgeschlagen: {message}",
   "accountSettings.sign-out": "Abmelden",

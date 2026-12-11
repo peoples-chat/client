@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The chat list's "Back up your profile" (#410, board 7.9.2): neutral, as the list's other cards. */
+.backup-card {
+  flex-shrink: 0;
+  margin: 6px 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--color-surface-muted);
+  font-size: var(--text-meta);
+}
+
+.backup-card > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.backup-card-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.backup-card-title {
+  font-size: var(--text-secondary);
+  font-weight: 600;
+}
+
+.backup-card-actions {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 4px;
+}

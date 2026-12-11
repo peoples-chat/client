@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
 import { profileSelectionKey } from "../../../app/session";
-import type { AccountItem } from "../../../backend/backend";
+import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
@@ -18,7 +18,9 @@ import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
+import { backupOf, markBackedUp, markRealChat } from "./backup";
 import { erasurePendingKey } from "./exit";
+import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
 
@@ -167,9 +169,55 @@ describe("the profile page", () => {
       "sign-out",
       "delete-profile",
     ]);
-    expect(rows.getByTestId("profile-key").textContent).toBe("Profile keyKept on this device only. Save a copy.");
+    expect(rows.getByTestId("profile-key").textContent).toBe(
+      "Back up your profileNot backed up yet. Your profile key is only on this device.",
+    );
     press("delete-profile");
     expect(await screen.findByTestId("leave-sheet")).toBeTruthy();
+  });
+
+  // #410 (UI spec U8): the row shows the backup's state, kept per profile on this device.
+  it("shows the backup's state: none, saved as a file, shown as a code", async () => {
+    markBackedUp(id(1), "file", Date.UTC(2026, 11, 1, 12));
+    await openSettings(2);
+    const row = () => screen.getByTestId("profile-key").textContent;
+    // Another profile's backup is not this one's.
+    expect(row()).toBe("Back up your profileNot backed up yet. Your profile key is only on this device.");
+    act(() => markBackedUp(id(0), "file", Date.UTC(2026, 11, 9, 12)));
+    expect(row()).toBe("Back up your profileBacked up on December 9, 2026, saved as a file.");
+    act(() => markBackedUp(id(0), "code", Date.UTC(2026, 11, 10, 12)));
+    expect(row()).toBe("Back up your profileBacked up on December 10, 2026, shown as a QR code.");
+  });
+
+  it("records a backup when the file is saved or the code shown, and not when the panel is closed", async () => {
+    let outcome: KeyFileOutcome = { type: "cancelled" };
+    const backend = createFakeBackend({ saveAccountKey: async () => ({ status: "ok" as const, data: outcome }) });
+    await openKeys(1, { backend });
+    expect(screen.getByTestId("backup-state").textContent).toBe(
+      "Not backed up yet. Your profile key is only on this device.",
+    );
+    type("password", "a long enough password");
+    press("save-key-file");
+    await waitFor(() => expect(backend.calls("saveAccountKey")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("save-key-file").getAttribute("aria-busy")).toBeNull());
+    expect(backupOf(id(0)).backedUp).toBeUndefined();
+    outcome = { type: "saved", fileName: "peoples.chat profile key.txt" };
+    type("password", "a long enough password");
+    press("save-key-file");
+    await waitFor(() => expect(backupOf(id(0)).backedUp?.way).toBe("file"));
+    expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, saved as a file\.$/);
+    type("password", "a long enough password");
+    press("show-key-qr");
+    await screen.findByTestId("exported");
+    expect(backupOf(id(0)).backedUp?.way).toBe("code");
+    expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, shown as a QR code\.$/);
+  });
+
+  it("forgets the backup when the profile leaves the device", () => {
+    markBackedUp(id(0), "file");
+    markRealChat(id(0));
+    forgetAccount({ label: "emil", accountIdHex: id(0) });
+    expect(backupOf(id(0))).toEqual({});
   });
 
   it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {
@@ -188,8 +236,11 @@ describe("the profile page", () => {
 
   it("opens the profile key, which is the export itself, and back leads to the profile, on a computer", async () => {
     await openKeys(1);
-    // One tap from the profile to the export (5.1.l): the warning and the password are on the page.
-    expect(screen.getByTestId("key-export").textContent).toContain("Handle with care");
+    // One tap from the profile to the export (5.1.l): why, and the password, are on the page; neutral, no warning (#410).
+    expect(screen.getByTestId("backup-why").textContent).toContain("Why back up");
+    expect(screen.getByTestId("backup-why").className).toContain("ui-card-info");
+    expect(screen.getByTestId("key-export").querySelector(".ui-card-warning")).toBeNull();
+    expect(screen.getByTestId("page-keys").textContent).toContain("Back up your profile");
     expect(screen.getByTestId("password")).toBeTruthy();
     expect(screen.queryByTestId("public-key")).toBeNull();
     // Its row on the home is the profile's.
@@ -689,6 +740,8 @@ describe("the keys", () => {
     await waitFor(() => expect(screen.getByTestId("save-key-file").getAttribute("aria-busy")).toBeNull());
     expect(screen.queryByTestId("export-error")?.textContent ?? null).toBe(message);
     expect(screen.getByTestId("password")).toHaveProperty("value", "");
+    // No backup either (#410).
+    expect(backupOf(id(0)).backedUp).toBeUndefined();
   });
 
   it("say nothing more once a phone's share sheet took the file", async () => {
@@ -698,6 +751,8 @@ describe("the keys", () => {
     press("save-key-file");
     await waitFor(() => expect(screen.getByTestId("password")).toHaveProperty("value", ""));
     expect(screen.queryByTestId("export-error")).toBeNull();
+    // A share target took it: that is a backup (#410).
+    expect(backupOf(id(0)).backedUp?.way).toBe("file");
   });
 
   it("show the protected copy as a QR code a scanner reads", async () => {

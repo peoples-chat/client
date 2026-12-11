@@ -9,7 +9,8 @@ import { useApp } from "../../app/context";
 import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
-import { useT, userFacingError } from "../../i18n";
+import { useLanguage, useT, userFacingError } from "../../i18n";
+import { backupText, useBackup } from "../settings/account/backup";
 import { Button, ConfirmDialog, ErrorState, ListRow, LoadingState, TextField } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
 import { keysPageId, profilePageId } from "../settings/account/pageIds";
@@ -191,13 +192,15 @@ function AccountRows({ account }: { account: AccountItem }) {
   const t = useT();
   const { navigation } = useApp();
   const { exit, state: exiting } = useAccountExit();
+  const { locale } = useLanguage();
+  const backup = useBackup(account.accountIdHex);
   return (
     <div className="own-profile-rows" data-testid="profile-account-rows">
       <ListRow
         icon="key"
-        label={t("accountSettings.profile-key")}
-        // Said only of a key this device holds: a signer app holds the other kind.
-        subtitle={account.localSigning ? t("accountSettings.profile-key-hint") : undefined}
+        label={t(account.localSigning ? "accountSettings.export-account-key" : "accountSettings.profile-key")}
+        // Said only of a key this device holds: a signer app holds the other kind (#410: whether it was backed up).
+        subtitle={account.localSigning ? backupText(backup, t, locale) : undefined}
         chevron
         data-testid="profile-key"
         onClick={() => navigation.select(keysPageId, profilePageId)}
