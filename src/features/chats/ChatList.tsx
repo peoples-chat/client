@@ -18,6 +18,8 @@ import {
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
 import { RadioBanner } from "../radio/chat";
+import { RadioChannelList } from "../radio/ChannelList";
+import { radioConnected, useRadioLive } from "../radio/live";
 import { bannerOf } from "../devices/store";
 import { useDeviceLinks } from "../devices/useDeviceLinks";
 import {
@@ -33,7 +35,7 @@ import { accountNotices } from "../safety/rules";
 import { groupLifecycle } from "../groups/lifecycle/disband";
 import { type ChatAction, leadingActions, menuActions, trailingActions } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
-import { type ChatFilter, ChatFilterChips, filterQueries, forgetOldFolders } from "./ChatFilter";
+import { type ChatFilter, ChatFilterChips, type ChatsFilter, filterQueries, forgetOldFolders } from "./ChatFilter";
 import { useArchiveMutedChats } from "./keepMutedArchived";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
@@ -103,9 +105,13 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const dayOne = useDayOne(scope);
   const notificationsOff = useNotificationsOffCard();
   const [filter, setFilter] = useState<ChatFilter>("all");
+  // Radio channels is a chip while a radio is connected; when it goes, the list goes back to All (#510).
+  const radio = radioConnected(useRadioLive());
+  useEffect(() => {
+    if (!radio) setFilter((chosen) => (chosen === "radio" ? "all" : chosen));
+  }, [radio]);
   // A collapsed list has no chips, so it shows every chat rather than a filter it cannot name.
-  const shown: ChatFilter = collapsed ? "all" : filter;
-  const query = filterQueries[shown];
+  const shown: ChatFilter = collapsed || (filter === "radio" && !radio) ? "all" : filter;
   useEffect(() => forgetOldFolders(), []);
   // "Keep muted chats archived" (Chats and storage) is applied here, where the chats are shown.
   useArchiveMutedChats(scope.scopeId);
@@ -141,7 +147,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           </div>
           <RadioBanner />
           <div className="chat-filters">
-            <ChatFilterChips selected={filter} onSelect={setFilter} />
+            <ChatFilterChips selected={shown} onSelect={setFilter} radio={radio} />
           </div>
           <DeviceBanner shown={card === "device"} />
           {card === "history" && <AccountHistoryNotices history={history} />}
@@ -151,8 +157,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       )}
       {searching ? (
         <SearchResults {...shared} text={text} messages={messages} listId={listId} />
+      ) : shown === "radio" ? (
+        <RadioChannelList onOpened={shared.onOpened} />
       ) : (
-        <WindowOf key={shown} {...shared} query={query} filter={shown} />
+        <WindowOf key={shown} {...shared} query={filterQueries[shown]} filter={shown} />
       )}
       {actions.departures.map((departure) => (
         <ChatDeparture
@@ -236,7 +244,7 @@ function WindowOf({
   initialRows?: number | null;
   found?: Found;
   /** The chosen chip, for the list's name and what it says when empty. */
-  filter?: ChatFilter;
+  filter?: ChatsFilter;
 }) {
   const t = useT();
   const archived = filter === "archived";
@@ -444,13 +452,13 @@ const emptyFilters = {
   direct: { icon: "user", title: "chats.empty-direct", hint: null },
   groups: { icon: "users", title: "chats.empty-groups", hint: null },
   archived: { icon: "archive", title: "chats.empty-archived", hint: "chats.empty-archived-hint" },
-} as const satisfies Record<Exclude<ChatFilter, "all">, { icon: IconName; title: MessageKey; hint: MessageKey | null }>;
+} as const satisfies Record<Exclude<ChatsFilter, "all">, { icon: IconName; title: MessageKey; hint: MessageKey | null }>;
 
 /**
  * A signed-in profile's All is never "No chats yet" (#396): while the note to self is the only chat, or there is none yet,
  * "Get set up"; when every chat is archived, that they are.
  */
-function EmptyList({ filter, others, setUp }: { filter: ChatFilter; others: number | null; setUp: ReactNode }) {
+function EmptyList({ filter, others, setUp }: { filter: ChatsFilter; others: number | null; setUp: ReactNode }) {
   const t = useT();
   if (filter === "all") {
     if (others === null) return null;

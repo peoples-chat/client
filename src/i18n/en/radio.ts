@@ -213,4 +213,14 @@ export const radio = {
     "The radio’s settings are checked against the limits of this country. Only the countries in the app’s list can be checked.",
   "country-device": "This device’s region ({country})",
   "country-device-none": "This device’s region",
+  // A radio's public channel, opened from the Radio channels filter of the chat list (#510)
+  "channel-subtitle": "Public radio channel",
+  "channel-note":
+    "This is a public radio channel. Anyone nearby with the channel can read it, and messages aren’t encrypted to you or your contacts.",
+  "channel-unnamed": "Channel {number}",
+  "channel-someone": "Someone",
+  "channel-no-messages": "No messages yet",
+  "channel-load-failed": "Couldn’t read the radio’s channels.",
+  "channel-message-to": "Message {name}",
+  "channel-send": "Send to channel",
 };

@@ -7,11 +7,8 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 | [.github/workflows/build.yml](../../.github/workflows/build.yml) | installed |
 | [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
-| [play-completed.patch](play-completed.patch) | `git apply docs/release/play-completed.patch`: `.github/workflows/build.yml`, internal-track Play uploads `completed` (#378) |
-| [release-cache.patch](release-cache.patch) | `git apply docs/release/release-cache.patch`: `.github/workflows/build.yml`, no simulator app on tags, cache runs on main (#514; see [The Rust cache](#the-rust-cache)). Applies before or after play-completed.patch |
 
-`src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
-change it here too, or point the test at the installed file.
+`src/release.test.ts` parses the installed workflow and checks the rules below.
 
 ## Builds to install by hand
 
@@ -175,19 +172,18 @@ report format of their own here: their symbol files are kept for a debugger.
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| `config` | every run | Checks the tag; says which secrets exist (true or false), and with [release-cache.patch](release-cache.patch) whether it is a cache run (then all false) |
+| `config` | every run | Checks the tag; says which secrets exist (true or false), and whether it is a cache run (then all false) |
 | `build-desktop` | every run | macOS (arm64, x64), Linux, Windows; unsigned. A cache run uploads nothing |
 | `build-macos-appstore` | tag or by hand, with its secrets; every cache run | Signed `.pkg`; uploaded when publishing. A cache run compiles it unsigned and stops |
 | `build-ios-appstore` | tag or by hand, with its secrets; every cache run | Signed IPA; to TestFlight when publishing. A cache run archives it unsigned (`--no-sign --archive-only`) and stops |
-| `build-ios-simulator` | every run; with [release-cache.patch](release-cache.patch) by hand only, not on a cache run | Unsigned simulator app. No release needs it, and `release-stable` does not wait for it |
+| `build-ios-simulator` | by hand only, not on a cache run | Unsigned simulator app. No release needs it, and `release-stable` does not wait for it |
 | `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. Cache run: the tag's release build without the key or its passwords, nothing uploaded. May fail without failing the run, as in the reference |
 | `upload-play` | tag, when publishing, with its secrets; never a cache run | The signed AAB to a Google Play testing track |
 | `release-stable` | tag, when publishing; never a cache run | GitHub release |
 
 ## The Rust cache
 
-Proposed in [release-cache.patch](release-cache.patch) (#514, Brian approved the change of `build.yml` on 2026-12-11),
-not installed yet.
+Since #514 (Brian approved the change of `build.yml` on 2026-12-11; installed by #516).
 
 A release asks for four or five macOS runners at once, each compiling the Rust part from scratch for about 1.5 hours,
 and GitHub often has none free (0.1.11 lost three jobs to "not acquired by Runner"). A tag run can restore only caches
@@ -205,13 +201,13 @@ of its own tag or of `main`, and `main` no longer builds. So:
   jobs and Android compile unsigned. It signs, notarizes, uploads and publishes nothing, keeps no artifacts, and never
   reaches the App Store, TestFlight, Google Play or a GitHub release: `config` sets every secret's output to false on
   a cache run, and each such step and job also checks `cache` itself. `src/release.test.ts` runs the conditions of
-  every step for a tag, a plain run by hand and three kinds of cache run, and checks that a tag's release runs the same
-  steps as before (without the simulator app).
+  every step for a tag, a plain run by hand and three kinds of cache run, and checks that a tag's release runs every step
+  of its jobs apart from the cache run's builds and the Android debug APK (and no simulator app).
 - **Saved on main, not on tags.** A cache saved by a tag run can only be restored by that tag, so the caches set
   `save-if` to skip saving on a tag. A tag run restores main's newest cache of the job; when the Cargo.lock differs,
   rust-cache falls back to its key without the lock file's hash, and cargo rebuilds only what changed.
 
-To check after installing: run the workflow by hand on `main` with `cache_only`, then the next tag run's "Rust cache"
+To check that it works: run the workflow by hand on `main` with `cache_only`, then the next tag run's "Rust cache"
 steps should report "Cache restored from key" (not "No cache found").
 
 ### Sizes
@@ -246,7 +242,7 @@ One set fits. The risks:
 4. `build-desktop`'s arm64 leg and `build-macos-appstore` compile the same target twice, but with another minimum macOS
    (12.0 for the store), so C code differs; sharing a key would make them overwrite each other. Kept apart.
 
-Before the patch, every tag run also saved a cache per job, which no later run could restore: as much again per release.
+Before #514, every tag run also saved a cache per job, which no later run could restore: as much again per release.
 
 ## Secrets and variables
 
@@ -271,7 +267,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `APPLE_SIGNING_IDENTITY` | `build-macos-appstore` | Name of the distribution certificate |
 | `APPLE_INSTALLER_IDENTITY` | `build-macos-appstore` | Name of the installer certificate |
 | `PLAY_TRACK` | `upload-play` | Play track: `internal` when unset; `alpha`, `beta` or `production` |
-| `PLAY_RELEASE_STATUS` | `upload-play` | `completed` when unset on the `internal` track, so testers get each build at once; `draft` when unset on the other tracks. Set it to `draft` to roll out by hand in the Play Console, or to `completed` for another track ([play-completed.patch](play-completed.patch), not installed yet: until then `draft` when unset) |
+| `PLAY_RELEASE_STATUS` | `upload-play` | `completed` when unset on the `internal` track, so testers get each build at once; `draft` when unset on the other tracks. Set it to `draft` to roll out by hand in the Play Console, or to `completed` for another track (#378) |
 
 A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
 while there is no `src-tauri/entitlements.plist`.
@@ -334,8 +330,8 @@ quoting.
 - The run's token can only read (`permissions: contents: read`), except in the two release jobs. Checkouts keep no
   credentials.
 - New jobs: `config`, because a job's `if` cannot read secrets, and `build-ios-simulator`, so that a simulator app can be
-  built (on every run; with [release-cache.patch](release-cache.patch) only by hand). Every other job needs `config`.
-- Cache runs on `main` ([release-cache.patch](release-cache.patch), [The Rust cache](#the-rust-cache)); the reference
+  built (by hand only). Every other job needs `config`.
+- Cache runs on `main` (#514, [The Rust cache](#the-rust-cache)); the reference
   builds everything on every push to its main branch.
 - Publishing: `PUBLISH_RELEASES` gates the GitHub releases, `altool` and the TestFlight notes. In the reference the release
   jobs have no condition, so a push to the main branch tries both.
@@ -436,7 +432,7 @@ Added 2026-12-04 at Brian's request. Play signs the app with its own app key (Pl
 Each version gets its own `versionCode` from the version number (Tauri: major × 1,000,000 + minor × 1,000 + patch), so
 every release needs a new version, as Play refuses a code twice.
 
-**Testers get each build at once** ([play-completed.patch](play-completed.patch), #378, card 2 of
+**Testers get each build at once** (#378, card 2 of
 [the updates plan](../updates-plan.md#12-implementation-cards-in-order); Brian's answer 7 of 11 December 2026). With
 `PLAY_RELEASE_STATUS` unset, an upload to the internal track goes out as `completed`: internal testers can install it as
 soon as Play has processed it, and Play updates their installs from then on, with no rollout by hand in the Play Console.
@@ -445,7 +441,7 @@ out by accident. No Play in-app updates (the same answer): Play updates the app.
 
 - **If Play answers "Only releases with status draft may be created on draft app"**, the app has never been rolled out on
   any track. Roll out one internal-testing release by hand in the Play Console once, or set `PLAY_RELEASE_STATUS` to
-  `draft` until then *(to check on the first tag after installing)*.
+  `draft` until then *(to check on the first tag built with this workflow)*.
 - **To stop automatic rollout** without a workflow change, set the variable `PLAY_RELEASE_STATUS` to `draft`.
 
 ### `release-stable`

@@ -34,6 +34,7 @@ import { FollowRow, NicknameRow } from "../../profile/ProfileSheet";
 import { ShareContactRow } from "../../profile/ShareContact";
 import { useDeclaredAddress, useGroupsWith, useProfile } from "../../profile/useProfile";
 import { BlockUserSection } from "../../safety/Block";
+import { radioChannelIndex } from "../../radio/channels";
 import { ContactRadioRow } from "../../radio/marks";
 import { useBlockList, useTeamReporting } from "../../safety/blockList";
 import { ReportSheet } from "../../safety/ReportSheet";
@@ -55,6 +56,8 @@ import { RoundButton } from "./RoundButton";
 export function ChatDetailsSlot({ id }: { id: string }) {
   const t = useT();
   const { state, reload } = useChatScope();
+  // A radio channel (#510) has no details: it is not one of MDK's chats, and its header opens nothing.
+  if (radioChannelIndex(id) !== null) return <DetailsHeader title={t("nav.details")} />;
   if (state.status === "ready" && state.data) return <ByKind scope={state.data} id={id} />;
   return (
     <>

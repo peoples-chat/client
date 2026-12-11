@@ -13,6 +13,7 @@ import { t } from "../../i18n";
 import { toasts } from "../../ui";
 import { sizeNotice } from "../conversation/composer/sizeLimit";
 import { appLockOf } from "../lock/appLock";
+import { radioChannelIndex } from "../radio/channels";
 
 /** What a problem says. A notification's action that failed while the app is in front is told here; in the background
  * the back end tells it in a notification. */
@@ -74,7 +75,8 @@ export function LocalNotifications() {
     return () => document.removeEventListener("visibilitychange", change);
   }, []);
   // The chat open in the chats section, in the active account.
-  const open = section === "chats" && items.chats !== null && activeAccountRef !== null;
+  // A radio channel (#510) is not a chat the back end notifies of.
+  const open = section === "chats" && items.chats !== null && radioChannelIndex(items.chats) === null && activeAccountRef !== null;
   const accountRef = visibleChat?.accountRef ?? (open ? activeAccountRef : null);
   const groupIdHex = visibleChat?.groupIdHex ?? (open ? items.chats : null);
   useEffect(() => {
