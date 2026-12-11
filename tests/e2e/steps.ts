@@ -353,6 +353,9 @@ export async function linkByCode(old: Person, added: Person, shot: (step: string
   await added.page.getByTestId("link-open-chats").click();
   await expect(added.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
   await old.page.getByTestId("link-done").click();
+  // In the chats, the new device first shows what came over (#424, UI spec U35).
+  await expect(added.page.getByTestId("link-summary-done")).toBeVisible({ timeout: 120_000 });
+  await added.page.getByTestId("link-summary-done").click();
 }
 
 /** The pages whose rows are under More settings. */

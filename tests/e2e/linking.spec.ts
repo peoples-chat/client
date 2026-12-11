@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source: White Noise has no keyless linking. Linking by code end to end (docs/device-linking-protocol.md,
 // sections 6.2 to 6.8 and 7): two apps over the tests' relay, flow A, flow B, a code of the wrong role, an expired code,
-// a declined approval, and the import of the key for a device without a camera. See docs/e2e.md.
+// a declined approval, and the import of the key for a device without a camera. Then the join (spike #474, card 4): a
+// device that signed in with the key is linked by code in both directions, with no key sent and no emoji for anyone to
+// compare, and a third device joins a profile that has two. See docs/e2e.md.
 //
 // The apps here are computers, and a computer has no camera in this app (6.13): where a phone's camera would read the
 // other screen's code, the test hands the code that screen shows to the command the camera hands it to
@@ -20,19 +22,27 @@ interface Emoji {
 type State =
   | { type: "showingCode"; code: string; expiresAt: number }
   | { type: "checkEmoji"; emoji: Emoji[] }
-  | { type: "pickRow"; deviceName: string; platform: string; accountIdHex: string; rows: Emoji[][] }
-  | { type: "approve"; deviceName: string; platform: string; accountIdHex: string }
+  | { type: "pickRow"; deviceName: string; platform: string; accountIdHex: string; rows: Emoji[][]; join: boolean }
+  | { type: "approve"; deviceName: string; platform: string; accountIdHex: string; join: boolean }
   | { type: "ended"; reason: string }
   | { type: string };
 
-const EVIDENCE = join(import.meta.dirname, "../../evidence/1020");
-
-/** A screenshot of the person's page into evidence/1020/, first run only. */
-async function shot(person: Person, step: string) {
+/** A screenshot of the person's page into evidence/<issue>/ (#1020's by default; the joins' are #485's), first run only. */
+async function shot(person: Person, step: string, issue = "1020") {
   const info = test.info();
   if (info.repeatEachIndex !== 0 || info.retry !== 0) return;
-  mkdirSync(EVIDENCE, { recursive: true });
-  await person.page.screenshot({ path: join(EVIDENCE, `${step}-${person.name.toLowerCase()}.png`) });
+  const folder = join(import.meta.dirname, "../../evidence", issue);
+  mkdirSync(folder, { recursive: true });
+  // A sheet that is still fading in shows the page through it: wait for the animations that end (not a spinner's).
+  await person.page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    ),
+  );
+  await person.page.screenshot({ path: join(folder, `${step}-${person.name.toLowerCase()}.png`) });
 }
 
 const state = (person: Person) => command<State>(person, "code_link_state");
@@ -114,6 +124,9 @@ async function bothListed(old: Person, added: Person, name: string) {
   await openSettings(old, "devices");
   await expect(old.page.getByTestId("device-row")).toHaveCount(1);
   await expect(old.page.getByTestId("device-row")).toContainText(name);
+  // In the chats, the new device first shows what came over (#424, UI spec U35).
+  await expect(added.page.getByTestId("link-summary-done")).toBeVisible({ timeout: 120_000 });
+  await added.page.getByTestId("link-summary-done").click();
   await openSettings(added, "devices");
   const back = added.page.getByTestId("subpage-back");
   if (await back.isVisible()) await back.click();
@@ -339,10 +352,13 @@ test("a code of the wrong role: an old device scans another old device's code", 
   await Promise.all([openLinkOnOldDevice(alice), openLinkOnOldDevice(bob)]);
   await bob.page.getByTestId("link-continue").click();
   const code = await shownCode(bob);
+  // None, or what the Welcome's own code left when the account was made there.
+  const before = await state(alice);
+  expect(["idle", "ended"]).toContain(before.type);
   expect(await scanAsOld(alice, code)).toEqual({ type: "ended", reason: "sameRole" });
   // Nothing started on either device.
   await expect(alice.page.getByTestId("link-warning")).toBeVisible();
-  expect((await state(alice)).type).toBe("idle");
+  expect(await state(alice)).toEqual(before);
   expect(await shownCode(bob)).toBe(code);
 });
 
@@ -397,20 +413,267 @@ test("no camera: the new device imports the key instead, which signs it in and l
   // A computer has no camera in this app: beside its code it offers the key (#1019, Brian 2026-12-03; #413).
   await expect(laptop.page.getByTestId("link-scan-instead")).toHaveCount(0);
   await shot(laptop, "import-1-offer");
-  await laptop.page.getByTestId("sign-in").click();
-  // Leaving the link screen ended the code.
-  await expect.poll(async () => (await state(laptop)).type).not.toBe("showingCode");
-  await enterKey(laptop, key);
-  await expect(laptop.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
-  // Devices link by QR code only (#473): no "Signed in on another device?", and no emoji comparison on either device.
+  await signInWithKey(laptop, key);
+  // The key links nothing by itself: the new device asks nobody (spike #474, section 2), so the old device has nothing to
+  // review, and the new one is offered Link this device, a join by code (#484), not an emoji comparison.
   await expect(laptop.page.getByTestId("chats")).toBeVisible();
-  await expect(laptop.page.getByTestId("new-device-offer")).toHaveCount(0);
+  await notNow(laptop);
   await openSettings(laptop, "devices");
   await expect(laptop.page.getByTestId("not-linked")).toBeVisible();
-  await laptop.page.getByTestId("open-devices-advanced").click();
-  await expect(laptop.page.getByTestId("link-this-device")).toHaveCount(0);
+  await expect(laptop.page.getByTestId("link-this-device")).toBeVisible();
   await openSettings(alice, "devices");
   await expect(alice.page.getByTestId("device-row")).toHaveCount(0);
+  await expect(alice.page.getByTestId("link-request")).toHaveCount(0);
   await expect(alice.page.getByTestId("approve-link")).toHaveCount(0);
   await shot(laptop, "import-2-not-linked");
+});
+
+// The join (spike #474, card 4; docs/device-linking-protocol.md 6.7): a device that signed in with the profile key is
+// linked by code. The old device sends no key (S7 in place of S2), the new device stores nothing new and asks no "Sign in
+// as …?", and MDK's pairing is checked by the devices with each other: no emoji for either user to compare.
+
+/** New computer: Use my profile key on its Welcome, then the key, to the chats. Nothing is linked or asked for yet. */
+async function signInWithKey(added: Person, key: string) {
+  await openLinkOnNewDevice(added);
+  await added.page.getByTestId("sign-in").click();
+  // Leaving the link screen ended the code.
+  await expect.poll(async () => (await state(added)).type).not.toBe("showingCode");
+  await enterKey(added, key);
+  await expect(added.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  expect(await accounts(added)).toBe(1);
+}
+
+/** "Signed in on another device?", which the new device offers once its setup is done and it sees the other devices. */
+const offer = (added: Person) => added.page.getByTestId("join-offer");
+
+/**
+ * The offer, put away with Not now. A device that signed in with the key reads the profile's pairing messages too, so it
+ * can first be shown the request of a device that joined earlier, as a sign-in to review (#484); the offer waits behind it.
+ * That sheet is closed, which keeps the request listed.
+ */
+async function notNow(added: Person) {
+  const review = added.page.getByTestId("approve-link");
+  for (;;) {
+    await expect(offer(added).or(review)).toBeVisible({ timeout: 120_000 });
+    if (await offer(added).isVisible()) break;
+    await expect(review.getByTestId("link-approve")).toHaveCount(0);
+    await expect(review.getByTestId("check-emoji")).toHaveCount(0);
+    await shot(added, "join-3-earlier-request", "485");
+    await review.getByTestId("sheet-close").click();
+    await expect(review).toHaveCount(0);
+  }
+  await offer(added).getByTestId("cancel").click();
+  await expect(offer(added)).toHaveCount(0);
+}
+
+/** Entry point 1: the offer's Link this device, which shows this device's join code (flow A). */
+async function joinFromOffer(added: Person): Promise<string> {
+  await expect(offer(added)).toBeVisible({ timeout: 120_000 });
+  await shot(added, "join-a-0-offer", "485");
+  await offer(added).getByTestId("confirm").click();
+  await expect(added.page.getByTestId("join-link-sheet")).toBeVisible();
+  return shownCode(added);
+}
+
+/** Entry point 2: Settings → Linked devices on a device that is not linked → Link this device. */
+async function joinFromDevices(added: Person) {
+  await notNow(added);
+  await openSettings(added, "devices");
+  await expect(added.page.getByTestId("not-linked")).toBeVisible();
+  await added.page.getByTestId("link-this-device").click();
+  await expect(added.page.getByTestId("join-link-sheet")).toBeVisible();
+}
+
+/** New device, flow B: what its camera read on the old device's screen, for the account it signed in to. */
+async function scanAsJoining(added: Person, text: string, deviceName: string): Promise<State> {
+  return command<State>(added, "scan_join_code", { scopeId: await scopeOf(added), text, deviceName, platform: "macOS" });
+}
+
+/** Nobody is shown an emoji comparison or asked "Sign in as …?"; the new device still has only its one profile. */
+async function noComparison(old: Person, added: Person) {
+  await expect(added.page.getByTestId("link-confirm")).toHaveCount(0);
+  for (const person of [old, added]) await expect(person.page.getByTestId("approve-link")).toHaveCount(0);
+  expect(await accounts(added)).toBe(1);
+}
+
+/** Both say linked; the new device then shows what came over, and both are put away. */
+async function joined(old: Person, added: Person, step: string) {
+  await expect(added.page.getByTestId("link-linked")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await expect(old.page.getByTestId("link-linked")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await noComparison(old, added);
+  await shot(added, `${step}-linked`, "485");
+  await shot(old, `${step}-linked`, "485");
+  await added.page.getByTestId("link-done").click();
+  await expect(added.page.getByTestId("link-summary-done")).toBeVisible({ timeout: 120_000 });
+  await added.page.getByTestId("link-summary-done").click();
+  await old.page.getByTestId("link-done").click();
+}
+
+/** Settings → Linked devices lists `others` other devices; this one by `name` when given. */
+async function listsDevices(person: Person, others: number, name?: string) {
+  await openSettings(person, "devices");
+  const back = person.page.getByTestId("subpage-back");
+  if (await back.isVisible()) await back.click();
+  await expect(person.page.getByTestId("device-row")).toHaveCount(others, { timeout: 120_000 });
+  if (name) await expect(person.page.getByTestId("this-device")).toContainText(name);
+}
+
+test("join, flow A: signed in with the key, the new device shows its code, the old device scans and approves", async ({
+  alice,
+  carol,
+}, info) => {
+  const laptop = carol;
+  await createAccount(alice);
+  const nsec = await revealKey(alice);
+  let code = "";
+
+  await test.step("the new device signs in with the key and offers Link this device, which shows its code", async () => {
+    await signInWithKey(laptop, nsec);
+    code = await joinFromOffer(laptop);
+    await openLinkOnOldDevice(alice);
+    await shot(laptop, "join-a-1-code", "485");
+  });
+
+  await test.step("the old device scans it: a join, which asks to approve and sends no key", async () => {
+    const answer = await scanAsOld(alice, code);
+    expect(answer).toMatchObject({ type: "approve", join: true });
+    await shows(alice, "approve");
+    await expect(alice.page.getByTestId("link-device")).toContainText("macOS");
+    await shows(laptop, "waitingForApproval");
+    await shot(alice, "join-a-2-approve", "485");
+    await alice.page.getByTestId("link-approve").click();
+  });
+
+  await test.step("the devices check MDK's pairing themselves, and both say linked", async () => {
+    await joined(alice, laptop, "join-a-3");
+  });
+
+  await test.step("each lists the other device, and nothing of the session is in a log", async () => {
+    await listsDevices(alice, 1);
+    await listsDevices(laptop, 1, "Computer");
+    await shot(laptop, "join-a-4-devices", "485");
+    logsKeep(info, [alice, laptop], [nsec, nsecHex(nsec), code.slice("PCL1:".length)]);
+  });
+});
+
+test("join, flow B: signed in with the key, the new device scans the old device's code, the user taps the same row", async ({
+  alice,
+  carol,
+}, info) => {
+  const laptop = carol;
+  await createAccount(alice);
+  const nsec = await revealKey(alice);
+  let code = "";
+  let emoji: Emoji[] = [];
+
+  await test.step("the new device signs in with the key and opens Link this device from Linked devices", async () => {
+    await signInWithKey(laptop, nsec);
+    await joinFromDevices(laptop);
+    await openLinkOnOldDevice(alice);
+    await alice.page.getByTestId("link-continue").click();
+    code = await shownCode(alice);
+    await shot(alice, "join-b-1-code", "485");
+  });
+
+  await test.step("the new device scans it and shows three pictures; the old device shows three rows, for a join", async () => {
+    const answer = await scanAsJoining(laptop, code, "New laptop");
+    expect(answer.type).toBe("checkEmoji");
+    emoji = (answer as { emoji: Emoji[] }).emoji;
+    expect(emoji).toHaveLength(3);
+    await shows(laptop, "checkEmoji");
+    for (const { emoji: picture } of emoji) await expect(laptop.page.getByTestId("check-emoji")).toContainText(picture);
+    await shows(alice, "pickRow");
+    await expect(alice.page.getByTestId("link-device")).toContainText("New laptop");
+    await shot(laptop, "join-b-2-emoji", "485");
+    await shot(alice, "join-b-2-rows", "485");
+  });
+
+  await test.step("the right row links it, with no key sent and no comparison", async () => {
+    const rows = await state(alice);
+    expect(rows).toMatchObject({ type: "pickRow", join: true });
+    const pictures = (row: Emoji[]) => row.map((item) => item.emoji).join("");
+    const right = (rows as { rows: Emoji[][] }).rows.findIndex((row) => pictures(row) === pictures(emoji));
+    expect(right).toBeGreaterThanOrEqual(0);
+    await alice.page.getByTestId(`link-row-${right}`).click();
+    await joined(alice, laptop, "join-b-3");
+  });
+
+  await test.step("each lists the other device, and nothing of the session is in a log", async () => {
+    await listsDevices(alice, 1);
+    await listsDevices(laptop, 1, "New laptop");
+    logsKeep(info, [alice, laptop], [nsec, nsecHex(nsec), code.slice("PCL1:".length)]);
+  });
+});
+
+test("a third device: it signs in with the key and joins through a device that joined itself", async ({
+  alice,
+  bob,
+  carol,
+}, info) => {
+  // Carol's and Bob's apps are Alice's laptop and a third computer: neither makes an account of its own.
+  const [laptop, third] = [carol, bob];
+  // MDK on the first device may answer the third device's request too (spike #474, section 1). The first device is in
+  // no session then, so its app may present that request as from outside one (#484), wherever the user is: it offers no
+  // Link and no emoji, and says how it ended once the laptop linked the third device. Whenever it is in the way, it is
+  // checked and closed.
+  const request = alice.page.getByTestId("approve-link");
+  await alice.page.addLocatorHandler(request, async () => {
+    await expect(request.getByTestId("link-approve")).toHaveCount(0);
+    await expect(request.getByTestId("check-emoji")).toHaveCount(0);
+    await shot(alice, "join-3-answered-by-itself", "485");
+    await request.getByTestId("sheet-close").click();
+  });
+  await createAccount(alice);
+  const nsec = await revealKey(alice);
+  const codes: string[] = [];
+
+  await test.step("the laptop joins, flow A, through the first device", async () => {
+    await signInWithKey(laptop, nsec);
+    const code = await joinFromOffer(laptop);
+    codes.push(code);
+    await openLinkOnOldDevice(alice);
+    expect(await scanAsOld(alice, code)).toMatchObject({ type: "approve", join: true });
+    await alice.page.getByTestId("link-approve").click();
+    await joined(alice, laptop, "join-3-1");
+  });
+
+  await test.step("the third device joins, flow B, through the laptop, with two linked devices to answer it", async () => {
+    await signInWithKey(third, nsec);
+    await joinFromDevices(third);
+    await openLinkOnOldDevice(laptop);
+    await laptop.page.getByTestId("link-continue").click();
+    // Each linked device answers MDK's request by itself and the first answer counts (spike #474, section 6). When the
+    // first device's answer comes first, the new device asks again, three times; then both say why and the user tries
+    // again, as the words ask. Three sessions, so this fails only when the wrong device wins nine times in a row.
+    for (let session = 1; ; session += 1) {
+      const code = await shownCode(laptop);
+      codes.push(code);
+      const answer = await scanAsJoining(third, code, "Third laptop");
+      expect(answer.type).toBe("checkEmoji");
+      const pictures = (answer as { emoji: Emoji[] }).emoji.map((item) => item.emoji).join("");
+      await shows(laptop, "pickRow");
+      const rows = (await state(laptop)) as { rows: Emoji[][]; join: boolean };
+      expect(rows.join).toBe(true);
+      const right = rows.rows.findIndex((row) => row.map((item) => item.emoji).join("") === pictures);
+      await laptop.page.getByTestId(`link-row-${right}`).click();
+      const linked = third.page.getByTestId("link-linked");
+      const elsewhere = third.page.getByTestId("link-ended-answeredElsewhere");
+      await expect(linked.or(elsewhere)).toBeVisible({ timeout: START_TIMEOUT_MS });
+      if (await linked.isVisible()) break;
+      expect(session, "another device answered first in three sessions").toBeLessThan(3);
+      await shot(third, "join-3-answered-elsewhere", "485");
+      await expect(laptop.page.locator('[data-testid^="link-ended-"]')).toBeVisible({ timeout: 120_000 });
+      await third.page.getByTestId("link-retry").click();
+      await laptop.page.getByTestId("link-retry").click();
+    }
+    await joined(laptop, third, "join-3-2");
+  });
+
+  await test.step("all three list the two others, and nothing of the sessions is in a log", async () => {
+    await listsDevices(alice, 2);
+    await listsDevices(laptop, 2, "Computer");
+    await listsDevices(third, 2, "Third laptop");
+    await shot(third, "join-3-3-devices", "485");
+    logsKeep(info, [alice, laptop, third], [nsec, nsecHex(nsec), ...codes.map((code) => code.slice("PCL1:".length))]);
+  });
 });

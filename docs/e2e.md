@@ -96,14 +96,14 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 | Search | `search.spec.ts` | what the other wrote is found in the chat and in all messages, and opens at the message |
 | Safety | `safety.spec.ts` | blocking hides the blocked person's messages, unblocking brings them back; a report reaches the admin, who deletes the message for everyone |
 | Linked devices | `devices.spec.ts` | a second app of one account is linked by QR code (flow A, `linkByCode`); both have the chats, and a third person sees one sender |
-| Linking by code | `linking.spec.ts` | [below](#linking-by-code-1020): flows A and B, two answers, a wrong row, None of these, a declined approval, a code of the wrong role, an expired code, and the import of the key |
+| Linking by code | `linking.spec.ts` | [below](#linking-by-code-1020): flows A and B, two answers, a wrong row, None of these, a declined approval, a code of the wrong role, an expired code, the import of the key, and after it a join in both directions and a third device |
 | Settings | `settings.spec.ts` | language and theme stay this app's own; a deleted profile is seen by the other person |
 
 ### Linking by code (#1020)
 
 `linking.spec.ts` runs [device-linking-protocol.md](device-linking-protocol.md) between two (or three) apps over the
 tests' relay, with the real handover kind, the apps' one-time relay clients, MDK's pairing and the device-group step of
-6.7. Screenshots of the first run go to `evidence/1020/`.
+6.7. Screenshots of the first run go to `evidence/1020/`, those of the joins (6.15, #485) to `evidence/485/`.
 
 - **The scan.** The apps are computers, and a computer has no camera in this app (6.13). Where a phone's camera would read
   the other screen's code, the test reads the code that screen draws (`code_link_state`) and hands it to the command the
@@ -123,15 +123,29 @@ tests' relay, with the real handover kind, the apps' one-time relay clients, MDK
 | A declined approval | 6.6, 6.10 (S5) | Cancel on the old device's approval: the new device says it was cancelled there; then "No, stop" on "Sign in as Alice?": the old device is told, and the new device stored no profile |
 | A code of the wrong role | 6.1, 7 | a new device scans another new device's code, and an old device another old device's: `sameRole`, and both codes stay on their screens |
 | An expired code | 6.8, 7 | both devices' codes renew after two minutes; a scan of the old code gets no answer within ten seconds, in flow B and in flow A, and the device that showed it goes on showing its new one |
-| No camera: import the key | 6.13, 6.15 | a new computer offers "Import my key instead", not a scan; the key signs it in and links nothing: no "Signed in on another device?", no emoji comparison on either device (#473: QR code only) |
+| No camera: import the key | 6.13, 6.15 | a new computer offers "Import my key instead", not a scan; the key signs it in and links nothing: the old device has no request to review, and the new one offers "Signed in on another device?" and Link this device on Linked devices (#484), no emoji comparison |
+| Join, flow A | 6.7, 6.15 | the new device signs in with the key; "Signed in on another device?" → Link this device shows its code; the old device scans it, its approval says `join`; after Link both say linked, with no "Sign in as …?" and no emoji for either user; each lists the other; neither the key nor the code is in a log |
+| Join, flow B | 6.7, 6.15 | as above, from Linked devices → Link this device; the new device scans the old device's code (`scanJoinCode`) and shows three pictures, the old device three rows for a `join`; the right row links both |
+| A third device | 6.7, 6.15 | the laptop joins by flow A; then a third computer signs in with the key and joins by flow B through the laptop, while the first device, linked too, answers MDK's request by itself. When it answers first three times the session ends `answeredElsewhere` on the third device and the user tries again (at most three sessions); then all three list the two others, and no key or code of any session is in a log |
 
 Found by these scenarios:
 
 - **A bug, fixed:** a new computer showed its first code before it knew its own system, so the old device was told an
   empty platform (S1). `LinkThisDevice` now shows the code once the system is known (`LinkThisDevice.test.tsx`).
+- **The joins (#485).** A device in no session may present a request that MDK answered by itself, as a sign-in to review
+  (the first device, when the third joins through the laptop), and a device that signed in with the key but is not linked
+  may be shown the earlier request of a device that joined before it, which puts "Signed in on another device?" behind it.
+  Both depend on timing, so the scenarios check and close such a sheet whenever it shows (no Link, no emoji), with
+  Playwright's `addLocatorHandler` on the first device. See 6.15 of the protocol.
 - Chromium's clipboard lost the key copied in Settings → Account with three pages open, so these scenarios read it with
   the command Copy calls (`reveal_nsec`). Once, at load ~90, that call got no answer for the rest of the test after flow A
   had linked; it did not come back in the next runs. The read now fails in two minutes.
+
+Runs for #485 on 11 December 2026 (load 10 to 50): the whole file once (8 passed; flow A and flow B with the key failed on
+the summary of what came over, which #424 opens after "Open my chats", and the old device's wrong-role scan on the state
+the Welcome's code left; both scenarios now expect them), then those three again (3 passed), and the third device three
+times in a row (3 passed, 14 to 18 s each). `devices.spec.ts` had stopped before its link: a new account's first row is
+"Note to self", so Bob now opens Alice's invitation by name (passed, 53 s).
 
 Runs on the shared Mac (load 60 to 90): the whole file once (4 passed; flow A on the bug above, flow B and the import on
 the clipboard, the declined approval on an account's setup of over five minutes), then the four again (3 passed, flow A on
