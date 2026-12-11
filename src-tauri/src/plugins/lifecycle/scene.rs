@@ -180,6 +180,15 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
         });
     }
 
+    /// On the main thread, when what kept the runtime open in the background lets go. A suspension asked for meanwhile
+    /// (`keep_closed`, from a state it saw late, can come first on the main thread) closes the runtime already, and holds
+    /// its own task: a second one would only close it again (#496).
+    fn suspend_unless_asked(&self) {
+        if self.inner.owner.is_wanted() {
+            self.suspend();
+        }
+    }
+
     fn keep_for_call(&self) {
         let mut task = self.call_task();
         if task.is_none() {
@@ -215,7 +224,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                         log::info!(
                             "lifecycle: the call ended in the background; the runtime is suspended"
                         );
-                        lifecycle.suspend();
+                        lifecycle.suspend_unless_asked();
                     }
                     lifecycle.release_call();
                 }
@@ -248,7 +257,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
     fn radio_time_is_over(&self) {
         if self.in_background() && !self.call_held() {
             log::info!("lifecycle: the time for the radio is over; the runtime is suspended");
-            self.suspend();
+            self.suspend_unless_asked();
         }
         self.release_radio();
     }
@@ -278,7 +287,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                         log::info!(
                             "lifecycle: the radio no longer carries the messages; the runtime is suspended"
                         );
-                        lifecycle.suspend();
+                        lifecycle.suspend_unless_asked();
                     }
                     lifecycle.release_radio();
                 }
