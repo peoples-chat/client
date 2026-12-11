@@ -15,6 +15,8 @@ async function fits(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // Calls are off on a device until turned on in Developer tools (#508).
+  await page.addInitScript(() => localStorage.setItem("calls.enabled", "true"));
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 

@@ -19,6 +19,8 @@ const labels = (area: Locator) =>
   area.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent));
 
 test.beforeEach(async ({ page }) => {
+  // Calls are off on a device until turned on in Developer tools (#508).
+  await page.addInitScript(() => localStorage.setItem("calls.enabled", "true"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install({ time: new Date(2026, 11, 5, 21, 40) });
   // The page's clock stands still and moves only when the test moves it: the fake back end connects, rings out and

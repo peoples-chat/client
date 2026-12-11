@@ -13,6 +13,7 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
+import { setCallsEnabled } from "../../calls/enabled";
 
 const [self, bo] = fakePeople as [MemberRef, MemberRef];
 const groupId = (title: string) =>
@@ -185,6 +186,19 @@ describe("the top", () => {
 describe("the round buttons", () => {
   const roundButtons = () =>
     [...screen.getByTestId("chat-details").querySelectorAll(".profile-round")].map((button) => button.textContent);
+
+  // Calls are off on a device until turned on in Developer tools (#508).
+  beforeEach(() => setCallsEnabled(true));
+
+  it("are Mute and Search only while calls are off on this device, and Voice and Video once they are on (#508)", async () => {
+    setCallsEnabled(false);
+    await openDetails();
+    await shown("chat-details-mute");
+    expect(roundButtons()).toEqual(["Mute", "Search"]);
+    expect(screen.queryByTestId("chat-details-video")).toBeNull();
+    act(() => setCallsEnabled(true));
+    await waitFor(() => expect(roundButtons()).toEqual(["Voice", "Video", "Mute", "Search"]));
+  });
 
   it("are Voice, Video, Mute and Search in a build that can make calls (m-contact, #997)", async () => {
     await openDetails();

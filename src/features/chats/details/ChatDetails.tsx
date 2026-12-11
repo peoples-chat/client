@@ -16,7 +16,7 @@ import { useT, userFacingError } from "../../../i18n";
 import { DetailsHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
 import { ErrorState, Icon, ListRow, LoadingState, Menu, Spinner, toasts } from "../../../ui";
-import { offersCalls, RoundCallButtons, useCallsAvailable, writableRow } from "../../calls/entry";
+import { offersCalls, RoundCallButtons, useCallsOffered, writableRow } from "../../calls/entry";
 import { AdvisoryPrompt } from "../../groups/details/AdvisoryPrompt";
 import { GroupDetails } from "../../groups/details/GroupDetails";
 import { canEditGroup, timerLabel } from "../../groups/details/rules";
@@ -172,7 +172,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   const team = useTeamReporting();
   const groups = useGroupsWith(scopeId, member.memberRef);
   const actions = useChatActions(scopeId);
-  const callsAvailable = useCallsAvailable();
+  const callsAvailable = useCallsOffered();
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   // The chat's own state, for its timer: read again when its row or MDK's group changes, as a group's details do.

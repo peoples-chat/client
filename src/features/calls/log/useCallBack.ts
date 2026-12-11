@@ -5,11 +5,11 @@ import { useCallback } from "react";
 import type { PresentedChatRow } from "../../../backend/backend";
 import { isKnownNoteToSelf } from "../../chats/noteToSelf";
 import { useBlockList } from "../../safety/blockList";
-import { offersCalls, useCallsAvailable, writableRow } from "../entry";
+import { offersCalls, useCallsOffered, writableRow } from "../entry";
 
 /** Whether a chat of the log offers a call: a chat of two one can write in, with nobody blocked, in a build with calls. */
 export function useCallBack(scopeId: string, ownAccountIdHex: string): (chat: PresentedChatRow | undefined) => boolean {
-  const available = useCallsAvailable();
+  const available = useCallsOffered();
   const { list, state } = useBlockList(scopeId);
   return useCallback(
     (chat) => {

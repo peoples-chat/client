@@ -14,8 +14,10 @@ import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { profileAddress } from "../../profile/rules";
 import { useProfile } from "../../profile/useProfile";
+import { useCallsEnabled } from "../enabled";
 import { requestCall } from "../entry";
 import "./callLog.css";
+import { CallsOff } from "./CallsOff";
 import { detailLabel, detailTime, directionIcon, durationLabel, isMissed } from "./format";
 import { useCallBack } from "./useCallBack";
 import { useCallLog } from "./useCallLog";
@@ -35,6 +37,15 @@ function WithScope({ children }: { children: (scope: ChatScope) => ReactNode }) 
 /** What a row of the log opens: the chat `id`'s calls. */
 export function CallDetailsPane({ id }: { id: string }) {
   const { columns } = useLayout();
+  const enabled = useCallsEnabled();
+  // Turned off after a row was opened: a phone says so where the row was; a computer's list beside it says it.
+  if (!enabled)
+    return columns === 1 ? (
+      <>
+        <PaneHeader>{null}</PaneHeader>
+        <CallsOff />
+      </>
+    ) : null;
   return (
     <>
       {columns === 1 && <PaneHeader>{null}</PaneHeader>}
@@ -49,7 +60,8 @@ export function CallDetailsPane({ id }: { id: string }) {
  */
 export function CallsEmptyPane() {
   const { state } = useChatScope();
-  if (state.status !== "ready" || !state.data) return null;
+  const enabled = useCallsEnabled();
+  if (!enabled || state.status !== "ready" || !state.data) return null;
   return <Newest key={state.data.scopeId} scope={state.data} />;
 }
 

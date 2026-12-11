@@ -12,8 +12,10 @@ import { classes, EmptyState, ErrorState, Icon, IconButton, LoadingState, Spinne
 import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatScope } from "../../chats/useChats";
-import { requestCall, useCallsAvailable } from "../entry";
+import { useCallsEnabled } from "../enabled";
+import { requestCall, useCallsOffered } from "../entry";
 import "./callLog.css";
+import { CallsOff } from "./CallsOff";
 import { directionIcon, isMissed, listLabel, listTime } from "./format";
 import { NewCallSheet } from "./NewCallSheet";
 import { useCallBack } from "./useCallBack";
@@ -32,6 +34,7 @@ function WithScope({ children }: { children: (scope: ChatScope) => ReactNode }) 
 
 /** The list of the Calls section. */
 export function CallLogList() {
+  if (!useCallsEnabled()) return <CallsOff />;
   return <WithScope>{(scope) => <CallLog key={scope.scopeId} scope={scope} />}</WithScope>;
 }
 
@@ -165,7 +168,7 @@ function CallLogRow({ entry, chat, callable }: { entry: CallLogEntry; chat: Pres
 export function NewCallButton() {
   const t = useT();
   const [open, setOpen] = useState(false);
-  if (!useCallsAvailable()) return null;
+  if (!useCallsOffered()) return null;
   return (
     <>
       <IconButton icon="phone" label={t("calls.new-call")} data-testid="new-call" onClick={() => setOpen(true)} />

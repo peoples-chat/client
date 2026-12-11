@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PresentedChatRow } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend } from "../../backend/fake";
-import { type CallRequest, offersCalls, onCallRequest, requestCall, useCallsAvailable, writableRow } from "./entry";
+import { type CallRequest, offersCalls, onCallRequest, requestCall, useCallsAvailable, useCallsOffered, writableRow } from "./entry";
+import { setCallsEnabled } from "./enabled";
 
 const own = "aa".repeat(32);
 const peer = "bb".repeat(32);
@@ -87,6 +88,30 @@ describe("whether the build can make calls", () => {
     const none = renderHook(() => useCallsAvailable(), { wrapper: wrapper(without) });
     await act(async () => {});
     expect(none.result.current).toBe(false);
+  });
+});
+
+describe("whether a call can be started here (#508)", () => {
+  it("is no while calls are off on this device, the default, and follows the switch at once", async () => {
+    localStorage.clear();
+    const backend = createFakeBackend();
+    const { result } = renderHook(() => useCallsOffered(), { wrapper: wrapper(backend) });
+    await act(async () => {});
+    expect(result.current).toBe(false);
+    act(() => setCallsEnabled(true));
+    await waitFor(() => expect(result.current).toBe(true));
+    act(() => setCallsEnabled(false));
+    expect(result.current).toBe(false);
+  });
+
+  it("is no on, in a build without a call engine", async () => {
+    setCallsEnabled(true);
+    const without = createFakeBackend();
+    without.calling.setAvailable(false);
+    const { result } = renderHook(() => useCallsOffered(), { wrapper: wrapper(without) });
+    await act(async () => {});
+    expect(result.current).toBe(false);
+    setCallsEnabled(false);
   });
 });
 

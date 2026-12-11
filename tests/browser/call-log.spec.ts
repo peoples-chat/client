@@ -3,6 +3,11 @@
 // end's log (src/backend/fake/areas/calls.ts) with the design's calls (src/features/calls/log/fixtures.ts).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  // Calls are off on a device until turned on in Developer tools (#508).
+  await page.addInitScript(() => localStorage.setItem("calls.enabled", "true"));
+});
+
 test.use({ timezoneId: "Europe/Copenhagen", locale: "en-GB" });
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>

@@ -9,6 +9,7 @@ import { useBackend } from "../../../backend/context";
 import { useLoad } from "../../../backend/hooks";
 import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { InfoCard, ListRow, SectionHeading, SwitchRow } from "../../../ui";
+import { setCallsEnabled, useCallsEnabled } from "../../calls/enabled";
 import { KeyPackages } from "./KeyPackages";
 import { developerMode, exporterSummary, setDeveloperMode } from "./rules";
 import { Scoped } from "./Scoped";
@@ -58,6 +59,7 @@ export function DeveloperPage() {
         onChange={toggle}
       />
       <Footer>{t("systemSettings.developer-mode-footer")}</Footer>
+      <CallsSwitch />
       {enabled && (
         <>
           <UsageDiagnostics />
@@ -73,6 +75,27 @@ export function DeveloperPage() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Calls (experimental), #508: off on this device until turned on here, whether or not Developer tools are on, so that
+ * the Calls section's button leads straight to it.
+ */
+function CallsSwitch() {
+  const t = useT();
+  const enabled = useCallsEnabled();
+  return (
+    <>
+      <SwitchRow
+        icon="phone"
+        label={t("systemSettings.calls-experimental")}
+        checked={enabled}
+        data-testid="calls-experimental"
+        onChange={setCallsEnabled}
+      />
+      <Footer>{t("systemSettings.calls-experimental-footer")}</Footer>
+    </>
   );
 }
 
