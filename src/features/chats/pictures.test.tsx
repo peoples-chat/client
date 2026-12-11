@@ -106,7 +106,13 @@ describe("pictures in the chat list", () => {
         };
       },
     });
-    for (const number of [1, 2, 4, 5]) expect(picture(await row(number))).toBeNull();
+    for (const number of [1, 2, 4, 5]) {
+      const shown = await row(number);
+      // A group has no picture of its own; it may show its members' faces (#505), which are theirs.
+      expect(within(shown).queryByTestId("chat-avatar-group-picture")).toBeNull();
+      const own = within(shown).queryAllByTestId("avatar-picture").filter((image) => !image.closest(".ui-avatar-pair"));
+      expect(own).toEqual([]);
+    }
     expect(asked).not.toHaveBeenCalled();
   });
 });

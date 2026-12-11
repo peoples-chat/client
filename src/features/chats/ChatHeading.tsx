@@ -9,7 +9,7 @@ import { useLanguage, useT } from "../../i18n";
 import { Icon, Spinner } from "../../ui";
 import { compactRetention, type HeaderSecondary } from "../conversation/header";
 import { timerLabel } from "../groups/details/rules";
-import { ChatAvatar } from "./ChatRow";
+import { ChatAvatar } from "./ChatAvatar";
 import { isDirect, titleOf } from "./preview";
 
 /**

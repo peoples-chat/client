@@ -2,7 +2,7 @@
 // The design system. Screens import from here.
 import "./ui.css";
 
-export { Avatar, type AvatarTone, initials, paletteIndex, personTone } from "./Avatar";
+export { Avatar, AvatarBack, AvatarPair, type AvatarTone, initials, paletteIndex, personTone } from "./Avatar";
 export { Badge, UnreadBadge, unreadLabel } from "./Badge";
 export { BackButton, Button, type ButtonEmphasis, type ButtonSize, IconButton } from "./Button";
 export { FilterChips, InfoCard, Segments } from "./Choice";

@@ -9,7 +9,7 @@ import type { CallLogEntry, PresentedChatRow } from "../../../backend/backend";
 import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { classes, EmptyState, ErrorState, Icon, IconButton, LoadingState, Spinner, useLatest } from "../../../ui";
-import { ChatAvatar } from "../../chats/ChatRow";
+import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatScope } from "../../chats/useChats";
 import { requestCall, useCallsAvailable } from "../entry";

@@ -10,7 +10,7 @@ import type { PresentedChatRow, TimelineMessageRecord } from "../../../backend/b
 import { useBackend } from "../../../backend/context";
 import { useLanguage, useT } from "../../../i18n";
 import { Button, CheckboxRow, ConfirmDialog, EmptyState, ErrorState, LoadingState, SearchField, Sheet } from "../../../ui";
-import { ChatAvatar } from "../../chats/ChatRow";
+import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import "./forward.css";
 import { loadDestinations, makePlan, sendPlan, tokenBook } from "./model";

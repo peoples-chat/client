@@ -7,7 +7,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 import { useApp, useSession } from "../../app/context";
 import { useLanguage, useT } from "../../i18n";
 import { Avatar, Button, EmptyState, ErrorState, LoadingState, type SearchFieldProps } from "../../ui";
-import { ChatAvatar } from "../chats/ChatRow";
+import { ChatAvatar } from "../chats/ChatAvatar";
 import { chatListTime } from "../chats/relativeTime";
 import type { ChatScope } from "../chats/useChats";
 import { handOffSearch } from "./handOff";
@@ -164,7 +164,8 @@ function ResultRow({
         data-testid={`global-search-result-${result.messageId}`}
         onClick={onOpen}
       >
-        {result.chat ? <ChatAvatar chat={result.chat} size={48} /> : <Avatar name={result.chatTitle} size={48} />}
+        {/* 28, the size of the board's search row (7.4.8 A, "Which two faces"). */}
+        {result.chat ? <ChatAvatar chat={result.chat} size={28} /> : <Avatar name={result.chatTitle} size={28} />}
         <span className="global-search-text">
           <span className="global-search-line">
             <span className="global-search-title">{result.chatTitle}</span>

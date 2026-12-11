@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Components/WNAvatarPreview.swift, NativeAvatarBubble.swift and
 // WNIdentityPalette.swift
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { classes } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
@@ -41,6 +41,48 @@ export function initials(name: string): string {
 
 /** The design's text size in an avatar: 10 in 28, 16 in 48, 44 in 128. */
 export const initialsSize = (diameter: number) => Math.round(diameter * 0.34);
+
+/**
+ * Two overlapping circles in the box of one: a group (board 7.4.8 A, "Overlap means group"; Brian, 11 December 2026).
+ * `front` is drawn at the bottom left over `back` at the top right, each `inner` wide; both are given that size by the
+ * caller. With `ring`, the front one has a ring in the colour behind it (`--avatar-ring`), so that two faces separate.
+ */
+export function AvatarPair({
+  size,
+  inner,
+  back,
+  front,
+  ring = false,
+  testId,
+}: {
+  size: number;
+  inner: number;
+  back: ReactNode;
+  front: ReactNode;
+  ring?: boolean;
+  testId?: string;
+}) {
+  return (
+    <span
+      className={classes("ui-avatar-pair", ring && "ui-avatar-pair-ring")}
+      style={{ width: size, height: size, ["--avatar-ring-width" as string]: `${Math.max(1.5, size / 26)}px` }}
+      aria-hidden
+      data-testid={testId}
+    >
+      <span className="ui-avatar-pair-back" style={{ width: inner, height: inner }}>
+        {back}
+      </span>
+      <span className="ui-avatar-pair-front" style={{ width: inner, height: inner }}>
+        {front}
+      </span>
+    </span>
+  );
+}
+
+/** A plain circle, the board's tint: behind a group's own picture. */
+export function AvatarBack({ size }: { size: number }) {
+  return <span className="ui-avatar ui-avatar-back" style={{ width: size, height: size }} />;
+}
 
 export function Avatar({
   name,

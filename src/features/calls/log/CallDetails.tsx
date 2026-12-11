@@ -9,7 +9,7 @@ import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { PaneHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
 import { Button, EmptyState, ErrorState, Icon, LoadingState } from "../../../ui";
-import { ChatAvatar } from "../../chats/ChatRow";
+import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { profileAddress } from "../../profile/rules";
