@@ -32,6 +32,7 @@ describe("the invite protocol note", () => {
       "## 8. Limits and questions for Brian",
       "## 9. What the next cards need",
       "## 10. Sources",
+      "## 11. Group links (#418)",
     ]);
     for (const [, anchor] of doc.matchAll(/\]\(#([^)]+)\)/g)) {
       const slug = (heading: string) => heading.slice(3).toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-");

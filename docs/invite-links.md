@@ -176,7 +176,9 @@ carry over as code. This is what the current app has, by part of the plan.
   (`src/features/lock/OpenedLinks.tsx`, `src/features/invites/invited.ts`). Before there is a profile it is kept in the
   sign-up draft, and onboarding opens at the inviter's welcome (`src/features/onboarding/InvitedHeader.tsx`) in place of
   Welcome; after the name, the chat.
-- Group links wait for the group-link spike (task 19).
+- Group links are proposed by the group-link spike (task 19, #418) in
+  [spikes/418-group-links.md](spikes/418-group-links.md) and [invite-protocol.md](invite-protocol.md), section 11, and
+  wait for Brian's answers there. Not built.
 
 ### Contacts without a chat
 
