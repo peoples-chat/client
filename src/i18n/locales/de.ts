@@ -409,7 +409,6 @@ export const de: Translation = {
   "devices.code-continue": "Fortfahren",
   "devices.code-cancel": "Abbrechen",
   "devices.code-try-again": "Erneut versuchen",
-  "devices.offer-title": "Auf einem anderen Gerät angemeldet?",
   "devices.offer-action": "Dieses Gerät verknüpfen",
   "devices.later": "Später",
   "devices.from-backup": "Nachrichten oberhalb wurden aus einem Backup wiederhergestellt",

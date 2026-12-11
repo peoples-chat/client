@@ -412,7 +412,6 @@ export const fr: Translation = {
   "devices.code-continue": "Continuer",
   "devices.code-cancel": "Annuler",
   "devices.code-try-again": "Réessayer",
-  "devices.offer-title": "Déjà connecté sur un autre appareil ?",
   "devices.offer-action": "Associer cet appareil",
   "devices.later": "Plus tard",
   "devices.from-backup": "Les messages ci-dessus ont été restaurés à partir d’une sauvegarde",

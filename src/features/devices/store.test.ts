@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AccountItem, DeviceLinkPrompt } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../backend/fake";
-import { bannerOf, createDeviceLinks, hasDeviceGroup, offersNewDeviceLink } from "./store";
+import { bannerOf, bringChatsDue, createDeviceLinks, hasDeviceGroup, offersNewDeviceLink } from "./store";
 
 const [ava, bo] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
@@ -256,6 +256,51 @@ describe("the new device after a sign-in with the key", () => {
     backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
     await links.bind(scope);
     expect(offersNewDeviceLink(links.state())).toBe(false);
+  });
+});
+
+// #422, UI spec U34: the screen comes once; the chat list's card is the way back while the device is not linked.
+describe("bringing the chats over, afterwards", () => {
+  it("is due once the screen was answered, and not while it is offered", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    links.noteSetupFinished(account);
+    await links.bind(scope);
+    expect(bringChatsDue(links.state())).toBe(false);
+    links.dismissNewDeviceOffer();
+    expect(bringChatsDue(links.state())).toBe(true);
+  });
+
+  it("is due at a later start, when no screen is offered", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+    expect(bringChatsDue(links.state())).toBe(true);
+  });
+
+  it("is put away for this launch with Not now", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    links.dismissBringChats();
+    expect(bringChatsDue(links.state())).toBe(false);
+  });
+
+  it("is not due once linked, once started fresh, while a link runs, or with nothing to link to", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    expect(bringChatsDue(links.state())).toBe(true);
+    expect(bringChatsDue({ ...links.state(), startedFresh: true })).toBe(false);
+    expect(bringChatsDue({ ...links.state(), signIns: [] })).toBe(false);
+    expect(bringChatsDue({ ...links.state(), signIns: [fakeSignIn(phone)] })).toBe(false);
+    expect(bringChatsDue({ ...links.state(), available: false })).toBe(false);
+    const snapshot = links.state().snapshot!;
+    expect(bringChatsDue({ ...links.state(), snapshot: { ...snapshot, newDevice: { type: "waitingForAnswer" } } })).toBe(false);
+    backend.setDevices(account, { linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true }), fakeLinkedDevice(phone)] });
+    await settled(() => expect(hasDeviceGroup(links.state())).toBe(true));
+    expect(bringChatsDue(links.state())).toBe(false);
   });
 });
 

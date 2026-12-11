@@ -409,7 +409,6 @@ export const it: Translation = {
   "devices.code-continue": "Continua",
   "devices.code-cancel": "Annulla",
   "devices.code-try-again": "Riprova",
-  "devices.offer-title": "Hai effettuato l’accesso su un altro dispositivo?",
   "devices.offer-action": "Collega questo dispositivo",
   "devices.later": "Più tardi",
   "devices.from-backup": "I messaggi sopra sono stati ripristinati da un backup",

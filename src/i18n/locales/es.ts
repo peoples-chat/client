@@ -410,7 +410,6 @@ export const es: Translation = {
   "devices.code-continue": "Continuar",
   "devices.code-cancel": "Cancelar",
   "devices.code-try-again": "Volver a intentar",
-  "devices.offer-title": "¿Has iniciado sesión en otro dispositivo?",
   "devices.offer-action": "Vincular este dispositivo",
   "devices.later": "Más tarde",
   "devices.from-backup": "Los mensajes de arriba se restauraron de una copia de seguridad",

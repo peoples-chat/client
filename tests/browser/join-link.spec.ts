@@ -82,18 +82,16 @@ async function openDevices(page: Page, testInfo: TestInfo) {
   await expect(page.getByTestId("page-devices")).toBeVisible();
 }
 
-test.describe("entry point 1: Signed in on another device? after the setup", () => {
+test.describe("entry point 1: the screen after the setup", () => {
   test("is offered once the chats open, and Link this device shows this device's code", async ({ page }, testInfo) => {
     await page.goto(app(testInfo, "signins&setup"));
     await holdOtherDevice(page);
+    // The screen in place of the chats since #422 (UI spec U34); tests/browser/after-key.spec.ts shows it.
     const offer = page.getByTestId("join-offer");
-    await expect(offer).toContainText("Signed in on another device?");
-    await expect(offer).toContainText("Link this device to your other device to bring your chats here.");
-    await expect(offer.getByTestId("confirm")).toHaveText("Link this device");
-    await expect(offer.getByTestId("cancel")).toHaveText("Not now");
+    await expect(offer).toContainText("Your chats are on your other device");
+    await expect(offer.getByTestId("join-offer-link")).toHaveText(isDesktop(testInfo) ? "Link this computer" : "Link this phone");
     await fits(page);
-    await shot(page, "1-offer", testInfo);
-    await offer.getByTestId("confirm").click();
+    await offer.getByTestId("join-offer-link").click();
     const sheet = page.getByTestId("join-link-sheet");
     await expect(sheet.getByTestId("link-code")).toBeVisible();
     await expect(sheet.getByRole("heading", { level: 2 }).first()).toHaveText(
@@ -113,7 +111,7 @@ test.describe("entry point 1: Signed in on another device? after the setup", () 
   test("links once the other device scanned and approved, then shows what came over", async ({ page }, testInfo) => {
     await page.goto(app(testInfo, "signins&setup"));
     await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 300, approveAfter: 300 }));
-    await page.getByTestId("join-offer").getByTestId("confirm").click();
+    await page.getByTestId("join-offer").getByTestId("join-offer-link").click();
     const sheet = page.getByTestId("join-link-sheet");
     await expect(sheet.getByTestId("link-linked")).toBeVisible();
     await expect(sheet.getByTestId("link-linked")).toContainText("Linked.");
@@ -126,10 +124,10 @@ test.describe("entry point 1: Signed in on another device? after the setup", () 
     expect(await calls(page, "confirmDeviceLinkMatch")).toEqual([]);
   });
 
-  test("put away with Not now is not offered again", async ({ page }, testInfo) => {
+  test("put away with I no longer have that device is not offered again", async ({ page }, testInfo) => {
     await page.goto(app(testInfo, "signins&setup"));
     const offer = page.getByTestId("join-offer");
-    await offer.getByTestId("cancel").click();
+    await offer.getByTestId("join-offer-no-device").click();
     await expect(offer).toHaveCount(0);
     await expect(page.getByTestId("chats")).toBeVisible();
     await expect(page.getByTestId("join-link-sheet")).toHaveCount(0);
