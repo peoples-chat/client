@@ -116,6 +116,12 @@ export function createNavigation() {
       set({ section, listVisible: state.listVisible || section === "settings" });
     },
 
+    /** The chat list with no chat open, in view also where it was hidden (#518: after switching profile). */
+    showChatList() {
+      root = "chats";
+      set({ ...opened("chats", null), section: "chats", listVisible: true });
+    },
+
     /** Opens something in the current section; `within` is the page it was reached from, where back leads. */
     select(id: string, within: string | null = null) {
       set(opened(state.section, id, within));

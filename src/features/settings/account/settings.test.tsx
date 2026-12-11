@@ -403,6 +403,77 @@ describe("switching", () => {
     expect(switches(backend)).toHaveLength(1);
   });
 
+  const section = () => screen.getByTestId("shell").getAttribute("data-section");
+
+  /** The Chats section of the profile, its list in view and no chat open (#518). */
+  async function expectChatsOf(index: number) {
+    await waitFor(() => expect(section()).toBe("chats"));
+    expect(activeRef()).toBe(id(index));
+    expect(screen.queryByTestId("switcher")).toBeNull();
+    expect(screen.getByTestId("list").hidden).toBe(false);
+    expect(within(screen.getByTestId("list")).getByTestId("chats")).toBeTruthy();
+    expect(screen.queryByTestId("composer")).toBeNull();
+    // A phone shows the list alone; a desktop its empty pane beside it.
+    if (window.innerWidth < 600) expect(screen.queryByTestId("main")).toBeNull();
+  }
+
+  describe.each([
+    ["desktop", 1280],
+    ["phone", 390],
+  ])("opens the chosen profile's chats (#518), on a %s", (_, width) => {
+    beforeEach(() => {
+      window.innerWidth = width;
+    });
+    const settings = async (count: number) => {
+      const backend = await open(count);
+      fireEvent.click(await screen.findByTestId(width < 600 ? "open-settings" : "rail-profile"));
+      await screen.findByTestId("switch-profile");
+      return backend;
+    };
+
+    it("with one other profile", async () => {
+      await settings(2);
+      press("switch-profile");
+      press(`profile-${id(1)}`);
+      await expectChatsOf(1);
+    });
+
+    it("with several", async () => {
+      await settings(4);
+      press("switch-profile");
+      press(`profile-${id(2)}`);
+      await expectChatsOf(2);
+    });
+
+    it("stays in the settings when the switch is cancelled", async () => {
+      await settings(3);
+      press("switch-profile");
+      press("sheet-close");
+      await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
+      expect(section()).toBe("settings");
+      expect(screen.getByTestId("settings-home")).toBeTruthy();
+      expect(activeRef()).toBe(id(0));
+    });
+
+    it("stays in the settings when the switch fails", async () => {
+      const backend = await settings(3);
+      backend.fail("activateAccountScope", { code: "AccountUnlinked", accountRef: id(1) });
+      press("switch-profile");
+      press(`profile-${id(1)}`);
+      await screen.findByTestId("toast");
+      expect(section()).toBe("settings");
+      expect(screen.getByTestId("switcher")).toBeTruthy();
+    });
+
+    it("stays in the settings when the current profile is chosen", async () => {
+      await settings(3);
+      press("switch-profile");
+      press(`profile-${id(0)}`);
+      await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
+      expect(section()).toBe("settings");
+    });
+  });
+
   it("leads to adding another", async () => {
     await openSettings(2);
     press("switch-profile");
