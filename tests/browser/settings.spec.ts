@@ -109,8 +109,9 @@ test("switching", async ({ page }, testInfo) => {
   await shot(page, "switcher", testInfo);
   await page.getByRole("button", { name: /Sofie Lund/ }).click();
   await expect(page.getByTestId("switcher")).toBeHidden();
-  // The settings stay open.
-  await expect(page.getByTestId("settings-home").getByTestId("account-summary")).toContainText("Sofie Lund");
+  // The chosen profile's chats open (#518).
+  await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "chats");
+  await expect(page.getByTestId("list").getByTestId("chats")).toBeVisible();
 
   await page.clock.install();
   await openSettings(page, testInfo, "?accounts=2&fail=activateAccountScope:AccountUnlinked");

@@ -23,6 +23,19 @@ describe("the stack", () => {
     expect(navigation.back()).toBe(false);
   });
 
+  it("shows the chat list with no chat open, from the settings, also where the list was hidden (#518)", () => {
+    navigation.select("a");
+    navigation.toggleList();
+    navigation.showSection("settings");
+    navigation.select("appearance");
+    navigation.showChatList();
+    const { section, items, listVisible } = navigation.state();
+    expect([section, items.chats, listVisible]).toEqual(["chats", null, true]);
+    expect(levelOf(navigation.state())).toBe("list");
+    // The chats are the root: back leads nowhere, not to the settings.
+    expect(navigation.back()).toBe(false);
+  });
+
   it("goes back from a page opened within another page to that page, then to the list (#1001)", () => {
     navigation.showSection("settings");
     navigation.select("more");

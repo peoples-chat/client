@@ -44,6 +44,7 @@ import { theme } from "./theme";
 import { threads } from "./threads";
 import { timeline } from "./timeline";
 import { ui } from "./ui";
+import { updates } from "./updates";
 import { voice } from "./voice";
 
 export const en = {
@@ -91,5 +92,6 @@ export const en = {
   threads,
   timeline,
   ui,
+  updates,
   voice,
 } as const;

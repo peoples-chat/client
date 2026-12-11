@@ -69,7 +69,14 @@ function Marks({ account, active, attention }: { account: AccountItem; active: b
   );
 }
 
-function ProfileRows({ accounts, onChosen }: { accounts: AccountItem[]; onChosen: () => void }) {
+/** `onChosen` follows a successful choice; `switched` tells whether another profile is the active one now. */
+function ProfileRows({
+  accounts,
+  onChosen,
+}: {
+  accounts: AccountItem[];
+  onChosen: (switched: boolean) => void;
+}) {
   const { exit, state } = useAccountExit();
   const { activeAccountRef } = useSession();
   const attention = useAttention();
@@ -89,8 +96,9 @@ function ProfileRows({ accounts, onChosen }: { accounts: AccountItem[]; onChosen
       disabled={state.busy || state.activating !== null}
       data-testid={`profile-${account.accountIdHex}`}
       onClick={() => {
+        const switched = account.label !== activeAccountRef;
         void exit.activate(account).then((active) => {
-          if (active) onChosen();
+          if (active) onChosen(switched);
         });
       }}
     />
@@ -115,6 +123,7 @@ function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSig
 
 export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const { navigation } = useApp();
   const { exit } = useAccountExit();
   const { activeAccountRef } = useSession();
   const { state } = useAccounts();
@@ -124,7 +133,14 @@ export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
     <Sheet title={t("accountSettings.switch-profile")} onClose={onClose} data-testid="switcher">
       {state.status === "ready" && (
         <>
-          <ProfileRows accounts={switcherAccounts(state.accounts, first)} onChosen={onClose} />
+          <ProfileRows
+            accounts={switcherAccounts(state.accounts, first)}
+            onChosen={(switched) => {
+              onClose();
+              // Another profile leads to its chats (#518). White Noise stays in the settings (AccountsView.swift).
+              if (switched) navigation.showChatList();
+            }}
+          />
           <KeyMissingRows
             accounts={state.accounts}
             onSignIn={() => {
