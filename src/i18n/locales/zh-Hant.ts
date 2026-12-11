@@ -740,7 +740,6 @@ export const zhHant: Translation = {
   "groupLifecycle.rejoin-confirm": "重新加入群組",
   "groupLifecycle.rejoin-decline": "拒絕邀請",
   "groupLifecycle.rejoin-failed": "無法套用此邀請。請檢視最新邀請並重試。",
-  "groupLifecycle.quarantined": "隔離的群組",
   "groupLifecycle.quarantined-loading": "正在載入隔離的群組",
   "groupLifecycle.quarantined-empty": "沒有隔離的群組",
   "groupLifecycle.quarantined-empty-detail": "此個人檔案中的所有已儲存群組均已成功載入。",

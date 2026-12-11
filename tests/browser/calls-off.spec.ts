@@ -72,7 +72,7 @@ test("off: the Calls section says why, without New call, and its button opens De
 
   // Back to Calls: the log and New call.
   if (isPhone(testInfo)) {
-    // Back from Developer tools, More settings and the settings to the section the user was in.
+    // Back from Developer tools, Advanced and the settings to the section the user was in.
     for (let step = 0; step < 4 && !(await page.getByTestId("tab-calls").isVisible()); step++) {
       await page.locator('[data-testid="back"]:visible').first().click();
     }

@@ -37,8 +37,13 @@ export interface NavigationState {
   items: Readonly<Record<Section, string | null>>;
   /** Whether the details beside it are open. */
   details: Readonly<Record<Section, boolean>>;
-  /** The page an open item was reached from, such as More settings for Notifications; back leads there. */
+  /** The page an open item was reached from, such as Advanced for Relays and servers; back leads there. */
   within: Readonly<Record<Section, string | null>>;
+  /**
+   * The pages an open item was reached through, the first nearest the list; `within` is the last. Back leads to each in
+   * turn (U13: Relays and servers → Advanced → Privacy).
+   */
+  trail: Readonly<Record<Section, readonly string[]>>;
   listVisible: boolean;
   activeAccountRef: string | null;
   pendingProfile: string | null;
@@ -51,6 +56,7 @@ export interface NavigationState {
 const nothingOpen: NavigationState["items"] = { chats: null, calls: null, settings: null };
 const noDetails: NavigationState["details"] = { chats: false, calls: false, settings: false };
 const notWithin: NavigationState["within"] = nothingOpen;
+const noTrail: NavigationState["trail"] = { chats: [], calls: [], settings: [] };
 
 export type Level = "list" | "pane" | "details";
 
@@ -63,7 +69,7 @@ export function levelOf({ section, items, details }: NavigationState): Level {
 /** How many screens of a phone's stack lie below this one. Settings are opened from a root list. */
 export function depthOf(state: NavigationState): number {
   const level = levelOf(state);
-  const inner = level !== "list" && state.within[state.section] !== null ? 1 : 0;
+  const inner = level !== "list" ? state.trail[state.section].length : 0;
   return (state.section === "settings" ? 1 : 0) + { list: 0, pane: 1, details: 2 }[level] + inner;
 }
 
@@ -73,6 +79,7 @@ export function createNavigation() {
     items: nothingOpen,
     details: noDetails,
     within: notWithin,
+    trail: noTrail,
     listVisible: true,
     activeAccountRef: null,
     pendingProfile: null,
@@ -90,12 +97,15 @@ export function createNavigation() {
     for (const listener of [...listeners]) listener();
   }
 
-  function opened(section: Section, id: string | null, within: string | null = null): Partial<NavigationState> {
+  /** `trail`: the pages it was reached through, as `NavigationState.trail`. */
+  function opened(section: Section, id: string | null, trail: readonly string[] = []): Partial<NavigationState> {
+    const kept = id === null ? [] : trail;
     return {
       items: { ...state.items, [section]: id },
       // Choosing lands on the thing itself, also when it was open with its details.
       details: { ...state.details, [section]: false },
-      within: { ...state.within, [section]: id === null ? null : within },
+      within: { ...state.within, [section]: kept.at(-1) ?? null },
+      trail: { ...state.trail, [section]: kept },
       messageTarget: null,
     };
   }
@@ -124,7 +134,11 @@ export function createNavigation() {
 
     /** Opens something in the current section; `within` is the page it was reached from, where back leads. */
     select(id: string, within: string | null = null) {
-      set(opened(state.section, id, within));
+      const { section } = state;
+      // Opened from the page in view, back leads to it and on to where it was reached from (U13: Relays and servers →
+      // Advanced → Privacy).
+      const before = within !== null && state.items[section] === within ? state.trail[section] : [];
+      set(opened(section, id, within === null ? [] : [...before, within]));
     },
 
     setDetails(shown: boolean) {
@@ -135,8 +149,10 @@ export function createNavigation() {
     back(): boolean {
       const level = levelOf(state);
       if (level === "details") set({ details: { ...state.details, [state.section]: false } });
-      else if (level === "pane") set(opened(state.section, state.within[state.section]));
-      else if (state.section === "settings") set({ section: root });
+      else if (level === "pane") {
+        const trail = state.trail[state.section];
+        set(opened(state.section, trail.at(-1) ?? null, trail.slice(0, -1)));
+      } else if (state.section === "settings") set({ section: root });
       else return false;
       return true;
     },
@@ -190,7 +206,14 @@ export function createNavigation() {
     /** Nothing of one account stays open in another. */
     accountChanged(activeAccountRef: string | null) {
       if (activeAccountRef === state.activeAccountRef) return;
-      set({ activeAccountRef, items: nothingOpen, details: noDetails, within: notWithin, messageTarget: null });
+      set({
+        activeAccountRef,
+        items: nothingOpen,
+        details: noDetails,
+        within: notWithin,
+        trail: noTrail,
+        messageTarget: null,
+      });
     },
 
     /** The main screens are gone. They start afresh when they come back. */
@@ -201,6 +224,7 @@ export function createNavigation() {
         items: nothingOpen,
         details: noDetails,
         within: notWithin,
+        trail: noTrail,
         listVisible: true,
         messageTarget: null,
       });

@@ -30,12 +30,12 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("the Radio row is in the settings, after Linked devices", async ({ page }, testInfo) => {
+test("the Radio row is in the settings, after Chats and storage (U13)", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   const rows = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
-  await expect(rows.nth(1)).toHaveText("Radio");
-  await expect(rows.nth(0)).toHaveText("Linked devices");
+  await expect(rows.nth(6)).toHaveText("Radio");
+  await expect(rows.nth(5)).toHaveText("Chats and storage");
   await fits(page);
   await shot(page, "settings-row", testInfo);
 });

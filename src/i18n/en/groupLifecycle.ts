@@ -139,7 +139,9 @@ export const groupLifecycle = {
   "rejoin-failed": "Couldn’t apply this request. Review the latest offer and try again.",
 
   // whitenoise-ios/whitenoise-ios/Settings/QuarantinedGroupsView.swift and QuarantinedGroupsViewModel.swift
-  quarantined: "Quarantined groups",
+  // Its row on Advanced, and the page's title (UI spec U13, #415); White Noise's "Quarantined groups"
+  "could-not-open": "Chats that could not be opened",
+  "could-not-open-hint": "Groups this device couldn’t read, to try again",
   "quarantined-loading": "Loading quarantined groups",
   "quarantined-empty": "No quarantined groups",
   "quarantined-empty-detail": "Every stored group for this profile hydrated successfully.",

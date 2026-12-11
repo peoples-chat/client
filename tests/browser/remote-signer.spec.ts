@@ -2,6 +2,7 @@
 // The remote signer (NIP-46): sign-in from the start and from adding a profile, and the account's signer in settings, on
 // the fake back end at both widths, light and dark. Screenshots in evidence/914.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 const link = "bunker://key?relay=wss://relay.example&secret=s";
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -145,9 +146,9 @@ test("sign-in: loading, the connection code, a browser check and failures", asyn
 async function openAccount(page: Page, testInfo: TestInfo, search: string) {
   await page.goto(`/tests/browser/settings/index.html${search}`);
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-profile").click();
-  await page.getByTestId("profile-key").click();
-  await expect(page.getByTestId("page-keys")).toBeVisible();
+  // Advanced's "Signer app" (U13).
+  await openSettingsRow(page, "signer");
+  await expect(page.getByTestId("page-signer")).toBeVisible();
 }
 
 test("account: the signer's status and what each state offers", async ({ page }, testInfo) => {

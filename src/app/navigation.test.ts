@@ -49,6 +49,33 @@ describe("the stack", () => {
     expect(navigation.state().items.settings).toBeNull();
   });
 
+  it("goes back through each page a page was reached through, one screen each (U13: Relays → Advanced → Privacy)", () => {
+    navigation.showSection("settings");
+    navigation.select("privacy");
+    navigation.select("advanced", "privacy");
+    navigation.select("relays", "advanced");
+    const at = () => [navigation.state().items.settings, navigation.state().within.settings, depthOf(navigation.state())];
+    expect(at()).toEqual(["relays", "advanced", 4]);
+    navigation.back();
+    expect(at()).toEqual(["advanced", "privacy", 3]);
+    navigation.back();
+    expect(at()).toEqual(["privacy", null, 2]);
+    navigation.back();
+    expect(navigation.state().items.settings).toBeNull();
+  });
+
+  it("starts the way back afresh where a page is opened from elsewhere", () => {
+    navigation.showSection("settings");
+    navigation.select("privacy");
+    navigation.select("advanced", "privacy");
+    // As openSettingsPage does it: Relays named with its parent, from a page that is not that parent.
+    navigation.select("appearance");
+    navigation.select("relays", "advanced");
+    expect(navigation.state().trail.settings).toEqual(["advanced"]);
+    navigation.back();
+    expect([navigation.state().items.settings, navigation.state().within.settings]).toEqual(["advanced", null]);
+  });
+
   it("forgets where a page was opened from when another is chosen, or the account changes", () => {
     navigation.showSection("settings");
     navigation.select("keys", "profile");

@@ -12,6 +12,8 @@ export const systemSettings = {
   // White Noise's name of the page. Ours is "relays-and-servers" (m-relays, s-m-relays; #1057).
   "relays-hint": "The servers that carry your messages",
   developer: "Developer tools",
+  // Its line on Advanced (UI spec U13, #415)
+  "developer-hint": "Checks for finding faults",
   retry: "Retry",
   "try-again": "Try again",
   "could-not-load": "Couldn't load this screen",

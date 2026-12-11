@@ -8,12 +8,18 @@ export const accountSettings = {
   // Home and profiles
   appearance: "Appearance",
   pages: "Settings sections",
-  // The revised m-settings, m-settings-more and m-profile
+  // The settings home and Advanced (UI spec U13, #415), and m-profile
   "open-profile": "Open your profile, {name}",
-  more: "More settings",
-  "more-hint": "Notifications, storage, advanced",
   advanced: "Advanced",
   "advanced-hint": "Most people never need to change these.",
+  "profile-key-and-id": "Profile key and ID",
+  "profile-key-and-id-hint": "See your public ID",
+  "signer-app": "Signer app",
+  "signer-app-hint": "The app that holds your profile key",
+  "other-profiles": "Other profiles",
+  "other-profiles-none": "Add a profile on this device",
+  "delete-my-profile": "Delete my profile",
+  "erase-everything": "Erase everything",
   "profile-key": "Profile key",
   // The row "Back up your profile" and what this device knows of the backup (#410, UI spec U8). {day} is a date.
   "backup-none": "Not backed up yet. Your profile key is only on this device.",

@@ -245,7 +245,10 @@ describe("the rows of the profiles", () => {
     await waitFor(() =>
       expect(picture(screen.getAllByTestId("account-summary")[0] as HTMLElement)).toBe(profilePictureSrc(backend, scopeId, ownPicture)),
     );
-    fireEvent.click(await screen.findByTestId("switch-profile"));
+    // Other profiles, on Advanced behind Privacy (U13).
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+    fireEvent.click(await screen.findByTestId("other-profiles"));
     const rows = await screen.findByTestId("switcher");
     expect(picture(within(rows).getByTestId(`profile-${other.accountIdHex}`))).toBe(
       profilePictureSrc(backend, scopeId, withPicture),

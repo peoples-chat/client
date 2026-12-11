@@ -2,6 +2,7 @@
 // The settings' headers, rows and headings against the design (m-settings, d-settings, m-notifications, m-key-export,
 // m-profile), at both widths, light and dark (#930).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -13,15 +14,10 @@ async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
-/** The pages whose rows are under More settings (m-settings-more). */
-const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
-
-/** A page of the settings; `keys` is the profile's "Profile key" (the revised m-profile). */
+/** A page of the settings; `keys` is Advanced's "Profile key and ID" (U13). */
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await openSettings(page, testInfo, search);
-  if (underMore.has(id)) await page.getByTestId("settings-more").click();
-  await page.getByTestId(`settings-${id === "keys" ? "profile" : id}`).click();
-  if (id === "keys") await page.getByTestId("profile-key").click();
+  await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
 
@@ -50,13 +46,13 @@ test("the home: the phone's page header, the computer's smaller profile block, t
     expect(await border(page, ".list-header")).toBe("0px");
   }
   // Every row has its 22 px icon.
-  for (const id of ["devices", "appearance", "privacy", "help", "more"]) {
+  for (const id of ["invite", "devices", "notifications", "appearance", "privacy", "storage", "help"]) {
     await expect(page.getByTestId(`settings-${id}`).locator(".ui-row-icon svg")).toHaveAttribute("width", "22");
   }
   await shot(page, "settings-home", testInfo);
 });
 
-test("the profile key page has no profile block of its own: it is opened from the profile", async ({ page }, testInfo) => {
+test("the profile key page has no profile block of its own: it is opened from Advanced", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "keys");
   await expect(page.getByTestId("page-keys").getByTestId("account-summary")).toHaveCount(0);
   await shot(page, "settings-account", testInfo);

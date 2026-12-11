@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// More settings' "Relays and servers" row and the page's "Other servers" (boards 1.8.1 More settings and 1.8.11, #1057), at
-// both widths, light and dark.
+// Advanced's "Relays and servers" row (U13, #415; before, More settings') and the page's "Other servers" (board 1.8.11,
+// #1057), at both widths, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openAdvanced } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -14,15 +15,14 @@ async function fits(page: Page) {
 async function openMore(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${search}`);
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-more").click();
-  await expect(page.getByTestId("more-settings")).toBeVisible();
+  await openAdvanced(page);
 }
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("More settings names the row Relays and servers", async ({ page }, testInfo) => {
+test("Advanced names the row Relays and servers", async ({ page }, testInfo) => {
   await openMore(page, testInfo);
   await expect(page.getByTestId("settings-relays")).toHaveText("Relays and serversThe servers that carry your messages");
   await fits(page);

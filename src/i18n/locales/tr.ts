@@ -733,7 +733,6 @@ export const tr: Translation = {
   "groupLifecycle.rejoin-confirm": "Gruba yeniden katıl",
   "groupLifecycle.rejoin-decline": "Daveti reddet",
   "groupLifecycle.rejoin-failed": "Bu davet uygulanamadı. En son teklifi inceleyip yeniden deneyin.",
-  "groupLifecycle.quarantined": "Karantinadaki Gruplar",
   "groupLifecycle.quarantined-loading": "Karantinadaki gruplar yükleniyor",
   "groupLifecycle.quarantined-empty": "Karantinada grup yok",
   "groupLifecycle.quarantined-empty-detail": "Bu profil için saklanan tüm gruplar başarıyla yüklendi.",

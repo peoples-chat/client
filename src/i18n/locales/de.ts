@@ -741,7 +741,6 @@ export const de: Translation = {
   "groupLifecycle.rejoin-confirm": "Gruppe erneut beitreten",
   "groupLifecycle.rejoin-decline": "Einladung ablehnen",
   "groupLifecycle.rejoin-failed": "Diese Einladung konnte nicht angewendet werden. Prüfe das aktuelle Angebot und versuche es erneut.",
-  "groupLifecycle.quarantined": "Gruppen in Quarantäne",
   "groupLifecycle.quarantined-loading": "Gruppen in Quarantäne werden geladen",
   "groupLifecycle.quarantined-empty": "Keine Gruppen in Quarantäne",
   "groupLifecycle.quarantined-empty-detail": "Alle für dieses Profil gespeicherten Gruppen wurden erfolgreich geladen.",

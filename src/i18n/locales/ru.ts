@@ -757,7 +757,6 @@ export const ru: Translation = {
   "groupLifecycle.rejoin-confirm": "Вступить в группу повторно",
   "groupLifecycle.rejoin-decline": "Отклонить приглашение",
   "groupLifecycle.rejoin-failed": "Не удалось применить это приглашение. Просмотрите последнее предложение и попробуйте ещё раз.",
-  "groupLifecycle.quarantined": "Группы в карантине",
   "groupLifecycle.quarantined-loading": "Загрузка групп в карантине",
   "groupLifecycle.quarantined-empty": "Нет групп в карантине",
   "groupLifecycle.quarantined-empty-detail": "Все сохранённые группы этого профиля успешно загружены.",

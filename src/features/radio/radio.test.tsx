@@ -86,13 +86,13 @@ async function pair(port: string) {
 const text = (testId: string) => screen.getByTestId(testId).textContent;
 
 describe("the Radio row in Settings", () => {
-  it("is there where the device can pair a radio, after Linked devices", async () => {
+  it("is there where the device can pair a radio, after Chats and storage (U13)", async () => {
     await openSettings();
     await screen.findByTestId("settings-radio");
     const rows = within(screen.getByRole("navigation", { name: "Settings sections" }))
       .getAllByRole("button")
       .map((row) => row.dataset.testid);
-    expect(rows.indexOf("settings-radio")).toBe(rows.indexOf("settings-devices") + 1);
+    expect(rows.indexOf("settings-radio")).toBe(rows.indexOf("settings-storage") + 1);
   });
 
   it("is not there where it can't, as on a device without a radio link", async () => {

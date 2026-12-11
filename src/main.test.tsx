@@ -151,7 +151,10 @@ describe("the app as it starts", () => {
     await press("rail-profile");
     expect((await shown("version")).textContent).toContain("1.2.3");
     expect(within(await shown("settings-home")).getByText("Ava Lind")).toBeTruthy();
-    await press("switch-profile");
+    // Other profiles are on Advanced, behind Privacy (U13).
+    await press("settings-privacy");
+    await press("settings-advanced");
+    await press("other-profiles");
     expect(within(await shown("switcher")).getByText("Bo Marsh")).toBeTruthy();
     expect(called("openAccountAttention")).toBe(true);
   });
@@ -160,7 +163,9 @@ describe("the app as it starts", () => {
     backend.setAccounts([fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Ava Lind")]);
     await start();
     await press("rail-profile");
-    await press("add-profile");
+    await press("settings-privacy");
+    await press("settings-advanced");
+    await press("other-profiles");
     await shown("add-profile-sheet");
     await shown("sign-in");
     await createProfile("Second");
@@ -204,7 +209,9 @@ describe("the app as it starts", () => {
     const lastActivated = () => backend.calls("activateAccountScope").at(-1);
 
     await press("rail-profile");
-    await press("add-profile");
+    await press("settings-privacy");
+    await press("settings-advanced");
+    await press("other-profiles");
     const sheet = await shown("add-profile-sheet");
     fireEvent.click(within(sheet).getByTestId("sign-in"));
     // Half way: the checks wait for the person, or the chats would open without a press (#433).

@@ -765,7 +765,6 @@ export const fr: Translation = {
   "groupLifecycle.rejoin-confirm": "Rejoindre à nouveau le groupe",
   "groupLifecycle.rejoin-decline": "Refuser l’invitation",
   "groupLifecycle.rejoin-failed": "Impossible d’appliquer cette invitation. Examinez la dernière proposition et réessayez.",
-  "groupLifecycle.quarantined": "Groupes en quarantaine",
   "groupLifecycle.quarantined-loading": "Chargement des groupes en quarantaine",
   "groupLifecycle.quarantined-empty": "Aucun groupe en quarantaine",
   "groupLifecycle.quarantined-empty-detail": "Tous les groupes stockés pour ce profil ont été chargés correctement.",

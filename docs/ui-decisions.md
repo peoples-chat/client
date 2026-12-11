@@ -34,14 +34,14 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 23 | Accounts | One account left after sign-out | Unsettled: Mac moves in, iOS asks | 213, 208, 247 |
 | 24 | Accounts | Removing a selected background account | Always asks | 213 |
 | 25 | Accounts | Account signed out elsewhere | Cleared at once, onboarding at once | 208 |
-| 26 | Settings | Account page | None since #1001: its rows are on the profile page and under More settings | 247, 1001 |
+| 26 | Settings | Account page | None since #1001: Sign out on the profile page, the rest on Privacy → Advanced (#415) | 247, 1001, 415 |
 | 27 | Settings | Profile row and its place | Design since #1001: the top row opens the profile | 242, 1001 |
 | 28 | Settings | "Username" | Short public key; "Verified Nostr Address" | 247, 242 |
 | 29 | Settings | Key export form | Design's: 12 characters, once (#976); protected copy only (#1052) | 247, 976, 1052 |
 | 30 | Settings | Key export result | Save as a file, or a QR code with the text (#976) | 247, 976 |
 | 31 | Settings | Copied key on the clipboard | Leaves after two minutes, this device only (#976) | 247, 976 |
 | 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
-| 33 | Settings | Erase app data | More settings → Advanced, last (#1001); erases everything on this device (#942) | 247, 942, 1001 |
+| 33 | Settings | Erase app data | "Erase everything", Privacy → Advanced, last (#415); erases everything on this device (#942) | 247, 942, 1001, 415 |
 | 34 | Chat list | Filters | Fixed chips All, Direct, Groups, Archived; no folders; left groups stay in the list | 219, 978, 1079 |
 | 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
 | 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
@@ -105,7 +105,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 94 | Safety | Blocked page; moderation team | Own page; Block and Report hidden | 244, 243 |
 | 95 | Devices | Linking a device and new sign-ins | WN's emoji flow, not the design's QR | 246 |
 | 96 | Devices | Devices page wording, buttons, default name | WN's; "Computer" etc. | 246 |
-| 97 | Settings | Settings home rows | Revised m-settings and More settings (#1001) | 248, 1001 |
+| 97 | Settings | Settings home rows | Eight rows, Invite people first; Advanced behind Privacy (UI spec U13, #415) | 248, 1001, 415 |
 | 98 | Settings | Notifications page | WN's switches, no push | 248, 253 |
 | 99 | Settings | Chats and storage, Relays | WN's content | 248 |
 | 100 | Settings | Swipes as buttons | Trash buttons, Refresh | 248 |
@@ -345,7 +345,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 4. Settings: account and keys
 
 ### 26. Account page
-- **Update 2026-12-09 (#437):** since #1001 (2026-12-04, "Settings home, profile and Advanced, as the revised 1.8.1") there is no Account page (`AccountPage.tsx` was removed). The settings home's top row opens the own profile page, which ends with three rows: "Profile key" (the key export, see 29 to 31), "Sign out" and "Delete profile". Erase app data is the last row of More settings, under "Advanced" (see 33). The line "Built" below describes the page before #1001.
+- **Update 2026-12-11 (#415):** there is no Account page since #1001 (`AccountPage.tsx` was removed). Since #415 (UI spec U13) the settings home's top row opens the own profile page, which ends with "Sign out". The other rows are on Advanced, Privacy's last row: "Profile key and ID" (the key export, see 29 to 31), "Signer app" where a signer app holds the key, "Other profiles", and at the end "Delete my profile" and "Erase everything" (see 33). This replaces the update of 2026-12-09 (#437), which described #1001's profile page with Profile key, Sign out and Delete profile. The line "Built" below describes the page before #1001.
 - **Built:** the design's Account page holding White Noise's Profile Keys, Delete and Sign Out; Erase is on it too.
 - **White Noise:** those are rows on the settings home (`SettingsView.swift`); Erase is in Privacy & Security.
 - **Design:** `m-account`.
@@ -399,7 +399,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `delete-*`.
 
 ### 33. Erase app data
-- **Update 2026-12-09 (#437):** since #1001 (2026-12-04) the row is not on an Account page (there is none) but the last row of More settings, under "Advanced", after Relays and servers, Quarantined groups and Developer tools. Its hint is "Signs out every profile and permanently removes all peoples.chat data from this device." What it does is as #942 left it, below. "Still open: its place" now compares More settings → Advanced with White Noise's Privacy & Security.
+- **Update 2026-12-11 (#415):** since #415 (UI spec U13) the row is "Erase everything", the last row of Privacy → Advanced, after "Delete my profile". Its hint is "Signs out every profile and permanently removes all peoples.chat data from this device." What it does is as #942 left it, below. It is behind Privacy, as White Noise has it in Privacy & Security, so "Still open: its place" is settled. This replaces the update of 2026-12-09 (#437), which put it under More settings (#1001); More settings is gone.
 - **Built:** on the Account page, as White Noise does it since #942. One Rust command (`eraseAppData`) removes every account on this device only (no relay is asked anything, so it works offline), closes the runtime, empties the storage folder except its lock file, deletes `notification-preferences.json`, and starts the runtime again, empty. The front end then resets its own settings. Read-only profiles no longer block it. The row uses White Noise's text ("permanently removes all peoples.chat data").
 - **Changed in #942:** before, it signed each account out (asking relays to delete key packages), removed accounts one by one, left the storage folder and the preferences file, and was refused while a read-only account existed. The Fable review of 2026-12-02 (F4) found that wrong.
 - **White Noise:** in Privacy & Security; `AppState.eraseAppData` removes each account locally, `closeForAppErasure`, `AppDataErasure.eraseClosedRuntime` and `clearContainerFiles`.
@@ -931,7 +931,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 15. Settings
 
 ### 97. Settings home rows
-- **Update 2026-12-09 (#437):** since #1001 (2026-12-04) the settings are the revised `m-settings` and `m-settings-more` (`pages.ts`, `pageIds.ts`). The home: the profile row (opens the own profile; its QR icon the code), "Add profile", or the other profile (several: "Switch profile") that opens the switcher, then Linked devices, Radio (only where a radio can be paired: over USB on a computer, #1031), Appearance, Privacy (on every device since #1005; Blocked is its first row), Desktop (computers only), Help, and "More settings" ("Notifications, storage, advanced"). More settings: Notifications and Chats and storage, then "Advanced" ("Most people never need to change these."): Relays and servers (named so since #1057), Quarantined groups, Developer tools, and Erase app data last. Diagnostics & Improvements is not offered (#1021). Profile key, Sign out and Delete profile are rows of the own profile page. The line "Built" below describes the home before #1001.
+- **Update 2026-12-11 (#415):** since #415 (UI spec U13, boards 7.9.1, 7.9.11 and 7.9.13) the home has eight rows under the profile row (which opens the own profile; its QR icon the code): "Invite people" (a new one-time invite, #393), Linked devices, Notifications, Appearance, Privacy (Blocked is its first row, #1005), Chats and storage, Radio (only where a radio can be paired, #1031) and Help; a computer has Desktop as a ninth, before Help. "More settings" is gone. Privacy's last row is "Advanced" ("Most people never need to change these."), each row with one line: Relays and servers (named so since #1057), Profile key and ID, Signer app (only where a signer app holds the key), Other profiles (adds a profile, or opens the switcher), Chats that could not be opened (White Noise's Quarantined groups) and Developer tools; then Delete my profile and Erase everything. Diagnostics & Improvements is not offered (#1021). The own profile page ends with "Back up your profile" (#410, UI spec U8; the same page as Profile key and ID) and Sign out. This replaces the update of 2026-12-09 (#437), which described #1001's home and More settings. The line "Built" below describes the home before #1001.
 - **Built:** "Chats and storage" (design's row holding White Noise's Data Usage and Manage Storage), "Notifications", "Relays", "Diagnostics & Improvements", "Developer Tools" as top-level rows; Desktop (computers), Quarantined, Blocked as own pages. Privacy is phone-only (app lock).
 - **White Noise:** Notifications, Data Usage, Manage Storage, Relays, Developer Tools top level; Diagnostics under Privacy & Security.
 - **Design:** Account, Linked devices, Appearance, Chats and storage, Notifications, Privacy (with "Relays and servers" inside), Help, Invite friends (`m-settings`, `m-privacy`).

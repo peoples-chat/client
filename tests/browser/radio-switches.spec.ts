@@ -23,7 +23,6 @@ test.beforeEach(async ({ page }) => {
 
 test("Notifications: A contact comes within radio range, off until turned on", async ({ page }, testInfo) => {
   await openSettings(page, testInfo);
-  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-notifications").click();
   const row = page.getByTestId("radio-in-range");
   await expect(row).toHaveAttribute("aria-checked", "false");

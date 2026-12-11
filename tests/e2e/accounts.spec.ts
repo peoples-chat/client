@@ -46,8 +46,9 @@ test("a second account in the same app: its own chats, and switching between the
   await expect(chatRow(alice.page, "Bob")).toBeVisible();
 
   await test.step("Alice adds a second profile, Alma", async () => {
-    await alice.page.getByTestId("rail-profile").click();
-    await alice.page.getByTestId("add-profile").click();
+    // Advanced's "Other profiles", behind Privacy (U13).
+    await openSettings(alice, "advanced");
+    await alice.page.getByTestId("other-profiles").click();
     const sheet = alice.page.getByTestId("add-profile-sheet");
     await sheet.getByTestId("create-account").click();
     await sheet.getByTestId("name").fill("Alma");
@@ -82,8 +83,8 @@ test("a second account in the same app: its own chats, and switching between the
   });
 
   await test.step("back as Alice: her chat with Bob, and not Alma's", async () => {
-    await alice.page.getByTestId("rail-profile").click();
-    await alice.page.getByTestId("switch-profile").click();
+    await openSettings(alice, "advanced");
+    await alice.page.getByTestId("other-profiles").click();
     await alice.page.getByTestId("switcher").locator('[data-testid^="profile-"]').filter({ hasText: "Alice" }).click();
     await expect(alice.page.getByTestId("switcher")).toHaveCount(0);
     await expect(alice.page.getByTestId("account-summary").first()).toContainText("Alice");

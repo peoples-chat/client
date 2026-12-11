@@ -740,7 +740,6 @@ export const zhHans: Translation = {
   "groupLifecycle.rejoin-confirm": "重新加入群组",
   "groupLifecycle.rejoin-decline": "拒绝邀请",
   "groupLifecycle.rejoin-failed": "无法应用此邀请。请查看最新邀请并重试。",
-  "groupLifecycle.quarantined": "隔离的群组",
   "groupLifecycle.quarantined-loading": "正在加载隔离的群组",
   "groupLifecycle.quarantined-empty": "没有隔离的群组",
   "groupLifecycle.quarantined-empty-detail": "此资料中的所有已存储群组均已成功加载。",

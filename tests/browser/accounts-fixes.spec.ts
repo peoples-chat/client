@@ -3,6 +3,7 @@
 // that follows the system's text size, and high contrast (forced colors). The diagnostics question it also had is gone
 // (#1021, no-diagnostics.spec.ts).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -30,13 +31,10 @@ const app = (search = "") => `/tests/browser/system-settings/index.html?${search
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(app(search));
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  // These pages are under More settings (m-settings-more).
-  if (underMore.has(id)) await page.getByTestId("settings-more").click();
-  await page.getByTestId(`settings-${id}`).click();
+  // Relays, quarantined groups and the developer tools are on Advanced, behind Privacy (U13).
+  await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
-
-const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
 
 test("Add is offered only for an address iOS takes", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "relays");
@@ -55,7 +53,7 @@ test("Add is offered only for an address iOS takes", async ({ page }, testInfo) 
 
 test("text follows the system's text size", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "notifications");
-  // A subtitle of the open page: on a phone, the pages it was reached through (More settings' row has one) stay behind it.
+  // A subtitle of the open page: on a phone, the pages it was reached through stay behind it.
   const subtitle = '[data-testid="page-notifications"] .ui-row-subtitle';
   await expect(page.locator(subtitle).first()).toBeVisible();
   const bodySize = () => page.evaluate(() => Number.parseFloat(getComputedStyle(document.body).fontSize));
@@ -117,9 +115,9 @@ test("high contrast: on and off, the chosen option and the selected row stay tol
   expect(on.knob).not.toBe(on.track);
   expect(on.track).not.toBe(off.track);
   if (isDesktop(testInfo)) {
-    // The row of the page that is open, in the list of settings: More settings, which holds Notifications.
+    // The row of the page that is open, in the list of settings: Notifications (U13).
     const outline = await page
-      .getByTestId("settings-more")
+      .getByTestId("settings-notifications")
       .evaluate((row) => getComputedStyle(row).outlineStyle);
     expect(outline).toBe("solid");
   }

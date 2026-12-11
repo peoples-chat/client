@@ -763,7 +763,6 @@ export const fi: Translation = {
   "groupLifecycle.rejoin-confirm": "Liity ryhmään uudelleen",
   "groupLifecycle.rejoin-decline": "Hylkää kutsu",
   "groupLifecycle.rejoin-failed": "Tätä kutsua ei voitu ottaa käyttöön. Tarkista uusin tarjous ja yritä uudelleen.",
-  "groupLifecycle.quarantined": "Karanteenissa olevat ryhmät",
   "groupLifecycle.quarantined-loading": "Ladataan karanteenissa olevia ryhmiä",
   "groupLifecycle.quarantined-empty": "Ei karanteenissa olevia ryhmiä",
   "groupLifecycle.quarantined-empty-detail": "Kaikki tämän profiilin tallennetut ryhmät ladattiin onnistuneesti.",

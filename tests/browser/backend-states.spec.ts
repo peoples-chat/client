@@ -14,7 +14,7 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
 
   await openSettings(page, "?hold=appInfo", desktop);
   await expect(page.getByTestId("version-loading")).toHaveText("Loading…");
-  await expect(page.getByTestId("switch-profile")).toBeVisible();
+  await expect(page.getByTestId("settings-invite")).toBeVisible();
   await shot("loading");
 
   await openSettings(page, "?refuse=appInfo", desktop);
@@ -25,11 +25,11 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   await shot("failed");
 
   // With the keyboard: after the profile in the rail, or the header's back button, come the profile row, its code, the
-  // profiles, the pages and then the button (the revised m-settings, #1001). The fake can pair a radio (#1031).
+  // rows and then the button (U13, #415). The fake can pair a radio (#1031).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
   await expect(page.getByTestId("settings-radio")).toBeVisible();
-  const pages = ["devices", "radio", "appearance", "privacy", "desktop", "help", "more"];
-  for (const id of ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
+  const pages = ["invite", "devices", "notifications", "appearance", "privacy", "storage", "radio", "desktop", "help"];
+  for (const id of ["settings-profile", "open-share", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }

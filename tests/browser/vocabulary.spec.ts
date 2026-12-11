@@ -3,6 +3,7 @@
 // profile key (board 7.3.5), somebody's profile, the settings' version line, and the sign-in's server step. No White Noise
 // source: White Noise says account, private key, relay and npub here; the words are the spec's.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -39,6 +40,7 @@ test("the own profile says profile, and keeps “Verified Nostr address” (7.9.
   await expect(own).toBeVisible();
   await expect(page.getByLabel("Verified Nostr address", { exact: true })).toBeVisible();
   await expect(page.getByTestId("profile-key")).toContainText("Back up your profile");
+  await expect(page.getByTestId("sign-out")).toBeVisible();
   await expect(own).not.toContainText(/\baccount|private key|npub/i);
   await fits(page);
   await shot(page, "own-profile", testInfo);
@@ -48,8 +50,8 @@ test("the profile key is backed up, and its keys are a public key and the unprot
   page,
 }, testInfo) => {
   await openSettings(page, testInfo);
-  await page.getByTestId("settings-profile").click();
-  await page.getByTestId("profile-key").click();
+  // Advanced's "Profile key and ID" (U13).
+  await openSettingsRow(page, "keys");
   await expect(page.getByRole("region", { name: "Back up your profile" })).toBeVisible();
   await shot(page, "profile-key", testInfo);
   await expect(page.getByTestId("key-more-options")).toHaveText("More optionsPublic key and unprotected profile key");

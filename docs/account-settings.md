@@ -6,19 +6,25 @@ language.
 | File | What it holds |
 | --- | --- |
 | `SettingsHome.tsx`, `pages.ts` | The list of the settings section, and its pages. Another feature adds its page to `pages.ts` |
-| `pageIds.ts` | Where a page's row is: on the home, on the profile (`keys`), or under More settings (`more`) |
-| `MoreSettingsPage.tsx` | More settings: Notifications, Chats and storage, then "Advanced" with Erase last |
+| `pageIds.ts` | Where a page's row is: on the home, or on another page, such as Advanced (`advanced`) behind Privacy |
+| `AdvancedPage.tsx`, `advancedPages.ts` | Advanced: its rows, Other profiles, then Delete my profile and Erase everything |
 | `Profiles.tsx` | The profile's name and key, the switcher, and "Choose a profile" |
-| `ProfileKeyPage.tsx`, `Keys.tsx` | The profile key page, and reading and exporting keys |
+| `ProfileKeyPage.tsx`, `Keys.tsx` | The profile key page and the signer app's page, and reading and exporting keys |
 
-## Where things are (the revised 1.8.1, 1.8.2 and 2.1.1, #1001)
+## Where things are (UI spec U13, #415)
 
-- The home's top row opens the profile; its QR icon opens the code. The profile page ends with Profile key, Sign out and
-  Delete profile.
-- The home's last row, More settings, holds Notifications and Chats and storage, then "Advanced": Relays, Quarantined
-  groups, Developer tools and Erase app data. Diagnostics, which the task also puts there, is not offered (#1021).
+- The home's top row opens the profile; its QR icon opens the code. The profile page ends with Back up your profile
+  (#410, UI spec U8: whether the key was backed up) and Sign out.
+- Then eight rows: Invite people (a new one-time invite, #393: the share sheet on a phone, the "Invite people" dialog on a
+  computer), Linked devices, Notifications, Appearance, Privacy, Chats and storage, Radio (where a radio can be paired)
+  and Help. A computer has Desktop as a ninth, before Help.
+- Privacy's last row, Advanced, holds what most people never need, each row with one line: Relays and servers, Profile key
+  and ID, Signer app (only where a signer app holds the key), Other profiles (add, or the switcher), Chats that could not
+  be opened (White Noise's quarantined groups) and Developer tools; then Delete my profile and Erase everything.
+  Diagnostics is not offered (#1021). Profile key and ID opens the same page as Back up your profile; the home's row
+  that stays chosen, and where back leads, is the one it was opened from (`trail`).
 - A page reached from another page is opened with `navigation.select(id, parent)` (or `openSettingsPage`): back leads to the
-  parent, on a phone's stack and in the pane beside the list.
+  parent, and on to the page that one was reached from (`trail`), on a phone's stack and in the pane beside the list.
 - On a computer the rail has no settings icon: the avatar opens the settings, and is ringed while they are open.
 | `AppearancePage.tsx`, `density.ts` | Theme, density, language. The chat list and the timeline read `useDensity().metrics` |
 | `exit.ts` | Leaving an account, switching and erasing: longer than the screen that started it |

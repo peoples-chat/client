@@ -40,7 +40,8 @@ test("deleting a profile leaves its chats: the other person sees that, and canno
   const npub = await ownNpub(alice);
 
   await test.step("Alice deletes her profile, after typing its name", async () => {
-    await openSettings(alice, "profile");
+    // "Delete my profile", on Advanced behind Privacy (U13).
+    await openSettings(alice, "advanced");
     await alice.page.getByTestId("delete-profile").click();
     const sheet = alice.page.getByTestId("leave-sheet");
     await expect(sheet.getByTestId("leave-confirm")).toBeDisabled();

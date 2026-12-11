@@ -2,6 +2,7 @@
 // #1051: "profile", not "account", in the key's texts (boards 1.1.2, 1.1.3, 1.8.4, 1.9.1 and 5.1.2). The screens that
 // changed, with their screenshots: the sign-in field, the create-profile key card, the key export, the new sign-in card.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { openSettingsRow } from "./advanced";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -47,9 +48,8 @@ test("the new profile's key card says profile key", async ({ page }, testInfo) =
 test("the export is Back up your profile, and saves a profile key file", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-profile").click();
-  // "Profile key" opens the export itself (#1052).
-  await page.getByTestId("profile-key").click();
+  // Advanced's "Profile key and ID" (U13) opens the export itself (#1052).
+  await openSettingsRow(page, "keys");
   const sheet = page.getByRole("region", { name: "Back up your profile" });
   await expect(sheet).toBeVisible();
   await shot(page, "profile-key-page", testInfo);
