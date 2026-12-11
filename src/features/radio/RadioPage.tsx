@@ -5,10 +5,11 @@
 // is), the warning for another preset, pairing another, how many contacts have a radio on each mesh, and whose radio was
 // heard lately, with the hops of the route to it (#1070). On Windows and Linux they say that radios pair over USB there
 // (#1045). Before pairing the page is short (UI spec U23, #427): two sentences, "Pair a radio", and the USB line where it
-// applies, since pairing fails without it; the rest shows once a radio is paired.
+// applies, since pairing fails without it; the rest shows once a radio is paired. Right after pairing, the sheet that
+// offers the suggested settings (#487).
 import { useCallback } from "react";
 import { useApp, useNavigation } from "../../app/context";
-import type { RadioContactsView, RadioState } from "../../backend/backend";
+import type { RadioContactsView, RadioState, RadioView } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
@@ -19,7 +20,9 @@ import { personLines, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
 import { radioPrivacyPageId } from "./RadioPrivacy";
+import { RadioSettingsSheet } from "./RadioSettingsCheck";
 import { connectionKey, heardText, meshRows, pairsByUsbOnly, presetText } from "./rules";
+import { offerAfterPairing, usePairingOffer } from "./settingsCheck";
 import { thisRadioPageId } from "./ThisRadio";
 import { useRadio } from "./useRadio";
 import "./radio.css";
@@ -70,7 +73,22 @@ export function RadioPage() {
       </p>
       {contacts && <ByMesh contacts={contacts} />}
       {contacts && <Heard contacts={contacts} />}
+      <PairingOffer scopeId={scopeId} radio={state.radio} />
     </div>
+  );
+}
+
+/** After pairing, the suggested settings where they differ from the radio's, or the radio's are outside the law (#487). */
+function PairingOffer({ scopeId, radio }: { scopeId: string | null; radio: RadioView }) {
+  const offer = usePairingOffer();
+  if (!offer || offer.scopeId !== scopeId) return null;
+  return (
+    <RadioSettingsSheet
+      scopeId={offer.scopeId}
+      radio={radio}
+      check={offer.check}
+      onClose={() => offerAfterPairing(null)}
+    />
   );
 }
 

@@ -8,6 +8,8 @@
 //   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
 //   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
 //   ?radio=far    the USB radio is on another preset; ?radio=none: no radio is plugged in or nearby
+//   ?radio=upper  the USB radio is outside Denmark's limits; ?radioContacts=one, ?radioApply=refuse|ignore and
+//                 ?contactsMove: below (#487)
 //   ?airtime=ms   the airtime the radio path used this hour
 //   ?tap=a,b      taps the elements with these test ids in turn (below)
 import { createRoot } from "react-dom/client";
@@ -82,6 +84,26 @@ if (params.get("radio") === "far") {
     spreadingFactor: 11,
     codingRate: 5,
   });
+}
+// ?radio=upper: the USB radio is on 869.9 MHz at 22 dBm, above Denmark's 25 mW there (#487).
+if (params.get("radio") === "upper") {
+  backend.radio.plug(FAKE_RADIO_PORT, { ...fakeRadio, name: "Upper radio", frequencyKhz: 869_900 });
+}
+// ?radioContacts=one: only one contact has a MeshCore radio, too few for a consensus (#487).
+if (params.get("radioContacts") === "one") backend.radio.setContactRadio(fakePeople[1]?.accountIdHex ?? "", false);
+// ?radioApply=refuse: the radio refuses new settings; ?radioApply=ignore: it says yes and keeps its own (#487).
+const radioApply = params.get("radioApply");
+if (radioApply === "refuse" || radioApply === "ignore") backend.radio.onSettings(radioApply);
+// ?contactsMove: a button outside the app, `harness-contacts-move`, moves the contacts' radios to the preset of
+// ?radio=far, as their new records would (#487).
+if (params.has("contactsMove")) {
+  const move = document.createElement("button");
+  move.textContent = "Contacts move";
+  move.dataset.testid = "harness-contacts-move";
+  move.style.cssText = "position:fixed;left:0;bottom:0;opacity:0.01;z-index:-1";
+  move.onclick = () =>
+    backend.radio.setContactPreset({ frequencyKhz: 869_525, bandwidthHz: 250_000, spreadingFactor: 11, codingRate: 5 });
+  document.body.append(move);
 }
 // ?airtime=12400: the app used this many milliseconds of the hour's airtime, the oldest of it freeing up in 23 minutes
 // (#1071).

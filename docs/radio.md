@@ -902,8 +902,8 @@ real runtime, the App Group root is locked while kept and free before the task e
 
 The core of "verify the radio's settings when pairing, and offer to reconfigure it" (Brian, 10 December 2026):
 `src-tauri/src/radio/settings.rs` (the rules), `apply.rs` (a part of the path), `settings_view.rs` (the wire), and
-`radioSettingsCheck` and `applyRadioSettings` in `commands/radio.rs`. New for peoples.chat: White Noise has no radio. No
-screen calls them yet; the screens are their own task.
+`radioSettingsCheck` and `applyRadioSettings` in `commands/radio.rs`. New for peoples.chat: White Noise has no radio. The
+screens are [below](#the-screens-487).
 
 **Inputs.** The radio in use and its settings as it reported them (frequency, bandwidth, SF, CR and transmit power: what
 `radioState` reads); the country, an ISO 3166-1 code the screens pass from the device's region setting, never a
@@ -974,3 +974,24 @@ three accounts (`the_settings_are_checked_against_the_law_and_the_contacts_recor
 `a_failed_apply_says_so_and_leaves_the_record_as_it_was`); `tests/radio_transport/meshcore.rs` against the fake
 companion radio over TCP (the two frames and the read-back; a refusal at once, too much power, a radio that keeps its
 own); and `src/backend/radio.test.ts` (the fake back end, which knows Denmark only, and the real commands' wire).
+
+### The screens (#487)
+
+`src/features/radio/RadioSettingsCheck.tsx` and `settingsCheck.ts` (the words and what is kept on the device):
+
+- **After pairing**, Pair a radio checks the radio and, where the suggestion differs from the radio's settings or the
+  settings are outside the law, Radio opens a sheet: the radio's settings and the suggested ones, why (the contacts'
+  count, or the country's community and its site), what happens to the power, the country checked for, and "Use these
+  settings" / "Keep mine". Settings outside the law come first, in the warning card; "Keep mine" stays and says what it
+  means. Nothing is offered when the check finds nothing to change, or fails.
+- **Applying** shows progress and can't be closed meanwhile; then the values the radio reported back, or what went wrong
+  (refused, no answer, link lost, not taken with the values read back, not allowed, no radio) and that nothing changed,
+  with Try again.
+- **This radio** has a Settings row ("EU/UK (Narrow), as most of your contacts", "Differs from most of your contacts",
+  "Not allowed in Denmark") with Review where there is something to do, and a Country row.
+- **When the contacts move** to another preset, This radio shows one quiet notice with Review and Not now, never a sheet.
+  The suggestion last seen per radio (by public key) is kept in `localStorage`; the first one This radio sees is the
+  baseline, so a radio paired before this check gets no notice for what was already so.
+- **The country** is the device's region from its language settings (`navigator.languages`: the first tag with a region,
+  else the first language's likely one), never a location; the person can choose one of the list's countries instead
+  (kept in `localStorage`) or go back to the region.

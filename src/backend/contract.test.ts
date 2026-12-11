@@ -109,10 +109,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     why: "#423 (UI spec U35) is the back end only; #424 shows what each chat waits for, and Turn On Now is another card",
     names: ["accountDevicesActivation"],
   },
-  {
-    why: "#486 is the core of the radio settings check; the screens that show it and ask before applying are their own task",
-    names: ["radioSettingsCheck", "applyRadioSettings"],
-  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 

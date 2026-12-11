@@ -3,7 +3,8 @@
 // chevron but not the page, so its rows are the radio card's (`radio-card-details`). The Forget row and its dialog came
 // here from RadioPage.tsx, which adapted them from the earlier peoples.chat client (origin/main):
 // src/screens/RadioSettings.tsx. Brian allowed taking the radio code from main (2026-12-03).
-// This radio: model, firmware, battery, link and port, and the hour's airtime, all read-only; and Forget.
+// This radio: model, firmware, battery, link and port, and the hour's airtime, all read-only; the check of its
+// settings, where they can be changed on request (#487, RadioSettingsCheck.tsx); and Forget.
 import { useState } from "react";
 import { useApp } from "../../app/context";
 import type { RadioState, RadioView } from "../../backend/backend";
@@ -11,6 +12,7 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { ConfirmDialog, Icon, ListRow, LoadingState, SectionHeading, toasts } from "../../ui";
+import { SettingsCheckSection } from "./RadioSettingsCheck";
 import { airtimeRows, batteryText, connectionKey } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
@@ -31,6 +33,7 @@ export function ThisRadioPage() {
       {radio ? (
         <>
           <About radio={radio} />
+          {scopeId !== null && <SettingsCheckSection scopeId={scopeId} radio={radio} version={state} />}
           <Airtime state={state} />
           <p className="settings-hint" data-testid="this-radio-read-only">
             {t("radio.this-read-only")}

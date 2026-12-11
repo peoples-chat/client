@@ -130,6 +130,8 @@ export interface FakeRadioControl {
   radioCopyOf(groupIdHex: string, messageIdHex: string, how?: FakeArrival): void;
   /** What the paired radio does when the app sets its settings (#486): takes them, refuses, or says yes and keeps its own. */
   onSettings(answer: "take" | "refuse" | "ignore"): void;
+  /** The contacts' radios move to `preset` (EU/UK (Narrow) at first), as their records then say (#487). */
+  setContactPreset(preset: Omit<RadioSettingsView, "txPowerDbm">): void;
 }
 
 /** What the radio tells with a received message (#1081): `null` where it tells nothing. */
@@ -300,6 +302,13 @@ export function createFakeRadio(
 
   /** What the paired radio does when the app sets its settings (#486). */
   let settingsAnswer: "take" | "refuse" | "ignore" = "take";
+  /** The preset of the contacts' radios (#487). */
+  let contactPreset: Omit<RadioSettingsView, "txPowerDbm"> = {
+    frequencyKhz: 869_618,
+    bandwidthHz: 62_500,
+    spreadingFactor: 8,
+    codingRate: 8,
+  };
   const settingsOf = (radio: FakeRadio): RadioSettingsView => ({
     frequencyKhz: radio.frequencyKhz,
     bandwidthHz: radio.bandwidthHz,
@@ -388,6 +397,10 @@ export function createFakeRadio(
     },
     onSettings(answer) {
       settingsAnswer = answer;
+    },
+    setContactPreset(preset) {
+      contactPreset = { ...preset };
+      changed();
     },
   };
 
@@ -483,15 +496,14 @@ export function createFakeRadio(
           : [],
       };
     },
-    /** As `RadioPath::check_settings`: the contacts' radios are on the expected preset (EU/UK (Narrow)). */
+    /** As `RadioPath::check_settings`: the contacts' radios are on `contactPreset`, EU/UK (Narrow) at first. */
     checkSettings(accountIdHex: string, country: string | null): RadioSettingsCheckView | null {
       if (!paired) return null;
       const contacts = onMeshCore.filter((contact) => contact !== accountIdHex && contactRadios.has(contact));
-      const preset = { frequencyKhz: 869_618, bandwidthHz: 62_500, spreadingFactor: 8, codingRate: 8 };
       return checkSettings(
         settingsOf(paired.radio),
         country,
-        contacts.map(() => preset),
+        contacts.map(() => contactPreset),
       );
     },
     /** As `RadioPath::apply_settings`. */
