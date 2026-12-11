@@ -8,6 +8,11 @@
   --color-surface-muted: #f2f5f0;
   --color-bubble-in: #edf1eb;
   --color-media-placeholder: #d5ded3;
+  /* The plain circle behind a group's own picture (board 7.4.8 A). */
+  --color-group-back: #c9d6c8;
+  /* The ring that parts a group's two faces: the colour behind them, which lists and dialogs set where it differs. */
+  --avatar-ring: var(--color-bg);
+  --avatar-ring-width: 2px;
   --color-border: #e1e6de;
   --color-control-off: #7c897f;
   --color-control-knob: #ffffff;
@@ -142,6 +147,7 @@
     --color-surface-muted: #18221c;
     --color-bubble-in: #1f2b24;
     --color-media-placeholder: #2a382f;
+    --color-group-back: #34463a;
     --color-border: #28342c;
     --color-control-off: #5a6a5f;
     --color-control-knob: #eaefe8;
@@ -182,6 +188,7 @@
   --color-surface-muted: #18221c;
   --color-bubble-in: #1f2b24;
   --color-media-placeholder: #2a382f;
+  --color-group-back: #34463a;
   --color-border: #28342c;
   --color-control-off: #5a6a5f;
   --color-control-knob: #eaefe8;

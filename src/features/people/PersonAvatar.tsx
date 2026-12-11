@@ -9,13 +9,24 @@ import { profilePictureSrc } from "../../backend/people";
 import { Avatar } from "../../ui";
 
 /** A person in a list: their picture when one is known, else their initials. */
-export function PersonAvatar({ accountIdHex, name, size }: { accountIdHex: string; name: string; size?: number }) {
+export function PersonAvatar({
+  accountIdHex,
+  name,
+  size,
+  pictureUrl = null,
+}: {
+  accountIdHex: string;
+  name: string;
+  size?: number;
+  /** The address their profile names, as this device has it, for when no row on screen shows their picture. */
+  pictureUrl?: string | null;
+}) {
   const backend = useOptionalBackend();
   const scopeId = useActiveScopeId();
   const own = useActiveAccount();
   const seen = usePersonAvatarSrc(scopeId, accountIdHex);
   const isOwn = own?.accountIdHex.toLowerCase() === accountIdHex.toLowerCase();
-  const src =
-    seen ?? (isOwn && backend && scopeId !== null ? profilePictureSrc(backend, scopeId, own.pictureUrl ?? null) : null);
+  const address = isOwn ? (own.pictureUrl ?? null) : pictureUrl;
+  const src = seen ?? (backend && scopeId !== null ? profilePictureSrc(backend, scopeId, address) : null);
   return <Avatar name={name} publicKey={accountIdHex} size={size} src={src} />;
 }

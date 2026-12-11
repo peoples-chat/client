@@ -715,6 +715,44 @@ button.ui-row-selected:active:not(:disabled) {
   color: var(--color-text-muted);
 }
 
+/* A group: two overlapping circles in the box of one (board 7.4.8 A). */
+.ui-avatar-pair {
+  position: relative;
+  flex-shrink: 0;
+  display: block;
+}
+
+.ui-avatar-pair-back,
+.ui-avatar-pair-front {
+  position: absolute;
+  display: flex;
+  border-radius: 50%;
+}
+
+.ui-avatar-pair-back {
+  top: 0;
+  right: 0;
+}
+
+.ui-avatar-pair-front {
+  bottom: 0;
+  left: 0;
+}
+
+/* The colour behind the row: lists set --avatar-ring where they have another. */
+.ui-avatar-pair-ring .ui-avatar-pair-front {
+  box-shadow: 0 0 0 var(--avatar-ring-width) var(--avatar-ring);
+}
+
+.ui-avatar-back {
+  background: var(--color-group-back);
+}
+
+.ui-modal,
+.ui-menu {
+  --avatar-ring: var(--color-surface-raised);
+}
+
 .ui-badge {
   min-width: 22px;
   min-height: 22px;

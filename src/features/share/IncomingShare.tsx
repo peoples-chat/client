@@ -12,7 +12,7 @@ import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, useT } from "../../i18n";
 import { ListRow, LoadingState, SearchField, Sheet, toasts } from "../../ui";
-import { ChatAvatar } from "../chats/ChatRow";
+import { ChatAvatar } from "../chats/ChatAvatar";
 import { departureOf, titleOf } from "../chats/preview";
 import { allChatsQuery, useChatScope, useChatSearch, useChatWindow } from "../chats/useChats";
 import { appLockOf } from "../lock/appLock";

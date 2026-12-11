@@ -218,17 +218,20 @@
 }
 
 .chat-open:active {
+  --avatar-ring: var(--color-surface-muted);
   background: var(--color-surface-muted);
 }
 
 @media (hover: hover) {
   .chat-row:hover .chat-open {
+    --avatar-ring: var(--color-surface-muted);
     background: var(--color-surface-muted);
   }
 }
 
 .chat-row.chat-selected .chat-open,
 .chat-row.chat-menu-open .chat-open {
+  --avatar-ring: var(--color-primary-soft);
   background: var(--color-primary-soft);
 }
 

@@ -13,7 +13,7 @@ import { useDesktopSystem } from "../desktop/DesktopIntegration";
 import { type CallAccount, callNotificationsOn, useIncomingCallNotice } from "./incomingNotice";
 import { AlertDialog, Button, Icon, type IconName, toasts, useLatest } from "../../ui";
 import { requestVoiceMessage } from "../voice/voiceRequest";
-import { ChatAvatar } from "../chats/ChatRow";
+import { ChatAvatar } from "../chats/ChatAvatar";
 import { titleOf } from "../chats/preview";
 import { useChatRow } from "../chats/useChats";
 import { usePhoneSystem } from "../lock/phoneSystem";
