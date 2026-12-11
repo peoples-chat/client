@@ -269,3 +269,87 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
 | This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `src-tauri/src/calls/mod.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
+
+## 11. Group links (#418)
+
+Proposed by spike #418, not built, and waiting for Brian's answers in
+[spikes/418-group-links.md](spikes/418-group-links.md), section 5, which also says what the invited person sees and
+proposes the cards. It is the invite of the sections above with a group on the admin's side; what is not said here is
+as above.
+
+**Why this way.** Only an active admin may add someone; the Marmot spec has no external join, and a non-admin may ask
+for an admin-gated change only by "an application payload or feature-owned request flow"
+(`protocol-core/group-messaging.md:47-64` at marmot `487afcd1`). The token in a direct chat with an admin is that
+payload, and the admin's device makes the Add with `invite_members`.
+
+**Two kinds,** after Brian's rule of 9 December 2026 (only a one-time link skips the request):
+
+- a **one-time group invite**: one person, once, 7 days, can be turned off; the admin's device adds the person;
+- a **group link**: anyone, until turned off; the admin's device records a request, "Mor asks to join Familien", and
+  adds the person when the admin approves.
+
+### 11.1 How a token names a group
+
+- The link is the admin's: `https://on.peoples.chat/<admin's npub>#g.<token>`, the token as in section 4. `g.` says
+  that the link is for a group, and nothing about which. An app that reads only section 2's form sees a profile link
+  (the `#` part is not 22 characters) and starts an ordinary request.
+- The record in `invites.json`, on the device that made the link, gets two fields: `groupIdHex`, the group, and
+  `kind`, `once` or `link`. A record without `groupIdHex` is a person's invite, as now. The group is named nowhere
+  else: not in the link, the page or the token message.
+- A `link` record also keeps its requests: who, in which direct chat, when, and `waiting`, `approved` or `declined`.
+- The token message is section 5's, unchanged: kind 9910, `{"v":1,"token":"<22 characters>"}`, sent once in the
+  direct chat with the admin that the joiner's app starts or reuses.
+
+### 11.2 The joiner's side
+
+As section 5, steps 2 and 3, with the line of the spike's section 3 in the chat. A welcome to a group whose author is
+the admin of a group link this device opened is shown as today's invitation, marked as from that link.
+
+### 11.3 The admin's device checks
+
+For a group record, the rules of section 6 change so:
+
+1. The chat is a direct chat of two of this account, the admin and one other, not blocked, archived or declined. It
+   may be a request (then its welcome's author is the other person, as in rule 3) or a chat accepted before: the two may
+   have talked already, and the joiner's app reuses that chat.
+2. The token message's sender is the other person; only the first token message of that person in the chat counts.
+3. The token is one of this account's records on this device. A `once` record is `open` and the message is under 7
+   days after it was made (section 6, rule 5). A `link` record is not `off`.
+4. The account is still an active admin of the group, the group has not ended, and the joiner is not already a member.
+
+**When:** as in section 6, for each token message as it arrives and once at start, now over every direct chat with a
+token message, not only requests. A chat whose token was dealt with is not checked again (the record says so).
+
+Anything else leaves the chat as it is, with nothing said to the joiner.
+
+### 11.4 What the admin's device then does
+
+- **`once`:** the record becomes `used`, written to the file; then `invite_members(group, [joiner])`; then the direct
+  chat is accepted if it was a request (spike question 2). If the Add fails (no KeyPackage, MDK busy, the app closed),
+  the next start finds a `used` record whose joiner is not a member and tries again; the admin is told when it cannot.
+- **`link`:** a request is written to the record as `waiting`, and the app tells `groupJoinRequest`. Approve: the
+  request becomes `approved`, then the Add and the accepting, as for `once`. Decline: `declined`; the direct chat stays
+  as it is, and nothing is sent.
+- A Welcome that cannot be delivered at once is retried by MDK (`WelcomeDeliveryPending`, marmot-app
+  `README.md:484-491`).
+
+### 11.5 Turning a link off, and when it dies
+
+- The admin turns a `once` record off while it is open, or a `link` record at any time, on the device that made it.
+  Requests already `waiting` stay, for the admin to answer.
+- A group's records count as `off` from the moment the account stops being an active admin of it, leaves it, or the
+  group ends; the app writes `off` when it sees it, and rule 4 refuses meanwhile. An account's records go when it is
+  removed, as now.
+- Nothing hands a link to another admin. An admin who steps down makes new links, if any, the new admin's.
+
+### 11.6 Other devices and other admins
+
+- **The admin's other devices** do not know the token (section 8.2): there the direct chat is an ordinary request until
+  the device that made the link has acted; MDK then brings the Add to every member device and the accepted chat to the
+  admin's devices. A `link` request shows only on the device that made the link.
+- **Another admin** of the group is not reached: the link names one admin's key, so the token goes to that admin's
+  chat only. MDK has nowhere to keep a secret for the admins only (app components are read by every member, marmot-app
+  `README.md:700-724`; `submit_custom_event_to_members` refuses a group with members it does not list,
+  `README.md:580-584`). The other admins see "Emil added Mor" afterwards, and can neither approve nor turn the link off.
+- **While no admin's app runs,** the direct chat and its token wait on relays, and the joiner sees the waiting line.
+  The check at start finds them; a `once` token sent within its 7 days counts however late the admin's app opens.
