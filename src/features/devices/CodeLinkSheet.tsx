@@ -151,17 +151,6 @@ export function CodeLinkSheet() {
       case "sending":
       case "linking":
         return <LinkWaiting text={t("devices.code-sending")} />;
-      case "compareCodes":
-        // The devices could not compare MDK's emoji themselves (6.7 step 5). Devices link by code only, so nobody is
-        // asked to compare them (#473): the new device has the profile and is not linked.
-        return (
-          <>
-            <LinkEnded reason="linkFailed" side="old" />
-            <Button data-testid="link-done" onClick={() => links.sheetDismissed()}>
-              {t("devices.done")}
-            </Button>
-          </>
-        );
       case "linked":
         return (
           <>

@@ -463,12 +463,13 @@ test.describe("QR code only, in both directions (#473)", () => {
     await evidence(page, "new-A-3-linked", testInfo);
   });
 
-  test("the devices could not compare MDK's emoji: not linked, and no comparison on either device", async ({ page }, testInfo) => {
+  test("the devices could not check MDK's emoji with each other: not linked, and no comparison on either device", async ({ page }, testInfo) => {
     const sheet = await openLinkNewDevice(page, testInfo);
     await sheet.getByTestId("link-continue").click();
-    await say(page, { type: "compareCodes", accountIdHex: "" });
-    await expect(sheet.getByTestId("link-ended-linkFailed")).toHaveText(
-      "The new device has your profile, but isn’t linked yet.It doesn’t get your chats from this device.",
+    await say(page, { type: "linking", accountIdHex: "" });
+    await say(page, { type: "ended", reason: "notVerified" });
+    await expect(sheet.getByTestId("link-ended-notVerified")).toContainText(
+      "The devices couldn’t verify each other, so they weren’t linked.",
     );
     await noOtherWay(page);
     await fits(page);

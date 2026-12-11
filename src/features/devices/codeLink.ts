@@ -18,12 +18,12 @@ const codePrefix = "PCL1:";
 export const looksLikeLinkCode = (text: string): boolean => text.trim().startsWith(codePrefix);
 
 /**
- * The states in which a handover runs here, and leaving the screen cancels it. Once the key moved (`linking`,
- * `compareCodes`), MDK's pairing goes on without the screen, as any link does. The screens tell `compareCodes` as
- * `linkFailed`: devices link by code only, and nobody is asked to compare MDK's emoji (Brian, 2026-12-10, #473).
+ * The states in which a handover runs here, and leaving the screen cancels it. Once the key moved (`linking`), MDK's
+ * pairing goes on without the screen, as any link does. Nobody is asked to compare MDK's emoji (Brian, 2026-12-10,
+ * #473): where the devices cannot, the link ends (spike #474, card 2).
  */
 export function linkRuns(state: CodeLinkState): boolean {
-  return !["idle", "ended", "linked", "linking", "compareCodes"].includes(state.type);
+  return !["idle", "ended", "linked", "linking"].includes(state.type);
 }
 
 /** The name this device gives itself until the user gives it one: what it is. */

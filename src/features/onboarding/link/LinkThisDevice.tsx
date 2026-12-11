@@ -7,6 +7,7 @@
 // On a computer it is also the first screen (#413, UI spec U11, board 7.1.11), in place of White Noise's Welcome
 // (whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift), whose two ways it keeps as quiet buttons.
 import { useEffect, useRef, useState } from "react";
+import type { CodeLinkEndReason } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { Avatar, Button, Logo } from "../../../ui";
@@ -136,12 +137,13 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
   });
 
   /**
-   * The key arrived, but this device is not linked (`linkFailed`). The same when the devices could not compare MDK's emoji
-   * themselves (`compareCodes`, 6.7 step 5): devices link by code only, so nobody is asked to compare them (#473).
+   * The key arrived, but this device is not linked (`linkFailed`). The same, in their own words, when the devices could not
+   * check MDK's emoji with each other (`notVerified`) or another device kept answering first (`answeredElsewhere`):
+   * nobody is asked to compare the emoji (#473, spike #474 card 2), and the way on is into the chats.
    */
-  const notLinked = (id: string | null) => (
+  const notLinked = (id: string | null, reason: CodeLinkEndReason = "linkFailed") => (
     <>
-      <LinkEnded reason="linkFailed" side={side} />
+      <LinkEnded reason={reason} side={side} />
       {id !== null && (
         <Button loading={entering} data-testid="link-open-chats" onClick={() => void open(id)}>
           {t("onboarding.link-open-chats")}
@@ -154,7 +156,7 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
   const back = onClose;
 
   // Once the key moved, this device is signed in: the way on is into the chats, not back.
-  const keyMoved = ["signingIn", "linking", "compareCodes", "linked"].includes(state.type);
+  const keyMoved = ["signingIn", "linking", "linked"].includes(state.type);
   const title = t(camera ? "onboarding.link-phone" : "onboarding.link-computer");
   // The first screen's quiet ways. Leaving the screen ends the session at once (useCodeLink).
   const instead = welcome ? (
@@ -228,8 +230,6 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
       case "signingIn":
       case "linking":
         return <LinkWaiting text={t("onboarding.link-signing-in")} />;
-      case "compareCodes":
-        return notLinked(state.accountIdHex);
       case "linked":
         return (
           <>
@@ -256,6 +256,10 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
         // A scanned code without an answer may have changed: the camera again (section 7).
         if (mode === "scan" && reason === "noAnswer") return <Camera onScan={scanned} noAnswer onShow={show} />;
         if (reason === "linkFailed") return notLinked(signedIn);
+        // Ends of the link step, after the key moved: this device is signed in.
+        if ((reason === "notVerified" || reason === "answeredElsewhere") && signedIn !== null) {
+          return notLinked(signedIn, reason);
+        }
         return (
           <>
             <LinkEnded reason={reason} side={side} onRetry={() => (mode === "scan" ? void scan() : show())} />

@@ -39,7 +39,6 @@ describe("a link that runs", () => {
     const over: CodeLinkState[] = [
       { type: "idle" },
       { type: "linking", accountIdHex: "" },
-      { type: "compareCodes", accountIdHex: "" },
       { type: "linked", accountIdHex: "" },
       { type: "ended", reason: "failed" },
     ];

@@ -291,7 +291,7 @@ impl<R: Relays> Channel<R> {
     }
 
     /// 6.7 step 4: sends this side's tag and waits for the peer's. True when both sides hold the same seven emoji for
-    /// the same KeyPackage; false when the peer's tag differs, and then the user compares (step 5).
+    /// the same KeyPackage; false when the peer's tag differs, and then the link ends (spike #474: no step 5).
     pub async fn compare(
         &mut self,
         emoji: &[u8; 7],
