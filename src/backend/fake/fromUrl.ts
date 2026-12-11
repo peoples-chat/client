@@ -27,6 +27,9 @@
 //                                          it never answers; `pushBuild=token-fails`: it says it failed; `pushBuild=no-play`:
 //                                          an Android phone without Google Play services; `pushBuild=no-firebase`: without
 //                                          Firebase. (`?push=<relay>` is tests/browser/settings' push server.)
+//   /?update=0.2.0                         the updater's first check finds that version (or `fail`: it fails; at first nothing newer)
+//   /?updater=noKey                        a computer without the updater, and why: `notInBuild`, `noKey`, `packageManaged`,
+//                                          `proxy` (a phone never has one; areas/updates.ts)
 import {
   type CommandError,
   type CommandName,
@@ -35,6 +38,7 @@ import {
   type FallibleCommandName,
   type NotificationPermission,
   type PhotoAccess,
+  type UpdatesOff,
 } from "../backend";
 import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone, fakePush } from ".";
 import type { FakePush } from "./areas/phone";
@@ -43,6 +47,7 @@ import { fakeLibrary, fakeShare } from "./areas/share";
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 const photoAnswers: readonly string[] = ["full", "limited", "denied"] satisfies PhotoAccess[];
 const computers: readonly string[] = ["macos", "windows", "linux"] satisfies DesktopSystem[];
+const updatersOff: readonly string[] = ["notInBuild", "noKey", "packageManaged", "proxy"] satisfies UpdatesOff[];
 const pushBuilds: Record<string, Partial<FakePush>> = {
   "": {},
   "no-token": { token: "never" },
@@ -87,6 +92,10 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   // A bare `?computer` (the browser tests' "a computer, not a phone") is the default Mac.
   const computer = params.get("computer") || "macos";
   if (!computers.includes(computer)) throw new Error(`There is no computer ${computer}`);
+  const update = params.get("update");
+  if (update === "") throw new Error("There is no update=");
+  const updater = params.get("updater");
+  if (updater !== null && !updatersOff.includes(updater)) throw new Error(`There is no updater=${updater}`);
   // A computer's link comes as a phone's does: once.
   let waiting = phone ? null : link;
   const opened = waiting === null ? {} : {
@@ -98,7 +107,11 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   };
   const backend =
     given ??
-    createFakeBackend(opened, { phone, fileDialog, ...(macPhotos && { macPhotos }), computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
+    createFakeBackend(opened, { phone, fileDialog, ...(macPhotos && { macPhotos }), computer: computer as DesktopSystem,
+      ...(isNew && { seedChats: () => [] }),
+      ...(update !== null && { updateAnswers: [update] }),
+      ...(updater !== null && { updatesOff: updater as UpdatesOff }),
+    });
   if (isNew) backend.setAccounts([]);
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");

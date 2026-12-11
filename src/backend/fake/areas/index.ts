@@ -39,6 +39,7 @@ import { stickers } from "./stickers";
 import { storage } from "./storage";
 import { subscriptions } from "./subscriptions";
 import { threads } from "./threads";
+import { updates } from "./updates";
 
 const areas = {
   accounts,
@@ -78,6 +79,7 @@ const areas = {
   storage,
   subscriptions,
   threads,
+  updates,
 };
 
 /** All the areas' commands together. */

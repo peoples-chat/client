@@ -13,6 +13,7 @@ import type {
   FallibleCommandName,
   RuntimeError,
   RuntimePhase,
+  UpdatesOff,
 } from "../backend";
 import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
@@ -31,6 +32,7 @@ import { createFakeCalls, type FakeCallControl } from "./areas/calls";
 import { createFakeInvites, type FakeInviteControl } from "./areas/invites";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { type FakeShare, fakeShare } from "./areas/share";
+import { createFakeUpdates, type FakeUpdateAnswer, type FakeUpdatesControl } from "./areas/updates";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
@@ -46,6 +48,7 @@ export {
 export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";
 export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone, fakePush } from "./areas/phone";
+export { FAKE_CURRENT_VERSION, type FakeUpdateAnswer, type FakeUpdatesControl } from "./areas/updates";
 export { FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakeRadio } from "./areas/radio";
 export { fail, ok } from "./context";
 export { type FakeLinkedDeviceChat, fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
@@ -100,6 +103,8 @@ export interface FakeBackend
   calling: FakeCallControl;
   /** Somebody opening one of the active account's invite links (areas/invites.ts). */
   inviting: FakeInviteControl;
+  /** The updater of the direct downloads: what its checks find, and its failures (areas/updates.ts). */
+  updates: FakeUpdatesControl;
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -113,9 +118,15 @@ export function createFakeBackend(
     computer = "macos",
     // Its copies take a moment, as a video's do.
     macPhotos = fakeShare({ copyMs: 800 }),
+    updateAnswers = [],
+    updatesOff = null,
   }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> & {
     /** The Photos picker of the app on a Mac (`fileDialog` set, `computer` macos): what it gives, and what it was asked. */
     macPhotos?: FakeShare;
+    /** What the updater's checks find, in order (areas/updates.ts). */
+    updateAnswers?: FakeUpdateAnswer[];
+    /** Why a computer has no updater: a store build, no key, a .deb, a proxy. A phone never has one. */
+    updatesOff?: UpdatesOff | null;
   } = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
@@ -156,6 +167,8 @@ export function createFakeBackend(
     (accountIdHex, groupIdHex) => groups.of(accountIdHex).find((group) => group.groupIdHex === groupIdHex)?.memberIds ?? [],
   );
 
+  // As the Rust side: a phone's build has no updater; its store updates it.
+  const updates = createFakeUpdates(emit, { off: phone === null ? updatesOff : "notInBuild", answers: updateAnswers });
   const invites = createFakeInvites(emit, accounts, groups, () => subscriptions.active()?.accountIdHex);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
@@ -202,6 +215,7 @@ export function createFakeBackend(
     fileDialog: phone === null ? fileDialog : null,
     // A phone's picker; the app on a Mac has the Photos picker besides its open panel; Windows and Linux only the panel.
     photosPicker: phone?.share ?? (fileDialog !== null && computer === "macos" ? macPhotos : null),
+    updates,
     seedChats,
   };
   const commands = Object.fromEntries(
@@ -214,6 +228,7 @@ export function createFakeBackend(
   return {
     commands,
     photosPicker: context.photosPicker,
+    updates,
     async listen(name, handler) {
       const handlers = listeners.get(name) ?? new Set();
       listeners.set(name, handlers);

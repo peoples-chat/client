@@ -8,6 +8,7 @@ import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
 import type { FakeShare } from "./areas/share";
+import type { FakeUpdatesState } from "./areas/updates";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
@@ -53,6 +54,8 @@ export interface FakeContext {
   fileDialog: FakeFileDialog | null;
   /** The system's picker of photos and videos: the phone's, or the Photos picker of the app on a Mac (#1078); else `null`. */
   photosPicker: FakeShare | null;
+  /** The updater of the direct downloads (areas/updates.ts): a computer has one, a phone none. */
+  updates: FakeUpdatesState;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

@@ -73,6 +73,7 @@ pub mod stickers;
 pub mod storage;
 pub mod subscriptions;
 pub mod threads;
+pub mod updates;
 
 /// Collects the commands of all the areas named. Their modules are declared above.
 macro_rules! areas {
@@ -131,6 +132,7 @@ areas! {
     storage,
     subscriptions,
     threads,
+    updates,
 }
 
 #[cfg(test)]
