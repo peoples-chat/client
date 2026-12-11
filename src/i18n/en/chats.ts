@@ -29,6 +29,9 @@ export const chats = {
   archived: "Archived",
   "filter-direct": "Direct",
   "filter-groups": "Groups",
+  // The connected radio's public channels (#510)
+  "filter-radio": "Radio channels",
+  "empty-radio": "Your radio has no channels",
   filters: "Filter chats",
   "empty-all-archived": "All your chats are archived",
   "empty-all-archived-hint": "Find them under Archived.",

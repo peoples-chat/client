@@ -8,12 +8,17 @@ import type { ChatListViewQuery } from "../../backend/backend";
 import { unfilteredQuery } from "../../backend/chatListQuery";
 import { type MessageKey, useT } from "../../i18n";
 
-export type ChatFilter = "all" | "direct" | "groups" | "archived";
+// Radio channels (#510, Brian 2026-12-11): the connected radio's public channels, which are not MDK's chats, so no other
+// filter has them. Shown only while a radio is connected; not chosen at first, as no chip but All is.
+export type ChatFilter = "all" | "direct" | "groups" | "archived" | "radio";
 
-export const chatFilters: readonly ChatFilter[] = ["all", "direct", "groups", "archived"];
+/** The filters over MDK's chats. */
+export type ChatsFilter = Exclude<ChatFilter, "radio">;
+
+export const chatFilters: readonly ChatFilter[] = ["all", "direct", "groups", "archived", "radio"];
 
 /** What MDK is asked for each filter: Archived is the archived view; the others are over the active chats. */
-export const filterQueries: Record<ChatFilter, ChatListViewQuery> = {
+export const filterQueries: Record<ChatsFilter, ChatListViewQuery> = {
   all: unfilteredQuery("chats"),
   direct: unfilteredQuery("chats", "direct"),
   groups: {
@@ -31,14 +36,26 @@ const labels: Record<ChatFilter, MessageKey> = {
   direct: "chats.filter-direct",
   groups: "chats.filter-groups",
   archived: "chats.archived",
+  radio: "chats.filter-radio",
 };
 
-/** The chips over the list; All is chosen at start, and the choice is not kept (each start shows All). */
-export function ChatFilterChips({ selected, onSelect }: { selected: ChatFilter; onSelect: (filter: ChatFilter) => void }) {
+/**
+ * The chips over the list; All is chosen at start, and the choice is not kept (each start shows All). Radio channels is
+ * there while `radio`, a radio is connected.
+ */
+export function ChatFilterChips({
+  selected,
+  onSelect,
+  radio = false,
+}: {
+  selected: ChatFilter;
+  onSelect: (filter: ChatFilter) => void;
+  radio?: boolean;
+}) {
   const t = useT();
   return (
     <div role="group" aria-label={t("chats.filters")} className="ui-chips chat-filter-chips" data-testid="list-filters">
-      {chatFilters.map((filter) => (
+      {chatFilters.filter((filter) => radio || filter !== "radio").map((filter) => (
         <button
           key={filter}
           type="button"

@@ -7,6 +7,8 @@ import { useT, userFacingError } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { Button, EmptyState, ErrorState, LoadingState } from "../../ui";
 import { Conversation } from "../conversation/Conversation";
+import { RadioChannelPane } from "../radio/ChannelPane";
+import { radioChannelIndex } from "../radio/channels";
 import { useOtherChats } from "./dayOne";
 import { BringPeoplePane, type PaneSteps } from "./FirstRun";
 import { type ChatScope, useChatRow, useChatScope } from "./useChats";
@@ -15,6 +17,13 @@ import { type ChatScope, useChatRow, useChatScope } from "./useChats";
 const patienceMs = 5000;
 
 export function ChatPane({ id }: { id: string }) {
+  // A radio channel from the Radio channels filter (#510) is not one of MDK's chats.
+  const channel = radioChannelIndex(id);
+  if (channel !== null) return <RadioChannelPane key={channel} index={channel} />;
+  return <MdkChatPane id={id} />;
+}
+
+function MdkChatPane({ id }: { id: string }) {
   const { state, reload } = useChatScope();
   if (state.status === "failed") {
     return (
