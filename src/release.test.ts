@@ -118,10 +118,38 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-// The installed workflow keeps every release's symbols (#1098, applied by the foreman on 2026-12-08).
-const proposals = [["build.yml", read(".github/workflows/build.yml"), true]] as const;
+/** build.yml with a patch of docs/release/ applied: a proposal for the foreman to install. */
+function patchedWorkflow(patch: string): string {
+  const root = mkdtempSync(join(tmpdir(), "peoples-chat-workflow-"));
+  try {
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    cpSync(".github/workflows/build.yml", join(root, ".github/workflows/build.yml"));
+    execFileSync("git", ["apply", join(process.cwd(), "docs/release", patch)], { cwd: root });
+    return read(join(root, ".github/workflows/build.yml"));
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}
 
-describe.each(proposals)("%s", (_, source, withSymbols) => {
+/** The value of a `${{ … }}` expression of the workflow, made only of `vars.*`, strings, `||`, `&&`, `==` and brackets. */
+function evaluate(expression: string, vars: Record<string, string>): string {
+  const inner = /^\$\{\{(.*)\}\}$/.exec(expression)?.[1];
+  if (inner === undefined) throw new Error(`not an expression: ${expression}`);
+  const rest = inner.replace(/'[^']*'|vars\.\w+|\|\||&&|==|[()\s]/g, "");
+  if (rest) throw new Error(`unsupported in ${expression}: ${rest}`);
+  // Unset variables are empty strings, which are falsy, as in GitHub's expressions.
+  const js = inner.replace(/vars\.(\w+)/g, (_, name: string) => JSON.stringify(vars[name] ?? "")).replace(/==/g, "===");
+  return new Function(`return (${js});`)() as string;
+}
+
+// The installed workflow keeps every release's symbols (#1098, applied by the foreman on 2026-12-08).
+// play-completed.patch rolls internal-track Play uploads out at once (#378, updates plan card 2): not installed yet.
+const proposals = [
+  ["build.yml", read(".github/workflows/build.yml"), true, false],
+  ["build.yml with play-completed.patch", patchedWorkflow("play-completed.patch"), true, true],
+] as const;
+
+describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
   const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
@@ -205,6 +233,21 @@ describe.each(proposals)("%s", (_, source, withSymbols) => {
     // Play knows the app by its Android application id.
     const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@"));
     expect((upload as { with?: Record<string, string> } | undefined)?.with?.packageName).toBe(identifier(join(import.meta.dirname, ".."), "android"));
+  });
+
+  it(playCompleted ? "rolls internal-track Play uploads out at once, other tracks stay drafts" : "leaves Play uploads as drafts", () => {
+    const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@")) as Step & { with: { track: string; status: string } };
+    const play = (vars: Record<string, string>) => ({ track: evaluate(upload.with.track, vars), status: evaluate(upload.with.status, vars) });
+    const internal = playCompleted ? "completed" : "draft";
+    expect(play({})).toEqual({ track: "internal", status: internal });
+    expect(play({ PLAY_TRACK: "internal" })).toEqual({ track: "internal", status: internal });
+    for (const track of ["alpha", "beta", "production"]) expect(play({ PLAY_TRACK: track })).toEqual({ track, status: "draft" });
+    // The variable still decides when it is set: draft to roll out by hand, completed on another track.
+    expect(play({ PLAY_RELEASE_STATUS: "draft" })).toEqual({ track: "internal", status: "draft" });
+    expect(play({ PLAY_TRACK: "beta", PLAY_RELEASE_STATUS: "completed" })).toEqual({ track: "beta", status: "completed" });
+    // The documentation says the same.
+    const docs = read("docs/release/README.md");
+    expect(docs).toContain("| `PLAY_RELEASE_STATUS` | `upload-play` | `completed` when unset on the `internal` track");
   });
 
   it("publishes only when PUBLISH_RELEASES is true", () => {
