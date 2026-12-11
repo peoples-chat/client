@@ -14,7 +14,14 @@ language.
 ## Where things are (UI spec U13, #415)
 
 - The home's top row opens the profile; its QR icon opens the code. The profile page ends with Back up your profile
-  (#410, UI spec U8: whether the key was backed up) and Sign out.
+  (#410, UI spec U8: whether the key was backed up) and Sign out, the one way out there (#428, UI spec U24).
+- Sign out's sheet (board 7.9.12) has two choices in words, in place of White Noise's switch "Wipe Local Data": "Keep my
+  chats on this device" (first, and chosen) signs out (`signOut`); "Remove my chats from this device" asks for the
+  profile's name and removes it (`removeAccount`). Where the key is on this device and this device knows of no backup
+  (`backup.ts`), it and Delete my profile's sheet warn first, with "Back up first", which closes the sheet and opens the
+  backup.
+- Delete my profile does what "Remove my chats" does: the profile leaves this device and every chat; nothing is
+  deleted elsewhere ([ui-decision #32](ui-decisions.md)).
 - Then eight rows: Invite people (a new one-time invite, #393: the share sheet on a phone, the "Invite people" dialog on a
   computer), Linked devices, Notifications, Appearance, Privacy, Chats and storage, Radio (where a radio can be paired)
   and Help. A computer has Desktop as a ninth, before Help.

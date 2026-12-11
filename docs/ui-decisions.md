@@ -31,7 +31,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 20 | Onboarding | Discarding relay changes; editor as screens | "Discard Changes" button; screens | 216, 217 |
 | 21 | Onboarding | Close while a check runs | Disabled, up to a minute (Mac) | 216 |
 | 22 | Onboarding | Photo crop | Mac's zoom slider | 214 |
-| 23 | Accounts | One account left after sign-out | Unsettled: Mac moves in, iOS asks | 213, 208, 247 |
+| 23 | Accounts | One account left after sign-out | Unsettled: Mac moves in, iOS asks; the app asks after either choice of the sign-out sheet (#428) | 213, 208, 247, 428 |
 | 24 | Accounts | Removing a selected background account | Always asks | 213 |
 | 25 | Accounts | Account signed out elsewhere | Cleared at once, onboarding at once | 208 |
 | 26 | Settings | Account page | None since #1001: Sign out on the profile page, the rest on Privacy → Advanced (#415) | 247, 1001, 415 |
@@ -40,7 +40,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 29 | Settings | Key export form | Design's: 12 characters, once (#976); protected copy only (#1052) | 247, 976, 1052 |
 | 30 | Settings | Key export result | Save as a file, or a QR code with the text (#976) | 247, 976 |
 | 31 | Settings | Copied key on the clipboard | Leaves after two minutes, this device only (#976) | 247, 976 |
-| 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
+| 32 | Settings | "Delete Profile" | Row "Delete my profile" on Advanced, sheet "Delete profile"; it removes the profile from this device and leaves every chat (#428) | 247, 415, 428 |
 | 33 | Settings | Erase app data | "Erase everything", Privacy → Advanced, last (#415); erases everything on this device (#942) | 247, 942, 1001, 415 |
 | 34 | Chat list | Filters | Fixed chips All, Direct, Groups, Archived; no folders; left groups stay in the list | 219, 978, 1079 |
 | 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
@@ -322,6 +322,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 3. Accounts
 
 ### 23. Signing out when one other account is left
+- **Update 2026-12-11 (#428):** since #428 (UI spec U24, board 7.9.12) Sign out on the profile page is the one way out there. Its sheet offers "Keep my chats on this device" (chosen first) or "Remove my chats from this device", in place of White Noise's switch "Wipe Local Data"; the second asks for the profile's name, as before. Where this device knows of no backup of a key it holds, the sheet warns first and offers "Back up first". After either choice the app still asks which profile to open, even of one (iOS), so the question below is still open.
 - **Built:** the app asks the user to choose (iOS, `src/app/session.ts`), also after an unlink. The session alone decides (#940): the back end never moves into the remaining account, so an answer changes `requestProfileSelection` only.
 - **White Noise:** the Mac moves into it; iOS asks.
 - **Design:** not drawn.
@@ -392,6 +393,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247 (question 3).
 
 ### 32. "Delete Profile"
+- **Update 2026-12-11 (#428):** the row is "Delete my profile", the last but one row of Privacy → Advanced (#415, UI spec U13); its sheet keeps White Noise's title "Delete profile". It does what White Noise's Delete Profile does (`SignOutForm.swift`, intent `deleteProfile`): the same `removeAccount` as signing out with the chats removed. The profile and its key leave this device and every chat is left; nothing is deleted from relays. The row said "Removes your profile and leaves every chat", which read as more than that, so it now says "Removes it from this device and leaves every chat". Its sheet warns, as the sign-out sheet does, when this device knows of no backup. The question below is still open.
 - **Built:** White Noise's name "Delete Profile", as a sheet over the screens that go away.
 - **White Noise:** "Delete Profile", a pushed page (`SignOutForm.swift`).
 - **Design:** "Delete account".

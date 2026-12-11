@@ -99,7 +99,7 @@ test("Privacy ends with Advanced, which holds the rest, each row with one line",
     "Other profilesAstrid Holm, Jonas Kjær",
     "Chats that could not be openedGroups this device couldn’t read, to try again",
     "Developer toolsChecks for finding faults",
-    "Delete my profileRemoves your profile and leaves every chat",
+    "Delete my profileRemoves it from this device and leaves every chat",
     /^Erase everythingSigns out every profile/,
   ]);
   if (isDesktop(testInfo)) {

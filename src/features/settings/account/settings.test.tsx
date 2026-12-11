@@ -416,7 +416,7 @@ describe("advanced", () => {
       "Chats that could not be openedGroups this device couldn’t read, to try again",
     );
     expect(text("settings-developer")).toBe("Developer toolsChecks for finding faults");
-    expect(text("delete-profile")).toBe("Delete my profileRemoves your profile and leaves every chat");
+    expect(text("delete-profile")).toBe("Delete my profileRemoves it from this device and leaves every chat");
     expect(text("erase-app-data")).toBe(
       "Erase everythingSigns out every profile and permanently removes all peoples.chat data from this device.",
     );
@@ -1024,10 +1024,87 @@ describe("signing out", () => {
   });
 });
 
+describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
+  const radio = (testId: string) => screen.getByTestId(testId).getAttribute("aria-checked");
+
+  it("offers to keep or remove the chats on this device, as two choices in words, keeping them first", async () => {
+    await openSettings(2);
+    press("sign-out");
+    const choice = within(screen.getByTestId("chats-choice"));
+    expect(choice.getAllByRole("radio").map((option) => option.textContent)).toEqual([
+      "Keep my chats on this deviceYour profile and chats will stay on this device.",
+      "Remove my chats from this deviceLeaves every chat and removes this profile from this device.",
+    ]);
+    expect(screen.getByTestId("chats-choice").getAttribute("aria-label")).toBe("Your chats on this device");
+    expect([radio("keep-chats"), radio("remove-chats")]).toEqual(["true", "false"]);
+    // No switch any more.
+    expect(within(screen.getByTestId("leave-sheet")).queryByRole("switch")).toBeNull();
+    expect(screen.queryByTestId("confirm-name")).toBeNull();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out");
+
+    press("remove-chats");
+    expect([radio("keep-chats"), radio("remove-chats")]).toEqual(["false", "true"]);
+    expect(screen.getByTestId("leave-sheet").textContent).toContain("You’ll lose all chats");
+    expect(screen.getByTestId("confirm-name")).toBeTruthy();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out and delete data");
+
+    press("keep-chats");
+    expect(screen.queryByTestId("confirm-name")).toBeNull();
+    expect(screen.getByTestId("leave-confirm").textContent).toBe("Sign out");
+  });
+
+  it("warns when this device knows of no backup, and Back up first opens the backup", async () => {
+    await openSettings(2);
+    press("sign-out");
+    const warning = screen.getByTestId("backup-warning");
+    expect(warning.textContent).toContain("This profile isn’t backed up");
+    expect(warning.textContent).toContain("Without a saved copy you can’t sign in to this profile again.");
+    // The warning is there whichever way the chats go.
+    press("remove-chats");
+    expect(screen.getByTestId("backup-warning")).toBeTruthy();
+
+    press("back-up-first");
+    expect(screen.queryByTestId("leave-sheet")).toBeNull();
+    expect(await screen.findByTestId("page-keys")).toBeTruthy();
+    expect(screen.getByTestId("key-export")).toBeTruthy();
+    // Nothing was left.
+    expect(activeRef()).toBe(id(0));
+  });
+
+  it("has no warning once the profile is backed up, nor for a key that a signer app holds", async () => {
+    markBackedUp(id(0), "file", Date.parse("2026-12-01T12:00:00Z"));
+    await openSettings(2);
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("backup-warning")).toBeNull();
+    cleanup();
+
+    localStorage.clear();
+    await openSettings(2, { first: { localSigning: false, externalSigning: true } });
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("backup-warning")).toBeNull();
+  });
+
+  it("warns on Delete my profile too, and Back up first leads back to Advanced", async () => {
+    window.innerWidth = 390;
+    await open(2);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    press("settings-privacy");
+    fireEvent.click(await screen.findByTestId("settings-advanced"));
+    press("delete-profile");
+    expect(screen.getByTestId("backup-warning")).toBeTruthy();
+    press("back-up-first");
+    expect(await screen.findByTestId("page-keys")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("page-advanced")).toBeTruthy();
+  });
+});
+
 describe("wiping", () => {
   async function fill(name: string) {
     press("sign-out");
-    press("wipe-data");
+    press("remove-chats");
     type("confirm-name", name);
   }
 
@@ -1066,8 +1143,8 @@ describe("wiping", () => {
   it("forgets the typed name when it is turned off", async () => {
     await openSettings(2);
     await fill("Emil Dahl");
-    press("wipe-data");
-    press("wipe-data");
+    press("keep-chats");
+    press("remove-chats");
     expect(screen.getByTestId("confirm-name")).toHaveProperty("value", "");
   });
 
@@ -1078,7 +1155,7 @@ describe("wiping", () => {
     for (const heading of ["Chats and media", "Profile key", "Groups", "Profile settings", "Copies elsewhere"]) {
       expect(within(sheet).getByRole("heading", { name: heading })).toBeTruthy();
     }
-    expect(screen.queryByTestId("wipe-data")).toBeNull();
+    expect(screen.queryByTestId("chats-choice")).toBeNull();
     const gate = backend.hold("removeAccount");
     type("confirm-name", "Emil Dahl");
     press("leave-confirm");

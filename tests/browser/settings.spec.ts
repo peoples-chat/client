@@ -268,13 +268,13 @@ test("signing out", async ({ page }, testInfo) => {
   await page.getByTestId("sign-out").click();
   await fits(page);
   await shot(page, "sign-out", testInfo);
-  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("remove-chats").click();
   await page.getByTestId("confirm-name").fill("Emil Dahl ");
   await expect(page.getByTestId("leave-confirm")).toBeDisabled();
   await page.getByTestId("leave-confirm").scrollIntoViewIfNeeded();
   await fits(page);
   await shot(page, "sign-out-wipe", testInfo);
-  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("keep-chats").click();
   await page.getByTestId("leave-confirm").click();
   await expect(page.getByTestId("profile-selection")).toBeVisible();
   await expect(page.getByRole("button", { name: /Emil Dahl/ })).toHaveCount(0);

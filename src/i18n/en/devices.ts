@@ -122,7 +122,7 @@ export const devices = {
   "remove-message":
     "It’s removed from your devices and from every chat it can be removed from, and stops getting messages in those chats. A chat admin can remove it from any chat that still includes it. To use it again, sign in on it and link it anew.",
   remove: "Remove",
-  "sign-out-hint": "To remove this device you’re using, sign out with “Wipe local data” turned on.",
+  "sign-out-hint": "To remove this device you’re using, sign out and choose “Remove my chats from this device”.",
   "device-gone": "This device is no longer in your device list.",
   // Linking, on the new device
   close: "Close",
