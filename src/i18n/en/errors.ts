@@ -120,6 +120,11 @@ export const errors = {
   "radio-not-bonded-mac": "The Mac didn’t pair with the radio. Check the PIN and try again.",
   // By USB cable on an Android phone (#1072)
   "radio-usb-refused": "The app may not use the radio on the cable. Tap Pair again, then allow it.",
+  // A radio's channels (#509)
+  "radio-channel-no-radio": "Connect your radio to use its channels.",
+  "radio-channel-too-long": "That message is too long for a radio channel.",
+  "radio-channel-airtime": "The radio has used its airtime for this hour. Try again later.",
+  "radio-channel-failed": "Couldn’t send to the channel. Try again.",
 
   // Calls (Pika's call_control.rs: "Already in a call", "Chat peer not found"; White Noise has no calls)
   "call-busy": "You’re already in a call.",

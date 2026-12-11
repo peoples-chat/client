@@ -22,6 +22,7 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backen
 import { seedChats } from "../../../backend/fake/chats";
 import { npub } from "../../../backend/fake/fixtures";
 import { toasts } from "../../../ui";
+import { setCallsEnabled } from "../../calls/enabled";
 import { browserPhotos } from "../../onboarding/photo";
 
 const [self, bo, cy, dani] = fakePeople as [MemberRef, MemberRef, MemberRef, MemberRef];
@@ -95,7 +96,10 @@ const count = () => screen.getByTestId("group-details-count").textContent;
 const toast = () => toasts.active();
 const button = (id: string) => screen.getByTestId(id) as HTMLButtonElement;
 
-beforeEach(() => toasts.dismiss());
+beforeEach(() => {
+  toasts.dismiss();
+  setCallsEnabled(false);
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -1096,7 +1100,16 @@ describe("in the design's shape", () => {
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
       .map((element) => element.dataset.testid);
 
+  it("has Unmute and Search only, without Voice and Video, while calls are off on this device (#508)", async () => {
+    await show(neighbours);
+    const page = await details();
+    await screen.findByTestId("group-details-mute");
+    expect([...page.querySelectorAll(".profile-round")].map((round) => round.textContent)).toEqual(["Unmute", "Search"]);
+  });
+
   it("has, in order, the count, Voice, Video, Mute and Search, the three rows, Add members before the members, Group admin, Advanced, and Leave group last", async () => {
+    // Calls are off on a device until turned on in Developer tools (#508).
+    setCallsEnabled(true);
     await show(neighbours);
     const page = await details();
     const wanted = [

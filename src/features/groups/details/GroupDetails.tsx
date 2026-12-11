@@ -27,7 +27,7 @@ import {
   SearchField,
   SectionHeading,
 } from "../../../ui";
-import { offersCalls, RoundCallButtons, useCallsAvailable, writableRow } from "../../calls/entry";
+import { offersCalls, RoundCallButtons, useCallsOffered, writableRow } from "../../calls/entry";
 import { MutePicker } from "../../chats/ChatMenu";
 import { RoundButton } from "../../chats/details/RoundButton";
 import { isNoteToSelf } from "../../chats/noteToSelf";
@@ -188,7 +188,7 @@ function Loaded({
   const { groupIdHex } = group;
   const management = snapshot.managementState;
   const chat = useChatRow(scope.scopeId, groupIdHex);
-  const callsAvailable = useCallsAvailable();
+  const callsAvailable = useCallsOffered();
   const actions = useChatActions(scope.scopeId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [advanced, setAdvanced] = useState(false);

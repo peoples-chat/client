@@ -41,6 +41,8 @@ async function open(page: Page, group = neighbours, query = "") {
 }
 
 test.beforeEach(async ({ page }) => {
+  // Calls are off on a device until turned on in Developer tools (#508).
+  await page.addInitScript(() => localStorage.setItem("calls.enabled", "true"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.setFixedTime(new Date(2026, 2, 2, 14, 8));
 });

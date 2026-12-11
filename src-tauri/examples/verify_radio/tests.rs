@@ -333,6 +333,10 @@ fn the_command_line_takes_a_dry_run_or_the_outage_and_nothing_else() {
     assert_eq!(mode("--dry-run"), Ok(Mode::DryRun));
     assert_eq!(mode("--outage"), Ok(Mode::Outage));
     assert_eq!(mode("--outage-noticed"), Ok(Mode::OutageNoticed));
+    assert_eq!(mode("--channel"), Ok(Mode::Channel));
+    assert_eq!(mode("--channel --radios R1,R2"), Ok(Mode::Channel));
+    assert!(mode("--channel --outage").is_err());
+    assert!(mode("--channel=Hikers").is_err());
     assert!(mode("--usb-only").is_err());
     assert!(mode("--dry-run x").is_err());
     assert!(mode("--dry-run --outage").is_err());

@@ -11,8 +11,9 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    Battery, ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, PortLink, RadioIssue,
-    RadioMessage, RadioUpdate, Reach, RecordedRadio, StatusRadio, Transmission, TransmissionReason,
+    Battery, ChannelMessage, ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port,
+    PortLink, RadioChannel, RadioIssue, RadioMessage, RadioUpdate, Reach, RecordedRadio,
+    StatusRadio, Transmission, TransmissionReason,
 };
 use crate::chats::EpochMs;
 use crate::ipc::{redact, saturating_u32};
@@ -402,8 +403,72 @@ pub enum RadioChange {
         group_id_hex: String,
         message_id_hex: String,
     },
+    /// A message on a channel of the radio with `radioPublicKey` arrived or was sent (#509): read
+    /// `radioChannelMessages` of the channel again.
+    ChannelMessage {
+        radio_public_key: String,
+        channel_index: u8,
+    },
 }
 redact!(RadioChange);
+
+/// A channel set up on the connected radio (#509): MeshCore group text, which anyone with the channel's key reads. Not
+/// end-to-end encrypted.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioChannelView {
+    /// Its slot on the radio, from 0: what `radioChannelMessages` and `sendRadioChannelMessage` take.
+    pub index: u8,
+    /// As the radio names it, such as `Public`.
+    pub name: String,
+}
+redact!(RadioChannelView);
+
+impl From<&RadioChannel> for RadioChannelView {
+    fn from(value: &RadioChannel) -> Self {
+        Self {
+            index: value.index,
+            name: value.name.clone(),
+        }
+    }
+}
+
+/// A message on a radio's channel (#509), received or sent.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioChannelMessageView {
+    pub channel_index: u8,
+    /// The name the sender's radio gives, which anyone can choose: nobody vouches for it. Null when the text named
+    /// nobody. This radio's name for one sent from here.
+    pub sender: Option<String>,
+    pub text: String,
+    /// Sent from this device.
+    pub outgoing: bool,
+    /// The sender's time, in whole seconds.
+    pub sent_at_ms: EpochMs,
+    /// When this device received or sent it, by its own clock.
+    pub kept_at_ms: EpochMs,
+    /// Received: how many repeaters passed it on, when the radio told.
+    pub hops: Option<u8>,
+    /// Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told.
+    pub snr_quarter_db: Option<i16>,
+}
+redact!(RadioChannelMessageView);
+
+impl From<&ChannelMessage> for RadioChannelMessageView {
+    fn from(value: &ChannelMessage) -> Self {
+        Self {
+            channel_index: value.channel,
+            sender: value.sender.clone(),
+            text: value.text.clone(),
+            outgoing: value.outgoing,
+            sent_at_ms: epoch(value.sent_at),
+            kept_at_ms: epoch(value.kept_at),
+            hops: value.hops,
+            snr_quarter_db: value.snr_quarter_db,
+        }
+    }
+}
 
 impl From<RadioUpdate> for RadioChange {
     fn from(value: RadioUpdate) -> Self {
@@ -419,6 +484,10 @@ impl From<RadioUpdate> for RadioChange {
             } => Self::Message {
                 group_id_hex: chat_id,
                 message_id_hex: message_id,
+            },
+            RadioUpdate::Channel { radio, channel } => Self::ChannelMessage {
+                radio_public_key: radio,
+                channel_index: channel,
             },
         }
     }

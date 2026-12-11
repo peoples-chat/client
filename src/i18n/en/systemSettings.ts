@@ -262,6 +262,8 @@ export const systemSettings = {
   "developer-warning-text": "These tools can expose technical information and change how the app behaves.",
   "developer-mode": "Developer tools",
   "developer-mode-footer": "Enable technical tools for this profile.",
+  "calls-experimental": "Calls (experimental)",
+  "calls-experimental-footer": "Start voice and video calls from this device. Incoming calls ring either way.",
   "usage-diagnostics": "Usage and diagnostics",
   "exporter-summary": "Usage: {usage}. Diagnostics: {diagnostics}.",
   "exporter-disabled": "Off",

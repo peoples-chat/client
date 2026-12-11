@@ -12,6 +12,7 @@ import { useT } from "../../i18n";
 import { IconButton } from "../../ui";
 import { isDirect } from "../chats/preview";
 import { RoundButton } from "../chats/details/RoundButton";
+import { useCallsEnabled } from "./enabled";
 
 export interface CallRequest {
   groupIdHex: string;
@@ -65,6 +66,15 @@ export function useCallsAvailable(): boolean {
     };
   }, [backend]);
   return available?.backend === backend && available.available;
+}
+
+/**
+ * Whether a call can be started here: the build can make calls and they are turned on on this device (#508). An
+ * incoming call does not ask: it rings either way.
+ */
+export function useCallsOffered(): boolean {
+  const enabled = useCallsEnabled();
+  return useCallsAvailable() && enabled;
 }
 
 /**

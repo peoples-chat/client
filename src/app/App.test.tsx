@@ -239,8 +239,9 @@ describe("the shell on a desktop", () => {
   it("moves between the sections and marks the current one", async () => {
     fireEvent.click(screen.getByTestId("rail-calls"));
     expect(screen.getByRole("heading", { name: "Calls" })).toBeTruthy();
-    // Emil is no account of the fake's: the list says so, and the pane does not say it again (CallLog.test.tsx has the log).
-    expect(await screen.findAllByText("This profile isn’t signed in on this device.")).toHaveLength(1);
+    // Calls are off on a device until turned on (#508): the list says so, once, and the pane is empty (CallLog.test.tsx
+    // has the log, and the section with calls on).
+    expect(await screen.findAllByText("Calls are off for now")).toHaveLength(1);
     expect(screen.getByTestId("rail-calls").getAttribute("aria-current")).toBe("page");
     expect(screen.getByTestId("rail-chats").getAttribute("aria-current")).toBeNull();
     fireEvent.click(screen.getByTestId("rail-profile"));

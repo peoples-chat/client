@@ -4,6 +4,11 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { pastBringPeople } from "./signUp";
 
+test.beforeEach(async ({ page }) => {
+  // Calls are off on a device until turned on in Developer tools (#508).
+  await page.addInitScript(() => localStorage.setItem("calls.enabled", "true"));
+});
+
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/395/${name}-${project.name}.png`, animations: "disabled" });

@@ -116,4 +116,9 @@ export const calls = {
   "failed-line": "The call with {name} could not connect.",
   "try-again": "Try again",
   "voice-message": "Voice message",
+
+  // Calls are off on this device (#508)
+  "off-title": "Calls are off for now",
+  "off-text": "Calls are still being tested. You can turn them on in Developer tools.",
+  "off-open": "Open developer tools",
 } as const;

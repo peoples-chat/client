@@ -1142,9 +1142,25 @@ export const commands = {
 	 */
 	radioMessages: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<MessageRadio_Serialize[], OpenError>(__TAURI_INVOKE("radio_messages", { scopeId, groupIdHex }, options)),
 	/**
+	 *  The channels set up on the connected radio, by index (#509), such as MeshCore's `Public`: read from the radio the first
+	 *  time after its link opened. Nothing on the radio changes. Fails with `noRadio` while no MeshCore radio is connected.
+	 */
+	radioChannels: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioChannelView[], OpenError>(__TAURI_INVOKE("radio_channels", { scopeId }, options)),
+	/**
+	 *  The messages kept of the paired radio's channel `channel_index`, oldest first: the last 500, received and sent, also
+	 *  while its link is down. Plain MeshCore group text: none of it is from MDK or goes to the relays.
+	 */
+	radioChannelMessages: (scopeId: U64Text, channelIndex: number, options?: InvokeOptions) => typedError<RadioChannelMessageView_Serialize[], OpenError>(__TAURI_INVOKE("radio_channel_messages", { scopeId, channelIndex }, options)),
+	/**
+	 *  Sends `text` to everyone on the connected radio's channel `channel_index`, within the hour's airtime as a direct radio
+	 *  message is, and answers it as kept. The radio puts its name in front; nobody confirms it. A `channelMessage` change
+	 *  follows. Only by radio: nothing goes to the relays or into MDK.
+	 */
+	sendRadioChannelMessage: (scopeId: U64Text, channelIndex: number, text: string, options?: InvokeOptions) => typedError<RadioChannelMessageView_Serialize, OpenError>(__TAURI_INVOKE("send_radio_channel_message", { scopeId, channelIndex, text }, options)),
+	/**
 	 *  What changes on the account's radio path, followed: the radio, its link, the hour's airtime or a contact's radio heard
-	 *  (`radio`); the reach of a chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`).
-	 *  The first is `radio`.
+	 *  (`radio`); the reach of a chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`); a
+	 *  message on one of the radio's channels, received or sent (`channelMessage`, #509). The first is `radio`.
 	 */
 	openRadioChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<RadioChange_Serialize>, OpenError>(__TAURI_INVOKE("open_radio_changes", { scopeId, channel }, options)),
 	/**
@@ -1352,7 +1368,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -3233,6 +3249,11 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 { code: "GroupRecoverySourceMismatch"; groupIdHex: string } | 
 /**  A radio could not be paired, listed or forgotten (radio/pairing.rs). Nothing on the radio changed. */
 { code: "RadioPairing"; problem: RadioPairingProblem } | 
+/**
+ *  A radio's channels could not be read, or a message not sent to one (radio/channels.rs, #509). Nothing went on
+ *  the air.
+ */
+{ code: "RadioChannel"; problem: RadioChannelProblem } | 
 /**  A call command was refused (calls/machine.rs). Nothing changed. */
 { code: "Call"; problem: CallProblem } | 
 /**  Everything without a code of its own. */
@@ -7148,7 +7169,12 @@ export type RadioChange_Deserialize =
 /**  A chat that `chatReach` was asked about can be reached another way now. */
 { kind: "reach"; groupIdHex: string; reach: ChatReachView_Deserialize } | 
 /**  A message travelled by radio, or what came of it changed: read `radioMessages` of the chat again. */
-{ kind: "message"; groupIdHex: string; messageIdHex: string };
+{ kind: "message"; groupIdHex: string; messageIdHex: string } | 
+/**
+ *  A message on a channel of the radio with `radioPublicKey` arrived or was sent (#509): read
+ *  `radioChannelMessages` of the channel again.
+ */
+{ kind: "channelMessage"; radioPublicKey: string; channelIndex: number };
 
 /**  What changed on the account's radio path (`openRadioChanges`). The first, on opening, is `radio`. */
 export type RadioChange_Serialize = 
@@ -7157,7 +7183,85 @@ export type RadioChange_Serialize =
 /**  A chat that `chatReach` was asked about can be reached another way now. */
 { kind: "reach"; groupIdHex: string; reach: ChatReachView_Serialize } | 
 /**  A message travelled by radio, or what came of it changed: read `radioMessages` of the chat again. */
-{ kind: "message"; groupIdHex: string; messageIdHex: string };
+{ kind: "message"; groupIdHex: string; messageIdHex: string } | 
+/**
+ *  A message on a channel of the radio with `radioPublicKey` arrived or was sent (#509): read
+ *  `radioChannelMessages` of the channel again.
+ */
+{ kind: "channelMessage"; radioPublicKey: string; channelIndex: number };
+
+/**  A message on a radio's channel (#509), received or sent. */
+export type RadioChannelMessageView = RadioChannelMessageView_Serialize | RadioChannelMessageView_Deserialize;
+
+/**  A message on a radio's channel (#509), received or sent. */
+export type RadioChannelMessageView_Deserialize = {
+	channelIndex: number,
+	/**
+	 *  The name the sender's radio gives, which anyone can choose: nobody vouches for it. Null when the text named
+	 *  nobody. This radio's name for one sent from here.
+	 */
+	sender?: string | null,
+	text: string,
+	/**  Sent from this device. */
+	outgoing: boolean,
+	/**  The sender's time, in whole seconds. */
+	sentAtMs: EpochMs,
+	/**  When this device received or sent it, by its own clock. */
+	keptAtMs: EpochMs,
+	/**  Received: how many repeaters passed it on, when the radio told. */
+	hops?: number | null,
+	/**  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. */
+	snrQuarterDb?: number | null,
+};
+
+/**  A message on a radio's channel (#509), received or sent. */
+export type RadioChannelMessageView_Serialize = {
+	channelIndex: number,
+	/**
+	 *  The name the sender's radio gives, which anyone can choose: nobody vouches for it. Null when the text named
+	 *  nobody. This radio's name for one sent from here.
+	 */
+	sender: string | null,
+	text: string,
+	/**  Sent from this device. */
+	outgoing: boolean,
+	/**  The sender's time, in whole seconds. */
+	sentAtMs: EpochMs,
+	/**  When this device received or sent it, by its own clock. */
+	keptAtMs: EpochMs,
+	/**  Received: how many repeaters passed it on, when the radio told. */
+	hops: number | null,
+	/**  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. */
+	snrQuarterDb: number | null,
+};
+
+/**  Why a channel's list could not be read, or a message not sent to it. Nothing went on the air. */
+export type RadioChannelProblem = 
+/**  No MeshCore radio is paired, or its link is down. */
+"noRadio" | 
+/**  The radio has no channel with that index. */
+"unknownChannel" | 
+/**  The text is empty. */
+"empty" | 
+/**  The text, with the radio's name in front of it, is longer than one MeshCore message holds. */
+"tooLong" | 
+/**  The text holds a character the radio can't send. */
+"invalidText" | 
+/**  It would take the last hour's airtime over the app's share. */
+"airtimeUsed" | 
+/**  The radio refused or didn't answer. */
+"failed";
+
+/**
+ *  A channel set up on the connected radio (#509): MeshCore group text, which anyone with the channel's key reads. Not
+ *  end-to-end encrypted.
+ */
+export type RadioChannelView = {
+	/**  Its slot on the radio, from 0: what `radioChannelMessages` and `sendRadioChannelMessage` take. */
+	index: number,
+	/**  As the radio names it, such as `Public`. */
+	name: string,
+};
 
 /**  What came of a message sent by radio. */
 export type RadioConfirmation = 
@@ -8641,7 +8745,9 @@ export type TransmissionReason =
 /**  A message the user sent. */
 "message" | 
 /**  The same message once more, because no confirmation came. */
-"retry";
+"retry" | 
+/**  A message the user sent to one of the radio's channels (#509). */
+"channel";
 
 /**  One transmission the app caused. */
 export type TransmissionView = {

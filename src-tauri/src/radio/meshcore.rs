@@ -24,8 +24,8 @@ use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
 use super::{
-    ContactKind, EVENT_BUFFER, Mesh, Radio, RadioContact, RadioError, RadioEvent, RadioInfo,
-    RadioSettings, Sent, check_text, contact_name, key_prefix,
+    ContactKind, EVENT_BUFFER, Mesh, Radio, RadioChannel, RadioContact, RadioError, RadioEvent,
+    RadioInfo, RadioSettings, Sent, check_text, contact_name, key_prefix,
 };
 
 /// The most text one MeshCore message holds, in bytes of UTF-8 (firmware v1.18.0).
@@ -54,6 +54,16 @@ const CMD_SET_RADIO_PARAMS: u8 = 11;
 const CMD_SET_RADIO_TX_POWER: u8 = 12;
 /// How long a radio may take to answer a change of its settings, at most: meshcore-rs's own wait for a command.
 const SETTINGS_REPLY: Duration = Duration::from_secs(5);
+/// MeshCore's command that reads one channel's slot (`CMD_GET_CHANNEL`): its name and key. It changes nothing.
+const CMD_GET_CHANNEL: u8 = 31;
+/// MeshCore's command that sends a text to a channel (`CMD_SEND_CHANNEL_TXT_MSG`).
+const CMD_SEND_CHANNEL_TXT_MSG: u8 = 3;
+/// How many channel slots to read when the radio doesn't say how many it has (firmware before DEVICE_INFO v3).
+const DEFAULT_CHANNEL_SLOTS: u8 = 8;
+/// How long a radio may take to answer a channel command, at most: meshcore-rs's own wait for a command.
+const CHANNEL_REPLY: Duration = Duration::from_secs(5);
+/// MeshCore's error code for something the radio doesn't have (`ERR_CODE_NOT_FOUND`).
+const ERR_NOT_FOUND: u8 = 2;
 /// The battery level before a link check has read one: no per cent is this.
 const BATTERY_UNKNOWN: u16 = u16::MAX;
 /// MeshCore's contact type for a person's radio.
@@ -549,6 +559,90 @@ impl Radio for MeshCoreRadio {
         Ok(())
     }
 
+    /// MeshCore's `GET_CHANNEL` (31) for each slot the radio says it has (`DEVICE_INFO`'s `max_channels`), until it answers
+    /// one with an error, as firmware does past its last. A slot without a name is empty. meshcore-rs's `get_channel` waits
+    /// for the channel alone, so an error would read as a timeout: the frame is written here. Nothing on the radio changes:
+    /// `SET_CHANNEL` (32) is never sent.
+    async fn channels(&self) -> Result<Vec<RadioChannel>, RadioError> {
+        self.ensure_connected()?;
+        let commands = self.commands.lock().await;
+        let slots = commands
+            .send_device_query()
+            .await
+            .ok()
+            .and_then(|device| device.max_channels)
+            .unwrap_or(DEFAULT_CHANNEL_SLOTS);
+        let mut channels = Vec::new();
+        for index in 0..slots {
+            let answer = commands
+                .send_multi(
+                    &[CMD_GET_CHANNEL, index],
+                    &[EventType::ChannelInfo, EventType::Error],
+                    CHANNEL_REPLY,
+                )
+                .await
+                .map_err(|error| {
+                    log::info!("GET_CHANNEL {index} failed: {error}");
+                    command_error(error)
+                })?;
+            match answer.payload {
+                EventPayload::ChannelInfo(info) if !info.name.is_empty() => {
+                    channels.push(RadioChannel {
+                        index,
+                        name: info.name,
+                    });
+                }
+                EventPayload::ChannelInfo(_) => {}
+                // Past the radio's last slot.
+                _ => break,
+            }
+        }
+        log::info!("GET_CHANNEL: {} channels in {slots} slots", channels.len());
+        Ok(channels)
+    }
+
+    /// MeshCore's `SEND_CHANNEL_TXT_MSG` (3): plain text, the channel's index, the time in seconds as a little-endian u32,
+    /// the text. meshcore-rs's `send_channel_msg` waits for OK alone, so a refusal would read as a timeout: the frame is
+    /// written here, and an error answer counts, `NOT_FOUND` (2) as a channel the radio doesn't have.
+    async fn send_channel_text(&self, channel: u8, text: &str) -> Result<(), RadioError> {
+        self.ensure_connected()?;
+        check_text(text)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u32::try_from(since.as_secs()).unwrap_or(u32::MAX)
+            });
+        let mut frame = vec![CMD_SEND_CHANNEL_TXT_MSG, TXT_PLAIN, channel];
+        frame.extend_from_slice(&now.to_le_bytes());
+        frame.extend_from_slice(text.as_bytes());
+        let answer = self
+            .commands
+            .lock()
+            .await
+            .send_multi(&frame, &[EventType::Ok, EventType::Error], CHANNEL_REPLY)
+            .await
+            .map_err(|error| {
+                log::info!("SEND_CHANNEL_TXT_MSG to channel {channel} failed: {error}");
+                command_error(error)
+            })?;
+        if answer.event_type == EventType::Error {
+            log::info!("SEND_CHANNEL_TXT_MSG to channel {channel}: ERROR");
+            return Err(match answer.payload {
+                EventPayload::String(code) if code.as_bytes().first() == Some(&ERR_NOT_FOUND) => {
+                    RadioError::UnknownChannel(channel)
+                }
+                other => {
+                    RadioError::Refused(format!("command {CMD_SEND_CHANNEL_TXT_MSG}: {other:?}"))
+                }
+            });
+        }
+        log::info!(
+            "SEND_CHANNEL_TXT_MSG to channel {channel}: OK ({} bytes)",
+            text.len()
+        );
+        Ok(())
+    }
+
     async fn disconnect(&self) -> Result<(), RadioError> {
         if let Some(link) = &self.link {
             link.disconnect()
@@ -612,6 +706,31 @@ async fn pump(
                 let _ = state.events.send(RadioEvent::TextReceived {
                     from_prefix,
                     from,
+                    text: message.text,
+                    sent_at: u64::from(message.sender_timestamp) * 1000,
+                    snr: message.snr,
+                    hops: received_hops(message.path_len),
+                });
+            }
+            // A channel's group text (#509): the radio opened it with the channel's key.
+            (EventType::ChannelMsgRecv, EventPayload::ChannelMessage(message))
+                if message.txt_type == TXT_PLAIN =>
+            {
+                // What came and how, never what it says.
+                log::info!(
+                    "fetched a message on channel {}: {} bytes, SNR {}, {}",
+                    message.channel_idx,
+                    message.text.len(),
+                    message
+                        .snr
+                        .map_or_else(|| "not told".to_owned(), |snr| format!("{snr} dB")),
+                    received_hops(message.path_len).map_or_else(
+                        || "by a known route".to_owned(),
+                        |hops| format!("{hops} hops")
+                    )
+                );
+                let _ = state.events.send(RadioEvent::ChannelTextReceived {
+                    channel: message.channel_idx,
                     text: message.text,
                     sent_at: u64::from(message.sender_timestamp) * 1000,
                     snr: message.snr,

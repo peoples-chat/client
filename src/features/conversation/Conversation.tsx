@@ -13,7 +13,7 @@ import { useT } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { useLayout } from "../../shell/layout";
 import { CallBanner } from "../calls/CallBanner";
-import { HeaderCallButtons, offersCalls, useCallsAvailable } from "../calls/entry";
+import { HeaderCallButtons, offersCalls, useCallsOffered } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
 import { useIsNoteToSelf } from "../chats/useNoteToSelf";
@@ -257,7 +257,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   );
 
   const warmingUp = useRuntimeStarting();
-  const callsAvailable = useCallsAvailable();
+  const callsAvailable = useCallsOffered();
   const header = open.state.window?.header;
   // The timer, in the header of a group and of a chat of two alike, and as the line above the first message (m-chat).
   const retentionSeconds = status.group?.disappearingMessageSecs ?? 0;

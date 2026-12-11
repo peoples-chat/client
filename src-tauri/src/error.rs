@@ -443,6 +443,12 @@ command_error! {
     RadioPairing {
         problem: crate::radio::RadioPairingProblem,
     },
+    /// A radio's channels could not be read, or a message not sent to one (radio/channels.rs, #509). Nothing went on
+    /// the air.
+    #[error("radio channel: {problem}")]
+    RadioChannel {
+        problem: crate::radio::RadioChannelProblem,
+    },
     /// A call command was refused (calls/machine.rs). Nothing changed.
     #[error("call refused: {problem:?}")]
     Call {

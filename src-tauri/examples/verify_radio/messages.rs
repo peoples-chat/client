@@ -96,7 +96,7 @@ pub struct Bench {
 }
 
 impl Bench {
-    fn lab(&self) -> Lab<'_> {
+    pub fn lab(&self) -> Lab<'_> {
         Lab {
             config: &self.config,
             usb: self.usb.clone(),

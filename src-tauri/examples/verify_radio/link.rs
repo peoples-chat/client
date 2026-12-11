@@ -31,10 +31,11 @@ const LONGEST_FRAME: usize = 1024;
 
 /// The companion commands the harness lets through. Everything else is refused, among it the
 /// ones that set the frequency and preset (11), the transmit power (12), reboot (19), touch the
-/// private key (23, 24) or reset the radio (51).
+/// private key (23, 24), set up a channel (32) or reset the radio (51).
 const ALLOWED_COMMANDS: &[u8] = &[
     1,  // APP_START
     2,  // SEND_TXT_MSG
+    3,  // SEND_CHANNEL_TXT_MSG (#509)
     4,  // GET_CONTACTS
     5,  // GET_DEVICE_TIME
     6,  // SET_DEVICE_TIME: the clock is not a protected setting
@@ -45,6 +46,7 @@ const ALLOWED_COMMANDS: &[u8] = &[
     15, // REMOVE_CONTACT
     20, // GET_BATT_AND_STORAGE
     22, // DEVICE_QUERY
+    31, // GET_CHANNEL: reads a channel's slot (#509)
 ];
 
 /// A byte stream to a radio.

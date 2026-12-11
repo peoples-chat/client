@@ -11,6 +11,7 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { setDefaultTimerSeconds } from "../../chats/preferences";
+import { callsEnabled, setCallsEnabled } from "../enabled";
 
 const [alice, ana] = fakePeople;
 if (!alice || !ana) throw new Error("the fake knows nobody");
@@ -57,11 +58,70 @@ async function show(width: number, entries: CallLogEntry[] = log()): Promise<Fak
 
 const rows = () => screen.queryAllByTestId(/^call-log-row-/).map((row) => row.getAttribute("data-testid")?.slice(13));
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  // Calls are off on a device until turned on in Developer tools (#508); "while calls are off" below has them off.
+  setCallsEnabled(true);
+});
 
 afterEach(() => {
   cleanup();
   act(() => toasts.dismiss());
+});
+
+describe("while calls are off on this device (#508)", () => {
+  beforeEach(() => setCallsEnabled(false));
+
+  it("are off until turned on, and kept on the device", () => {
+    localStorage.clear();
+    expect(callsEnabled()).toBe(false);
+    setCallsEnabled(true);
+    expect(localStorage.getItem("calls.enabled")).toBe("true");
+    expect(callsEnabled()).toBe(true);
+    setCallsEnabled(false);
+    expect(localStorage.getItem("calls.enabled")).toBeNull();
+  });
+
+  it("the section says so in place of the log, without New call, on a phone and a computer", async () => {
+    for (const width of [390, 1280]) {
+      await show(width);
+      const off = await screen.findByTestId("calls-off");
+      expect(within(off).getByRole("heading").textContent).toBe("Calls are off for now");
+      expect(off.textContent).toContain("Calls are still being tested. You can turn them on in Developer tools.");
+      expect(screen.queryByTestId("call-log")).toBeNull();
+      expect(screen.queryByTestId("new-call")).toBeNull();
+      // A computer's pane does not show the newest call either.
+      expect(screen.queryByTestId("call-details")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("its button opens Developer tools, where turning calls on brings back the log and New call", async () => {
+    await show(1280);
+    fireEvent.click(await screen.findByTestId("calls-off-open-developer"));
+    const toggle = await screen.findByTestId("calls-experimental");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect(callsEnabled()).toBe(true);
+    fireEvent.click(screen.getByTestId("rail-calls"));
+    await waitFor(() => expect(rows()).toEqual(["out", "missed", "video-in", "group"]));
+    expect(screen.queryByTestId("calls-off")).toBeNull();
+    expect(await screen.findByTestId("new-call")).toBeTruthy();
+    expect(screen.getByTestId("call-back-out")).toBeTruthy();
+  });
+
+  it("an incoming call still rings and can be answered", async () => {
+    const backend = await show(390);
+    await screen.findByTestId("calls-off");
+    await waitFor(() => expect(backend.calls("openCallChanges").length).toBeGreaterThan(0));
+    let callId: string | null = null;
+    act(() => void (callId = backend.calling.ring()));
+    expect(callId).not.toBeNull();
+    await screen.findByTestId("call-incoming");
+    fireEvent.click(await screen.findByTestId("call-accept"));
+    await waitFor(() => expect(backend.calls("acceptCall")).toHaveLength(1));
+  });
 });
 
 describe("the call log (1.7.1)", () => {

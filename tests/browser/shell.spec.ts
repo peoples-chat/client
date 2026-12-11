@@ -43,7 +43,8 @@ test("shell", async ({ page }, testInfo) => {
   await expect(page.getByText("Weekend trip")).toHaveCount(1);
   await shot(page, "chats", testInfo);
   await page.getByTestId(desktop ? "rail-calls" : "tab-calls").click();
-  await expect(page.getByText("No calls yet")).toHaveCount(1);
+  // Calls are off on a device until turned on in Developer tools (#508): the section says so, once.
+  await expect(page.getByText("Calls are off for now")).toHaveCount(1);
   await shot(page, "calls-empty", testInfo);
 
   // The fake back end answers.
