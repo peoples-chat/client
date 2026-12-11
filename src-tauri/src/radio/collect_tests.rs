@@ -434,18 +434,27 @@ async fn messages_still_waiting_after_a_failed_collection_come_without_a_new_pus
         pushes.iter().all(|push| *push < failed_out),
         "no push after the failed try: {seen:?}"
     );
-    let tries_after = seen
-        .iter()
-        .filter(|(at, seen)| *at > failed_out && *seen == Seen::Wrote(SYNC_NEXT_MESSAGE))
-        .count();
-    assert_eq!(
-        tries_after, 4,
-        "three messages and the radio's none: {seen:?}"
-    );
+    let tries_after = || {
+        bench
+            .central
+            .seen_at()
+            .iter()
+            .filter(|(at, seen)| *at > failed_out && *seen == Seen::Wrote(SYNC_NEXT_MESSAGE))
+            .count()
+    };
+    // The try the radio answers with none left comes after the third message has arrived (#504: read at once, it was
+    // missing on a busy machine): wait for it, and once all is quiet there are exactly four.
+    until("the radio's none", || tries_after() >= 4).await;
     assert!(
         more_texts(&mut events, Duration::from_millis(300))
             .await
             .is_empty()
+    );
+    assert_eq!(
+        tries_after(),
+        4,
+        "three messages and the radio's none: {:?}",
+        bench.central.seen_at()
     );
 }
 

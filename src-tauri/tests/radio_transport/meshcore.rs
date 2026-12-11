@@ -767,6 +767,9 @@ async fn a_radio_that_refuses_settings_is_reported_at_once_and_keeps_its_own() {
 async fn the_radio_log_tells_each_settings_command_and_its_answer() {
     use peoples_chat_lib::radio::radio_log;
 
+    if !crate::alone("meshcore::the_radio_log_tells_each_settings_command_and_its_answer").await {
+        return;
+    }
     radio_log::install();
     let folder = tempfile::tempdir().unwrap();
     let log = radio_log::use_folder(folder.path());
