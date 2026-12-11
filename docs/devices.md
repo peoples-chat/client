@@ -18,10 +18,10 @@ All but `deviceLinkRequests` take the scope's id. They fail with an `OpenError`.
 | --- | --- |
 | `deviceLinkSnapshot(scopeId)` | Linking as this device shows it: its own link, the requests of others, moves, progress |
 | `deviceLinkRequests()` | `[{ accountIdHex, promptIds }]`: the signed-in accounts with requests that wait for the user |
-| `startDeviceLink(scopeId)` | On a new device: asks to be linked. Publishes a key package first when MDK needs one |
-| `confirmDeviceLinkMatch(scopeId)` | On the new device: the emoji are the same |
-| `cancelDeviceLink(scopeId)` | On the new device: cancels, also when the emoji differ |
-| `linkDevice(scopeId, promptId, { label, addToAllChats, bringHistory })` | On a device that is signed in: links the one that asked |
+| `startDeviceLink(scopeId)` | On a new device: asks to be linked. Publishes a key package first when MDK needs one. No screen calls it (below) |
+| `confirmDeviceLinkMatch(scopeId)` | On the new device: the emoji are the same. No screen calls it (below) |
+| `cancelDeviceLink(scopeId)` | On the new device: cancels, also when the emoji differ. No screen calls it (below) |
+| `linkDevice(scopeId, promptId, { label, addToAllChats, bringHistory })` | On a device that is signed in: links the one that asked. No screen calls it (below) |
 | `declineDeviceLink(scopeId, promptId)` | Not now. The sign-in stays listed |
 | `dismissDeviceGroupMoveSibling(scopeId, moveId, slotIdHex)` | Stops showing an old device of a move, here only |
 | `resetDeviceGroupForRepair(scopeId)` | When `deviceGroupStalled`: discards this device's copy and publishes a key package. Linking again is the user's next step |
@@ -43,6 +43,16 @@ All but `deviceLinkRequests` take the scope's id. They fail with an `OpenError`.
 | `compromiseWarning(scopeId)`, `dismissCompromiseWarning(scopeId)` | What says that somebody else has the key; closing that here |
 
 Reads do not bring a suspended runtime back, what the user does brings it back.
+
+**MDK's pairing is the back end's, not a screen's.** Devices link by QR code only (Brian, 10 December 2026): a link by
+code, and a join of a device that signed in with the key (spike #474), make MDK's request, check its emoji with the other
+device and confirm or link it in `src-tauri/src/linking/device.rs` (6.7 step 4 of
+[device-linking-protocol.md](device-linking-protocol.md)). So no screen calls `startDeviceLink`, `confirmDeviceLinkMatch`,
+`cancelDeviceLink` or `linkDevice`, and nobody is asked to compare emoji; the commands are still there, as MDK has them.
+A request that comes from outside a link by code (White Noise, an
+older peoples.chat) is shown as a sign-in to review, and is linked only by scanning its code. The new device's ways in are
+`showJoinCode` and `scanJoinCode` (`commands/linking.rs`); `tests/e2e/linking.spec.ts` runs them end to end, with a third
+device (#485).
 
 ## Events
 
@@ -104,13 +114,15 @@ Types with ids, names or the code have a `Debug` that shows their name only, and
 | `DevicesOverlay.tsx` | Over every screen (`Overlay` in `screens.tsx`): follows the open account, presents the sheets, says an unlink |
 | `DevicesPage.tsx`, `DeviceDetailSheet.tsx` | Settings → Devices, and one device |
 | `CodeLinkSheet.tsx`, `codeLink.ts`, `CodeLinkParts.tsx` | Link a new device, by QR code ([device-linking-protocol.md](device-linking-protocol.md)) |
-| `ApprovalSheet.tsx` | A request of a device that signed in with its key: says to link by code, with This was not me and Not now |
+| `JoinLinkSheet.tsx`, `NewDeviceOffer.tsx` | Link this device, on a device that signed in with the key: a join by code, from "Signed in on another device?" or Linked devices |
+| `ApprovalSheet.tsx` | A request from outside a link by code: a sign-in to review, with "Scan its code", This was not me and Not now |
 | `DeviceBanner.tsx` | The one item above the chat list, the most urgent first |
 | `ImportedHistory.tsx` | The rule over the first live message after imported history, and the note while it comes |
 
 Devices link by QR code only (Brian, 10 December 2026; `docs/ui-decisions.md` item 131). White Noise's screens that link by
 MDK's emoji comparison (`NewDeviceLinkView.swift`, the comparison of `DeviceLinkApprovalView.swift`, `AddDeviceView.swift`,
-the "Signed in on another device?" offer) are not built; the link by code runs MDK's pairing in the back end.
+the comparison behind "Signed in on another device?") are not built; the link by code and the join run MDK's pairing in
+the back end. "Signed in on another device?" opens Link this device instead (#484).
 
 - A request presents itself wherever the user is, unless another sheet is open. Closing it puts it away: it stays in the
   list and the banner, and presents itself again only when asked.

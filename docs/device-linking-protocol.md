@@ -6,7 +6,7 @@ Status: proposal for security review, revised 2026-12-03 (task #1015; first vers
 
 - Both entry points offer both flows wherever there is a camera: "Link a new device" on the old device (scan the new device's code, or show a code) and "I have my other device here" on the new one (show a code, or scan the old device's). A device without a camera only shows its code.
 - The optional extension for two devices without cameras (section 10) is **not planned**.
-- The app has no screen that links by MDK's emoji comparison any more, so 6.7 step 5 (the user compares MDK's emoji when the devices could not) is gone too: such a link ends (`notVerified`, or `answeredElsewhere` after three tries, #483), with the new device signed in and not linked. See 6.16; a device that signed in with the key joins by a scan once 6.15 (spike #474) is built.
+- The app has no screen that links by MDK's emoji comparison any more, so 6.7 step 5 (the user compares MDK's emoji when the devices could not) is gone too: such a link ends (`notVerified`, or `answeredElsewhere` after three tries, #483), with the new device signed in and not linked. See 6.16. A device that signed in with the key joins by a scan, in either flow, with no key sent (6.15, spike #474, built in #482 to #485).
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -26,17 +26,19 @@ Status: proposal for security review, revised 2026-12-03 (task #1015; first vers
 - **Flow A: the old device scans.** The new device shows a QR code. The old device scans it, the user approves, and the new device is signed in and linked. This is the default whenever the old device has a camera.
 - **Flow B: the new device scans.** For an old device without a camera, typically a desktop computer. The old device shows a QR code and the new device scans it. The new device then shows three emoji, and the user taps the same row on the old device to approve.
 
-In neither flow does the user see, type, copy or choose a key or a password. At least one camera is needed. Two devices without cameras use today's sign-in with the key until the optional extension (section 10) is built.
+In neither flow does the user see, type, copy or choose a key or a password. At least one camera is needed. On two devices without cameras the new one can sign in with the key, but they cannot be linked: the optional extension (section 10) is not planned.
 
 | Old device has a camera | New device has a camera | Flow |
 | --- | --- | --- |
 | Yes | Yes or no | A |
 | No | Yes | B |
-| No | No | Extension (section 10), later if needed. Until then: sign in with the key, then MDK's pairing. |
+| No | No | None. The extension (section 10) is not planned (#473): the new device can sign in with the key, and is linked by neither. |
+
+**A device that already has the key** (the user signed in on it with the key) is linked the same way, by flow A or B, from "Signed in on another device?" or Linked devices → Link this device. This is a *join* (6.15): the old device checks that the new one is signed in to the same profile, the user approves (flow A) or taps the row (flow B), and the old device sends no key. Then the two devices check MDK's pairing with each other as in stage 2 below. White Noise instead has both users compare MDK's emoji; this app shows them to nobody (Brian, 10 December 2026, #473).
 
 **What happens underneath.** There are two stages.
 
-1. **Handover.** The two devices build an encrypted channel over the relays and the old device sends the identity key through it. This stage is new.
+1. **Handover.** The two devices build an encrypted channel over the relays and the old device sends the identity key through it. This stage is new. In a join the new device already has the key, and the old device sends only the profile's public key and its own slot (6.15).
 2. **Link.** The new device, now signed in, joins the account's device group through MDK's existing emoji pairing, unchanged. The two devices compare MDK's emoji for the user over the handover channel, so the user is not asked to check again (section 6.7).
 
 **The rule the design rests on.** The old device releases the identity key only to a public key that it scanned itself (flow A), or that the user confirmed by finding on the old device the emoji the new device shows (flow B and the extension). Nothing the user reads, types or says aloud is a secret that lets someone else take the key.
@@ -389,14 +391,16 @@ After a link, every other linked device shows that a device was added. This is M
 
 ### 6.7 The device-group step
 
-1. The Target signs in with the key, exactly as the pasted-key path does today.
-2. The Target calls `startDeviceLink`. MDK publishes a KeyPackage and a pairing Request.
+1. The Target signs in with the key, exactly as the pasted-key path does today. In a join (6.15) it is signed in already, and waits for the Source's go (S7) instead of the key.
+2. The Target calls `startDeviceLink`. MDK publishes a KeyPackage and a pairing Request. In a join the Target first cancels a request it still has, so no request is live outside the session.
 3. The Source sees the request. Both sides now hold MDK's seven emoji for it.
 4. **Compared by the devices.** Each side sends S4 over the handover channel:
    `HMAC-SHA256(k_bind, role ‖ MDK's seven emoji indexes ‖ the new device's slot)`. (The first version bound the
    KeyPackage reference, which MDK v0.19.0 does not show the existing device; see 6.11.)
    If both tags verify, the Target calls `confirmDeviceLinkMatch` and the Source calls `linkDevice`, without asking the user again.
-5. **Compared by the user.** If the tags do not arrive or do not match, or a different linked device answered the request first, both screens fall back to MDK's emoji comparison as it is today. *Not built: removed by Brian's decision of 10 December 2026; see 6.15 for the ends that replace it (#483).*
+5. ~~**Compared by the user.** If the tags do not arrive or do not match, or a different linked device answered the request first, both screens fall back to MDK's emoji comparison as it is today.~~ *Removed by Brian's decision of 10 December 2026 (#473): nobody is shown MDK's emoji, in flows A and B or in a join. Instead, when a different linked device answered first, the Target asks again, at most three times, then both end `answeredElsewhere`; when the tags do not arrive or do not match within thirty seconds, both end `notVerified` (6.15, #483).*
+
+In every flow and in a join, then, the old device links only a request that the channel of a session the user started vouches for, and the new device confirms only on the Source's tag. `tests/e2e/linking.spec.ts` runs this end to end between installations of the app: flows A and B with a key, a join in both directions, and a third device that joins while two linked devices race to answer its request (6.15, #485).
 
 Step 4 changes no MDK code and no Marmot message. It replaces the user's eyes with a channel the user has just authenticated, which is what a comparison is.
 
@@ -552,7 +556,7 @@ The rule from now on:
 
 ### 6.15 After a key sign-in: joining by a scan (spike #474)
 
-Not built. Brian decided on 10 December 2026 that linking is by QR code only, with no "Do they match? Yes / No" screen. A device that signed in with the profile key therefore joins the device group through the same scanned channel, and the study is in [`docs/spikes/474-join-by-scan.md`](spikes/474-join-by-scan.md). Its result:
+Built: the core in #482 and #483, the screens in #484, end to end in #485 (below). Brian decided on 10 December 2026 that linking is by QR code only, with no "Do they match? Yes / No" screen. A device that signed in with the profile key therefore joins the device group through the same scanned channel, and the study is in [`docs/spikes/474-join-by-scan.md`](spikes/474-join-by-scan.md). Its result:
 
 - **The session.** Flow A or B as it is, up to the approval. The new device sends S6 (S1's fields and its profile's public key) in place of S1; the old device, after the approval, sends S7 (the profile's public key and its slot) in place of S2. **No key is sent or read.** The new device then asks MDK to be linked, and 6.7 step 4 runs unchanged.
 - **No step 5.** Where the devices cannot compare, the link ends and says why; nobody is shown the emoji. When another linked device answered MDK's request first, the new device asks again, at most three times.
@@ -577,6 +581,11 @@ Not built. Brian decided on 10 December 2026 that linking is by QR code only, wi
 - **The step's MDK calls** go through `LinkStep` (`MdkStep` on the app's runtime), so that a test can say which device answers a request first: MDK answers by itself, and a paused device catches up on gift wraps in random order (their times are randomised), so real installations cannot be made to lose a race on purpose.
 - **Tests.** `linking/link_step_tests.rs` runs the step on both devices over a real channel, with MDK scripted for three devices of one profile: the third answers first and the second request links; the third request is the last and still links; the third answers first three times, so both end `answeredElsewhere`, nothing is confirmed or linked and the last request is cancelled; other emoji end both `notVerified` without asking again; MDK refusing ends both `linkFailed`. `linking/command_tests.rs` runs three real installations where an attacker with the key answers first and links whatever asks: the new device never joins the attacker's group, and is linked to the user's or ends with nothing linked and no request live.
 
+**End to end, as tested (#485, the spike's card 4).** `tests/e2e/linking.spec.ts` runs the join between installations of the app over the tests' relay (`docs/e2e.md`): a computer signs in with the key, is offered "Signed in on another device?", and joins by flow A (the old device scans its code; the approval says `join`) and, from Linked devices → Link this device, by flow B (it scans the old device's code; the rows say `join`). In both, neither device shows "Sign in as …?" or an emoji comparison, the new device keeps its one profile, both list each other, and neither the key (`nsec1…` and hex) nor the code is in the relay's or the apps' logs. A third computer then joins through the device that joined first, while the first device, linked too, answers MDK's request by itself; when that answer wins three times the third device says `answeredElsewhere` and the test tries again, at most three sessions. Found by these tests, for reviewers:
+
+- **The race of the spike's section 6 did not end a session in these runs.** In the runs of the third device on 11 December 2026 no session ended `answeredElsewhere` (no screenshot of that end was taken, and a scenario took 14 to 18 s); once the other linked device's app showed the request it had answered, ended ("Already linked: Third laptop was added by Computer"). Whether a device in no session presents that request depends on timing, so the test checks it whenever it shows: no Link, no emoji.
+- **A device that signed in with the key reads the profile's pairing messages too.** Before it is linked, the third device was once shown the laptop's earlier request as "New sign-in: a device signed in with your profile key", and "Signed in on another device?" waited behind that sheet. Both are true (another device does hold the key), so nothing was changed; it is noted for the screens' next revision.
+
 ### 6.16 QR code only, the screens (#473)
 
 Brian's decision of 10 December 2026 (top of this document) as the screens build it. `docs/ui-decisions.md` item 131 has the list.
@@ -585,7 +594,7 @@ Brian's decision of 10 December 2026 (top of this document) as the screens build
 - **No emoji comparison for the user.** The screens that linked by MDK's emoji comparison are gone: Link to another device and its "They match", the old device's "They match. Link it", Add a new device, "Signed in on another device?", the banner "Linking this device", and "Link this device…" on a sign-in. A request of a device that signed in with its key still reaches the old device, which shows no emoji and no way to link it: "Link new devices with a code.", with "This was not me" and "Not now".
 - **6.7 step 5.** Gone from the back end too (#483, 6.15): where the devices could not check MDK's emoji over the channel, both end `notVerified`, or `answeredElsewhere` after three tries, and the new device's request is cancelled. The new device, signed in by the key, tells these ends with a way into its chats, as after `linkFailed`.
 - **The words of the errors**, in English and Danish: a wrong row or "None of these" says "You didn't tap the row your new device shows, so nothing was shared"; a scan with no answer says "A code changes every two minutes, so that one may have expired"; the relays keep "The link couldn't get through" and "Couldn't reach the network" (6.14).
-- **Not built yet.** A device that signed in with its key, or whose link ended `linkFailed`, has no way to be linked until 6.15 is built; nor has a White Noise device.
+- **A device that signed in with its key**, or whose link ended `linkFailed`, is linked by a join (6.15, #484): "Signed in on another device?" or Linked devices → Link this device. A White Noise device cannot join: it asks by a bare request, which this app shows as a sign-in to review.
 
 ## 7. Failure cases
 

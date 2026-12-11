@@ -9,7 +9,8 @@ test("a second device of one account: linked with the code, then both have the c
   const laptop = carol;
   await Promise.all([createAccount(alice), createAccount(bob)]);
   const group = await startChat(alice, bob);
-  await bob.page.getByTestId("chats").locator("button.chat-open").first().click();
+  // By name: "Note to self" is the first row of a new account.
+  await chatRow(bob.page, "Alice").click();
   await bob.page.getByTestId("accept-invitation").click();
   await send(alice, "Written on the phone");
   await sees(bob, "Written on the phone");
