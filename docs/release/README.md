@@ -8,6 +8,7 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 | [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
 | [play-completed.patch](play-completed.patch) | `git apply docs/release/play-completed.patch`: `.github/workflows/build.yml`, internal-track Play uploads `completed` (#378) |
+| [release-cache.patch](release-cache.patch) | `git apply docs/release/release-cache.patch`: `.github/workflows/build.yml`, no simulator app on tags, cache runs on main (#514; see [The Rust cache](#the-rust-cache)). Applies before or after play-completed.patch |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.
@@ -174,14 +175,78 @@ report format of their own here: their symbol files are kept for a debugger.
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| `config` | every run | Checks the tag; says which secrets exist (true or false) |
-| `build-desktop` | every run | macOS (arm64, x64), Linux, Windows; unsigned |
-| `build-macos-appstore` | tag or by hand, with its secrets | Signed `.pkg`; uploaded when publishing |
-| `build-ios-appstore` | tag or by hand, with its secrets | Signed IPA; to TestFlight when publishing |
-| `build-ios-simulator` | every run | Unsigned simulator app |
-| `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. May fail without failing the run, as in the reference |
-| `upload-play` | tag, when publishing, with its secrets | The signed AAB to a Google Play testing track |
-| `release-stable` | tag, when publishing | GitHub release |
+| `config` | every run | Checks the tag; says which secrets exist (true or false), and with [release-cache.patch](release-cache.patch) whether it is a cache run (then all false) |
+| `build-desktop` | every run | macOS (arm64, x64), Linux, Windows; unsigned. A cache run uploads nothing |
+| `build-macos-appstore` | tag or by hand, with its secrets; every cache run | Signed `.pkg`; uploaded when publishing. A cache run compiles it unsigned and stops |
+| `build-ios-appstore` | tag or by hand, with its secrets; every cache run | Signed IPA; to TestFlight when publishing. A cache run archives it unsigned (`--no-sign --archive-only`) and stops |
+| `build-ios-simulator` | every run; with [release-cache.patch](release-cache.patch) by hand only, not on a cache run | Unsigned simulator app. No release needs it, and `release-stable` does not wait for it |
+| `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. Cache run: the tag's release build without the key or its passwords, nothing uploaded. May fail without failing the run, as in the reference |
+| `upload-play` | tag, when publishing, with its secrets; never a cache run | The signed AAB to a Google Play testing track |
+| `release-stable` | tag, when publishing; never a cache run | GitHub release |
+
+## The Rust cache
+
+Proposed in [release-cache.patch](release-cache.patch) (#514, Brian approved the change of `build.yml` on 2026-12-11),
+not installed yet.
+
+A release asks for four or five macOS runners at once, each compiling the Rust part from scratch for about 1.5 hours,
+and GitHub often has none free (0.1.11 lost three jobs to "not acquired by Runner"). A tag run can restore only caches
+of its own tag or of `main`, and `main` no longer builds. So:
+
+- **No simulator app on tags.** `build-ios-simulator` runs only by hand (`workflow_dispatch`, not `cache_only`). That is
+  one macOS runner fewer per release.
+- **Cache runs on main.** A push to `main` that changes `src-tauri/Cargo.lock` or `rust-toolchain.toml` starts the
+  workflow as a cache run, and so does a run by hand with the input `cache_only` ("Run workflow", tick it). A plain run
+  by hand is still a full build with uploads, and a version tag still a release: GitHub does not apply `paths` to tags.
+  Other pushes to main start nothing; there is still no full build on every push.
+- A cache run runs the jobs that compile Rust in a release (`build-desktop` with its whole matrix,
+  `build-macos-appstore`, `build-ios-appstore`, `build-android`) as far as their build, with the same job IDs, targets,
+  profile and `swatinem/rust-cache` inputs as a tag run, so it saves under the keys a tag run looks up. The App Store
+  jobs and Android compile unsigned. It signs, notarizes, uploads and publishes nothing, keeps no artifacts, and never
+  reaches the App Store, TestFlight, Google Play or a GitHub release: `config` sets every secret's output to false on
+  a cache run, and each such step and job also checks `cache` itself. `src/release.test.ts` runs the conditions of
+  every step for a tag, a plain run by hand and three kinds of cache run, and checks that a tag's release runs the same
+  steps as before (without the simulator app).
+- **Saved on main, not on tags.** A cache saved by a tag run can only be restored by that tag, so the caches set
+  `save-if` to skip saving on a tag. A tag run restores main's newest cache of the job; when the Cargo.lock differs,
+  rust-cache falls back to its key without the lock file's hash, and cargo rebuilds only what changed.
+
+To check after installing: run the workflow by hand on `main` with `cache_only`, then the next tag run's "Rust cache"
+steps should report "Cache restored from key" (not "No cache found").
+
+### Sizes
+
+GitHub keeps at most 10 GB of caches per repository and removes the least recently used beyond that, and any cache not
+used for 7 days. Not measured here (no runner): estimates from what each job compiles, as rust-cache stores it (the
+target folder's release dependencies without our own crate, plus cargo's registry and git checkouts, zstd-compressed).
+The dependencies are the same everywhere (Tauri, MDK and OpenMLS, SQLCipher with its OpenSSL, LiveKit's libwebrtc
+bindings; the prebuilt libwebrtc itself is outside `target/` and not cached), with line tables (`debug =
+"line-tables-only"`):
+
+| Cache | Job, key | Estimate |
+| --- | --- | --- |
+| macOS arm64 | `build-desktop`, `aarch64-apple-darwin` | 0.6–1 GB |
+| macOS x64 | `build-desktop`, `x86_64-apple-darwin` | 0.6–1 GB |
+| Linux | `build-desktop`, `x86_64-unknown-linux-gnu` | 0.6–1 GB |
+| Windows | `build-desktop`, `x86_64-pc-windows-msvc` | 0.8–1.5 GB (MSVC's `.pdb`s) |
+| Mac App Store | `build-macos-appstore` | 0.6–1 GB |
+| iOS | `build-ios-appstore` | 0.6–1 GB |
+| Android | `build-android` | 0.6–1 GB |
+| **One set** | | **about 4.5–7.5 GB** |
+
+One set fits. The risks:
+
+1. When Cargo.lock changes, a new set is saved beside the old one until GitHub evicts the old (least recently used, so
+   the right one goes first); for a while the repository is over 10 GB.
+2. `verify-noise.yml` saves a debug cache on every pull request (1–2 GB each, scoped to that pull request): a few busy
+   pull requests push main's caches out, as main's are used only when a tag is built. If tag runs report no cache, give
+   that rust-cache `save-if: false`, or let it save only one shared key.
+3. With no release and no Cargo.lock change for 7 days, main's caches expire. Run the workflow with `cache_only` before
+   tagging, or add a weekly `schedule` that runs it (not done: it costs four macOS runners a week).
+4. `build-desktop`'s arm64 leg and `build-macos-appstore` compile the same target twice, but with another minimum macOS
+   (12.0 for the store), so C code differs; sharing a key would make them overwrite each other. Kept apart.
+
+Before the patch, every tag run also saved a cache per job, which no later run could restore: as much again per release.
 
 ## Secrets and variables
 
@@ -268,8 +333,10 @@ quoting.
   runner's default (PowerShell on Windows) and sets bash for one step.
 - The run's token can only read (`permissions: contents: read`), except in the two release jobs. Checkouts keep no
   credentials.
-- New jobs: `config`, because a job's `if` cannot read secrets, and `build-ios-simulator`, so that iOS is built on every
-  push. Every other job needs `config`.
+- New jobs: `config`, because a job's `if` cannot read secrets, and `build-ios-simulator`, so that a simulator app can be
+  built (on every run; with [release-cache.patch](release-cache.patch) only by hand). Every other job needs `config`.
+- Cache runs on `main` ([release-cache.patch](release-cache.patch), [The Rust cache](#the-rust-cache)); the reference
+  builds everything on every push to its main branch.
 - Publishing: `PUBLISH_RELEASES` gates the GitHub releases, `altool` and the TestFlight notes. In the reference the release
   jobs have no condition, so a push to the main branch tries both.
 - A tag must equal the version in the repository (`npm run version -- --check`, in `config`). The reference rewrites
@@ -456,7 +523,7 @@ Not run:
 
 | Command | Reason |
 | --- | --- |
-| The workflow itself, actionlint | No GitHub here, and actionlint is not installed. The test parses the YAML and runs `bash -n` on every step |
+| The workflow itself, actionlint | No GitHub here, and actionlint is not installed (also for #514). The test parses the YAML, runs `bash -n` on every step, and evaluates every `if` for tag, by-hand and cache runs |
 | `rustup toolchain install`, `rustup target add`, `xcodegen`, `brew install imagemagick`, `magick`, `ditto` | Not allowed in the factory's sandbox |
 | `scripts/install-node.sh` | Same; the checksums are nodejs.org's published ones, and the test runs it with stand-ins for the programs it calls |
 | `npm run tauri -- build --target x86_64-apple-darwin --no-sign` | Tried: the Rust target is not installed here, and `rustup` is not allowed. That the x64 app compiles with the arm64 Odin is unproven |

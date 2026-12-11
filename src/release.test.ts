@@ -118,17 +118,79 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-/** build.yml with a patch of docs/release/ applied: a proposal for the foreman to install. */
-function patchedWorkflow(patch: string): string {
+/** build.yml with patches of docs/release/ applied, in order: proposals for the foreman to install. */
+function patchedWorkflow(...patches: string[]): string {
   const root = mkdtempSync(join(tmpdir(), "peoples-chat-workflow-"));
   try {
     mkdirSync(join(root, ".github/workflows"), { recursive: true });
     cpSync(".github/workflows/build.yml", join(root, ".github/workflows/build.yml"));
-    execFileSync("git", ["apply", join(process.cwd(), "docs/release", patch)], { cwd: root });
+    for (const patch of patches) execFileSync("git", ["apply", join(process.cwd(), "docs/release", patch)], { cwd: root });
     return read(join(root, ".github/workflows/build.yml"));
   } finally {
     rmSync(root, { recursive: true });
   }
+}
+
+type Value = string | boolean | null | Value[];
+
+/**
+ * The value of a GitHub Actions expression (an `if`, with or without `${{ }}`) in the given contexts: strings, `true`,
+ * `false`, context paths, `!`, `&&`, `||`, `==`, `!=`, brackets, and the functions the workflow uses. A path the contexts
+ * do not have is an error, so that a misspelt output fails the test instead of reading as empty.
+ */
+function expression(text: string, contexts: Record<string, Value>): Value {
+  const inner = (/^\s*\$\{\{(.*)\}\}\s*$/s.exec(text)?.[1] ?? text).trim();
+  const tokens = inner.match(/'(?:[^']|'')*'|[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*|&&|\|\||==|!=|!|\(|\)|,|\S/g) ?? [];
+  const js = tokens.map((token, index) => {
+    if (token.startsWith("'")) return JSON.stringify(token.slice(1, -1).replace(/''/g, "'"));
+    if (token === "true" || token === "false") return token;
+    if (/^[A-Za-z_]/.test(token)) {
+      if (tokens[index + 1] === "(") {
+        if (!["startsWith", "contains", "fromJSON", "always", "cancelled", "success"].includes(token)) throw new Error(`unsupported function ${token}`);
+        return `fn.${token}`;
+      }
+      if (!(token in contexts)) throw new Error(`no context ${token} for ${text}`);
+      return `ctx[${JSON.stringify(token)}]`;
+    }
+    if (token === "==") return "===";
+    if (token === "!=") return "!==";
+    if (["&&", "||", "!", "(", ")", ","].includes(token)) return token;
+    throw new Error(`unsupported in ${text}: ${token}`);
+  });
+  const fn = {
+    startsWith: (a: Value, b: Value) => String(a).toLowerCase().startsWith(String(b).toLowerCase()),
+    contains: (list: Value, item: Value) => (Array.isArray(list) ? list.includes(item) : String(list).includes(String(item))),
+    fromJSON: (value: Value) => JSON.parse(String(value)) as Value,
+    always: () => true,
+    cancelled: () => false,
+    success: () => true,
+  };
+  return new Function("ctx", "fn", `return (${js.join(" ")});`)(contexts, fn) as Value;
+}
+
+interface Run {
+  event: "push" | "workflow_dispatch";
+  ref: string;
+  cacheOnly?: boolean;
+  /** The outputs of `config`, apart from the version. */
+  config: Record<string, "true" | "false">;
+}
+
+/** The steps that run in a run of the workflow, as `job: step`, when every job that runs succeeds (one matrix leg: Linux). */
+function runningSteps(workflow: Workflow, run: Run): (Step & { job: string })[] {
+  const contexts: Record<string, Value> = {
+    "github.event_name": run.event,
+    "github.ref": run.ref,
+    "inputs.cache_only": run.event === "workflow_dispatch" ? (run.cacheOnly ?? false) : null,
+    "matrix.platform": "ubuntu-22.04",
+  };
+  for (const [name, value] of Object.entries(run.config)) contexts[`needs.config.outputs.${name}`] = value;
+  for (const name of Object.keys(workflow.jobs)) contexts[`needs.${name}.result`] = "success";
+  const truthy = (value: Value) => Boolean(value) && value !== "";
+  return Object.entries(workflow.jobs).flatMap(([job, { if: condition, steps }]) => {
+    if (condition !== undefined && !truthy(expression(condition, contexts))) return [];
+    return steps.filter((step) => step.if === undefined || truthy(expression(step.if, contexts))).map((step) => ({ job, ...step }));
+  });
 }
 
 /** The value of a `${{ … }}` expression of the workflow, made only of `vars.*`, strings, `||`, `&&`, `==` and brackets. */
@@ -144,12 +206,15 @@ function evaluate(expression: string, vars: Record<string, string>): string {
 
 // The installed workflow keeps every release's symbols (#1098, applied by the foreman on 2026-12-08).
 // play-completed.patch rolls internal-track Play uploads out at once (#378, updates plan card 2): not installed yet.
+// release-cache.patch builds no simulator app on tags, and fills main's Rust cache for them (#514): not installed yet.
 const proposals = [
-  ["build.yml", read(".github/workflows/build.yml"), true, false],
-  ["build.yml with play-completed.patch", patchedWorkflow("play-completed.patch"), true, true],
+  ["build.yml", read(".github/workflows/build.yml"), true, false, false],
+  ["build.yml with play-completed.patch", patchedWorkflow("play-completed.patch"), true, true, false],
+  ["build.yml with release-cache.patch", patchedWorkflow("release-cache.patch"), true, false, true],
+  ["build.yml with both patches", patchedWorkflow("play-completed.patch", "release-cache.patch"), true, true, true],
 ] as const;
 
-describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
+describe.each(proposals)("%s", (_, source, withSymbols, playCompleted, cacheRuns) => {
   const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
@@ -166,11 +231,17 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
   });
 
   // Brian, 2026-12-11: a full build for a release or by hand, not on every push to main.
+  // #514: and a cache run on a push to main that changes the Rust dependencies or toolchain, or by hand.
   it("runs on the decided triggers", () => {
-    expect(workflow.on).toEqual({
-      push: { tags: ["v*"] },
-      workflow_dispatch: null,
-    });
+    expect(workflow.on).toEqual(
+      cacheRuns
+        ? {
+            push: { tags: ["v*"], branches: ["main"], paths: ["src-tauri/Cargo.lock", "rust-toolchain.toml"] },
+            workflow_dispatch: { inputs: { cache_only: { description: expect.any(String), type: "boolean", default: false } } },
+          }
+        : { push: { tags: ["v*"] }, workflow_dispatch: null },
+    );
+    expect(source).toContain("# A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).");
   });
 
   it("builds macOS for both processors, Linux and Windows", () => {
@@ -330,8 +401,9 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
       expect(options?.["if-no-files-found"]).toBe("error");
       expect(options?.["retention-days"]).toBe(90);
     }
-    // Android keeps them for a release build: a tag's.
-    expect(uploads.at(-1)?.if).toBe("startsWith(github.ref, 'refs/tags/v')");
+    // Android keeps them for a release build: a tag's (and not a cache run's).
+    const tagOnly = cacheRuns ? "startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'" : "startsWith(github.ref, 'refs/tags/v')";
+    expect(uploads.at(-1)?.if).toBe(tagOnly);
     // What each desktop build keeps: rustc's .dSYM, the Linux split's .debug, MSVC's .pdb.
     const matrix = job("build-desktop").strategy?.matrix.include as { target: string; symbols: string }[];
     expect(matrix.map(({ target, symbols }) => [target, symbols])).toEqual([
@@ -351,7 +423,7 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
     expect(job("build-ios-appstore").steps.find(({ name }) => name === "Find the IPA")?.run).toContain(`grep -q 'Symbols/.*\\.symbols$'`);
     const check = job("build-android").steps.find(({ name }) => name === "Check the symbols");
     expect(check?.run).toContain(BUNDLE_SYMBOLS);
-    expect(check?.if).toBe("startsWith(github.ref, 'refs/tags/v')");
+    expect(check?.if).toBe(tagOnly);
     // The upload comes after the build it keeps the symbols of.
     const names = job("build-android").steps.map(({ name }) => name);
     expect(names.indexOf("Upload symbols")).toBeGreaterThan(names.indexOf("Build Android app (APK and App Bundle)"));
@@ -362,6 +434,152 @@ describe.each(proposals)("%s", (_, source, withSymbols, playCompleted) => {
     const create = release.find(({ name }) => name === "Create stable release")?.run ?? "";
     expect(create).toContain('(cd artifacts-symbols && zip -qr "$RUNNER_TEMP/$name.zip" "$name")');
     expect(create.indexOf('files+=("$RUNNER_TEMP/$name.zip")')).toBeLessThan(create.indexOf("gh release upload"));
+  });
+});
+
+describe("release-cache.patch (#514)", () => {
+  const installed = parse(read(".github/workflows/build.yml")) as Workflow;
+  const patched = parse(patchedWorkflow("release-cache.patch")) as Workflow;
+  const compiling = ["build-desktop", "build-macos-appstore", "build-ios-appstore", "build-android"];
+  const outputs = (value: "true" | "false", cache: "true" | "false") =>
+    ({ cache, publish: value, upload: value, "macos-appstore": value, "ios-appstore": value, "android-signing": value, play: value }) as const;
+  const tag = (value: "true" | "false"): Run => ({ event: "push", ref: "refs/tags/v1.2.3", config: outputs(value, "false") });
+  const dispatch = (value: "true" | "false"): Run => ({ event: "workflow_dispatch", ref: "refs/heads/main", cacheOnly: false, config: outputs(value, "false") });
+  // A cache run with every secret there and publishing on, as if `config` did not turn them off: the steps must refuse
+  // on their own. Also by hand on a tag, where the tag's own conditions hold.
+  const cacheRuns: [string, Run][] = [
+    ["a push to main", { event: "push", ref: "refs/heads/main", config: outputs("true", "true") }],
+    ["cache_only by hand", { event: "workflow_dispatch", ref: "refs/heads/main", cacheOnly: true, config: outputs("true", "true") }],
+    ["cache_only by hand on a tag", { event: "workflow_dispatch", ref: "refs/tags/v1.2.3", cacheOnly: true, config: outputs("true", "true") }],
+  ];
+  // What a step is, apart from when it runs; rust-cache's `save-if` is checked on its own below.
+  const what = ({ if: _, ...step }: Step & { job: string; with?: Record<string, unknown> }) => {
+    if (!step.with || !("save-if" in step.with)) return step;
+    const { "save-if": __, ...options } = step.with;
+    return { ...step, with: options };
+  };
+  const key = (step: Step & { job: string }) => `${step.job}: ${step.name}`;
+  // config's script changed (it knows a cache run): its outputs are compared below by running both scripts.
+  const same = (steps: (Step & { job: string })[]) => steps.filter((step) => key(step) !== "config: Look for secrets and variables").map(what);
+
+  it("runs a tag's release as before, without the simulator app", () => {
+    for (const value of ["true", "false"] as const) {
+      const before = runningSteps(installed, tag(value)).filter(({ job }) => job !== "build-ios-simulator");
+      expect(same(runningSteps(patched, tag(value)))).toEqual(same(before));
+      expect(runningSteps(installed, tag(value)).some(({ job }) => job === "build-ios-simulator")).toBe(true);
+    }
+    expect(patched.jobs["release-stable"]?.needs).toEqual(["config", "build-desktop", "build-macos-appstore", "build-ios-appstore", "build-android"]);
+  });
+
+  it("runs a plain run by hand as before, simulator app included", () => {
+    for (const value of ["true", "false"] as const) {
+      const steps = runningSteps(patched, dispatch(value));
+      expect(same(steps)).toEqual(same(runningSteps(installed, dispatch(value))));
+      expect(steps.some(({ job }) => job === "build-ios-simulator")).toBe(true);
+    }
+  });
+
+  it.each(cacheRuns)("on %s compiles every release job's Rust, and signs, uploads and publishes nothing", (_, run) => {
+    const steps = runningSteps(patched, run);
+    const jobs = [...new Set(steps.map(({ job }) => job))];
+    expect(jobs).toEqual(["config", ...compiling]);
+    const unsafe = steps.filter(
+      (step) =>
+        /^(actions\/upload-artifact|actions\/download-artifact|r0adkll\/upload-google-play)@/.test(step.uses ?? "") ||
+        (step.job !== "config" && JSON.stringify(step).includes("secrets.")) ||
+        /altool|codesign|productbuild|security (import|create-keychain)|gh release|testflight-notes|base64 --decode|ios-signing|--export-method/.test(step.run ?? ""),
+    );
+    expect(unsafe.map(key)).toEqual([]);
+    // Each compiling job restores and saves its cache as a tag's run of it does: same job, same inputs, so the same keys.
+    const release = runningSteps(patched, tag("true"));
+    const cache = (list: typeof steps, job: string) => what(list.find((step) => step.job === job && step.uses?.startsWith("swatinem/rust-cache@")) as Step & { job: string });
+    for (const job of compiling) expect([job, cache(steps, job)]).toEqual([job, cache(release, job)]);
+    // It runs nothing a tag's run does not, apart from the unsigned builds of the two jobs whose release build signs.
+    const releaseSteps = new Set(release.map(key));
+    expect(steps.map(key).filter((name) => !releaseSteps.has(name))).toEqual([
+      "build-ios-appstore: Build iOS app for the Rust cache (unsigned)",
+      "build-android: Build Android app for the Rust cache (unsigned)",
+    ]);
+  });
+
+  it("builds what a tag builds: the same targets, profile and configuration", () => {
+    const step = (job: string, name: string) => patched.jobs[job]?.steps.find((step) => step.name === name);
+    const ios = step("build-ios-appstore", "Build iOS app for the Rust cache (unsigned)");
+    expect(ios?.run).toBe(`npm run tauri -- ios build --ci --no-sign --archive-only --config '{"build":{"devUrl":null}}'`);
+    expect(ios?.env).toBeUndefined();
+    expect(step("build-ios-appstore", "Build iOS app for App Store")?.run).toBe(
+      `npm run tauri -- ios build --ci --export-method app-store-connect --config '{"build":{"devUrl":null}}'`,
+    );
+    const android = step("build-android", "Build Android app for the Rust cache (unsigned)");
+    expect(android?.run).toBe(step("build-android", "Build Android app (APK and App Bundle)")?.run);
+    expect(android?.env).toBeUndefined();
+    // Desktop and the Mac App Store build compile unsigned already: a cache run runs the same step.
+    for (const [job, name] of [["build-desktop", "Build Tauri app"], ["build-macos-appstore", "Build Tauri app (Apple Silicon)"]] as const) {
+      expect(step(job, name)).toEqual(installed.jobs[job]?.steps.find((step) => step.name === name));
+    }
+  });
+
+  it("saves the Rust caches on main, not on a tag, whose caches nothing else could restore", () => {
+    const caches = Object.entries(patched.jobs).flatMap(([job, { steps }]) =>
+      steps.filter(({ uses }) => uses?.startsWith("swatinem/rust-cache@")).map((step) => [job, (step as Step & { with: Record<string, string> }).with["save-if"]]),
+    );
+    const saveIf = "${{ !startsWith(github.ref, 'refs/tags/') }}";
+    expect(caches).toEqual([
+      ["build-desktop", saveIf],
+      ["build-macos-appstore", saveIf],
+      ["build-ios-appstore", saveIf],
+      ["build-ios-simulator", undefined],
+      ["build-android", saveIf],
+    ]);
+    const save = (ref: string) => expression(saveIf, { "github.ref": ref });
+    expect([save("refs/tags/v1.2.3"), save("refs/heads/main")]).toEqual([false, true]);
+  });
+
+  it("knows a cache run in config, and then lets nothing be signed, uploaded or published", () => {
+    const step = patched.jobs.config?.steps.find(({ name }) => name === "Look for secrets and variables") as Step & { env: Record<string, string> };
+    const cache = (event: string, ref: string, cacheOnly: boolean | null) =>
+      expression(step.env.CACHE as string, { "github.event_name": event, "github.ref": ref, "inputs.cache_only": cacheOnly });
+    expect(cache("push", "refs/heads/main", null)).toBe(true);
+    expect(cache("push", "refs/tags/v1.2.3", null)).toBe(false);
+    expect(cache("workflow_dispatch", "refs/heads/main", true)).toBe(true);
+    expect(cache("workflow_dispatch", "refs/heads/main", false)).toBe(false);
+    expect(cache("workflow_dispatch", "refs/tags/v1.2.3", false)).toBe(false);
+    // The step's own script, with every secret there (or none) and publishing on (or off).
+    const before = installed.jobs.config?.steps.find(({ name }) => name === "Look for secrets and variables") as Step;
+    const run = (cacheRun: boolean, value = "true", script = step.run) => {
+      const dir = mkdtempSync(join(tmpdir(), "peoples-chat-config-"));
+      try {
+        const output = join(dir, "output");
+        const names = ["PUBLISH", "STORE_API", "SIGNING", "MACOS", "MACOS_ENTITLEMENTS", "IOS", "ANDROID_SIGNING", "PLAY"];
+        const secrets = Object.fromEntries(names.map((name) => [name, value]));
+        execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script as string], {
+          env: { ...process.env, ...secrets, CACHE: String(cacheRun), GITHUB_OUTPUT: output },
+          stdio: "ignore",
+        });
+        return Object.fromEntries(read(output).trim().split("\n").map((line) => line.split("=")).filter(([name]) => name !== "version"));
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
+    };
+    const all = (value: string) => ({ publish: value, upload: value, "macos-appstore": value, "ios-appstore": value, "android-signing": value, play: value });
+    expect(run(true)).toEqual({ cache: "true", ...all("false") });
+    expect(run(true, "false")).toEqual({ cache: "true", ...all("false") });
+    expect(run(false)).toEqual({ cache: "false", ...all("true") });
+    // Any other run gets what it got before.
+    for (const value of ["true", "false"]) expect(run(false, value)).toEqual({ cache: "false", ...run(false, value, before.run) });
+    expect((patched.jobs.config as Job & { outputs: Record<string, string> }).outputs.cache).toBe("${{ steps.config.outputs.cache }}");
+  });
+
+  it("builds the simulator app only by hand", () => {
+    expect(patched.jobs["build-ios-simulator"]?.if).toBe("github.event_name == 'workflow_dispatch' && needs.config.outputs.cache != 'true'");
+    expect(installed.jobs["build-ios-simulator"]?.if).toBeUndefined();
+  });
+
+  it("is documented", () => {
+    const readme = read("docs/release/README.md");
+    expect(readme).toContain("| [release-cache.patch](release-cache.patch) |");
+    expect(readme).toContain("## The Rust cache");
+    expect(readme).toContain("`cache_only`");
   });
 });
 

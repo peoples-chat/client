@@ -1,0 +1,357 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -5,11 +5,24 @@
+ name: Build and Release
+ 
+ # A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).
++# A push to main that changes the Rust dependencies or toolchain is a cache run (#514): it compiles what a release
++# compiles, so that the release finds main's Rust cache, and signs, uploads and publishes nothing. So is a run by hand
++# with "cache_only". GitHub does not apply `paths` to tags: every version tag is a release.
+ on:
+   push:
+     tags:
+       - "v*"
++    branches:
++      - main
++    paths:
++      - src-tauri/Cargo.lock
++      - rust-toolchain.toml
+   workflow_dispatch:
++    inputs:
++      cache_only:
++        description: Only fill the Rust cache (no signing, uploads or artifacts)
++        type: boolean
++        default: false
+ 
+ concurrency:
+   group: ${{ github.workflow }}-${{ github.ref }}
+@@ -33,6 +46,7 @@ jobs:
+     name: Configuration
+     runs-on: ubuntu-latest
+     outputs:
++      cache: ${{ steps.config.outputs.cache }}
+       publish: ${{ steps.config.outputs.publish }}
+       upload: ${{ steps.config.outputs.upload }}
+       macos-appstore: ${{ steps.config.outputs.macos-appstore }}
+@@ -66,9 +80,16 @@ jobs:
+           IOS: ${{ secrets.APPLE_IOS_PROFILE_BASE64 != '' }}
+           ANDROID_SIGNING: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
+           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
++          CACHE: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.cache_only == true) }}
+         run: |
+           all() { for value in "$@"; do [[ "$value" == true ]] || { echo false; return; }; done; echo true; }
++          # A cache run (#514) may do none of what the secrets allow: every step that signs, uploads or publishes also
++          # checks `cache` itself.
++          if [[ "$CACHE" == true ]]; then
++            PUBLISH=false STORE_API=false SIGNING=false MACOS=false IOS=false ANDROID_SIGNING=false PLAY=false
++          fi
+           {
++            echo "cache=$CACHE"
+             echo "publish=$PUBLISH"
+             echo "upload=$(all "$PUBLISH" "$STORE_API")"
+             echo "macos-appstore=$(all "$SIGNING" "$MACOS" "$MACOS_ENTITLEMENTS")"
+@@ -144,11 +165,14 @@ jobs:
+       - name: Install frontend dependencies
+         run: npm ci
+ 
++      # Restored on a tag from main's cache run under the same key (job ID and target); saved on main, not on a tag,
++      # whose caches nothing else can restore (docs/release/README.md, "The Rust cache").
+       - name: Rust cache
+         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+         with:
+           workspaces: src-tauri -> target
+           key: ${{ matrix.target }}
++          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+ 
+       - name: Build Tauri app
+         env:
+@@ -177,6 +201,7 @@ jobs:
+           npm run tauri -- build --target "$TARGET" --no-sign --config "$config" "${cargo[@]}"
+ 
+       - name: Upload artifacts
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: desktop-${{ matrix.target }}
+@@ -193,6 +218,7 @@ jobs:
+ 
+       # What `npm run symbolicate` fetches to read a crash report of this build (docs/release/README.md, "Symbols").
+       - name: Upload symbols
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: symbols-${{ needs.config.outputs.version }}-${{ matrix.target }}
+@@ -207,7 +233,10 @@ jobs:
+     name: macOS App Store
+     needs: config
+     runs-on: macos-latest
+-    if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.config.outputs.macos-appstore == 'true'
++    # A cache run compiles the app unsigned and stops there.
++    if: >-
++      needs.config.outputs.cache == 'true'
++      || ((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.config.outputs.macos-appstore == 'true')
+ 
+     steps:
+       - name: Checkout repository
+@@ -234,6 +263,7 @@ jobs:
+         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+         with:
+           workspaces: src-tauri -> target
++          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+ 
+       # Unsigned: the next steps sign it, so no secret is in the environment of a build script.
+       - name: Build Tauri app (Apple Silicon)
+@@ -243,6 +273,7 @@ jobs:
+         run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign --config '{"build":{"devUrl":null},"bundle":{"macOS":{"minimumSystemVersion":"12.0"}}}'
+ 
+       - name: Import Apple certificates
++        if: needs.config.outputs.cache != 'true'
+         env:
+           APPLE_CERTIFICATE: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+@@ -277,6 +308,7 @@ jobs:
+           security list-keychains -d user -s "$keychain"
+ 
+       - name: Sign app with entitlements and create .pkg
++        if: needs.config.outputs.cache != 'true'
+         env:
+           MACOS_PROVISION_PROFILE: ${{ secrets.APPLE_MACOS_PROFILE_BASE64 }}
+           APPLE_SIGNING_IDENTITY: ${{ (vars.APPLE_SIGNING_IDENTITY || secrets.APPLE_SIGNING_IDENTITY) }}
+@@ -319,6 +351,7 @@ jobs:
+           xcrun productbuild --sign "$APPLE_INSTALLER_IDENTITY" --component "$app" /Applications "$RUNNER_TEMP/peoples.chat.pkg"
+ 
+       - name: Upload .pkg artifact
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: macos-appstore-pkg
+@@ -329,6 +362,7 @@ jobs:
+       # Signing leaves the binary's UUID as it is, so the .dSYM cargo made fits the signed app (#1098). The .pkg cannot
+       # carry it: Xcode's Organizer finds it here for App Store Connect's crash reports.
+       - name: Upload symbols
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: symbols-${{ needs.config.outputs.version }}-macos-appstore
+@@ -337,7 +371,7 @@ jobs:
+           retention-days: 90
+ 
+       - name: Validate with App Store
+-        if: needs.config.outputs.upload == 'true'
++        if: needs.config.outputs.upload == 'true' && needs.config.outputs.cache != 'true'
+         env:
+           APPLE_API_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+           APPLE_API_ISSUER: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+@@ -355,7 +389,7 @@ jobs:
+             --apiIssuer "$APPLE_API_ISSUER"
+ 
+       - name: Upload to App Store Connect
+-        if: needs.config.outputs.upload == 'true'
++        if: needs.config.outputs.upload == 'true' && needs.config.outputs.cache != 'true'
+         env:
+           APPLE_API_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+           APPLE_API_ISSUER: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+@@ -380,7 +414,10 @@ jobs:
+     name: iOS App Store
+     needs: config
+     runs-on: macos-latest
+-    if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.config.outputs.ios-appstore == 'true'
++    # A cache run compiles the app unsigned and stops there.
++    if: >-
++      needs.config.outputs.cache == 'true'
++      || ((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.config.outputs.ios-appstore == 'true')
+ 
+     steps:
+       - name: Checkout repository
+@@ -404,12 +441,14 @@ jobs:
+         run: npm ci
+ 
+       - name: Install ImageMagick
++        if: needs.config.outputs.cache != 'true'
+         run: brew install imagemagick
+ 
+       - name: Rust cache
+         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+         with:
+           workspaces: src-tauri -> target
++          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+ 
+       - name: Initialize iOS project
+         run: |
+@@ -417,12 +456,14 @@ jobs:
+           npm run icons
+ 
+       - name: Strip alpha from generated iOS icons
++        if: needs.config.outputs.cache != 'true'
+         run: |
+           # Apple rejects icons with alpha channel, but Tauri requires RGBA source icons
+           # Fix only the generated icons, not the source icons
+           find src-tauri/gen/apple -name "*.png" -exec magick {} -background white -alpha remove -alpha off {} \;
+ 
+       - name: Import Apple certificate
++        if: needs.config.outputs.cache != 'true'
+         env:
+           APPLE_CERTIFICATE: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+@@ -448,6 +489,7 @@ jobs:
+           security list-keychains -d user -s "$keychain"
+ 
+       - name: Install iOS provisioning profile
++        if: needs.config.outputs.cache != 'true'
+         id: profile
+         env:
+           IOS_MOBILE_PROVISION: ${{ secrets.APPLE_IOS_PROFILE_BASE64 }}
+@@ -467,6 +509,7 @@ jobs:
+           echo "name=$name" >> "$GITHUB_OUTPUT"
+ 
+       - name: Configure manual code signing
++        if: needs.config.outputs.cache != 'true'
+         env:
+           APPLE_TEAM_ID: ${{ (vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) }}
+           PP_NAME: ${{ steps.profile.outputs.name }}
+@@ -476,11 +519,18 @@ jobs:
+           xcodegen generate
+ 
+       - name: Build iOS app for App Store
++        if: needs.config.outputs.cache != 'true'
+         env:
+           APPLE_DEVELOPMENT_TEAM: ${{ (vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) }}
+         run: npm run tauri -- ios build --ci --export-method app-store-connect --config '{"build":{"devUrl":null}}'
+ 
++      # The same Rust library for the same target (aarch64) in release mode, without a team: archived, not exported.
++      - name: Build iOS app for the Rust cache (unsigned)
++        if: needs.config.outputs.cache == 'true'
++        run: npm run tauri -- ios build --ci --no-sign --archive-only --config '{"build":{"devUrl":null}}'
++
+       - name: Find the IPA
++        if: needs.config.outputs.cache != 'true'
+         id: ipa
+         run: |
+           ipa="$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1)"
+@@ -504,6 +554,7 @@ jobs:
+           echo "path=$ipa" >> "$GITHUB_OUTPUT"
+ 
+       - name: Upload IPA artifact
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: ios-appstore-ipa
+@@ -513,6 +564,7 @@ jobs:
+ 
+       # The archive's .dSYMs (the app with its Rust library, and the notification extension), for `npm run symbolicate`.
+       - name: Upload symbols
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: symbols-${{ needs.config.outputs.version }}-aarch64-apple-ios
+@@ -521,7 +573,7 @@ jobs:
+           retention-days: 90
+ 
+       - name: Upload to TestFlight
+-        if: needs.config.outputs.upload == 'true'
++        if: needs.config.outputs.upload == 'true' && needs.config.outputs.cache != 'true'
+         env:
+           APPLE_API_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+           APPLE_API_ISSUER: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+@@ -548,7 +600,7 @@ jobs:
+             --apiIssuer "$APPLE_API_ISSUER"
+ 
+       - name: Set TestFlight release notes
+-        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.upload == 'true'
++        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.upload == 'true' && needs.config.outputs.cache != 'true'
+         env:
+           APPLE_API_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+           APPLE_API_ISSUER: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+@@ -566,12 +618,13 @@ jobs:
+           if [[ -n "$PP_UUID" ]]; then rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$PP_UUID.mobileprovision"; fi
+ 
+   # =============================================================================
+-  # iOS Simulator Build (unsigned)
++  # iOS Simulator Build (unsigned): by hand only. A release does not need it, and macOS runners are scarce (#514).
+   # =============================================================================
+   build-ios-simulator:
+     name: Mobile - iOS Simulator
+     needs: config
+     runs-on: macos-latest
++    if: github.event_name == 'workflow_dispatch' && needs.config.outputs.cache != 'true'
+ 
+     steps:
+       - name: Checkout repository
+@@ -664,15 +717,21 @@ jobs:
+         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+         with:
+           workspaces: src-tauri -> target
++          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+ 
+       # Debug builds carry the debug key every Android SDK makes for itself, so they can be installed.
+       - name: Build Android debug APK
+-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
++        if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true' }}
+         run: npm run tauri -- android build --ci --debug --apk --target aarch64
+ 
++      # A tag's release build, without the upload key or its passwords: Gradle signs only when ANDROID_KEYSTORE_PATH is set.
++      - name: Build Android app for the Rust cache (unsigned)
++        if: needs.config.outputs.cache == 'true'
++        run: npm run tauri -- android build --ci --target aarch64 --apk --aab --config '{"build":{"devUrl":null}}'
++
+       # Signed with the upload key when the repository has one (build.gradle.kts reads these); Google Play re-signs it.
+       - name: Decode Android upload key
+-        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.android-signing == 'true'
++        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.android-signing == 'true' && needs.config.outputs.cache != 'true'
+         env:
+           ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+         run: |
+@@ -680,7 +739,7 @@ jobs:
+           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+ 
+       - name: Build Android app (APK and App Bundle)
+-        if: startsWith(github.ref, 'refs/tags/v')
++        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'
+         env:
+           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+           ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+@@ -693,7 +752,7 @@ jobs:
+ 
+       # Gradle gave the App Bundle the library's symbol table for Google Play, and stripped the library (#1098).
+       - name: Check the symbols
+-        if: startsWith(github.ref, 'refs/tags/v')
++        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'
+         run: |
+           aab=src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab
+           unzip -l "$aab" | grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libpeoples_chat_lib.so.sym' \
+@@ -701,7 +760,7 @@ jobs:
+ 
+       # Cargo's library as it was before Gradle stripped it, for `npm run symbolicate`.
+       - name: Upload symbols
+-        if: startsWith(github.ref, 'refs/tags/v')
++        if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: symbols-${{ needs.config.outputs.version }}-aarch64-linux-android
+@@ -710,6 +769,7 @@ jobs:
+           retention-days: 90
+ 
+       - name: Upload Android artifacts
++        if: needs.config.outputs.cache != 'true'
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+         with:
+           name: android-build
+@@ -729,7 +789,7 @@ jobs:
+     needs: [config, build-android]
+     if: >-
+       startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.play == 'true'
+-      && needs.build-android.result == 'success'
++      && needs.build-android.result == 'success' && needs.config.outputs.cache != 'true'
+     runs-on: ubuntu-latest
+ 
+     steps:
+@@ -764,7 +824,7 @@ jobs:
+     needs: [config, build-desktop, build-macos-appstore, build-ios-appstore, build-android]
+     # The store jobs may be skipped, but not fail.
+     if: >-
+-      !cancelled() && needs.config.outputs.publish == 'true' && startsWith(github.ref, 'refs/tags/v')
++      !cancelled() && needs.config.outputs.publish == 'true' && startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.cache != 'true'
+       && needs.build-desktop.result == 'success'
+       && contains(fromJSON('["success", "skipped"]'), needs.build-macos-appstore.result)
+       && contains(fromJSON('["success", "skipped"]'), needs.build-ios-appstore.result)
