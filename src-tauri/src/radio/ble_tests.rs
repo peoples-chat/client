@@ -879,6 +879,46 @@ async fn a_mac_pairs_over_bluetooth_and_over_usb() {
 
 // The radio log (#498): what the phone can show of a link, and nothing private.
 
+/// Set in the process [`alone`] starts: the name of the one test it runs.
+const ALONE: &str = "PEOPLES_CHAT_TEST_ALONE";
+
+/// Whether the test `name` (a function of this module) is to run its body here: when no other test shares the process.
+///
+/// The radio log is the process's (`radio_log::use_folder`: the lines go to the account whose radio path opened last), as
+/// the app has one. `cargo nextest` runs each test in a process of its own; plain `cargo test`, which `npm run test:rust`
+/// falls back to where nextest is not installed (GitHub's Verify, #501), runs every test of the crate in one process at
+/// once, and any of them that opens a radio path takes the log from a test reading it. Then the test runs itself again,
+/// alone, in a new process of this test binary, waits for it, and fails with its output when it fails.
+async fn alone(name: &str) -> bool {
+    let full = format!(
+        "{}::{name}",
+        module_path!().split_once("::").map_or("", |(_, path)| path)
+    );
+    if std::env::var(ALONE).is_ok_and(|alone| alone == full)
+        || std::env::var("NEXTEST_EXECUTION_MODE").is_ok_and(|mode| mode == "process-per-test")
+    {
+        return true;
+    }
+    let exe = std::env::current_exe().unwrap();
+    let run = full.clone();
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(exe)
+            .args([run.as_str(), "--exact", "--test-threads=1", "--nocapture"])
+            .env(ALONE, &run)
+            .output()
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && stdout.contains("1 passed;"),
+        "{full}, alone in a process of its own, failed:\n{stdout}\n{stderr}"
+    );
+    false
+}
+
 /// Every line the log files in the sides' folders hold, the oldest first.
 fn logged(sides: &[&Side]) -> Vec<String> {
     use super::radio_log::{LOG_FILE, OLD_LOG_FILE};
@@ -917,6 +957,9 @@ fn assert_in_order(lines: &[String], wanted: &[&str]) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_radio_log_tells_the_pairing_and_a_reconnect_in_order() {
+    if !alone("the_radio_log_tells_the_pairing_and_a_reconnect_in_order").await {
+        return;
+    }
     super::radio_log::install();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
@@ -995,6 +1038,9 @@ async fn the_radio_log_tells_the_pairing_and_a_reconnect_in_order() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_radio_log_tells_failed_link_checks_and_the_lost_link() {
+    if !alone("the_radio_log_tells_failed_link_checks_and_the_lost_link").await {
+        return;
+    }
     super::radio_log::install();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
@@ -1031,6 +1077,9 @@ async fn the_radio_log_tells_failed_link_checks_and_the_lost_link() {
 async fn the_radio_log_tells_a_messages_way_and_never_its_text_keys_or_pin() {
     use base64::Engine as _;
 
+    if !alone("the_radio_log_tells_a_messages_way_and_never_its_text_keys_or_pin").await {
+        return;
+    }
     super::radio_log::install();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
