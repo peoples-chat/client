@@ -17,6 +17,7 @@ import {
   SearchField,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
+import { BringChatsCard, useBringChatsDue } from "../devices/NewDeviceOffer";
 import { RadioBanner } from "../radio/chat";
 import { RadioChannelList } from "../radio/ChannelList";
 import { radioConnected, useRadioLive } from "../radio/live";
@@ -102,6 +103,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const phone = useLayout().columns === 1;
   const history = useHistoryNotices(scope.scopeId);
   const deviceDue = bannerOf(useDeviceLinks().links) !== null;
+  const bringChats = useBringChatsDue();
   const dayOne = useDayOne(scope);
   const notificationsOff = useNotificationsOffCard();
   const [filter, setFilter] = useState<ChatFilter>("all");
@@ -128,6 +130,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
     history: accountNotices(history.notices).length > 0,
     people: !searching && peopleCardActs(dayOne.card, firstSteps),
     notifications: notificationsOff.due,
+    bringChats,
   });
   const setUp = !collapsed && dayOne.setUp ? <GetSetUp {...firstSteps} /> : null;
   const shared = { scope, collapsed, setUp, others: dayOne.others, actions, onOpened: () => phone && setText("") };
@@ -153,6 +156,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           {card === "history" && <AccountHistoryNotices history={history} />}
           {card === "people" && dayOne.card && <PeopleCardView card={dayOne.card} steps={firstSteps} />}
           {card === "notifications" && <NotificationsOffCard card={notificationsOff} />}
+          {card === "bringChats" && <BringChatsCard />}
         </>
       )}
       {searching ? (

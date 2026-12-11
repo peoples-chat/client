@@ -234,9 +234,15 @@ export const devices = {
   "outside-scan": "Scan its code",
   "prompt-outside": "Signed in with your profile key. To link it, scan its code.",
   // After setup, on a device that signed in with the key (White Noise's LinkThisDeviceCopy.swift, ChatsListView.swift)
-  "offer-title": "Signed in on another device?",
   "offer-message": "Link this device to your other device to bring your chats here.",
   "offer-action": "Link this device",
+  // In place of White Noise's alert, a screen (#422, UI spec U34, board 7.3.7); then the chat list's card
+  "after-key-title": "Your chats are on your other device",
+  "after-key-message":
+    "You signed in with your profile key. This device has your profile, but your chats stay on the device you used before until you link this one to it.",
+  "after-key-approve": "Your other device approves the link, and your chats come over.",
+  "after-key-no-device": "I no longer have that device",
+  "bring-chats-title": "Bring your chats over",
   "review-switches-profile": "Review switches to that profile.",
   "code-no-answer-text":"A code changes every two minutes, so that one may have expired. Scan the code it shows now.",
   // The code

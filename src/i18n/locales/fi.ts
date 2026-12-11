@@ -411,7 +411,6 @@ export const fi: Translation = {
   "devices.code-continue": "Jatka",
   "devices.code-cancel": "Peruuta",
   "devices.code-try-again": "Yritä uudelleen",
-  "devices.offer-title": "Kirjauduttu toisella laitteella?",
   "devices.offer-action": "Yhdistä tämä laite",
   "devices.later": "Myöhemmin",
   "devices.from-backup": "Yllä olevat viestit palautettiin varmuuskopiosta",

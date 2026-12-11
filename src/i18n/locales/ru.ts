@@ -412,7 +412,6 @@ export const ru: Translation = {
   "devices.code-continue": "Продолжить",
   "devices.code-cancel": "Отмена",
   "devices.code-try-again": "Повторить",
-  "devices.offer-title": "Вы вошли на другом устройстве?",
   "devices.offer-action": "Привязать это устройство",
   "devices.later": "Позже",
   "devices.from-backup": "Сообщения выше восстановлены из резервной копии",

@@ -22,6 +22,7 @@ import { deviceGroupRefusal } from "../../i18n/userFacingError";
 import {
   type AttentionBanner,
   attentionBanner,
+  offersStartFresh,
   type OtherProfileRequest,
   pendingPrompts,
   promptToPresent,
@@ -87,11 +88,20 @@ export interface DeviceLinksState {
   wanted: string | null;
   /** The account whose setup finished on this device in this launch: this is its new device. */
   setupFinished: string | null;
-  /** "Signed in on another device?" was answered. */
+  /** "Your chats are on your other device" was answered. */
   newDeviceOfferDismissed: boolean;
+  /** The chat list's "Bring your chats over" was put away in this launch. */
+  bringChatsDismissed: boolean;
 }
 
-type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted" | "setupFinished" | "newDeviceOfferDismissed";
+type Kept =
+  | "sheet"
+  | "otherRequests"
+  | "unlinked"
+  | "wanted"
+  | "setupFinished"
+  | "newDeviceOfferDismissed"
+  | "bringChatsDismissed";
 
 const empty: Omit<DeviceLinksState, Kept> = {
   scope: null,
@@ -129,6 +139,7 @@ export function createDeviceLinks(backend: Backend) {
     wanted: null,
     setupFinished: null,
     newDeviceOfferDismissed: false,
+    bringChatsDismissed: false,
   };
   /** The account a link by code just signed in: the summary of its chats opens once it is bound. */
   let summaryAfterBind: string | null = null;
@@ -393,7 +404,11 @@ export function createDeviceLinks(backend: Backend) {
     dismissNewDeviceOffer() {
       if (!state.newDeviceOfferDismissed) set({ newDeviceOfferDismissed: true });
     },
-    /** "Link this device" on the offer: opens Link this device, which shows its code. */
+    /** "Bring your chats over" was put away: it comes back at the next start. */
+    dismissBringChats() {
+      if (!state.bringChatsDismissed) set({ bringChatsDismissed: true });
+    },
+    /** "Link this phone" on the offer: opens Link this device, which shows its code. */
     linkFromNewDeviceOffer() {
       set({ newDeviceOfferDismissed: true });
       present({ type: "joinLink" });
@@ -554,6 +569,18 @@ export const offersNewDeviceLink = (state: DeviceLinksState) =>
     startedFresh: state.startedFresh,
     newDeviceState: state.snapshot?.newDevice ?? null,
   });
+
+/**
+ * "Bring your chats over" on the chat list (#422, UI spec U34): while this device is not linked and has earlier sign-ins
+ * to link to, as "No, start fresh" on Linked devices has; not while the screen after the setup is offered, nor once put
+ * away in this launch. It is the way back to linking: the screen does not come again (U34, question 8).
+ */
+export const bringChatsDue = (state: DeviceLinksState) =>
+  state.available &&
+  !state.bringChatsDismissed &&
+  !offersNewDeviceLink(state) &&
+  (state.snapshot?.newDevice ?? null) === null &&
+  offersStartFresh(state.signIns ?? [], hasDeviceGroup(state), state.startedFresh);
 
 /** The one device item above the chats. */
 export function bannerOf(links: DeviceLinks): AttentionBanner | null {

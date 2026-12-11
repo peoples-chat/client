@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **132 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **133 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **Checked against the build on 2026-12-09 (#437):** items 12, 13, 15, 17, 26, 27, 29, 30, 31, 33 and 97 had changed since they were written. Each now starts with an "Update 2026-12-09 (#437)" line saying what is built and since which task, and its row in the summary says the same; the rest of each item is left as it was, and no decision was changed.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
@@ -140,6 +140,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 129 | Onboarding | Going on after the sign-in checks | Chats open without a press when nobody was asked | 433 |
 | 131 | Devices | How devices are linked | QR code only, both directions, pick-a-row kept; no emoji comparison, no typed code | 473 |
 | 132 | Chat list | A group's avatar | Two overlapping circles: its picture in front of a plain circle, else two members' faces | 505 |
+| 133 | Devices | After a key sign-in, where the chats are | A screen in place of the chats once, then a "Bring your chats over" card; the screen does not come back | 422 |
 
 ---
 
@@ -1235,3 +1236,10 @@ White Noise has neither calls nor radio, so these items differ from the design o
 - **Design:** the chat lists (`m-chats`, `d-chats`) draw a group in one circle; search (`m-search`) draws 48 px avatars, where the board has 28.
 - **Question for Brian:** none.
 - **Where:** #505, `src/features/chats/ChatAvatar.tsx`, `groupFaces.ts`, `ChatAvatar.test.tsx`, `evidence/505/`.
+
+### 133. After a key sign-in: a screen that says where the chats are, then a card
+- **Built:** (#422, UI spec U34) on the device whose setup just finished after a sign-in with the key, while the profile has an earlier device it can link to, a screen takes the chats' place: "Your chats are on your other device", with "Link this phone" (or "Link this computer") and "I no longer have that device". "Link this phone" opens Link this phone / Link this computer, a join by code (item 131), where the other device approves; it does not hand over the key, which this device already holds. "I no longer have that device" goes on to the chat list; it does not start fresh ("No, start fresh" stays on Linked devices). The screen comes once, after the setup, and not at a later start. Afterwards, while the device is not linked and has that earlier device to link to, the chat list's card "Bring your chats over" (last in #409's order) offers "Link this device" and "Not now", which puts it away until the next start.
+- **White Noise:** an alert over the chat list, "Signed in on another device?" with "Link This iPhone" and "Not Now", once after the setup (`ChatsListView.swift`, `LinkThisDeviceCopy.swift`); its link compares MDK's emoji. No card afterwards.
+- **Design:** boards 7.3.7 (`u-m-link-after-key`) and 7.3.6 (`u-m-chats-after-key`). The boards were not at hand while building (a claude.ai artifact): layout and wording come from the card's text.
+- **Question for Brian:** question 8 of the review, whether the screen should come back at the next start if skipped. Built as the card says: no; the card and Linked devices are the way back.
+- **Where:** #422, `src/features/devices/NewDeviceOffer.tsx`, `store.ts` (`bringChatsDue`), `src/features/chats/ChatList.tsx`, `tests/browser/after-key.spec.ts`, `evidence/422/`.

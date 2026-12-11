@@ -12,6 +12,7 @@ import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane
 import type { FirstSteps, PaneSteps } from "../features/chats/FirstRun";
 import { devicesPage } from "../features/devices/DeviceBanner";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
+import { AfterKeySignIn } from "../features/devices/NewDeviceOffer";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
 import { usePhoneSystem } from "../features/lock/phoneSystem";
 import { OutgoingNotices } from "../features/conversation/attach/OutgoingNotices";
@@ -53,7 +54,10 @@ export interface Screens {
   Onboarding?: ComponentType;
   /** Somebody is, and the user has to say who. */
   ProfileSelection?: ComponentType;
-  /** The signed-in app, or a step that a sign-up left before it (#397). */
+  /**
+   * The signed-in app, or a step that a sign-up left before it (#397), or after a sign-in with the key the screen that says
+   * where the chats are (#422).
+   */
   AfterSignUp?: ComponentType<{ children: ReactNode }>;
   /** A profile opened from a link, over the chats. */
   Profile?: ComponentType<{ npub: string; onClose: () => void }>;
@@ -153,7 +157,11 @@ function AppOnboarding() {
 export const appScreens: Screens = {
   Onboarding: AppOnboarding,
   ProfileSelection,
-  AfterSignUp,
+  AfterSignUp: ({ children }) => (
+    <AfterSignUp>
+      <AfterKeySignIn>{children}</AfterKeySignIn>
+    </AfterSignUp>
+  ),
   Profile: ProfileSheet,
   Overlay: () => (
     <>

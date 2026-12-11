@@ -409,7 +409,6 @@ export const zhHans: Translation = {
   "devices.code-continue": "继续",
   "devices.code-cancel": "取消",
   "devices.code-try-again": "重试",
-  "devices.offer-title": "已在其他设备上登录？",
   "devices.offer-action": "关联此设备",
   "devices.later": "稍后",
   "devices.from-backup": "以上消息已从备份恢复",

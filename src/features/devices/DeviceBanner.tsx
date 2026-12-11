@@ -7,7 +7,6 @@ import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Button, Icon, type IconName } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
-import { NewDeviceOffer } from "./NewDeviceOffer";
 import { bannerOf } from "./store";
 import { useDeviceLinks } from "./useDeviceLinks";
 import "./devices.css";
@@ -16,16 +15,11 @@ import "./devices.css";
 export const devicesPage = "devices";
 
 /**
- * The banner, when the chat list's one card is it (#409), and on a device whose setup just finished, the offer to link it,
- * a dialog. White Noise's offer leads to MDK's emoji comparison; this one to Link this device, by code (spike #474).
+ * The banner, when the chat list's one card is it (#409). The offer to link a device whose setup just finished is a screen
+ * of its own (`AfterKeySignIn`, #422), and afterwards the card "Bring your chats over".
  */
 export function DeviceBanner({ shown }: { shown: boolean }) {
-  return (
-    <>
-      {shown && <AttentionBanner />}
-      <NewDeviceOffer />
-    </>
-  );
+  return shown ? <AttentionBanner /> : null;
 }
 
 function AttentionBanner() {

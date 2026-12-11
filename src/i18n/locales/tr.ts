@@ -404,7 +404,6 @@ export const tr: Translation = {
   "devices.code-continue": "Devam et",
   "devices.code-cancel": "İptal",
   "devices.code-try-again": "Tekrar dene",
-  "devices.offer-title": "Başka bir cihazda oturum açtınız mı?",
   "devices.offer-action": "Bu Cihazı Bağla",
   "devices.later": "Daha sonra",
   "devices.from-backup": "Yukarıdaki mesajlar bir yedekten geri yüklendi",

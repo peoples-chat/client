@@ -443,7 +443,7 @@ async function signInWithKey(added: Person, key: string) {
   expect(await accounts(added)).toBe(1);
 }
 
-/** "Signed in on another device?", which the new device offers once its setup is done and it sees the other devices. */
+/** "Your chats are on your other device", which the new device offers once its setup is done and it sees the others. */
 const offer = (added: Person) => added.page.getByTestId("join-offer");
 
 /**
@@ -462,7 +462,7 @@ async function notNow(added: Person) {
     await review.getByTestId("sheet-close").click();
     await expect(review).toHaveCount(0);
   }
-  await offer(added).getByTestId("cancel").click();
+  await offer(added).getByTestId("join-offer-no-device").click();
   await expect(offer(added)).toHaveCount(0);
 }
 
@@ -470,7 +470,7 @@ async function notNow(added: Person) {
 async function joinFromOffer(added: Person): Promise<string> {
   await expect(offer(added)).toBeVisible({ timeout: 120_000 });
   await shot(added, "join-a-0-offer", "485");
-  await offer(added).getByTestId("confirm").click();
+  await offer(added).getByTestId("join-offer-link").click();
   await expect(added.page.getByTestId("join-link-sheet")).toBeVisible();
   return shownCode(added);
 }

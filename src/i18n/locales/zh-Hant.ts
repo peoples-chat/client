@@ -409,7 +409,6 @@ export const zhHant: Translation = {
   "devices.code-continue": "繼續",
   "devices.code-cancel": "取消",
   "devices.code-try-again": "重試",
-  "devices.offer-title": "已在其他裝置上登入？",
   "devices.offer-action": "連結此裝置",
   "devices.later": "稍後",
   "devices.from-backup": "以上訊息已從備份還原",

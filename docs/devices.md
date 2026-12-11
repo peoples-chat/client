@@ -114,7 +114,8 @@ Types with ids, names or the code have a `Debug` that shows their name only, and
 | `DevicesOverlay.tsx` | Over every screen (`Overlay` in `screens.tsx`): follows the open account, presents the sheets, says an unlink |
 | `DevicesPage.tsx`, `DeviceDetailSheet.tsx` | Settings → Devices, and one device |
 | `CodeLinkSheet.tsx`, `codeLink.ts`, `CodeLinkParts.tsx` | Link a new device, by QR code ([device-linking-protocol.md](device-linking-protocol.md)) |
-| `JoinLinkSheet.tsx`, `NewDeviceOffer.tsx` | Link this device, on a device that signed in with the key: a join by code, from "Signed in on another device?" or Linked devices |
+| `JoinLinkSheet.tsx` | Link this device, on a device that signed in with the key: a join by code, from the screen after the setup, the chat list's card or Linked devices |
+| `NewDeviceOffer.tsx` | After a sign-in with the key: "Your chats are on your other device", once, in place of the chats (#422); then the chat list's card "Bring your chats over" while the device is not linked |
 | `ApprovalSheet.tsx` | A request from outside a link by code: a sign-in to review, with "Scan its code", This was not me and Not now |
 | `DeviceBanner.tsx` | The one item above the chat list, the most urgent first |
 | `ImportedHistory.tsx` | The rule over the first live message after imported history, and the note while it comes |
@@ -122,7 +123,7 @@ Types with ids, names or the code have a `Debug` that shows their name only, and
 Devices link by QR code only (Brian, 10 December 2026; `docs/ui-decisions.md` item 131). White Noise's screens that link by
 MDK's emoji comparison (`NewDeviceLinkView.swift`, the comparison of `DeviceLinkApprovalView.swift`, `AddDeviceView.swift`,
 the comparison behind "Signed in on another device?") are not built; the link by code and the join run MDK's pairing in
-the back end. "Signed in on another device?" opens Link this device instead (#484).
+the back end. The offer after the setup, a screen here (#422), opens Link this device instead (#484).
 
 - A request presents itself wherever the user is, unless another sheet is open. Closing it puts it away: it stays in the
   list and the banner, and presents itself again only when asked.
