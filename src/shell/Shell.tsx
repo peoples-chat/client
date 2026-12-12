@@ -8,10 +8,11 @@ import { depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useBackend } from "../backend/context";
 import { profilePictureSrc } from "../backend/people";
+import { ProfileSwitcher } from "../features/settings/account/Profiles";
 import { backgroundUnread } from "../features/settings/account/rules";
 import { useAttention } from "../features/settings/account/useAccounts";
 import { useT } from "../i18n";
-import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName, unreadLabel } from "../ui";
+import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName, UnreadBadge, unreadLabel } from "../ui";
 import { createChatListWidth, drawnWidth, isCollapsed } from "./chatListWidth";
 import { DetailsHeader, PaneHeader } from "./headers";
 import { ListResizer } from "./ListResizer";
@@ -94,11 +95,12 @@ export function Shell({ screens }: { screens: Screens }) {
           data-collapsed={collapsed || undefined}
           style={phone ? undefined : { flexBasis: width }}
         >
+          {/* At the top of the sidebar, as White Noise's Mac has it (SidebarProfileSwitcherView.swift; #529). */}
+          {!phone && section === "chats" && <ChatListProfile collapsed={collapsed} />}
           <header className="list-header">
             {phone && section === "settings" && <BackButton data-testid="back" onClick={navigation.back} />}
-            {phone && section !== "settings" && (
-              <OwnAvatar label={t("nav.settings-and-profile")} testId="open-settings" />
-            )}
+            {/* The picture is one tap from the other profiles, and the settings are under them (#529). */}
+            {phone && section !== "settings" && <ChatListProfile phone />}
             <h1>{t(`${section}.title`)}</h1>
             {ListActions && !collapsed && <ListActions />}
           </header>
@@ -187,18 +189,38 @@ function DetailsFailure({ retry }: { retry: () => void }) {
   );
 }
 
-/** The own avatar leads to the settings, which start with the profile (White Noise's MainView.swift; m-chats, d-chats). */
-function OwnAvatar({ label, testId, current = false }: { label: string; testId: string; current?: boolean }) {
+/** The active profile's picture, and what waits in the other profiles while their list is closed. */
+function useOwnPicture() {
   const t = useT();
   const backend = useBackend();
-  const { navigation } = useApp();
   const account = useActiveAccount();
   const scopeId = useActiveScopeId();
   const src = account && scopeId !== null ? profilePictureSrc(backend, scopeId, account.pictureUrl ?? null) : null;
-  // What waits in the other profiles shows while their list is closed.
   const elsewhere = backgroundUnread(useAttention(), account?.accountIdHex ?? null);
   const unread =
     elsewhere > 0 ? t("nav.other-profiles-unread", { count: elsewhere, shown: unreadLabel(elsewhere) }) : null;
+  const picture = (size: number) =>
+    account ? (
+      <Avatar name={account.displayName} publicKey={account.accountIdHex} size={size} src={src} />
+    ) : (
+      <Avatar name="" icon="user" tone="green" size={size} />
+    );
+  return { account, elsewhere, unread, picture };
+}
+
+/** The count of the other profiles on the picture's corner. */
+function ElsewhereBadge({ count, testId }: { count: number; testId: string }) {
+  return (
+    <span className="avatar-button-unread" aria-hidden="true" data-testid={`${testId}-unread`}>
+      {unreadLabel(count)}
+    </span>
+  );
+}
+
+/** The rail's avatar leads to the settings, which start with the profile (White Noise's MainView.swift; d-chats). */
+function OwnAvatar({ label, testId, current = false }: { label: string; testId: string; current?: boolean }) {
+  const { navigation } = useApp();
+  const { elsewhere, unread, picture } = useOwnPicture();
   return (
     <button
       type="button"
@@ -208,16 +230,51 @@ function OwnAvatar({ label, testId, current = false }: { label: string; testId: 
       data-testid={testId}
       onClick={() => navigation.showSection("settings")}
     >
-      {account ? (
-        <Avatar name={account.displayName} publicKey={account.accountIdHex} size={36} src={src} />
-      ) : (
-        <Avatar name="" icon="user" tone="green" size={36} />
-      )}
-      {unread !== null && (
-        <span className="avatar-button-unread" aria-hidden="true" data-testid={`${testId}-unread`}>
-          {unreadLabel(elsewhere)}
-        </span>
-      )}
+      {picture(36)}
+      {unread !== null && <ElsewhereBadge count={elsewhere} testId={testId} />}
     </button>
+  );
+}
+
+/**
+ * The own picture on the chat list: the header's on a phone (m-chats), the sidebar's top on a computer, with the name as
+ * White Noise's Mac draws it (SidebarProfileSwitcherView.swift). It opens the profiles, one tap away, and under them the
+ * settings, which a phone has no other way to (#529).
+ */
+function ChatListProfile({ phone = false, collapsed = false }: { phone?: boolean; collapsed?: boolean }) {
+  const t = useT();
+  const { navigation } = useApp();
+  const { account, elsewhere, unread, picture } = useOwnPicture();
+  const [switching, setSwitching] = useState(false);
+  const label = t("nav.profiles-and-settings", { name: account?.displayName ?? "" });
+  const named = !phone && !collapsed;
+  return (
+    <>
+      <button
+        type="button"
+        className={named ? "list-profile" : "avatar-button"}
+        aria-label={unread === null ? label : `${label}. ${unread}`}
+        aria-haspopup="dialog"
+        data-testid="chat-list-profile"
+        onClick={() => setSwitching(true)}
+      >
+        {named ? (
+          <>
+            {picture(28)}
+            <span className="list-profile-name">{account?.displayName}</span>
+            {unread !== null && <UnreadBadge count={elsewhere} />}
+            <Icon name="chevron-down" size={16} />
+          </>
+        ) : (
+          <>
+            {picture(phone ? 36 : 32)}
+            {unread !== null && <ElsewhereBadge count={elsewhere} testId="chat-list-profile" />}
+          </>
+        )}
+      </button>
+      {switching && (
+        <ProfileSwitcher onClose={() => setSwitching(false)} onSettings={() => navigation.showSection("settings")} />
+      )}
+    </>
   );
 }

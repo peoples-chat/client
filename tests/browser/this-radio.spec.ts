@@ -2,6 +2,7 @@
 // This radio (#1071): the page behind the radio card's chevron on boards 1.8.5 and 2.1.7, at both widths, light and dark,
 // over the fake back end's radio.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -14,7 +15,7 @@ async function fits(page: Page) {
 /** Radio, with the radio paired over `link`: Bluetooth by the fake radio's name, USB by its port. */
 async function pairedRadio(page: Page, testInfo: TestInfo, link: "bluetooth" | "usb", query = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${query}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-radio").click();
   await page.getByTestId("radio-pair").click();
   const ports = page.getByTestId(link === "bluetooth" ? "radio-ports-bluetooth" : "radio-ports-usb");

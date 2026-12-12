@@ -2,6 +2,7 @@
 // #1039: the app in Danish, chosen in Settings > Appearance > Language, or the system's language.
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { da } from "../../src/i18n/locales/da";
+import { toSettings } from "./shell/toSettings";
 
 const desktop = (testInfo: TestInfo) => testInfo.project.name.startsWith("desktop");
 const shot = (page: Page, name: string, testInfo: TestInfo) =>
@@ -20,7 +21,7 @@ test.describe("chosen in the language picker", () => {
   test("Dansk is offered, and choosing it turns the app Danish", async ({ page }, testInfo) => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await page.getByTestId(desktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, desktop(testInfo));
     await page.getByTestId("settings-appearance").click();
     await page.getByTestId("language").click();
     await expect(page.getByTestId("languages").getByRole("radio", { name: "Dansk" })).toBeVisible();
@@ -68,7 +69,7 @@ test.describe("with a Danish system language", () => {
     await shot(page, "new-chat", testInfo);
 
     await page.goto("/");
-    await page.getByTestId(desktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, desktop(testInfo));
     await expect(page.getByRole("heading", { name: da["settings.title"] as string }).first()).toBeVisible();
     await fits(page);
     await shot(page, "settings", testInfo);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -27,7 +28,7 @@ async function openPerson(page: Page, query = "", person = "1") {
 
 async function openSettings(page: Page, testInfo: TestInfo, query = "") {
   await goto(page, query);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
 }
 
 async function openOwn(page: Page, testInfo: TestInfo, query = "") {

@@ -3,6 +3,7 @@
 // the chats kept or removed as two choices in words, "Back up first" while there is no backup, and Delete my profile on
 // Advanced. After whitenoise-ios Settings/SignOutForm.swift.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -26,7 +27,7 @@ async function openProfile(page: Page, testInfo: TestInfo) {
   if (isDesktop(testInfo)) {
     await page.getByTestId("rail-profile").click();
   } else {
-    await page.getByTestId("open-settings").click();
+    await toSettings(page, false);
     await page.getByTestId("settings-profile").click();
   }
   await expect(page.getByTestId("sign-out")).toBeVisible();

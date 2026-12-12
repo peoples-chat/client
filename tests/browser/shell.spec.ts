@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { stopClock } from "./clock";
+import { toSettings } from "./shell/toSettings";
 
 const withScreens = "/tests/browser/shell/index.html";
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -48,7 +49,7 @@ test("shell", async ({ page }, testInfo) => {
   await shot(page, "calls-empty", testInfo);
 
   // The fake back end answers.
-  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
+  await toSettings(page, desktop);
   await expect(page.getByTestId("version")).toHaveText("Version 0.1.0");
   await shot(page, "settings", testInfo);
   expect(errors).toEqual([]);
@@ -83,13 +84,12 @@ test("starting, failed, retrying and started", async ({ page }, testInfo) => {
 });
 
 test("settings loading and failed", async ({ page }, testInfo) => {
-  const settings = isDesktop(testInfo) ? "rail-profile" : "open-settings";
   await page.goto("/?hold=appInfo");
-  await page.getByTestId(settings).click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("version-loading")).toBeVisible();
   await shot(page, "settings-loading", testInfo);
   await page.goto("/?refuse=appInfo");
-  await page.getByTestId(settings).click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByRole("alert")).toHaveText("Something went wrong. Please try again.");
   await fits(page);
   await shot(page, "settings-failed", testInfo);
@@ -183,7 +183,7 @@ test("the back button of the system goes back through the phone's stack", async 
   await expect.poll(scrolled).toBe(200);
 
   // Our own back takes the history along.
-  await page.getByTestId("open-settings").click();
+  await toSettings(page, false);
   await expect.poll(() => page.evaluate(() => history.state?.depth)).toBe(1);
   await page.getByTestId("back").click();
   await expect.poll(() => page.evaluate(() => history.state?.depth ?? 0)).toBe(0);

@@ -3,6 +3,7 @@
 // phone's USB port in place of Nearby, and the radio card's "Connected by USB" (1.8.5); on an iPhone, the line that says
 // a cable isn't possible there. Light and dark, at phone width, and at desktop width as on a tablet.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 
@@ -18,7 +19,7 @@ async function shot(page: Page, name: string, { project }: TestInfo) {
 
 async function openPairing(page: Page, testInfo: TestInfo, system: "android" | "ios") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1&phone=${system}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-radio").click();
   await expect(page.getByTestId("radio-settings")).toBeVisible();
   await page.getByTestId("radio-pair").click();

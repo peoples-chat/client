@@ -1546,6 +1546,7 @@ export const da: Translation = {
   "nav.details": "Detaljer",
   "nav.main": "Hovedmenu",
   "nav.other-profiles-unread": {"one":"{shown} ulæst besked i dine andre profiler","other":"{shown} ulæste beskeder i dine andre profiler"},
+  "nav.profiles-and-settings": "{name}: profiler og indstillinger",
   "nav.resize-list": "Juster listens bredde",
   "nav.sections": "Sektioner",
   "nav.settings-and-profile": "Indstillinger og profil",

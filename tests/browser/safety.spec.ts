@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -44,7 +45,7 @@ const release = (page: Page) => page.evaluate(() => (window as unknown as { gate
 
 async function openBlocked(page: Page, testInfo: TestInfo, search = "") {
   await goto(page, search);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   // Blocked is Privacy's first row (#1005).
   await page.getByTestId("settings-privacy").click();
   await page.getByTestId("settings-blocked").click();

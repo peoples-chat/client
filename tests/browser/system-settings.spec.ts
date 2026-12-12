@@ -3,6 +3,7 @@
 // developer tools, with their loading, empty and failed states.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openSettingsRow } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -37,7 +38,7 @@ const toast = (page: Page) => page.getByTestId("toast");
 
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(`/tests/browser/system-settings/index.html?${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   // Relays, quarantined groups and the developer tools are on Advanced, behind Privacy (U13).
   await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();

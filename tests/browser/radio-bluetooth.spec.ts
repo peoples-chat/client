@@ -3,6 +3,7 @@
 // Bluetooth" (1.8.5), light and dark, over the fake back end's Android phone (#1043) and iPhone (#1044); at phone width,
 // and at desktop width as on a tablet.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const phones = [
   { system: "android", issue: 1043 },
@@ -25,7 +26,7 @@ for (const { system, issue } of phones) {
 
   async function openRadio(page: Page, testInfo: TestInfo, query = "") {
     await page.goto(`/tests/browser/settings/index.html?accounts=1&phone=${system}${query}`);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await page.getByTestId("settings-radio").click();
     await expect(page.getByTestId("radio-settings")).toBeVisible();
   }

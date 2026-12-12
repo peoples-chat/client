@@ -3,6 +3,7 @@
 // #1057), at both widths, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -14,7 +15,7 @@ async function fits(page: Page) {
 
 async function openMore(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await openAdvanced(page);
 }
 

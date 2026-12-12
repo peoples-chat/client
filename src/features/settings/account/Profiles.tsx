@@ -121,7 +121,12 @@ function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSig
   ));
 }
 
-export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
+/**
+ * The signed-in profiles to choose from, then "Add profile". Opened from the chat list it ends with "Settings", as White
+ * Noise's sidebar switcher does (whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarProfileSwitcherView.swift): the
+ * picture there was the way to the settings (#529).
+ */
+export function ProfileSwitcher({ onClose, onSettings }: { onClose: () => void; onSettings?: () => void }) {
   const t = useT();
   const { navigation } = useApp();
   const { exit } = useAccountExit();
@@ -161,6 +166,19 @@ export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
         >
           {t("accountSettings.add-profile")}
         </Button>
+        {onSettings && (
+          <Button
+            icon="sliders"
+            emphasis="secondary"
+            data-testid="switcher-settings"
+            onClick={() => {
+              onClose();
+              onSettings();
+            }}
+          >
+            {t("settings.title")}
+          </Button>
+        )}
       </div>
     </Sheet>
   );

@@ -4,6 +4,7 @@
 // source: White Noise says account, private key, relay and npub here; the words are the spec's.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openSettingsRow } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -18,7 +19,7 @@ async function fits(page: Page) {
 
 async function openSettings(page: Page, testInfo: TestInfo, path = "/tests/browser/profile/index.html") {
   await page.goto(path);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
 }
 
 test.beforeEach(async ({ page }) => {

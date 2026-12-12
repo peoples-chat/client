@@ -4,6 +4,7 @@
 // archived", Storage with "Download media automatically", whose page is s-m-download-media's one chooser with the
 // per-type levels under it.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -40,7 +41,7 @@ const device = (testInfo: TestInfo) => (isDesktop(testInfo) ? "computer" : "phon
 
 async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/system-settings/index.html?${device(testInfo)}${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
 }
 
 async function openStorage(page: Page, testInfo: TestInfo, search = "") {

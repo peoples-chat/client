@@ -345,8 +345,10 @@ describe("the shell on a phone", () => {
     expect(screen.getByTestId("tabs")).toBeTruthy();
   });
 
-  it("opens the settings from the avatar, and goes back", async () => {
-    press("Settings and profile");
+  it("opens the settings from the avatar, under the profiles, and goes back", async () => {
+    // The picture opens the profiles, and the settings are under them (#529).
+    press("Emil Dahl: profiles and settings");
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     expect(await screen.findByTestId("version")).toBeTruthy();
     expect(screen.queryByTestId("tabs")).toBeNull();
     press("Back");

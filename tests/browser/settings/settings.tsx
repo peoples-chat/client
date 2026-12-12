@@ -181,7 +181,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
   </BackendProvider>,
 );
 
-// ?tap=open-settings,settings-radio  taps these test ids in turn, each once it is there: to reach a page in a browser
+// ?tap=chat-list-profile,switcher-settings,settings-radio  taps these test ids in turn, each once it is there: to reach a page in a browser
 // nothing can tap, such as Safari on the iOS simulator (#1044).
 const taps = params.get("tap")?.split(",").filter(Boolean) ?? [];
 void (async () => {

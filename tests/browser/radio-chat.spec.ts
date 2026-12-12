@@ -2,6 +2,7 @@
 // The chat list and a chat on radio (#1032): boards 1.4.1, 1.4.2, 1.4.3, 1.5.2, 1.6.1 and 2.1.1, at both widths, light
 // and dark, over the fake back end's radio. The browser goes offline as the internet does.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -221,7 +222,7 @@ test("the contact's Radio row: Heard 5 minutes ago (1.6.1, UI spec U9)", async (
 
 test("Radio and privacy in the settings", async ({ page }, testInfo) => {
   await openList(page);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   const radio = page.getByTestId("settings-radio");
   // The fake has a paired radio, so the Radio settings show at every width.
   await expect(radio).toBeVisible();

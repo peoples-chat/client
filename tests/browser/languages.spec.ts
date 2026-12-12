@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const fits = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
@@ -18,7 +19,7 @@ for (const [language, settings, loading, retry] of languages) {
     const openSettings = async (page: Page, search: string, desktop: boolean) => {
       await page.goto(`/${search}`);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
-      await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
+      await toSettings(page, desktop);
       await expect(page.getByRole("heading", { name: settings }).first()).toBeVisible();
     };
 

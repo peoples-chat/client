@@ -9,6 +9,7 @@ import type { FakeBackend } from "../../src/backend/fake";
 import type { fakeLinkTiming } from "../../src/backend/fake/areas/linking";
 import { fakeCheckEmoji, fakeSourceCode, fakeTargetCode } from "../../src/backend/fake/areas/linking";
 import { film } from "./lock/camera";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -88,7 +89,7 @@ async function openLink(page: Page, testInfo: TestInfo) {
 async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
   await page.goto(oldDevice(testInfo));
   await holdOtherDevice(page);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   await page.getByTestId("add-device").click();
   const sheet = page.getByTestId("code-link-sheet");

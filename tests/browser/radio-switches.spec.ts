@@ -3,6 +3,7 @@
 // (board 1.8.8) and "Share my radio address" on Privacy (board 1.8.9), at both widths, light and dark, over the fake back
 // end's radio.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -14,7 +15,7 @@ async function fits(page: Page) {
 
 async function openSettings(page: Page, testInfo: TestInfo) {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
 }
 
 test.beforeEach(async ({ page }) => {

@@ -3,6 +3,7 @@
 // "Turn off link", and "Your code" with the profile link. White Noise has no invite links (docs/invite-protocol.md).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -98,7 +99,7 @@ test("from New chat: the code with an invite link, renewed once somebody joined,
 test("Your code: the same screen with the profile link", async ({ page }, testInfo) => {
   const errors = watch(page);
   await open(page, testInfo);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("open-share").click();
   const sheet = page.getByTestId("add-here");
   await expect(sheet.getByRole("heading", { name: "Add someone who is here" })).toBeVisible();

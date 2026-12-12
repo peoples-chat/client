@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Desktop settings (launch at login, the tray, the download folder) over the fake back end, which is a Mac.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -12,7 +13,7 @@ async function fits(page: Page) {
 
 async function openDesktopPage(page: Page, testInfo: TestInfo) {
   await page.goto("/tests/browser/settings/index.html?accounts=2");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-desktop").click();
   await expect(page.getByTestId("desktop-settings")).toBeVisible();
   await expect(page.getByTestId("close-to-tray")).toBeEnabled();

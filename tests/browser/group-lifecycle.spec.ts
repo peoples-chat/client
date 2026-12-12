@@ -4,6 +4,7 @@ import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openSettingsRow } from "./advanced";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { toSettings } from "./shell/toSettings";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/233/${name}-${project.name}.png`, animations: "disabled" });
@@ -47,7 +48,7 @@ async function openDetails(page: Page, group: string, query = "") {
 
 async function openQuarantined(page: Page, query: string) {
   await load(page, query);
-  await page.getByTestId(page.viewportSize()?.width === 390 ? "open-settings" : "rail-profile").click();
+  await toSettings(page, !(page.viewportSize()?.width === 390));
   await openSettingsRow(page, "quarantined");
 }
 

@@ -32,7 +32,17 @@ export function switcherAccounts(accounts: readonly AccountItem[], activeRef: st
   ];
 }
 
-/** The count on an account's row; null hides it. Attention without unread messages still counts as one. */
+/**
+ * The profiles the switcher offers besides the active one: the signed-in others, then those to sign in to again. Advanced's
+ * "Other profiles" names them, and the settings home has "Switch profile" while there is one (#529).
+ */
+export function otherProfiles(accounts: readonly AccountItem[], active: Pick<AccountItem, "label"> | null): AccountItem[] {
+  return [
+    ...switcherAccounts(accounts, null).filter(({ label }) => label !== active?.label),
+    ...keyMissingAccounts(accounts),
+  ];
+}
+
 /**
  * The accounts that were signed out because their private key is not on this device, which the user can only bring back by
  * signing in with that key. Other signed-out accounts stay out of sight, as they did.
@@ -43,6 +53,7 @@ export function keyMissingAccounts<A extends Pick<AccountItem, "signedOut" | "ke
   return accounts.filter((account) => account.signedOut && account.keyMissing && !account.unlinked);
 }
 
+/** The count on an account's row; null hides it. Attention without unread messages still counts as one. */
 export function unreadBadge(state: AccountAttentionState | undefined): number | null {
   return state?.type === "ready" && state.hasUnread ? Math.max(state.unreadCount, 1) : null;
 }

@@ -3,6 +3,7 @@
 // there is nowhere to send usage data. Whatever the device answered before, no path leads to the switch.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -38,7 +39,7 @@ for (const [answer, search] of [
     await page.waitForTimeout(300);
     await nothingOffered(page);
 
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await expect(page.getByTestId("settings-privacy")).toBeVisible();
     await nothingOffered(page);
     // Advanced lists the pages that are left (U13), Developer tools last.
@@ -69,7 +70,7 @@ test("the settings that changed", async ({ page }, testInfo) => {
   await page.waitForTimeout(300);
   await shot(page, "chats-no-question", testInfo);
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await openAdvanced(page);
   await expect(page.getByTestId("settings-developer")).toBeVisible();
   await page.getByTestId("settings-developer").scrollIntoViewIfNeeded();

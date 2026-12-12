@@ -3,6 +3,7 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import type { ScenePhase } from "../../src/backend/backend";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -35,7 +36,7 @@ const showsApp = (page: Page) =>
 
 async function openPrivacy(page: Page, testInfo: TestInfo, query = "") {
   await goto(page, query);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-privacy").click();
   await expect(page.getByTestId("page-privacy")).toBeVisible();
 }

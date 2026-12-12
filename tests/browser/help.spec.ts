@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Help, Report a bug and About & licenses (#946), at both widths, light and dark, over the fake back end.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -41,7 +42,7 @@ async function fits(page: Page) {
 
 async function openHelp(page: Page, testInfo: TestInfo) {
   await page.goto("/tests/browser/system-settings/index.html");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-help").click();
   await expect(page.getByTestId("help")).toBeVisible();
 }

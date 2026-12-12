@@ -9,6 +9,8 @@ export const nav = {
     one: "{shown} unread message in your other profiles",
     other: "{shown} unread messages in your other profiles",
   },
+  // The own picture on the chat list, which opens the profiles and, under them, the settings (#529).
+  "profiles-and-settings": "{name}: profiles and settings",
   "resize-list": "Resize the list",
   sections: "Sections",
   "settings-and-profile": "Settings and profile",

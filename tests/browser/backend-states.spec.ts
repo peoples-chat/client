@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The states a screen gets from the back end, with the fake told by the address what to answer.
 import { expect, type Page, test } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 async function openSettings(page: Page, search: string, desktop: boolean) {
   await page.goto(`/${search}`);
-  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
+  await toSettings(page, desktop);
 }
 
 test("loading, failed and ready", async ({ page }, testInfo) => {
@@ -25,11 +26,13 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   await shot("failed");
 
   // With the keyboard: after the profile in the rail, or the header's back button, come the profile row, its code, the
-  // rows and then the button (U13, #415). The fake can pair a radio (#1031).
+  // rows and then the button (U13, #415). The fake can pair a radio (#1031), and has other profiles to switch to (#529).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
   await expect(page.getByTestId("settings-radio")).toBeVisible();
+  await expect(page.getByTestId("switch-profile")).toBeVisible();
   const pages = ["invite", "devices", "notifications", "appearance", "privacy", "storage", "radio", "desktop", "help"];
-  for (const id of ["settings-profile", "open-share", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
+  const rows = ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`)];
+  for (const id of [...rows, "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }

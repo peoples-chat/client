@@ -2,6 +2,7 @@
 // The file fields Android's CameraChromeClient reads (#1094): "Take photo" and the chat's camera ask for the camera with
 // `capture` and photos in `accept`; "Choose a photo" has no `capture`, and gets the picker. On the fake, at both widths.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({
@@ -29,7 +30,7 @@ test("the profile photo: Take photo asks for the camera, Choose a photo for the 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await phoneWebView(page, testInfo);
   await page.goto("/tests/browser/profile/index.html?pictures");
-  await page.getByTestId(phone ? "open-settings" : "rail-profile").click();
+  await toSettings(page, !(phone));
   await page.getByTestId("settings-profile").click();
   await expect(page.getByTestId("page-profile")).toBeVisible();
   await page.getByTestId("photo").click();

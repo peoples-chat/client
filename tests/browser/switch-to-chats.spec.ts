@@ -3,6 +3,7 @@
 // and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -15,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 for (const count of [2, 4]) {
   test(`choosing another of ${count} profiles opens its chats`, async ({ page }, testInfo) => {
     await page.goto(`/tests/browser/settings/index.html?accounts=${count}`);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await openAdvanced(page);
     await page.getByTestId("other-profiles").click();
     const rows = page.getByTestId("switcher").getByTestId(/^profile-/);
@@ -32,7 +33,7 @@ for (const count of [2, 4]) {
 
 test("closing the switcher stays in the settings", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=3");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await openAdvanced(page);
   await page.getByTestId("other-profiles").click();
   await expect(page.getByTestId("switcher")).toBeVisible();

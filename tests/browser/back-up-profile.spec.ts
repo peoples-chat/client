@@ -2,6 +2,7 @@
 // "Back up your profile" (#410, UI spec U8; boards 7.9.2 and 7.9.3), in the app as main.tsx starts it: the chat list's card
 // after the first real chat, once more a week later; the row in Profile with the backup's state; the page in neutral colours.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -115,7 +116,7 @@ test("Back up opens the page; a saved file is a backup, and the row in Profile s
 
 test("the row in Profile says when there is no backup yet", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-profile").click();
   const row = page.getByTestId("profile-key");
   await expect(row).toHaveText("Back up your profileNot backed up yet. Your profile key is only on this device.");

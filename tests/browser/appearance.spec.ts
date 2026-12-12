@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // #1053: the chat colour and the text size of m-appearance, without Density, and the theme named after the device.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -15,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 async function openAppearance(page: Page, testInfo: TestInfo) {
   // On a phone the fake back end is an iPhone, so the theme is "Same as the phone".
   await page.goto(`/tests/browser/settings/index.html${isDesktop(testInfo) ? "" : "?phone=ios"}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-appearance").click();
   await expect(page.getByTestId("page-appearance")).toBeVisible();
 }
