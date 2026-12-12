@@ -3,6 +3,7 @@
 // both widths, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -14,7 +15,7 @@ async function fits(page: Page) {
 
 async function openSettings(page: Page, testInfo: TestInfo, accounts = 1) {
   await page.goto(`/tests/browser/settings/index.html?accounts=${accounts}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
@@ -130,7 +131,7 @@ test("Privacy ends with Advanced, which holds the rest, each row with one line",
 
 test("Signer app is on Advanced where a signer app holds the key", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1&signer=paired");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await openAdvanced(page);
   await expect(page.getByTestId("settings-signer")).toHaveText("Signer appThe app that holds your profile key");
   await expect(page.getByTestId("settings-keys")).toHaveText("Profile key and IDSee your public ID");

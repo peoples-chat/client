@@ -2,6 +2,7 @@
 // The radio log (#498): This radio → Advanced → Radio log, at both widths, light and dark, over the fake back end's Android
 // phone with a radio paired over Bluetooth, whose link drops once and comes back.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -19,7 +20,7 @@ test("This radio's Advanced opens the radio log: the link's events newest first,
   page,
 }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1&phone=android&radioDrop");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-radio").click();
   await page.getByTestId("radio-pair").click();
   await page.getByTestId("radio-ports-bluetooth").getByTestId("radio-port").first().getByTestId("radio-pair-port").click();

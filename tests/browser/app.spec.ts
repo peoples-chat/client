@@ -5,6 +5,7 @@ import type { FakeBackend } from "../../src/backend/fake";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 import { pastBringPeople } from "./signUp";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -52,7 +53,7 @@ test("from the welcome to the chats, and back by signing out", async ({ page }, 
   await fits(page);
   await shot(page, "chats-new-profile", testInfo);
 
-  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
+  await toSettings(page, desktop);
   await expect(page.getByTestId("settings-home").getByText("Nora Vind")).toBeVisible();
   await page.getByTestId("settings-profile").click();
   await shot(page, "account", testInfo);

@@ -6,6 +6,7 @@ import { openAdvanced } from "./advanced";
 import { seedChats } from "../../src/backend/fake/chats";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 import type { FakeBackend } from "../../src/backend/fake";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -215,7 +216,7 @@ test.describe("in the app", () => {
 
   test("layers over layers close one at a time, the top one first", async ({ page }, testInfo) => {
     await start(page);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await expect.poll(() => depth(page)).toBe(isDesktop(testInfo) ? 0 : 1);
     // The fake has two profiles: Add Profile is in the switcher, from Advanced's "Other profiles" (U13). On a phone,
     // Advanced is three screens up: the settings, Privacy, Advanced.

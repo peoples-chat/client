@@ -2,6 +2,7 @@
 // "Notify me about calls" on the Notifications page (board 1.8.8, design audit P3): under Calls, between the device's
 // choices and Radio, on until turned off, at both widths, light and dark, over the fake back end.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -17,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 test("Notifications: Notify me about calls, under Calls, on until turned off", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-notifications").click();
   const row = page.getByTestId("call-notifications");
   await expect(row).toHaveAttribute("aria-checked", "true");

@@ -2,6 +2,7 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced, openSettingsRow } from "./advanced";
 import { stopClock } from "./clock";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -24,7 +25,7 @@ async function fits(page: Page) {
 
 async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/settings/index.html${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
@@ -73,7 +74,7 @@ test("home with one, two, and many profiles", async ({ page }, testInfo) => {
 
 test("home before the app has accounts", async ({ page }, testInfo) => {
   await page.goto("/");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("version")).toBeVisible();
   await fits(page);
   await shot(page, "home-no-accounts", testInfo);
@@ -409,7 +410,7 @@ test("appearance", async ({ page }, testInfo) => {
 test("the account list loading and failed", async ({ page }, testInfo) => {
   for (const [name, search] of [["loading", "?listAccounts=hold"], ["failed", "?listAccounts=fail"]] as const) {
     await page.goto(`/tests/browser/settings/index.html${search}`);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await expect(page.getByTestId(name === "loading" ? "loading-state" : "error-state")).toBeVisible();
     await fits(page);
     await shot(page, `home-${name}`, testInfo);

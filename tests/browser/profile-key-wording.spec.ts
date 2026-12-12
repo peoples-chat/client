@@ -3,6 +3,7 @@
 // changed, with their screenshots: the sign-in field, the create-profile key card, the key export, the new sign-in card.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openSettingsRow } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -47,7 +48,7 @@ test("the new profile's key card says profile key", async ({ page }, testInfo) =
 
 test("the export is Back up your profile, and saves a profile key file", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   // Advanced's "Profile key and ID" (U13) opens the export itself (#1052).
   await openSettingsRow(page, "keys");
   const sheet = page.getByRole("region", { name: "Back up your profile" });
@@ -62,7 +63,7 @@ test("the export is Back up your profile, and saves a profile key file", async (
 
 test("a new sign-in was made with your profile key", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/devices/index.html?signins&devices");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   const card = page.getByTestId("new-sign-in");
   await expect(card).toContainText("A device signed in with your profile key. Was this you?");

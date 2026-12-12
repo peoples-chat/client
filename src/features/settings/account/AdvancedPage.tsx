@@ -10,7 +10,7 @@ import { useAccountExit } from "./exit";
 import { pagesWithin } from "./pages";
 import { advancedPageId, signerPageId } from "./pageIds";
 import { ProfileSwitcher } from "./Profiles";
-import { keyMissingAccounts, nameOf, switcherAccounts } from "./rules";
+import { nameOf, otherProfiles } from "./rules";
 import { PageRows } from "./SettingsHome";
 import { useAccounts } from "./useAccounts";
 
@@ -65,10 +65,7 @@ function OtherProfiles() {
   const { state } = useAccounts();
   const [switching, setSwitching] = useState(false);
   if (state.status !== "ready") return null;
-  const others = [
-    ...switcherAccounts(state.accounts, null).filter(({ label }) => label !== state.active?.label),
-    ...keyMissingAccounts(state.accounts),
-  ];
+  const others = otherProfiles(state.accounts, state.active);
   const disabled = exiting.busy || exiting.activating !== null;
   return (
     <>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the profile row). Layout: the
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the profile row and, under it, the account switcher). Layout: the
 // settings home of UI spec U13 (boards 7.9.1 and 7.9.13): the profile row opens the profile and its QR icon the code, then
 // "Invite people" and the everyday pages; what most people never need is on Advanced, behind Privacy.
 import { type ReactNode, useState } from "react";
@@ -14,10 +14,11 @@ import { useInviteDialog } from "../../profile/InviteDialog";
 import { useInvites } from "../../profile/useInvites";
 import { useCanPairRadio } from "../../radio/useRadio";
 import { PaneActionsSlot } from "./paneActions";
-import { AccountSummary } from "./Profiles";
+import { useAccountExit } from "./exit";
+import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
 import { homePages, settingsPages } from "./pages";
 import { parentOf, profilePageId } from "./pageIds";
-import { nameOf } from "./rules";
+import { nameOf, otherProfiles } from "./rules";
 import "./account.css";
 import { useAccounts } from "./useAccounts";
 
@@ -121,7 +122,7 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
       <ErrorState title={t("accountSettings.could-not-load")} message={userFacingError(state.error)} onRetry={reload} />
     );
   }
-  // Adding and switching profiles is under Advanced's "Other profiles" (U13).
+  // Adding a profile is under Advanced's "Other profiles" (U13); switching is here too, one tap away (#529).
   return (
     <>
       {state.active && (
@@ -149,6 +150,35 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
         </div>
       )}
       {sharing && <AddSomeoneHereSheet mode="profile" onClose={() => setSharing(false)} />}
+      <SwitchProfileRow />
+    </>
+  );
+}
+
+/**
+ * "Switch profile", under the profile row while there is another profile to switch to (#529, as 0.1.11 had it): with one,
+ * its name and picture; with more, up to three pictures. A profile to sign in to again is reached through it too.
+ */
+function SwitchProfileRow() {
+  const t = useT();
+  const { state: exiting } = useAccountExit();
+  const { state } = useAccounts();
+  const [switching, setSwitching] = useState(false);
+  if (state.status !== "ready") return null;
+  const others = otherProfiles(state.accounts, state.active);
+  const [only] = others;
+  if (!only) return null;
+  return (
+    <>
+      <ListRow
+        avatar={others.length === 1 ? <AccountAvatar account={only} size={32} /> : <AvatarStack accounts={others} />}
+        label={others.length === 1 ? nameOf(only) : t("accountSettings.switch-profile")}
+        chevron
+        disabled={exiting.busy || exiting.activating !== null}
+        data-testid="switch-profile"
+        onClick={() => setSwitching(true)}
+      />
+      {switching && <ProfileSwitcher onClose={() => setSwitching(false)} />}
     </>
   );
 }

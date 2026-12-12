@@ -3,6 +3,7 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
 import { exampleNsec } from "../../src/features/onboarding/setup/fakeSource";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -18,7 +19,7 @@ test("a dismissed Add Profile leaves the shown account's chats live", async ({ p
   await page.goto("/");
   await expect(page.getByTestId("chats")).toBeVisible();
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   // The fake has two profiles: Add Profile is in the switcher, from Advanced's "Other profiles" (U13).
   await openAdvanced(page);
   await page.getByTestId("other-profiles").click();

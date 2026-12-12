@@ -116,6 +116,41 @@
   box-shadow: 0 0 0 2px var(--color-bg);
 }
 
+/* The own picture and name at the top of the sidebar, which open the profiles (#529). */
+.list-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--size-touch);
+  margin: 8px 8px 0 12px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  color: var(--color-text);
+  text-align: start;
+}
+
+.list-profile:hover {
+  background: var(--color-surface-muted);
+}
+
+.list-profile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-profile .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.list[data-collapsed] > .avatar-button {
+  margin: 8px auto 0;
+}
+
 .pane-header,
 .details-header {
   display: flex;

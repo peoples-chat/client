@@ -2,6 +2,7 @@
 // The notification settings in a build with push (#1089), at both widths, light and dark: Native Push on an iPhone with its
 // setup and developer rows, Delivery on Android with and without Google Play services, and a build without push.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -27,7 +28,7 @@ async function fits(page: Page) {
 
 async function openNotifications(page: Page, testInfo: TestInfo, search: string) {
   await page.goto(`/tests/browser/system-settings/index.html?${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-notifications").click();
   await expect(page.getByTestId("page-notifications")).toBeVisible();
   await expect(page.getByTestId("local-notifications")).toBeEnabled();

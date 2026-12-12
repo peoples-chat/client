@@ -2,6 +2,7 @@
 // The Radio row in Settings, the Radio settings and pairing a radio over USB (#1031): boards 1.8.1, 1.8.5, 1.8.6 and
 // 2.1.7, at both widths, light and dark, over the fake back end's radio.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -13,7 +14,7 @@ async function fits(page: Page) {
 
 async function openRadio(page: Page, testInfo: TestInfo, query = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${query}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("settings-radio")).toBeVisible();
   await page.getByTestId("settings-radio").click();
   await expect(page.getByTestId("radio-settings")).toBeVisible();
@@ -32,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 
 test("the Radio row is in the settings, after Chats and storage (U13)", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   const rows = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
   await expect(rows.nth(6)).toHaveText("Radio");
   await expect(rows.nth(5)).toHaveText("Chats and storage");

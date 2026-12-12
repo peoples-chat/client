@@ -10,6 +10,7 @@ import type { fakeLinkTiming } from "../../src/backend/fake/areas/linking";
 import { fakeCheckEmoji, fakeSourceCode } from "../../src/backend/fake/areas/linking";
 import { fakeLinkCode } from "../../src/backend/fake/devices";
 import { film } from "./lock/camera";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -77,7 +78,7 @@ const holdOtherDevice = (page: Page) =>
   page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 600_000, approveAfter: 600_000, scanNewDeviceAfter: null }));
 
 async function openDevices(page: Page, testInfo: TestInfo) {
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   await expect(page.getByTestId("page-devices")).toBeVisible();
 }

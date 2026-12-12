@@ -4,6 +4,7 @@
 // src/features/devices/*.test.ts.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { fakeLinkCode } from "../../src/backend/fake/devices";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -40,7 +41,7 @@ const calls = (page: Page, name: Command) => page.evaluate((command) => window.f
 
 async function openDevices(page: Page, testInfo: TestInfo, search = "") {
   await goto(page, search);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   await expect(page.getByTestId("page-devices")).toBeVisible();
 }
@@ -188,7 +189,7 @@ test.describe("the list", () => {
 
   test("loads, and says when it could not", async ({ page }, testInfo) => {
     await goto(page, "hold=linkedDevices&hold=unrecognizedSignIns");
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await page.getByTestId("settings-devices").click();
     await expect(page.getByTestId("devices").getByTestId("loading-state")).toHaveCount(1);
     await shot(page, "loading", testInfo);
@@ -196,7 +197,7 @@ test.describe("the list", () => {
     await expect(page.getByTestId("sign-ins").getByTestId("loading-state")).toHaveCount(1);
 
     await goto(page, "fail=linkedDevices:RuntimeBusy&fail=unrecognizedSignIns:RuntimeBusy");
-    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await toSettings(page, isDesktop(testInfo));
     await page.getByTestId("settings-devices").click();
     await expect(page.getByTestId("devices-failed")).toBeVisible();
     await expect(page.getByTestId("devices-retry")).toHaveText("Try again");

@@ -3,6 +3,7 @@
 // row, the country and the quiet notice when the contacts move. At both widths, light and dark, over the fake back end,
 // which knows Denmark's limits only. The device's region is Playwright's locale: `en-DK` is English text in Denmark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -15,7 +16,7 @@ async function fits(page: Page) {
 /** Pairs the radio on the USB port, with `query` telling the fake what it is. */
 async function pair(page: Page, testInfo: TestInfo, query = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${query}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-radio").click();
   await page.getByTestId("radio-pair").click();
   await page.getByTestId("radio-ports-usb").getByTestId("radio-port").first().getByTestId("radio-pair-port").click();

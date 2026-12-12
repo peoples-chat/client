@@ -39,7 +39,9 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
 
 async function openNotifications(backend: FakeBackend) {
   await screen.findByTestId("shell");
-  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
+  // On a phone the settings are under the chat list's picture, with the profiles (#529).
+  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "chat-list-profile" : "rail-profile"));
+  if (window.innerWidth < 700) fireEvent.click(await screen.findByTestId("switcher-settings"));
   fireEvent.click(await screen.findByTestId("settings-notifications"));
   await screen.findByTestId("notifications");
   return backend;

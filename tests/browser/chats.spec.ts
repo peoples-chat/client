@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const url = (query = "") => `/tests/browser/chats/index.html?${query}`;
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -500,7 +501,7 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
   // The others keep their initials.
   await expect(pictureOf(chat(page, 3))).toHaveCount(0);
   await expect(chat(page, 3).locator(".ui-avatar")).toHaveText("KW");
-  const own = page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings");
+  const own = page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "chat-list-profile");
   await drawn(own);
   await expect(own).toHaveAccessibleName(/3 unread messages in your other profiles$/);
   await expect(own.getByTestId(/-unread$/)).toHaveText("3");
@@ -519,7 +520,7 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
   await shot944("header-group");
   if (!isDesktop(testInfo)) await page.getByTestId("back").click();
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await drawn(page.getByTestId("account-summary").first());
   await fits(page);
   await shot944("settings");

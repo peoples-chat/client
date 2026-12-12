@@ -34,7 +34,9 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
       </BackendProvider>
     </StrictMode>,
   );
-  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
+  // On a phone the settings are under the chat list's picture, with the profiles (#529).
+  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "chat-list-profile" : "rail-profile"));
+  if (window.innerWidth < 700) fireEvent.click(await screen.findByTestId("switcher-settings"));
   // Notifications and Chats and storage are on the home; the others under Privacy → Advanced (U13).
   if (!["notifications", "storage"].includes(page)) {
     fireEvent.click(await screen.findByTestId("settings-privacy"));
@@ -746,7 +748,8 @@ describe("diagnostics", () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByTestId("diagnostics-prompt")).toBeNull();
 
-      fireEvent.click(await screen.findByTestId(width === 390 ? "open-settings" : "rail-profile"));
+      fireEvent.click(await screen.findByTestId(width === 390 ? "chat-list-profile" : "rail-profile"));
+      if (width === 390) fireEvent.click(await screen.findByTestId("switcher-settings"));
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
       // Nor on Advanced, behind Privacy (U13).
       fireEvent.click(await screen.findByTestId("settings-privacy"));

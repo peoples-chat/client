@@ -157,7 +157,8 @@ describe("the home", () => {
     window.innerWidth = 390;
     const backend = createFakeBackend({}, { phone: fakePhone() });
     await open(1, { backend });
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     await screen.findByTestId("settings-radio");
     const eight = [
       "settings-invite",
@@ -175,7 +176,8 @@ describe("the home", () => {
     const noRadio = createFakeBackend({}, { phone: fakePhone() });
     noRadio.fail("radioState", { code: "StorageFull", details: "" }, 10);
     await open(1, { backend: noRadio });
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     await screen.findByTestId("settings-help");
     expect(homeRows()).toEqual(eight.filter((row) => row !== "settings-radio"));
   });
@@ -194,7 +196,8 @@ describe("the home", () => {
     const shared: ShareData[] = [];
     Object.defineProperty(navigator, "share", { configurable: true, value: async (data: ShareData) => void shared.push(data) });
     const backend = await open(1);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     fireEvent.click(await screen.findByTestId("settings-invite"));
     await waitFor(() => expect(shared).toHaveLength(1));
     expect(backend.calls("makeInvite")).toHaveLength(1);
@@ -204,7 +207,8 @@ describe("the home", () => {
   it("opens the profile from the profile row and the code from its QR icon", async () => {
     window.innerWidth = 390;
     await open(1);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     fireEvent.click(await screen.findByTestId("settings-profile"));
     expect(await screen.findByTestId("page-profile")).toBeTruthy();
     paneBack();
@@ -304,7 +308,8 @@ describe("the profile page", () => {
   it("opens the profile key, and back leads to the profile, on a phone", async () => {
     window.innerWidth = 390;
     await open(1);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     fireEvent.click(await screen.findByTestId("settings-profile"));
     await screen.findByTestId("own-profile");
     fireEvent.click(screen.getByTestId("profile-key"));
@@ -367,7 +372,8 @@ describe("the privacy page", () => {
   it("opens Blocked, and back leads to Privacy, on a phone", async () => {
     window.innerWidth = 390;
     await open(1);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     expect(screen.queryByTestId("settings-blocked")).toBeNull();
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     fireEvent.click(await screen.findByTestId("settings-blocked"));
@@ -461,7 +467,8 @@ describe("advanced", () => {
   it("opens its pages with back to it, then to Privacy and the home, on a phone", async () => {
     window.innerWidth = 390;
     await open(1);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     press("settings-privacy");
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     fireEvent.click(await screen.findByTestId("settings-relays"));
@@ -478,6 +485,63 @@ describe("advanced", () => {
     await openAdvanced(1);
     press("delete-profile");
     expect(await screen.findByTestId("leave-sheet")).toBeTruthy();
+  });
+});
+
+describe("switch profile, on the home (#529)", () => {
+  const rowLabel = (row: HTMLElement) => row.querySelector(".ui-row-label")?.textContent;
+
+  it("is not there with one profile", async () => {
+    await openSettings(1);
+    expect(screen.getByTestId("settings-profile")).toBeTruthy();
+    expect(screen.queryByTestId("switch-profile")).toBeNull();
+  });
+
+  it("names the one other profile, under the profile row, and opens the switcher", async () => {
+    await openSettings(2);
+    const row = await screen.findByTestId("switch-profile");
+    expect(rowLabel(row)).toBe("Astrid Holm");
+    // Her picture, here her initials, and no stack.
+    expect(row.querySelector(".ui-avatar")?.textContent).toBe("AH");
+    expect(row.querySelector(".avatar-stack")).toBeNull();
+    // Right under the profile row, before the pages.
+    const home = screen.getByTestId("settings-home");
+    const order = [...home.querySelectorAll("[data-testid]")].map((node) => node.getAttribute("data-testid"));
+    expect(order.indexOf("switch-profile")).toBeGreaterThan(order.indexOf("settings-profile"));
+    expect(order.indexOf("switch-profile")).toBeLessThan(order.indexOf("settings-invite"));
+    press("switch-profile");
+    const sheet = within(screen.getByTestId("switcher"));
+    expect(sheet.getAllByTestId(/^profile-/)).toHaveLength(2);
+    expect(sheet.getByTestId("switcher-add")).toBeTruthy();
+  });
+
+  it("says Switch profile with several, and is there on a phone too", async () => {
+    window.innerWidth = 390;
+    await open(4);
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
+    const row = await screen.findByTestId("switch-profile");
+    expect(rowLabel(row)).toBe("Switch profile");
+    // The three others' pictures.
+    expect([...row.querySelectorAll(".avatar-stack .ui-avatar")].map((avatar) => avatar.textContent)).toEqual([
+      "AH",
+      "JK",
+      "SL",
+    ]);
+    press("switch-profile");
+    expect(within(screen.getByTestId("switcher")).getAllByTestId(/^profile-/)).toHaveLength(4);
+  });
+
+  it("is there for a profile to sign in to again", async () => {
+    const backend = createFakeBackend();
+    backend.setAccounts([account(0), account(1, { signedOut: true, running: false, keyMissing: true })]);
+    await openSettings(0, { backend, keep: true });
+    expect(rowLabel(await screen.findByTestId("switch-profile"))).toBe("Astrid Holm");
+  });
+
+  it("leaves Other profiles on Advanced", async () => {
+    await openAdvanced(2);
+    expect(screen.getByTestId("other-profiles").textContent).toBe("Other profilesAstrid Holm");
   });
 });
 
@@ -585,12 +649,61 @@ describe("switching", () => {
     });
     const settings = async (count: number) => {
       const backend = await open(count);
-      fireEvent.click(await screen.findByTestId(width < 600 ? "open-settings" : "rail-profile"));
+      fireEvent.click(await screen.findByTestId(width < 600 ? "chat-list-profile" : "rail-profile"));
+      if (width < 600) fireEvent.click(await screen.findByTestId("switcher-settings"));
       fireEvent.click(await screen.findByTestId("settings-privacy"));
       fireEvent.click(await screen.findByTestId("settings-advanced"));
       await screen.findByTestId("other-profiles");
       return backend;
     };
+
+    it("from the chat list's picture, one tap away (#529)", async () => {
+      await open(3);
+      const picture = await screen.findByTestId("chat-list-profile");
+      // The header's on a phone, the top of the sidebar on a computer.
+      const list = screen.getByTestId("list");
+      expect(list.contains(picture)).toBe(true);
+      expect(list.querySelector(".list-header")?.contains(picture)).toBe(width < 600);
+      expect(picture.getAttribute("aria-label")).toBe("Emil Dahl: profiles and settings");
+      fireEvent.click(picture);
+      const sheet = within(screen.getByTestId("switcher"));
+      expect((await sheet.findAllByTestId(/^profile-/)).map((row) => row.dataset.testid)).toEqual(
+        [0, 1, 2].map((index) => `profile-${id(index)}`),
+      );
+      expect(sheet.getByTestId("switcher-add")).toBeTruthy();
+      press(`profile-${id(2)}`);
+      await expectChatsOf(2);
+    });
+
+    it("from the settings home's Switch profile (#529)", async () => {
+      await open(3);
+      if (width < 600) {
+        fireEvent.click(await screen.findByTestId("chat-list-profile"));
+        press("switcher-settings");
+      } else fireEvent.click(await screen.findByTestId("rail-profile"));
+      fireEvent.click(await screen.findByTestId("switch-profile"));
+      press(`profile-${id(1)}`);
+      await expectChatsOf(1);
+    });
+
+    it("the chat list's picture leads to the settings and to adding a profile (#529)", async () => {
+      await open(1);
+      fireEvent.click(await screen.findByTestId("chat-list-profile"));
+      // With one profile the switcher has it, Add profile, and Settings under them.
+      const sheet = within(screen.getByTestId("switcher"));
+      expect(await sheet.findAllByTestId(/^profile-/)).toHaveLength(1);
+      press("switcher-settings");
+      await waitFor(() => expect(section()).toBe("settings"));
+      expect(screen.queryByTestId("switcher")).toBeNull();
+      expect(await screen.findByTestId("settings-home")).toBeTruthy();
+      if (width < 600) paneBack();
+      else press("rail-chats");
+      await waitFor(() => expect(section()).toBe("chats"));
+      fireEvent.click(await screen.findByTestId("chat-list-profile"));
+      press("switcher-add");
+      expect(screen.queryByTestId("switcher")).toBeNull();
+      expect(screen.getByTestId("add-profile-sheet")).toBeTruthy();
+    });
 
     it("with one other profile", async () => {
       await settings(2);
@@ -1089,7 +1202,8 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
   it("warns on Delete my profile too, and Back up first leads back to Advanced", async () => {
     window.innerWidth = 390;
     await open(2);
-    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("chat-list-profile"));
+    fireEvent.click(await screen.findByTestId("switcher-settings"));
     press("settings-privacy");
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     press("delete-profile");

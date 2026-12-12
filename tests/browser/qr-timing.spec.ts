@@ -7,6 +7,7 @@
 // tile to evidence/465/.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, type Page, test as base, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -83,7 +84,7 @@ async function tapToCode(
 
 test("the own code", async ({ page, timings }, testInfo) => {
   await page.goto("/tests/browser/profile/index.html?");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("open-share")).toBeVisible();
   timings["own code"] = await tapToCode(page, { tap: "open-share", code: '[data-testid="add-here"] [data-testid="qr-code"]' });
 });
@@ -106,7 +107,7 @@ async function openOldDevice(page: Page, testInfo: TestInfo) {
   await page.evaluate(() =>
     Object.assign((window as unknown as { linkTiming: object }).linkTiming, { scanAfter: 600_000, approveAfter: 600_000 }),
   );
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   await page.getByTestId("add-device").click();
   const sheet = page.getByTestId("code-link-sheet");

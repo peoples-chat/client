@@ -2,6 +2,7 @@
 // What a person sees of the move to MDK v0.22.0 (#402): the version in Settings, and the setup check's text for a relay
 // that refused it for too many requests (White Noise: AccountSetupPresentation.swift `issue(_:)`, `.rateLimited`).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -19,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 test("Settings names the app's version, and About the MDK the app links (UI spec U9, #411)", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByTestId("shell")).toBeVisible();
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("version")).toHaveText("Version 0.1.0");
   await page.getByTestId("version").scrollIntoViewIfNeeded();
   await fits(page);

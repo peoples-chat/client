@@ -22,6 +22,14 @@ language.
   backup.
 - Delete my profile does what "Remove my chats" does: the profile leaves this device and every chat; nothing is
   deleted elsewhere ([ui-decision #32](ui-decisions.md)).
+- Under it, while there is more than one profile, "Switch profile" (#529): with one other, its name and picture; with more,
+  up to three pictures. It opens the switcher. Brian, 2026-12-12: "It needs to be very easy to switch, it should not be
+  buried deep down menus." This overrides U13 for switching, which had it on Advanced only.
+- The own picture on the chat list opens the same switcher, one tap from the chats (#529): the header's picture on a phone,
+  a picture with the name at the top of the sidebar on a computer (White Noise's Mac `SidebarProfileSwitcherView.swift`).
+  There the switcher ends with "Settings", as the Mac's menu does: on a phone it is the way to the settings.
+- After a switch from any of these the chosen profile's chat list shows (#518); choosing the current profile only closes
+  the switcher.
 - Then eight rows: Invite people (a new one-time invite, #393: the share sheet on a phone, the "Invite people" dialog on a
   computer), Linked devices, Notifications, Appearance, Privacy, Chats and storage, Radio (where a radio can be paired)
   and Help. A computer has Desktop as a ninth, before Help.
@@ -32,7 +40,8 @@ language.
   that stays chosen, and where back leads, is the one it was opened from (`trail`).
 - A page reached from another page is opened with `navigation.select(id, parent)` (or `openSettingsPage`): back leads to the
   parent, and on to the page that one was reached from (`trail`), on a phone's stack and in the pane beside the list.
-- On a computer the rail has no settings icon: the avatar opens the settings, and is ringed while they are open.
+- On a computer the rail has no settings icon: the avatar opens the settings, and is ringed while they are open. On a
+  phone the settings are under the chat list's picture, in the switcher.
 | `AppearancePage.tsx`, `density.ts` | Theme, density, language. The chat list and the timeline read `useDensity().metrics` |
 | `exit.ts` | Leaving an account, switching and erasing: longer than the screen that started it |
 | `AccountOverlay.tsx` | What `exit.ts` shows, over every root screen (`Screens.Overlay`) |

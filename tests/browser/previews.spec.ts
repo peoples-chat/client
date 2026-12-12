@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Link preview and Nostr event cards, and their switch, over the fake back end, at both widths, light and dark (#916).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -104,7 +105,7 @@ test("a card opens from the keyboard after the same question as a link", async (
 
 test("the switch is under Chats in Chats and storage (m-storage), off at first, on every device", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-storage").click();
   const toggle = page.getByTestId("storage-chats").getByTestId("link-previews");
   await expect(toggle).toBeEnabled();

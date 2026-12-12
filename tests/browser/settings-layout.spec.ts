@@ -3,6 +3,7 @@
 // m-profile), at both widths, light and dark (#930).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openSettingsRow } from "./advanced";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -10,7 +11,7 @@ const shot = (page: Page, name: string, { project }: TestInfo) =>
 
 async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=2${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 

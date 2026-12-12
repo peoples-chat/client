@@ -4,6 +4,7 @@
 // Linux, USB alone and the Radio settings saying so. Light and dark, at desktop width and at phone width (a narrow
 // window), over the fake back end's computer.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -15,7 +16,7 @@ async function fits(page: Page) {
 
 async function openRadio(page: Page, testInfo: TestInfo, query = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=1${query}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-radio").click();
   await expect(page.getByTestId("radio-settings")).toBeVisible();
 }

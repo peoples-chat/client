@@ -42,7 +42,9 @@ function renderApp(backend: FakeBackend) {
 }
 
 async function openSettings() {
-  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
+  // On a phone the settings are under the chat list's picture, with the profiles (#529).
+  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "chat-list-profile" : "rail-profile"));
+  if (window.innerWidth < 700) fireEvent.click(await screen.findByTestId("switcher-settings"));
   await screen.findByTestId("sign-out");
 }
 
@@ -142,7 +144,7 @@ describe("the notice that a contact came within radio range", () => {
   async function bench(inRangeNotices: boolean) {
     const backend = createFakeBackend();
     renderApp(backend);
-    await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile");
+    await screen.findByTestId(window.innerWidth < 700 ? "chat-list-profile" : "rail-profile");
     // The account's scope, as the chat list's subscriptions have it.
     const scopeId = await waitFor(() => {
       const scope = backend.openSubscriptions().find((open) => open.scopeId !== null)?.scopeId;

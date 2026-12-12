@@ -220,6 +220,9 @@
 }
 
 .account-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px var(--gutter-row) 4px;
 }
 

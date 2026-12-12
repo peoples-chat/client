@@ -4,6 +4,7 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import type { UpdatePhase } from "../../src/backend/backend";
 import type { FakeBackend } from "../../src/backend/fake";
+import { toSettings } from "./shell/toSettings";
 
 declare global {
   interface Window {
@@ -32,7 +33,7 @@ async function fits(page: Page) {
 
 async function openAbout(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/system-settings/index.html${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-help").click();
   await page.getByTestId("help-about").click();
   await expect(page.getByTestId("subpage-about")).toBeVisible();
@@ -134,7 +135,7 @@ test("no updater: a proxy, a package manager", async ({ page }, testInfo) => {
 
 test("a phone has no App updates", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/system-settings/index.html?phone");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-help").click();
   await page.getByTestId("help-about").click();
   await expect(page.getByTestId("about-version")).toBeVisible();

@@ -3,6 +3,7 @@
 // ends a link on the new device, the one row on Linked devices, the page, and the chat list's notice card that opens it.
 // The rules are in src/features/devices/syncStatus.test.ts and store.test.ts.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -42,7 +43,7 @@ const goto = (page: Page, search: string) => page.goto(`/tests/browser/devices/i
 async function openDevices(page: Page, testInfo: TestInfo, search: string, notices = false) {
   await goto(page, search);
   if (notices) await addNotices(page);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("settings-devices").click();
   await expect(page.getByTestId("page-devices")).toBeVisible();
 }

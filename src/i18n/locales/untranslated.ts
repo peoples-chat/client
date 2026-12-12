@@ -671,6 +671,7 @@ export const untranslated: Missing = {
   "nav.content": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.main": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.other-profiles-unread": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "nav.profiles-and-settings": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.resize-list": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.sections": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "nav.settings-and-profile": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
