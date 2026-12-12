@@ -79,7 +79,23 @@ describe("docs/ui-decisions.md (#437)", () => {
       expect(update(doc, 26)).toContain(english(key));
     }
     expect(update(doc, 33)).toContain(english("accountSettings.erase-hint"));
-    expect(update(doc, 33)).toContain(`"${english("accountSettings.erase-everything")}", the last row of Privacy → Advanced`);
+    expect(update(doc, 33)).toContain(`"${english("accountSettings.erase-everything")}", the last row of Advanced`);
+  });
+
+  it("puts Advanced on the home, last, in Brian's words (26, 32, 33, 97, since #530)", () => {
+    const brian = '"It makes no sense to have advanced under privacy."';
+    for (const number of [26, 32, 33, 97]) {
+      const item = decision(doc, number);
+      expect(item, `item ${number}`).toContain("#530");
+      expect(item, `item ${number}`).toContain(brian);
+      expect(item, `item ${number}`).not.toContain("Privacy → Advanced");
+    }
+    const row97 = doc.split("\n").find((line) => line.startsWith("| 97 |")) ?? "";
+    expect(row97).toContain("Advanced the last row, after Help");
+    for (const path of ["docs/ui-decisions.md", "docs/account-settings.md", "docs/key-export.md"]) {
+      expect(read(path), path).not.toContain("Privacy → Advanced");
+    }
+    expect(read("docs/account-settings.md").replace(/\s+/g, " ")).toContain(brian);
   });
 
   it("names every row of the settings home, of Privacy and of Advanced (97, since #415)", () => {
@@ -115,7 +131,7 @@ describe("docs/key-export.md (#437)", () => {
 
   it("is reached through Back up your profile and Profile key and ID, and no longer speaks of the account key's export", () => {
     expect(doc).toContain(`**${english("accountSettings.export-account-key")}**`);
-    expect(doc).toContain(`Privacy → Advanced → **${english("accountSettings.profile-key-and-id")}**`);
+    expect(doc).toContain(`Settings → Advanced → **${english("accountSettings.profile-key-and-id")}**`);
     expect(doc).not.toContain("Export account key");
     expect(doc).not.toContain("account key.txt");
     expect(doc).not.toMatch(/^- Two kinds of copy/m);

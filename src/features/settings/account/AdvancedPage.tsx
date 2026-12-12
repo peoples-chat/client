@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the rows Relays, Profile Keys,
 // Developer Tools, Delete Profile and the account switcher) and Settings/PrivacySecuritySettingsView.swift (Erase app
-// data). Layout: Advanced behind Privacy (UI spec U13, board 7.9.11): each row with one line, the two that remove last.
+// data). Layout: Advanced, the settings home's last row (#530; board 7.9.11): each row with one line, the two that remove last.
 import { useState } from "react";
 import { useT } from "../../../i18n";
 import { ListRow } from "../../../ui";

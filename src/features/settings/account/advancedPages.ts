@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The pages under Advanced, behind Privacy (UI spec U13, board 7.9.11), in its order: what most people never need, each
+// The pages under Advanced, the settings home's last row (#530; board 7.9.11), in its order: what most people never need, each
 // row with one line. White Noise has them on its settings home (whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift:
 // Relays, Profile Keys, Developer Tools; the signer in whitenoise-android's RemoteSignerAccountSection.kt). Its
 // "Diagnostics & Improvements" is not offered (#1021). Kept apart from the home's pages: the words of the protocol may be

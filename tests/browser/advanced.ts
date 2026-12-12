@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Where the settings pages are since UI spec U13 (#415): eight rows on the home, and Advanced as Privacy's last row.
+// Where the settings pages are: the home's rows (UI spec U13, #415), and Advanced as the home's last row (#530).
 import { expect, type Page } from "@playwright/test";
 
-/** The pages whose rows are on Advanced, behind Privacy. */
+/** The pages whose rows are on Advanced. */
 export const onAdvanced = new Set(["relays", "keys", "signer", "quarantined", "developer"]);
 
 /** Advanced, from the settings list in view. */
 export async function openAdvanced(page: Page) {
-  await page.getByTestId("settings-privacy").click();
   await page.getByTestId("settings-advanced").click();
   await expect(page.getByTestId("advanced")).toBeVisible();
 }

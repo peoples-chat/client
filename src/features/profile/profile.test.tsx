@@ -312,8 +312,7 @@ describe("a nickname", () => {
     localStorage.setItem(key, JSON.stringify({ [`${self.accountIdHex}:${cleo.accountIdHex}`]: "Captain" }));
     show({}, { own: [self, bo] });
     await press("rail-profile");
-    // On Advanced, behind Privacy (U13).
-    await press("settings-privacy");
+    // On Advanced, the home's last row (#530).
     await press("settings-advanced");
     await press("delete-profile");
     await type("confirm-name", "Emil Dahl");

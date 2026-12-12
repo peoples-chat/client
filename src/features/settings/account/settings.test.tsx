@@ -61,10 +61,9 @@ async function openSettings(count: number, options?: Parameters<typeof open>[1])
   return backend;
 }
 
-/** Advanced, Privacy's last row (UI spec U13), on a computer. */
+/** Advanced, the home's last row (#530), on a computer. */
 async function openAdvanced(count: number, options?: Parameters<typeof open>[1]) {
   const backend = await openSettings(count, options);
-  press("settings-privacy");
   fireEvent.click(await screen.findByTestId("settings-advanced"));
   await screen.findByTestId("advanced");
   return backend;
@@ -127,10 +126,10 @@ describe("the home", () => {
       .getAllByRole("button")
       .map((row) => row.dataset.testid);
 
-  it("has eight rows with Invite people first, and Desktop as a ninth on a computer (U13)", async () => {
+  it("has Invite people first, Desktop on a computer, and Advanced last, after Help (U13, #530)", async () => {
     await openSettings(1);
     // Radio is where the device can pair one, as this computer (#1031); Desktop only on a computer. Blocked is Privacy's
-    // first row (#1005), and Advanced its last.
+    // first row (#1005); Advanced is the home's last row (#530).
     await screen.findByTestId("settings-radio");
     expect(homeRows()).toEqual([
       "settings-invite",
@@ -142,10 +141,13 @@ describe("the home", () => {
       "settings-radio",
       "settings-desktop",
       "settings-help",
+      "settings-advanced",
     ]);
     expect(screen.getByTestId("settings-invite").textContent).toBe("Invite people");
+    // Its hint stays, also beside the pane (#530).
+    expect(screen.getByTestId("settings-advanced").textContent).toBe("AdvancedMost people never need to change these.");
     // "More settings" is gone, and so are the rows that are on Advanced now.
-    for (const gone of ["more", "advanced", "relays", "keys", "signer", "quarantined", "developer"]) {
+    for (const gone of ["more", "relays", "keys", "signer", "quarantined", "developer"]) {
       expect(screen.queryByTestId(`settings-${gone}`)).toBeNull();
     }
     for (const gone of ["add-profile", "switch-profile", "other-profiles", "erase-app-data", "delete-profile"]) {
@@ -153,7 +155,7 @@ describe("the home", () => {
     }
   });
 
-  it("has the eight rows on a phone: no Desktop, and the radio where one can be paired", async () => {
+  it("has the nine rows on a phone: no Desktop, the radio where one can be paired, and Advanced last", async () => {
     window.innerWidth = 390;
     const backend = createFakeBackend({}, { phone: fakePhone() });
     await open(1, { backend });
@@ -169,8 +171,10 @@ describe("the home", () => {
       "settings-storage",
       "settings-radio",
       "settings-help",
+      "settings-advanced",
     ];
     expect(homeRows()).toEqual(eight);
+    expect(screen.getByTestId("settings-advanced").textContent).toBe("AdvancedMost people never need to change these.");
     cleanup();
     // Seven where no radio can be paired.
     const noRadio = createFakeBackend({}, { phone: fakePhone() });
@@ -338,8 +342,8 @@ describe("the privacy page", () => {
     const blocked = screen.getByTestId("settings-blocked");
     await waitFor(() => expect(blocked.textContent).toBe("Blocked2"));
     // A computer has the rows that apply there: Blocked and the default timer, then App security (d-settings) without
-    // the phone's app switcher. Link previews are in Chats and storage (m-storage).
-    expect(privacyRows()).toEqual(["settings-blocked", "settings-advanced"]);
+    // the phone's app switcher. Link previews are in Chats and storage (m-storage). Advanced is not here (#530).
+    expect(privacyRows()).toEqual(["settings-blocked"]);
     expect(screen.getByTestId("default-timer")).toBeTruthy();
     expect(await screen.findByTestId("app-lock")).toBeTruthy();
     expect(screen.getByTestId("hide-message-text")).toBeTruthy();
@@ -385,7 +389,7 @@ describe("the privacy page", () => {
   });
 });
 
-// UI spec U13 (board 7.9.11): Privacy's last row, with what most people never need.
+// Board 7.9.11: what most people never need. The home's last row since #530 (Brian), not Privacy's (U13).
 describe("advanced", () => {
   /** The rows of Advanced, in order. */
   const advancedRows = () =>
@@ -393,13 +397,16 @@ describe("advanced", () => {
       .getAllByRole("button")
       .map((row) => row.dataset.testid);
 
-  it("is Privacy's last row, with one line", async () => {
+  it("is the home's last row, with one line, and not on Privacy", async () => {
     await openSettings(1);
-    press("settings-privacy");
     const row = await screen.findByTestId("settings-advanced");
     expect(row.textContent).toBe("AdvancedMost people never need to change these.");
-    const rows = [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("button[data-testid]")];
+    const rows = [...screen.getByTestId("settings-home").querySelectorAll<HTMLElement>("nav button[data-testid]")];
     expect(rows.at(-1)).toBe(row);
+    press("settings-privacy");
+    const privacy = await screen.findByTestId("privacy");
+    expect(within(privacy).queryByTestId("settings-advanced")).toBeNull();
+    expect(privacy.textContent).not.toContain("Advanced");
   });
 
   it("holds its rows in the card's order, each with one plain line, the two that remove last", async () => {
@@ -426,8 +433,8 @@ describe("advanced", () => {
     expect(text("erase-app-data")).toBe(
       "Erase everythingSigns out every profile and permanently removes all peoples.chat data from this device.",
     );
-    // Its row on the home is Privacy's.
-    expect(screen.getByTestId("settings-privacy").getAttribute("aria-current")).toBe("true");
+    // Its row on the home is its own (#530).
+    expect(screen.getByTestId("settings-advanced").getAttribute("aria-current")).toBe("true");
   });
 
   it("has Signer app only where a signer app holds the key, and its page shows the signer", async () => {
@@ -455,31 +462,32 @@ describe("advanced", () => {
     expect(screen.getByTestId("backup-why").textContent).toContain("Why back up");
     expect(screen.getByTestId("password")).toBeTruthy();
     expect(screen.queryByTestId("public-key")).toBeNull();
-    expect(screen.getByTestId("settings-privacy").getAttribute("aria-current")).toBe("true");
+    expect(screen.getByTestId("settings-advanced").getAttribute("aria-current")).toBe("true");
     press("page-back");
     expect(await screen.findByTestId("advanced")).toBeTruthy();
-    // And on to Privacy, where Advanced is.
-    press("page-back");
-    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
+    // Advanced is a row of the home (#530): no way back above its title, and Privacy was never passed.
     expect(screen.queryByTestId("page-back")).toBeNull();
+    expect(screen.queryByTestId("page-privacy")).toBeNull();
   });
 
-  it("opens its pages with back to it, then to Privacy and the home, on a phone", async () => {
-    window.innerWidth = 390;
-    await open(1);
-    fireEvent.click(await screen.findByTestId("chat-list-profile"));
-    fireEvent.click(await screen.findByTestId("switcher-settings"));
-    press("settings-privacy");
-    fireEvent.click(await screen.findByTestId("settings-advanced"));
-    fireEvent.click(await screen.findByTestId("settings-relays"));
-    expect(await screen.findByTestId("page-relays")).toBeTruthy();
-    paneBack();
-    expect(await screen.findByTestId("page-advanced")).toBeTruthy();
-    paneBack();
-    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
-    paneBack();
-    expect(await screen.findByTestId("settings-home")).toBeTruthy();
-  });
+  it.each(["relays", "keys", "quarantined", "developer"])(
+    "opens %s with back to it, then to the home, on a phone (#530)",
+    async (id) => {
+      window.innerWidth = 390;
+      await open(1);
+      fireEvent.click(await screen.findByTestId("chat-list-profile"));
+      fireEvent.click(await screen.findByTestId("switcher-settings"));
+      fireEvent.click(await screen.findByTestId("settings-advanced"));
+      fireEvent.click(await screen.findByTestId(`settings-${id}`));
+      expect(await screen.findByTestId(`page-${id}`)).toBeTruthy();
+      paneBack();
+      expect(await screen.findByTestId("page-advanced")).toBeTruthy();
+      paneBack();
+      expect(await screen.findByTestId("settings-home")).toBeTruthy();
+      expect(screen.queryByTestId("page-advanced")).toBeNull();
+      expect(screen.queryByTestId("page-privacy")).toBeNull();
+    },
+  );
 
   it("deletes the profile after asking", async () => {
     await openAdvanced(1);
@@ -651,7 +659,6 @@ describe("switching", () => {
       const backend = await open(count);
       fireEvent.click(await screen.findByTestId(width < 600 ? "chat-list-profile" : "rail-profile"));
       if (width < 600) fireEvent.click(await screen.findByTestId("switcher-settings"));
-      fireEvent.click(await screen.findByTestId("settings-privacy"));
       fireEvent.click(await screen.findByTestId("settings-advanced"));
       await screen.findByTestId("other-profiles");
       return backend;
@@ -871,7 +878,6 @@ describe("the keys", () => {
       await new Promise((resolve) => setTimeout(resolve));
     });
     expect(copied).toEqual([]);
-    fireEvent.click(await screen.findByTestId("settings-privacy"));
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     fireEvent.click(await screen.findByTestId("settings-keys"));
     fireEvent.click(await screen.findByTestId("key-more-options"));
@@ -1199,12 +1205,11 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
     expect(screen.queryByTestId("backup-warning")).toBeNull();
   });
 
-  it("warns on Delete my profile too, and Back up first leads back to Advanced", async () => {
+  it("warns on Delete my profile too, and Back up first leads back to Advanced, then home (#530)", async () => {
     window.innerWidth = 390;
     await open(2);
     fireEvent.click(await screen.findByTestId("chat-list-profile"));
     fireEvent.click(await screen.findByTestId("switcher-settings"));
-    press("settings-privacy");
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     press("delete-profile");
     expect(screen.getByTestId("backup-warning")).toBeTruthy();
@@ -1212,6 +1217,10 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
     expect(await screen.findByTestId("page-keys")).toBeTruthy();
     paneBack();
     expect(await screen.findByTestId("page-advanced")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("settings-home")).toBeTruthy();
+    expect(screen.queryByTestId("page-advanced")).toBeNull();
+    expect(screen.queryByTestId("page-privacy")).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/SettingsView.swift (the profile row and, under it, the account switcher). Layout: the
 // settings home of UI spec U13 (boards 7.9.1 and 7.9.13): the profile row opens the profile and its QR icon the code, then
-// "Invite people" and the everyday pages; what most people never need is on Advanced, behind Privacy.
+// "Invite people" and the everyday pages; what most people never need is on Advanced, the home's last row (#530).
 import { type ReactNode, useState } from "react";
 import { useApp, useNavigation } from "../../../app/context";
 import { useT, userFacingError } from "../../../i18n";
@@ -41,20 +41,20 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
   const phone = usePhoneSystem() !== null;
   const radio = useCanPairRadio();
   // A desktop opens the first page by itself. A page reached through others has the row it was reached from: the
-  // profile key is under the profile (#410) or under Privacy's Advanced (U13).
+  // profile key is under the profile (#410) or under Advanced (#530).
   const open = homeRowOf(trail.settings[0] ?? items.settings ?? (columns === 2 ? firstPage : null));
   return (
     <div className="settings-home" data-testid="settings-home">
       <Profile saysTrouble={columns === 1 || open !== profilePageId} selected={open === profilePageId} />
       <nav aria-label={t("accountSettings.pages")} className="settings-pages">
         <InviteRow />
-        {homePages(phone, radio).map(({ id, icon, label, subtitle }) => (
+        {homePages(phone, radio).map(({ id, icon, label, subtitle, hintBeside }) => (
           <ListRow
             key={id}
             icon={icon}
             label={t(label)}
-            // d-settings draws the rows beside the pane with one line each.
-            subtitle={subtitle && columns === 1 ? t(subtitle) : undefined}
+            // d-settings draws the rows beside the pane with one line each; Advanced keeps its hint (#530).
+            subtitle={subtitle && (columns === 1 || hintBeside) ? t(subtitle) : undefined}
             chevron={columns === 1}
             selected={open === id}
             data-testid={`settings-${id}`}

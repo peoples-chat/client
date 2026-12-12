@@ -72,10 +72,20 @@ test("off: the Calls section says why, without New call, and its button opens De
 
   // Back to Calls: the log and New call.
   if (isPhone(testInfo)) {
-    // Back from Developer tools, Advanced and the settings to the section the user was in.
-    for (let step = 0; step < 4 && !(await page.getByTestId("tab-calls").isVisible()); step++) {
-      await page.locator('[data-testid="back"]:visible').first().click();
-    }
+    // Back from Developer tools to Advanced, then to the settings home, where Advanced is the last row (#530), then to
+    // the section the user was in.
+    const backOnce = () => page.locator('[data-testid="back"]:visible').first().click();
+    await backOnce();
+    await expect(page.getByTestId("advanced")).toBeVisible();
+    await backOnce();
+    await expect(page.getByTestId("settings-home")).toBeVisible();
+    await expect(page.getByTestId("settings-advanced")).toBeVisible();
+    for (let step = 0; step < 2 && !(await page.getByTestId("tab-calls").isVisible()); step++) await backOnce();
+  } else {
+    // Back above the title leads to Advanced, the home's row in view.
+    await page.getByTestId("page-back").click();
+    await expect(page.getByTestId("advanced")).toBeVisible();
+    await expect(page.getByTestId("settings-advanced")).toHaveAttribute("aria-current", "true");
   }
   await openCalls(page, testInfo);
   await expect(page.getByTestId("call-log")).toBeVisible();

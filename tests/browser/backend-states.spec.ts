@@ -27,10 +27,22 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
 
   // With the keyboard: after the profile in the rail, or the header's back button, come the profile row, its code, the
   // rows and then the button (U13, #415). The fake can pair a radio (#1031), and has other profiles to switch to (#529).
+  // Advanced is the last row (#530).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
   await expect(page.getByTestId("settings-radio")).toBeVisible();
   await expect(page.getByTestId("switch-profile")).toBeVisible();
-  const pages = ["invite", "devices", "notifications", "appearance", "privacy", "storage", "radio", "desktop", "help"];
+  const pages = [
+    "invite",
+    "devices",
+    "notifications",
+    "appearance",
+    "privacy",
+    "storage",
+    "radio",
+    "desktop",
+    "help",
+    "advanced",
+  ];
   const rows = ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`)];
   for (const id of [...rows, "version-retry"]) {
     await page.keyboard.press("Tab");

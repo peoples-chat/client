@@ -219,9 +219,9 @@ test.describe("in the app", () => {
     await toSettings(page, isDesktop(testInfo));
     await expect.poll(() => depth(page)).toBe(isDesktop(testInfo) ? 0 : 1);
     // The fake has two profiles: Add Profile is in the switcher, from Advanced's "Other profiles" (U13). On a phone,
-    // Advanced is three screens up: the settings, Privacy, Advanced.
+    // Advanced is two screens up: the settings, Advanced, the home's last row (#530).
     await openAdvanced(page);
-    const settingsDepth = isDesktop(testInfo) ? 0 : 3;
+    const settingsDepth = isDesktop(testInfo) ? 0 : 2;
     await expect.poll(() => depth(page)).toBe(settingsDepth);
     await page.getByTestId("other-profiles").click();
     await page.getByTestId("switcher-add").click();
@@ -232,7 +232,7 @@ test.describe("in the app", () => {
     await expect.poll(() => depth(page)).toBe(settingsDepth + 2);
     await shot(page, "step-in-sheet", testInfo);
 
-    // The step in the sheet, then the sheet, then (on a phone) Advanced, Privacy and the settings.
+    // The step in the sheet, then the sheet, then (on a phone) Advanced and the settings.
     await page.goBack();
     await expect(sheet.getByTestId("welcome")).toBeVisible();
     await page.goBack();
@@ -241,9 +241,8 @@ test.describe("in the app", () => {
     await expect.poll(() => depth(page)).toBe(settingsDepth);
     if (!isDesktop(testInfo)) {
       await page.goBack();
-      await expect(page.getByTestId("page-privacy")).toBeVisible();
-      await page.goBack();
       await expect(page.getByTestId("settings-home")).toBeVisible();
+      await expect(page.getByTestId("page-privacy")).toHaveCount(0);
       await page.goBack();
       await expect(page.getByTestId("chats")).toBeVisible();
     }

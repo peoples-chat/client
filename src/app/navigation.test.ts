@@ -49,7 +49,7 @@ describe("the stack", () => {
     expect(navigation.state().items.settings).toBeNull();
   });
 
-  it("goes back through each page a page was reached through, one screen each (U13: Relays → Advanced → Privacy)", () => {
+  it("goes back through each page a page was reached through, one screen each (a chain of three pages)", () => {
     navigation.showSection("settings");
     navigation.select("privacy");
     navigation.select("advanced", "privacy");

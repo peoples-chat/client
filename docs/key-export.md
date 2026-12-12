@@ -4,9 +4,9 @@ Settings → the profile row at the top → **Back up your profile** (the revise
 #410, UI spec U8, board 7.9.2), a page of the same name that is the export itself (the revised `m-key-export`, 5.1.l, since
 #1052; board 7.9.3), with the public and the private key behind "More options" (5.1.n). The app says "profile key", not
 "account key", since #1051. A profile whose key this device does not hold keeps the row's old name, **Profile key**, and no
-state. The same page is also Settings → Privacy → Advanced → **Profile key and ID** (since #415, UI spec U13), whose row
-says "See your public ID"; back leads to the row it was opened from. Checked against the code on 11 December 2026 (#410,
-#415).
+state. The same page is also Settings → Advanced → **Profile key and ID** (since #415, UI spec U13; Advanced is the home's
+last row since #530, no longer under Privacy), whose row says "See your public ID"; back leads to the row it was opened
+from. Checked against the code on 12 December 2026 (#410, #415, #530).
 
 | Where | What it holds |
 | --- | --- |

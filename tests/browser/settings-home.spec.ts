@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The settings home in eight rows, and Advanced behind Privacy (UI spec U13, #415; boards 7.9.1, 7.9.11 and 7.9.13), at
-// both widths, light and dark.
+// The settings home (UI spec U13, #415; boards 7.9.1, 7.9.11 and 7.9.13), with Advanced as its last row (#530), at both
+// widths, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { openAdvanced } from "./advanced";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
-  page.screenshot({ path: `evidence/415/${name}-${project.name}.png`, animations: "disabled" });
+  page.screenshot({ path: `evidence/530/${name}-${project.name}.png`, animations: "disabled" });
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
@@ -30,7 +30,8 @@ test("the home: the profile row, Invite people first, then the everyday pages", 
   await openSettings(page, testInfo);
   const rows = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
   // The browser is no phone system, so "Desktop" is there at both widths, as the ninth row; d-settings draws one line a
-  // row. The fake back end is a computer that can pair a radio over USB, so "Radio" is there too (#1031).
+  // row. The fake back end is a computer that can pair a radio over USB, so "Radio" is there too (#1031). Advanced is the
+  // last, after Help, with its hint at both widths (#530).
   await expect(rows).toHaveText([
     "Invite people",
     "Linked devices",
@@ -41,7 +42,9 @@ test("the home: the profile row, Invite people first, then the everyday pages", 
     "Radio",
     "Desktop",
     "Help",
+    "AdvancedMost people never need to change these.",
   ]);
+  await expect(rows.last()).toHaveAttribute("data-testid", "settings-advanced");
   for (const gone of ["settings-more", "add-profile", "switch-profile"]) await expect(page.getByTestId(gone)).toHaveCount(0);
   await fits(page);
   await shot(page, "home", testInfo);
@@ -83,14 +86,24 @@ test("the profile: its code card, then Back up your profile and Sign out", async
   await expect(page.getByTestId("page-profile")).toBeVisible();
 });
 
-test("Privacy ends with Advanced, which holds the rest, each row with one line", async ({ page }, testInfo) => {
-  await openSettings(page, testInfo, 3);
+test("Privacy has no Advanced row (#530)", async ({ page }, testInfo) => {
+  await openSettings(page, testInfo);
   await page.getByTestId("settings-privacy").click();
+  const privacy = page.getByTestId("privacy");
+  await expect(privacy).toBeVisible();
+  await expect(privacy.getByTestId("settings-advanced")).toHaveCount(0);
+  await expect(privacy.getByText("Advanced")).toHaveCount(0);
+  await fits(page);
+  await shot(page, "privacy", testInfo);
+});
+
+test("the home ends with Advanced, which holds the rest, each row with one line", async ({ page }, testInfo) => {
+  await openSettings(page, testInfo, 3);
   const advancedRow = page.getByTestId("settings-advanced");
   await expect(advancedRow).toHaveText("AdvancedMost people never need to change these.");
   await advancedRow.scrollIntoViewIfNeeded();
   await fits(page);
-  await shot(page, "privacy", testInfo);
+  await shot(page, "home-end", testInfo);
 
   await advancedRow.click();
   const advanced = page.getByTestId("advanced");
@@ -104,9 +117,9 @@ test("Privacy ends with Advanced, which holds the rest, each row with one line",
     /^Erase everythingSigns out every profile/,
   ]);
   if (isDesktop(testInfo)) {
-    // The list keeps Privacy chosen, and the page has its way back.
-    await expect(page.getByTestId("settings-privacy")).toHaveAttribute("aria-current", "true");
-    await expect(page.getByTestId("page-back")).toBeVisible();
+    // The list has Advanced chosen; a row of the home has no way back above its title.
+    await expect(advancedRow).toHaveAttribute("aria-current", "true");
+    await expect(page.getByTestId("page-back")).toHaveCount(0);
   }
   await fits(page);
   await shot(page, "advanced", testInfo);
@@ -122,12 +135,37 @@ test("Privacy ends with Advanced, which holds the rest, each row with one line",
   // The export itself, one tap from Advanced (5.1.l).
   await expect(page.getByTestId("page-keys").getByTestId("key-export")).toBeVisible();
   await shot(page, "profile-key", testInfo);
-  // Back leads to Advanced, then to Privacy, where its row is.
+  // Back leads to Advanced, then on a phone to the home, where its row is (#530).
   await back(page, testInfo);
   await expect(page.getByTestId("advanced")).toBeVisible();
-  await back(page, testInfo);
-  await expect(page.getByTestId("page-privacy")).toBeVisible();
+  if (isDesktop(testInfo)) {
+    await expect(page.getByTestId("page-back")).toHaveCount(0);
+    await expect(advancedRow).toHaveAttribute("aria-current", "true");
+  } else {
+    await back(page, testInfo);
+    await expect(page.getByTestId("settings-home")).toBeVisible();
+    await expect(page.getByTestId("advanced")).toHaveCount(0);
+  }
 });
+
+// Each of Advanced's pages opens from it, and back leads to Advanced, then home (#530).
+for (const id of ["relays", "keys", "quarantined", "developer"]) {
+  test(`Advanced opens ${id}, and back leads to Advanced, then home`, async ({ page }, testInfo) => {
+    await openSettings(page, testInfo);
+    await openAdvanced(page);
+    await page.getByTestId(`settings-${id}`).click();
+    await expect(page.getByTestId(`page-${id}`)).toBeVisible();
+    await back(page, testInfo);
+    await expect(page.getByTestId("advanced")).toBeVisible();
+    if (isDesktop(testInfo)) {
+      await expect(page.getByTestId("page-back")).toHaveCount(0);
+      await expect(page.getByTestId("settings-advanced")).toHaveAttribute("aria-current", "true");
+    } else {
+      await back(page, testInfo);
+      await expect(page.getByTestId("settings-home")).toBeVisible();
+    }
+  });
+}
 
 test("Signer app is on Advanced where a signer app holds the key", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1&signer=paired");
@@ -139,9 +177,16 @@ test("Signer app is on Advanced where a signer app holds the key", async ({ page
   await page.getByTestId("settings-signer").click();
   await expect(page.getByTestId("page-signer").getByTestId("signer-info")).toBeVisible();
   await shot(page, "signer", testInfo);
+  // Back leads to Advanced, then on a phone to the home (#530).
+  await back(page, testInfo);
+  await expect(page.getByTestId("advanced")).toBeVisible();
+  if (!isDesktop(testInfo)) {
+    await back(page, testInfo);
+    await expect(page.getByTestId("settings-home")).toBeVisible();
+  }
 });
 
-test("the browser's back goes through Advanced and Privacy on a phone", async ({ page }, testInfo) => {
+test("the browser's back goes through Advanced to the home on a phone", async ({ page }, testInfo) => {
   test.skip(isDesktop(testInfo), "a phone's stack");
   await openSettings(page, testInfo);
   await openAdvanced(page);
@@ -150,7 +195,6 @@ test("the browser's back goes through Advanced and Privacy on a phone", async ({
   await page.goBack();
   await expect(page.getByTestId("advanced")).toBeVisible();
   await page.goBack();
-  await expect(page.getByTestId("page-privacy")).toBeVisible();
-  await page.goBack();
   await expect(page.getByTestId("settings-home")).toBeVisible();
+  await expect(page.getByTestId("page-privacy")).toHaveCount(0);
 });

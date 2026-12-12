@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Where each settings page is reached from (UI spec U13, #415): the profile row opens the profile; Privacy's first row
-// opens Blocked (m-privacy) and its last row Advanced, which holds what most people never need: the servers, the profile
-// key, the signer app, the quarantined groups and the developer tools. Kept apart from the pages themselves, so that a
-// feature can open one without importing them all.
+// opens Blocked (m-privacy). Advanced, which holds what most people never need (the servers, the profile key, the signer
+// app, the quarantined groups and the developer tools), is the home's last row (#530, Brian: "It makes no sense to have
+// advanced under privacy."). Kept apart from the pages themselves, so that a feature can open one without importing them
+// all.
 import type { Navigation } from "../../../app/navigation";
 
 export const profilePageId = "profile";
@@ -18,8 +19,6 @@ export const syncStatusPageId = "sync-status";
 export const pageParents: Readonly<Record<string, string>> = {
   // The first row of Privacy (m-privacy, d-settings).
   [blockedPageId]: privacyPageId,
-  // Privacy's last row (U13).
-  [advancedPageId]: privacyPageId,
   // Linked devices' "Sync status" row (#424, board 7.9.4), also opened by the chat list's notice card and a link's summary.
   [syncStatusPageId]: "devices",
   // Pairing a radio is opened from Radio (#1031).

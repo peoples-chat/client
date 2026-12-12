@@ -32,7 +32,7 @@ const app = (search = "") => `/tests/browser/system-settings/index.html?${search
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(app(search));
   await toSettings(page, isDesktop(testInfo));
-  // Relays, quarantined groups and the developer tools are on Advanced, behind Privacy (U13).
+  // Relays, quarantined groups and the developer tools are on Advanced, the home's last row (#530).
   await openSettingsRow(page, id);
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }

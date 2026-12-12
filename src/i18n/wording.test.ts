@@ -16,7 +16,7 @@ const root = join(import.meta.dirname, "../..");
 const advancedOrAbout = [
   // About (Help → About & licenses).
   "src/features/settings/about/HelpPage.tsx",
-  // Privacy → Advanced (U13, #415): its rows, Relays and servers, Profile key and ID, Chats that could not be opened,
+  // Advanced (U13, #415; the home's last row since #530): its rows, Relays and servers, Profile key and ID, Chats that could not be opened,
   // Developer tools.
   "src/features/settings/account/advancedPages.ts",
   "src/features/settings/account/AdvancedPage.tsx",

@@ -245,8 +245,7 @@ describe("the rows of the profiles", () => {
     await waitFor(() =>
       expect(picture(screen.getAllByTestId("account-summary")[0] as HTMLElement)).toBe(profilePictureSrc(backend, scopeId, ownPicture)),
     );
-    // Other profiles, on Advanced behind Privacy (U13).
-    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    // Other profiles, on Advanced, the home's last row (#530).
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     fireEvent.click(await screen.findByTestId("other-profiles"));
     const rows = await screen.findByTestId("switcher");

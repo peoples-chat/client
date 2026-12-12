@@ -37,9 +37,8 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
   // On a phone the settings are under the chat list's picture, with the profiles (#529).
   fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "chat-list-profile" : "rail-profile"));
   if (window.innerWidth < 700) fireEvent.click(await screen.findByTestId("switcher-settings"));
-  // Notifications and Chats and storage are on the home; the others under Privacy → Advanced (U13).
+  // Notifications and Chats and storage are on the home; the others under Advanced, the home's last row (#530).
   if (!["notifications", "storage"].includes(page)) {
-    fireEvent.click(await screen.findByTestId("settings-privacy"));
     fireEvent.click(await screen.findByTestId("settings-advanced"));
   }
   fireEvent.click(await screen.findByTestId(`settings-${page}`));
@@ -751,8 +750,7 @@ describe("diagnostics", () => {
       fireEvent.click(await screen.findByTestId(width === 390 ? "chat-list-profile" : "rail-profile"));
       if (width === 390) fireEvent.click(await screen.findByTestId("switcher-settings"));
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
-      // Nor on Advanced, behind Privacy (U13).
-      fireEvent.click(await screen.findByTestId("settings-privacy"));
+      // Nor on Advanced (#530).
       fireEvent.click(await screen.findByTestId("settings-advanced"));
       await screen.findByTestId("settings-developer");
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
