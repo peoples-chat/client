@@ -5,18 +5,13 @@
 name: Build and Release
 
 # A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).
-# A push to main that changes the Rust dependencies or toolchain is a cache run (#514): it compiles what a release
-# compiles, so that the release finds main's Rust cache, and signs, uploads and publishes nothing. So is a run by hand
-# with "cache_only". GitHub does not apply `paths` to tags: every version tag is a release.
+# A run by hand with "cache_only" is a cache run (#514): it compiles what a release compiles, so that the release finds
+# main's Rust cache, and signs, uploads and publishes nothing. Only by hand, not on a push (Brian, 2026-12-12): every
+# release commit changes Cargo.lock, and a cache run then took the scarce macOS runners from the release itself.
 on:
   push:
     tags:
       - "v*"
-    branches:
-      - main
-    paths:
-      - src-tauri/Cargo.lock
-      - rust-toolchain.toml
   workflow_dispatch:
     inputs:
       cache_only:

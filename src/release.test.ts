@@ -211,10 +211,10 @@ describe("build.yml", () => {
   });
 
   // Brian, 2026-12-11: a full build for a release or by hand, not on every push to main.
-  // #514: and a cache run on a push to main that changes the Rust dependencies or toolchain, or by hand.
+  // #514: and a cache run by hand; not on a push to main, as each release commit changes Cargo.lock (Brian, 2026-12-12).
   it("runs on the decided triggers", () => {
     expect(workflow.on).toEqual({
-      push: { tags: ["v*"], branches: ["main"], paths: ["src-tauri/Cargo.lock", "rust-toolchain.toml"] },
+      push: { tags: ["v*"] },
       workflow_dispatch: { inputs: { cache_only: { description: expect.any(String), type: "boolean", default: false } } },
     });
     expect(source).toContain("# A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).");
