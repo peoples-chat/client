@@ -191,10 +191,11 @@ of its own tag or of `main`, and `main` no longer builds. So:
 
 - **No simulator app on tags.** `build-ios-simulator` runs only by hand (`workflow_dispatch`, not `cache_only`). That is
   one macOS runner fewer per release.
-- **Cache runs on main.** A push to `main` that changes `src-tauri/Cargo.lock` or `rust-toolchain.toml` starts the
-  workflow as a cache run, and so does a run by hand with the input `cache_only` ("Run workflow", tick it). A plain run
-  by hand is still a full build with uploads, and a version tag still a release: GitHub does not apply `paths` to tags.
-  Other pushes to main start nothing; there is still no full build on every push.
+- **Cache runs on main, by hand.** A run by hand on `main` with the input `cache_only` ("Run workflow", tick it) is a
+  cache run. The foreman starts one after a dependency update (MDK, Tauri, the toolchain). A plain run by hand is still
+  a full build with uploads, and a version tag still a release. Pushes to main start nothing (Brian, 2026-12-12): at
+  first a push that changed `src-tauri/Cargo.lock` started a cache run, but every release commit changes it, so the
+  cache run took the scarce macOS runners from the release it was meant to speed up.
 - A cache run runs the jobs that compile Rust in a release (`build-desktop` with its whole matrix,
   `build-macos-appstore`, `build-ios-appstore`, `build-android`) as far as their build, with the same job IDs, targets,
   profile and `swatinem/rust-cache` inputs as a tag run, so it saves under the keys a tag run looks up. The App Store
@@ -242,7 +243,7 @@ One set fits. The risks:
 2. `verify-noise.yml` saves a debug cache on every pull request (1–2 GB each, scoped to that pull request): a few busy
    pull requests push main's caches out, as main's are used only when a tag is built. If tag runs report no cache, give
    that rust-cache `save-if: false`, or let it save only one shared key.
-3. With no release and no Cargo.lock change for 7 days, main's caches expire. Run the workflow with `cache_only` before
+3. With no release and no cache run for 7 days, main's caches expire. Run the workflow with `cache_only` before
    tagging, or add a weekly `schedule` that runs it (not done: it costs four macOS runners a week).
 4. `build-desktop`'s arm64 leg and `build-macos-appstore` compile the same target twice, but with another minimum macOS
    (12.0 for the store), so C code differs; sharing a key would make them overwrite each other. Kept apart.
