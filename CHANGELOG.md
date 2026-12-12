@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.12] - 2026-12-12
+
+Public radio channels, a simpler Settings, and calls switched off while they are tested.
+
+### Added
+- Radio: public radio channels. While a radio is connected, the chat list has a Radio channels filter that shows the channels your radio already has, such as Public. Open one to read and send. Each channel says that it is public and that anyone nearby on it can read it. All and the other filters never show channels, and the app never changes the radio's channels.
+- Back up your profile: the words and colours of your profile key, offered on the chat list after your first real chat, and on your profile.
+- After signing in with your profile key: one page that says your chats are on another device, with "Link this phone" and "I no longer have that device", and a "Bring your chats over" card if you wait.
+
+### Changed
+- Calls are off for now, while they are tested. The call buttons are hidden, and Calls says how to turn them on in Settings → Developer. Incoming calls still ring.
+- Settings: the home has eight rows with Invite people first, and the rest sits on one Advanced page, the last row of Privacy.
+- Sign out is on your profile and asks whether to keep this device's chats or remove them, with a warning when the profile has no backup. Delete my profile is under Advanced.
+- Switching profile in Settings takes you to that profile's chat list.
+
+### Known limits
+- As in 0.1.11: an iPhone keeps the radio only while peoples.chat is open; push notifications are not in release builds yet; calls have no relay (TURN), and the Windows app has no calls.
+
 ## [0.1.11] - 2026-12-11
 
 Groups you can tell apart at a glance.
