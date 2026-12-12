@@ -29,7 +29,7 @@ async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
-/** A page of the settings; `keys` is Advanced's "Profile key and ID", and Advanced is behind Privacy (U13). */
+/** A page of the settings; `keys` is Advanced's "Profile key and ID", and Advanced is the home's last row (#530). */
 async function openPage(page: Page, testInfo: TestInfo, id: "profile" | "keys" | "advanced" | "appearance", search = "") {
   await openSettings(page, testInfo, search);
   if (id === "advanced") await openAdvanced(page);
@@ -147,7 +147,7 @@ test("adding a profile", async ({ page }, testInfo) => {
 });
 
 test("account", async ({ page }, testInfo) => {
-  // Erase is the last row of Advanced, behind Privacy (U13).
+  // Erase is the last row of Advanced (U13), the home's last row (#530).
   await openPage(page, testInfo, "advanced");
   await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("erase-app-data")).toContainText("permanently removes all peoples.chat data");

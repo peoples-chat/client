@@ -88,7 +88,6 @@ test("Delete my profile is on Advanced, and says what it does", async ({ page },
   const errors = watch(page);
   await openProfile(page, testInfo);
   if (!isDesktop(testInfo)) await page.getByTestId("main").getByTestId("back").click();
-  await page.getByTestId("settings-privacy").click();
   await page.getByTestId("settings-advanced").click();
   const row = page.getByTestId("delete-profile");
   await expect(row).toHaveText("Delete my profileRemoves it from this device and leaves every chat");
@@ -103,5 +102,20 @@ test("Delete my profile is on Advanced, and says what it does", async ({ page },
   await expect(page.getByTestId("backup-warning")).toBeVisible();
   await fits(page);
   await shot(page, "delete-profile", testInfo);
+
+  // "Back up first" opens the backup page within Advanced; back leads to Advanced, then to the home (#530).
+  await page.getByTestId("back-up-first").click();
+  await expect(page.getByTestId("page-keys")).toBeVisible();
+  if (isDesktop(testInfo)) {
+    await page.getByTestId("page-back").click();
+    await expect(page.getByTestId("advanced")).toBeVisible();
+    await expect(page.getByTestId("page-back")).toHaveCount(0);
+    await expect(page.getByTestId("settings-advanced")).toHaveAttribute("aria-current", "true");
+  } else {
+    await page.locator('[data-testid="back"]:visible').first().click();
+    await expect(page.getByTestId("advanced")).toBeVisible();
+    await page.locator('[data-testid="back"]:visible').first().click();
+    await expect(page.getByTestId("settings-home")).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });

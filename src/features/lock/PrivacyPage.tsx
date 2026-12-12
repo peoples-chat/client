@@ -12,7 +12,6 @@ import type {
   NotificationPreviewMode,
   PhoneSystem,
 } from "../../backend/backend";
-import { useApp } from "../../app/context";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
@@ -21,7 +20,6 @@ import { useDesktopSystem } from "../desktop/DesktopIntegration";
 import { retentionLabel, retentionPresets } from "../groups/new/rules";
 import { notifyErrorMessage } from "../notifications/text";
 import { RadioSharingSetting } from "../radio/RadioSwitches";
-import { advancedPageId, privacyPageId } from "../settings/account/pageIds";
 import { Footer } from "../settings/system/Subpage";
 import { BlockedRow } from "../safety/BlockedRow";
 import { hidesMessageText, previewModeFor } from "../settings/system/rules";
@@ -55,25 +53,8 @@ export function PrivacyPage() {
       {computer && <ComputerSecurity computer={computer} />}
       {/* m-privacy (1.8.9): after App security (#1046). */}
       <RadioSharingSetting />
-      {/* Last, what most people never need (UI spec U13, #415). */}
-      <AdvancedRow />
-    </div>
-  );
-}
-
-function AdvancedRow() {
-  const t = useT();
-  const { navigation } = useApp();
-  return (
-    <div className="privacy-advanced">
-      <ListRow
-        icon="sliders"
-        label={t("accountSettings.advanced")}
-        subtitle={t("accountSettings.advanced-hint")}
-        chevron
-        data-testid="settings-advanced"
-        onClick={() => navigation.select(advancedPageId, privacyPageId)}
-      />
+      {/* Advanced is not here since #530 (Brian: "It makes no sense to have advanced under privacy."): it is the home's
+          last row. */}
     </div>
   );
 }

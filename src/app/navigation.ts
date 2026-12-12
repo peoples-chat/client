@@ -41,7 +41,7 @@ export interface NavigationState {
   within: Readonly<Record<Section, string | null>>;
   /**
    * The pages an open item was reached through, the first nearest the list; `within` is the last. Back leads to each in
-   * turn (U13: Relays and servers → Advanced → Privacy).
+   * turn (Relays and servers → Advanced → the home, #530).
    */
   trail: Readonly<Record<Section, readonly string[]>>;
   listVisible: boolean;
@@ -135,8 +135,8 @@ export function createNavigation() {
     /** Opens something in the current section; `within` is the page it was reached from, where back leads. */
     select(id: string, within: string | null = null) {
       const { section } = state;
-      // Opened from the page in view, back leads to it and on to where it was reached from (U13: Relays and servers →
-      // Advanced → Privacy).
+      // Opened from the page in view, back leads to it and on to where it was reached from (Relays and servers →
+      // Advanced → the home, #530).
       const before = within !== null && state.items[section] === within ? state.trail[section] : [];
       set(opened(section, id, within === null ? [] : [...before, within]));
     },

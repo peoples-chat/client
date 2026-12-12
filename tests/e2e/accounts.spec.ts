@@ -46,7 +46,7 @@ test("a second account in the same app: its own chats, and switching between the
   await expect(chatRow(alice.page, "Bob")).toBeVisible();
 
   await test.step("Alice adds a second profile, Alma", async () => {
-    // Advanced's "Other profiles", behind Privacy (U13).
+    // Advanced's "Other profiles"; Advanced is the home's last row (#530).
     await openSettings(alice, "advanced");
     await alice.page.getByTestId("other-profiles").click();
     const sheet = alice.page.getByTestId("add-profile-sheet");

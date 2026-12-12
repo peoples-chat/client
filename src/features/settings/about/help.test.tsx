@@ -76,12 +76,12 @@ afterEach(() => {
 });
 
 describe("the settings", () => {
-  it("have Help as the home's last row (U13)", async () => {
+  it("have Help as the home's last row but one, before Advanced (U13, #530)", async () => {
     await openHelp();
     const rows = [...screen.getByTestId("settings-home").querySelectorAll("[data-testid^='settings-']")].map((row) =>
       row.getAttribute("data-testid"),
     );
-    expect(rows.at(-1)).toBe("settings-help");
+    expect(rows.slice(-2)).toEqual(["settings-help", "settings-advanced"]);
     expect(screen.getByTestId("settings-help")).toHaveTextContent("Help");
   });
 

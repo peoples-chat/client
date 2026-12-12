@@ -151,8 +151,7 @@ describe("the app as it starts", () => {
     await press("rail-profile");
     expect((await shown("version")).textContent).toContain("1.2.3");
     expect(within(await shown("settings-home")).getByText("Ava Lind")).toBeTruthy();
-    // Other profiles are on Advanced, behind Privacy (U13).
-    await press("settings-privacy");
+    // Other profiles are on Advanced, the home's last row (#530).
     await press("settings-advanced");
     await press("other-profiles");
     expect(within(await shown("switcher")).getByText("Bo Marsh")).toBeTruthy();
@@ -163,7 +162,6 @@ describe("the app as it starts", () => {
     backend.setAccounts([fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Ava Lind")]);
     await start();
     await press("rail-profile");
-    await press("settings-privacy");
     await press("settings-advanced");
     await press("other-profiles");
     await shown("add-profile-sheet");
@@ -209,7 +207,6 @@ describe("the app as it starts", () => {
     const lastActivated = () => backend.calls("activateAccountScope").at(-1);
 
     await press("rail-profile");
-    await press("settings-privacy");
     await press("settings-advanced");
     await press("other-profiles");
     const sheet = await shown("add-profile-sheet");

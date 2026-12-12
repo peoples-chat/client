@@ -31,6 +31,8 @@ export interface SettingsPage {
   title?: MessageKey;
   /** The line under its row. */
   subtitle?: MessageKey;
+  /** A home row whose line is shown beside the pane too, where the home's rows have one line (d-settings). */
+  hintBeside?: boolean;
   Page: ComponentType;
   /** Only on a phone. */
   phone?: boolean;
@@ -46,7 +48,7 @@ export const settingsPages: SettingsPage[] = [
   // Opened by the profile row at the top of the home, not by a row of its own (m-settings).
   { id: profilePageId, icon: "user", label: "profile.own", Page: OwnProfilePage, undivided: true },
   // The home (U13, boards 7.9.1 and 7.9.13): "Invite people" (not a page) first, then Linked devices, Notifications,
-  // Appearance, Privacy, Chats and storage, Radio, Desktop on a computer, and Help.
+  // Appearance, Privacy, Chats and storage, Radio, Desktop on a computer, Help, and Advanced (#530).
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   // Linked devices' "Sync status" row (#424, UI spec U35; board 7.9.15).
   { id: syncStatusPageId, icon: "activity", label: "devices.sync-status", Page: SyncStatusPage },
@@ -69,12 +71,14 @@ export const settingsPages: SettingsPage[] = [
   // The ninth row, on a computer only (U13).
   { id: "desktop", icon: "window", label: "desktop.page", Page: DesktopPage, desktop: true },
   { id: "help", icon: "help", label: "help.title", Page: HelpPage },
-  // Privacy's last row (U13, board 7.9.11), and its pages.
+  // The home's last row, after Help (#530, Brian's decision overriding U13, which had it as Privacy's last row; board
+  // 7.9.11), and its pages. Its hint is shown on a computer too, as it was on Privacy.
   {
     id: advancedPageId,
     icon: "sliders",
     label: "accountSettings.advanced",
     subtitle: "accountSettings.advanced-hint",
+    hintBeside: true,
     Page: AdvancedPage,
   },
   ...advancedPages,

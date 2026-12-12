@@ -6,7 +6,7 @@ language.
 | File | What it holds |
 | --- | --- |
 | `SettingsHome.tsx`, `pages.ts` | The list of the settings section, and its pages. Another feature adds its page to `pages.ts` |
-| `pageIds.ts` | Where a page's row is: on the home, or on another page, such as Advanced (`advanced`) behind Privacy |
+| `pageIds.ts` | Where a page's row is: on the home, or on another page, such as Blocked (`blocked`) on Privacy, or Relays and servers on Advanced |
 | `AdvancedPage.tsx`, `advancedPages.ts` | Advanced: its rows, Other profiles, then Delete my profile and Erase everything |
 | `Profiles.tsx` | The profile's name and key, the switcher, and "Choose a profile" |
 | `ProfileKeyPage.tsx`, `Keys.tsx` | The profile key page and the signer app's page, and reading and exporting keys |
@@ -30,10 +30,14 @@ language.
   There the switcher ends with "Settings", as the Mac's menu does: on a phone it is the way to the settings.
 - After a switch from any of these the chosen profile's chat list shows (#518); choosing the current profile only closes
   the switcher.
-- Then eight rows: Invite people (a new one-time invite, #393: the share sheet on a phone, the "Invite people" dialog on a
-  computer), Linked devices, Notifications, Appearance, Privacy, Chats and storage, Radio (where a radio can be paired)
-  and Help. A computer has Desktop as a ninth, before Help.
-- Privacy's last row, Advanced, holds what most people never need, each row with one line: Relays and servers, Profile key
+- Then the rows: Invite people (a new one-time invite, #393: the share sheet on a phone, the "Invite people" dialog on a
+  computer), Linked devices, Notifications, Appearance, Privacy, Chats and storage, Radio (where a radio can be paired),
+  Help, and Advanced last. A computer has Desktop too, before Help.
+- Advanced is the home's last row, with the line "Most people never need to change these." (#530). Brian, 2026-12-12: "It
+  makes no sense to have advanced under privacy." This overrides U13, which had it as Privacy's last row. Back from it
+  leads to the home, and so does everything that opens one of its pages from elsewhere (the backup page, Developer tools
+  from the Calls section, Delete my profile's "Back up first"): back to Advanced, then home.
+- Advanced holds what most people never need, each row with one line: Relays and servers, Profile key
   and ID, Signer app (only where a signer app holds the key), Other profiles (add, or the switcher), Chats that could not
   be opened (White Noise's quarantined groups) and Developer tools; then Delete my profile and Erase everything.
   Diagnostics is not offered (#1021). Profile key and ID opens the same page as Back up your profile; the home's row
