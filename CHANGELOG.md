@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.13] - 2026-12-12
+
+Switching profiles in one tap.
+
+### Changed
+- Your profile picture sits at the top of the chat list; tap it to switch profile or add one.
+- With more than one profile, the Settings home has a "Switch profile" row under your profile.
+- Advanced is the last row of the Settings home, no longer inside Privacy.
+
+### Known limits
+- As in 0.1.12: an iPhone keeps the radio only while peoples.chat is open; push notifications are not in release builds yet; calls are off by default and have no relay (TURN), and the Windows app has no calls.
+
 ## [0.1.12] - 2026-12-12
 
 Public radio channels, a simpler Settings, and calls switched off while they are tested.
