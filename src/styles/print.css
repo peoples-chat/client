@@ -44,6 +44,35 @@
   pointer-events: none;
 }
 
+/*
+ * The same colour under the face, inside the worn rim. Where a pixel of the design is not a whole number of the screen's (many
+ * Android phones, Windows at 125 %), the joints between the mask's nine fields let a hairline of the background through.
+ * Important, as the components' own `background` would take it away again.
+ */
+:where(
+    .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
+    .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
+    .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+  ) {
+  --rim: 5px;
+  --rim-sides: var(--rim);
+  background-image: linear-gradient(var(--face), var(--face)) !important;
+  background-position: center !important;
+  background-size: calc(100% - 2 * var(--rim-sides)) calc(100% - 2 * var(--rim)) !important;
+  background-repeat: no-repeat !important;
+  background-origin: border-box !important;
+}
+
+:where(.ui-modal, .ui-toast, .call-button, .ui-button-large) {
+  --rim: 7px;
+}
+
+:where(.pane-header[data-tone], .tabs, .welcome-brand, .call-dock) {
+  --rim: 8px;
+  --rim-sides: 0px;
+}
+
 /* Paper */
 :is(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .call-plate, .qr-letter, .backup-card, .link-code)::before {
   -webkit-mask-box-image: var(--paper-5);

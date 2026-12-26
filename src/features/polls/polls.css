@@ -287,8 +287,3 @@
   margin: 0;
 }
 
-/* On a sheet the design's active part is the sheet's own colour, which in the dark cannot be told from the others. */
-.poll-ends .ui-segments > [aria-pressed="true"] {
-  background: var(--color-primary-soft);
-  color: var(--color-on-primary-soft);
-}
