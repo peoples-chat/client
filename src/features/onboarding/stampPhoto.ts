@@ -8,7 +8,7 @@ import moons from "../../styles/print/pattern-moons.webp";
 import ripple from "../../styles/print/pattern-ripple.webp";
 import seeds from "../../styles/print/pattern-seeds.webp";
 import weave from "../../styles/print/pattern-weave.webp";
-import { type Ink, patterns, pickableInks, type Stamp } from "../../ui/stamp";
+import { type Ink, inks, patterns, type Stamp } from "../../ui/stamp";
 import { drawnPhoto, loadImage } from "./photo";
 import type { ProfilePhoto } from "./service";
 
@@ -18,8 +18,6 @@ const colours: Record<Ink, [ink: string, print: string]> = {
   leaf: ["#2f7d3b", "#fcf6e8"],
   hello: ["#cd3436", "#fcf6e8"],
   plum: ["#6a2c4f", "#fcf6e8"],
-  sun: ["#f2cf2a", "#6a2c4f"],
-  coal: ["#231a1b", "#fcf6e8"],
   ember: ["#e8813a", "#6a2c4f"],
 };
 const side = 512;
@@ -27,10 +25,10 @@ const side = 512;
 const any = <Item>(items: readonly Item[], fallback: Item): Item =>
   items[Math.floor(Math.random() * items.length)] ?? fallback;
 
-/** The one a new person starts with. Not yellow, which means radio wherever nobody chose it (UI spec U15). */
+/** The one a new person starts with. */
 export const suggestedStamp = (): Stamp => ({
   pattern: any(patterns, "weave"),
-  ink: any(pickableInks.filter((ink) => ink !== "sun"), "leaf"),
+  ink: any(inks, "leaf"),
 });
 
 export async function stampPhoto({ pattern, ink }: Stamp): Promise<ProfilePhoto> {

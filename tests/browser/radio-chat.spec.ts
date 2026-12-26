@@ -236,3 +236,50 @@ test("Radio and privacy in the settings", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "privacy-page", testInfo);
 });
+
+// The sheet that slides over: what is under it changes while it is covered, and once.
+test.describe("with motion", () => {
+  for (const [name, away] of [
+    ["the internet", (page: Page, up: boolean) => page.context().setOffline(!up)],
+    [
+      "the relays alone",
+      (page: Page, up: boolean) =>
+        page.evaluate((up) => (window as unknown as { fake: { radio: { setInternet(up: boolean): void } } }).fake.radio.setInternet(up), up),
+    ],
+  ] as const) {
+    test(`a sheet covers the open chat while it goes over to radio, and back: ${name}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await openList(page);
+      await openChat(page, astrid);
+      const header = page.locator(".pane-header");
+      await expect(header).toHaveAttribute("data-tone", "direct");
+      // What was seen, one after the other: the sheet and the chat's tone.
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        Object.assign(window, { seen });
+        const look = () => {
+          const sheet = document.querySelector<HTMLElement>(".radio-sweep")?.dataset.to ?? "none";
+          const now = `${sheet} ${document.querySelector<HTMLElement>(".pane-header")?.dataset.tone}`;
+          if (seen.at(-1) !== now) seen.push(now);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await away(page, false);
+      await expect(header).toHaveAttribute("data-tone", "radio", { timeout: 10_000 });
+      await expect(page.getByTestId("radio-sweep")).toHaveCount(0);
+      await away(page, true);
+      await expect(header).toHaveAttribute("data-tone", "direct");
+      await expect(page.getByTestId("radio-sweep")).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
+        "none direct",
+        "night direct",
+        "night radio",
+        "none radio",
+        "day radio",
+        "day direct",
+        "none direct",
+      ]);
+    });
+  }
+});

@@ -9,13 +9,8 @@ import { Icon, ListRow } from "../../ui";
 import { isDirect } from "../chats/preview";
 import { relativeText } from "../settings/system/rules";
 import { radioConnected, type RadioLive, useChatReach, useRadioLive } from "./live";
+import { useUnderVeil } from "./veil";
 import "./radio.css";
-
-/** Whether the app is at night: no internet, and a radio that carries messages instead. */
-export function useRadioNight(): boolean {
-  const offline = useOffline();
-  return radioConnected(useRadioLive()) && offline;
-}
 
 export interface ChatRadio {
   /** How the chat can be reached now; null until known, or when nobody asked. */
@@ -34,15 +29,15 @@ export function heardContact(live: RadioLive, chat: PresentedChatRow): boolean {
 
 /**
  * The radio of one chat. Its reach is asked for only where it can say something: while a radio is paired, or the
- * internet is down. A group's says only whether a relay can be reached: it never goes by radio.
+ * internet is down. `open` is the chat on the screen, which a sheet covers while it changes (veil.ts). A group's says only whether a relay can be reached: it never goes by radio.
  */
-export function useChatRadio(chat: PresentedChatRow): ChatRadio {
+export function useChatRadio(chat: PresentedChatRow, open = false): ChatRadio {
   const live = useRadioLive();
   const offlineHere = useOffline();
   const wanted = live.state?.radio != null || offlineHere;
   const reach = useChatReach(chat.row.groupIdHex, wanted);
   const offline = offlineHere || (reach !== null && reach.reach !== "internet");
-  return { reach, marked: reach?.reach === "radio" || heardContact(live, chat), offline };
+  return useUnderVeil(chat.row.groupIdHex, { reach, marked: reach?.reach === "radio" || heardContact(live, chat), offline }, open);
 }
 
 /**

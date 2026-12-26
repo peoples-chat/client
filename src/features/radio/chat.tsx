@@ -5,15 +5,14 @@
 // What a chat says while no relay can be reached (#1032): the pill of m-chat-radio, and the + that waits. The chat list's
 // banner of m-chats-radio is here too: it is said once, over the list, and not again over an open chat (UI spec U23, #427).
 import { useEffect, useRef, useState } from "react";
-import { useOffline } from "../../app/connectivity";
 import type { PresentedChatRow, RadioIssue } from "../../backend/backend";
 import { type Translate, useT } from "../../i18n";
 import { Icon, IconButton, LiveArt } from "../../ui";
 import { type Drawing, drawChain } from "../../ui/art/LiveArt";
 import { rolling } from "../../ui/art/cut";
 import { titleOf } from "../chats/preview";
-import { radioConnected, useRadioLive } from "./live";
 import type { ChatRadio } from "./marks";
+import { useRadioNight } from "./veil";
 import "./radio.css";
 
 /** The message goes from hand to hand, from the person at the left to whoever it is for. */
@@ -39,11 +38,10 @@ export const RadioLights = () => <div className="radio-lights" aria-hidden="true
 /** "Internet’s out. Radio’s on!", over the chat list while the internet is down and a radio is connected. */
 export function RadioBanner() {
   const t = useT();
-  const offline = useOffline();
-  const radio = radioConnected(useRadioLive());
+  const night = useRadioNight();
   return (
     <div aria-live="polite">
-      {offline && radio && (
+      {night && (
         <div className="radio-banner" data-testid="radio-banner">
           <h2 className="title-cut">{t("radio.banner-title")}</h2>
           <p>{t("radio.banner-text")}</p>

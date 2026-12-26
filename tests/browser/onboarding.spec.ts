@@ -137,7 +137,7 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await shot(page, "profile", testInfo);
 
   await page.getByTestId("onboarding-back").focus();
-  const inks = ["leaf", "hello", "plum", "sun", "coal", "ember"].map((ink) => `ink-${ink}`);
+  const inks = ["leaf", "hello", "plum", "ember"].map((ink) => `ink-${ink}`);
   const patterns = ["moons", "seeds", "burst", "weave", "gems", "ripple", "dots", "comb"].map((pattern) => `stamp-${pattern}`);
   for (const id of ["photo", "name", ...patterns, ...inks, "continue"]) {
     await page.keyboard.press("Tab");

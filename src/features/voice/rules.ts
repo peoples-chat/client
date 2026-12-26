@@ -186,8 +186,8 @@ export function waveformBars(samples: readonly (number | null)[], count = wavefo
   });
 }
 
-/** The live strip: thin bars of a fixed width, as many as fit. */
-export const liveStrip = { barWidth: 3, barSpacing: 2, maximumWindowSampleCount: 512 } as const;
+/** The live strip: marks of a fixed width, as many as fit. */
+export const liveStrip = { barWidth: 5, barSpacing: 2.5, maximumWindowSampleCount: 512 } as const;
 
 export function liveBarCount(width: number): number {
   if (!Number.isFinite(width) || width <= 0) return 0;

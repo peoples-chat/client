@@ -3,11 +3,9 @@
 
 /** src/styles/print.css has a mask for each (design/print/edges.ts draws them). */
 export const patterns = ["moons", "seeds", "burst", "weave", "gems", "ripple", "dots", "comb"] as const;
-/** Never yellow, nor black on yellow: they mean radio (UI spec U15). */
-export const inks = ["plum", "hello", "leaf", "ember", "coal"] as const;
-/** What a person can choose from. Yellow is there too: it is their own choice then, and the app never says radio with a stamp. */
-export const pickableInks = ["leaf", "hello", "plum", "sun", "coal", "ember"] as const;
-export type Ink = (typeof pickableInks)[number];
+/** Never yellow nor black: they mean radio (UI spec U15). */
+export const inks = ["leaf", "hello", "plum", "ember"] as const;
+export type Ink = (typeof inks)[number];
 
 export interface Stamp {
   pattern: (typeof patterns)[number];

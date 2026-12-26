@@ -202,14 +202,13 @@
   height: 34px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 2.5px;
 }
 
 .attach-wave > span {
-  flex: 1;
-  border-radius: 2px;
+  width: 5px;
   background: currentColor;
-  opacity: 0.88;
+  clip-path: var(--mark);
 }
 
 .attach-play {

@@ -1722,8 +1722,6 @@ export const da: Translation = {
   "onboarding.ink-green": "Grøn",
   "onboarding.ink-red": "Rød",
   "onboarding.ink-plum": "Blomme",
-  "onboarding.ink-yellow": "Gul",
-  "onboarding.ink-black": "Sort",
   "onboarding.ink-orange": "Orange",
   "onboarding.step-of": "Trin {step} af {steps}",
   "onboarding.bring-people": "Hej {name}!",

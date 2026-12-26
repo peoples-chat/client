@@ -94,7 +94,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const { messageTarget } = useNavigation();
   const { columns } = useLayout();
   // How the chat goes without the internet (#1032).
-  const radio = useChatRadio(chat);
+  const radio = useChatRadio(chat, true);
   const byRadio = radio.reach?.reach === "radio";
   const [radioPrivacy, setRadioPrivacy] = useState(false);
   const timeline = useRef<TimelineHandle>(null);

@@ -225,7 +225,7 @@ export function VoiceDraft({
           data-testid="voice-draft-play"
           onClick={playback.toggle}
         >
-          {playback.loading ? <Spinner size={18} /> : playback.playing ? <Icon name="pause" size={18} /> : playback.failed ? <RetryIcon size={18} /> : <Icon name="play" size={18} />}
+          {playback.loading ? <Spinner size={22} /> : playback.playing ? <Icon name="pause" size={26} /> : playback.failed ? <RetryIcon size={22} /> : <Icon name="play" size={26} />}
         </button>
         <Waveform samples={attachment.waveformSamples} progress={playback.progress} />
         <span className="voice-elapsed" data-testid="voice-draft-time">

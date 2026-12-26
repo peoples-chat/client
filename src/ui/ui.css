@@ -712,16 +712,6 @@ button.ui-row-selected:active:not(:disabled) {
   --print: var(--color-chat-plum);
 }
 
-/* Only ever chosen by the person themselves (stamp.ts). */
-.ui-avatar-sun {
-  --ink: var(--color-stamp);
-  --print: var(--color-chat-plum);
-}
-
-.ui-avatar-coal {
-  --ink: var(--color-coal);
-}
-
 .ui-avatar-neutral {
   --ink: var(--color-surface-muted);
   --print: var(--color-link);

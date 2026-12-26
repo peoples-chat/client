@@ -753,8 +753,6 @@ export const untranslated: Missing = {
   "onboarding.ink-green": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-red": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-plum": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
-  "onboarding.ink-yellow": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
-  "onboarding.ink-black": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-orange": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.step-of": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.bring-people": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

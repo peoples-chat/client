@@ -8,7 +8,8 @@ import { depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useBackend } from "../backend/context";
 import { profilePictureSrc } from "../backend/people";
-import { useRadioNight } from "../features/radio/marks";
+import { RadioLights } from "../features/radio/chat";
+import { useRadioNight, useVeil } from "../features/radio/veil";
 import { ProfileSwitcher } from "../features/settings/account/Profiles";
 import { backgroundUnread } from "../features/settings/account/rules";
 import { useAttention } from "../features/settings/account/useAccounts";
@@ -29,6 +30,7 @@ export function Shell({ screens }: { screens: Screens }) {
   const { navigation } = useApp();
   const state = useNavigation();
   const night = useRadioNight();
+  const veil = useVeil();
   const { section, listVisible, pendingChat } = state;
   const { List, ListActions, Pane, Details, EmptyPane, collapsible = false } = screens.sections[section];
 
@@ -153,6 +155,12 @@ export function Shell({ screens }: { screens: Screens }) {
           </nav>
         )}
       </div>
+      {/* Outside the shell: it has the colours of what comes. */}
+      {veil && (
+        <div key={veil.key} className="radio-sweep" aria-hidden="true" data-to={veil.to} data-testid="radio-sweep">
+          <div className="radio-sweep-sheet">{veil.to === "night" && <RadioLights />}</div>
+        </div>
+      )}
     </LayoutContext>
   );
 }

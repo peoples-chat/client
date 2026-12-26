@@ -3,7 +3,7 @@
 // becomes their profile picture (stampPhoto.ts), so that the others see the same one, in every Marmot app.
 import { type MessageKey, useT } from "../../i18n";
 import { Avatar } from "../../ui";
-import { type Ink, patterns, pickableInks, type Stamp } from "../../ui/stamp";
+import { type Ink, inks, patterns, type Stamp } from "../../ui/stamp";
 
 const patternName: Record<Stamp["pattern"], MessageKey> = {
   moons: "onboarding.stamp-moons",
@@ -19,8 +19,6 @@ const inkName: Record<Ink, MessageKey> = {
   leaf: "onboarding.ink-green",
   hello: "onboarding.ink-red",
   plum: "onboarding.ink-plum",
-  sun: "onboarding.ink-yellow",
-  coal: "onboarding.ink-black",
   ember: "onboarding.ink-orange",
 };
 
@@ -56,7 +54,7 @@ export function StampPicker({
         ))}
       </div>
       <div className="stamp-inks" role="group" aria-label={t("onboarding.stamp-colour")}>
-        {pickableInks.map((ink) => (
+        {inks.map((ink) => (
           <button
             key={ink}
             type="button"

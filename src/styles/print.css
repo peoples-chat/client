@@ -316,7 +316,7 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 
   :is(
       .ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .ui-modal, .ui-toast, .pane-header[data-tone], .tabs, .call-plate,
-      .qr-letter, .backup-card, .link-code, .call-dock, .welcome-brand
+      .qr-letter, .backup-card, .link-code, .call-dock, .welcome-brand, .radio-sweep-sheet
     ):not(.message-own .message-bubble, .ui-chips [aria-pressed="true"] span)::before {
     border-radius: 5px;
     filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="p" x="-8%25" y="-8%25" width="116%25" height="116%25"><feTurbulence baseFrequency=".045 .05" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>#p');
