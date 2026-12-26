@@ -24,7 +24,8 @@
 }
 
 .message.message-poll .message-sender {
-  order: 2;
+  width: 100%;
+  margin-bottom: 4px;
   color: inherit;
   font-size: var(--text-label);
   font-weight: 700;
@@ -37,14 +38,19 @@
   margin: -21px 0 0 auto;
 }
 
-/* Its menu button lies over the empty edge, so that the card is as wide as the chat. */
-.action-row:has(> .message-poll) > .action-more {
-  margin-inline: -44px 0;
-  z-index: 1;
-}
+/* Its menu button lies over the edge, so that the card is as wide as a phone's chat. */
+@media (max-width: 899.98px) {
+  .action-row:has(> .message-poll) > .action-more {
+    margin-inline: -44px 0;
+    z-index: 1;
+    border-radius: 8px;
+    background: var(--color-paper);
+    color: var(--color-on-paper);
+  }
 
-.action-row-own:has(> .message-poll) > .action-more {
-  margin-inline: 0 -44px;
+  .action-row-own:has(> .message-poll) > .action-more {
+    margin-inline: 0 -44px;
+  }
 }
 
 .poll {

@@ -275,6 +275,7 @@ button.radio-card-top:focus-visible {
 .radio-banner h2 {
   font-size: calc(1.375 * var(--rem));
   line-height: 1.1;
+  text-wrap: balance;
 }
 
 /* Over the top of the messages, which stay where they are. */
