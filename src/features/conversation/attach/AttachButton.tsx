@@ -269,7 +269,7 @@ export function AttachButton({
         behaviour === "disabled" ? (
           <IconButton icon="plus" label={t("attach.add")} disabled data-testid="attach-button" />
         ) : (
-          <Menu label={t("attach.add")} icon="plus" items={items} onSelect={choose} data-testid="attach-button" />
+          <Menu label={t("attach.add")} icon="plus" align="start" items={items} onSelect={choose} data-testid="attach-button" />
         )
       ) : (
         <IconButton

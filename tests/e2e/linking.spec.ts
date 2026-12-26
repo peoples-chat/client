@@ -54,9 +54,9 @@ const shows = (person: Person, type: string) => expect(person.page.getByTestId(`
 const ended = (person: Person, reason: string) =>
   expect(person.page.getByTestId(`link-ended-${reason}`)).toBeVisible({ timeout: 120_000 });
 
-/** New device: a computer's Welcome is the code to link it (#413). It shows its code at once (flow A). */
+/** New device: on a computer "I already have a profile" shows its code at once (#413, flow A). */
 async function openLinkOnNewDevice(person: Person) {
-  await expect(person.page.getByTestId("welcome")).toBeVisible();
+  await person.page.getByTestId("welcome").getByTestId("sign-in").click();
   await expect(person.page.getByTestId("link-state-showingCode")).toBeVisible({ timeout: START_TIMEOUT_MS });
 }
 
@@ -432,7 +432,7 @@ test("no camera: the new device imports the key instead, which signs it in and l
 // linked by code. The old device sends no key (S7 in place of S2), the new device stores nothing new and asks no "Sign in
 // as …?", and MDK's pairing is checked by the devices with each other: no emoji for either user to compare.
 
-/** New computer: Use my profile key on its Welcome, then the key, to the chats. Nothing is linked or asked for yet. */
+/** New computer: Use my profile key beside its code, then the key, to the chats. Nothing is linked or asked for yet. */
 async function signInWithKey(added: Person, key: string) {
   await openLinkOnNewDevice(added);
   await added.page.getByTestId("sign-in").click();

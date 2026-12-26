@@ -6,6 +6,7 @@
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import type { Sticker, TimelineMessageRecord } from "../../backend/backend";
 import { presentError, useT } from "../../i18n";
+import { useLayout } from "../../shell/layout";
 import { IconButton, toasts } from "../../ui";
 import type { ComposerHandle, ComposerSource } from "../conversation/composer/Composer";
 import { isMine } from "../conversation/messages/rules";
@@ -56,6 +57,29 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing, compose
   const canSend = availability?.canSend === true && !availability.inactive;
   // Another conversation starts with the tray closed.
   useEffect(() => () => setOpen(null), [scopeId, groupIdHex]);
+
+  // On a computer it is a card over the messages: a press beside it, or Escape, puts it away.
+  const { columns } = useLayout();
+  const floats = open !== null && columns > 1;
+  useEffect(() => {
+    if (!floats) return;
+    const pressed = ({ target }: PointerEvent) => {
+      if (target instanceof Element && target.closest("#root") && !target.closest(".composer-area")) setOpen(null);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !(event.target instanceof Element) || !event.target.closest(".composer-area")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(null);
+      composer.current?.focus();
+    };
+    document.addEventListener("pointerdown", pressed, true);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", pressed, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [floats, composer]);
 
   const sendSticker = async (sticker: Sticker) => {
     setOpen(null);

@@ -38,7 +38,7 @@ export function EmptyState({
 }) {
   return (
     <div className="ui-state" data-testid="empty-state">
-      {icon && <Icon name={icon} size={56} />}
+      {icon && <Icon name={icon} size={48} />}
       <h2>{title}</h2>
       {children && <p>{children}</p>}
       {action}

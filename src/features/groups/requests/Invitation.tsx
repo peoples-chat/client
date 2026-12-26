@@ -11,6 +11,7 @@ import { useApp, useSession } from "../../../app/context";
 import type { PresentedChatRow } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button, ConfirmDialog } from "../../../ui";
+import { ChatAvatar } from "../../chats/ChatAvatar";
 import { departureOf, isDirect, titleOf } from "../../chats/preview";
 import type { ChatScope } from "../../chats/useChats";
 import { memberSubtitle } from "../../conversation/header";
@@ -27,6 +28,8 @@ export interface InvitationParts {
   pending: boolean;
   /** Under the title: "Not in your contacts". Null where the header says what it always does. */
   subtitle: string | null;
+  /** Who or what it is about, large, above the messages there are. */
+  intro: ReactNode;
   /** In place of the timeline, while there is nothing to read. Null where the timeline is shown. */
   prompt: ReactNode;
   /** In place of the composer, with the questions before blocking and before an admin declines. Null for a chat that is no invitation. */
@@ -66,7 +69,7 @@ export function useInvitationParts({
     onAccepted,
     onDeclined: close,
   });
-  if (!pending) return { pending, subtitle: null, prompt: null, answer: null };
+  if (!pending) return { pending, subtitle: null, intro: null, prompt: null, answer: null };
   const { inFlight, accepted } = invitation;
 
   // A chat of two is the other person's; a group's invitation is from who MDK recorded.
@@ -101,13 +104,24 @@ export function useInvitationParts({
   };
   const busy = inFlight !== null;
 
+  const intro = (
+    <div className="invitation-intro" data-testid="invitation-intro">
+      <ChatAvatar chat={chat} size={132} />
+      <h3 className="invitation-name title-cut">{title}</h3>
+    </div>
+  );
+
   return {
     pending,
+    intro,
     subtitle: showsNotInContacts(direct, following) ? t("newGroup.not-in-contacts") : null,
     prompt: onlyInvitation ? (
-      <p className="invitation-prompt" data-testid="invitation-prompt">
-        {prompt}
-      </p>
+      <div className="invitation-empty">
+        {intro}
+        <p className="invitation-prompt" data-testid="invitation-prompt">
+          {prompt}
+        </p>
+      </div>
     ) : null,
     answer: (
       <>

@@ -7,11 +7,43 @@
   flex-direction: column;
 }
 
-.invitation-prompt {
-  margin: auto;
+.invitation-empty {
+  flex: 1;
+  min-height: 0;
   padding: 24px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+}
+
+/* Auto margins, not centring: in a low window its top can still be scrolled to. */
+.invitation-empty > .invitation-intro {
+  margin-top: auto;
+}
+
+.invitation-intro {
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.invitation-name {
+  margin: 0;
+  max-width: 100%;
+  color: var(--color-link);
+  font-size: var(--text-display);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.invitation-prompt {
+  margin: 0 0 auto;
   max-width: 480px;
-  font-size: var(--text-title-name);
   font-weight: 600;
   text-align: center;
   text-wrap: balance;

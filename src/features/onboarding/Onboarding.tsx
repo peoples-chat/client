@@ -86,7 +86,8 @@ export function Onboarding({
     }
   };
 
-  // A computer's first screen is the code to link (#413): there the key form goes back to it, not to the chooser.
+  // On a computer "I already have a profile" opens the code to link (#413), with the key form behind it, not the chooser.
+  // The code is not the first screen: that opened a session on a relay for everybody, new people too.
   const computer = useComputer();
   const codeFirst = computer === true && linksDevices && SignIn !== undefined && !addingProfile;
 
@@ -94,11 +95,12 @@ export function Onboarding({
     ? [{ way: "link", onOpen: () => setRoute("link") }, ...otherWaysIn.filter(({ way }) => way !== "link")]
     : otherWaysIn;
   const chooses = ways.length > 0;
-  const keyBack = codeFirst || !chooses ? "welcome" : "waysIn";
-  if (route === "waysIn" && SignIn && chooses) {
+  const existing = codeFirst ? "link" : chooses ? "waysIn" : "signIn";
+  const keyBack = existing === "signIn" ? "welcome" : existing;
+  if (route === "waysIn" && SignIn && chooses && !codeFirst) {
     return <WelcomeBack others={ways} onKey={() => setRoute("signIn")} onClose={() => setRoute("welcome")} />;
   }
-  /** Linking without the key: from the chooser, or as a computer's first screen. */
+  /** Linking without the key: from the chooser, or on a computer from the Welcome. */
   const linkThisDevice = (where: Pick<LinkThisDeviceProps, "onClose" | "welcome">) => {
     return (
       <LinkThisDevice
@@ -113,7 +115,12 @@ export function Onboarding({
       />
     );
   };
-  if (route === "link" && SignIn && linksDevices) return linkThisDevice({ onClose: () => setRoute("waysIn") });
+  // "waysIn" too: the back end can say that this is a computer just after the press.
+  if ((route === "link" || (route === "waysIn" && codeFirst)) && SignIn && linksDevices) {
+    return codeFirst
+      ? linkThisDevice({ onClose: () => setRoute("welcome"), welcome: { onNew: () => setRoute("signUp") } })
+      : linkThisDevice({ onClose: () => setRoute("waysIn") });
+  }
   if (route === "signIn" && SignIn) {
     return <SignIn enter={enter} onClose={() => setRoute(keyBack)} />;
   }
@@ -129,7 +136,7 @@ export function Onboarding({
           signUp.close();
           setRoute("welcome");
         }}
-        onSignIn={SignIn && (() => setRoute(chooses ? "waysIn" : "signIn"))}
+        onSignIn={SignIn && (() => setRoute(existing))}
       />
     );
   }
@@ -149,12 +156,6 @@ export function Onboarding({
       />
     );
   }
-  // Which Welcome is not known yet: neither, so that a phone opens no session and a computer shows no other buttons.
-  if (computer === undefined && linksDevices && SignIn && !addingProfile && !toAgree) {
-    return <div className="onboarding" data-testid="welcome-loading" />;
-  }
-  // After the terms, as White Noise's Welcome: the person agrees before anything is opened on a relay.
-  if (codeFirst && !toAgree) return linkThisDevice({ welcome: { onNew: () => setRoute("signUp"), keyMissing } });
   return (
     <Welcome
       keyMissing={addingProfile ? [] : keyMissing}
@@ -164,7 +165,7 @@ export function Onboarding({
         setAccepted(true);
       }}
       onClose={addingProfile?.onClose}
-      onSignIn={SignIn && (() => setRoute(chooses ? "waysIn" : "signIn"))}
+      onSignIn={SignIn && (() => setRoute(existing))}
       onSignUp={() => setRoute("signUp")}
     />
   );

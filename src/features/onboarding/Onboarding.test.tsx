@@ -171,6 +171,7 @@ describe("welcome", () => {
     expect(screen.queryByTestId("link-code")).toBeNull();
     expect(backend.calls("showLinkCode")).toEqual([]);
     fireEvent.click(screen.getByTestId("agree"));
+    fireEvent.click(await screen.findByTestId("sign-in"));
     expect(await screen.findByTestId("link-code")).toBeTruthy();
     expect(backend.calls("showLinkCode")).toHaveLength(1);
   });

@@ -165,9 +165,8 @@
   align-items: flex-start;
   gap: 12px;
   padding: 16px;
-  border-radius: var(--radius-card);
-  background: var(--color-notice-soft);
-  color: var(--color-notice-text);
+  --face: var(--color-field);
+  color: var(--color-text);
 }
 
 .link-warning > svg {

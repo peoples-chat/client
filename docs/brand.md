@@ -103,6 +103,7 @@ No scrim: a sheet does not darken what is behind it.
 - It moves like paper and people: slides, a wave through the arms, a small overshoot that settles. No fades, no glow, no
   spinning, no bouncing for its own sake.
 - Quick to answer: 120 to 250 ms. One thing moves at a time, and it never makes anyone wait.
+- A notification nobody asked for may take its time: it slides in from above in 400 ms and out again in 300. It never pops.
 - Header, content and footer move together. Nothing jumps when a transition ends.
 - Joy where something good happens: a connection made, a vote cast. Not on routine presses.
 - The radio takes over under a sheet that slides over the screen (`src/features/radio/veil.ts`). Anything new that looks

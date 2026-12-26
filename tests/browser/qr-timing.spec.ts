@@ -158,24 +158,26 @@ test("the old device's code while the relays connect", async ({ page }, testInfo
 
 test("the new device's code", async ({ page, timings }, testInfo) => {
   if (isDesktop(testInfo)) {
-    // A computer's first screen is the code: timed from the page's start, which includes starting the app.
+    // On a computer the code is one press from the Welcome: timed from that press.
     await page.addInitScript(() => {
       const seen: Record<string, number> = {};
       Object.assign(window, { seen });
       const look = () => {
-        if (seen.pending === undefined && document.querySelector('[data-testid="welcome"] [data-testid="link-code-pending"]')) {
-          seen.pending = Math.round(performance.now());
+        if (seen.pending === undefined && document.querySelector('[data-testid="link-welcome"] [data-testid="link-code-pending"]')) {
+          seen.pending = Math.round(performance.now() - (seen.tap ?? 0));
         }
-        if (seen.code === undefined && document.querySelector('[data-testid="welcome"] [data-testid="qr-code"]')) {
-          seen.code = Math.round(performance.now());
+        if (seen.code === undefined && document.querySelector('[data-testid="link-welcome"] [data-testid="qr-code"]')) {
+          seen.code = Math.round(performance.now() - (seen.tap ?? 0));
         }
       };
+      document.addEventListener("click", () => (seen.tap ??= performance.now()), true);
       new MutationObserver(look).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/tests/browser/onboarding/setup.html?link");
-    await expect(page.getByTestId("welcome").getByTestId("qr-code")).toBeVisible();
+    await page.getByTestId("welcome").getByTestId("sign-in").click();
+    await expect(page.getByTestId("link-welcome").getByTestId("qr-code")).toBeVisible();
     const { pending, code } = await page.evaluate(() => (window as unknown as { seen: Steps }).seen);
-    timings["new device's link code, from the page's start"] = { pending, code };
+    timings["new device's link code"] = { pending, code };
     return;
   }
   for (const [name, slow] of [
@@ -201,22 +203,9 @@ test("the new device's code while the relays connect", async ({ page }, testInfo
   const desktop = isDesktop(testInfo);
   await page.goto(`/tests/browser/onboarding/setup.html?link${desktop ? "" : "&phone=ios"}`);
   await page.evaluate(() => Object.assign((window as unknown as { linkTiming: object }).linkTiming, { connectAfter: 600_000 }));
-  let screen = page.getByTestId("welcome");
-  if (desktop) {
-    // The first code starts with the page: it waits for the slow relays, unless it came before they were made slow.
-    await expect(screen.getByTestId("link-code").or(screen.getByTestId("link-code-pending"))).toBeVisible();
-    if (await screen.getByTestId("link-code").isVisible()) {
-      await page.evaluate(() =>
-        (window as unknown as { fake: { emit: (name: string, payload: unknown) => void } }).fake.emit("codeLinkChanged", {
-          state: { type: "idle" },
-        }),
-      );
-    }
-  } else {
-    await page.getByTestId("sign-in").click();
-    await page.getByTestId("way-link").click();
-    screen = page.getByTestId("link-this-device");
-  }
+  await page.getByTestId("sign-in").click();
+  if (!desktop) await page.getByTestId("way-link").click();
+  const screen = page.getByTestId(desktop ? "link-welcome" : "link-this-device");
   const pending = screen.getByTestId("link-code-pending");
   await expect(pending).toBeVisible();
   await expect(pending.getByRole("status")).toHaveText("Connecting…");

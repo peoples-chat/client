@@ -950,9 +950,8 @@ button.ui-row-selected:active:not(:disabled) {
   width: 240px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-menu);
-  background: var(--color-surface-raised);
+  --face: var(--color-surface-raised);
   color: var(--color-text);
   box-shadow: var(--shadow-paper-high);
 }
@@ -979,10 +978,15 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-menu-item + .ui-menu-item {
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, var(--color-surface-raised));
 }
 
-.ui-menu-danger {
+.ui-menu-item > .ui-icon {
+  color: var(--color-link);
+}
+
+.ui-menu-danger,
+.ui-menu-danger > .ui-icon {
   color: var(--color-danger-text);
 }
 
@@ -1006,16 +1010,20 @@ button.ui-row-selected:active:not(:disabled) {
   color: var(--color-text);
   pointer-events: auto;
   touch-action: none;
-  transition:
-    transform 200ms ease-out,
-    opacity 200ms ease-out;
-  animation: ui-drop var(--motion-enter) ease-out;
+  transition: transform 200ms ease-out;
+  /* From just outside the window, so that all of the slide is seen. */
+  animation: ui-drop 400ms cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+}
+
+.ui-toast-leaving {
+  position: absolute;
+  animation: none;
+  pointer-events: none;
 }
 
 @keyframes ui-drop {
   from {
-    transform: translateY(-100%);
-    opacity: 0;
+    transform: translateY(calc(-100% - 24px - env(safe-area-inset-top)));
   }
 }
 

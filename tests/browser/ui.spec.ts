@@ -189,6 +189,46 @@ test("toasts", async ({ page }, { project }) => {
   await expect(page.getByTestId("toast")).toHaveCount(0);
 });
 
+test("a toast slides in and out, and never pops", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  /** Where its lower edge is in each frame, until it is gone or has stood still for a while. */
+  const frames = (selector: string) =>
+    page.evaluate(
+      (selector) =>
+        new Promise<number[]>((resolve) => {
+          const seen: number[] = [];
+          const started = performance.now();
+          const look = () => {
+            const toast = document.querySelector(selector);
+            if (toast) seen.push(Math.round(toast.getBoundingClientRect().bottom));
+            if (performance.now() - started > 700) resolve(seen);
+            else requestAnimationFrame(look);
+          };
+          look();
+        }),
+      selector,
+    );
+  const coming = frames(".ui-toast");
+  await press(page, "Success");
+  const down = await coming;
+  expect(down[0]).toBeLessThanOrEqual(0);
+  expect(new Set(down).size).toBeGreaterThan(5);
+  const rest = down.at(-1) ?? 0;
+  expect(rest).toBeGreaterThan(40);
+
+  // What leaves is a picture: the toast itself is gone at once, also for a screen reader.
+  const going = frames(".ui-toast-leaving");
+  await page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>(".ui-toast");
+    toast?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  const up = await going;
+  await expect(page.getByTestId("toast")).toHaveCount(0);
+  expect(new Set(up).size).toBeGreaterThan(5);
+  expect(up.at(-1)).toBeLessThan(rest / 2);
+  await expect(page.locator(".ui-toast-leaving")).toHaveCount(0);
+});
+
 test("the switch works with the keyboard", async ({ page }) => {
   const toggle = page.getByTestId("switch");
   await toggle.focus();

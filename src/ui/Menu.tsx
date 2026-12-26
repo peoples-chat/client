@@ -23,12 +23,15 @@ export function Menu<Id extends string>({
   icon = "more",
   items,
   onSelect,
+  align = "end",
   ...rest
 }: {
   label: string;
   icon?: IconName;
   items: MenuItem<Id>[];
   onSelect: (id: Id) => void;
+  /** The edge it shares with its button: `start` for a button that has its room to the right. */
+  align?: "start" | "end";
   "data-testid"?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -47,11 +50,11 @@ export function Menu<Id extends string>({
     const button = trigger.current.getBoundingClientRect();
     const menu = list.current.getBoundingClientRect();
     const below = button.bottom + gap;
-    const left = Math.min(Math.max(edge, button.right - menu.width), window.innerWidth - menu.width - edge);
+    const left = Math.min(Math.max(edge, align === "start" ? button.left : button.right - menu.width), window.innerWidth - menu.width - edge);
     const top = below + menu.height + edge <= window.innerHeight ? below : Math.max(edge, button.top - gap - menu.height);
     setPlace({ left, top });
     list.current.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-  }, [shown]);
+  }, [shown, align]);
 
   useEffect(() => {
     if (!shown) return;

@@ -4,8 +4,8 @@
 // of docs/device-linking-protocol.md: it shows its code (flow A), or on a phone scans the old device's (flow B) and shows the
 // three pictures, then asks "Sign in as …?" before anything is stored (6.4). Worded as section 9; layout: m-link-new
 // (board 1.1.4) on a phone, d-link (board 2.1.10) on a computer. Without a camera it offers the import of the key (#1010).
-// On a computer it is also the first screen (#413, UI spec U11, board 7.1.11), in place of White Noise's Welcome
-// (whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift), whose two ways it keeps as quiet buttons.
+// On a computer the Welcome's "I already have a profile" opens it at once (#413, UI spec U11, board 7.1.11), with the other
+// two ways as quiet buttons.
 import { useEffect, useRef, useState } from "react";
 import type { CodeLinkEndReason } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
@@ -36,17 +36,15 @@ export interface LinkThisDeviceProps {
   onSetup: () => Promise<void>;
   /** The import of the key: paste, a file, or a scan of its code (#1010). */
   onImportKey: () => void;
-  /** Back to where the screen was opened from; the first screen has no way back. */
+  /** Back to where the screen was opened from. */
   onClose?: () => void;
   /**
-   * The first screen of a computer (#413, UI spec U11; board 7.1.11): the code at once, with "I am new here" and "Use my
-   * profile key" as the quiet ways.
+   * From a computer's Welcome (#413, UI spec U11; board 7.1.11): under the logo, with "I am new here" and "Use my profile
+   * key" as the quiet ways.
    */
   welcome?: {
     /** The sign-up. */
     onNew: () => void;
-    /** The names of the profiles whose private key is not on this device. */
-    keyMissing: string[];
   };
 }
 
@@ -160,7 +158,7 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
   // Once the key moved, this device is signed in: the way on is into the chats, not back.
   const keyMoved = ["signingIn", "linking", "linked"].includes(state.type);
   const title = t(camera ? "onboarding.link-phone" : "onboarding.link-computer");
-  // The first screen's quiet ways. Leaving the screen ends the session at once (useCodeLink).
+  // The quiet ways. Leaving the screen ends the session at once (useCodeLink).
   const instead = welcome ? (
     <div className="link-welcome-ways" data-testid="welcome-ways">
       <Button emphasis="text" size="standard" data-testid="create-account" onClick={welcome.onNew}>
@@ -302,11 +300,12 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
   return (
     <div
       className={`onboarding onboarding-form link-new${welcome ? " link-welcome" : ""}`}
-      data-testid={welcome ? "welcome" : "link-this-device"}
+      data-testid={welcome ? "link-welcome" : "link-this-device"}
     >
       <div className="onboarding-panel link-new-panel">
         {welcome ? (
           <header className="link-welcome-brand">
+            {back && <StepBack disabled={entering || keyMoved} onClick={back} />}
             <Logo size={48} />
             <h1>{t("app.name")}</h1>
           </header>
@@ -315,11 +314,6 @@ export function LinkThisDevice({ enter, onSetup, onImportKey, onClose, welcome }
             {back && <StepBack disabled={entering || keyMoved} onClick={back} />}
             <h1>{title}</h1>
           </header>
-        )}
-        {welcome && welcome.keyMissing.length > 0 && (
-          <p className="welcome-key-missing link-welcome-key-missing" role="status" data-testid="key-missing-notice">
-            {t("onboarding.key-missing", { names: welcome.keyMissing.join(", ") })}
-          </p>
         )}
         <main className="link-new-main" data-testid={`link-state-${state.type}`}>
           {body()}

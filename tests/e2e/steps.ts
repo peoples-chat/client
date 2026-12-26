@@ -52,8 +52,9 @@ export async function revealKey(person: Person): Promise<string> {
  */
 export async function signIn(person: Person, key: string) {
   const { page } = person;
-  // On a computer the Welcome is the code to link, and "Use my profile key" opens the key form at once (#413).
-  await page.getByTestId("sign-in").click();
+  // On a computer "I already have a profile" opens the code to link, and "Use my profile key" there the key form (#413).
+  await page.getByTestId("welcome").getByTestId("sign-in").click();
+  await page.getByTestId("link-welcome").getByTestId("sign-in").click();
   await enterKey(person, key);
 }
 
@@ -327,7 +328,7 @@ export async function createGroup(creator: Person, members: Person[], name: stri
  * takes the new device's code ("1-code"), the old device's approval ("2-approve") and both linked ("3-linked").
  */
 export async function linkByCode(old: Person, added: Person, shot: (step: string, who: Person) => Promise<void> = async () => {}) {
-  await expect(added.page.getByTestId("welcome")).toBeVisible();
+  await added.page.getByTestId("welcome").getByTestId("sign-in").click();
   await expect(added.page.getByTestId("link-state-showingCode")).toBeVisible({ timeout: START_TIMEOUT_MS });
   await openSettings(old, "devices");
   await old.page.getByTestId("add-device").click();

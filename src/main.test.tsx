@@ -115,7 +115,9 @@ describe("the app as it starts", () => {
     // The setup waits on MDK until the app starts again.
     const advancing = backend.hold("advanceOnboarding");
     await start();
-    // On a computer "Use my profile key" opens the key form at once (#413).
+    // On a computer the way back in opens the code to link it, and "Use my profile key" there the key form (#413).
+    await press("sign-in");
+    await shown("link-welcome");
     await press("sign-in");
     await type("key", exampleNsec);
     await press("submit-key");
@@ -144,6 +146,8 @@ describe("the app as it starts", () => {
     backend.setAccounts([fakeAccount(ava.accountIdHex, ava.npub, null)]);
     backend.setOnboarding(ava.accountIdHex, "recoveryRequired");
     await start();
+    await press("sign-in");
+    await shown("link-welcome");
     await press("sign-in");
     await shown("sign-in-other");
     expect(called("listOnboarding")).toBe(true);

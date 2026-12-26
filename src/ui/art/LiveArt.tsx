@@ -74,7 +74,8 @@ export function drawChain(context: CanvasRenderingContext2D, { count, apart, x, 
 /** The welcome: a row of people waving, and the wave going on above them. */
 export const welcoming: Drawing = ({ context, width, height, seconds, colour }) => {
   const turns = seconds / 3;
-  const apart = Math.max(116, Math.min(150, width / 3));
+  // A low window has smaller people, not people without heads.
+  const apart = Math.min(Math.max(116, Math.min(150, width / 3)), height / 1.95);
   const random = seeded(4);
   // Their feet stand just above the paper below.
   const floor = height - apart * 1.03;

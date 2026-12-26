@@ -4,7 +4,7 @@
 //   ?nopacks     no sticker pack is installed
 //   ?noimages    images are never downloaded by themselves
 // Tests reach the fake back end as `window.fake`, the open chat as `window.group` and its scope as `window.scopeId`.
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import { useApp } from "../../../src/app/context";
@@ -79,10 +79,10 @@ function Pane({ scopeId }: { scopeId: string }) {
         onVisible={composing.onVisible}
       />
       <ActionFooter acting={acting}>
-        <Fragment>
+        <div className="composer-area">
           <Composer ref={composer} composing={composing} onSent={() => timeline.current?.showLatest()} onEditLast={acting.editLast} trailing={emoji.button} />
           {emoji.tray}
-        </Fragment>
+        </div>
       </ActionFooter>
       <ActionLayer acting={acting} renderMessage={message} />
       {media.layer}

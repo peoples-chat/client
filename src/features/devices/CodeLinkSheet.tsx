@@ -177,7 +177,7 @@ export function CodeLinkSheet() {
         if (step === "warning") {
           return (
             <>
-              <div className="link-warning" data-testid="link-warning">
+              <div className="link-warning ui-card" data-testid="link-warning">
                 <Icon name="shield" size={24} />
                 <div className="link-heading">
                   <h2 className="link-title">{t("devices.code-warning-title")}</h2>

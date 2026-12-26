@@ -264,8 +264,8 @@ button.radio-card-top:focus-visible {
 /* m-chats-radio: the radio banner over the chat list (#1032, #427), two lines beside the radio mark. Honey, as messages
    go by radio meanwhile. */
 .radio-banner {
-  margin: 8px 20px 6px;
-  padding: 13px 16px 12px;
+  margin: 8px 16px 6px;
+  padding: 13px 14px 12px;
   --face: var(--color-radio);
   color: var(--color-on-radio);
   font-size: calc(0.9375 * var(--rem));
