@@ -275,6 +275,21 @@ describe("components", () => {
     expect(attribute(activity, "enableOnBackInvokedCallback")).toBe("true");
   });
 
+  it("have a system back of their own, also when the process outlives the first one (#546)", () => {
+    const kotlin = read(`${main}/java/${idPath}/MainActivity.kt`);
+    const body = (name: string) => new RegExp(`override fun ${name}\\([^)]*\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(kotlin)?.[1] ?? "";
+    // Off at the first screen, so that the system leaves the app there.
+    expect(kotlin).toContain("private val pageBack = object : OnBackPressedCallback(false)");
+    expect(kotlin).toMatch(/override fun handleOnBackPressed\(\) \{\s+page\?\.evaluateJavascript\("history\.back\(\)", null\)\s+\}/);
+    expect(body("onWebViewCreate")).toMatch(/page = webView\s+followHistory\(webView\)/);
+    expect(body("onWebViewHistoryChanged")).toContain("if (webView === page) followHistory(webView)");
+    // Not the web view's own canGoBack(), goBack() and the like: they skip the entries the page adds without a tap.
+    expect(kotlin).toContain("val canStepBack = webView.copyBackForwardList().currentIndex > 0");
+    expect(kotlin).not.toMatch(/\.(canGoBack|goBack)(OrForward)?\(/);
+    // Asked before the callback of Tauri's AppPlugin.
+    expect(kotlin).toMatch(/pageBack\.remove\(\)\s+onBackPressedDispatcher\.addCallback\(this, pageBack\)/);
+  });
+
   it("detect memory errors: in the background in the app, at once in debug builds", () => {
     expect(attribute(application, "memtagMode")).toBe("async");
     expect(attribute(only(xml(`${debug}/AndroidManifest.xml`), "application"), "memtagMode")).toBe("sync");

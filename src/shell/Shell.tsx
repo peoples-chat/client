@@ -4,7 +4,7 @@
 // The frame every screen sits in: a stack with a tab bar on a phone; rail, list, pane and details on a desktop.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useActiveAccount, useActiveScopeId, useApp, useNavigation } from "../app/context";
-import { depthOf, levelOf, type Section } from "../app/navigation";
+import { backStepsOf, depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useBackend } from "../backend/context";
 import { profilePictureSrc } from "../backend/people";
@@ -45,7 +45,7 @@ export function Shell({ screens }: { screens: Screens }) {
   const depth = phone ? depthOf(state) : 0;
   const screen = showsDetails ? "details" : phone && showsList ? "list" : "pane";
   useScreenFocus(shell, phone ? depth : showsDetails ? 1 : 0, screen, layout.columns);
-  useHistoryDepth(depth, navigation.back);
+  useHistoryDepth(phone ? backStepsOf(state) : 0, navigation.back);
 
   // A chat asked for while the app was starting, or by a notification.
   useEffect(() => {

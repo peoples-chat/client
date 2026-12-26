@@ -130,6 +130,41 @@ test.describe("in the app", () => {
     }
   });
 
+  test("Calls goes back to Chats, and a chosen filter to All, before the app is left (#546)", async ({ page }, testInfo) => {
+    await start(page);
+    const place = isDesktop(testInfo) ? "rail" : "tab";
+    const pressed = (id: string) => expect(page.getByTestId(id)).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("list-filter-groups").click();
+    await pressed("list-filter-groups");
+    if (isDesktop(testInfo)) {
+      // Everything is in view beside each other: a tab and a filter are no steps there.
+      await page.getByTestId(`${place}-calls`).click();
+      await expect.poll(() => depth(page)).toBe(0);
+      return;
+    }
+    // One step, however many filters were tried.
+    await page.getByTestId("list-filter-direct").click();
+    await page.getByTestId("list-filter-groups").click();
+    await expect.poll(() => depth(page)).toBe(1);
+
+    // A chat opened from the filtered list closes first, and the filter stays.
+    await openChat(page, "Book club");
+    await expect.poll(() => depth(page)).toBe(2);
+    await page.goBack();
+    await expect(page.getByTestId("chat-title")).toHaveCount(0);
+    await pressed("list-filter-groups");
+    await page.goBack();
+    await pressed("list-filter-all");
+    await expect.poll(() => depth(page)).toBe(0);
+
+    await page.getByTestId("tab-calls").click();
+    await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "calls");
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "chats");
+    await expect.poll(() => depth(page)).toBe(0);
+  });
+
   test("the actions of a message close", async ({ page }) => {
     await start(page);
     await openChat(page, "Book club");

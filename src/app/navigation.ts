@@ -44,6 +44,10 @@ export interface NavigationState {
    * turn (Relays and servers → Advanced → the home, #530).
    */
   trail: Readonly<Record<Section, readonly string[]>>;
+  /** The list that Settings were opened from, and where back from them leads. */
+  root: Section;
+  /** Undoes the view chosen in the list on screen, such as the filter Groups; `null` while it shows what it starts with. */
+  resetList: (() => void) | null;
   listVisible: boolean;
   activeAccountRef: string | null;
   pendingProfile: string | null;
@@ -73,6 +77,16 @@ export function depthOf(state: NavigationState): number {
   return (state.section === "settings" ? 1 : 0) + { list: 0, pane: 1, details: 2 }[level] + inner;
 }
 
+/**
+ * How many steps the system's back has on a phone before it leaves the app: the screens, and under them the view chosen in
+ * the list and the Calls tab. Chats, unfiltered, are where the app starts. Not `depthOf`: a tab and a filter open no
+ * screen, so the focus stays on them.
+ */
+export function backStepsOf(state: NavigationState): number {
+  const calls = state.section === "calls" || (state.section === "settings" && state.root === "calls");
+  return depthOf(state) + (state.resetList ? 1 : 0) + (calls ? 1 : 0);
+}
+
 export function createNavigation() {
   let state: NavigationState = {
     section: "chats",
@@ -80,6 +94,8 @@ export function createNavigation() {
     details: noDetails,
     within: notWithin,
     trail: noTrail,
+    root: "chats",
+    resetList: null,
     listVisible: true,
     activeAccountRef: null,
     pendingProfile: null,
@@ -88,8 +104,6 @@ export function createNavigation() {
     visibleChat: null,
     appActive: true,
   };
-  /** The list that Settings were opened from. */
-  let root: Section = "chats";
   const listeners = new Set<() => void>();
 
   function set(change: Partial<NavigationState>) {
@@ -121,15 +135,17 @@ export function createNavigation() {
 
     /** Another section, as it was left. */
     showSection(section: Section) {
-      if (section !== "settings") root = section;
       // The list is how one gets around the settings.
-      set({ section, listVisible: state.listVisible || section === "settings" });
+      set({
+        section,
+        root: section === "settings" ? state.root : section,
+        listVisible: state.listVisible || section === "settings",
+      });
     },
 
     /** The chat list with no chat open, in view also where it was hidden (#518: after switching profile). */
     showChatList() {
-      root = "chats";
-      set({ ...opened("chats", null), section: "chats", listVisible: true });
+      set({ ...opened("chats", null), section: "chats", root: "chats", listVisible: true });
     },
 
     /** Opens something in the current section; `within` is the page it was reached from, where back leads. */
@@ -145,14 +161,24 @@ export function createNavigation() {
       set({ details: { ...state.details, [state.section]: shown } });
     },
 
-    /** One screen back in a phone's stack. False at the root. */
+    /** The list shows a chosen view that back undoes with `reset`, or with `null` what it starts with. */
+    setResetList(reset: (() => void) | null) {
+      if (reset !== state.resetList) set({ resetList: reset });
+    },
+
+    /** One step back on a phone, as `backStepsOf` counts them. False at the root. */
     back(): boolean {
       const level = levelOf(state);
       if (level === "details") set({ details: { ...state.details, [state.section]: false } });
       else if (level === "pane") {
         const trail = state.trail[state.section];
         set(opened(state.section, trail.at(-1) ?? null, trail.slice(0, -1)));
-      } else if (state.section === "settings") set({ section: root });
+      } else if (state.resetList) {
+        const { resetList } = state;
+        set({ resetList: null });
+        resetList();
+      } else if (state.section === "settings") set({ section: state.root });
+      else if (state.section === "calls") set({ section: "chats", root: "chats" });
       else return false;
       return true;
     },
@@ -190,10 +216,10 @@ export function createNavigation() {
       if (!pendingChat) return;
       const { groupIdHex, accountRef, messageIdHex } = pendingChat;
       if (accountRef !== null && accountRef !== state.activeAccountRef) return;
-      root = "chats";
       set({
         ...opened("chats", groupIdHex),
         section: "chats",
+        root: "chats",
         pendingChat: null,
         messageTarget: messageIdHex === null ? null : { groupIdHex, messageIdHex },
       });
@@ -218,9 +244,10 @@ export function createNavigation() {
 
     /** The main screens are gone. They start afresh when they come back. */
     reset() {
-      root = "chats";
       set({
         section: "chats",
+        root: "chats",
+        resetList: null,
         items: nothingOpen,
         details: noDetails,
         within: notWithin,

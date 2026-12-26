@@ -4,7 +4,7 @@
 // (src-tauri/src/calls/history.rs, after Pika's crates/pika-marmot-runtime/src/call.rs at dd226e2). The design's "Create a
 // call link" row is left out: call links wait for Brian (#999).
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useApp, useNavigation } from "../../../app/context";
+import { useApp, useListView, useNavigation } from "../../../app/context";
 import type { CallLogEntry, PresentedChatRow } from "../../../backend/backend";
 import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
@@ -42,6 +42,7 @@ function CallLog({ scope: { scopeId, accountIdHex } }: { scope: ChatScope }) {
   const t = useT();
   const callable = useCallBack(scopeId, accountIdHex);
   const [missedOnly, setMissedOnly] = useState(false);
+  useListView(missedOnly, () => setMissedOnly(false));
   const { state, loadMore, retry } = useCallLog(scopeId, { missedOnly });
   const phone = useLayout().columns === 1;
   const rows = state.status === "ready" ? state.rows : [];

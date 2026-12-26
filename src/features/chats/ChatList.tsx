@@ -3,7 +3,7 @@
 // whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats; its search
 // field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useApp, useNavigation } from "../../app/context";
+import { useApp, useListView, useNavigation } from "../../app/context";
 import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
 import { type MessageKey, useLanguage, useT, userFacingError } from "../../i18n";
 import { useLayout } from "../../shell/layout";
@@ -117,6 +117,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   }, [radio]);
   // A collapsed list has no chips, so it shows every chat rather than a filter it cannot name.
   const shown: ChatFilter = collapsed || (filter === "radio" && !radio) ? "all" : filter;
+  useListView(shown !== "all", () => setFilter("all"));
   useEffect(() => forgetOldFolders(), []);
   // "Keep muted chats archived" (Chats and storage) is applied here, where the chats are shown.
   useArchiveMutedChats(scope.scopeId);

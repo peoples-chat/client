@@ -192,3 +192,15 @@ test("a long log is read a page at a time as it scrolls", async ({ page }, testI
   await expect(rows).toHaveCount(120);
   await expect(page.getByTestId("call-log-more")).toHaveCount(0);
 });
+
+test("the system's back goes from Missed to All, then to Chats (#546)", async ({ page }, testInfo) => {
+  test.skip(!isPhone(testInfo), "on a computer a tab and a filter are no steps back");
+  await open(page, testInfo);
+  await page.getByTestId("call-log-missed").click();
+  await expect(page.getByTestId("call-log")).toHaveAttribute("data-filter", "missed");
+  await expect.poll(() => page.evaluate(() => (history.state as { depth?: number } | null)?.depth ?? 0)).toBe(2);
+  await page.goBack();
+  await expect(page.getByTestId("call-log")).toHaveAttribute("data-filter", "all");
+  await page.goBack();
+  await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "chats");
+});

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After White Noise: whitenoise-ios/whitenoise-iosTests/AppStatePendingNavigationTests.swift and
 // LocalNotificationSuppressionPolicyTests.swift
-import { beforeEach, describe, expect, it } from "vitest";
-import { createNavigation, depthOf, levelOf, type Navigation } from "./navigation";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { backStepsOf, createNavigation, depthOf, levelOf, type Navigation } from "./navigation";
 
 let navigation: Navigation;
 beforeEach(() => {
@@ -103,6 +103,36 @@ describe("the stack", () => {
     expect(navigation.state().section).toBe("settings");
     navigation.back();
     expect(navigation.state().section).toBe("calls");
+  });
+
+  it("goes back from Calls to Chats, also through the settings, before it leaves the app (#546)", () => {
+    const steps = () => backStepsOf(navigation.state());
+    expect(steps()).toBe(0);
+    navigation.showSection("calls");
+    expect(steps()).toBe(1);
+    // The tab opens no screen: the focus stays on it.
+    expect(depthOf(navigation.state())).toBe(0);
+    navigation.showSection("settings");
+    expect(steps()).toBe(2);
+    navigation.back();
+    expect([navigation.state().section, steps()]).toEqual(["calls", 1]);
+    expect(navigation.back()).toBe(true);
+    expect([navigation.state().section, steps()]).toEqual(["chats", 0]);
+    expect(navigation.back()).toBe(false);
+  });
+
+  it("undoes the view chosen in the list after the screens over it, and before the tab (#546)", () => {
+    const reset = vi.fn();
+    navigation.showSection("calls");
+    navigation.setResetList(reset);
+    navigation.select("a");
+    expect(backStepsOf(navigation.state())).toBe(3);
+    navigation.back();
+    expect([navigation.state().items.calls, reset.mock.calls.length]).toEqual([null, 0]);
+    navigation.back();
+    expect([navigation.state().section, reset.mock.calls.length, backStepsOf(navigation.state())]).toEqual(["calls", 1, 1]);
+    navigation.back();
+    expect(navigation.state().section).toBe("chats");
   });
 
   it("keeps what is open in a section", () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The session and the navigation in components. `presentChat` is translated from White Noise:
 // whitenoise-ios/whitenoise-ios/Core/AppState+Routing.swift
-import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../backend/context";
 import { createScopeOwner, type ScopeOwner } from "../features/chats/scope";
 import { useBackendEvent } from "../backend/hooks";
@@ -60,6 +60,23 @@ export function useSession(): SessionState {
 export function useNavigation(): NavigationState {
   const { navigation } = useApp();
   return useSyncExternalStore(navigation.subscribe, navigation.state);
+}
+
+/**
+ * While `chosen`, the list on screen shows a view the user chose, such as the filter Groups, and on a phone the system's
+ * back calls `reset` before it leaves the list. It lies under the screens opened from the list, so back closes those first.
+ */
+export function useListView(chosen: boolean, reset: () => void) {
+  const navigation = useContext(AppContext)?.navigation;
+  const latest = useRef(reset);
+  useLayoutEffect(() => {
+    latest.current = reset;
+  });
+  useLayoutEffect(() => {
+    if (!chosen || !navigation) return;
+    navigation.setResetList(() => latest.current());
+    return () => navigation.setResetList(null);
+  }, [chosen, navigation]);
 }
 
 const noScope = () => () => {};
