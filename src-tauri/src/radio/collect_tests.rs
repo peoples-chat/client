@@ -194,7 +194,7 @@ impl BleCentral for LabCentral {
                 let answers_sync = code != MESSAGES_WAITING
                     && knobs
                         .sync_pending
-                        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                        .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
                         .is_ok();
                 if answers_sync {
                     let hold = knobs.hold_next_sync_reply.lock().unwrap().take();

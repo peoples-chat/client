@@ -48,7 +48,13 @@ export const forwardable = (rows: readonly TimelineMessageRecord[]) => rows.slic
 /** A chat where the user can write: not an invitation, nor a chat that was left or is ending, nor one with a blocked person. */
 export function isDestination({ row, presentation }: PresentedChatRow, blocked: ReadonlySet<string>): boolean {
   if (row.archived || row.pendingConfirmation || row.selfMembership !== "member" || row.leaveRequestPending) return false;
-  if (row.disbanding || row.lifecycleState === "disbanded" || row.lifecycleState === "unrecoverable") return false;
+  if (
+    row.disbanding ||
+    row.lifecycleState === "disbanded" ||
+    row.lifecycleState === "unrecoverable" ||
+    row.lifecycleState === "reinitialized"
+  )
+    return false;
   const peer = presentation.peerId?.toLowerCase();
   return !(row.conversationKind === "direct" && peer !== undefined && blocked.has(peer));
 }

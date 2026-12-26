@@ -691,7 +691,11 @@ async fn an_expired_message_waits_until_it_was_read() {
     waits("none was read").await;
     let read = kit.mark_read(kit.group_hex(), &one).await;
     read.expect("marked");
-    waits("one was not read").await;
+    // From MDK v0.24.0 (#4433), reading an expired message lets it prune while leaving unread expired rows in place.
+    let report = kit.sweep_at(later).await;
+    assert_eq!(report["groups"][0]["status"], "pruned");
+    assert_eq!(report["groups"][0]["prunedMessages"], 1);
+    assert_eq!(kit.kept("brief").await, ["brief two"]);
 
     let read = kit.mark_read(kit.group_hex(), &two).await;
     read.expect("marked");

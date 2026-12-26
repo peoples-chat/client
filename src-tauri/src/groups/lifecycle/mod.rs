@@ -237,6 +237,8 @@ pub enum GroupHydrationQuarantineReason {
     PendingCommitRecoveryFailed,
     /// A retry cannot clear it. The next start of the app does.
     RewindRestoreFailed,
+    /// The stored group's MLS ciphersuite is not enabled in this build.
+    UnsupportedCiphersuite,
 }
 
 impl From<app::AppGroupHydrationQuarantineReason> for GroupHydrationQuarantineReason {
@@ -249,6 +251,7 @@ impl From<app::AppGroupHydrationQuarantineReason> for GroupHydrationQuarantineRe
             Native::GroupRecordLoadFailed => Self::GroupRecordLoadFailed,
             Native::PendingCommitRecoveryFailed => Self::PendingCommitRecoveryFailed,
             Native::RewindRestoreFailed => Self::RewindRestoreFailed,
+            Native::UnsupportedCiphersuite => Self::UnsupportedCiphersuite,
         }
     }
 }

@@ -27,7 +27,7 @@ test("Settings names the app's version, and About the MDK the app links (UI spec
   await shot(page, "settings-version", testInfo);
   await page.getByTestId("settings-help").click();
   await page.getByTestId("help-about").click();
-  await expect(page.getByTestId("about-mdk")).toContainText("0.22.0");
+  await expect(page.getByTestId("about-mdk")).toContainText("0.24.0");
 });
 
 test("a relay that limits the check's rate is said so", async ({ page }, testInfo) => {

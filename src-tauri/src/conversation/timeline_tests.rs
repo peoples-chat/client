@@ -259,7 +259,7 @@ fn imported_rows_say_where_they_came_from() {
     row.imported_from = None;
     row.history_import_provenance = Some(app::HistoryImportProvenance::Backup(
         app::BackupHistorySource {
-            recovery_public_key: [2; 32],
+            recovery_public_key: vec![2; 32],
             backup_id: [3; 16],
             head_sha256: [4; 32],
             written_at: 41,

@@ -55,6 +55,8 @@ pub enum DeviceLinkEndReason {
     Rejected,
     /// Both users confirmed, but the new device was not added. What was begun may still have to be cleaned up.
     LinkFailed,
+    /// The other device needs an update before it can join a post-quantum device group.
+    UpdateOtherDevice,
 }
 
 impl From<app::DeviceLinkEndReason> for DeviceLinkEndReason {
@@ -70,6 +72,7 @@ impl From<app::DeviceLinkEndReason> for DeviceLinkEndReason {
             Native::CannotLink => Self::CannotLink,
             Native::Rejected => Self::Rejected,
             Native::LinkFailed => Self::LinkFailed,
+            Native::UpdateOtherDevice => Self::UpdateOtherDevice,
         }
     }
 }
@@ -136,6 +139,10 @@ pub enum DeviceLinkPromptState {
     CannotLink {
         missing: Vec<String>,
     },
+    /// The new device needs an update before it can join.
+    UpdateNewDevice,
+    /// This device needs an update before it can link the new one.
+    UpdateThisDevice,
     /// The account has 20 devices.
     TooManyDevices,
     /// The user chose to link it. It has up to an hour to confirm and join.
@@ -161,6 +168,8 @@ impl From<app::DeviceLinkPromptState> for DeviceLinkPromptState {
             Native::CompetingRequests => Self::CompetingRequests,
             Native::RateLimited { retry_at } => Self::RateLimited { retry_at },
             Native::CannotLink { missing } => Self::CannotLink { missing },
+            Native::UpdateNewDevice => Self::UpdateNewDevice,
+            Native::UpdateThisDevice => Self::UpdateThisDevice,
             Native::TooManyDevices => Self::TooManyDevices,
             Native::Linking => Self::Linking,
             Native::Linked => Self::Linked,

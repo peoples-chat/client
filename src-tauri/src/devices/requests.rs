@@ -21,6 +21,8 @@ fn pending(snapshot: &DeviceLinkSnapshot) -> Vec<String> {
         | State::CompetingRequests
         | State::RateLimited { .. }
         | State::CannotLink { .. }
+        | State::UpdateNewDevice
+        | State::UpdateThisDevice
         | State::TooManyDevices => true,
         State::Linking | State::Linked | State::AddedElsewhere { .. } | State::Ended { .. } => {
             false

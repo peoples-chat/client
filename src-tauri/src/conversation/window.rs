@@ -190,6 +190,7 @@ pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleSta
         Native::Recovering => GroupLifecycleState::Recovering,
         Native::Unrecoverable => GroupLifecycleState::Unrecoverable,
         Native::Disbanded => GroupLifecycleState::Disbanded,
+        Native::Reinitialized => GroupLifecycleState::Reinitialized,
     }
 }
 
@@ -721,6 +722,7 @@ fn radio_references(
         reply_author: None,
         mentions: Vec::new(),
         mentions_truncated: false,
+        mentions_viewer: false,
         reply_mentions: Vec::new(),
         reply_mentions_truncated: false,
         system: None,

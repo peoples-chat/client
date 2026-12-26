@@ -93,6 +93,7 @@ const specific = {
  */
 const general: Record<Exclude<ErrorCode, keyof typeof specific>, ErrorKey> = {
   Publish: "errors.publish",
+  RatchetTreeBlobUploadFailed: "errors.publish",
   TransportClosed: "errors.transport-closed",
   UnknownAccount: "errors.unknown-account",
   AccountSessionBusy: "errors.account-busy",

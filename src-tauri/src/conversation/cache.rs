@@ -123,6 +123,7 @@ fn stripped(row: &app::TimelineMessageRecord, trusted: bool) -> app::TimelineMes
         agent_item: row.agent_item.clone(),
         agent_item_first_event_missing: row.agent_item_first_event_missing,
         timeline_order_seq: row.timeline_order_seq,
+        lineage_hop_index: row.lineage_hop_index,
     }
 }
 
@@ -163,6 +164,7 @@ fn visible_key(row: &app::TimelineMessageRecord, trusted: bool) -> impl PartialE
         agent_item,
         agent_item_first_event_missing,
         timeline_order_seq,
+        lineage_hop_index,
     } = row;
     (
         (
@@ -204,6 +206,7 @@ fn visible_key(row: &app::TimelineMessageRecord, trusted: bool) -> impl PartialE
             agent_item,
             agent_item_first_event_missing,
             timeline_order_seq,
+            lineage_hop_index,
         ),
     )
 }
