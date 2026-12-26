@@ -283,3 +283,41 @@ test.describe("with motion", () => {
     });
   }
 });
+
+test("a poll is a slip of the night while the radio is on, its people lit, and paper again after", async ({ page }, testInfo) => {
+  await openList(page);
+  await openChat(page, familien);
+  await page.evaluate((group) => {
+    const { fake } = window as unknown as { fake: { receiveEvent(group: string, event: unknown): string; receivePollVote(...of: unknown[]): void } };
+    const sender = "a".repeat(64);
+    const options = ["Friday", "Saturday"].map((label, index) => ({ id: String(index), label, votes: 0 }));
+    const poll = { question: "Dinner in the yard", pollType: "singleChoice", participants: 0, localSelection: [], creator: sender, endsAt: null, open: true, options };
+    const contentTokens = { blocks: [], truncated: false, blankLinesBefore: [] };
+    const id = fake.receiveEvent(group, { timeline: { kind: 1068, sender, plaintext: poll.question, contentTokens, poll } });
+    fake.receivePollVote(group, id, sender, ["1"]);
+  }, id(familien));
+  const card = page.locator(".message-poll .message-bubble");
+  const face = () => card.evaluate((one) => getComputedStyle(one).getPropertyValue("--face").trim());
+  /** The colour most of an answer's people have in the picture itself. */
+  const printed = () =>
+    page.locator(".poll-people canvas").last().evaluate((one: HTMLCanvasElement) => {
+      const { data } = one.getContext("2d")!.getImageData(0, 0, one.width, one.height);
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255) return [...data.slice(i, i + 3)].join(" ");
+      return "";
+    });
+  await expect(card).toBeVisible();
+  const paper = await face();
+  await expect.poll(printed).toBe("191 47 85");
+  await page.context().setOffline(true);
+  await expect(page.getByTestId("shell")).toHaveAttribute("data-radio", "true", { timeout: 10_000 });
+  await expect.poll(face).not.toBe(paper);
+  await expect.poll(printed).toBe("242 207 42");
+  await expect(card).toHaveCSS("color", "rgb(252, 246, 232)");
+  // A name is lit as its seal is.
+  await expect(page.locator(".message-sender:not(.message-poll *)").first()).toHaveCSS("color", "rgb(242, 207, 42)");
+  await fits(page);
+  await shot(page, "poll-on-radio", testInfo);
+  await page.context().setOffline(false);
+  await expect.poll(face, { timeout: 10_000 }).toBe(paper);
+  await expect.poll(printed).toBe("191 47 85");
+});
