@@ -235,8 +235,8 @@ function CheckMark({ state, still }: { state: CheckState; still: boolean }) {
   }
   return (
     <span className={`setup-mark setup-mark-${state}`} aria-hidden="true">
-      {state === "passed" && <Icon name="tick" size={18} stroke={2.6} />}
-      {state === "requiredFix" && <Icon name="close" size={16} stroke={2.6} />}
+      {state === "passed" && <Icon name="tick" size={18} />}
+      {state === "requiredFix" && <Icon name="close" size={16} />}
       {(state === "optionalReview" || state === "acknowledgment") && <span className="setup-mark-sign">!</span>}
       {state === "skipped" && <span className="setup-mark-dash" />}
     </span>

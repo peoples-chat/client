@@ -145,7 +145,7 @@ function CallLogRow({ entry, chat, callable }: { entry: CallLogEntry; chat: Pres
             {name}
           </span>
           <span className="call-log-kind" data-testid="call-log-kind">
-            <Icon name={directionIcon(entry)} size={14} stroke={2.2} />
+            <Icon name={directionIcon(entry)} size={14} />
             <span>{listLabel(entry, group, t)}</span>
           </span>
         </span>

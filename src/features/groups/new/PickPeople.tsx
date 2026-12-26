@@ -149,7 +149,7 @@ export function Chosen({
                 <span className="new-group-chip-name" aria-hidden="true">
                   {firstName(title)}
                 </span>
-                <Icon name="close" size={14} stroke={2.4} />
+                <Icon name="close" size={14} />
               </span>
             </button>
           </li>

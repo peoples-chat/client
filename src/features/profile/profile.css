@@ -18,17 +18,20 @@
 
 .profile-name {
   max-width: 100%;
-  margin: 10px 0 0;
+  margin: 16px 0 0;
   overflow-wrap: anywhere;
-  font-size: var(--text-title-list);
+  font-size: var(--text-display);
   font-weight: 700;
+  color: var(--color-link);
+  line-height: 1;
 }
 
 .profile-line {
   max-width: 100%;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
-  font-size: var(--text-message);
+  font-size: var(--text-body);
+  font-weight: 650;
 }
 
 .profile-identity .ui-copy-chip {
@@ -54,6 +57,7 @@
   gap: 6px;
   color: var(--color-text-muted);
   font-size: var(--text-label);
+  font-weight: 650;
 }
 
 .profile-round-icon {
@@ -64,7 +68,8 @@
   align-items: center;
   justify-content: center;
   background: var(--color-surface-muted);
-  color: var(--color-text);
+  color: var(--color-link);
+  box-shadow: var(--shadow-paper);
 }
 
 /* On a raised surface the muted one is too close to it in the dark. */
@@ -139,6 +144,81 @@
   height: 100%;
 }
 
+/* Every camera reads it: dark ink on light paper, the same in both themes. */
+.qr-paper,
+.letter-paper {
+  fill: var(--color-paper);
+}
+
+.qr-marks {
+  fill: var(--color-chat-plum);
+}
+
+.qr-rings,
+.letter-hello {
+  fill: var(--color-hello);
+}
+
+.letter-spark {
+  fill: var(--color-spark);
+}
+
+.letter-stamp {
+  fill: var(--color-stamp);
+}
+
+.qr-letter {
+  --face: var(--color-paper);
+  width: 100%;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--color-chat-plum);
+}
+
+.qr-letter-trim {
+  width: 100%;
+  display: block;
+}
+
+.qr-letter-trim:last-child {
+  rotate: 180deg;
+}
+
+/* As large a part of a small letter as of a large one, whatever size the avatar gives itself. */
+.qr-letter-picture {
+  margin-top: 4cqw;
+}
+
+.qr-letter-picture > .ui-avatar {
+  width: 22cqw !important;
+  height: 22cqw !important;
+}
+
+.qr-letter-title {
+  margin: 1.5cqw 12px -2cqw;
+  font-size: 8.4cqw;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* The letter is its paper, and the title reaches down to it. */
+.qr-letter .qr-paper {
+  fill: none;
+}
+
+.qr-letter .qr-code {
+  width: 86%;
+  height: auto;
+}
+
+.qr-letter-stamp {
+  width: 39%;
+  margin: -2.5cqw 0 4.5cqw;
+}
+
 .own-code {
   padding: 16px var(--gutter-form) 6px;
   display: flex;
@@ -148,24 +228,19 @@
 }
 
 .own-code-tile {
-  width: min(260px, 100%);
-  aspect-ratio: 1;
+  width: min(330px, 100%);
   flex-shrink: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 18px;
-  overflow: hidden;
-  background: #ffffff;
 }
 
 .own-code-unavailable {
-  height: 100%;
+  min-height: 260px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #566259;
+  color: var(--color-text-muted);
   text-align: center;
 }
 
@@ -221,13 +296,11 @@
   text-align: center;
 }
 
-/* No code to read: the tile is not the code's white. */
+/* No code to read: a plain card where the letter will be. */
 .own-code-tile-empty {
+  border-radius: 6px;
   background: var(--color-surface-muted);
-}
-
-.own-code-tile-empty .own-code-unavailable {
-  color: var(--color-text-muted);
+  box-shadow: var(--shadow-paper);
 }
 
 .code-and-link {
@@ -242,9 +315,10 @@
   width: 104px;
   height: 104px;
   flex-shrink: 0;
-  border-radius: 18px;
+  border-radius: 4px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--color-paper);
+  box-shadow: var(--shadow-paper);
 }
 
 .code-and-link-text {
@@ -355,7 +429,7 @@
 .invite-link-and-code {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
 }
 
 .invite-link-side {
@@ -370,7 +444,7 @@
 .invite-link {
   padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   display: block;
   line-height: 44px;
   overflow: hidden;
@@ -391,18 +465,26 @@
 }
 
 .invite-code {
-  width: 120px;
-  height: 120px;
+  width: 190px;
   flex-shrink: 0;
-  padding: 6px;
-  box-sizing: border-box;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: #ffffff;
 }
 
 .invite-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.add-here .own-code {
+  padding-top: 12px;
+}
+
+.add-here .own-code-tile {
+  width: min(316px, 100%);
+}
+
+.add-here-key {
+  padding: 6px var(--gutter-form) 12px;
+  display: flex;
+  justify-content: center;
 }

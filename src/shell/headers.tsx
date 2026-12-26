@@ -6,6 +6,9 @@ import { useT } from "../i18n";
 import { BackButton, IconButton } from "../ui";
 import { useLayout } from "./layout";
 
+/** What an open chat is: its header has the ink of a chat of two or of a group, or the radio's night. */
+export type ChatTone = "direct" | "group" | "radio";
+
 /**
  * A conversation or a page: back on a phone, then what it is, then its buttons. `divided` draws the design's hairline
  * under it on a phone too, where what is below scrolls under it (m-account, m-notifications; not m-profile).
@@ -14,15 +17,17 @@ export function PaneHeader({
   children,
   actions,
   divided = false,
+  tone,
 }: {
   children: ReactNode;
   actions?: ReactNode;
   divided?: boolean;
+  tone?: ChatTone;
 }) {
   const { navigation } = useApp();
   const { columns } = useLayout();
   return (
-    <header className="pane-header" data-divided={divided || undefined}>
+    <header className="pane-header" data-divided={divided || undefined} data-tone={tone}>
       {columns === 1 && <BackButton data-testid="back" onClick={navigation.back} />}
       <div className="pane-header-main">{children}</div>
       {actions}

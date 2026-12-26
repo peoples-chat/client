@@ -143,11 +143,11 @@ test.describe("entry point 2: Linked devices on a device that is not linked", ()
     await openDevices(page, testInfo);
     const notLinked = page.getByTestId("not-linked");
     await expect(notLinked).toContainText("This device isn’t linked to any other devices.");
-    await expect(notLinked.getByTestId("link-this-device")).toHaveText("Link to another device");
-    await expect(notLinked).toContainText("Use this on a new device, to bring your chats to it from a device that already has them.");
+    await expect(page.getByTestId("link-this-device")).toHaveText("Link to another device");
+    await expect(page.getByTestId("page-devices")).toContainText("Use this on a new device, to bring your chats to it from a device that already has them.");
     await fits(page);
     await shot(page, "4-devices-not-linked", testInfo);
-    await notLinked.getByTestId("link-this-device").click();
+    await page.getByTestId("link-this-device").click();
     const sheet = page.getByTestId("join-link-sheet");
     await expect(sheet.getByTestId("link-code")).toBeVisible();
     expect(await calls(page, "showJoinCode")).toHaveLength(1);

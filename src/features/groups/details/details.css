@@ -32,16 +32,19 @@
 
 .group-details-name {
   max-width: 100%;
-  margin: 8px 0 0;
-  font-size: var(--text-title-list);
+  margin: 18px 0 0;
+  font-size: var(--text-display);
   font-weight: 700;
   overflow-wrap: anywhere;
+  color: var(--color-link);
+  line-height: 1;
 }
 
 .group-details-count {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-intro);
+  color: var(--color-link);
+  font-size: var(--text-subtitle);
+  font-weight: 650;
 }
 
 .group-details-description {

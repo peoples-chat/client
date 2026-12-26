@@ -7,11 +7,11 @@
 // whitenoise-ios/whitenoise-ios/Onboarding/ImportIdentityView(Model).swift and AccountSetup*.swift
 export const onboarding = {
   // Welcome
-  tagline: "Private messages that keep working when the internet does not.",
+  tagline: "Private messages that keep working when the internet doesn’t.",
   // The revised board 1.1.1: no "account", only a new user and profiles.
-  "new-user": "New user",
+  "new-user": "I’m new here",
   "have-profile": "I already have a profile",
-  "no-phone-number": "No phone number or email needed.",
+  "no-phone-number": "No phone number or email. Just you.",
   "key-missing": "The profile key of {names} isn’t stored on this device. Sign in with it again to use it here.",
   welcome: "Welcome to peoples.chat",
   "terms-before": "By continuing, you agree to our ",
@@ -28,12 +28,30 @@ export const onboarding = {
 
   // Create a profile
   "your-profile": "Your profile",
+  "nice-to-meet-you": "Nice to meet you",
+  "name-placeholder": "What do people call you?",
+  "thats-me": "That’s me",
+  // Their stamp: the picture of who has no photo.
+  "pick-stamp": "Pick your stamp",
+  "stamp-pattern": "Pattern",
+  "stamp-colour": "Colour",
+  "stamp-moons": "Moons",
+  "stamp-seeds": "Seeds",
+  "stamp-burst": "Sunburst",
+  "stamp-weave": "Weave",
+  "stamp-gems": "Gems",
+  "stamp-ripple": "Ripples",
+  "stamp-dots": "Dots",
+  "stamp-comb": "Combs",
+  "ink-green": "Green",
+  "ink-red": "Red",
+  "ink-plum": "Plum",
+  "ink-orange": "Orange",
   // Sign-up on a phone has two steps: the profile, then "Bring your people" (#397).
   "step-of": "Step {step} of {steps}",
-  "bring-people": "Bring your people",
-  "bring-people-text":
-    "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
-  "send-invite-link": "Send my invite link",
+  "bring-people": "Hi {name}!",
+  "bring-people-text": "It’s better with your people. Send them your link, and they’ll find you here.",
+  "send-invite-link": "Send my link",
   "do-this-later": "Do this later",
   "choose-photo": "Choose a photo",
   "take-photo": "Take photo",

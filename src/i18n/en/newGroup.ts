@@ -9,7 +9,7 @@ export const newGroup = {
   chosen: { one: "{count} chosen", other: "{count} chosen" },
   "chosen-people": "Selected",
   remove: "Remove {name}",
-  search: "Search contacts",
+  search: "Who’s in?",
   "empty-hint": "Paste someone’s code or a name@domain address to add someone you haven't chatted with yet.",
   next: "Next",
 
@@ -24,7 +24,7 @@ export const newGroup = {
   you: "You",
   admin: "Admin",
   "members-later": "You can add members after creating the group.",
-  create: "Create group",
+  create: "Start the group",
 
   // How long messages stay
   timer: "Disappearing messages",
@@ -62,4 +62,5 @@ export const newGroup = {
   "request-left-person": "{name} will see that you left.",
   "request-only-admin":
     "You're the only admin of this group, so it needs you first. Accept, then pick another admin before you leave.",
+  called: "What’s it called?",
 } as const;

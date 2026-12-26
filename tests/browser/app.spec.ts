@@ -124,7 +124,7 @@ test.describe("a conversation in the app", () => {
     // Read: what the others wrote is there, with the header of a group and every control of the composer.
     await expect(row(page, "The next one is on Friday")).toBeInViewport();
     await expect(row(page, "chapter 3")).toHaveCount(1);
-    await expect(page.getByTestId("chat-secondary")).toHaveText("4 members");
+    await expect(page.getByTestId("chat-secondary")).toHaveText("4 people");
     await expect(page.getByTestId("open-conversation-search")).toBeVisible();
     await expect(page.getByTestId("open-group-details")).toBeVisible();
     await expect(page.getByTestId("attach-button")).toBeVisible();
@@ -227,11 +227,11 @@ test.describe("a conversation in the app", () => {
     const option = (id: string) =>
       isDesktop(testInfo) ? page.getByRole("menuitem", { name: id }) : page.getByTestId("attach-sheet").getByRole("button", { name: id });
     await expect(option("File")).toBeVisible();
-    await expect(option("Poll")).toBeVisible();
+    await expect(option("Ask everyone something")).toBeVisible();
     // Stickers are the smiley's alone (#1006).
     await expect(option("Stickers")).toHaveCount(0);
     await shotOfChat(page, "attach-menu", testInfo);
-    await option("Poll").click();
+    await option("Ask everyone something").click();
     await expect(page.getByTestId("poll-composer")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("poll-composer")).toHaveCount(0);
@@ -516,11 +516,11 @@ test.describe("a conversation in the app", () => {
     await shotOfMedia(page, "conversation-search", testInfo);
   });
 
-  test("a chat of two has no line under the name, and its header opens the chat's details", async ({ page }, testInfo) => {
+  test("a chat of two says under the name that it is encrypted, and its header opens the chat's details", async ({ page }, testInfo) => {
     await start(page);
     await openChat(page, "Ana");
     await expect(row(page, "See you at eight")).toBeInViewport();
-    await expect(page.getByTestId("chat-secondary")).toHaveCount(0);
+    await expect(page.getByTestId("chat-secondary")).toHaveText("End-to-end encrypted");
     await expect(page.getByTestId("open-group-details")).toHaveCount(0);
     await expect(page.getByTestId("composer-text")).toBeVisible();
     await fits(page);

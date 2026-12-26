@@ -4,13 +4,14 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insertedLength } from "./Field";
-import { icons, strokeWidth } from "./Icon";
+import { icons } from "./Icon";
 import {
   Avatar, Badge, Button, CheckboxRow, ConfirmDialog, CopyButton, CopyRow, Dialog, ErrorState, Icon, IconButton,
-  initials, ListRow, Logo, Menu, paletteIndex, personTone, RadioGroup, SearchBar, SearchField, Segments, Sheet, Switch,
+  ListRow, Logo, Menu, RadioGroup, SearchBar, SearchField, Segments, Sheet, Switch,
   SwitchRow, TextField, UnreadBadge,
 } from ".";
-import { logoShapes } from "./Logo";
+import { logoPeople } from "./Logo";
+import { inks, paletteIndex, patterns, stampOf } from "./stamp";
 
 afterEach(() => {
   cleanup();
@@ -221,37 +222,45 @@ describe("rows", () => {
 });
 
 describe("avatar", () => {
-  it.each([
-    ["Astrid Holm", "AH"], ["Mor", "MO"], ["  Emil  van  Dahl ", "ED"], ["小明", "小明"], ["", "?"], ["  ", "?"], ["👩‍👧 x", "👩‍👧X"],
-  ])("%j is %s", (name, text) => expect(initials(name)).toBe(text));
-
-  it("hashes a key with FNV-1a, so that every device picks the same tone", () => {
+  it("hashes a key with FNV-1a, so that every device picks the same print", () => {
     const hashes = { "": 0xcbf29ce484222325n, a: 0xaf63dc4c8601ec8cn, foobar: 0x85944171f73967e8n };
     for (const [key, hash] of Object.entries(hashes)) expect(paletteIndex(key, 9)).toBe(Number(hash % 9n));
-    expect(new Set(Array.from({ length: 50 }, (_, i) => personTone(`key${i}`)))).toEqual(new Set(["green", "neutral", "blue"]));
+    const stamps = Array.from({ length: 400 }, (_, i) => stampOf(`key${i}`));
+    expect(new Set(stamps.map(({ pattern }) => pattern))).toEqual(new Set(patterns));
+    expect(new Set(stamps.map(({ ink }) => ink))).toEqual(new Set(inks));
   });
 
-  // UI spec U15: honey means radio, so a person's avatar is never honey; a radio's is.
-  it("draws no person in honey", () => {
-    const { container } = render(
-      <>
-        {Array.from({ length: 30 }, (_, i) => (
-          <Avatar key={i} name={`Person ${i}`} publicKey={`key${i}`} />
-        ))}
-        <Avatar name="/dev/ttyUSB0" tone="radio" icon="radio" />
-      </>,
-    );
-    const tones = [...container.querySelectorAll(".ui-avatar")].map((avatar) => avatar.className);
-    expect(tones.slice(0, 30).some((tone) => tone.includes("ui-avatar-blue"))).toBe(true);
-    expect(tones.slice(0, 30).filter((tone) => /honey|radio/.test(tone))).toEqual([]);
-    expect(tones[30]).toContain("ui-avatar-radio");
+  // UI spec U15: honey means radio, so nobody's print is yellow; a radio's is.
+  it("prints nobody in honey", () => {
+    expect(inks).not.toContain("radio");
+    const { container } = render(<Avatar name="/dev/ttyUSB0" tone="radio" icon="radio" />);
+    expect(container.querySelector(".ui-avatar")?.className).toContain("ui-avatar-radio");
   });
 
-  it("keeps the initials when the picture breaks, and tries a new one", () => {
+  it("has every pattern's mask, and a style for every ink", () => {
+    const [print, ui] = [readFileSync("src/styles/print.css", "utf8"), readFileSync("src/ui/ui.css", "utf8")];
+    for (const pattern of patterns) expect(print).toContain(`./print/pattern-${pattern}.webp`);
+    for (const ink of inks) expect(ui).toContain(`.ui-avatar-${ink}`);
+  });
+
+  it("is a round seal for a person and a square stamp for a group, with a picture too", () => {
+    const { container } = render(<><Avatar name="Bo" src="a.png" /><Avatar name="Climbing" group src="b.png" /></>);
+    expect([...container.querySelectorAll(".ui-avatar")].map((one) => one.classList.contains("ui-avatar-group"))).toEqual([false, true]);
+  });
+
+  it("keeps the same print through a rename", () => {
+    const { container, rerender } = render(<Avatar name="Astrid" publicKey="key7" />);
+    const print = () => container.querySelector(".ui-avatar")?.getAttribute("data-print");
+    const before = print();
+    rerender(<Avatar name="Astrid Holm" publicKey="key7" />);
+    expect(print()).toBe(before);
+  });
+
+  it("keeps the print when the picture breaks, and tries a new one", () => {
     const { container, rerender } = render(<Avatar name="Astrid Holm" src="a.png" />);
     fireEvent.error(container.querySelector("img") as HTMLImageElement);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("AH");
+    expect(container.querySelector(".ui-avatar-print")).not.toBeNull();
     rerender(<Avatar name="Astrid Holm" src="b.png" />);
     expect(container.querySelector("img")).not.toBeNull();
   });
@@ -474,8 +483,8 @@ describe("states", () => {
 });
 
 describe("icons and logo", () => {
-  it("has the 61 glyphs of the design, backspace, five in its style, and m-attach-more's poll", () => {
-    expect(Object.keys(icons)).toHaveLength(68);
+  it("has the 61 glyphs of the design, backspace, five in its style, m-attach-more's poll, and those for playing and trying again", () => {
+    expect(Object.keys(icons)).toHaveLength(74);
     expect(icons).toHaveProperty("backspace");
     // A video call's Switch camera (#998).
     expect(icons).toHaveProperty("camera-switch");
@@ -490,17 +499,10 @@ describe("icons and logo", () => {
     expect(screen.getAllByRole("img").map((i) => i.getAttribute("aria-label"))).toEqual(["Pinned"]);
   });
 
-  it("draws small icons with a heavier line", () => {
-    expect([12, 16, 24, 56, 110].map(strokeWidth)).toEqual([2.4, 2.2, 2, 1.4, 1.2]);
-  });
-
-  it("draws the face of the launcher icon, which is the same 16 units further in", () => {
+  it("draws the people of the launcher icon", () => {
     render(<Logo />);
     expect(role("img", "peoples.chat logo")).toBeTruthy();
-    const wave = readFileSync("design/assets/app-icon.svg", "utf8").match(/d="(M42\.35 [^"]+)"/)?.[1] ?? "";
-    const numbers = (path: string) => (path.match(/[\d.]+/g) ?? []).map(Number);
-    const ours = numbers(logoShapes.wave).map((n) => (n + 16).toFixed(2));
-    expect(ours.length).toBeGreaterThan(100);
-    expect(ours).toEqual(numbers(wave).map((n) => n.toFixed(2)));
+    const icon = readFileSync("design/assets/app-icon.svg", "utf8");
+    for (const path of logoPeople.slice(0, 2)) expect(icon).toContain(path);
   });
 });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test } from "@playwright/test";
+import { face } from "./face";
 
-const background = { light: "rgb(253, 253, 251)", dark: "rgb(18, 26, 21)" };
+const background = { light: "rgb(244, 234, 214)", dark: "rgb(31, 22, 23)" };
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -17,8 +18,8 @@ const press = (page: Page, name: string) => page.getByRole("button", { name, exa
 
 test("components", async ({ page }, { project }) => {
   // The font is ours, and nothing comes from elsewhere.
-  expect(await page.evaluate(() => document.fonts.check("600 16px 'Albert Sans Variable'"))).toBe(true);
-  expect(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes("Albert") && f.status === "loaded"))).toBe(true);
+  expect(await page.evaluate(() => document.fonts.check("600 16px 'Peoples Text'"))).toBe(true);
+  expect(await page.evaluate(() => ["Peoples Text", "Peoples Cut"].every((name) => [...document.fonts].some((f) => f.family.includes(name) && f.status === "loaded")))).toBe(true);
   const hosts = await page.evaluate(() =>
     performance.getEntriesByType("resource").map((entry) => new URL(entry.name).host).filter((host) => host !== location.host),
   );
@@ -68,7 +69,7 @@ test("a chosen theme wins over the system's, and is remembered", async ({ page }
 test("a chosen theme reaches an open sheet", async ({ page }) => {
   await press(page, "Sheet");
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-  await expect(page.getByTestId("sheet")).toHaveCSS("background-color", "rgb(26, 37, 30)");
+  await expect.poll(() => face(page.getByTestId("sheet"))).toBe("rgb(45, 33, 34)");
 });
 
 test("fields: focus, growth, chrome", async ({ page }, { project }) => {
@@ -88,7 +89,8 @@ test("fields: focus, growth, chrome", async ({ page }, { project }) => {
   const name = page.locator(".ui-input", { has: page.getByTestId("name") });
   await name.click({ position: { x: 4, y: 25 } });
   await expect(page.getByTestId("name")).toBeFocused();
-  await expect(name).toHaveCSS("outline-style", "solid");
+  // The caret shows the focus.
+  await expect(name).toHaveCSS("outline-style", "none");
   await name.scrollIntoViewIfNeeded();
   await shot(page, "field-focus", project.name);
 });

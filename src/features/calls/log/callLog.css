@@ -168,7 +168,7 @@
 .call-details-actions .ui-button {
   min-height: 52px;
   padding: 0 20px;
-  border-radius: 26px;
+  border-radius: var(--radius-card);
   font-size: var(--text-body);
 }
 

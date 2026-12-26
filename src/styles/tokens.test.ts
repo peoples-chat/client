@@ -62,6 +62,20 @@ const pairs = [
   ["sender-olive", "bubble-in"],
   ["call-text", "call-bg"],
   ["call-text-muted", "call-bg"],
+  ["here", "bg"],
+  ["here", "surface-raised"],
+  ["on-hello", "hello"],
+  ["on-leaf", "leaf"],
+  ["on-leaf-muted", "leaf"],
+  ["on-leaf", "leaf-quote"],
+  ["on-night", "night"],
+  ["on-night", "night-slip"],
+  ["radio", "night"],
+  ["radio", "night-slip"],
+  ["on-paper", "paper"],
+  ["chat-plum", "paper"],
+  ["text", "field"],
+  ["text-muted", "field"],
 ] as const;
 
 const searchSheet = readFileSync("src/features/search/search.css", "utf8");
@@ -153,7 +167,9 @@ describe("tokens", () => {
   });
 
   it("defines every token the style sheets use", () => {
-    const defined = new Set([...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
+    // The print's own are beside its rules, and an avatar's ink beside its tones.
+    const own = ["src/styles/print.css", "src/ui/ui.css"].map((sheet) => readFileSync(sheet, "utf8")).join();
+    const defined = new Set([...(css + own).matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
     const sheets = ["src/styles/base.css", "src/features/search/search.css", ...readdirSync("src/ui").filter((f) => f.endsWith(".css")).map((f) => `src/ui/${f}`)];
     for (const sheet of sheets) {
       const used = [...readFileSync(sheet, "utf8").matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);

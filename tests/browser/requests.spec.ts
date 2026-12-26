@@ -82,14 +82,14 @@ test("a request from a person, accepted", async ({ page }, testInfo) => {
   await page.getByTestId("accept-invitation").click();
   await expect(page.getByTestId("invitation")).toHaveCount(0);
   await expect(page.getByTestId("composer-text")).toBeVisible();
-  await expect(page.getByTestId("chat-secondary")).toHaveCount(0);
+  await expect(page.getByTestId("chat-secondary")).toHaveText("End-to-end encrypted");
   await expect(page.getByTestId(`chat-${ana}`)).not.toContainText("Request");
   await shot(page, "person-accepted", testInfo);
 });
 
 test("a request to a group", async ({ page }, testInfo) => {
   await open(page, choir);
-  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 members");
+  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 people");
   await expect(page.getByTestId("invitation-prompt")).toHaveText("Bo Marsh invited you to Choir");
   await expect(page.getByTestId("invitation").getByRole("button")).toHaveText(["Block", "Decline", "Accept"]);
   await fits(page);

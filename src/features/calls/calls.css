@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Boards 1.7.2 and 1.7.3 (m-call-incoming, m-call-voice): always dark, in light and dark alike. */
+/* Boards 1.7.2 and 1.7.3 (m-call-incoming, m-call-voice): red with the call going out in rings, in light and dark alike. */
 .call-screen {
   position: fixed;
   inset: 0;
@@ -12,6 +12,53 @@
   color: var(--color-call-text);
   color-scheme: dark;
   outline: none;
+  isolation: isolate;
+}
+
+.call-rings,
+.call-rings canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Hand in hand across the screen, in the middle of what the name leaves. */
+.call-people {
+  width: 100%;
+  height: 300px;
+}
+
+.call-middle {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-dock {
+  --face: var(--color-paper);
+}
+
+/* A slip with the name on it: nothing is written on the rings. */
+.call-plate {
+  --face: var(--color-paper);
+  --color-call-text-muted: var(--color-on-paper);
+  max-width: none;
+  padding: 20px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-on-paper);
+  width: min(calc(100% - 88px), 380px);
+}
+
+.call-plate .call-name {
+  color: var(--color-chat-plum);
 }
 
 .call-header {
@@ -42,7 +89,7 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 0 24px;
+  padding: 0 0 min(7dvh, 60px);
   text-align: center;
 }
 
@@ -55,14 +102,15 @@
 }
 
 .call-kind {
-  font-size: calc(0.9375 * var(--rem));
+  font-size: var(--text-body);
   color: var(--color-call-text-muted);
+  font-weight: 650;
 }
 
 .call-avatar,
 .call-avatar-empty {
-  width: 128px;
-  height: 128px;
+  width: 196px;
+  height: 196px;
   flex-shrink: 0;
   border-radius: 50%;
 }
@@ -71,24 +119,28 @@
   display: flex;
 }
 
-.call-avatar-empty,
-.call-avatar .ui-avatar {
+.call-avatar-empty {
   background: var(--color-call-surface);
-  color: var(--color-call-text);
-  box-shadow: none;
+}
+
+/* Red would be lost on the red. */
+.call-avatar .ui-avatar-hello:not(.ui-avatar-group) {
+  --ink: var(--color-chat-plum);
 }
 
 .call-name {
   margin: 0;
   max-width: 100%;
-  font-size: var(--text-display);
+  font-size: calc(3.375 * var(--rem));
   font-weight: 700;
+  line-height: 1;
   overflow-wrap: anywhere;
 }
 
 .call-status {
-  font-size: calc(1.125 * var(--rem));
+  font-size: var(--text-body);
   color: var(--color-call-text-muted);
+  font-weight: 650;
 }
 
 .call-timer {
@@ -101,6 +153,7 @@
   gap: 6px;
   font-size: var(--text-chip);
   color: var(--color-call-text-muted);
+  font-weight: 700;
 }
 
 .call-error {
@@ -109,29 +162,21 @@
   color: var(--color-call-text);
 }
 
+.call-name-long {
+  font-size: calc(2.375 * var(--rem));
+}
+
 .call-footer {
+  position: relative;
+  flex-shrink: 0;
   display: flex;
-  justify-content: center;
-  gap: 16px;
-  padding: 14px 16px 46px;
-}
-
-.call-footer-incoming {
-  align-items: flex-end;
-  justify-content: space-around;
-  gap: 0;
-  padding: 0 20px 56px;
-}
-
-/* On a computer the three stay together under the name, as the voice call's buttons do. */
-@media (min-width: 700px) {
-  .call-footer-incoming {
-    justify-content: center;
-    gap: 48px;
-  }
+  justify-content: space-between;
+  padding: 26px max(35px, calc(50% - 160px)) calc(26px + env(safe-area-inset-bottom));
+  margin-bottom: calc(-1 * env(safe-area-inset-bottom));
 }
 
 .call-labelled {
+  width: 86px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -139,18 +184,47 @@
 }
 
 .call-button-label {
-  font-size: var(--text-label);
-  color: var(--color-call-text-muted);
+  color: var(--color-on-paper);
+  font-size: calc(0.9375 * var(--rem));
+  font-weight: 800;
+  text-align: center;
 }
 
 .call-button {
+  width: 76px;
+  height: 76px;
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.call-dock .call-button:focus-visible {
+  outline-color: var(--color-on-paper);
+}
+
+.call-extras {
+  margin-inline-start: auto;
+  display: flex;
+}
+
+.call-extra[aria-pressed="true"] {
+  background: var(--color-paper);
+  color: var(--color-chat-plum);
+}
+
+/* A phone's header has no room for the words beside a name: the lock says it, and a screen reader hears it. */
+@media (max-width: 699.98px) {
+  .call-header-video .call-encrypted span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .call-button:focus-visible,
@@ -161,24 +235,23 @@
 }
 
 .call-button-surface {
-  background: var(--color-call-surface);
-  color: var(--color-call-text);
+  --face: var(--color-chat-plum);
+  color: var(--color-paper);
 }
 
-/* An on and off button that is on. */
+/* Muted, or with the camera on: black. */
 .call-button-surface[aria-pressed="true"] {
-  background: var(--color-call-text);
-  color: var(--color-call-bg);
+  --face: var(--color-night);
 }
 
 .call-button-danger {
-  background: var(--color-danger);
-  color: var(--color-on-primary);
+  --face: var(--color-hello);
+  color: var(--color-paper);
 }
 
 .call-button-accept {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --face: var(--color-leaf);
+  color: var(--color-on-leaf);
 }
 
 /* A minimised call: a bar over the app, which moves down under it. */
@@ -244,8 +317,8 @@ body:has(.call-bar) .app {
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--color-danger);
+  border-radius: 8px;
+  background: var(--color-night);
   color: var(--color-on-primary);
   display: flex;
   align-items: center;
@@ -297,7 +370,7 @@ body:has(.call-bar) .app {
 .call-tile {
   position: relative;
   overflow: hidden;
-  border-radius: 22px;
+  border-radius: 8px;
   background: var(--color-call-surface);
   display: flex;
   align-items: center;
@@ -316,7 +389,7 @@ body:has(.call-bar) .app {
   bottom: 12px;
   width: 104px;
   aspect-ratio: 3 / 4;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.35);
   z-index: 1;
 }
@@ -335,10 +408,6 @@ body:has(.call-bar) .app {
 
 .call-tile-avatar {
   display: flex;
-}
-
-.call-tile-avatar .ui-avatar {
-  box-shadow: none;
 }
 
 .call-tile-name {
@@ -373,7 +442,7 @@ body:has(.call-bar) .app {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgb(15 22 18 / 0.6);
+  background: var(--color-night);
   color: var(--color-call-text);
   display: flex;
   align-items: center;
@@ -392,7 +461,7 @@ body:has(.call-bar) .app {
   gap: 10px;
   margin: 8px 10px 0;
   padding: 6px 6px 6px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--color-call-surface);
   color: var(--color-call-text);
   font-size: calc(0.875 * var(--rem));
@@ -497,7 +566,7 @@ body:has(.call-bar) .app {
     inset: auto;
     width: auto;
     aspect-ratio: auto;
-    border-radius: 22px;
+    border-radius: 8px;
     box-shadow: none;
   }
 
@@ -540,7 +609,7 @@ body:has(.call-bar) .app {
   inset: auto;
   width: auto;
   aspect-ratio: auto;
-  border-radius: 22px;
+  border-radius: 8px;
   box-shadow: none;
 }
 

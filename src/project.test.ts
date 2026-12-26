@@ -37,7 +37,7 @@ it("lets the web view have files dropped on it: Tauri's own drop handler would t
 it("has its launcher icons, made from design/assets", () => {
   const source = JSON.parse(read("src-tauri/app-icon.json"));
   expect(source.android_fg).toBe("../design/assets/app-icon-android-foreground.svg");
-  expect(read(`src-tauri/${source.android_bg}`)).toContain('fill="#3A6647"');
+  expect(read(`src-tauri/${source.android_bg}`)).toContain('fill="#cd3436"');
   const icons = [
     ...conf.bundle.icon,
     "icons/ios/AppIcon-512@2x.png",

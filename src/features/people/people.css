@@ -18,7 +18,7 @@
 .new-chat-search {
   flex-shrink: 0;
   display: flex;
-  margin: 4px 16px 8px;
+  margin: 4px 20px 10px;
 }
 
 .new-chat-list {
@@ -160,36 +160,7 @@
   }
 }
 
-/* A whole screen on a phone. */
 @media (max-width: 899.98px) {
-  .ui-scrim-sheet:has(.new-chat) {
-    padding: 0;
-  }
-
-  .ui-modal-sheet:has(.new-chat) {
-    height: 100%;
-    padding-top: env(safe-area-inset-top);
-    border-radius: 0;
-    background: var(--color-bg);
-  }
-
-  .ui-modal-sheet:has(.new-chat) .ui-sheet-handle {
-    display: none;
-  }
-
-  .ui-modal-sheet:has(.new-chat) .ui-modal-header {
-    padding: 10px 8px 8px 4px;
-  }
-
-  .ui-modal-sheet:has(.new-chat) .ui-modal-header h2 {
-    font-weight: 600;
-  }
-
-  .ui-modal-sheet:has(.new-chat) .ui-modal-close {
-    order: -1;
-    display: flex;
-  }
-
   .ui-modal-sheet .ui-modal-body:has(> .new-chat) {
     padding-bottom: 0;
   }

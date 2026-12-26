@@ -10,6 +10,9 @@ It is licensed under AGPL-3.0 as well; see [LICENSE](LICENSE). It links
 [MDK](https://github.com/marmot-protocol/mdk) (MIT). The build workflow and release skill follow
 [eddie.chat](https://github.com/eddiechat/client) (MIT).
 
-The bundled font is [Albert Sans](https://github.com/usted/Albert-Sans), under the SIL Open Font License 1.1.
+The bundled fonts are under the SIL Open Font License 1.1 (the licences are beside them, in `src/styles/fonts/`):
+Peoples Text, made from [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk); Peoples Cut, made from
+[Londrina Solid](https://github.com/marcelommp/Londrina-Typeface); and, for the letters they lack,
+[Albert Sans](https://github.com/usted/Albert-Sans).
 
 peoples.chat is not White Noise, and is not affiliated with its authors. It uses none of its name, logo or artwork.

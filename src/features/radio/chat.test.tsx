@@ -141,14 +141,14 @@ describe("the banner (1.4.2)", () => {
     expect(screen.queryByTestId("radio-banner")).toBeNull();
     act(() => backend.radio.pairNow());
     const banner = await screen.findByTestId("radio-banner");
-    expect(banner.textContent).toBe("No internet. Radio is on.Chats with a radio mark still send text.");
+    expect(banner.textContent).toBe("Internet’s out. Radio’s on!Short messages still get to your people.");
     expect(screen.queryByTestId("offline-band")).toBeNull();
     act(() => window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(screen.queryByTestId("radio-banner")).toBeNull());
   });
 
   // UI spec U23 (#427): told once. The banner is over the chat list, under its search field, and not over the window.
-  it("sits over the chat list, and an open chat on radio has the pill but no band", async () => {
+  it("sits over the chat list, and an open chat on radio says it in its header but has no band", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(offline);
     act(() => {
@@ -161,7 +161,7 @@ describe("the banner (1.4.2)", () => {
     expect(screen.getByTestId("chat-search").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("root-main").contains(banner)).toBe(true);
     await open(ana);
-    expect((await inChat().findByTestId("radio-notice")).textContent).toBe("Internet is down. Messages now go by radio.");
+    expect((await screen.findByTestId("radio-notice")).getAttribute("aria-label")).toContain("Internet is down. Messages now go by radio.");
     expect(inChat().queryByTestId("radio-banner")).toBeNull();
     expect(screen.queryByTestId("offline-band")).toBeNull();
     expect(screen.getAllByTestId("radio-banner").every((one) => list.contains(one))).toBe(true);
@@ -174,12 +174,12 @@ describe("a chat on radio (1.5.2)", () => {
     await open(ana);
     expect((await screen.findByTestId("radio-reach")).textContent).toBe("Reachable by radio");
     expect(within(screen.getByTestId("chat-title").parentElement as HTMLElement).getByTestId("radio-reach")).toBeTruthy();
-    expect(inChat().getByTestId("radio-notice").textContent).toBe("Internet is down. Messages now go by radio.");
+    expect(screen.getByTestId("radio-notice").getAttribute("aria-label")).toContain("Internet is down. Messages now go by radio.");
     const attach = inChat().getByTestId("attach-waits");
     expect(attach.getAttribute("aria-label")).toBe("Attachments wait for internet");
     expect((attach as HTMLButtonElement).disabled).toBe(true);
     const field = inChat().getByTestId("composer-text");
-    expect(field.getAttribute("placeholder")).toBe("Short text by radio");
+    expect(field.getAttribute("placeholder")).toBe("Keep it short and sweet");
     expect(inChat().getByTestId("composer-send").getAttribute("aria-label")).toBe("Send by radio");
     expect(inChat().getByTestId("composer-send").closest(".composer-send-radio")).not.toBeNull();
   });
@@ -190,8 +190,10 @@ describe("a chat on radio (1.5.2)", () => {
     const field = await inChat().findByTestId("composer-text");
     await screen.findByTestId("radio-reach");
     fireEvent.change(field, { target: { value: "Are you okay?" } });
-    const count = inChat().getByTestId("composer-radio-count");
-    expect(count.textContent).toBe("13/96" + "13 of 96 bytes for radio");
+    expect(inChat().queryByTestId("composer-radio-count")).toBeNull();
+    // Near the end of what fits it counts.
+    fireEvent.change(field, { target: { value: "a".repeat(80) } });
+    expect(inChat().getByTestId("composer-radio-count").textContent).toBe("80/96" + "80 of 96 bytes for radio");
     // Two bytes a letter.
     fireEvent.change(field, { target: { value: "ø".repeat(49) } });
     expect(inChat().getByTestId("composer-radio-count").textContent).toBe(
@@ -274,10 +276,19 @@ describe("a chat on radio (1.5.2)", () => {
     expect(bubbleOf("See you all").classList.contains("message-bubble-waiting")).toBe(true);
   });
 
+  it("shows once how a message travels, until it is put away", async () => {
+    await show(offline);
+    await open(ana);
+    const panel = await screen.findByTestId("radio-panel");
+    expect(panel.textContent).toContain("Your message goes hand to hand to Ana");
+    fireEvent.click(screen.getByTestId("radio-panel-away"));
+    await waitFor(() => expect(screen.queryByTestId("radio-panel")).toBeNull());
+  });
+
   it("opens Radio and privacy from the notice", async () => {
     await show(offline);
     await open(ana);
-    fireEvent.click(await inChat().findByTestId("radio-notice"));
+    fireEvent.click(await screen.findByTestId("radio-notice"));
     const sheet = await screen.findByTestId("radio-privacy-sheet");
     expect(within(sheet).getByText("Radio and privacy")).toBeTruthy();
     expect(within(sheet).getAllByRole("listitem").map((item) => item.querySelector("b")?.textContent)).toEqual([

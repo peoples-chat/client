@@ -58,13 +58,11 @@ test("after Create profile, step 2 of 2 brings people, and Do this later lands o
   await page.getByTestId("continue").click();
   const step = page.getByTestId("bring-people");
   await expect(step).toBeVisible();
-  await expect(step.getByRole("heading", { level: 1 })).toHaveText("Bring your people");
+  await expect(step.getByRole("heading", { level: 1 })).toHaveText("Hi Nora Vind!");
   await expect(step.getByTestId("bring-people-step")).toHaveText("Step 2 of 2");
-  await expect(step).toContainText(
-    "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
-  );
-  await expect(step.getByTestId("bring-people-share")).toHaveText("Send my invite link");
-  await expect(step.getByTestId("bring-people-here")).toHaveText("Add someone who is here");
+  await expect(step).toContainText("It’s better with your people. Send them your link, and they’ll find you here.");
+  await expect(step.getByTestId("bring-people-share")).toHaveText("Send my link");
+  await expect(step.getByTestId("bring-people-here")).toHaveText("Add someone");
   await expect(step.getByTestId("bring-people-later")).toHaveText("Do this later");
   await expect(step.getByTestId("bring-people-share")).toBeEnabled();
   await fits(page);

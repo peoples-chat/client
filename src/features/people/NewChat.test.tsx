@@ -260,7 +260,7 @@ describe("a search", () => {
     await type("cle");
     const row = await person(cleo);
     // White Noise adds "Search result" or "You follow"; the design (5.2.6) has a second line only for two of one name.
-    expect(row.textContent).toBe("CHCleo Hart");
+    expect(row.textContent).toBe("Cleo Hart");
     expect(people()).toHaveLength(1);
     expect(screen.queryByRole("heading", { name: "Contacts" })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("people-searching")).toBeNull());
@@ -461,7 +461,7 @@ describe("an identifier", () => {
     clipboard.text = `https://on.peoples.chat/${bo.npub}`;
     fireEvent.click(screen.getByRole("button", { name: "Paste" }));
     await waitFor(() => expect(field.value).toBe(`https://on.peoples.chat/${bo.npub}`));
-    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
     expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
 
     // Paste is offered on an empty field.
@@ -482,7 +482,7 @@ describe("an identifier", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Paste" }));
     await waitFor(() => expect((screen.getByTestId("people-search") as HTMLInputElement).value).toBe(bo.npub));
     // The pasted key still finds the person, who is shown by name.
-    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
     await choose(bo);
     await waitFor(() => expect(backend.calls("startDirectConversation").length + backend.calls("groupsWithPerson").length).toBeGreaterThan(0));
   });
@@ -772,7 +772,7 @@ describe("the sheet", () => {
     await open();
     // A computer copies its link (d-new-chat); it does not share it.
     for (const id of ["new-group", "add-here", "copy-link"]) await pressed(`new-chat-${id}`);
-    expect(screen.getByTestId("new-chat-add-here").textContent).toContain("Add someone who is here");
+    expect(screen.getByTestId("new-chat-add-here").textContent).toContain("Add someone");
     expect(screen.getByTestId("new-chat-copy-link").textContent).toContain("Copy my invite link");
     expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     cleanup();
@@ -780,12 +780,12 @@ describe("the sheet", () => {
     show({ actions });
     await open();
     await pressed("new-chat-add-here");
-    await pressed("new-chat-share-link");
-    expect(screen.getByTestId("new-chat-share-link").textContent).toContain("Share my invite link");
+    // A phone shares its link from "Add someone", where the code is.
+    expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     expect(screen.queryByTestId("new-chat-copy-link")).toBeNull();
     expect(actions.newGroup).toHaveBeenCalledTimes(1);
     expect(actions.addHere).toHaveBeenCalledTimes(2);
-    expect(actions.shareLink).toHaveBeenCalledTimes(1);
+    expect(actions.shareLink).not.toHaveBeenCalled();
     expect(actions.copyLink).toHaveBeenCalledTimes(1);
   });
 

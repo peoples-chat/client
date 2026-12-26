@@ -6,10 +6,11 @@
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { ListRow, Sheet } from "../../ui";
+import type { Sender } from "./Letter";
 import { CodeToShow } from "./ShareProfile";
 import "./profile.css";
 
-export function ShareContactRow({ npub, name }: { npub: string; name: string }) {
+export function ShareContactRow({ npub, from }: { npub: string; from: Sender }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -17,22 +18,22 @@ export function ShareContactRow({ npub, name }: { npub: string; name: string }) 
       <ListRow
         icon="link"
         label={t("chatDetails.share-contact")}
-        subtitle={t("chatDetails.share-contact-hint", { name })}
+        subtitle={t("chatDetails.share-contact-hint", { name: from.name })}
         chevron
         data-testid="share-contact"
         onClick={() => setOpen(true)}
       />
-      {open && <ShareContactSheet npub={npub} name={name} onClose={() => setOpen(false)} />}
+      {open && <ShareContactSheet npub={npub} from={from} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-export function ShareContactSheet({ npub, name, onClose }: { npub: string; name: string; onClose: () => void }) {
+export function ShareContactSheet({ npub, from, onClose }: { npub: string; from: Sender; onClose: () => void }) {
   const t = useT();
   return (
-    <Sheet title={t("chatDetails.share-contact")} subtitle={name} onClose={onClose} data-testid="share-contact-sheet">
+    <Sheet title={t("chatDetails.share-contact")} subtitle={from.name} onClose={onClose} data-testid="share-contact-sheet">
       <div className="profile">
-        <CodeToShow npub={npub} name={name} picture={false} />
+        <CodeToShow npub={npub} from={from} picture={false} />
       </div>
     </Sheet>
   );

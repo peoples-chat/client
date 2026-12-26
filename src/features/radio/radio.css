@@ -152,7 +152,7 @@ button.radio-card-top:focus-visible {
   gap: 12px;
   margin: 14px 16px 0;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--color-radio-soft);
   color: var(--color-text);
   font-size: 14.5px;
@@ -240,7 +240,7 @@ button.radio-card-top:focus-visible {
 }
 
 .chat-pane-secondary.radio-reach {
-  color: var(--color-radio-text);
+  color: inherit;
 }
 
 .chat-pane-secondary.radio-unreachable {
@@ -264,30 +264,85 @@ button.radio-card-top:focus-visible {
 /* m-chats-radio: the radio banner over the chat list (#1032, #427), two lines beside the radio mark. Honey, as messages
    go by radio meanwhile. */
 .radio-banner {
+  margin: 8px 20px 6px;
+  padding: 13px 16px 12px;
+  --face: var(--color-radio);
+  color: var(--color-on-radio);
+  font-size: calc(0.9375 * var(--rem));
+  font-weight: 650;
+}
+
+.radio-banner h2 {
+  font-size: calc(1.375 * var(--rem));
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Over the top of the messages, which stay where they are. */
+.radio-panel-place {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.radio-panel {
+  width: min(calc(100% - 32px), 380px);
+  margin: 2px auto 14px;
+  padding: 15px 16px 6px;
+  pointer-events: auto;
+  touch-action: none;
+  animation: radio-panel-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+
+.radio-panel h2 {
+  font-size: var(--text-title-pane);
+}
+
+.radio-panel-place[data-leaving] .radio-panel {
+  translate: 0 -110%;
+  transition: translate 380ms ease-in;
+}
+
+@keyframes radio-panel-in {
+  from {
+    translate: 0 -110%;
+  }
+}
+
+.radio-panel-people {
+  display: block;
+  width: calc(100% + 10px);
+  height: 156px;
+  margin: 2px -5px 0;
+}
+
+.radio-panel-who {
+  display: flex;
+  margin: 0 -4px;
+  font-size: var(--text-secondary);
+  font-weight: 750;
+  text-align: center;
+}
+
+.radio-panel-who > span {
+  width: 86px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-panel-who > :nth-child(2) {
+  flex: 1;
+}
+
+.radio-panel-away {
+  width: 100%;
+  min-height: 34px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 4px 16px 6px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--color-radio-soft);
-  color: var(--color-text);
-  font-size: 15px;
-}
-
-.radio-banner > svg {
-  flex-shrink: 0;
-  color: var(--color-radio-text);
-}
-
-.radio-banner > span {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.radio-banner > span > span {
-  font-size: 14px;
+  justify-content: center;
 }
 
 .radio-notice-place {
@@ -304,19 +359,13 @@ button.radio-card-top:focus-visible {
   gap: 6px;
   padding: 7px 14px;
   border: 0;
-  border-radius: 999px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   text-align: start;
   cursor: pointer;
-}
-
-.radio-notice.radio-notice-on {
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
 }
 
 .radio-notice > svg {
@@ -577,4 +626,166 @@ button.radio-card-top:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--text-label);
   text-align: center;
+}
+
+/*
+ * While the radio carries the messages it is night: black, with the radio's yellow for what the person can press. The whole
+ * app without internet, or the one chat that goes by radio. In both themes; roles only, so that everything follows.
+ */
+.shell[data-radio],
+.main.main:has(> .pane-header[data-tone="radio"]) {
+  --color-bg: var(--color-night);
+  --color-surface-raised: var(--color-night-slip);
+  --color-surface-muted: var(--color-night-slip);
+  --color-field: var(--color-night);
+  --color-bubble-in: var(--color-night-slip);
+  --color-border: #574441;
+  --color-text: var(--color-on-night);
+  --color-text-muted: var(--color-on-night);
+  --color-disabled: #8d7a75;
+  --color-link: var(--color-radio);
+  --color-link-hover: var(--color-radio-soft);
+  --color-here: var(--color-radio);
+  --color-hello: var(--color-radio);
+  --color-action: var(--color-radio);
+  --color-on-hello: var(--color-on-radio);
+  --color-primary: var(--color-radio);
+  --color-on-primary: var(--color-on-radio);
+  --color-on-primary-muted: var(--color-on-radio);
+  --color-primary-soft: #45380f;
+  --color-on-primary-soft: var(--color-radio);
+  --color-notice-soft: var(--color-night-slip);
+  --color-notice-text: #d9d0bd;
+  --color-danger-text: #f7a095;
+  --color-radio-text: var(--color-radio);
+  background: var(--color-bg);
+  color: var(--color-text);
+  color-scheme: dark;
+}
+
+.shell[data-radio] .pane-header[data-tone],
+.pane-header.pane-header[data-tone="radio"] {
+  --face: var(--color-night);
+  --color-text: var(--color-on-night);
+  --color-text-muted: var(--color-on-night);
+  --color-link: var(--color-radio);
+  --color-radio-text: var(--color-radio);
+  color: var(--color-on-night);
+}
+
+/* What the person prints is lit too, in a group as between two. */
+:root .shell[data-radio] .main.main.main:has(> .pane-header[data-tone]),
+:root .main.main.main:has(> .pane-header[data-tone="radio"]),
+:root body:has(.pane-header[data-tone="radio"]) .action-layer.action-layer {
+  --color-link: var(--color-radio);
+  --color-action: var(--color-radio);
+  --color-primary: var(--color-radio);
+  --color-on-primary: var(--color-on-radio);
+  --color-on-primary-muted: var(--color-on-radio);
+  --color-own: var(--color-radio);
+  --color-own-quote: #d9b71f;
+  --color-on-own: var(--color-on-radio);
+  --color-on-own-muted: var(--color-on-radio);
+}
+
+/* Everyone is lit the same: yellow seals, and black stamps with yellow in them. */
+.shell[data-radio] .ui-avatar:not(.ui-avatar-group),
+.pane-header[data-tone="radio"] .ui-avatar.ui-avatar:not(.ui-avatar-group) {
+  --ink: var(--color-radio);
+  --print: var(--color-on-radio);
+}
+
+.shell[data-radio] .ui-avatar-group {
+  --ink: var(--color-night);
+  --print: var(--color-radio);
+}
+
+.radio-lights {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  height: 40px;
+  margin-top: -2px;
+}
+
+.radio-lights::before,
+.radio-lights::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-spark);
+  mask: url("../../styles/print/lights-line.webp") 0 0 / 200px 40px repeat-x;
+}
+
+.radio-lights::after {
+  background: var(--color-radio);
+  mask-image: url("../../styles/print/lights-bulbs.webp");
+}
+
+.message-radio::after {
+  content: ",";
+  margin-inline-start: -0.3em;
+}
+
+/* The one that says how messages travel is lit. */
+.pane-header [data-testid="radio-notice"] {
+  color: var(--color-radio);
+}
+
+/* The radio takes over, or the internet is back: a sheet slides up over everything, waits while the screen under it changes
+   (veil.ts), and goes on out at the top. */
+.radio-sweep {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.radio-sweep-sheet {
+  --face: var(--color-bg);
+  position: absolute;
+  inset: 0 -12px auto;
+  height: calc(100% + 80px);
+  padding: 78px 12px 0;
+  isolation: isolate;
+  will-change: transform;
+  animation: radio-sweep 1.25s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.radio-sweep[data-to="night"] .radio-sweep-sheet {
+  --face: var(--color-night);
+}
+
+.radio-sweep-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--face);
+  -webkit-mask-box-image: var(--paper-10);
+}
+
+/* Solid behind its torn edge: it has to cover what changes. */
+.radio-sweep-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 10px 0;
+  z-index: -1;
+  background: var(--face);
+}
+
+@keyframes radio-sweep {
+  0% {
+    transform: translateY(105%);
+  }
+
+  42%,
+  58% {
+    transform: translateY(-6%);
+  }
+
+  100% {
+    transform: translateY(-118%);
+  }
 }

@@ -78,8 +78,8 @@ test("New chat: the close header on a phone, contacts followed first, and the in
   await fits(page);
   await shot(page, "new-chat", testInfo);
 
-  // A new one-time invite (#393). The computer's row copies its link and shows it in "Invite people"; the phone's shares it
-  // with its words, copied here for want of a share sheet.
+  // A new one-time invite (#393). The computer's row copies its link and shows it in "Invite people"; the phone's is in Add someone,
+  // shared with its words, copied here for want of a share sheet.
   const link = /https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/;
   if (isDesktop(testInfo)) {
     await page.getByTestId("new-chat-copy-link").click();
@@ -89,7 +89,9 @@ test("New chat: the close header on a phone, contacts followed first, and the in
     expect(copied).toMatch(new RegExp(`^${link.source}`));
     await expect(page.getByTestId("invite-link")).toHaveAttribute("title", copied);
   } else {
-    await page.getByTestId("new-chat-share-link").click();
+    await expect(page.getByTestId("new-chat-share-link")).toHaveCount(0);
+    await page.getByTestId("new-chat-add-here").click();
+    await page.getByTestId("share-invite-link").click();
     await expect(page.getByTestId("toast")).toContainText("Invite copied");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(new RegExp(`^I am on peoples\\.chat now\\. Tap to chat with me: ${link.source}`));
@@ -111,14 +113,14 @@ test("New group: New group / N chosen with Close alone, then Name the group with
   await page.getByTestId("new-chat-new-group").click();
   const sheet = groupSheet(page);
   await expect(sheet.getByRole("heading", { name: "New group" })).toBeVisible();
-  await expect(sheet.getByText("0 chosen")).toBeVisible();
+  await expect(sheet.getByText(/chosen$/)).toHaveCount(0);
   await expect(sheet.getByTestId("sheet-back")).toHaveCount(0);
   const close = header(sheet).getByTestId("sheet-close");
   await expect(close).toBeVisible();
   expect(await leftOf(close, header(sheet).getByRole("heading", { name: "New group" }))).toBe(!isDesktop(testInfo));
   for (const who of [dani, bo, cleo]) await sheet.getByTestId(`person-${who.accountIdHex}`).click();
   await expect(sheet.getByText("3 chosen")).toBeVisible();
-  await expect(sheet.getByTestId(`chosen-${dani.accountIdHex}`)).toHaveText("DRDani");
+  await expect(sheet.getByTestId(`chosen-${dani.accountIdHex}`)).toHaveText("Dani");
   await fits(page);
   await shot(page, "new-group-members", testInfo);
 

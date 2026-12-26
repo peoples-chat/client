@@ -51,7 +51,7 @@ function ChoosableRow({ acting, row, children }: { acting: Acting; row: Timeline
         onClick={() => acting.toggleSelected(messageIdHex)}
       >
         <span className={classes("action-check", chosen && "action-check-on")}>
-          {chosen && <Icon name="tick" size={14} stroke={2.6} />}
+          {chosen && <Icon name="tick" size={14} />}
         </span>
       </button>
       <div className="action-row-content" inert>

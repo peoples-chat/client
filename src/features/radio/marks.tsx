@@ -9,6 +9,7 @@ import { Icon, ListRow } from "../../ui";
 import { isDirect } from "../chats/preview";
 import { relativeText } from "../settings/system/rules";
 import { radioConnected, type RadioLive, useChatReach, useRadioLive } from "./live";
+import { useUnderVeil } from "./veil";
 import "./radio.css";
 
 export interface ChatRadio {
@@ -28,15 +29,15 @@ export function heardContact(live: RadioLive, chat: PresentedChatRow): boolean {
 
 /**
  * The radio of one chat. Its reach is asked for only where it can say something: while a radio is paired, or the
- * internet is down. A group's says only whether a relay can be reached: it never goes by radio.
+ * internet is down. `open` is the chat on the screen, which a sheet covers while it changes (veil.ts). A group's says only whether a relay can be reached: it never goes by radio.
  */
-export function useChatRadio(chat: PresentedChatRow): ChatRadio {
+export function useChatRadio(chat: PresentedChatRow, open = false): ChatRadio {
   const live = useRadioLive();
   const offlineHere = useOffline();
   const wanted = live.state?.radio != null || offlineHere;
   const reach = useChatReach(chat.row.groupIdHex, wanted);
   const offline = offlineHere || (reach !== null && reach.reach !== "internet");
-  return { reach, marked: reach?.reach === "radio" || heardContact(live, chat), offline };
+  return useUnderVeil(chat.row.groupIdHex, { reach, marked: reach?.reach === "radio" || heardContact(live, chat), offline }, open);
 }
 
 /**
@@ -50,7 +51,6 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   if (reach === "radio") {
     return (
       <span className="chat-pane-secondary radio-reach" data-testid="radio-reach">
-        <Icon name="radio" size={14} stroke={2.2} />
         <span>{t("radio.reachable")}</span>
       </span>
     );
@@ -65,7 +65,7 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   if (!wide || !radio.marked) return null;
   return (
     <span className="radio-pill-small" data-testid="radio-mesh-pill">
-      <Icon name="radio" size={12} stroke={2.4} />
+      <Icon name="radio" size={12} />
       <span>{t("radio.by-radio")}</span>
     </span>
   );
@@ -100,7 +100,7 @@ export function PersonRadioMark({ accountIdHex }: { accountIdHex: string }) {
   if (!radioConnected(live) || !live.heard.has(accountIdHex.toLowerCase())) return null;
   return (
     <span className="person-radio" data-testid="person-radio-mark">
-      <Icon name="radio" size={16} stroke={2.2} label={t("radio.reachable")} />
+      <Icon name="radio" size={16} label={t("radio.reachable")} />
     </span>
   );
 }
@@ -110,7 +110,7 @@ export function RadioMark() {
   const t = useT();
   return (
     <span className="chat-row-mark chat-row-radio" data-testid="radio-mark">
-      <Icon name="radio" size={16} stroke={2.2} label={t("radio.reachable")} />
+      <Icon name="radio" size={16} label={t("radio.reachable")} />
     </span>
   );
 }

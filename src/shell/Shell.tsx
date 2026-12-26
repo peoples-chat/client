@@ -8,6 +8,8 @@ import { backStepsOf, depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useBackend } from "../backend/context";
 import { profilePictureSrc } from "../backend/people";
+import { RadioLights } from "../features/radio/chat";
+import { useRadioNight, useVeil } from "../features/radio/veil";
 import { ProfileSwitcher } from "../features/settings/account/Profiles";
 import { backgroundUnread } from "../features/settings/account/rules";
 import { useAttention } from "../features/settings/account/useAccounts";
@@ -27,6 +29,8 @@ export function Shell({ screens }: { screens: Screens }) {
   const t = useT();
   const { navigation } = useApp();
   const state = useNavigation();
+  const night = useRadioNight();
+  const veil = useVeil();
   const { section, listVisible, pendingChat } = state;
   const { List, ListActions, Pane, Details, EmptyPane, collapsible = false } = screens.sections[section];
 
@@ -64,7 +68,7 @@ export function Shell({ screens }: { screens: Screens }) {
         onClick={() => navigation.showSection(target)}
       >
         <span className={`${place}-icon`}>
-          <Icon name={sectionIcons[target]} size={24} />
+          <Icon name={sectionIcons[target]} size={place === "tab" ? 36 : 28} />
         </span>
         {place === "tab" && <span>{label}</span>}
       </button>
@@ -73,7 +77,7 @@ export function Shell({ screens }: { screens: Screens }) {
 
   return (
     <LayoutContext value={layout}>
-      <div ref={shell} className="shell" data-testid="shell" data-section={section} data-columns={layout.columns}>
+      <div ref={shell} className="shell" data-radio={night || undefined} data-testid="shell" data-section={section} data-columns={layout.columns}>
         {!phone && (
           <nav className="rail" aria-label={t("nav.sections")} data-testid="rail">
             {sectionButton("chats", "rail")}
@@ -151,6 +155,12 @@ export function Shell({ screens }: { screens: Screens }) {
           </nav>
         )}
       </div>
+      {/* Outside the shell: it has the colours of what comes. */}
+      {veil && (
+        <div key={veil.key} className="radio-sweep" aria-hidden="true" data-to={veil.to} data-testid="radio-sweep">
+          <div className="radio-sweep-sheet">{veil.to === "night" && <RadioLights />}</div>
+        </div>
+      )}
     </LayoutContext>
   );
 }
@@ -260,14 +270,14 @@ function ChatListProfile({ phone = false, collapsed = false }: { phone?: boolean
       >
         {named ? (
           <>
-            {picture(28)}
+            {picture(32)}
             <span className="list-profile-name">{account?.displayName}</span>
             {unread !== null && <UnreadBadge count={elsewhere} />}
             <Icon name="chevron-down" size={16} />
           </>
         ) : (
           <>
-            {picture(phone ? 36 : 32)}
+            {picture(phone ? 44 : 32)}
             {unread !== null && <ElsewhereBadge count={elsewhere} testId="chat-list-profile" />}
           </>
         )}

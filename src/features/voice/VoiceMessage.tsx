@@ -12,7 +12,6 @@ import { RetryIcon } from "../media/RetryIcon";
 import type { MediaItem } from "../media/rules";
 import { useAttachment, useVisible } from "../media/useAttachment";
 import { useSoundMetadata } from "./analysis";
-import { PauseIcon } from "./icons";
 import { clockLabel, rateLabel } from "./rules";
 import { usePlayback } from "./usePlayback";
 import { Waveform } from "./Waveform";
@@ -71,7 +70,7 @@ export function VoiceMessage({ item, mine, place, extent }: { item: MediaItem; m
         data-testid="voice-play"
         onClick={playback.toggle}
       >
-        {busy ? <Spinner size={18} /> : playback.playing ? <PauseIcon size={18} /> : showsRetry ? <RetryIcon size={18} /> : <Icon name="play" size={18} />}
+        {busy ? <Spinner size={24} /> : playback.playing ? <Icon name="pause" size={30} /> : showsRetry ? <RetryIcon size={24} /> : <Icon name="play" size={30} />}
       </button>
       <Waveform samples={metadata?.samples ?? []} progress={playback.progress} />
       {remaining !== null && (

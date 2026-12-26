@@ -23,7 +23,7 @@ export function Badge({
       className={classes("ui-badge", `ui-badge-${emphasis}`, icon && "ui-badge-icon")}
       {...(label ? { role: "img", "aria-label": label } : {})}
     >
-      {icon ? <Icon name={icon} size={14} stroke={2.4} /> : text}
+      {icon ? <Icon name={icon} size={14} /> : text}
     </span>
   );
 }

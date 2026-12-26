@@ -3,9 +3,9 @@
 // its screen made once (Core/QRCode.swift), not one made on every redraw. Here the code of a text is made once and kept
 // (#465): a screen draws it on every render, and some ask twice (whether there is a code, then the code).
 import { useMemo } from "react";
-import { qrPath } from "./qrCode";
+import { type QrArt, qrArt } from "./qrArt";
 
-type Code = ReturnType<typeof qrPath>;
+type Code = QrArt | null;
 
 /** The codes made last, newest last: a profile link, an invite, a link code; enough for every screen at once. */
 const kept = new Map<string, Code>();
@@ -19,7 +19,7 @@ export function qrPathOf(text: string): Code {
     kept.set(text, code);
     return code;
   }
-  const code = qrPath(text);
+  const code = qrArt(text);
   kept.set(text, code);
   for (const oldest of kept.keys()) {
     if (kept.size <= keep) break;

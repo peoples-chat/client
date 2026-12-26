@@ -182,7 +182,7 @@ export const accountSettings = {
   theme: "Theme",
   "theme-hint": "Match your device’s appearance or choose light or dark.",
   "chat-colour": "Chat colour",
-  "chat-colour-moss": "Moss chat colour",
+  "chat-colour-moss": "Default chat colour",
   "chat-colour-petrol": "Petrol chat colour",
   "chat-colour-plum": "Plum chat colour",
   "chat-colour-honey": "Honey chat colour",

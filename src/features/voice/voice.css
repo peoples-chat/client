@@ -19,12 +19,13 @@
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  margin-inline: -8px -6px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: none;
+  color: var(--color-link);
   cursor: pointer;
 }
 
@@ -37,8 +38,7 @@
 }
 
 .voice-message-own .voice-play {
-  background: var(--color-on-own);
-  color: var(--color-own);
+  color: inherit;
 }
 
 .voice-play:focus-visible,
@@ -55,40 +55,45 @@
 .voice-wave {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 2.5px;
   overflow: hidden;
 }
 
-.voice-bar {
-  flex: 1 1 0;
-  min-width: 2px;
-  max-width: 4px;
-  border-radius: 2px;
+/* A mark is there or it is not: what was played is wider, never darker. */
+.voice-bar,
+.voice-live-bar {
+  width: 2.6px;
+  flex-shrink: 0;
+  margin-inline: 1.2px;
   background: currentColor;
-  opacity: 0.4;
+  clip-path: var(--mark);
 }
 
-.voice-bar-played {
-  opacity: 1;
+.voice-bar-played,
+.voice-live-bar {
+  width: 5px;
+  margin-inline: 0;
 }
 
 .voice-time {
   flex-shrink: 0;
   font-size: var(--text-label);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .voice-speed {
   flex-shrink: 0;
-  min-width: 38px;
-  height: 28px;
-  padding: 0 6px;
+  min-width: 34px;
+  height: var(--size-touch);
+  margin-inline: -6px;
+  padding: 0 4px;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 8px;
+  background: none;
   color: inherit;
   font: inherit;
   font-size: var(--text-meta);
@@ -97,18 +102,14 @@
   cursor: pointer;
 }
 
-.voice-message-own .voice-speed {
-  background: color-mix(in srgb, currentColor 18%, transparent);
-}
-
 /* The composer */
 
 .voice-status {
   flex: 1;
   min-width: 0;
-  height: var(--size-touch);
+  height: 50px;
   padding: 0 16px;
-  border-radius: 22px;
+  border-radius: var(--radius-bubble);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -118,8 +119,8 @@
 }
 
 .voice-dot {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--color-danger);
@@ -128,7 +129,7 @@
 
 @keyframes voice-blink {
   50% {
-    opacity: 0.25;
+    scale: 0.7;
   }
 }
 
@@ -141,19 +142,12 @@
 .voice-live {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 2.5px;
   overflow: hidden;
   color: var(--color-link);
-}
-
-.voice-live-bar {
-  width: 3px;
-  flex-shrink: 0;
-  border-radius: 2px;
-  background: currentColor;
 }
 
 .voice-slide {
@@ -230,7 +224,7 @@
   -webkit-touch-callout: none;
 }
 
-.voice-mic-holding .voice-mic-button {
+.voice-mic-holding.voice-mic .voice-mic-button.voice-mic-button {
   color: var(--color-on-primary);
 }
 
@@ -249,16 +243,19 @@
   pointer-events: none;
 }
 
+/* A seal under the thumb, and marks around it that reach further the louder it is. */
 .voice-halo,
 .voice-core {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
   background: var(--color-danger);
+  mask: url("../../styles/print/stamp-seal.webp") center / 100% 100% no-repeat;
 }
 
 .voice-halo {
-  opacity: 0.28;
+  inset: -22px;
+  background: var(--color-spark);
+  mask-image: url("../../styles/print/pattern-burst.webp");
   transition: transform 120ms ease-out;
 }
 

@@ -2,6 +2,7 @@
 // Honey means radio (UI spec U15): the offline band, a warning card and a warning toast are neutral; the radio banner
 // stays honey. At both widths, light and dark.
 import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
+import { face } from "./face";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/416/${name}-${project.name}.png`, animations: "disabled" });
@@ -44,7 +45,7 @@ test("with a radio the band stays honey", async ({ page }, testInfo) => {
   await page.context().setOffline(true);
   const banner = page.getByTestId("radio-banner");
   await expect(banner).toBeVisible({ timeout: 10_000 });
-  expect(await style(banner, "backgroundColor")).toBe(await token(page, "--color-radio-soft"));
+  expect(await face(banner)).toBe(await token(page, "--color-radio"));
   await expect(page.getByTestId("offline-band")).toHaveCount(0);
   await shot(page, "radio-banner", testInfo);
 });
@@ -54,7 +55,7 @@ test("a warning card and a warning toast are neutral", async ({ page }, testInfo
   await expect(page.getByTestId("gallery")).toBeVisible();
   const card = page.getByTestId("warning-card");
   await card.scrollIntoViewIfNeeded();
-  expect(await style(card, "backgroundColor")).toBe(await token(page, "--color-notice-soft"));
+  expect(await face(card)).toBe(await token(page, "--color-notice-soft"));
   expect(await style(card.locator("svg").first(), "color")).toBe(await token(page, "--color-notice-text"));
   await shot(page, "warning-card", testInfo);
 

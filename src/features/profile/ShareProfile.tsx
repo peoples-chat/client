@@ -4,9 +4,10 @@
 // The own code and link.
 import { useState } from "react";
 import { useT } from "../../i18n";
-import { Button, ConfirmDialog, Icon } from "../../ui";
+import { Button, classes, ConfirmDialog, Icon } from "../../ui";
 import { useShareText } from "../share/useShareText";
 import "./profile.css";
+import { Letter, type Sender } from "./Letter";
 import { QrCode } from "./QrImage";
 import { profileLink } from "./rules";
 import { copyProfileLink, shareProfileLink, shareProfilePicture } from "./share";
@@ -48,9 +49,9 @@ export function CodeAndLink({ npub, onOpen }: { npub: string; onOpen: () => void
 
 /**
  * The code of the profile link, which is kept and passed on. `picture`: the picture of one's own code, whose card says
- * "Message me here", and which holds the profile link too; not for somebody else's.
+ * who wants to be on your wavelength, and which holds the profile link too; not for somebody else's.
  */
-export function CodeToShow({ npub, name, picture = true }: { npub: string; name: string; picture?: boolean }) {
+export function CodeToShow({ npub, from, picture = true }: { npub: string; from: Sender; picture?: boolean }) {
   const t = useT();
   const native = useShareText();
   const [preparing, setPreparing] = useState(false);
@@ -60,14 +61,16 @@ export function CodeToShow({ npub, name, picture = true }: { npub: string; name:
   const available = useQrPath(link) !== null;
   const sharePicture = async () => {
     setPreparing(true);
-    await shareProfilePicture({ name, npub }).catch(() => setFailed(true));
+    await shareProfilePicture({ name: from.name, npub }).catch(() => setFailed(true));
     setPreparing(false);
   };
   return (
     <div className="own-code">
-      <div className="own-code-tile">
+      <div className={classes("own-code-tile", !available && "own-code-tile-empty")}>
         {available ? (
-          <QrCode text={link} label={t("profile.code")} />
+          <Letter from={from} theirs={!picture}>
+            <QrCode text={link} label={t("profile.code")} />
+          </Letter>
         ) : (
           <div className="own-code-unavailable">
             <Icon name="qr-code" size={56} />

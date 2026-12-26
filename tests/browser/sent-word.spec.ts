@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [name, chat] of [["chat", /^Ana/], ["group", /^Book club/]] as const) {
-  test(`in a ${name}: once, under the newest message that went out, and it moves to the next`, async ({ page }, testInfo) => {
+  test(`in a ${name}: once, at the newest message that went out, and it moves to the next`, async ({ page }, testInfo) => {
     await page.goto("/");
     await expect(page.getByTestId("chats")).toBeVisible();
     await page.getByRole("button", { name: chat }).first().click();
@@ -34,13 +34,10 @@ for (const [name, chat] of [["chat", /^Ana/], ["group", /^Book club/]] as const)
     await send(page, "And candles");
     const newest = bubbleRow(page, "And candles").getByTestId("message-sent");
     await expect(newest).toHaveText("Sent");
-    await expect(newest).toBeInViewport();
     await expect(page.getByTestId("message-sent")).toHaveCount(1);
-    // Under the bubble, at its end.
-    const bubble = await bubbleRow(page, "And candles").getByTestId("bubble").boundingBox();
-    const word = await newest.boundingBox();
-    expect(word && bubble && word.y >= bubble.y + bubble.height).toBe(true);
-    expect(word && bubble && Math.abs(word.x + word.width - (bubble.x + bubble.width))).toBeLessThan(8);
+    // For a screen reader: everyone else sees the tick in the bubble.
+    await expect(bubbleRow(page, "And candles").getByTestId("delivery")).toBeInViewport();
+    expect((await newest.boundingBox())?.width).toBeLessThanOrEqual(1);
     await fits(page);
     await shot(page, name, testInfo);
   });

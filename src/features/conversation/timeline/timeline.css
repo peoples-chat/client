@@ -31,7 +31,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 12px var(--gutter-message) 14px;
+  padding: 14px 16px 10px;
 }
 
 .timeline-rows {
@@ -73,9 +73,9 @@
 .timeline-date {
   margin: 0;
   padding: 6px 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  font-weight: 400;
+  color: var(--color-link);
+  font-size: var(--text-subtitle);
+  font-weight: 650;
   line-height: 22px;
   text-align: center;
 }
@@ -89,23 +89,25 @@ li:not(:first-child) > .timeline-date {
   opacity: 0;
 }
 
+/* The line above what is new is a row of cuts, as everything here is cut by hand. */
 .timeline-unread {
   margin: 0;
-  padding: 8px 0;
+  padding: 8px 0 12px;
   display: flex;
   align-items: center;
   gap: 10px;
   color: var(--color-link);
-  font-size: var(--text-meta);
-  font-weight: 600;
+  font-size: var(--text-subtitle);
+  font-weight: 650;
 }
 
 .timeline-unread::before,
 .timeline-unread::after {
   content: "";
   flex: 1;
-  height: 1px;
-  background: color-mix(in srgb, var(--color-link) 45%, transparent);
+  height: 8px;
+  background: currentColor;
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 8"><path d="M1 4.4Q5 1.6 10.600 2.700Q14.200 3.600 12 5Q6 6.900 1 4.400ZM18 3.700Q23 1.900 28 3Q31 4 28.400 5.300Q22 6.300 18 3.700ZM35 4.600Q39 2 44.500 2.500Q48.300 3.400 46 4.900Q40 7 35 4.600ZM52 3.900Q57 1.700 62.200 3.100Q65 4.200 62.300 5.500Q56 6.500 52 3.900ZM69 4.300Q73 1.800 78.500 2.600Q82 3.700 80 5.100Q74 6.800 69 4.300Z"/></svg>') center / 84px 8px round;
 }
 
 .timeline-pinned {
@@ -121,9 +123,8 @@ li:not(:first-child) > .timeline-date {
 }
 
 .timeline-pinned > span {
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  padding: 1px 12px;
+  border-radius: 6px;
   background: var(--color-surface-raised);
   font-size: var(--text-caption);
   line-height: 22px;

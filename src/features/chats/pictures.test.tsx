@@ -44,7 +44,9 @@ function show(chats: FakeChat[], { before, account = self }: { before?: (backend
 const scope = async () => (await unwrap(backend.commands.activateAccountScope(me.accountIdHex))).scopeId;
 const row = (number: number) => screen.findByTestId(`chat-${chatId(number)}`);
 const picture = (within_: HTMLElement) => within(within_).queryByTestId("avatar-picture")?.getAttribute("src") ?? null;
-const initials = (within_: HTMLElement) => within_.querySelector(".ui-avatar")?.textContent;
+/** The print under the picture, as "pattern ink". */
+const print = (within_: HTMLElement) => within_.querySelector(".ui-avatar:has(.ui-avatar-print)")?.getAttribute("data-print");
+const aPrint = /^\w+ \w+$/;
 
 beforeEach(() => {
   localStorage.clear();
@@ -53,13 +55,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("pictures in the chat list", () => {
-  it("are those MDK keeps for a person and for a group, over the initials and the group's icon", async () => {
+  it("are those MDK keeps for a person and for a group, over their prints", async () => {
     show(withPictures(designChats()));
     const scopeId = await scope();
     expect(picture(await row(1))).toBe(avatarSrc(backend, scopeId, fakeAvatarAsset(chatId(1))));
     expect(picture(await row(2))).toBe(avatarSrc(backend, scopeId, fakeAvatarAsset(chatId(2))));
-    // The initials stay under the picture, for one that is slow or broken.
-    expect(initials(await row(1))).toBe("AH");
+    // The print stays under the picture, for one that is slow or broken.
+    expect(print(await row(1))).toMatch(aPrint);
   });
 
   it("are the one the profile names while MDK keeps none, fetched by Rust", async () => {
@@ -86,17 +88,17 @@ describe("pictures in the chat list", () => {
     expect(asked.mock.calls).toEqual([[[chatId(5)]]]);
   });
 
-  it("fall back to initials without a picture, and when the picture cannot be read", async () => {
+  it("fall back to the print without a picture, and when the picture cannot be read", async () => {
     show(withPictures(designChats()));
     expect(picture(await row(3))).toBeNull();
-    expect(initials(await row(3))).toBe("KW");
+    expect(print(await row(3))).toMatch(aPrint);
     const first = await row(1);
     fireEvent.error(within(first).getByTestId("avatar-picture"));
     expect(picture(first)).toBeNull();
-    expect(initials(first)).toBe("AH");
+    expect(print(first)).toMatch(aPrint);
   });
 
-  it("stay initials for chats without pictures, and nothing is asked for", async () => {
+  it("stay prints for chats without pictures, and nothing is asked for", async () => {
     const asked = vi.fn();
     show(designChats(), {
       before({ commands }) {
@@ -108,10 +110,8 @@ describe("pictures in the chat list", () => {
     });
     for (const number of [1, 2, 4, 5]) {
       const shown = await row(number);
-      // A group has no picture of its own; it may show its members' faces (#505), which are theirs.
-      expect(within(shown).queryByTestId("chat-avatar-group-picture")).toBeNull();
-      const own = within(shown).queryAllByTestId("avatar-picture").filter((image) => !image.closest(".ui-avatar-pair"));
-      expect(own).toEqual([]);
+      expect(within(shown).queryAllByTestId("avatar-picture")).toEqual([]);
+      expect(print(shown)).toMatch(aPrint);
     }
     expect(asked).not.toHaveBeenCalled();
   });
@@ -144,17 +144,17 @@ describe("the picture in the header of an open chat", () => {
     expect(picture(await row(2))).toBe(avatarSrc(backend, scopeId, newer));
   });
 
-  it("is initials for a chat without one", async () => {
+  it("is a print for a chat without one", async () => {
     show(withPictures(designChats()));
     fireEvent.click(await row(6));
     const header = (await screen.findByTestId("open-details")) as HTMLElement;
     expect(picture(header)).toBeNull();
-    expect(initials(header)).toBe("SL");
+    expect(print(header)).toMatch(aPrint);
   });
 });
 
 describe("the own avatar", () => {
-  it("is the profile's picture, and initials without one", async () => {
+  it("is the profile's picture, and a print without one", async () => {
     show(designChats());
     const scopeId = await scope();
     await waitFor(() =>
@@ -164,7 +164,7 @@ describe("the own avatar", () => {
     show(designChats(), { account: { ...self, pictureUrl: null } });
     await row(1);
     expect(picture(screen.getByTestId("rail-profile"))).toBeNull();
-    expect(initials(screen.getByTestId("rail-profile"))).toBe("ED");
+    expect(print(screen.getByTestId("rail-profile"))).toMatch(aPrint);
   });
 
   it("says what is unread in the other profiles, and nothing of the active one", async () => {
@@ -218,18 +218,18 @@ describe("a person in a list", () => {
     const scopeId = await scope();
     await waitFor(() => expect(picture(screen.getByTestId("own-row"))).toBe(profilePictureSrc(backend, scopeId, ownPicture)));
     expect(picture(screen.getByTestId("other-row"))).toBeNull();
-    expect(initials(screen.getByTestId("other-row"))).toBe("AH");
+    expect(print(screen.getByTestId("other-row"))).toMatch(aPrint);
   });
 
-  it("shown on its own, without an account, has initials", () => {
+  it("shown on its own, without an account, has a print", () => {
     render(<PersonAvatar accountIdHex={me.accountIdHex} name="Emil Dahl" />);
     expect(screen.queryByTestId("avatar-picture")).toBeNull();
-    expect(document.querySelector(".ui-avatar")?.textContent).toBe("ED");
+    expect(print(document.body)).toMatch(aPrint);
   });
 });
 
 describe("the rows of the profiles", () => {
-  it("have each profile's picture, and initials for one without", async () => {
+  it("have each profile's picture, and a print for one without", async () => {
     const withPicture = "https://pictures.example/astrid.jpg";
     show(designChats(), {
       before(fake) {
@@ -254,6 +254,6 @@ describe("the rows of the profiles", () => {
     );
     const without = within(rows).getByTestId(`profile-${fakePeople[2]?.accountIdHex}`);
     expect(picture(without)).toBeNull();
-    expect(initials(without)).toBe("JK");
+    expect(print(without)).toMatch(aPrint);
   });
 });

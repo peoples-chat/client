@@ -18,6 +18,7 @@ import type {
 import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
 import { avatarSrc } from "../../../backend/people";
+import { stampOf } from "../../../ui/stamp";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
 import { npub } from "../../../backend/fake/fixtures";
@@ -116,9 +117,13 @@ describe("opening", () => {
     // The conversation's header counts the members too.
     const shown = within(await details());
     expect(screen.getByTestId("group-details-name").textContent).toBe("Neighbours");
-    // The count line is the design's "5 members" (1.6.7); the list's heading only says Members.
-    expect(shown.getByTestId("group-details-count").textContent).toBe("4 members");
+    // The count line is the design's "5 people" (1.6.7); the list's heading only says Members.
+    expect(shown.getByTestId("group-details-count").textContent).toBe("4 people");
     expect(within(shown.getByTestId("group-members")).getByRole("heading").textContent).toBe("Members");
+    // The stamp is the chat list's own: made from the group's id, not from its name.
+    const { pattern, ink } = stampOf(neighbours);
+    const stamp = screen.getByTestId("group-details").querySelector<HTMLElement>(".group-details-identity .ui-avatar");
+    expect(stamp?.dataset.print).toBe(`${pattern} ${ink}`);
   });
 
   it("lists you first, then admins, then the others", async () => {
@@ -164,14 +169,14 @@ describe("members", () => {
   it("count one fewer once the leave of who declined the invitation is committed, with the details open", async () => {
     await show(neighbours);
     await details();
-    expect(count()).toBe("4 members");
+    expect(count()).toBe("4 people");
     expect(row(dani)).toBeTruthy();
     // Dani declined: MDK commits the leave that the decline published, and the account's group no longer has them.
     act(() => backend.commitLeave(self.accountIdHex, neighbours, dani.accountIdHex));
-    await waitFor(() => expect(count()).toBe("3 members"));
+    await waitFor(() => expect(count()).toBe("3 people"));
     expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull();
     // The conversation's header, from the window, counts as MDK does.
-    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toContain("3 members"));
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toContain("3 people"));
   });
 
   it("are named as the conversation names them when the details have no name: this device's profile, then the relays', then the key", async () => {
@@ -242,7 +247,7 @@ describe("members", () => {
     expect(within(row(dani)).queryByTestId("person-second-line")).toBeNull();
   });
 
-  it("have the picture the conversation or their direct chat shows, and initials without one", async () => {
+  it("have the picture the conversation or their direct chat shows, and a print without one", async () => {
     await show(neighbours);
     await details();
     for (const person of [self, bo, cy]) expect(within(row(person)).queryByTestId("avatar-picture")).toBeNull();
@@ -274,7 +279,7 @@ describe("members", () => {
     await waitFor(() => expect(src(cy)).toBe(avatarSrc(backend, scopeId, asset("cy-chat"))), patient);
     expect(asked.mock.calls.map(([, targets]) => targets)).toEqual([["cy-chat"]]);
     expect(src(dani)).toBeUndefined();
-    expect(row(dani).querySelector(".ui-avatar")?.textContent).toMatch(/^\p{Lu}{1,2}$/u);
+    expect(row(dani).querySelector(".ui-avatar-print")).not.toBeNull();
   });
 
   it("makes somebody an admin and takes it back", async () => {
@@ -337,7 +342,7 @@ describe("members", () => {
     fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
     expect(toast()?.title).toBe("Member removed");
-    expect(count()).toBe("3 members");
+    expect(count()).toBe("3 people");
   });
 
   it("says why a change was refused, in the details and a toast", async () => {
@@ -665,7 +670,7 @@ describe("adding members", () => {
     expect(toast()).toMatchObject({ title: "Invited 2 members", style: "success" });
     expect(row(dani)).toBeTruthy();
     expect(row(eli)).toBeTruthy();
-    expect(count()).toBe("5 members");
+    expect(count()).toBe("5 people");
     const [call] = backend.calls("inviteMembers");
     // Who was named by a key goes as the resolution answered.
     expect(call?.slice(1)).toEqual([neighbours, [dani.npub, eli.memberRef], []]);
@@ -705,7 +710,7 @@ describe("adding members", () => {
     const error = await picker.findByTestId("add-members-error");
     expect(error.textContent).toBe("Dani Roe needs to update their app before they can be invited.");
     expect(toast()).toMatchObject({ title: "Invite failed", style: "error" });
-    expect(count()).toBe("3 members");
+    expect(count()).toBe("3 people");
     // Nothing is published again by itself; the choice stays for another try.
     expect(picker.getByTestId(`chosen-${dani.accountIdHex}`)).toBeTruthy();
     expect(button("add-members-invite").disabled).toBe(false);

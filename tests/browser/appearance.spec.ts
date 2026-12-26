@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // #1053: the chat colour and the text size of m-appearance, without Density, and the theme named after the device.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { face } from "./face";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -38,7 +39,7 @@ test("a chat colour colours the own bubbles, and is remembered", async ({ page }
   await openAppearance(page, testInfo);
   const swatches = page.getByTestId("chat-colour").getByRole("button");
   await expect(swatches).toHaveCount(5);
-  await expect(page.getByRole("button", { name: "Moss chat colour" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Default chat colour" })).toHaveAttribute("aria-pressed", "true");
   for (const swatch of await swatches.all()) {
     const box = await swatch.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -46,7 +47,7 @@ test("a chat colour colours the own bubbles, and is remembered", async ({ page }
   }
   await page.getByRole("button", { name: "Petrol chat colour" }).click();
   await expect(page.getByRole("button", { name: "Petrol chat colour" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Moss chat colour" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Default chat colour" })).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("html")).toHaveAttribute("data-chat-colour", "petrol");
   expect(await page.evaluate(() => localStorage.getItem("appearance.chat-colour"))).toBe("petrol");
   await shot(page, "appearance-petrol", testInfo);
@@ -56,8 +57,8 @@ test("a chat colour colours the own bubbles, and is remembered", async ({ page }
   await page.goto("/tests/browser/messages/index.html?set=states");
   await page.getByTestId("open-chat").click();
   const own = page.locator(".message-own .message-bubble:not(.message-bubble-radio):not(.message-bubble-waiting)").first();
-  await expect(own).toHaveCSS("background-color", "rgb(212, 165, 58)");
-  await expect(own).toHaveCSS("color", "rgb(42, 31, 5)");
+  expect(await face(own)).toBe("rgb(242, 207, 42)");
+  await expect(own).toHaveCSS("color", "rgb(35, 26, 27)");
   await own.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await shot(page, "chat-honey", testInfo);
 });

@@ -50,19 +50,19 @@ describe("the options of +", () => {
     expect(availableOptions(all)).toEqual([...attachmentOptionOrder]);
   });
 
-  test("the phone's drawer is one row of four: all of them when they fit, else the main three and More", () => {
+  test("the phone's drawer is what is used most, asking everyone among it, and More where there is more", () => {
     // 5.2.30: what exists today, with Poll, in one row and no More.
     const today = availableOptions({ ...none, camera: true, photoLibrary: true, poll: true });
     expect(drawer(today)).toEqual({ row: ["photosAndVideos", "camera", "files", "poll"], more: [] });
     expect(drawer(["files"])).toEqual({ row: ["files"], more: [] });
-    // m-attach and m-attach-more: Photos and videos, Camera, File, More; behind it Poll, Location, Contact and the rest.
+    // m-attach and m-attach-more: Photos and videos, Camera, File, Poll, More; behind it Location, Contact and the rest.
     expect(drawer(availableOptions(all))).toEqual({
-      row: ["photosAndVideos", "camera", "files"],
-      more: ["poll", "location", "contact", "gifs", "customEmoji"],
+      row: ["photosAndVideos", "camera", "files", "poll"],
+      more: ["location", "contact", "gifs", "customEmoji"],
     });
     // Without a camera the row is shorter, and More holds the same.
     const noCamera = availableOptions({ ...none, photoLibrary: true, poll: true, location: true, contact: true });
-    expect(drawer(noCamera)).toEqual({ row: ["photosAndVideos", "files"], more: ["poll", "location", "contact"] });
+    expect(drawer(noCamera)).toEqual({ row: ["photosAndVideos", "files", "poll"], more: ["location", "contact"] });
     expect(drawerSlots).toBe(4);
   });
 

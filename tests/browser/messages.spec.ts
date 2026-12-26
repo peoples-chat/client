@@ -159,7 +159,10 @@ for (const set of ["markdown", "states"]) test(`has enough contrast: ${set}`, as
     /** The fills behind it, one over the other. */
     const solid = (element: Element | null): number[] => {
       if (!element) return [255, 255, 255];
-      const fill = channels(getComputedStyle(element).backgroundColor);
+      // Paper and ink lie in a ::before (src/styles/print.css).
+      const before = getComputedStyle(element, "::before");
+      const own = channels(getComputedStyle(element).backgroundColor);
+      const fill = before.content !== "none" && before.zIndex === "-1" ? channels(before.backgroundColor) : own;
       const alpha = fill[3] ?? 1;
       if (alpha === 1) return fill;
       const below = solid(element.parentElement);

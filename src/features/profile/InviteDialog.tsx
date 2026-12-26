@@ -2,11 +2,17 @@
 // White Noise has no invite links. A computer's "Invite people" (d-invite, #393): a new one-time invite link, shortened in the
 // middle with Copy, its code beside it, "Turn off link" and "Done".
 import { useEffect, useState } from "react";
+import { useActiveScopeId } from "../../app/context";
 import type { Invite } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
+import { profilePictureSrc } from "../../backend/people";
 import { useT } from "../../i18n";
 import { Button, Dialog, ErrorState, LoadingState } from "../../ui";
 import { useCopy } from "../../ui/Copy";
+import { nameOf } from "../settings/account/rules";
+import { useAccounts } from "../settings/account/useAccounts";
 import "./profile.css";
+import { Letter } from "./Letter";
 import { QrCode } from "./QrImage";
 import { copyInviteLink } from "./share";
 import { type Invites, useInvites } from "./useInvites";
@@ -101,7 +107,7 @@ export function InviteDialog({
               {t("people.invite-turn-off")}
             </Button>
           )}
-          <Button size="compact" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
+          <Button size="compact" emphasis="secondary" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
             {t("profile.done")}
           </Button>
         </div>
@@ -112,28 +118,42 @@ export function InviteDialog({
 
 function LinkAndCode({ link }: { link: string }) {
   const t = useT();
+  const { state } = useAccounts();
+  const backend = useBackend();
+  const scopeId = useActiveScopeId();
+  const own = state.status === "ready" ? state.active : null;
   const { copied, copy } = useCopy(link);
   return (
     <div className="invite-link-and-code">
       <div className="invite-link-side">
-        <span className="invite-link ui-mono" title={link} aria-label={link} data-testid="invite-link">
+        <span className="ui-visually-hidden" title={link} aria-label={link} data-testid="invite-link">
           {shortLink(link)}
         </span>
         <div className="invite-link-buttons">
           <Button
-            size="compact"
-            emphasis="secondary"
-            icon={copied ? "tick" : "copy"}
+            icon={copied ? "tick" : undefined}
             data-testid="invite-copy"
             onClick={() => void copy()}
           >
-            {copied ? t("ui.copied") : t("ui.copy")}
+            {copied ? t("ui.copied") : t("people.copy-link")}
           </Button>
         </div>
         <p className="invite-terms">{t("people.invite-terms")}</p>
       </div>
       <div className="invite-code" data-testid="invite-code">
-        <QrCode text={link} label={t("people.invite-code")} />
+        {state.status === "loading" ? (
+          <LoadingState />
+        ) : (
+          <Letter
+            from={{
+              name: nameOf(own ?? { displayName: null, npub: null }),
+              publicKey: own?.accountIdHex ?? "",
+              src: scopeId === null ? null : profilePictureSrc(backend, scopeId, own?.pictureUrl ?? null),
+            }}
+          >
+            <QrCode text={link} label={t("people.invite-code")} />
+          </Letter>
+        )}
       </div>
     </div>
   );

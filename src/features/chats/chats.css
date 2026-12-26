@@ -7,16 +7,20 @@
   flex-direction: column;
 }
 
+.chats .ui-search {
+  min-height: 46px;
+}
+
 .chat-search {
   flex-shrink: 0;
   display: flex;
-  margin: 4px 16px 8px;
+  margin: 2px 20px 0;
 }
 
 .chat-filters {
   flex-shrink: 0;
   display: flex;
-  padding: 0 16px 2px;
+  padding: 11px 20px 3px;
 }
 
 /* The design's chips (m-chats, d-chats), which wrap as the design's do when the column is narrow. */
@@ -65,14 +69,14 @@
 
 .chat-rows {
   position: relative;
-  margin: 4px 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .chat-rows > li {
   position: absolute;
-  inset-inline: 8px;
+  inset-inline: 0;
 }
 
 .chat-page {
@@ -115,12 +119,10 @@
   position: relative;
   overflow: hidden;
   touch-action: pan-y;
-  border-radius: var(--radius-row);
 }
 
 .chat-swipe-content {
   position: relative;
-  border-radius: var(--radius-row);
   background: var(--color-bg);
   transition: inset-inline-start var(--motion-enter) ease-out;
 }
@@ -195,17 +197,15 @@
 
 .chat-row {
   position: relative;
-  border-radius: var(--radius-row);
 }
 
 .chat-open {
   width: 100%;
-  min-height: 56px;
-  padding: 8px 12px;
-  border-radius: var(--radius-row);
+  min-height: 76px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   text-align: start;
   user-select: none;
   -webkit-user-select: none;
@@ -218,20 +218,17 @@
 }
 
 .chat-open:active {
-  --avatar-ring: var(--color-surface-muted);
   background: var(--color-surface-muted);
 }
 
 @media (hover: hover) {
   .chat-row:hover .chat-open {
-    --avatar-ring: var(--color-surface-muted);
     background: var(--color-surface-muted);
   }
 }
 
 .chat-row.chat-selected .chat-open,
 .chat-row.chat-menu-open .chat-open {
-  --avatar-ring: var(--color-primary-soft);
   background: var(--color-primary-soft);
 }
 
@@ -240,7 +237,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .chat-row-line {
@@ -253,8 +250,8 @@
 .chat-row-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: calc(1.0625 * var(--rem));
+  font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -267,8 +264,9 @@
 .chat-row-time {
   flex-shrink: 0;
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-label);
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
 .chat-row-preview {
@@ -276,13 +274,14 @@
   min-width: 0;
   overflow: hidden;
   color: var(--color-text-muted);
-  font-size: var(--text-secondary);
+  font-size: calc(0.9375 * var(--rem));
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 24px;
 }
 
 .chat-row-preview b {
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .chat-row-preview .ui-icon {
@@ -294,7 +293,7 @@
 .chat-row-mark {
   flex-shrink: 0;
   display: flex;
-  color: var(--color-text-muted);
+  color: var(--color-link);
 }
 
 .chat-row-mark.chat-row-radio {
@@ -364,12 +363,12 @@
   flex-shrink: 0;
   margin: 4px 16px 6px;
   padding: 14px 14px 14px 16px;
-  border-radius: 18px;
+  border-radius: 6px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  background: var(--color-primary-soft);
+  --face: var(--color-surface-raised);
   font-size: var(--text-chip);
 }
 
@@ -420,10 +419,11 @@
 .chat-pane-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font-size: var(--text-title-pane);
+  font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.05;
 }
 
 /* The title over the members or the timer, as m-group-chat. */
@@ -442,8 +442,9 @@
   gap: 5px;
   overflow: hidden;
   color: var(--color-text-muted);
+  font-family: var(--font-family);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 650;
   white-space: nowrap;
 }
 
@@ -454,15 +455,35 @@
 
 @media (min-width: 900px) {
   .chat-search {
-    /* Room for the focus ring. */
-    margin: 2px 16px 6px;
+    margin-inline: 16px;
+  }
+
+  .chat-filters {
+    padding: 6px 16px 2px;
   }
 
   .chat-rows > li {
+    inset-inline: 8px;
     padding-bottom: 2px;
+  }
+
+  .chat-swipe,
+  .chat-swipe-content,
+  .chat-row,
+  .chat-open {
+    border-radius: var(--radius-row);
+  }
+
+  .chat-open {
+    min-height: 66px;
+    padding: 0 12px;
   }
 
   .chat-rows {
     margin-bottom: 12px;
   }
+}
+
+.chat-row-preview .chat-row-draft {
+  color: var(--color-danger-text);
 }

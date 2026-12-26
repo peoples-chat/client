@@ -85,7 +85,6 @@
 
 .global-search-row:hover,
 .global-search-row[aria-selected="true"] {
-  --avatar-ring: var(--color-surface-muted);
   background: var(--color-surface-muted);
 }
 

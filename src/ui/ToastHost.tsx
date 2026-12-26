@@ -84,7 +84,7 @@ function ToastView({ toast, store }: { toast: Toast; store: ToastStore }) {
   const text = (
     <>
       <span className="ui-toast-icon">
-        <Icon name={icons[toast.style]} size={20} stroke={2.4} />
+        <Icon name={icons[toast.style]} size={20} />
       </span>
       <span className="ui-toast-text">
         <span className="ui-toast-title">{toast.title}</span>

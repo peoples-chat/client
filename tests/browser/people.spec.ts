@@ -47,7 +47,7 @@ test("the people, and the rows above them", async ({ page }, testInfo) => {
   await open(page, "actions");
   await expect(page.getByRole("list", { name: "Contacts" }).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByText("New group")).toBeVisible();
-  await expect(page.getByText("Add someone who is here")).toBeVisible();
+  await expect(page.getByText("Add someone")).toBeVisible();
   await fits(page);
   await shot(page, "people", testInfo);
   // It is a whole screen on a phone, and a dialog on a desktop.
@@ -72,7 +72,7 @@ test("the app has the button, and a tap starts a chat", async ({ page }, testInf
 test("searching", async ({ page }, testInfo) => {
   await open(page);
   await search(page).fill("example.com");
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);

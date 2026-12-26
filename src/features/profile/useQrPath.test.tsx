@@ -2,15 +2,15 @@
 // A code is made once per text (#465): not on every render, and not twice where a screen asks whether there is one.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as encoder from "./qrCode";
+import * as encoder from "./qrArt";
 import { QrCode } from "./QrImage";
 import { profileLink } from "./rules";
 import { CodeToShow } from "./ShareProfile";
 import { qrPathOf } from "./useQrPath";
 
-vi.mock("./qrCode", { spy: true });
+vi.mock("./qrArt", { spy: true });
 
-const made = vi.mocked(encoder.qrPath);
+const made = vi.mocked(encoder.qrArt);
 /** How many times each text was encoded. */
 const counts = () => {
   const out = new Map<string, number>();
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("qrPath runs once per text", () => {
+describe("qrArt runs once per text", () => {
   it("across renders of the code", () => {
     const text = `round ${round}: one text`;
     const { rerender } = render(<QrCode text={text} label="" />);
@@ -53,7 +53,7 @@ describe("qrPath runs once per text", () => {
 
   it("once for the own code, which asks whether there is one and then draws it, across renders", () => {
     const npub = npubOf(round);
-    const view = (name: string) => <CodeToShow npub={npub} name={name} />;
+    const view = (name: string) => <CodeToShow npub={npub} from={{ name, publicKey: "ab".repeat(32), src: null }} />;
     const { rerender } = render(view("Ava"));
     expect(screen.getByTestId("qr-code")).toBeTruthy();
     rerender(view("Ava Lind"));
@@ -65,7 +65,7 @@ describe("qrPath runs once per text", () => {
   it("once for the picture of the own code after the screen drew it", () => {
     const text = `round ${round}: shared`;
     render(<QrCode text={text} label="" />);
-    expect(qrPathOf(text)).toEqual(encoder.qrPath(text));
+    expect(qrPathOf(text)).toEqual(encoder.qrArt(text));
     // The second call is this test's own, to compare.
     expect(counts().get(text)).toBe(2);
   });

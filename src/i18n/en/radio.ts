@@ -52,8 +52,8 @@ export const radio = {
   "contacts-use-preset": "Most use the EU/UK (Narrow) preset.",
   // The chat list and a chat on radio (#1032): m-chats-radio, m-chat-radio, d-chats, m-contact, and the earlier client's
   // src/screens/ChatScreen.tsx, src/ui/Composer.tsx, src/ui/MessageList.tsx and src/screens/RadioNotice.tsx.
-  "banner-title": "No internet. Radio is on.",
-  "banner-text": "Chats with a radio mark still send text.",
+  "banner-title": "Internet’s out. Radio’s on!",
+  "banner-text": "Short messages still get to your people.",
   "row-waits": "Message waits for internet",
   "not-reachable": "Not reachable",
   // The pill beside a chat's title on a computer: "By radio", not the radio's make (UI spec U9, #411)
@@ -76,7 +76,7 @@ export const radio = {
   "waits-file": "File waits for internet",
   "waits-text": "Waits for internet",
   "attach-waits": "Attachments wait for internet",
-  placeholder: "Short text by radio",
+  placeholder: "Keep it short and sweet",
   send: "Send by radio",
   "send-waits": "Send when the internet is back",
   "count-label": "{bytes} of {limit} bytes for radio",
@@ -223,4 +223,8 @@ export const radio = {
   "channel-load-failed": "Couldn’t read the radio’s channels.",
   "channel-message-to": "Message {name}",
   "channel-send": "Send to channel",
+  "panel-text": "Your message goes hand to hand to {name}.",
+  "panel-you": "You",
+  "panel-others": "Volunteers’ radios",
+  "panel-away": "Put this away",
 };

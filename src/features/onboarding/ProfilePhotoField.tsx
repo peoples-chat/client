@@ -21,6 +21,7 @@ import {
   pickedPhotoFile,
 } from "./photo";
 import type { ProfilePhoto } from "./service";
+import type { Stamp } from "../../ui/stamp";
 
 const sourceOf: Record<Exclude<PhotoMenuAction, "remove">, PhotoSource> = {
   camera: "camera",
@@ -42,12 +43,14 @@ export function ProfilePhotoField({
   published,
   publicKey,
   size = 96,
+  group = false,
   busy,
   confirmsPublicUpload = false,
   disabled,
   camera = false,
   tools,
   onChange,
+  stamp,
 }: {
   name: string;
   /** In place of the name's initials. */
@@ -57,6 +60,8 @@ export function ProfilePhotoField({
   published?: { src: string | null; exists: boolean };
   publicKey?: string;
   size?: number;
+  /** The picture of a group: a square stamp. */
+  group?: boolean;
   /** What is being done with the last choice, such as the upload. */
   busy?: string;
   /** Says before a photo is chosen that anybody will be able to see it. */
@@ -67,6 +72,8 @@ export function ProfilePhotoField({
   tools: PhotoTools;
   /** Throws when the photo, or that there is none, could not be kept. */
   onChange: (photo: ProfilePhoto | null) => void;
+  /** The one chosen beside it, shown while there is no photo. */
+  stamp?: Stamp;
 }) {
   const t = useT();
   const backend = useOptionalBackend();
@@ -188,6 +195,8 @@ export function ProfilePhotoField({
         publicKey={publicKey}
         tone={publicKey === undefined ? "green" : undefined}
         size={size}
+        group={group}
+        stamp={stamp}
         src={photo ? photoUrl(photo) : published?.src}
       />
       {(opening || busy !== undefined) && (

@@ -55,7 +55,7 @@ test("a code nobody scanned stops after ten minutes, and a new one comes when as
 test("a phone keeps its Welcome, which opens nothing on a relay", async ({ page }, testInfo) => {
   await page.goto("/?new&phone");
   const welcome = page.getByTestId("welcome");
-  await expect(welcome.getByTestId("create-account")).toHaveText("New user");
+  await expect(welcome.getByTestId("create-account")).toHaveText("I’m new here");
   await expect(welcome.getByTestId("sign-in")).toHaveText("I already have a profile");
   await expect(welcome.getByTestId("link-code")).toHaveCount(0);
   await fits(page);

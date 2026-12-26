@@ -36,14 +36,14 @@ test("the home: the phone's page header, the computer's smaller profile block, t
   const name = summary.locator(".account-summary-name");
   if (isDesktop(testInfo)) {
     expect(await avatar.boundingBox()).toMatchObject({ width: 48, height: 48 });
-    await expect(name).toHaveCSS("font-size", "16.5px");
+    await expect(name).toHaveCSS("font-size", "20px");
     await expect(name).toHaveCSS("font-weight", "700");
   } else {
-    expect(await avatar.boundingBox()).toMatchObject({ width: 60, height: 60 });
-    // m-settings: a page's 17/600 title after Back, and no hairline.
+    expect(await avatar.boundingBox()).toMatchObject({ width: 66, height: 66 });
+    // A title as large as the chat list's after Back, and no hairline.
     const title = page.getByTestId("list").locator(".list-header h1");
-    await expect(title).toHaveCSS("font-size", "17px");
-    await expect(title).toHaveCSS("font-weight", "600");
+    await expect(title).toHaveCSS("font-size", "34px");
+    await expect(title).toHaveCSS("font-weight", "700");
     expect(await border(page, ".list-header")).toBe("0px");
   }
   // Every row has its 22 px icon.
@@ -59,10 +59,10 @@ test("the profile key page has no profile block of its own: it is opened from Ad
   await shot(page, "settings-account", testInfo);
 });
 
-test("a settings page has a hairline under its header, the profile none (m-notifications, m-profile)", async ({ page }, testInfo) => {
+test("a settings page has its title and no hairline under it (m-notifications, m-profile)", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "notifications", "&phone=android&notifications=granted");
   // Beside the list a page has its title in its body, and no header.
-  if (!isDesktop(testInfo)) expect(await border(page, ".pane-header")).toBe("1px");
+  if (!isDesktop(testInfo)) expect(await border(page, ".pane-header")).toBe("0px");
   // On Android, the background connection, with an icon as every row beside it.
   await expect(page.getByTestId("keep-connected")).toBeVisible();
   const icons = page.getByTestId("notifications").locator(".ui-row .ui-row-icon");
@@ -87,7 +87,7 @@ test("a page inside a page: its title is the page's heading, its sections below 
   await expect(subpage.getByRole("heading", { level: 2, name: "Manage storage" })).toBeFocused();
   await expect(subpage.locator("h3.ui-section-heading").first()).toBeVisible();
   await expect(subpage.locator("h2.ui-section-heading")).toHaveCount(0);
-  if (!isDesktop(testInfo)) expect(await border(page, ".subpage-header")).toBe("1px");
+  if (!isDesktop(testInfo)) expect(await border(page, ".subpage-header")).toBe("0px");
   await shot(page, "settings-manage-storage", testInfo);
 });
 

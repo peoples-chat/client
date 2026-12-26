@@ -161,11 +161,11 @@ describe("a group's people", () => {
     expect(within(rowOf(0)).getByTestId("sender")).toBeTruthy();
   });
 
-  it("have their initials without a picture, named for a screen reader", async () => {
+  it("have their print without a picture, named for a screen reader", async () => {
     const { rowOf } = await show([said({ plaintext: "one" })]);
     const button = within(rowOf(0)).getByTestId("sender-avatar");
     expect(button.getAttribute("aria-label")).toBe("Ben");
-    expect(button.textContent).toBe("BE");
+    expect(button.querySelector(".ui-avatar-print")).not.toBeNull();
     expect(within(button).queryByTestId("avatar-picture")).toBeNull();
   });
 
@@ -638,7 +638,7 @@ describe("lines and cards", () => {
     ]);
     const lines = screen.getAllByTestId("call-line");
     expect(lines.map((row) => row.textContent)).toEqual([
-      "Voice call, 04:12",
+      "Voice call, 4:12",
       "Missed video call",
       "Voice call, not answered",
       "Declined voice call",

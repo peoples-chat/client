@@ -5,6 +5,12 @@
   display: block;
 }
 
+.ui-logo {
+  flex-shrink: 0;
+  max-width: 100%;
+  fill: var(--color-hello);
+}
+
 .ui-visually-hidden {
   position: absolute;
   width: 1px;
@@ -24,19 +30,20 @@
   min-height: var(--size-touch);
   padding: 6px 20px;
   border: 1px solid transparent;
-  border-radius: 22px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
-  transition: opacity var(--motion-press) ease-out;
+  transition: scale var(--motion-press) ease-out;
 }
 
 .ui-button-large {
   min-height: var(--size-button-large);
-  border-radius: 26px;
+  font-size: var(--text-title-pane);
+  border-radius: 12px;
 }
 
 .ui-button-large,
@@ -60,22 +67,22 @@
 .ui-button:active:not(:disabled, .ui-loading),
 .ui-icon-button:active:not(:disabled, .ui-loading),
 .ui-copy-chip:active {
-  opacity: 0.7;
+  translate: 0 1px;
+  scale: 0.98;
 }
 
 .ui-button-primary {
-  background: var(--color-primary);
+  --face: var(--color-action);
   color: var(--color-on-primary);
 }
 
 .ui-button-secondary {
-  border-color: var(--color-border);
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text);
 }
 
 .ui-button-danger {
-  background: var(--color-danger);
+  --face: var(--color-danger);
   color: var(--color-on-primary);
 }
 
@@ -88,15 +95,9 @@
 }
 
 .ui-button:disabled {
-  border-color: transparent;
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
+  --face: var(--color-button-off);
+  color: var(--color-on-button-off);
   cursor: default;
-}
-
-.ui-button-text:disabled,
-.ui-button-danger-text:disabled {
-  background: transparent;
 }
 
 .ui-loading {
@@ -124,7 +125,7 @@
   align-items: center;
   justify-content: center;
   color: var(--color-text);
-  transition: opacity var(--motion-press) ease-out;
+  transition: scale var(--motion-press) ease-out;
 }
 
 .ui-icon-button-danger-text {
@@ -134,20 +135,20 @@
 .ui-icon-button-primary,
 .ui-icon-button-secondary,
 .ui-icon-button-danger {
-  border-radius: 50%;
+  border-radius: 9px;
 }
 
 .ui-icon-button-primary {
-  background: var(--color-primary);
+  --face: var(--color-action);
   color: var(--color-on-primary);
 }
 
 .ui-icon-button-secondary {
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
 }
 
 .ui-icon-button-danger {
-  background: var(--color-danger);
+  --face: var(--color-danger);
   color: var(--color-on-primary);
 }
 
@@ -158,7 +159,7 @@
 
 .ui-icon-button-primary:disabled,
 .ui-icon-button-danger:disabled {
-  background: var(--color-surface-muted);
+  --face: var(--color-border);
 }
 
 .ui-spinner {
@@ -185,8 +186,8 @@
 }
 
 .ui-state h2 {
-  color: var(--color-text);
-  font-size: var(--text-title);
+  color: var(--color-link);
+  font-size: var(--text-hero);
   font-weight: 700;
 }
 
@@ -227,13 +228,13 @@
 
 .ui-input {
   min-height: var(--size-field);
-  padding: 0 2px 0 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
+  padding: 0 2px 0 15px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: text;
 }
@@ -271,24 +272,9 @@
   field-sizing: content;
 }
 
-/* The field shows the focus, not the text in it. */
-.ui-input:focus-within,
-.ui-search:focus-within {
-  outline: 2px solid var(--color-link);
-  outline-offset: -1px;
-}
-
-.ui-input:has(button:focus-visible),
-.ui-search:has(button:focus-visible) {
-  outline: 0;
-}
-
+/* The caret shows the focus where something is written; a field that is wrong has a red edge. */
 .ui-input-error {
   border-color: var(--color-danger-text);
-}
-
-.ui-input-error:focus-within {
-  outline-color: var(--color-danger-text);
 }
 
 .ui-input-disabled,
@@ -303,13 +289,13 @@
 .ui-search {
   flex: 1;
   min-width: 0;
-  min-height: var(--size-touch);
-  padding-inline-start: 14px;
-  border-radius: 22px;
+  min-height: 52px;
+  padding-inline-start: 15px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--color-surface-muted);
+  gap: 10px;
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: text;
 }
@@ -317,6 +303,12 @@
 .ui-search input {
   height: 40px;
   appearance: none;
+}
+
+.ui-search > .ui-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--color-link);
 }
 
 .ui-search input::-webkit-search-cancel-button {
@@ -332,10 +324,10 @@
 
 /* Rows */
 .ui-section-heading {
-  padding: 16px var(--gutter-row) 4px;
-  font-size: var(--text-label);
-  font-weight: 700;
-  color: var(--color-text-muted);
+  padding: 14px var(--gutter-row) 4px;
+  font-size: var(--text-subtitle);
+  font-weight: 650;
+  color: var(--color-link);
 }
 
 .ui-row {
@@ -344,19 +336,19 @@
   padding: 5px var(--gutter-row);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 13px;
   text-align: start;
 }
 
 .ui-row-person {
-  min-height: 52px;
+  min-height: 66px;
   padding-block: 6px;
-  gap: 12px;
+  gap: 13px;
 }
 
 .ui-row-check {
-  min-height: 56px;
-  padding-block: 4px;
+  min-height: 66px;
+  padding-block: 6px;
 }
 
 /* m-key-export: an icon tile in place of the ring, and the tick at the end. */
@@ -365,7 +357,7 @@
 }
 
 .ui-row-tile .ui-row-label {
-  font-weight: 500;
+
 }
 
 .ui-row-text {
@@ -377,12 +369,12 @@
 }
 
 .ui-row-label {
-  font-size: var(--text-body);
+  font-size: var(--text-title);
   overflow-wrap: anywhere;
+  font-weight: 800;
 }
 
 .ui-row-person .ui-row-label {
-  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -391,6 +383,7 @@
 .ui-row-subtitle {
   font-size: var(--text-subtitle);
   color: var(--color-text-muted);
+  font-weight: 600;
 }
 
 .ui-row-value {
@@ -400,15 +393,24 @@
   white-space: nowrap;
   font-size: var(--text-secondary);
   color: var(--color-text-muted);
+  font-weight: 650;
 }
 
 .ui-row-icon {
   display: flex;
-  color: var(--color-text-muted);
+  color: var(--color-link);
+  width: 46px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.ui-row-icon > .ui-icon {
+  width: 31px;
+  height: 31px;
 }
 
 .ui-row-chevron {
-  color: var(--color-text-muted);
+  color: var(--color-link);
 }
 
 .ui-row-icon-accent {
@@ -444,8 +446,12 @@ button.ui-row:active:not(:disabled) {
 }
 
 button.ui-row:disabled {
-  opacity: 0.5;
+  color: var(--color-on-button-off);
   cursor: default;
+}
+
+button.ui-row:disabled .ui-row-icon {
+  color: inherit;
 }
 
 .ui-row-selected,
@@ -508,11 +514,15 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-radio,
 .ui-checkbox {
   flex-shrink: 0;
-  border: 2px solid var(--color-control-off);
+  border: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 30px;
+  height: 30px;
+  --face: var(--color-surface-muted);
+  filter: var(--lift);
 }
 
 .ui-radio {
@@ -532,30 +542,24 @@ button.ui-row-selected:active:not(:disabled) {
   background: var(--color-primary);
 }
 
-.ui-checkbox {
-  width: 26px;
-  height: 26px;
-}
-
 .ui-checkbox-square {
   border-radius: 8px;
 }
 
 .ui-checkbox.ui-checked {
-  border: 0;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --face: var(--color-leaf);
+  color: var(--color-on-leaf);
 }
 
 .ui-copy-chip {
   max-width: 100%;
   min-height: var(--size-touch);
   padding: 6px 16px;
-  border-radius: 22px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   font-size: var(--text-secondary);
 }
@@ -581,27 +585,27 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-chips span {
-  min-height: 32px;
-  padding: 0 14px;
-  border-radius: 16px;
+  min-height: 39px;
+  padding: 0 14px 1px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  font-size: var(--text-chip);
-  font-weight: 600;
+  --face: var(--color-surface-muted);
+  color: var(--color-link);
+  font-size: var(--text-secondary);
+  font-weight: 650;
 }
 
 .ui-chips [aria-pressed="true"] span {
-  background: var(--color-primary-soft);
-  color: var(--color-on-primary-soft);
+  --face: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .ui-segments {
   padding: 3px;
   border-radius: var(--radius-control);
   display: flex;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
 }
 
 .ui-segments button {
@@ -615,8 +619,8 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-segments [aria-pressed="true"] {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  --face: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .ui-card {
@@ -625,7 +629,7 @@ button.ui-row-selected:active:not(:disabled) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text);
   font-size: var(--text-secondary);
 }
@@ -646,7 +650,7 @@ button.ui-row-selected:active:not(:disabled) {
 
 /* A notice, neutral with its icon (UI spec 5.4): honey is for the radio alone. */
 .ui-card-warning {
-  background: var(--color-notice-soft);
+  --face: var(--color-notice-soft);
 }
 
 .ui-card-warning > .ui-icon {
@@ -654,130 +658,109 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-card-success {
-  background: var(--color-primary-soft);
+  --face: var(--color-primary-soft);
 }
 
 .ui-card-success > .ui-icon {
   color: var(--color-on-primary-soft);
 }
 
-/* Avatars and badges */
+/* Avatars and badges. src/styles/print.css gives them their shapes; --ink is the ground and --print what is cut out of it. */
 .ui-avatar {
+  --ink: var(--color-primary);
+  --print: var(--color-paper);
   position: relative;
+  isolation: isolate;
   flex-shrink: 0;
-  border-radius: 50%;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
+  color: var(--print);
   line-height: 1;
   user-select: none;
 }
 
 .ui-avatar img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
   object-fit: cover;
 }
 
+.ui-avatar-group img {
+  inset: 9%;
+  width: 82%;
+  height: 82%;
+}
+
+.ui-avatar-plum {
+  --ink: var(--color-plum);
+}
+
+.ui-avatar-hello {
+  --ink: var(--color-hello);
+}
+
+.ui-avatar-leaf,
 .ui-avatar-green {
-  background: var(--color-primary-soft);
-  color: var(--color-on-primary-soft);
+  --ink: var(--color-leaf);
+}
+
+.ui-avatar-ember {
+  --ink: var(--color-spark);
+  --print: var(--color-chat-plum);
 }
 
 .ui-avatar-neutral {
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  box-shadow: inset 0 0 0 1px var(--color-border);
-}
-
-.ui-avatar-blue {
-  background: var(--color-blue-soft);
-  color: var(--color-sender-blue);
+  --ink: var(--color-surface-muted);
+  --print: var(--color-link);
 }
 
 /* A radio itself, as on the pairing page. */
 .ui-avatar-radio {
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  --ink: var(--color-radio);
+  --print: var(--color-on-radio);
 }
 
 .ui-avatar-self {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --ink: var(--color-primary);
 }
 
 .ui-avatar-dashed {
+  --ink: transparent;
+  --print: var(--color-text-muted);
   border: 1.5px dashed var(--color-disabled);
-  color: var(--color-text-muted);
-}
-
-/* A group: two overlapping circles in the box of one (board 7.4.8 A). */
-.ui-avatar-pair {
-  position: relative;
-  flex-shrink: 0;
-  display: block;
-}
-
-.ui-avatar-pair-back,
-.ui-avatar-pair-front {
-  position: absolute;
-  display: flex;
   border-radius: 50%;
 }
 
-.ui-avatar-pair-back {
-  top: 0;
-  right: 0;
-}
-
-.ui-avatar-pair-front {
-  bottom: 0;
-  left: 0;
-}
-
-/* The colour behind the row: lists set --avatar-ring where they have another. */
-.ui-avatar-pair-ring .ui-avatar-pair-front {
-  box-shadow: 0 0 0 var(--avatar-ring-width) var(--avatar-ring);
-}
-
-.ui-avatar-back {
-  background: var(--color-group-back);
-}
-
-.ui-modal,
-.ui-menu {
-  --avatar-ring: var(--color-surface-raised);
-}
-
 .ui-badge {
-  min-width: 22px;
-  min-height: 22px;
-  padding: 0 6px;
-  border-radius: 11px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 5px;
+  border-radius: 12px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-caption);
-  font-weight: 700;
+  font-size: var(--text-label);
+  font-weight: 800;
   white-space: nowrap;
 }
 
 .ui-badge-prominent,
 .ui-badge-dot {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --face: var(--color-hello);
+  color: var(--color-on-hello);
   font-variant-numeric: tabular-nums;
 }
 
 .ui-badge-neutral {
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  font-weight: 600;
+  --face: var(--color-surface-muted);
+  color: var(--color-link);
+  font-weight: 750;
+  padding: 4px 9px;
+  border-radius: 7px;
 }
 
 .ui-badge-icon,
@@ -796,18 +779,11 @@ button.ui-row-selected:active:not(:disabled) {
   justify-content: center;
   padding: calc(16px + env(safe-area-inset-top)) 0 calc(16px + env(safe-area-inset-bottom));
   background: var(--color-scrim);
-  animation: ui-fade var(--motion-enter) ease-out;
 }
 
 /* Over the call screen (z-index 250), under the toasts. */
 .ui-scrim-above-calls {
   z-index: 260;
-}
-
-@keyframes ui-fade {
-  from {
-    opacity: 0;
-  }
 }
 
 .ui-modal {
@@ -816,7 +792,7 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-sheet);
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-raised);
+  --face: var(--color-surface-raised);
   color: var(--color-text);
   outline: 0;
 }
@@ -847,7 +823,7 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-modal-header h2 {
-  font-size: var(--text-title-dialog);
+  font-size: var(--text-title-sheet);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -889,23 +865,11 @@ button.ui-row-selected:active:not(:disabled) {
   touch-action: none;
 }
 
-/* Two marks in one: the bar, and a target of 44 px around it. */
+/* A target of 44 px to pull the sheet down by, or to press. Nothing is drawn: a press beside the sheet closes it too. */
 .ui-sheet-handle::before {
   content: "";
   position: absolute;
   inset: -11px 0;
-}
-
-.ui-sheet-handle::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 10px;
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  translate: -50%;
-  background: var(--color-disabled);
 }
 
 @media (min-width: 900px) {
@@ -922,17 +886,14 @@ button.ui-row-selected:active:not(:disabled) {
 
   .ui-modal-sheet {
     width: 100%;
-    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    max-height: 86%;
+    border-radius: 0;
     transition: transform var(--motion-enter) ease-out;
     animation: ui-rise var(--motion-enter) ease-out;
   }
 
   .ui-modal-sheet .ui-modal-header {
-    padding: 4px var(--gutter-row) 8px;
-  }
-
-  .ui-modal-sheet .ui-modal-header h2 {
-    font-size: var(--text-title);
+    padding: 2px 20px 8px;
   }
 
   .ui-modal-sheet .ui-modal-close {
@@ -940,7 +901,40 @@ button.ui-row-selected:active:not(:disabled) {
   }
 
   .ui-modal-sheet .ui-modal-body {
-    padding-bottom: max(30px, env(safe-area-inset-bottom));
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  /* A page, with the page's own paper and its title beside Back. */
+  .ui-scrim-page {
+    padding: 0;
+  }
+
+  .ui-modal.ui-modal-page {
+    --face: var(--color-bg);
+    --color-surface-muted: var(--color-surface-raised);
+    height: 100%;
+    max-height: none;
+    background: var(--color-bg);
+  }
+
+  .ui-modal-page .ui-sheet-handle {
+    display: none;
+  }
+
+  .ui-modal-page .ui-modal-header {
+    min-height: 62px;
+    padding: calc(13px + env(safe-area-inset-top)) 20px 5px 11px;
+    gap: 3px;
+  }
+
+  .ui-modal-page .ui-modal-header h2 {
+    color: var(--color-link);
+    font-size: var(--text-title-page);
+  }
+
+  .ui-modal-page .ui-modal-close {
+    order: -1;
+    display: flex;
   }
 }
 
@@ -960,6 +954,7 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-menu);
   background: var(--color-surface-raised);
   color: var(--color-text);
+  box-shadow: var(--shadow-paper-high);
 }
 
 .ui-menu-item {
@@ -1005,9 +1000,9 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-toast {
   --tint: var(--color-link);
   width: min(var(--size-dialog), calc(100vw - 32px));
-  border: 1px solid color-mix(in srgb, var(--tint) 30%, var(--color-border));
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
+  --face: var(--color-surface-raised);
   color: var(--color-text);
   pointer-events: auto;
   touch-action: none;
@@ -1090,4 +1085,32 @@ button.ui-row-selected:active:not(:disabled) {
   min-width: 0;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+/* A computer's rows are for a pointer, and there are more of them. */
+@media (min-width: 900px) {
+  .ui-row {
+    min-height: 50px;
+  }
+
+  .ui-row-person {
+    min-height: 60px;
+  }
+
+  .ui-row-icon {
+    width: 40px;
+  }
+
+  .ui-row-icon > .ui-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ui-row-label {
+    font-size: var(--text-body);
+  }
+
+  .ui-search {
+    min-height: 46px;
+  }
 }

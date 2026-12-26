@@ -200,12 +200,13 @@ export function durationMs(machine: CallMachine, nowMs: number): number | null {
   return null;
 }
 
-/** As the board shows it: `04:12`, and `1:04:12` from an hour on. */
+/** As a clock says it: `4:12`, and `1:04:12` from an hour on. */
 export function formatDuration(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   const pad = (value: number) => String(value).padStart(2, "0");
   const hours = Math.floor(seconds / 3600);
-  const rest = `${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = `${hours > 0 ? pad(minutes) : minutes}:${pad(seconds % 60)}`;
   return hours > 0 ? `${hours}:${rest}` : rest;
 }
 

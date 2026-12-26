@@ -129,7 +129,7 @@ describe("waveforms", () => {
 
   test("of the live strip have thin bars, as many as fit, newest last", () => {
     expect(liveBarCount(0)).toBe(0);
-    expect(liveBarCount(98)).toBe(20);
+    expect(liveBarCount(98)).toBe(13);
     expect(liveBarCount(100_000)).toBe(512);
     expect(visibleLevels([0.1, 0.5, 0.9], 2)).toEqual([0.5, 0.9]);
     expect(visibleLevels([0, 2], 5)).toEqual([0.06, 1]);

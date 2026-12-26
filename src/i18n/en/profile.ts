@@ -79,14 +79,13 @@ export const profile = {
   "picture-copied": "Picture copied",
   "picture-failed": "Couldn't prepare profile picture",
   "picture-failed-message": "Please try sharing again.",
-  "card-title": "On peoples.chat? Message me here.",
+  "letter-title": "{name} wants to be on your wavelength",
+  "letter-theirs": "Say hi to {name}!",
 
   // Add someone who is here
-  "add-here": "Add someone who is here",
+  "add-here": "Add someone",
   "my-code": "My code",
   "scan-tab": "Scan",
-  "here-line": "Ask them to point their camera at this code. You both land in a chat together.",
-  "share-invite-instead": "Share my invite link instead",
   "turn-off-link": "Turn off link",
   "invite-code": "Invite QR code",
   "link-off": "Link turned off",

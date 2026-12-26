@@ -63,7 +63,7 @@ test("a group shows each person's picture at the end of their run, and their nam
   const above = await rowWith(page, "Count me in.").getByTestId("bubble").boundingBox();
   expect(lane && bubble && above).toBeTruthy();
   if (lane && bubble && above) {
-    expect(lane.width).toBe(30);
+    expect(lane.width).toBe(34);
     expect(Math.round(bubble.x - (lane.x + lane.width))).toBe(7);
     expect(Math.abs(lane.y + lane.height - (bubble.y + bubble.height))).toBeLessThanOrEqual(1);
     expect(above.x).toBe(bubble.x);

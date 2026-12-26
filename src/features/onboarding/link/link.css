@@ -102,10 +102,18 @@
   gap: 12px;
 }
 
+/* The logo in a line (docs/brand.md): the small letters are a third as high as the people, and stand in their middle third. An x
+   is 0.527 of the type size, and the people are 168 of the 216 that Logo.tsx is high. */
+.link-welcome-brand .ui-logo {
+  width: auto;
+  height: calc(2.033 * var(--text-title-pane));
+}
+
 .link-welcome-brand h1 {
+  position: relative;
+  top: 0.105em;
   font-size: var(--text-title-pane);
   font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 .link-welcome-key-missing {

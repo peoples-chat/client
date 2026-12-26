@@ -234,13 +234,3 @@ export function qrModules(text: string): Grid | null {
   }
   return best?.grid ?? null;
 }
-
-/** The dark modules as one path, in a square of `size` modules with the quiet zone. */
-export function qrPath(text: string): { path: string; size: number } | null {
-  const grid = qrModules(text);
-  if (!grid) return null;
-  const path = grid
-    .flatMap((row, y) => row.map((on, x) => (on ? `M${x + quietZone} ${y + quietZone}h1v1h-1z` : "")))
-    .join("");
-  return { path, size: grid.length + 2 * quietZone };
-}

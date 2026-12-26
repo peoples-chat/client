@@ -55,8 +55,23 @@ export const reached = (row: TimelineMessageRecord, own: string | null) =>
 /** Nobody who voted is nobody to show. */
 export const offersVotes = (row: TimelineMessageRecord) => !row.deleted && (row.poll?.participants ?? 0) > 0;
 
-export function footerText(poll: PollProjection, open: boolean, locale: string, t: Translate): string {
-  const votes = t("polls.votes", { count: poll.participants });
+/** Who is still missing, or, before the user voted, what to do. */
+function standing(poll: PollProjection, t: Translate, members: number | null, canVote: boolean): string {
+  if (canVote && poll.localSelection.length === 0) return t(poll.pollType === "multipleChoice" ? "polls.tap-many" : "polls.tap-one");
+  if (members === null) return t("polls.votes", { count: poll.participants });
+  // Who voted and left the group is counted too.
+  const missing = Math.max(0, members - poll.participants);
+  return missing === 0 ? t("polls.everyone") : t("polls.still", { count: missing });
+}
+
+export function footerText(
+  poll: PollProjection,
+  open: boolean,
+  locale: string,
+  t: Translate,
+  { members = null, canVote = false }: { members?: number | null; canVote?: boolean } = {},
+): string {
+  const votes = open ? standing(poll, t, members, canVote) : t("polls.votes", { count: poll.participants });
   if (!open) return `${votes} · ${t("polls.final-results")}`;
   if (poll.endsAt === null) return votes;
   return `${votes} · ${t("polls.ends-at", { date: dateText(poll.endsAt, locale) })}`;

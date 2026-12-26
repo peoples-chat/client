@@ -95,7 +95,7 @@ test("welcome with terms, and when another profile is added", async ({ page }, t
   await shot(page, "welcome-adding", testInfo);
 });
 
-test("the form is the original board: photo, name, key card, Continue (#975)", async ({ page }, testInfo) => {
+test("the form: photo, name, the stamps and the way on (#975)", async ({ page }, testInfo) => {
   const evidence = (name: string) =>
     page.screenshot({ path: `evidence/975/${name}-${testInfo.project.name}.png`, animations: "disabled" });
   await openForm(page, "", "");
@@ -108,17 +108,16 @@ test("the form is the original board: photo, name, key card, Continue (#975)", a
   await expect(page.getByTestId("about")).toHaveCount(0);
   await expect(page.getByTestId("learn-more")).toHaveCount(0);
   await expect(form).not.toContainText("public");
-  await expect(form).toContainText("Shown to the people you chat with. You can change it later.");
-  await expect(form).toContainText("Your profile key is created on this device. Nobody else holds a copy.");
+  await expect(form.getByRole("heading", { name: "Pick your stamp" })).toBeVisible();
 
   await page.getByTestId("name").fill("Emil Dahl");
   await expect(page.getByTestId("continue")).toBeEnabled();
   await fits(page);
   await evidence("create-profile");
 
-  // In the order of the board: photo, name, Continue.
+  // In order: photo, name, stamps, the way on.
   const order = await page.evaluate(() =>
-    ["photo", "name", "continue"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? 0),
+    ["photo", "name", "stamp-picker", "continue"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? 0),
   );
   expect(order).toEqual([...order].sort((a, b) => a - b));
   // On a computer the same form sits in the centred card; on a phone it fills the width.
@@ -138,7 +137,9 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await shot(page, "profile", testInfo);
 
   await page.getByTestId("onboarding-back").focus();
-  for (const id of ["photo", "name", "continue"]) {
+  const inks = ["leaf", "hello", "plum", "ember"].map((ink) => `ink-${ink}`);
+  const patterns = ["moons", "seeds", "burst", "weave", "gems", "ripple", "dots", "comb"].map((pattern) => `stamp-${pattern}`);
+  for (const id of ["photo", "name", ...patterns, ...inks, "continue"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
@@ -152,8 +153,8 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await shot(page, "profile-long", testInfo);
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
   await fits(page);
-  await page.getByText("Your profile key is created on this device.").scrollIntoViewIfNeeded();
-  await expect(page.getByText("Your profile key is created on this device.")).toBeInViewport();
+  await page.getByTestId("ink-ember").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("ink-ember")).toBeInViewport();
   await expect(page.getByTestId("continue")).toBeInViewport();
   await shot(page, "profile-low", testInfo);
 });

@@ -401,7 +401,7 @@ test("a profile without a name, and its code", async ({ page }, testInfo) => {
   await shot(page, "share-empty", testInfo);
   await openSettings(page, testInfo, "long");
   await page.getByTestId("open-share").click();
-  await expect(page.getByTestId("add-here").getByTestId("profile-address")).toBeVisible();
+  await expect(page.getByTestId("add-here").getByTestId("letter")).toBeVisible();
   await fits(page);
   await shot(page, "share-long", testInfo);
 });
@@ -420,7 +420,7 @@ test("the picture to share", async ({ page }, testInfo) => {
     image.style.width = "390px";
     return [image.naturalWidth, image.naturalHeight];
   }, fakePeople[0]?.npub ?? "");
-  expect(data).toEqual([1440, 1620]);
+  expect(data).toEqual([1440, 1980]);
   await page.locator("img").screenshot({ path: `evidence/242/share-picture-${testInfo.project.name}.png` });
 });
 
@@ -430,9 +430,10 @@ test("New chat leads to an invite link and the own code", async ({ page, context
   await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
   await goto(page);
   await page.getByTestId("new-chat").click();
-  // A new one-time invite (#393): a phone shares it (here: copied, as there is no share sheet); a computer copies it
+  // A new one-time invite (#393): a phone shares it from Add someone (here: copied, as there is no share sheet); a computer copies it
   // (d-new-chat) and shows it in "Invite people".
-  await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
+  if (!isDesktop(testInfo)) await page.getByTestId("new-chat-add-here").click();
+  await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "share-invite-link").click();
   await expect(page.getByTestId("toast")).toContainText(isDesktop(testInfo) ? "Invite link copied" : "Invite copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
     /^(I am on peoples\.chat now\. Tap to chat with me: )?https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/,
@@ -443,7 +444,7 @@ test("New chat leads to an invite link and the own code", async ({ page, context
     await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
   }
   // "Add someone who is here" (#392): the own code with a one-time invite.
-  await page.getByTestId("new-chat-add-here").click();
+  if (isDesktop(testInfo)) await page.getByTestId("new-chat-add-here").click();
   await expect(page.getByTestId("add-here").getByTestId("invite-code")).toBeVisible();
 });
 

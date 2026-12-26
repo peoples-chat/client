@@ -153,10 +153,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
               data-testid="chat-search"
             />
           </div>
-          <RadioBanner />
           <div className="chat-filters">
             <ChatFilterChips selected={shown} onSelect={setFilter} radio={radio} />
           </div>
+          <RadioBanner />
           <DeviceBanner shown={card === "device"} />
           {card === "history" && <AccountHistoryNotices history={history} />}
           {card === "people" && dayOne.card && <PeopleCardView card={dayOne.card} steps={firstSteps} />}

@@ -42,6 +42,7 @@ export function SetUpGroup({ scope, group }: { scope: ChatScope; group: NewGroup
           {/* 84 px, as m-group-new-name draws it. */}
           <ProfilePhotoField
             size={84}
+            group
             name={draft.name}
             icon={normalizedName(draft.name) === "" ? "users" : undefined}
             photo={draft.photo}
@@ -52,6 +53,8 @@ export function SetUpGroup({ scope, group }: { scope: ChatScope; group: NewGroup
           <TextField
             ref={nameField}
             label={t(alone ? "newGroup.name" : "newGroup.name-optional")}
+            hideLabel
+            placeholder={t("newGroup.called")}
             value={draft.name}
             onChange={(name) => change({ name })}
             helper={t(alone ? "newGroup.name-required-hint" : "newGroup.name-optional-hint")}

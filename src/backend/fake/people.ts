@@ -57,7 +57,7 @@ export function chatMembers(accountIdHex: string): FakeChatMembers[] {
     .sort((a, b) => b.at - a.at);
 }
 
-const colours = ["#7a6ff0", "#2f9e8f", "#d9822b", "#c2528b", "#4f8f3a"];
+const colours = ["#6a2c4f", "#2f7d3b", "#e8813a", "#cd3436", "#231a1b"];
 
 /** A drawn portrait, always the same for a path: no initials, so that it is told from a missing picture. */
 export function fakeAvatarUrl(path: string): string {
@@ -79,7 +79,7 @@ function fakePreviewPicture(path: string): string | null {
   // A browser test holds this address: the picture never comes.
   if (path.endsWith("/slow.jpg")) return "/fake-pictures/slow.png";
   const drawing =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 124"><rect width="256" height="124" fill="#5b8fd6"/>` +
-    `<circle cx="200" cy="34" r="16" fill="#f7d774"/><path d="M0 124 L70 52 L120 96 L170 60 L256 124 Z" fill="#2f6b4f"/></svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 124"><rect width="256" height="124" fill="#e8813a"/>` +
+    `<circle cx="200" cy="34" r="16" fill="#f2cf2a"/><path d="M0 124 L70 52 L120 96 L170 60 L256 124 Z" fill="#6a2c4f"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
 }

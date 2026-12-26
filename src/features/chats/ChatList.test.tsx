@@ -57,7 +57,7 @@ const row = (number: number) => screen.findByTestId(`chat-${chatId(number)}`);
 const titles = () => within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem").map((item) => item.dataset.id);
 /** A screen or so; not past the end, where jsdom does not stop. */
 async function down(scroller: HTMLElement) {
-  scroller.scrollTop += 38 * 68;
+  scroller.scrollTop += 38 * 76;
   await act(async () => void fireEvent.scroll(scroller));
   await act(() => new Promise((done) => setTimeout(done, 200)));
 }
@@ -132,7 +132,7 @@ describe("the list", () => {
     await row(1);
     expect(titles().length).toBeLessThan(40);
     const scroller = screen.getByTestId("chat-scroller");
-    scroller.scrollTop = 45 * 68;
+    scroller.scrollTop = 45 * 76;
     fireEvent.scroll(scroller);
     await row(52);
     await waitFor(() => expect(backend.calls("pageChatListWindow").map(([, , direction]) => direction)).toEqual(["forward"]));
@@ -144,7 +144,7 @@ describe("the list", () => {
     await row(1);
     vi.useFakeTimers();
     const scroller = screen.getByTestId("chat-scroller");
-    scroller.scrollTop = 10 * 68;
+    scroller.scrollTop = 10 * 76;
     fireEvent.scroll(scroller);
     act(() => void vi.advanceTimersByTime(149));
     expect(backend.calls("setChatListWindowAnchor")).toEqual([]);
@@ -207,7 +207,7 @@ describe("the list", () => {
     show(manyChats(40));
     await row(1);
     const scroller = screen.getByTestId("chat-scroller");
-    scroller.scrollTop = 680;
+    scroller.scrollTop = 760;
     fireEvent.scroll(scroller);
     const opened = await row(12);
     scroller.scrollTop = 690;
@@ -230,7 +230,7 @@ describe("the list", () => {
     show(manyChats(40));
     (await row(1)).focus();
     const scroller = screen.getByTestId("chat-scroller");
-    scroller.scrollTop = 30 * 68;
+    scroller.scrollTop = 30 * 76;
     fireEvent.scroll(scroller);
     await row(35);
     expect(document.activeElement).toBe(await row(1));

@@ -14,21 +14,24 @@ export function memberSubtitle(memberCount: number | null, direct: boolean, t: T
 export type HeaderSecondary =
   | { type: "connecting" }
   | { type: "retention"; seconds: number; subtitle: string | null }
-  | { type: "subtitle"; subtitle: string | null };
+  /** `encrypted`: a chat of two has no members to count, and says what keeps it private. */
+  | { type: "subtitle"; subtitle: string | null; encrypted?: boolean };
 
 /** While the runtime starts again the header says so, in place of the members; then the timer of messages that disappear. */
 export function headerSecondary({
   warmingUp,
   subtitle,
   retentionSeconds,
+  encrypted = false,
 }: {
   warmingUp: boolean;
   subtitle: string | null;
   retentionSeconds: number;
+  encrypted?: boolean;
 }): HeaderSecondary {
   if (warmingUp) return { type: "connecting" };
   if (retentionSeconds > 0) return { type: "retention", seconds: retentionSeconds, subtitle };
-  return { type: "subtitle", subtitle };
+  return { type: "subtitle", subtitle, ...(encrypted && subtitle === null && { encrypted }) };
 }
 
 const week = 7 * 86_400;

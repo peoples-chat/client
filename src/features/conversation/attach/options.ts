@@ -65,7 +65,7 @@ export function availableOptions(can: AttachmentCapabilities): AttachmentOption[
 export const drawerSlots = 4;
 
 /** What m-attach's row always shows, where it is offered; the rest is behind More. */
-const mainOptions: readonly AttachmentOption[] = ["photosAndVideos", "camera", "files"];
+const mainOptions: readonly AttachmentOption[] = ["photosAndVideos", "camera", "files", "poll"];
 
 /**
  * The phone's drawer (m-attach): one row. When everything offered fits in it, it is all there and More is left out, as the

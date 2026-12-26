@@ -45,9 +45,9 @@ test("Share screen opens the picker; a window goes out in place of the camera un
   const button = page.getByTestId("call-screen");
   await expect(button).toHaveAccessibleName("Share screen");
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  // After Mute, before End call (d-call's order, with 1.7.3's Speaker first).
-  const order = await page.locator(".call-footer button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-testid")));
-  expect(order).toEqual(["call-speaker", "call-camera", "call-mute", "call-screen", "call-end"]);
+  // In the header, before the speaker: under the call are the three that matter.
+  const order = await page.locator(".call-screen button[data-testid]").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-testid")));
+  expect(order).toEqual(["call-minimise", "call-screen", "call-speaker", "call-mute", "call-end", "call-camera"]);
 
   await button.click();
   const picker = page.getByTestId("screen-picker");

@@ -14,6 +14,7 @@ import { classes, Icon, Sheet } from "../../../ui";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { MessageActions } from "./actions";
+import { Writing } from "./Writing";
 import { npubOf } from "./bech32";
 import { bodyText, type BuiltMarkdown, type BuildContext, excerpt } from "./markdown";
 import { MarkdownView } from "./MarkdownView";
@@ -96,7 +97,7 @@ function SystemRow({ message, identities, ownAccountIdHex }: MessageProps) {
   if (text === null) return null;
   return (
     <div className="message-system" data-testid="system-row">
-      <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} stroke={2.2} />
+      <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} />
       <span>{text}</span>
     </div>
   );
@@ -109,7 +110,7 @@ function CallLineRow({ message, ownAccountIdHex }: MessageProps) {
   const { text, missed } = callLineView(message.call, ownAccountIdHex, t);
   return (
     <div className="message-system" data-testid="call-line" data-missed={missed || undefined}>
-      <Icon name={message.call.video ? "video" : "phone"} size={14} stroke={2.2} />
+      <Icon name={message.call.video ? "video" : "phone"} size={14} />
       <span>{text}</span>
     </div>
   );
@@ -173,7 +174,7 @@ function Bubble({
   // The notice takes the place of the time, but not of what else is said there.
   const saysTime = footer && (!onFailed || row.edit !== null || row.hasReports);
   const emoji = standaloneEmoji(kind, row, quote !== null, markdown);
-  // In a word under the user's newest message once it went out (U10). One that waits keeps its clock, a failed one its
+  // In a word at the user's newest message once it went out (U10), for a screen reader: everyone else sees the tick. One that waits keeps its clock, a failed one its
   // notice, and one that went by radio its radio line (m-chat-radio).
   const saysSent = newest && mine && state === "sent" && radio === null && !row.deleted;
   const footerView = (
@@ -190,7 +191,9 @@ function Bubble({
   );
   // In a group somebody else's messages have a lane beside them, with their picture at the end of their run and their
   // name, in their colour, at its start (MessageBubble.swift: GroupMessageIdentityLane, showsSenderName).
-  const laned = !mine && group && !choosing;
+  // A poll is everybody's: a card as wide as the chat, without a lane.
+  const poll = kind === "poll" && row.poll !== null && row.poll !== undefined && !row.deleted;
+  const laned = !mine && group && !choosing && !poll;
   const sender = !mine && group && cluster.startsCluster && (
     <Sender row={row} name={name} tone={toneOf(senderTones, row.sender)} actions={actions} />
   );
@@ -229,7 +232,7 @@ function Bubble({
     );
   return (
     <div
-      className={classes("message", mine && "message-own", laned && "message-laned")}
+      className={classes("message", mine && "message-own", laned && "message-laned", poll && "message-poll")}
       role="group"
       aria-label={mine ? t("messages.message-from-you") : t("messages.message-from", { name })}
       data-testid="message"
@@ -253,7 +256,7 @@ function Bubble({
         />
       )}
       {saysSent && (
-        <p className="message-status" data-testid="message-sent">
+        <p className="ui-visually-hidden" data-testid="message-sent">
           {t("messages.sent")}
         </p>
       )}
@@ -327,8 +330,8 @@ function SenderAvatar({ row, name, actions }: { row: TimelineMessageRecord; name
   );
 }
 
-/** White Noise's lane: 30 points, 7 from the bubble (MessageBubble.swift, GroupMessageIdentityLane). */
-const laneWidth = 30;
+/** White Noise's lane, a little wider: 34, 7 from the bubble (MessageBubble.swift, GroupMessageIdentityLane). */
+const laneWidth = 34;
 
 function standaloneEmoji(kind: BubbleKind, row: TimelineMessageRecord, quotes: boolean, markdown: BuiltMarkdown): string | null {
   const stands = kind === "chat" && !row.deleted && !quotes && !row.sticker && row.media.length === 0 && !markdown.truncated;
@@ -367,7 +370,11 @@ function Content({
       <div className="message-agent" data-testid="agent-activity">
         <span className="message-note">
           {agent.text}
-          <Icon name={agent.icon} size={15} label={agent.statusInIcon ? (agent.status ?? undefined) : undefined} />
+          {agent.icon === "more" ? (
+            <Writing label={agent.status ?? undefined} />
+          ) : (
+            <Icon name={agent.icon} size={15} label={agent.statusInIcon ? (agent.status ?? undefined) : undefined} />
+          )}
         </span>
         {!agent.statusInIcon && agent.status && agent.status !== agent.text && <small>{agent.status}</small>}
       </div>
@@ -498,7 +505,7 @@ function Footer({
     <div className={classes(visible ? "message-meta" : "ui-visually-hidden", radio && "message-meta-radio")} data-testid="message-meta">
       {radio && (
         <span className="message-radio" data-testid="message-radio">
-          <Icon name="radio" size={12} stroke={2.4} />
+          <Icon name="radio" size={12} />
           {t("radio.meta")}
         </span>
       )}
@@ -518,7 +525,7 @@ function Footer({
       <span>{time}</span>
       {mine && mark && markIcon && (
         <span className={byRadio === "confirmed" ? "message-mark-radio" : `message-mark-${state}`} data-testid="delivery">
-          <Icon name={markIcon} size={15} stroke={2.3} label={markLabel} />
+          <Icon name={markIcon} size={15} label={markLabel} />
         </span>
       )}
     </div>

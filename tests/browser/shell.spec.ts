@@ -38,7 +38,7 @@ test("shell", async ({ page }, testInfo) => {
   if (desktop) expect((await page.getByTestId("rail").boundingBox())?.width).toBe(68);
 
   // The colours follow the system.
-  await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(18, 26, 21)" : "rgb(253, 253, 251)");
+  await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(31, 22, 23)" : "rgb(244, 234, 214)");
   await fits(page);
 
   await expect(page.getByText("Weekend trip")).toHaveCount(1);

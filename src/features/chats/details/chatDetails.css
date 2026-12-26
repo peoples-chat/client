@@ -16,7 +16,7 @@
 /* d-details draws a smaller name in its 280 px column, as its picture. */
 .details[data-beside] .chat-details .profile-name {
   margin-top: 8px;
-  font-size: var(--text-title-name);
+  font-size: var(--text-hero);
 }
 
 .chat-details-error {

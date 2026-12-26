@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useBackStep } from "../shell/useHistoryDepth";
+import { twoColumnsFrom, useWindowWidth } from "../shell/layout";
 import { BackButton, Button, IconButton } from "./Button";
 import { classes } from "./classes";
 
@@ -63,6 +64,8 @@ export interface ModalProps {
   closable?: boolean;
   /** Opened from the call screen, which is over the other sheets: this one goes over it (the screen picker, #1068). */
   aboveCalls?: boolean;
+  /** On a phone it is a page of its own, with Back where the others have Close. */
+  page?: boolean;
   "data-testid"?: string;
 }
 
@@ -75,6 +78,7 @@ function Modal({
   dismissible = true,
   closable = true,
   aboveCalls = false,
+  page = false,
   kind,
   describedBy,
   ...rest
@@ -83,6 +87,7 @@ function Modal({
   const layer = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ start: number; by: number } | null>(null);
+  const narrow = useWindowWidth() < twoColumnsFrom;
   const leave = closable ? onClose : (onBack ?? onClose);
 
   const latest = useRef({ onClose: leave, dismissible });
@@ -123,7 +128,7 @@ function Modal({
   return createPortal(
     <div
       ref={layer}
-      className={classes("ui-scrim", `ui-scrim-${kind}`, aboveCalls && "ui-scrim-above-calls")}
+      className={classes("ui-scrim", `ui-scrim-${kind}`, aboveCalls && "ui-scrim-above-calls", page && "ui-scrim-page")}
       data-testid={rest["data-testid"] && `${rest["data-testid"]}-scrim`}
       // A press that starts on the panel, such as a text selection, and ends on the scrim does not close it.
       onPointerDown={(event) => {
@@ -146,7 +151,7 @@ function Modal({
         aria-labelledby={titleId}
         aria-describedby={describedBy}
         tabIndex={-1}
-        className={classes("ui-modal", `ui-modal-${kind}`)}
+        className={classes("ui-modal", `ui-modal-${kind}`, page && "ui-modal-page")}
         style={drag ? { transform: `translateY(${drag.by}px)`, transition: "none" } : undefined}
         data-testid={rest["data-testid"]}
       >
@@ -181,7 +186,8 @@ function Modal({
           {kind !== "alert" && closable && (
             <span className="ui-modal-close">
               <IconButton
-                icon="close"
+                icon={page && narrow ? "chevron-left" : "close"}
+                size={page && narrow ? 26 : undefined}
                 label={t("ui.close")}
                 disabled={!dismissible}
                 data-testid="sheet-close"

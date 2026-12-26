@@ -46,7 +46,7 @@ export interface PhotoTools {
   crop(source: CropSource, crop: Crop): Promise<ProfilePhoto>;
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
@@ -75,6 +75,14 @@ async function base64(blob: Blob): Promise<string> {
   let text = "";
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return btoa(text);
+}
+
+/** A picture the app draws itself, as a photo. */
+export async function drawnPhoto(side: number, draw: (context: CanvasRenderingContext2D) => void): Promise<ProfilePhoto> {
+  const canvas = document.createElement("canvas");
+  draw(drawingOn(canvas, side, side));
+  const blob = await encoded(canvas, "image/jpeg");
+  return { data: await base64(blob), mediaType: blob.type, dim: `${side}x${side}` };
 }
 
 /** Drawing it again leaves the place and the camera behind that the file tells of. */

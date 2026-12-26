@@ -30,8 +30,11 @@ import type { Invite } from "../lock/links";
 import { InvitedHeader } from "./InvitedHeader";
 import { hasCamera } from "./photo";
 import { ProfilePhotoField } from "./ProfilePhotoField";
-import type { IdentityAccount } from "./service";
+import type { Stamp } from "../../ui/stamp";
+import type { IdentityAccount, ProfilePhoto } from "./service";
 import { requiresRecovery } from "./signUpDraft";
+import { StampPicker } from "./StampPicker";
+import { stampPhoto, suggestedStamp } from "./stampPhoto";
 import { StepBack } from "./StepBack";
 
 const failureText: Record<SignUpFailure, MessageKey> = {
@@ -45,13 +48,17 @@ const failureText: Record<SignUpFailure, MessageKey> = {
   tooLarge: "errors.too-large-other",
 };
 
-function actionTitle(state: SignUpState): MessageKey {
+function actionTitle(state: SignUpState, action: MessageKey = "onboarding.thats-me"): MessageKey {
   if (isResetPending(state)) return "onboarding.start-over";
   if (state.phase === "finishingSetup") return "onboarding.finishing-setup";
   if (state.phase === "savingProfile") return "onboarding.saving";
   if (isSubmitting(state)) return "onboarding.signing-up";
-  return "onboarding.continue";
+  return action;
 }
+
+/** Longer than drawing a stamp takes anywhere. After it they go on without its picture. */
+const drawingMs = 3000;
+const sleep = (ms: number) => new Promise<null>((done) => setTimeout(() => done(null), ms));
 
 export function CreateProfile({
   step = null,
@@ -128,16 +135,55 @@ export function CreateProfile({
     }
   });
 
-  const busy = isBusy(state) || retrying;
+  // Their stamp, until they choose a photo (or take the stamp's picture away again). It is made a photo when they go on.
+  const [stamp, setStamp] = useState<Stamp | null>(suggestedStamp);
+  const [stamped, setStamped] = useState<ProfilePhoto | null>(null);
+  const own = state.photo !== null && state.photo === stamped;
+  const lastStamp = useRef(stamp ?? { pattern: "weave", ink: "leaf" } as Stamp);
+  const [printing, setPrinting] = useState(false);
+
+  const busy = isBusy(state) || retrying || printing;
   const blocked = state.restorationBlocked;
   const resetPending = isResetPending(state);
-  const failure = ready && !busy && !blocked && state.failures > seen ? state.failure : null;
+  const failure =
+    ready && !busy && !blocked && state.failures > seen && !(own && state.failure === "photoUpload") ? state.failure : null;
   const forget = () => setSeen({ model, count: state.failures });
 
   const submit = () => {
     if (resetPending) setAsks("startOver");
-    else void model.submit(signal(), enter);
+    else void send();
   };
+
+  const send = async () => {
+    const until = signal();
+    if (!invite && stamp && model.state().photo === null) {
+      setPrinting(true);
+      // Without a picture the others see the key's own print: a stamp that cannot be drawn keeps nobody out.
+      const photo = await Promise.race([stampPhoto(stamp), sleep(drawingMs)]).catch(() => null);
+      setPrinting(false);
+      if (until.aborted) return;
+      try {
+        model.acceptPhoto(photo);
+        setStamped(photo);
+      } catch {
+        // Not kept on this device: it goes on without one.
+      }
+    }
+    await model.submit(until, enter);
+  };
+  // Nor does one that cannot be uploaded: only a photo somebody took themselves is worth asking about.
+  const latestEnter = useRef(enter);
+  useEffect(() => {
+    latestEnter.current = enter;
+    if (stamp) lastStamp.current = stamp;
+  });
+  useEffect(() => {
+    if (state.failure !== "photoUpload" || !stamped || model.state().photo !== stamped) return;
+    setStamp(null);
+    setStamped(null);
+    model.acceptPhoto(null);
+    void model.submit(signal(), latestEnter.current);
+  }, [state.failure, stamped, model]);
 
   const startOver = async () => {
     forget();
@@ -178,7 +224,11 @@ export function CreateProfile({
       disabled={busy || resetPending}
       camera={hasCamera()}
       tools={signUp.photos}
-      onChange={model.acceptPhoto}
+      stamp={invite ? undefined : (stamp ?? undefined)}
+      onChange={(photo) => {
+        model.acceptPhoto(photo);
+        if (photo === null) setStamp(null);
+      }}
     />
   );
 
@@ -196,15 +246,11 @@ export function CreateProfile({
         ) : (
           <header className="onboarding-header">
             <StepBack disabled={!ready || busy} onClick={onClose} />
-            {step === null ? (
-              <h1>{t("onboarding.your-profile")}</h1>
-            ) : (
-              <div className="onboarding-title">
-                <h1>{t("onboarding.your-profile")}</h1>
-                <p className="onboarding-step" data-testid="create-profile-step">
-                  {t("onboarding.step-of", { step, steps: 2 })}
-                </p>
-              </div>
+            <h1 className="title-cut">{t("onboarding.nice-to-meet-you")}</h1>
+            {step !== null && (
+              <p className="ui-visually-hidden" data-testid="create-profile-step">
+                {t("onboarding.step-of", { step, steps: 2 })}
+              </p>
             )}
             {more}
           </header>
@@ -248,10 +294,12 @@ export function CreateProfile({
             }}
           >
             <main className="profile-fields">
-              {!invite && photoField()}
+              {!invite && photoField(128)}
               <TextField
                 label={t("onboarding.name")}
-                helper={t("onboarding.name-helper")}
+                hideLabel={!invite}
+                placeholder={invite ? undefined : t("onboarding.name-placeholder")}
+                helper={invite ? t("onboarding.name-helper") : undefined}
                 value={state.displayName}
                 onChange={(displayName) => model.edit({ displayName })}
                 disabled={busy || resetPending}
@@ -278,16 +326,27 @@ export function CreateProfile({
                   </span>
                 </div>
               )}
-              <InfoCard icon="key">{t("onboarding.key-on-device")}</InfoCard>
+              {invite && <InfoCard icon="key">{t("onboarding.key-on-device")}</InfoCard>}
+              {!invite && (
+                <StampPicker
+                  stamp={stamp ?? lastStamp.current}
+                  chosen={stamp !== null && (state.photo === null || own)}
+                  disabled={busy || resetPending}
+                  onChange={(next) => {
+                    if (state.photo !== null) model.acceptPhoto(null);
+                    setStamp(next);
+                  }}
+                />
+              )}
             </main>
             <footer className="profile-footer">
               <Button
                 type="submit"
-                loading={isSubmitting(state) || state.resetting}
+                loading={isSubmitting(state) || state.resetting || printing}
                 disabled={!busy && !resetPending && !hasValidName(state)}
                 data-testid="continue"
               >
-                {t(actionTitle(state))}
+                {t(invite ? actionTitle(state, "onboarding.continue") : actionTitle(state))}
               </Button>
               {invite && onSignIn && (
                 <Button emphasis="text" disabled={busy} onClick={onSignIn} data-testid="invited-sign-in">

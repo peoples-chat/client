@@ -24,50 +24,49 @@ const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const plus = (page: Page) => page.getByTestId("attach-button");
 const drawer = (page: Page) => page.getByTestId("attach-sheet");
 
-test("the drawer is Photos and videos, Camera, File and More; More holds the rest; the desktop menu has the same order", async ({
+test("the drawer is Photos and videos, Camera, File, asking everyone and More; More holds the rest; the desktop menu has the same order", async ({
   page,
 }, testInfo) => {
   await open(page, "&phone-media&others&more");
   await plus(page).click();
   if (isDesktop(testInfo)) {
     const menu = page.getByRole("menu", { name: "Add attachment" });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Photos and videos", "Camera", "File", "Poll", "Location", "Contact"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Photos and videos", "Camera", "File", "Ask everyone something", "Location", "Contact"]);
     await expect(menu.getByRole("menuitem", { name: "Stickers" })).toHaveCount(0);
     await shot(page, "menu", testInfo);
     await menu.getByRole("menuitem", { name: "Location" }).click();
     expect(await page.evaluate(() => window.chosen)).toBe("location");
     return;
   }
-  await expect(drawer(page).locator(".attach-option")).toHaveText(["Photos and videos", "Camera", "File", "More"]);
-  // One row: the four share a top.
+  await expect(drawer(page).locator(".attach-option")).toHaveText(["Photos and videos", "Camera", "File", "Ask everyone something", "More"]);
+  // One under the other.
   const tops = await drawer(page)
     .locator(".attach-option")
     .evaluateAll((options) => options.map((option) => Math.round(option.getBoundingClientRect().top)));
-  expect(new Set(tops).size).toBe(1);
+  expect(tops).toEqual([...new Set(tops)].sort((a, b) => a - b));
   await shot(page, "drawer", testInfo);
 
   await page.getByTestId("attach-option-more").click();
   await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
-  await expect(drawer(page).locator(".attach-option")).toHaveText(["Poll", "Location", "Contact"]);
+  await expect(drawer(page).locator(".attach-option")).toHaveText(["Location", "Contact"]);
   await expect(drawer(page).getByTestId("sheet-close")).toHaveCount(0);
   await shot(page, "more", testInfo);
 
-  // The system's back steps back to the row, and the next closes the drawer; the chat stays.
+  // The system's back steps back to the first page, and the next closes the drawer; the chat stays.
   await page.goBack();
-  await expect(drawer(page).locator(".attach-option")).toHaveText(["Photos and videos", "Camera", "File", "More"]);
+  await expect(drawer(page).locator(".attach-option")).toHaveText(["Photos and videos", "Camera", "File", "Ask everyone something", "More"]);
   await page.getByTestId("attach-option-more").click();
   await drawer(page).getByTestId("sheet-back").click();
-  await expect(page.getByRole("dialog", { name: "Add attachment" })).toBeVisible();
-  await page.getByTestId("attach-option-more").click();
+  await expect(page.getByRole("dialog", { name: "Send something" })).toBeVisible();
   await page.getByTestId("attach-option-poll").click();
   expect(await page.evaluate(() => window.chosen)).toBe("poll");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("with what exists today the drawer is one row with Poll and no More (5.2.30)", async ({ page }, testInfo) => {
+test("with what exists today the drawer is one page with asking everyone and no More (5.2.30)", async ({ page }, testInfo) => {
   await open(page, "&phone-media&others");
   await plus(page).click();
-  const names = ["Photos and videos", "Camera", "File", "Poll"];
+  const names = ["Photos and videos", "Camera", "File", "Ask everyone something"];
   if (isDesktop(testInfo)) {
     await expect(page.getByRole("menu", { name: "Add attachment" }).getByRole("menuitem")).toHaveText(names);
     return;

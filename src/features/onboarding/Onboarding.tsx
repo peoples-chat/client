@@ -6,7 +6,8 @@ import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
 import { useT } from "../../i18n";
 import { twoColumnsFrom, useWindowWidth } from "../../shell/layout";
-import { BackButton, Button, Logo } from "../../ui";
+import { BackButton, Button, LiveArt } from "../../ui";
+import { welcoming } from "../../ui/art/LiveArt";
 import { oweNotificationQuestion } from "../notifications/question";
 import { CreateProfile } from "./CreateProfile";
 import { useOptionalSignIn, useSignUp, useSignUpModel } from "./context";
@@ -196,11 +197,10 @@ function Welcome({
         </header>
       )}
       <main className="welcome">
+        <LiveArt className="welcome-people" draw={welcoming} />
         <div className="welcome-brand">
-          <Logo />
           <h1>{t("app.name")}</h1>
           <p className="welcome-tagline">{t("onboarding.tagline")}</p>
-        </div>
         <div className="welcome-actions">
           {keyMissing.length > 0 && (
             <p className="welcome-key-missing" role="status" data-testid="key-missing-notice">
@@ -253,6 +253,7 @@ function Welcome({
               <p className="welcome-note">{t("onboarding.no-phone-number")}</p>
             </>
           )}
+        </div>
         </div>
       </main>
     </div>

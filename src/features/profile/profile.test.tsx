@@ -871,11 +871,11 @@ describe("the own code and link", () => {
     await press("copy-link");
     await waitFor(() => expect(copied).toEqual([link]));
     await press("show-code");
-    // "Your code" is "Add someone who is here" with the profile link, which is kept and passed on.
+    // "My code" is the page of "Add someone" with the profile link, which is kept and passed on.
     const sheet = await shown("add-here");
-    expect(within(sheet).getByRole("heading", { name: "Add someone who is here" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "My code" })).toBeTruthy();
     expect(within(sheet).getByRole("img", { name: "Profile QR code" })).toBeTruthy();
-    expect(within(sheet).getByTestId("profile-name").textContent).toBe("Ava Lind");
+    expect(within(sheet).getByTestId("letter").textContent).toBe("Ava Lind wants to be on your wavelength");
     expect(within(sheet).getByText("Scan to connect.")).toBeTruthy();
     expect(within(sheet).queryByTestId("invite-code")).toBeNull();
     expect(within(sheet).getByTestId("share-picture")).toBeTruthy();
@@ -924,7 +924,7 @@ describe("the own code and link", () => {
   });
 
   it("leave the link when the code cannot be made", () => {
-    render(<CodeToShow npub={"x".repeat(200)} name="Emil" />);
+    render(<CodeToShow npub={"x".repeat(200)} from={{ name: "Emil", publicKey: self.accountIdHex, src: null }} />);
     expect(screen.getByText("QR code unavailable")).toBeTruthy();
     expect(screen.getByTestId("copy-own-link")).toBeTruthy();
     expect(screen.queryByTestId("share-picture")).toBeNull();
@@ -949,7 +949,7 @@ describe("the own code and link", () => {
   });
 
   it("say when the picture could not be made", async () => {
-    render(<CodeToShow npub={self.npub} name="Emil" />);
+    render(<CodeToShow npub={self.npub} from={{ name: "Emil", publicKey: self.accountIdHex, src: null }} />);
     // jsdom draws nothing.
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     await press("share-picture");

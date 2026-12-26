@@ -22,7 +22,8 @@ import {
   storeNickname,
 } from "./nicknames";
 import { parseLink, scannedProfile } from "../lock/links";
-import { formatBits, qrModules, qrPath, quietZone, versionBits } from "./qrCode";
+import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
+import { qrArt } from "./qrArt";
 import {
   canFollow,
   draftOf,
@@ -270,6 +271,52 @@ describe("the code", () => {
     return jsQR(pixels, size, size)?.data ?? null;
   }
 
+  /** Reads the drawing of a code as a camera would: its outlines filled dark, `scale` pixels to a module. */
+  function scannedArt(text: string, scale: number): string | null {
+    const code = qrArt(text);
+    if (!code) return null;
+    const size = code.size * scale;
+    const pixels = new Uint8ClampedArray(size * size * 4).fill(255);
+    for (const [path, evenOdd] of [[code.marks, false], [code.rings, true]] as const) {
+      const crossings: (readonly [number, number])[][] = Array.from({ length: size }, () => []);
+      for (const part of path.split("Z").filter(Boolean)) {
+        const numbers = (part.match(/-?[\d.]+/g) ?? []).map((n) => Number(n) * scale);
+        const outline = Array.from({ length: numbers.length / 2 }, (_, i) => [numbers[i * 2] ?? 0, numbers[i * 2 + 1] ?? 0] as const);
+        outline.forEach(([x1, y1], i) => {
+          const [x2, y2] = outline[(i + 1) % outline.length] ?? [x1, y1];
+          for (let y = Math.floor(Math.min(y1, y2)); y <= Math.max(y1, y2); y++) {
+            const row = y + 0.5;
+            if (y1 <= row !== y2 <= row) crossings[y]?.push([x1 + ((row - y1) / (y2 - y1)) * (x2 - x1), y2 > y1 ? 1 : -1]);
+          }
+        });
+      }
+      crossings.forEach((row, y) => {
+        row.sort(([a], [b]) => a - b);
+        let winding = 0;
+        row.forEach(([from, way], i) => {
+          winding += evenOdd ? 1 : way;
+          if (evenOdd ? winding % 2 === 0 : winding === 0) return;
+          for (let x = Math.round(from); x < Math.round(row[i + 1]?.[0] ?? from); x++) pixels.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3);
+        });
+      });
+    }
+    // A camera is never sharp to the pixel: each is the middle of the 25 around it.
+    const seen = pixels.map((value, at) => {
+      if (at % 4 === 3) return value;
+      let sum = 0;
+      for (const dy of [-2, -1, 0, 1, 2]) for (const dx of [-2, -1, 0, 1, 2]) sum += pixels[at + (dy * size + dx) * 4] ?? 255;
+      return sum / 25;
+    });
+    return jsQR(seen, size, size)?.data ?? null;
+  }
+
+  it("is still read by a camera, cut in lino", () => {
+    for (const text of [link, profileLink(npubOf(id("2"))), profileLink(npubOf(id("3"))), "https://on.peoples.chat/i/abc", "x".repeat(62), "x".repeat(106)]) {
+      // As large as it is in a frame of our scanner (frames.ts).
+      expect(scannedArt(text, 8), `${text.length} letters`).toBe(text);
+    }
+  });
+
   it("has the standard's version information from version 7", () => {
     expect(versionBits(7).toString(16)).toBe("7c94");
     expect(versionBits(8).toString(16)).toBe("85bc");
@@ -306,12 +353,17 @@ describe("the code", () => {
 
   it("is none for text that is too long", () => {
     expect(qrModules("x".repeat(181))).toBeNull();
-    expect(qrPath("x".repeat(181))).toBeNull();
+    expect(qrArt("x".repeat(181))).toBeNull();
   });
 
   it("has white around it", () => {
-    const code = qrPath(link);
+    const code = qrArt(link);
     expect(code?.size).toBe(41 + 2 * quietZone);
-    expect(code?.path.startsWith(`M${quietZone} ${quietZone}h1`)).toBe(true);
+    // An edge cut by hand wavers, by less than half a module.
+    for (const path of [code?.marks, code?.rings]) {
+      const numbers = (path?.match(/-?[\d.]+/g) ?? []).map(Number);
+      expect(Math.min(...numbers)).toBeGreaterThan(quietZone - 0.4);
+      expect(Math.max(...numbers)).toBeLessThan(41 + quietZone + 0.4);
+    }
   });
 });

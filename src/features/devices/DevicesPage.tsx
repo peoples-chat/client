@@ -92,6 +92,12 @@ export function DevicesPage() {
           <Requests state={state} links={links} />
           <OtherProfiles state={state} links={links} />
           <Devices state={state} links={links} onOpen={setOpen} />
+          <div className="device-footer">
+            <Button data-testid="add-device" onClick={() => links.present({ type: "codeLink" })}>
+              {t("devices.add-device")}
+            </Button>
+          </div>
+          {state.devices !== null && !hasDeviceGroup(state) && <JoinByCode links={links} />}
           {state.snapshot && state.snapshot.moves.length > 0 && <Moves {...acting} />}
           {state.keyPackageRefreshOverdue && (
             <div className="device-card" data-testid="key-package-overdue">
@@ -108,11 +114,6 @@ export function DevicesPage() {
             data-testid="open-devices-advanced"
             onClick={() => setAdvanced(true)}
           />
-          <div className="device-footer">
-            <Button icon="plus" data-testid="add-device" onClick={() => links.present({ type: "codeLink" })}>
-              {t("devices.add-device")}
-            </Button>
-          </div>
         </>
       )}
       <RunError error={error} />
@@ -316,30 +317,16 @@ function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) 
   if (state.devices === null) return <LoadingState />;
   if (!hasDeviceGroup(state)) {
     return (
-      <section aria-labelledby="your-devices" data-testid="not-linked">
-        {heading}
-        <div className="device-row">
-          <Icon name="smartphone" size={22} />
-          <span className="device-row-text device-muted">{t("devices.not-linked")}</span>
+      <section aria-label={t("devices.your-devices")} data-testid="not-linked">
+        <div className="device-row device-alone">
+          <Icon name="smartphone" size={34} />
+          <span className="device-row-text">{t("devices.not-linked")}</span>
         </div>
         {state.startedFresh && (
           <p className="device-footnote" data-testid="started-fresh">
             {t("devices.started-fresh")}
           </p>
         )}
-        {/* White Noise's Link to Another Device; here a join by code (spike #474). */}
-        <div className="device-actions device-join-actions">
-          <Button
-            size="standard"
-            emphasis="secondary"
-            icon="qr-code"
-            data-testid="link-this-device"
-            onClick={() => links.present({ type: "joinLink" })}
-          >
-            {t("devices.link-this-device")}
-          </Button>
-        </div>
-        <p className="device-footnote">{t("devices.link-footer")}</p>
       </section>
     );
   }
@@ -351,6 +338,26 @@ function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) 
       {otherDevices(state).map((device) => (
         <DeviceRow key={device.slotIdHex} device={device} state={state} onOpen={onOpen} />
       ))}
+    </section>
+  );
+}
+
+/** The other way round: this device is the new one. */
+function JoinByCode({ links }: { links: DeviceLinks }) {
+  const t = useT();
+  return (
+    <section>
+        {/* White Noise's Link to Another Device; here a join by code (spike #474). */}
+        <div className="device-actions device-join-actions">
+          <Button
+            emphasis="secondary"
+            data-testid="link-this-device"
+            onClick={() => links.present({ type: "joinLink" })}
+          >
+            {t("devices.link-this-device")}
+          </Button>
+        </div>
+        <p className="device-footnote">{t("devices.link-footer")}</p>
     </section>
   );
 }

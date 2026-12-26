@@ -110,12 +110,12 @@ test("a video call: the camera is on from the start, then both cameras, Astrid l
     expect(self.x).toBeGreaterThan(peer.x);
     expect(self.y + self.height).toBeLessThanOrEqual(peer.y + peer.height + 1);
   }
-  await expect(page.getByTestId("call-status")).toHaveText(/^00:\d\d$/);
+  await expect(page.getByTestId("call-status")).toHaveText(/^0:\d\d$/);
   await fits(page);
   await shot(page, "video-call", testInfo);
 });
 
-test("Turn camera on in a voice call: the button turns light and says Turn camera off; Off returns to the voice call", async ({ page }, testInfo) => {
+test("Turn camera on in a voice call: the button turns dark and says Turn camera off; Off returns to the voice call", async ({ page }, testInfo) => {
   const id = await open(page, "answered");
   await connect(page);
   const screen = page.getByTestId("call-voice");
@@ -134,12 +134,11 @@ test("Turn camera on in a voice call: the button turns light and says Turn camer
   await expect(page.getByTestId("call-remote-video")).toHaveCount(0);
   await expect(page.getByTestId("call-tile-peer")).toContainText("Astrid Holm");
   expect(await isCameraOn(page, id)).toBe(true);
-  // The pressed button is the design's light one (m-call-group, d-call): the call's text colour, with its background's.
+  // The pressed button is the dark one, with a paper sign on it.
   const colours = await camera.evaluate((button) => {
-    const screenStyle = getComputedStyle(button.closest(".call-screen") as Element);
-    return [getComputedStyle(button).backgroundColor === screenStyle.color, getComputedStyle(button).color === screenStyle.backgroundColor];
+    return [getComputedStyle(button, "::before").backgroundColor, getComputedStyle(button).color];
   });
-  expect(colours).toEqual([true, true]);
+  expect(colours).toEqual(["rgb(35, 26, 27)", "rgb(252, 246, 232)"]);
   await cameraShows(page);
   await fits(page);
   await shot(page, "camera-on", testInfo);
@@ -147,7 +146,7 @@ test("Turn camera on in a voice call: the button turns light and says Turn camer
   await camera.click();
   await expect(camera).toHaveAttribute("aria-pressed", "false");
   await expect(screen).toHaveAttribute("data-video", "false");
-  await expect(page.getByTestId("call-avatar")).toBeVisible();
+  await expect(page.locator(".call-people")).toBeVisible();
   expect(await isCameraOn(page, id)).toBe(false);
   // The camera was let go of.
   expect(await page.evaluate(() => document.querySelectorAll("video").length)).toBe(0);

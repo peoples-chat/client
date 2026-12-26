@@ -171,10 +171,10 @@ describe("typing in the composer", () => {
     expect(renders.timeline).toBe(before.timeline);
   });
 
-  it("on a phone, swaps the mic for Send when the text comes, and not the rows", async () => {
+  it("on a phone, takes the mic away when the text comes, and not the rows; Send stands there all the time", async () => {
     const field = await openClub(390);
     await settle();
-    expect(screen.queryByTestId("composer-send")).toBeNull();
+    expect(button("composer-send").disabled).toBe(true);
     const before = { ...renders };
 
     type(field, "Hi");
@@ -183,7 +183,7 @@ describe("typing in the composer", () => {
 
     fireEvent.change(field, { target: { value: "" } });
     await screen.findByTestId("voice-mic");
-    expect(screen.queryByTestId("composer-send")).toBeNull();
+    expect(button("composer-send").disabled).toBe(true);
     await settle();
     expect(renders.message).toBe(before.message);
     expect(renders.timeline).toBe(before.timeline);

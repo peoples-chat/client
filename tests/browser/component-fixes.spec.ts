@@ -3,6 +3,7 @@
 // tray's backspace key and pressed Emoji/Stickers buttons (m-stickers), and a recording status that says "Recording" once.
 // At both widths, light and dark; the screenshots go to evidence/931.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { iconShapes } from "../../src/ui/iconShapes";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -65,8 +66,7 @@ test("the emoji tray deletes with a backspace key, and its Emoji and Stickers ar
   const remove = tray.getByRole("button", { name: "Delete" });
   await expect(remove).toBeVisible();
   // The backspace glyph: a key shape with a cross in it, not the close cross on its own.
-  await expect(remove.locator("svg path")).toHaveCount(2);
-  await expect(remove.locator("svg path").first()).toHaveAttribute("d", /l-6-7z$/);
+  await expect(remove.locator("svg path")).toHaveAttribute("d", iconShapes.backspace);
   await shot(page, "tray-emoji", testInfo);
   await remove.click();
   await expect(field).toHaveValue("H");

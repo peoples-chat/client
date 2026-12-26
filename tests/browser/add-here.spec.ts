@@ -62,13 +62,13 @@ test("from New chat: the code with an invite link, renewed once somebody joined,
   const errors = watch(page);
   await open(page, testInfo);
   await page.getByTestId("new-chat").click();
-  await expect(page.getByTestId("new-chat-add-here")).toHaveText(/Add someone who is here/);
+  await expect(page.getByTestId("new-chat-add-here")).toHaveText(/Add someone/);
   await page.getByTestId("new-chat-add-here").click();
   const sheet = page.getByTestId("add-here");
-  await expect(sheet.getByRole("heading", { name: "Add someone who is here" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Add someone" })).toBeVisible();
   // A phone scans beside its code; a computer has no camera to.
   await expect(page.getByTestId("add-here-scan")).toHaveCount(isDesktop(testInfo) ? 0 : 1);
-  await expect(sheet.getByText("Ask them to point their camera at this code. You both land in a chat together.")).toBeVisible();
+  await expect(sheet.getByText(/wants to be on your wavelength$/)).toBeVisible();
   await expect(page.getByTestId("turn-off-link")).toBeVisible();
   const first = await sharedLink(page);
   expect(first).toMatch(new RegExp(`^https://on\\.peoples\\.chat/${fakePeople[0]?.npub}#[A-Za-z0-9_-]{22}$`));
@@ -102,7 +102,7 @@ test("Your code: the same screen with the profile link", async ({ page }, testIn
   await toSettings(page, isDesktop(testInfo));
   await page.getByTestId("open-share").click();
   const sheet = page.getByTestId("add-here");
-  await expect(sheet.getByRole("heading", { name: "Add someone who is here" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "My code" })).toBeVisible();
   await expect(sheet.getByRole("img", { name: "Profile QR code" })).toBeVisible();
   await expect(page.getByTestId("invite-code")).toHaveCount(0);
   await expect(page.getByTestId("share-picture")).toBeVisible();

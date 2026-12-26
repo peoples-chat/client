@@ -68,7 +68,7 @@ test("choosing the people", async ({ page }, testInfo) => {
 test("searching for people", async ({ page }, testInfo) => {
   await openGroup(page);
   await sheet(page).getByTestId("people-search").fill("example.com");
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);
@@ -198,7 +198,7 @@ test("a new group with the keyboard", async ({ page }, testInfo) => {
 
 test("an invitation, and accepting it", async ({ page }, testInfo) => {
   await openInvitation(page);
-  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 members");
+  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 people");
   await expect(page.getByTestId("invitation-prompt")).toBeVisible();
   await fits(page);
   await shot(page, "invitation", testInfo);

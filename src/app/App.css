@@ -8,6 +8,13 @@
   height: calc(100% - var(--keyboard-overlap));
 }
 
+/* A little air over a phone's titles, also where nothing of the screen is taken. */
+@media (max-width: 899.98px) {
+  .app {
+    --safe-top: calc(env(safe-area-inset-top) + 6px);
+  }
+}
+
 /* As on iOS, the keyboard covers the tab bar rather than lifting it. */
 [data-keyboard] .tabs {
   display: none;

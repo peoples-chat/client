@@ -83,9 +83,12 @@ export function chatTitle(state: StorageState, groupIdHex: string, t: Translate)
   return row ? titleOf(row, t) : t("systemSettings.conversation-unavailable");
 }
 
+const isGroup = (state: StorageState, groupIdHex: string) => state.chatRows.get(groupIdHex)?.row.conversationKind === "group";
+
+/** What its stamp or seal is made from, so that it is the chat list's own. */
 const chatSeed = (state: StorageState, groupIdHex: string) => {
   const row = state.chatRows.get(groupIdHex);
-  return row ? avatarSeedOf(row) : groupIdHex;
+  return row && !isGroup(state, groupIdHex) ? avatarSeedOf(row) : groupIdHex;
 };
 
 interface Views {
@@ -407,7 +410,7 @@ function ChatRow({
   const title = chatTitle(state, usage.groupIdHex, t);
   return (
     <ListRow
-      avatar={<Avatar name={title} publicKey={chatSeed(state, usage.groupIdHex)} size={40} />}
+      avatar={<Avatar name={title} publicKey={chatSeed(state, usage.groupIdHex)} group={isGroup(state, usage.groupIdHex)} size={40} />}
       label={title}
       subtitle={t("systemSettings.attachment-count", { count: usage.attachmentCount })}
       value={bytes(usage.bytes, locale)}

@@ -3,7 +3,7 @@
 // ComposerAttachmentRemoveButton, VideoPreviewPlayOverlay) and whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift
 // (PendingMediaDraftStrip, PendingMediaDraftTile, PendingMediaUploadStatusBadge, RejectedAttachmentTile)
 // The draft's attachments above the text: what is in it, what is on its way in, what was refused, and how the upload goes.
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import type { SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
@@ -13,6 +13,7 @@ import "./attach.css";
 import type { AttachModel, AttachState, Rejection, Staging } from "./model";
 import { usePreview } from "./preview";
 import { rejectionName, rejectionText } from "./rejection";
+import { markShape } from "../../voice/Waveform";
 
 const kindIcon: Record<MediaKind, IconName> = {
   image: "picture",
@@ -165,8 +166,8 @@ function RemoveButton({ label, onMedia, danger, onClick }: { label: string; onMe
 function Waveform({ samples }: { samples: readonly (number | null)[] }) {
   const bars = samples.length > 0 ? samples : Array.from({ length: 12 }, () => 0.4);
   return (
-    <span className="attach-wave" aria-hidden="true">
-      {bars.slice(0, 24).map((sample, index) => (
+    <span className="attach-wave" style={{ "--mark": markShape } as CSSProperties} aria-hidden="true">
+      {bars.slice(0, 11).map((sample, index) => (
         // The bars do not move, so their place is their key.
         <span key={index} style={{ height: `${Math.round(Math.max(0.08, sample ?? 0) * 100)}%` }} />
       ))}
