@@ -18,17 +18,20 @@
 
 .profile-name {
   max-width: 100%;
-  margin: 10px 0 0;
+  margin: 16px 0 0;
   overflow-wrap: anywhere;
-  font-size: var(--text-title-list);
+  font-size: var(--text-display);
   font-weight: 700;
+  color: var(--color-link);
+  line-height: 1;
 }
 
 .profile-line {
   max-width: 100%;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
-  font-size: var(--text-message);
+  font-size: var(--text-body);
+  font-weight: 650;
 }
 
 .profile-identity .ui-copy-chip {
@@ -54,6 +57,7 @@
   gap: 6px;
   color: var(--color-text-muted);
   font-size: var(--text-label);
+  font-weight: 650;
 }
 
 .profile-round-icon {
@@ -64,7 +68,8 @@
   align-items: center;
   justify-content: center;
   background: var(--color-surface-muted);
-  color: var(--color-text);
+  color: var(--color-link);
+  box-shadow: var(--shadow-paper);
 }
 
 /* On a raised surface the muted one is too close to it in the dark. */
@@ -457,4 +462,18 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* The letter is what the page is for: whose it is stands small above it, and all fits a phone. */
+.add-here .profile-name {
+  margin-top: 8px;
+  font-size: var(--text-title-page);
+}
+
+.add-here .own-code {
+  padding-top: 12px;
+}
+
+.add-here .own-code-tile {
+  width: min(316px, 100%);
 }

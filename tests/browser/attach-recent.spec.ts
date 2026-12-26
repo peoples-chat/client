@@ -25,7 +25,7 @@ const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const strip = (page: Page) => page.getByTestId("attach-recent");
 const asked = (page: Page) => page.evaluate(() => window.fake.calls("recentMedia").length);
 
-/** The strip is one row inside the sheet, and the options stay one row under it. */
+/** The strip is one row inside the sheet, and the options stay under it, one under the other. */
 async function fits(page: Page) {
   const [sheet, row] = await Promise.all([
     page.getByTestId("attach-sheet").boundingBox(),
@@ -36,7 +36,7 @@ async function fits(page: Page) {
     .getByTestId("attach-sheet")
     .locator(".attach-option")
     .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
-  expect(new Set(options).size).toBe(1);
+  expect(options).toEqual([...new Set(options)].sort((a, b) => a - b));
   expect(Math.min(...options)).toBeGreaterThan((row?.y ?? 0) + (row?.height ?? 0) - 1);
 }
 
@@ -98,7 +98,7 @@ test("refused, the drawer has no strip and its options stay", async ({ page }, t
     "Photos and videos",
     "Camera",
     "File",
-    "Poll",
+    "Ask everyone something",
   ]);
   await expect.poll(() => asked(page)).toBe(1);
   await expect(strip(page)).toHaveCount(0);

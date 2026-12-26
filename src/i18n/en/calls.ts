@@ -121,4 +121,7 @@ export const calls = {
   "off-title": "Calls are off for now",
   "off-text": "Calls are still being tested. You can turn them on in Developer tools.",
   "off-open": "Open developer tools",
+  unmute: "Unmute",
+  "hang-up": "Hang up",
+  "stop-video": "Stop video",
 } as const;

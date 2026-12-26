@@ -17,14 +17,14 @@
   --paper-10: url("./print/paper-10.webp") 60 / 20px repeat;
   --paper-bar: url("./print/paper-bar.webp") 48 0 / 16px 0 repeat;
   --shadow-paper: 0 1.5px 2.5px rgb(60 30 20 / 0.36);
-  --shadow-paper-high: 0 4px 14px rgb(40 18 12 / 0.4);
+  --shadow-paper-high: 0 5px 22px rgb(40 18 12 / 0.45);
 }
 
 :where(
   .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
   .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
   .ui-segments, .ui-segments button, .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item, .tabs, .pane-header[data-tone],
-  .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+  .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
 ) {
   position: relative;
   isolation: isolate;
@@ -34,7 +34,7 @@
     .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
     .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
     .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
-    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
   )::before {
   content: "";
   position: absolute;
@@ -53,7 +53,7 @@
     .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
     .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
     .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
-    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
   ) {
   --rim: 5px;
   --rim-sides: var(--rim);
@@ -97,6 +97,25 @@
   box-shadow: var(--shadow-paper-high);
 }
 
+/* A sheet on a phone is a strip torn off across the whole width, lying on the page. */
+@media (max-width: 899.98px) {
+  .ui-modal-sheet::before {
+    inset: -3px 0 0;
+    -webkit-mask-box-image: url("./print/paper-bar.webp") 48 0 0 / 16px 0 0 repeat;
+  }
+
+  .ui-modal-sheet::after {
+    inset: 0;
+    border-radius: 0;
+    box-shadow: 0 -4px 10px rgb(0 0 0 / 0.33);
+  }
+
+  .ui-modal-page::before,
+  .ui-modal-page::after {
+    content: none;
+  }
+}
+
 /* Ink. After paper: what is chosen turns from one into the other. */
 :is(.ui-button-primary, .ui-button-danger, .ui-chips [aria-pressed="true"] span, .ui-segments [aria-pressed="true"], .message-own .message-bubble, .radio-notice, .face)::before {
   inset: 0;
@@ -112,11 +131,22 @@
   -webkit-mask-box-image: var(--ink-8);
 }
 
-:is(.ui-button-large:not(.ui-button-secondary), .call-button)::before {
+/* Named twice, to come before the smaller edges above. */
+:is(.ui-button-large.ui-button-large:not(.ui-button-secondary), .call-button.call-button)::before {
+  inset: -1.5px 0;
   -webkit-mask-box-image: var(--ink-12);
 }
 
-:is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread)::before {
+:is(.ui-button-large.ui-button-secondary, .ui-input, .ui-search)::before {
+  inset: -1.5px;
+  -webkit-mask-box-image: var(--paper-10);
+}
+
+.ui-chips.ui-chips span::before {
+  inset: -1px 0;
+}
+
+:is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread, .ui-checkbox)::before {
   -webkit-mask-box-image: var(--ink-dot);
 }
 
@@ -138,7 +168,7 @@
 }
 
 /* At the foot of the screen only the top is torn. */
-:is(.tabs, .call-dock)::before {
+:is(.tabs, .call-dock, .welcome-brand)::before {
   -webkit-mask-box-image: url("./print/paper-bar.webp") 48 0 0 / 16px 0 0 repeat;
 }
 
@@ -147,7 +177,11 @@
   inset-inline: 0;
 }
 
-/* A person's seal and a group's stamp */
+/* A person's seal is ink, and a group's stamp is paper stuck on: it throws the short shadow, which draws its teeth. */
+.ui-avatar-group {
+  filter: var(--lift);
+}
+
 .ui-avatar::before,
 .ui-avatar-group::after {
   content: "";
@@ -156,6 +190,10 @@
   z-index: -1;
   background: var(--ink);
   mask: url("./print/stamp-seal.webp") center / 100% 100% no-repeat;
+}
+
+.ui-avatar:not(.ui-avatar-group)::before {
+  inset: 4%;
 }
 
 .ui-avatar-group::before {
@@ -179,7 +217,7 @@
 
 .ui-avatar-print {
   position: absolute;
-  inset: 15%;
+  inset: 18%;
   background: var(--print);
   mask: center / 100% 100% no-repeat;
 }
@@ -197,7 +235,6 @@
 }
 
 .ui-avatar-print-burst {
-  inset: 6%;
   mask-image: url("./print/pattern-burst.webp");
 }
 
@@ -210,7 +247,6 @@
 }
 
 .ui-avatar-print-ripple {
-  inset: 6%;
   mask-image: url("./print/pattern-ripple.webp");
 }
 
@@ -238,7 +274,10 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 
 /* Titles are cut by hand, and never smaller than they can be read. */
 .list-header h1,
+.onboarding-header h1,
 .details-header h2,
+.settings-pane-title,
+.subpage-title,
 .ui-modal-header h2,
 .ui-state h2,
 .welcome h1,
@@ -259,7 +298,7 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
     content: none;
   }
 
-  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble:not(.message-own *), .qr-letter, .ui-input, .ui-search, .ui-chips [aria-pressed="false"] span, .ui-button-secondary, .composer-field, .call-plate) {
+  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble:not(.message-own *), .qr-letter, .ui-input, .ui-search, .ui-chips [aria-pressed="false"] span, .ui-button-secondary, .composer-field, .chat-first-card, .call-plate, .backup-card, .link-code) {
     box-shadow: var(--shadow-paper);
   }
 
@@ -277,7 +316,7 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 
   :is(
       .ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .ui-modal, .ui-toast, .pane-header[data-tone], .tabs, .call-plate,
-      .qr-letter
+      .qr-letter, .backup-card, .link-code, .call-dock, .welcome-brand
     ):not(.message-own .message-bubble, .ui-chips [aria-pressed="true"] span)::before {
     border-radius: 5px;
     filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="p" x="-8%25" y="-8%25" width="116%25" height="116%25"><feTurbulence baseFrequency=".045 .05" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>#p');

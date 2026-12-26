@@ -240,7 +240,7 @@ button.radio-card-top:focus-visible {
 }
 
 .chat-pane-secondary.radio-reach {
-  color: var(--color-radio-text);
+  color: inherit;
 }
 
 .chat-pane-secondary.radio-unreachable {
@@ -264,42 +264,84 @@ button.radio-card-top:focus-visible {
 /* m-chats-radio: the radio banner over the chat list (#1032, #427), two lines beside the radio mark. Honey, as messages
    go by radio meanwhile. */
 .radio-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 4px 16px 6px;
-  padding: 12px 14px;
-  flex-wrap: wrap;
+  margin: 8px 20px 6px;
+  padding: 13px 16px 12px;
   --face: var(--color-radio);
   color: var(--color-on-radio);
-  font-size: 15px;
+  font-size: calc(0.9375 * var(--rem));
+  font-weight: 650;
 }
 
-.radio-banner > svg {
-  flex-shrink: 0;
-}
-
-.radio-banner b {
-  font-family: var(--font-title);
+.radio-banner h2 {
   font-size: calc(1.375 * var(--rem));
   line-height: 1.1;
 }
 
-.radio-banner-people {
-  flex: 1 0 100%;
-  height: 112px;
+/* Over the top of the messages, which stay where they are. */
+.radio-panel-place {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.radio-banner > span {
-  flex: 1;
-  min-width: 0;
+.radio-panel {
+  width: min(calc(100% - 32px), 380px);
+  margin: 2px auto 14px;
+  padding: 15px 16px 6px;
+  pointer-events: auto;
+  touch-action: none;
+  animation: radio-panel-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+
+.radio-panel h2 {
+  font-size: var(--text-title-pane);
+}
+
+.radio-panel-place[data-leaving] .radio-panel {
+  translate: 0 -110%;
+  transition: translate 380ms ease-in;
+}
+
+@keyframes radio-panel-in {
+  from {
+    translate: 0 -110%;
+  }
+}
+
+.radio-panel-people {
+  display: block;
+  width: calc(100% + 10px);
+  height: 156px;
+  margin: 2px -5px 0;
+}
+
+.radio-panel-who {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  margin: 0 -4px;
+  font-size: var(--text-secondary);
+  font-weight: 750;
+  text-align: center;
 }
 
-.radio-banner > span > span {
-  font-size: 14px;
+.radio-panel-who > span {
+  width: 86px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-panel-who > :nth-child(2) {
+  flex: 1;
+}
+
+.radio-panel-away {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .radio-notice-place {
@@ -323,11 +365,6 @@ button.radio-card-top:focus-visible {
   font-weight: 500;
   text-align: start;
   cursor: pointer;
-}
-
-.radio-notice.radio-notice-on {
-  --face: var(--color-radio);
-  color: var(--color-on-radio);
 }
 
 .radio-notice > svg {
@@ -603,13 +640,13 @@ button.radio-card-top:focus-visible {
   --color-bubble-in: var(--color-night-slip);
   --color-border: #574441;
   --color-text: var(--color-on-night);
-  --color-text-muted: #d9d0bd;
+  --color-text-muted: var(--color-on-night);
   --color-disabled: #8d7a75;
   --color-link: var(--color-radio);
   --color-link-hover: var(--color-radio-soft);
   --color-here: var(--color-radio);
   --color-hello: var(--color-radio);
-  --color-send: var(--color-radio);
+  --color-action: var(--color-radio);
   --color-on-hello: var(--color-on-radio);
   --color-primary: var(--color-radio);
   --color-on-primary: var(--color-on-radio);
@@ -633,6 +670,21 @@ button.radio-card-top:focus-visible {
   --color-link: var(--color-radio);
   --color-radio-text: var(--color-radio);
   color: var(--color-on-night);
+}
+
+/* What the person prints is lit too, in a group as between two. */
+:root .shell[data-radio] .main.main.main:has(> .pane-header[data-tone]),
+:root .main.main.main:has(> .pane-header[data-tone="radio"]),
+:root body:has(.pane-header[data-tone="radio"]) .action-layer.action-layer {
+  --color-link: var(--color-radio);
+  --color-action: var(--color-radio);
+  --color-primary: var(--color-radio);
+  --color-on-primary: var(--color-on-radio);
+  --color-on-primary-muted: var(--color-on-radio);
+  --color-own: var(--color-radio);
+  --color-own-quote: #d9b71f;
+  --color-on-own: var(--color-on-radio);
+  --color-on-own-muted: var(--color-on-radio);
 }
 
 /* Everyone is lit the same: yellow seals, and black stamps with yellow in them. */
@@ -667,4 +719,14 @@ button.radio-card-top:focus-visible {
 .radio-lights::after {
   background: var(--color-radio);
   mask-image: url("../../styles/print/lights-bulbs.webp");
+}
+
+.message-radio::after {
+  content: ",";
+  margin-inline-start: -0.3em;
+}
+
+/* The one that says how messages travel is lit. */
+.pane-header [data-testid="radio-notice"] {
+  color: var(--color-radio);
 }

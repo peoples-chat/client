@@ -12,8 +12,15 @@ import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from
 import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { type CropSource, PhotoError, type PhotoTools } from "./photo";
 import { createSignUp } from "./signUp";
+import { stampPhoto } from "./stampPhoto";
 import { createSignUpDraftStore, draftKey, newDraft } from "./signUpDraft";
 import { acceptedTermsKey } from "./terms";
+
+// jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
+vi.mock("./stampPhoto", () => ({
+  suggestedStamp: () => ({ pattern: "weave", ink: "leaf" }),
+  stampPhoto: vi.fn(async () => Promise.reject(new Error("no pictures here"))),
+}));
 
 let service: FakeIdentityService;
 let backend: FakeBackend;
@@ -118,8 +125,8 @@ describe("welcome", () => {
   it("names the app and has the two ways in", async () => {
     show();
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("peoples.chat");
-    expect(screen.getByText("Private messages that keep working when the internet does not.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New user" })).toBeTruthy();
+    expect(screen.getByText("Private messages that keep working when the internet doesn’t.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "I’m new here" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "I already have a profile" }));
     fireEvent.click(screen.getByText("Close sign-in"));
     expect(screen.getByTestId("welcome")).toBeTruthy();
@@ -128,9 +135,9 @@ describe("welcome", () => {
   it("speaks of a new user and profiles, never of an account (#1002, board 1.1.1)", async () => {
     show();
     const welcome = await screen.findByTestId("welcome");
-    expect(screen.getByTestId("create-account").textContent).toBe("New user");
+    expect(screen.getByTestId("create-account").textContent).toBe("I’m new here");
     expect(screen.getByTestId("sign-in").textContent).toBe("I already have a profile");
-    expect(screen.getByText("No phone number or email needed.")).toBeTruthy();
+    expect(screen.getByText("No phone number or email. Just you.")).toBeTruthy();
     expect(welcome.textContent).not.toMatch(/account/i);
   });
 
@@ -171,7 +178,7 @@ describe("welcome", () => {
   it("keeps the Welcome for another profile on a computer: no code (#413)", async () => {
     show({ linksDevices: true, addingProfile: { onClose: () => {}, onDone: () => {} } });
     await screen.findByTestId("create-account");
-    expect(screen.getByTestId("create-account").textContent).toBe("New user");
+    expect(screen.getByTestId("create-account").textContent).toBe("I’m new here");
     expect(screen.queryByTestId("link-code")).toBeNull();
     expect(backend.calls("showLinkCode")).toEqual([]);
   });
@@ -263,22 +270,41 @@ describe("the form", () => {
     expect(service.count("createIdentity")).toBe(0);
   });
 
-  it("is the original board: photo, name, the key card and Continue, without About or the public-profile note", async () => {
+  it("is the design's: photo, name, the stamps and the way on, without About or the public-profile note", async () => {
     await openEmptyForm();
     const form = screen.getByTestId("create-profile");
-    expect(screen.getByRole("heading", { name: "Your profile" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Nice to meet you" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
     expect(screen.getByLabelText("Name")).toBe(field("name"));
-    expect(form.textContent).toContain("Shown to the people you chat with. You can change it later.");
-    // "Profile key", not "account key" (#1051).
-    expect(form.textContent).toContain("Your profile key is created on this device. Nobody else holds a copy.");
+    expect(within(form).getByTestId("stamp-picker")).toBeTruthy();
     expect(form.textContent).not.toMatch(/account/i);
-    expect(screen.getByRole("button", { name: "Continue" })).toBe(screen.getByTestId("continue"));
+    expect(screen.getByRole("button", { name: "That’s me" })).toBe(screen.getByTestId("continue"));
     expect(screen.queryByTestId("about")).toBeNull();
     expect(screen.queryByLabelText("About")).toBeNull();
     expect(screen.queryByTestId("learn-more")).toBeNull();
     expect(form.textContent).not.toContain("are public");
     expect(within(form).getAllByRole("textbox")).toEqual([field("name")]);
+  });
+
+  it("has a stamp to choose, which becomes the profile's picture", async () => {
+    const drawn = { data: "BAUG", mediaType: "image/jpeg", dim: "512x512" };
+    vi.mocked(stampPhoto).mockResolvedValueOnce(drawn as never);
+    await openForm();
+    press("stamp-burst");
+    press("ink-hello");
+    expect(screen.getByTestId("stamp-burst").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("stamp-weave").getAttribute("aria-pressed")).toBe("false");
+    submit();
+    await screen.findByText("Signed in");
+    expect(vi.mocked(stampPhoto)).toHaveBeenLastCalledWith({ pattern: "burst", ink: "hello" });
+    expect(service.calls.find(({ name }) => name === "uploadPhoto")?.args[1]).toEqual(drawn);
+  });
+
+  it("goes on without the stamp's picture when it cannot be drawn", async () => {
+    await openForm();
+    submit();
+    await screen.findByText("Signed in");
+    expect(service.count("uploadPhoto")).toBe(0);
   });
 
   it("goes on with Return in the name, once there is one", async () => {
@@ -718,7 +744,7 @@ describe("the welcome of an invite link", () => {
     show();
     const welcome = await screen.findByTestId("invited-welcome");
     expect(screen.queryByTestId("welcome")).toBeNull();
-    expect(screen.queryByText("Your profile")).toBeNull();
+    expect(screen.queryByText("Nice to meet you")).toBeNull();
     expect(screen.queryByTestId("onboarding-back")).toBeNull();
     expect(within(welcome).getAllByRole("textbox")).toHaveLength(1);
     expect(within(welcome).getByTestId("invited-photo").textContent).toContain("Add a photo");

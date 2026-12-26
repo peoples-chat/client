@@ -215,6 +215,7 @@ export function useVoice({
     const held = hold && !(state.phase.type === "recording" && state.phase.locked);
     const locked = state.phase.type === "recording" && state.phase.locked;
     takeover = {
+      held: hold && !locked,
       body: (
         <>
           <CancelRecordingButton onCancel={() => recorder.cancel()} />

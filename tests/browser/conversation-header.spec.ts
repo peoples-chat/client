@@ -75,7 +75,7 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("chat-timer")).toHaveText("1w");
     await expect(page.getByTestId("timer-line")).toHaveText("Messages disappear after 7 days");
     await expect(page.getByTestId("composer-camera")).toBeVisible();
-    expect(await composerIds(page)).toEqual(["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic"]);
+    expect(await composerIds(page)).toEqual(["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic", "composer-send"]);
     // The smiley inside the field, at its end.
     const field = await page.locator(".composer-field").boundingBox();
     const smiley = await page.getByTestId("emoji-button").boundingBox();
@@ -85,7 +85,7 @@ test.describe("on a phone", () => {
     await fits(page);
     await shot(page, "chat-of-two-timer", testInfo);
 
-    // Something written: Send in place of the camera and the mic.
+    // Something written: Send alone, without the camera and the mic.
     await page.getByTestId("composer-text").fill("On my way");
     expect(await composerIds(page)).toEqual(["attach-button", "composer-text", "emoji-button", "composer-send"]);
     await shot(page, "composer-written", testInfo);
@@ -110,7 +110,7 @@ test.describe("on a phone", () => {
   test("a group with a timer: members and timer in the header, the line at the top", async ({ page }, testInfo) => {
     await openChat(page, "Book club");
     await setTimer(page, "Book club", 86_400);
-    await expect(page.getByTestId("chat-secondary")).toContainText("4 members");
+    await expect(page.getByTestId("chat-secondary")).toContainText("4 people");
     await expect(page.getByTestId("chat-timer")).toHaveText("1d");
     await expect(page.getByTestId("timer-line")).toHaveText("Messages disappear after 1 day");
     await page.getByTestId("timeline-scroller").evaluate((element) => element.scrollTo(0, 0));

@@ -10,19 +10,19 @@
 
 .onboarding-header {
   flex-shrink: 0;
-  min-height: calc(60px + var(--safe-top));
-  padding: calc(8px + var(--safe-top)) 8px 8px 4px;
+  min-height: calc(56px + var(--safe-top));
+  padding: calc(7px + var(--safe-top)) 11px 5px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
 }
 
 .onboarding-header h1 {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-title);
-  font-weight: 600;
+  color: var(--color-link);
+  font-size: var(--text-title-page);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -60,41 +60,37 @@
   width: 100%;
   background: var(--color-hello);
 }
-
-/* Paper laid over the people's feet. */
+/* Paper laid just under the people's feet. */
 .welcome-brand {
-  --face: var(--color-bg);
+  --face: var(--color-surface-raised);
   position: relative;
   isolation: isolate;
   flex-shrink: 0;
-  margin-top: -14px;
-  padding: 26px 28px 20px;
+  padding: 40px 26px calc(20px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
   text-align: center;
 }
-
 .welcome-brand h1 {
   /* One word that cannot wrap: it grows with the system's text size only until it fills the width (#947). */
-  color: var(--color-here);
-  font-size: min(var(--text-welcome), 15vw);
+  margin-inline: -8px;
+  color: var(--color-hello);
+  font-size: min(var(--text-welcome), 16.2vw);
   font-weight: 700;
   line-height: 1;
 }
 
 .welcome-tagline {
-  max-width: 300px;
-  font-size: calc(1.0625 * var(--rem));
+  max-width: 322px;
+  margin: 15px 0 24px;
+  font-size: calc(1.15625 * var(--rem));
   font-weight: 650;
   text-wrap: balance;
 }
-
-.welcome .ui-button-primary {
-  --face: var(--color-hello);
-  color: var(--color-on-hello);
+/* On the raised paper a quiet button is the page's tone. */
+.welcome .ui-button-secondary {
+  --face: var(--color-field);
 }
 
 .onboarding-header:has(+ .welcome) {
@@ -103,13 +99,10 @@
 }
 
 .welcome-actions {
-  flex-shrink: 0;
   width: min(100%, 480px);
-  margin: 0 auto;
-  padding: 18px var(--gutter-form) calc(24px + max(20px, env(safe-area-inset-bottom)));
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .welcome-terms {
@@ -127,13 +120,13 @@
 
 .welcome-terms p,
 .welcome-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-chip);
+  font-size: var(--text-secondary);
+  font-weight: 650;
   text-align: center;
 }
 
 .welcome-note {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 /* The profiles the start signed out because their key is not here. */
@@ -177,11 +170,11 @@
 .profile-fields {
   flex: 1;
   min-height: 0;
-  padding: 16px var(--gutter-form);
+  padding: 6px var(--gutter-form) 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 16px;
 }
 
 .profile-fields > * {
@@ -194,7 +187,7 @@
 
 .profile-footer {
   flex-shrink: 0;
-  padding: 12px var(--gutter-form) calc(12px + max(28px, env(safe-area-inset-bottom)));
+  padding: 14px var(--gutter-form) calc(26px + env(safe-area-inset-bottom));
 }
 
 .profile-photo {
@@ -202,6 +195,86 @@
   align-self: center;
   width: 96px;
   height: 96px;
+}
+
+/* "Pick your stamp": who has no photo is known by a print of their own. */
+.stamp-picker h2 {
+  margin-top: 8px;
+  color: var(--color-link);
+  font-size: var(--text-title-name);
+}
+
+.stamp-patterns {
+  margin: 10px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  justify-items: center;
+  gap: 6px;
+}
+
+.stamp-inks {
+  margin: 0 2px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.stamp-patterns button,
+.stamp-inks button {
+  padding: 5px;
+  border-radius: 14px;
+}
+
+.stamp-inks button {
+  padding: 6px;
+  border-radius: 30px;
+}
+
+.stamp-picker [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3.5px var(--color-link);
+}
+
+.stamp-picker button:disabled {
+  cursor: default;
+}
+
+/* "Hi Robin!": the people a link brings, and the two ways on under them. */
+.bring {
+  flex: 1;
+  min-height: 0;
+  padding: 26px var(--gutter-form) 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.bring-people-art {
+  width: calc(100% + 2 * var(--gutter-form));
+  height: 280px;
+  margin: 30px calc(-1 * var(--gutter-form)) 26px;
+  flex-shrink: 0;
+}
+
+.bring h1 {
+  color: var(--color-link);
+  font-size: var(--text-display);
+  overflow-wrap: anywhere;
+}
+
+.bring-text {
+  max-width: 342px;
+  margin-top: 14px;
+  font-size: calc(1.125 * var(--rem));
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.bring-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 
 /* The welcome of an invite link (m-invited-start): the inviter above the one field. */
@@ -281,10 +354,10 @@
 }
 
 .profile-photo-button .ui-icon-button {
-  border: 3px solid var(--color-bg);
   border-radius: 50%;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-paper);
+  color: var(--color-link);
 }
 
 .profile-photo-button .ui-icon-button:disabled {
@@ -395,6 +468,11 @@
 }
 
 @media (min-width: 900px) {
+  .bring-people-art {
+    height: 220px;
+    margin-block: 8px 20px;
+  }
+
   .welcome {
     justify-content: safe center;
   }
@@ -405,9 +483,7 @@
   }
 
   .welcome-actions {
-    align-self: center;
     width: min(400px, 100%);
-    padding-bottom: 24px;
   }
 
   .onboarding-form {
@@ -438,10 +514,6 @@
 
   .profile-footer {
     padding: 12px 44px 32px;
-  }
-
-  .profile-photo-button .ui-icon-button {
-    border-color: var(--color-surface-raised);
   }
 }
 

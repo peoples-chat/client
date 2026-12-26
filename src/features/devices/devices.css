@@ -33,6 +33,16 @@
   gap: 12px;
 }
 
+.device-alone {
+  padding: 8px 24px;
+  gap: 14px;
+  font-weight: 650;
+}
+
+.device-alone > .ui-icon {
+  color: var(--color-link);
+}
+
 .device-row-button {
   flex: 1;
   min-width: 0;
@@ -74,7 +84,7 @@
 }
 
 .device-footnote {
-  padding: 4px 20px 8px;
+  padding: 4px 24px 10px;
   color: var(--color-text-muted);
   font-size: var(--text-subtitle);
   white-space: pre-line;
@@ -141,7 +151,7 @@
 
 .devices .device-actions-row,
 .devices .device-join-actions {
-  padding: 4px 20px 8px;
+  padding: 4px 24px 8px;
 }
 
 .device-actions {

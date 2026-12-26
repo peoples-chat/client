@@ -129,7 +129,7 @@ test("members named as the timeline names them, and one fewer after a decline (#
     expect(name).not.toBeNull();
     await expect(member(page, person)).toContainText(name ?? "");
   }
-  await expect(page.getByTestId("group-details-count")).toHaveText("4 members");
+  await expect(page.getByTestId("group-details-count")).toHaveText("4 people");
   await fits(page);
   await evidence("details-names");
   // Dani declined: the leave is committed, and the details count three.
@@ -138,9 +138,9 @@ test("members named as the timeline names them, and one fewer after a decline (#
       (window as unknown as { fake: { commitLeave(a: string, g: string, m: string): void } }).fake.commitLeave(account, group, leaver),
     { account: self.accountIdHex, group: neighbours, leaver: dani.accountIdHex },
   );
-  await expect(page.getByTestId("group-details-count")).toHaveText("3 members");
+  await expect(page.getByTestId("group-details-count")).toHaveText("3 people");
   await expect(member(page, dani)).toHaveCount(0);
-  if (isDesktop(testInfo)) await expect(page.getByTestId("chat-secondary")).toContainText("3 members");
+  if (isDesktop(testInfo)) await expect(page.getByTestId("chat-secondary")).toContainText("3 people");
   await fits(page);
   await evidence("details-after-decline");
 });
@@ -151,7 +151,7 @@ test("in the design's shape (#984)", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await open(page);
-  await expect(page.getByTestId("group-details-count")).toHaveText("4 members");
+  await expect(page.getByTestId("group-details-count")).toHaveText("4 people");
   // Voice and Video first, now that groups have calls (m-group-details, #1013).
   await expect(page.locator(".group-details .profile-round")).toHaveText(["Voice", "Video", "Unmute", "Search"]);
   await expect(page.getByTestId("group-details-edit")).toBeVisible();

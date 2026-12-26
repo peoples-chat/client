@@ -124,7 +124,7 @@ describe("Contact in +", () => {
     await show(ana);
     fireEvent.click(screen.getByTestId("attach-button"));
     const options = [...(await screen.findByTestId("attach-sheet")).querySelectorAll(".attach-option")].map((option) => option.textContent);
-    expect(options).toEqual(["File", "Poll", "Contact"]);
+    expect(options).toEqual(["File", "Ask everyone something", "Contact"]);
     fireEvent.click(screen.getByTestId("attach-option-contact"));
     expect(await screen.findByTestId("contact-picker")).toBeTruthy();
     expect(screen.queryByTestId("attach-sheet")).toBeNull();

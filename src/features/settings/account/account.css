@@ -28,8 +28,11 @@
 
 .account-summary-name {
   overflow-wrap: anywhere;
-  font-size: var(--text-title-name);
+  font-size: var(--text-title-sheet);
   font-weight: 700;
+  font-family: var(--font-title);
+  color: var(--color-link);
+  line-height: 1.05;
 }
 
 .account-summary-key {
@@ -38,6 +41,11 @@
   font-size: var(--text-subtitle);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The key is on the profile's own page. */
+.settings-home .account-summary-key {
+  display: none;
 }
 
 /* d-settings: the list's profile block is smaller beside the pages. */
@@ -50,7 +58,7 @@
 }
 
 .shell[data-columns="2"] .settings-home .account-summary-name {
-  font-size: calc(1.03125 * var(--rem)); /* 16.5 */
+  font-size: calc(1.25 * var(--rem));
 }
 
 .avatar-stack {
@@ -85,7 +93,7 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .settings-pane {
@@ -132,10 +140,11 @@
 
 .settings-pane-title {
   overflow: hidden;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font-size: var(--text-title-page);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-link);
 }
 
 /* m-settings-more: the line under "Advanced". */
@@ -222,7 +231,7 @@
 .account-sheet-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   padding: 12px var(--gutter-row) 4px;
 }
 
@@ -441,7 +450,7 @@
   .settings-pane-body > .settings-pane-title,
   .settings-pane-heading > .settings-pane-title {
     padding: 22px 20px 6px;
-    font-size: var(--text-title-pane);
+    font-size: var(--text-title-page);
     font-weight: 700;
   }
 

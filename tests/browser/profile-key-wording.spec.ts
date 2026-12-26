@@ -36,11 +36,11 @@ test("the sign-in field is the profile key, with the hint of 5.1.2", async ({ pa
   await expect(page.getByRole("alert")).toHaveText("That profile key isn't valid. Check it and try again.");
 });
 
-test("the new profile's key card says profile key", async ({ page }, testInfo) => {
+test("a new profile's form speaks of no account", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/onboarding/index.html");
   await page.getByTestId("create-account").click();
   const form = page.getByTestId("create-profile");
-  await expect(form).toContainText("Your profile key is created on this device. Nobody else holds a copy.");
+  await expect(form).toBeVisible();
   await expect(form).not.toContainText("account");
   await fits(page);
   await shot(page, "create-profile", testInfo);

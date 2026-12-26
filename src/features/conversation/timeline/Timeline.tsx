@@ -194,8 +194,8 @@ function NoMessages({
 }
 
 /** The space above a message: White Noise's standard density (whitenoise-ios/Core/AppDensity.swift), which has no setting here. */
-const clusterGap = 16;
-const rowGap = 3;
+const clusterGap = 10;
+const rowGap = 10;
 
 function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, start, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();

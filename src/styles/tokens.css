@@ -14,7 +14,8 @@
   --color-control-knob: #fcf6e8;
   --color-disabled: #b9a38c;
   --color-text: #3d2430;
-  --color-text-muted: #6b4f57;
+  /* The same as the text: what matters less is smaller, not paler. */
+  --color-text-muted: #3d2430;
   --color-primary: #6a2c4f;
   --color-primary-quote: #552040;
   --color-primary-soft: #ecd6c9;
@@ -29,17 +30,20 @@
   --color-notice-soft: #e8dfd2;
   --color-notice-text: #4a3f3b;
   --color-danger-text: #a31f24;
-  --color-sender-blue: #54407a;
+  --color-sender-blue: #8c4416;
   --color-sender-plum: #6a2c4f;
   /* The other names' colours in a group (U26), with plum, blue and the link green. None is honey (U15). */
   --color-sender-brick: #a8332a;
   --color-sender-teal: #2c6650;
-  --color-sender-indigo: #5b3a86;
+  --color-sender-indigo: #6b4632;
   --color-sender-rose: #a02a58;
   --color-sender-olive: #4a6416;
   /* The third tone of a picture-less avatar, with sender-blue on it; it was honey before U15. */
   --color-blue-soft: #e6d8dc;
-  --color-scrim: rgba(44, 24, 20, 0.5);
+  /* A sheet lies on the page as paper lies on paper: its shadow says so, and nothing goes dark. */
+  --color-scrim: transparent;
+  --color-button-off: #d9c8a8;
+  --color-on-button-off: #6f5849;
   --color-call-bg: #cd3436;
   --color-call-surface: #6a2c4f;
 
@@ -49,17 +53,21 @@
   --color-on-hello: #fcf6e8;
   /* The same red as words on paper. */
   --color-here: #b8292c;
-  --color-send: var(--color-hello);
+  /* What a person does: red, and green in a group. */
+  --color-action: var(--color-hello);
   --color-spark: #e8813a;
   --color-coal: #231a1b;
   /* The plum of a seal: in the dark a lighter one, to be seen on it. */
   --color-plum: #6a2c4f;
   /* A group, as plum is a chat of two. */
   --color-leaf: #2f7d3b;
+  --color-leaf-text: #28702f;
   --color-leaf-quote: #235f2c;
   --color-on-leaf: #fcf6e8;
   --color-on-leaf-muted: #f1f8e8;
   /* The night of the radio: black under its yellow. */
+  /* Under a seal or a stamp: its own outline, a little lifted off the paper. */
+  --lift: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.27));
   --color-night: #231a1b;
   --color-on-night: #fcf6e8;
   --color-night-slip: #3d2c2a;
@@ -102,12 +110,14 @@
   /* Albert Sans has the letters the first two lack, Cyrillic above all. */
   --font-family: "Peoples Text", "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif;
   --font-title: "Peoples Cut", "Peoples Text", "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif;
-  --text-welcome: calc(3.25 * var(--rem));
-  --text-display: calc(2.375 * var(--rem));
-  --text-hero: calc(1.75 * var(--rem));
-  --text-title-list: calc(2 * var(--rem));
-  --text-title-pane: calc(1.5 * var(--rem));
-  --text-title-name: calc(1.25 * var(--rem)); /* 20 */
+  --text-welcome: calc(3.9375 * var(--rem)); /* 63 */
+  --text-display: calc(2.625 * var(--rem)); /* 42 */
+  --text-hero: calc(1.75 * var(--rem)); /* 28 */
+  --text-title-list: calc(2.625 * var(--rem)); /* 42 */
+  --text-title-page: calc(2.125 * var(--rem)); /* 34 */
+  --text-title-sheet: calc(1.625 * var(--rem)); /* 26 */
+  --text-title-pane: calc(1.5625 * var(--rem)); /* 25 */
+  --text-title-name: calc(1.4375 * var(--rem)); /* 23 */
   --text-title-dialog: calc(1.1875 * var(--rem)); /* 19 */
   --text-title: calc(1.0625 * var(--rem)); /* 17 */
   --text-body: var(--rem); /* 16 */
@@ -131,9 +141,9 @@
   --radius-pill: 999px;
 
   --size-touch: 44px;
-  --size-button-large: 52px;
-  --size-field: 50px;
-  --size-row: 50px;
+  --size-button-large: 58px;
+  --size-field: 52px;
+  --size-row: 57px;
   --size-rail: 68px;
   --size-list: 300px;
   --size-dialog: 440px;
@@ -156,7 +166,8 @@
 
 @media (min-width: 900px) {
   :root {
-    --text-title-list: calc(1.75 * var(--rem));
+    --text-title-list: calc(2.125 * var(--rem));
+    --text-title-page: calc(1.75 * var(--rem));
     --text-message: calc(0.9375 * var(--rem));
     --line-height: 1.4;
   }
@@ -176,12 +187,13 @@
     --color-control-knob: #fcf6e8;
     --color-disabled: #5f4d4a;
     --color-text: #fcf6e8;
-    --color-text-muted: #cdbaa9;
+    --color-text-muted: #fcf6e8;
     --color-primary: #8a3d67;
     --color-primary-quote: #702e53;
     --color-primary-soft: #4b2a3c;
     --color-on-primary-soft: #f4c9da;
     --color-link: #f2bcd0;
+    --color-leaf-text: #b5dba6;
     --color-link-hover: #fadbe6;
     --color-radio: #f2cf2a;
     --color-radio-soft: #45380f;
@@ -190,11 +202,11 @@
     --color-notice-soft: #372d2a;
     --color-notice-text: #dccfc6;
     --color-danger-text: #f7a095;
-    --color-sender-blue: #cdbdf0;
+    --color-sender-blue: #f2b594;
     --color-sender-plum: #eab3cf;
     --color-sender-brick: #f6a596;
     --color-sender-teal: #9fd6b6;
-    --color-sender-indigo: #d3b8f5;
+    --color-sender-indigo: #dcbfae;
     --color-sender-rose: #f7a8c4;
     --color-sender-olive: #bcd882;
     --color-blue-soft: #40303c;
@@ -202,7 +214,9 @@
     --color-field: #3d2f2f;
     --color-coal: #5c4946;
     --color-plum: #8a3d67;
-    --color-scrim: rgba(0, 0, 0, 0.6);
+    --color-scrim: transparent;
+    --color-button-off: #453434;
+  --color-on-button-off: #c9b6a6;
     --color-call-bg: #b92c2f;
     --color-call-surface: #55203f;
   }
@@ -220,12 +234,13 @@
   --color-control-knob: #fcf6e8;
   --color-disabled: #5f4d4a;
   --color-text: #fcf6e8;
-  --color-text-muted: #cdbaa9;
+  --color-text-muted: #fcf6e8;
   --color-primary: #8a3d67;
   --color-primary-quote: #702e53;
   --color-primary-soft: #4b2a3c;
   --color-on-primary-soft: #f4c9da;
   --color-link: #f2bcd0;
+  --color-leaf-text: #b5dba6;
   --color-link-hover: #fadbe6;
   --color-radio: #f2cf2a;
   --color-radio-soft: #45380f;
@@ -234,11 +249,11 @@
   --color-notice-soft: #372d2a;
   --color-notice-text: #dccfc6;
   --color-danger-text: #f7a095;
-  --color-sender-blue: #cdbdf0;
+  --color-sender-blue: #f2b594;
   --color-sender-plum: #eab3cf;
   --color-sender-brick: #f6a596;
   --color-sender-teal: #9fd6b6;
-  --color-sender-indigo: #d3b8f5;
+  --color-sender-indigo: #dcbfae;
   --color-sender-rose: #f7a8c4;
   --color-sender-olive: #bcd882;
   --color-blue-soft: #40303c;
@@ -246,7 +261,9 @@
   --color-field: #3d2f2f;
   --color-coal: #5c4946;
   --color-plum: #8a3d67;
-  --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-scrim: transparent;
+  --color-button-off: #453434;
+  --color-on-button-off: #c9b6a6;
   --color-call-bg: #b92c2f;
   --color-call-surface: #55203f;
 }

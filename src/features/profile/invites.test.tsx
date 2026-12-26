@@ -106,19 +106,19 @@ describe("on a phone", () => {
     expect(screen.queryByTestId("share-profile")).toBeNull();
   });
 
-  it("New chat's \"Share my invite link\" makes a new invite each time", async () => {
+  it("\"Share my invite link\" in Add someone passes on the link of the code beside it", async () => {
     const share = vi.fn(async (_: ShareData) => {});
     vi.stubGlobal("navigator", { share });
     show();
     await pressed("new-chat");
-    await pressed("new-chat-share-link");
+    await pressed("new-chat-add-here");
+    await pressed("share-invite-link");
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    press("new-chat-share-link");
+    press("share-invite-link");
     await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
     const [first, second] = share.mock.calls.map(([data]) => data.text?.match(LINK)?.[0]);
     expect(first).toBeDefined();
-    expect(first).not.toBe(second);
-    expect(backend.calls("makeInvite")).toHaveLength(2);
+    expect(first).toBe(second);
   });
 
   it("copies the words and the link where there is no share sheet, and says when no link could be made", async () => {

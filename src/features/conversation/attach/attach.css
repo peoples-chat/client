@@ -8,8 +8,7 @@
 }
 
 .attach-unavailable-button .ui-icon-button {
-  opacity: 0.72;
-  color: var(--color-text-muted);
+  color: var(--color-disabled);
 }
 
 .attach-unavailable:empty {
@@ -38,7 +37,7 @@
   display: flex;
   gap: 8px;
   margin: 0;
-  padding: 4px 20px 14px;
+  padding: 4px 20px 10px;
   overflow-x: auto;
   list-style: none;
   scrollbar-width: none;
@@ -56,11 +55,11 @@
 .attach-recent-item {
   position: relative;
   display: block;
-  width: 84px;
-  height: 84px;
+  width: 80px;
+  height: 74px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: 2px;
   overflow: hidden;
   background: var(--color-media-placeholder);
   cursor: pointer;
@@ -94,46 +93,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* m-attach and m-attach-more: one row of four. */
+/* A row each: what it is, and its name. */
 .attach-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 4px;
-  padding: 4px 16px 12px;
+  padding: 0 20px;
 }
 
 .attach-option {
+  width: 100%;
+  min-height: 56px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border: 0;
-  border-radius: var(--radius-row);
-  background: transparent;
+  gap: 14px;
   color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-secondary);
-  text-align: center;
-  cursor: pointer;
-}
-
-.attach-option:focus-visible {
-  outline: 2px solid var(--color-link);
+  font-size: var(--text-title);
+  font-weight: 800;
+  text-align: start;
 }
 
 .attach-option-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-surface-muted);
-}
-
-.attach-option:hover .attach-option-icon {
-  background: var(--color-primary-soft);
+  color: var(--color-link);
 }
 
 .attach-tray {

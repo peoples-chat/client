@@ -75,14 +75,14 @@ const comparingPrompt = (promptId: string) => ({
 });
 
 test.describe("the list", () => {
-  test("draws each device as m-devices does: a 44 px round tile, 16/500 name, 13.5 lines", async ({ page }, testInfo) => {
+  test("draws each device as m-devices does: a 44 px round tile, an 800 name, 13.5 lines", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "devices&counts");
     const row = page.getByTestId("device-row").first();
     const tile = row.locator(".ui-avatar");
     await expect(tile).toHaveClass(/ui-avatar-neutral/);
     expect(await tile.boundingBox()).toMatchObject({ width: 44, height: 44 });
-    await expect(row.locator(".ui-row-label")).toHaveCSS("font-weight", "500");
-    await expect(row.locator(".ui-row-label")).toHaveCSS("font-size", "16px");
+    await expect(row.locator(".ui-row-label")).toHaveCSS("font-weight", "800");
+    await expect(row.locator(".ui-row-label")).toHaveCSS("font-size", isDesktop(testInfo) ? "16px" : "17px");
     await expect(row.locator(".device-detail").first()).toHaveCSS("font-size", "13.5px");
     await fits(page);
     await page.screenshot({ path: `evidence/930/devices-${testInfo.project.name}.png`, animations: "disabled" });

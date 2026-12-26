@@ -32,7 +32,7 @@ export const attach = {
   "option-location": "Location",
   /** The option (m-attach) and the title of the computer's open panel. */
   "option-photos": "Photos and videos",
-  "option-poll": "Poll",
+  "option-poll": "Ask everyone something",
   "pasted-image": "Pasted image",
   /** The strip of the newest photos and videos in the phone's drawer (m-attach, #1062), and each of its squares. */
   recent: "Recent photos",
@@ -62,4 +62,5 @@ export const attach = {
   "refused-source-unavailable": "That attachment could not be prepared.",
   "refused-unsupported-attachment": "That file type is not supported.",
   "refused-unsupported-image": "That image could not be opened.",
+  "send-something": "Send something",
 } as const;

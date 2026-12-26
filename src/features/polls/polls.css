@@ -1,15 +1,54 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The design draws no polls. These are White Noise's, in the design's bubbles, fields, rows and tokens. */
+/* A card of paper of its own, the same for a poll of the user's and in both themes: its people are printed in five inks
+   that have to be told apart. In a bubble, whose last line (messages.css) goes on where the poll's ends. */
+.message.message-poll {
+  --message-muted: var(--color-on-paper);
+  --message-link: #6a2c4f;
+  width: 100%;
+  max-width: min(100%, 420px);
+}
 
-/* In a bubble, whose --message-… it uses. */
+.message.message-poll .message-bubble {
+  --face: var(--color-paper);
+  width: 100%;
+  padding: 15px 18px 13px;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  color: var(--color-on-paper);
+}
+
+.message.message-poll .message-quote {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.message.message-poll .message-sender {
+  order: 2;
+  color: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.message.message-poll .message-meta {
+  order: 2;
+  align-self: auto;
+  /* On the last line of the poll, which keeps its end free. */
+  margin: -21px 0 0 auto;
+}
+
+/* Its menu button lies over the empty edge, so that the card is as wide as the chat. */
+.action-row:has(> .message-poll) > .action-more {
+  margin-inline: -44px 0;
+  z-index: 1;
+}
+
+.action-row-own:has(> .message-poll) > .action-more {
+  margin-inline: 0 -44px;
+}
+
 .poll {
-  width: 300px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 4px 0 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  width: 100%;
 }
 
 .poll p,
@@ -18,103 +57,110 @@
 }
 
 .poll-head {
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 10px;
+}
+
+.poll-head > .ui-icon {
+  flex-shrink: 0;
+  color: #2f7d3b;
 }
 
 .poll-question {
+  min-width: 0;
   font-family: var(--font-title);
-  font-size: var(--text-title-name);
-  line-height: 1.15;
-  font-weight: 600;
+  font-size: var(--text-title-sheet);
+  font-weight: 700;
+  line-height: 1;
   overflow-wrap: anywhere;
 }
 
-.poll-kind,
 .poll-footer {
+  flex: 1 0 auto;
+  min-height: 21px;
+  max-width: 100%;
+  padding-inline-end: 84px;
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--message-muted);
   font-size: var(--text-label);
+  font-weight: 700;
 }
 
 .poll-options {
-  margin: 0;
+  width: 100%;
+  margin: 0 0 9px;
   padding: 0;
-  display: flex;
-  flex-direction: column;
   list-style: none;
 }
 
 .poll-option {
+  display: block;
   width: 100%;
-  min-height: var(--size-touch);
-  padding: 6px 0;
+  margin-top: 9px;
+  padding: 2px 0;
   border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
   text-align: start;
 }
 
 .poll-option-line {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  font-size: calc(0.96875 * var(--rem));
+  font-weight: 650;
 }
 
 .poll-label {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-intro);
   overflow-wrap: anywhere;
 }
 
+.poll-mine {
+  margin-inline: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-poll);
+  font-size: var(--text-subtitle);
+  font-weight: 800;
+}
+
 .poll-count {
-  color: var(--message-muted);
-  font-size: var(--text-intro);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .poll-option-line > .ui-spinner {
-  margin-top: 3px;
+  margin-inline: 8px;
   flex-shrink: 0;
 }
 
-.poll-mark {
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  flex-shrink: 0;
-  border: 2px solid var(--message-muted);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.poll-ink-0 {
+  --color-poll: #6a2c4f;
 }
 
-.poll-mark-many {
-  border-radius: 5px;
+.poll-ink-1 {
+  --color-poll: #cd3436;
 }
 
-.poll-mark-on {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+.poll-ink-2 {
+  --color-poll: #2f7d3b;
 }
 
-.message-own .poll-mark-on {
-  border-color: var(--color-on-own);
-  background: var(--color-on-own);
-  color: var(--color-own);
+.poll-ink-3 {
+  --color-poll: #a14f12;
+}
+
+.poll-ink-4 {
+  --color-poll: #231a1b;
 }
 
 .poll-people {
-  --color-poll: var(--message-link);
-  height: 40px;
+  height: 42px;
+  margin: 0 -10px -1px -6px;
   display: block;
 }
 
@@ -125,15 +171,19 @@
 }
 
 .poll-view {
-  align-self: flex-start;
-  min-height: var(--size-touch);
-  margin-block: -6px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  position: relative;
+  order: 1;
   color: var(--message-link);
-  font-size: var(--text-intro);
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+/* A target of 44 px. */
+.poll-view::before {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
 }
 
 .poll-sending {
@@ -141,10 +191,16 @@
 }
 
 /* The composer */
+/* Asked of a group, in a group's green. */
+.ui-modal:has(> * .poll-form, > .poll-form) {
+  --color-action: var(--color-leaf);
+  --color-primary: var(--color-leaf);
+}
+
 .poll-form {
   min-width: 0;
   margin: 0;
-  padding: 4px var(--gutter-row) 8px;
+  padding: 4px 20px 8px;
   border: 0;
   display: flex;
   flex-direction: column;
@@ -164,7 +220,10 @@
 }
 
 .poll-entries > .ui-button {
+  margin-inline-start: -14px;
+  color: var(--color-link);
   align-self: flex-start;
+  width: auto;
 }
 
 .poll-entry {
@@ -192,7 +251,7 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  margin: 0 var(--gutter-row);
+  margin: 0 20px;
   padding: 8px 0 10px;
   display: flex;
   gap: 10px;
@@ -201,6 +260,13 @@
 
 .poll-actions > .ui-button {
   flex: 1;
+}
+
+/* Pulled down or pressed beside, a phone's sheet closes without a button. */
+@media (max-width: 899.98px) {
+  .poll-form ~ .poll-actions > .ui-button-secondary {
+    display: none;
+  }
 }
 
 /* Who voted */

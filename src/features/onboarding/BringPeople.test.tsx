@@ -19,6 +19,12 @@ import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { createSignUp } from "./signUp";
 import { bringPeopleKey, createBringPeopleStep, createSignUpDraftStore, newDraft } from "./signUpDraft";
 
+// jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
+vi.mock("./stampPhoto", () => ({
+  suggestedStamp: () => ({ pattern: "weave", ink: "leaf" }),
+  stampPhoto: vi.fn(async () => Promise.reject(new Error("no pictures here"))),
+}));
+
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
 const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
@@ -110,13 +116,11 @@ describe("after Create profile on a phone", () => {
     expect(screen.getByTestId("create-profile-step").textContent).toBe("Step 1 of 2");
     press("continue");
     const step = within(await screen.findByTestId("bring-people"));
-    expect(step.getByRole("heading", { level: 1 }).textContent).toBe("Bring your people");
+    expect(step.getByRole("heading", { level: 1 }).textContent).toBe("Hi Ada!");
     expect(step.getByTestId("bring-people-step").textContent).toBe("Step 2 of 2");
-    expect(step.getByText(/^Your contacts are never uploaded/).textContent).toBe(
-      "Your contacts are never uploaded, so peoples.chat cannot find your friends for you. Send each of them a link. They land in a chat with you.",
-    );
-    expect(step.getByTestId("bring-people-share").textContent).toBe("Send my invite link");
-    expect(step.getByTestId("bring-people-here").textContent).toBe("Add someone who is here");
+    expect(step.getByText("It’s better with your people. Send them your link, and they’ll find you here.")).toBeTruthy();
+    expect(step.getByTestId("bring-people-share").textContent).toBe("Send my link");
+    expect(step.getByTestId("bring-people-here").textContent).toBe("Add someone");
     expect(step.getByTestId("bring-people-later").textContent).toBe("Do this later");
     // No groups until group links exist, and no way back to the profile that is made.
     expect(step.queryByText(/group/i)).toBeNull();
@@ -225,7 +229,7 @@ describe("a restart during the step", () => {
   });
 });
 
-describe("Send my invite link", () => {
+describe("Send my link", () => {
   it("opens the share sheet with a new invite in one tap, then Invite sent, whose Go to my chats asks to notify (#409)", async () => {
     leftByASignUp();
     const phone = fakePhone();

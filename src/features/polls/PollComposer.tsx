@@ -105,6 +105,7 @@ export function PollComposer({
         <TextField
           ref={question}
           label={t("polls.question")}
+          hideLabel
           placeholder={t("polls.ask")}
           value={draft.question}
           lines={[1, 4]}
@@ -117,9 +118,6 @@ export function PollComposer({
           onChange={(text) => change({ ...draft, question: text })}
         />
         <div className="poll-entries" role="group" aria-label={t("polls.options")}>
-          <p className="ui-field-label" aria-hidden="true">
-            {t("polls.options")}
-          </p>
           {draft.options.map((option, index) => (
             <div key={index} className="poll-entry">
               <TextField
@@ -133,23 +131,23 @@ export function PollComposer({
                 data-testid="poll-option-field"
                 onChange={(text) => setOption(index, text)}
               />
-              <IconButton
+              {/* Two are the fewest there can be. */}
+              {draft.options.length > minOptions && <IconButton
                 icon="close"
                 size={20}
                 label={t("polls.remove-option", { number: index + 1 })}
-                disabled={draft.options.length <= minOptions}
                 data-testid="poll-remove-option"
                 onClick={() => {
                   change(withoutOption(draft, index));
                   // Its button is gone, and the focus would go with it.
                   setFocused({ option: Math.min(index, draft.options.length - 2) });
                 }}
-              />
+              />}
             </div>
           ))}
           {draft.options.length < maxOptions && (
             <Button
-              size="compact"
+              size="standard"
               emphasis="text"
               icon="plus"
               data-testid="poll-add-option"
@@ -193,10 +191,10 @@ export function PollComposer({
         </p>
       )}
       <div className="poll-actions">
-        <Button size="standard" emphasis="secondary" disabled={sending} data-testid="poll-cancel" onClick={onClose}>
+        <Button emphasis="secondary" disabled={sending} data-testid="poll-cancel" onClick={onClose}>
           {t("ui.cancel")}
         </Button>
-        <Button size="standard" loading={sending} data-testid="poll-send" onClick={() => void send()}>
+        <Button loading={sending} data-testid="poll-send" onClick={() => void send()}>
           {t("polls.send")}
         </Button>
       </div>

@@ -85,7 +85,7 @@ function ProfileRows({
       key={account.label}
       label={nameOf(account)}
       subtitle={account.npub ? short(account.npub) : undefined}
-      avatar={<AccountAvatar account={account} size={48} />}
+      avatar={<AccountAvatar account={account} size={50} />}
       trailing={
         <Marks
           account={account}
@@ -113,7 +113,7 @@ function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSig
       key={account.label}
       label={nameOf(account)}
       subtitle={t("accountSettings.key-missing")}
-      avatar={<AccountAvatar account={account} size={48} />}
+      avatar={<AccountAvatar account={account} size={50} />}
       trailing={<Badge text={t("accountSettings.sign-in-again")} emphasis="neutral" />}
       data-testid={`key-missing-${account.accountIdHex}`}
       onClick={onSignIn}
@@ -157,7 +157,6 @@ export function ProfileSwitcher({ onClose, onSettings }: { onClose: () => void; 
       )}
       <div className="account-sheet-actions">
         <Button
-          icon="user-plus"
           data-testid="switcher-add"
           onClick={() => {
             onClose();
@@ -168,7 +167,6 @@ export function ProfileSwitcher({ onClose, onSettings }: { onClose: () => void; 
         </Button>
         {onSettings && (
           <Button
-            icon="sliders"
             emphasis="secondary"
             data-testid="switcher-settings"
             onClick={() => {

@@ -116,6 +116,7 @@ export function HeaderCallButtons({ groupIdHex, group = false }: { groupIdHex: s
     return (
       <IconButton
         icon="video"
+        size={29}
         label={t("calls.start-group")}
         data-testid="chat-call-group"
         onClick={() => requestCall({ groupIdHex, video: true })}
@@ -126,12 +127,14 @@ export function HeaderCallButtons({ groupIdHex, group = false }: { groupIdHex: s
     <>
       <IconButton
         icon="video"
+        size={29}
         label={t("calls.start-video")}
         data-testid="chat-call-video"
         onClick={() => requestCall({ groupIdHex, video: true })}
       />
       <IconButton
         icon="phone"
+        size={27}
         label={t("calls.start-voice")}
         data-testid="chat-call-voice"
         onClick={() => requestCall({ groupIdHex, video: false })}

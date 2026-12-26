@@ -32,7 +32,7 @@ export function ChatHeading({
   const t = useT();
   const { navigation } = useApp();
   const title = titleOf(chat, t);
-  const avatar = <ChatAvatar chat={chat} size={40} />;
+  const avatar = <ChatAvatar chat={chat} size={46} />;
   const said = secondary && <Secondary value={secondary} />;
   const line = radio ? (
     <span className="chat-pane-secondary-row">
@@ -76,6 +76,14 @@ function Secondary({ value }: { value: HeaderSecondary }) {
   }
   if (value.type === "subtitle") {
     // No empty line where there is nothing to say: the title stays in the middle.
+    if (value.subtitle === null && value.encrypted) {
+      return (
+        <span className="chat-pane-secondary" data-testid="chat-secondary">
+          <Icon name="lock" size={12} />
+          <span>{t("chats.header-encrypted")}</span>
+        </span>
+      );
+    }
     return value.subtitle === null ? null : (
       <span className="chat-pane-secondary" data-testid="chat-secondary">
         {value.subtitle}

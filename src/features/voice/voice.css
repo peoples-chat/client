@@ -106,9 +106,9 @@
 .voice-status {
   flex: 1;
   min-width: 0;
-  height: var(--size-touch);
+  height: 50px;
   padding: 0 16px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-bubble);
   display: flex;
   align-items: center;
   gap: 10px;

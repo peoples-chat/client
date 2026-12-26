@@ -94,7 +94,7 @@ describe("choosing people", () => {
     expect(chips()).toEqual(["Remove Dani Roe"]);
     await press(`chosen-${dani.accountIdHex}`);
     expect(chips()).toEqual([]);
-    expect(sheet().getByText("0 chosen")).toBeTruthy();
+    expect(sheet().queryByText(/chosen$/)).toBeNull();
   });
 
   it("leaves oneself out", async () => {
@@ -173,7 +173,7 @@ describe("choosing people", () => {
     await open();
     const first = within(screen.getByTestId("new-group-sheet"));
     expect(first.getByRole("heading", { name: "New group" })).toBeTruthy();
-    expect(first.getByText("0 chosen")).toBeTruthy();
+    expect(first.queryByText(/chosen$/)).toBeNull();
     expect(first.queryByTestId("sheet-back")).toBeNull();
     expect(first.getByTestId("sheet-close")).toBeTruthy();
     await choose(dani);

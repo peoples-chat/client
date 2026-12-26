@@ -66,7 +66,7 @@ export function Shell({ screens }: { screens: Screens }) {
         onClick={() => navigation.showSection(target)}
       >
         <span className={`${place}-icon`}>
-          <Icon name={sectionIcons[target]} size={24} />
+          <Icon name={sectionIcons[target]} size={place === "tab" ? 36 : 28} />
         </span>
         {place === "tab" && <span>{label}</span>}
       </button>
@@ -262,14 +262,14 @@ function ChatListProfile({ phone = false, collapsed = false }: { phone?: boolean
       >
         {named ? (
           <>
-            {picture(28)}
+            {picture(32)}
             <span className="list-profile-name">{account?.displayName}</span>
             {unread !== null && <UnreadBadge count={elsewhere} />}
             <Icon name="chevron-down" size={16} />
           </>
         ) : (
           <>
-            {picture(phone ? 36 : 32)}
+            {picture(phone ? 44 : 32)}
             {unread !== null && <ElsewhereBadge count={elsewhere} testId="chat-list-profile" />}
           </>
         )}

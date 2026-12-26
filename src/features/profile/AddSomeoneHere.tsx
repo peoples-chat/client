@@ -56,7 +56,7 @@ export function AddSomeoneHereSheet({
   const scans = usePhoneSystem() !== null;
   const [tab, setTab] = useState<HereTab>(scans ? opensOn : "code");
   return (
-    <Sheet title={t("profile.add-here")} onClose={onClose} data-testid="add-here">
+    <Sheet page title={t(mode === "invite" ? "profile.add-here" : "profile.my-code")} onClose={onClose} data-testid="add-here">
       <div className="profile add-here">
         {scans && (
           <div className="add-here-tabs">
@@ -113,7 +113,8 @@ function MyCode({ account, mode }: { account: AccountItem; mode: HereMode }) {
       <Identity
         name={name}
         publicKey={account.accountIdHex}
-        npub={npub}
+        npub={mode === "profile" ? npub : null}
+        avatarSize={72}
         src={scopeId === null ? null : profilePictureSrc(backend, scopeId, person?.pictureUrl ?? null)}
         address={profileAddress(person?.profile?.nip05)}
       />
@@ -209,28 +210,25 @@ function InviteCode({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: 
           </div>
         )}
       </div>
-      {state.kind === "ready" && (
-        <Button emphasis="text" size="compact" loading={turningOff} data-testid="turn-off-link" onClick={() => void off()}>
-          {t("profile.turn-off-link")}
-        </Button>
-      )}
       {(state.kind === "off" || state.kind === "failed") && (
         <Button size="compact" emphasis="secondary" data-testid="new-invite-code" onClick={renew}>
           {t("profile.new-code")}
         </Button>
       )}
-      {state.kind === "ready" && <p className="profile-line">{t("profile.here-line")}</p>}
       {state.kind === "ready" && (
         <div className="own-code-buttons">
           <Button
-            icon="share"
-            emphasis="text"
             data-testid="share-invite-link"
             onClick={() => void shareInviteText(inviteText(state.invite.link), native)}
           >
-            {t("profile.share-invite-instead")}
+            {t(native ? "people.share-link" : "people.copy-link")}
           </Button>
         </div>
+      )}
+      {state.kind === "ready" && (
+        <Button emphasis="text" size="compact" loading={turningOff} data-testid="turn-off-link" onClick={() => void off()}>
+          {t("profile.turn-off-link")}
+        </Button>
       )}
     </div>
   );

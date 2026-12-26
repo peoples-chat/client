@@ -50,7 +50,7 @@ export function Identity({
       ) : (
         avatar
       )}
-      <h3 className="profile-name" data-testid="profile-name">
+      <h3 className="profile-name title-cut" data-testid="profile-name">
         {name}
       </h3>
       {publishedName && <p className="profile-line">{t("profile.published-name", { name: publishedName })}</p>}

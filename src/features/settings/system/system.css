@@ -19,13 +19,13 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+  gap: 3px;
+  padding: calc(7px + var(--safe-top)) 11px 5px;
   background: var(--color-bg);
 }
 
 .shell[data-columns="1"] .subpage-header {
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 0;
 }
 
 .shell[data-columns="2"] .subpage-header {
@@ -36,10 +36,11 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font-size: var(--text-title-page);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-link);
 }
 
 .subpage-title:focus {

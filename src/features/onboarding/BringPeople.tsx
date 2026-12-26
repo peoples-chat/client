@@ -5,19 +5,23 @@
 import { type ReactNode, useState } from "react";
 import { useActiveScopeId, useSession } from "../../app/context";
 import { useT } from "../../i18n";
-import { Button, Icon, type IconName } from "../../ui";
+import { Button, LiveArt } from "../../ui";
+import { together } from "../../ui/art/LiveArt";
 import { AddSomeoneHereSheet } from "../profile/AddSomeoneHere";
 import { useInvites } from "../profile/useInvites";
 import { useOptionalSignUp } from "./context";
 
 /** The step's screen. "Start a group" waits for group links. */
 export function BringPeople({
+  name,
   sharing,
   canShare,
   onShare,
   onAddHere,
   onLater,
 }: {
+  /** The new person's own. */
+  name: string;
   /** The share sheet is open. */
   sharing: boolean;
   /** Whether a link can be made yet. */
@@ -30,60 +34,27 @@ export function BringPeople({
   return (
     <div className="onboarding onboarding-form" data-testid="bring-people">
       <div className="onboarding-panel">
-        <header className="onboarding-header">
-          <div className="onboarding-title">
-            <h1>{t("onboarding.bring-people")}</h1>
-            <p className="onboarding-step" data-testid="bring-people-step">
-              {t("onboarding.step-of", { step: 2, steps: 2 })}
-            </p>
-          </div>
-        </header>
-        <main className="ways-in">
-          <p className="ways-in-intro">{t("onboarding.bring-people-text")}</p>
-          <Row
-            icon="user-plus"
-            title={t("onboarding.send-invite-link")}
-            busy={sharing || !canShare}
-            onClick={onShare}
-            testId="bring-people-share"
-          />
-          <Row icon="qr-code" title={t("profile.add-here")} onClick={onAddHere} testId="bring-people-here" />
+        <main className="bring">
+          <LiveArt className="bring-people-art" draw={together} />
+          <h1 className="title-cut">{t("onboarding.bring-people", { name })}</h1>
+          <p className="ui-visually-hidden" data-testid="bring-people-step">
+            {t("onboarding.step-of", { step: 2, steps: 2 })}
+          </p>
+          <p className="bring-text">{t("onboarding.bring-people-text")}</p>
+          <button type="button" className="link-button bring-here" data-testid="bring-people-here" onClick={onAddHere}>
+            {t("profile.add-here")}
+          </button>
         </main>
-        <footer className="profile-footer">
-          <Button emphasis="text" disabled={sharing} onClick={onLater} data-testid="bring-people-later">
+        <footer className="profile-footer bring-footer">
+          <Button loading={sharing} disabled={!canShare} onClick={onShare} data-testid="bring-people-share">
+            {t("onboarding.send-invite-link")}
+          </Button>
+          <Button emphasis="secondary" disabled={sharing} onClick={onLater} data-testid="bring-people-later">
             {t("onboarding.do-this-later")}
           </Button>
         </footer>
       </div>
     </div>
-  );
-}
-
-function Row({
-  icon,
-  title,
-  busy = false,
-  onClick,
-  testId,
-}: {
-  icon: IconName;
-  title: string;
-  busy?: boolean;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <button type="button" className="way-in" disabled={busy} aria-busy={busy} onClick={onClick} data-testid={testId}>
-      <span className="way-in-icon">
-        <Icon name={icon} size={24} />
-      </span>
-      <span className="way-in-text">
-        <span className="way-in-title">{title}</span>
-      </span>
-      <span className="way-in-chevron">
-        <Icon name="chevron-right" size={18} />
-      </span>
-    </button>
   );
 }
 
@@ -127,6 +98,7 @@ export function AfterSignUp({ children }: { children: ReactNode }) {
   }
   return (
     <BringPeople
+      name={active.displayName ?? ""}
       sharing={sharing}
       canShare={scopeOpen}
       onShare={() => void share()}

@@ -125,13 +125,13 @@ afterEach(cleanup);
 describe("an invitation", () => {
   it("says who invited to which group of how many, in place of messages and of a composer (5.3.17)", async () => {
     await show();
-    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 members"));
+    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 people"));
     expect((await screen.findByTestId("invitation-prompt")).textContent).toBe("Bo Marsh invited you to Choir");
     expect(screen.queryByTestId("composer")).toBeNull();
     expect(screen.getByTestId("chat-title").textContent).toBe("Choir");
     // Block, Decline, Accept; and no "Not in your contacts" for a group.
     expect(buttons()).toEqual(["Block", "Decline", "Accept"]);
-    expect(screen.getByTestId("chat-secondary").textContent).toBe("4 members");
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("4 people");
   });
 
   it("is from someone, when nobody is recorded or it cannot be read", async () => {
@@ -141,12 +141,12 @@ describe("an invitation", () => {
         return real;
       },
     });
-    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 members"));
+    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 people"));
     // Nobody to block.
     expect(buttons()).toEqual(["Decline", "Accept"]);
     cleanup();
     await show({ snapshot: () => ({ status: "error", error: { code: "runtimeUnavailable" } }) });
-    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 members"));
+    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 people"));
   });
 
   it("is from a profile that is known, or from a short key", async () => {
@@ -158,7 +158,7 @@ describe("an invitation", () => {
       return real;
     };
     await show({ snapshot: from(bo) });
-    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 members"));
+    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 people"));
     cleanup();
     const { accountIdHex, npub } = eli;
     const nameless = {
@@ -167,7 +167,7 @@ describe("an invitation", () => {
     };
     await show({ snapshot: from(eli), commands: { personProfile: async () => ok(nameless) } });
     const key = `${npub.slice(0, 8)}…${npub.slice(-6)}`;
-    await waitFor(() => expect(said()).toBe(`${key} invited you to Choir · 4 members`));
+    await waitFor(() => expect(said()).toBe(`${key} invited you to Choir · 4 people`));
   });
 
   it("shows the messages there are, but not lines about the group alone", async () => {
@@ -528,23 +528,23 @@ describe("a request from a person (m-request, 5.2.10)", () => {
     await showRequest({ commands: { isFollowing: async () => ok(true) } });
     await waitFor(() => expect(backend.calls("isFollowing").length).toBeGreaterThan(0));
     await settle();
-    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("End-to-end encrypted");
     cleanup();
     // Nor while it is not known.
     const unknown = { status: "error", error: { code: "StorageBusy", details: "" } } as never;
     await showRequest({ commands: { isFollowing: async () => unknown } });
     await settle();
-    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("End-to-end encrypted");
   });
 
-  it("is no longer one once accepted: no line under the name, and a composer", async () => {
+  it("is no longer one once accepted: the line under the name says it is encrypted, and there is a composer", async () => {
     await showRequest();
     await screen.findByTestId("chat-secondary");
     await press("accept-invitation");
     await answered();
     expect(backend.calls("acceptGroupInvite")).toEqual([[expect.any(String), ana]]);
     await screen.findByTestId("composer");
-    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("End-to-end encrypted");
   });
 
   it("is opened without anything being sent or marked read", async () => {

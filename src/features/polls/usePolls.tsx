@@ -103,6 +103,7 @@ export function usePolls(options: PollsOptions): Polls {
       row.poll && (
         <PollCard
           poll={row.poll}
+          members={composing.open.state.window?.header.memberCount ?? null}
           pending={pending.get(row.messageIdHex) ?? null}
           onVote={canSend && reached(row, accountIdHex) ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
           onViewVotes={offersVotes(row) ? () => showVotes(row) : undefined}

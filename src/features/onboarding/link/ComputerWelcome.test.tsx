@@ -124,7 +124,7 @@ describe("a computer's first screen", () => {
 describe("a phone's first screen", () => {
   it("keeps New user and I already have a profile, and opens nothing on a relay", async () => {
     const welcome = await open("phone");
-    expect(within(welcome).getByTestId("create-account").textContent).toBe("New user");
+    expect(within(welcome).getByTestId("create-account").textContent).toBe("I’m new here");
     expect(within(welcome).getByTestId("sign-in").textContent).toBe("I already have a profile");
     expect(within(welcome).queryByTestId("link-code")).toBeNull();
     expect(backend.calls("showLinkCode")).toEqual([]);

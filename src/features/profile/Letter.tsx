@@ -69,7 +69,7 @@ export function Letter({ children }: { children: ReactNode }) {
   return (
     <div className="qr-letter" data-testid="letter">
       <Trim />
-      <p className="qr-letter-title title-cut">{t("onboarding.welcome")}</p>
+      <p className="qr-letter-title title-cut">{t("onboarding.welcome")}!</p>
       {children}
       <svg className="qr-letter-stamp" viewBox={`0 0 ${stampSize.width} ${stampSize.height}`} aria-hidden="true">
         <path className="letter-stamp" d={threeOnAStamp.paper} />

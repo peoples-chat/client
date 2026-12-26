@@ -84,13 +84,12 @@ test("Welcome back: I have my other device here, then Use my profile key", async
   await shot(page, "welcome-back", testInfo);
 });
 
-test("Create profile: photo, name with its helper, and the key card", async ({ page }, testInfo) => {
+test("Create profile: photo, name and the stamps", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/onboarding/index.html");
   await page.getByTestId("create-account").click();
   await page.getByTestId("name").fill("Emil Dahl");
   const form = page.getByTestId("create-profile");
-  await expect(form).toContainText("Shown to the people you chat with. You can change it later.");
-  await expect(form).toContainText("Your profile key is created on this device. Nobody else holds a copy.");
+  await expect(form.getByTestId("stamp-picker")).toBeVisible();
   await fits(page);
   await shot(page, "create-profile", testInfo);
 });

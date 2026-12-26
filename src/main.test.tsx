@@ -8,6 +8,12 @@ import type { CommandName, Commands } from "./backend/backend";
 import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople } from "./backend/fake";
 import { exampleNsec } from "./features/onboarding/setup/fakeSource";
 
+// jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
+vi.mock("./features/onboarding/stampPhoto", () => ({
+  suggestedStamp: () => ({ pattern: "weave", ink: "leaf" }),
+  stampPhoto: vi.fn(async () => Promise.reject(new Error("no pictures here"))),
+}));
+
 let backend: FakeBackend;
 let stop: (() => void) | undefined;
 

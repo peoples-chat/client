@@ -82,7 +82,7 @@ export function NewChatSheet({ actions = noActions, onClose }: NewChatSheetProps
   const [busy, setBusy] = useState(false);
   return (
     // Not left while a chat is being made: the user would not be brought to it.
-    <Sheet title={t("people.new-chat")} dismissible={!busy} onClose={onClose} data-testid="new-chat-sheet">
+    <Sheet page title={t("people.new-chat")} dismissible={!busy} onClose={onClose} data-testid="new-chat-sheet">
       <div className="new-chat">
         {state.status === "loading" && <LoadingState />}
         {state.status === "failed" && <ErrorState title={userFacingError(state.error)} onRetry={reload} />}
@@ -179,9 +179,11 @@ function QuickActions({ actions, disabled }: { actions: NewChatActions; disabled
   const rows: { id: string; icon: IconName; label: string; run?: () => void }[] = [
     { id: "new-group", icon: "users", label: t("people.new-group"), run: actions.newGroup },
     { id: "add-here", icon: "qr-code", label: t("profile.add-here"), run: actions.addHere },
-    phone
-      ? { id: "share-link", icon: "link", label: t("people.share-link"), run: actions.shareLink }
-      : { id: "copy-link", icon: "link", label: t("people.copy-link"), run: actions.copyLink },
+    // On a phone the link is shared from "Add someone", where its code is.
+    ...(phone && actions.addHere
+      ? []
+      : phone ? [{ id: "share-link", icon: "link" as const, label: t("people.share-link"), run: actions.shareLink }]
+      : [{ id: "copy-link", icon: "link" as const, label: t("people.copy-link"), run: actions.copyLink }]),
   ];
   return rows.map(
     ({ id, icon, label, run }) =>

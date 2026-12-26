@@ -43,6 +43,7 @@
 .ui-button-large {
   min-height: var(--size-button-large);
   font-size: var(--text-title-pane);
+  border-radius: 12px;
 }
 
 .ui-button-large,
@@ -71,7 +72,7 @@
 }
 
 .ui-button-primary {
-  --face: var(--color-primary);
+  --face: var(--color-action);
   color: var(--color-on-primary);
 }
 
@@ -94,8 +95,8 @@
 }
 
 .ui-button:disabled {
-  --face: var(--color-border);
-  color: var(--color-text-muted);
+  --face: var(--color-button-off);
+  color: var(--color-on-button-off);
   cursor: default;
 }
 
@@ -138,7 +139,7 @@
 }
 
 .ui-icon-button-primary {
-  --face: var(--color-primary);
+  --face: var(--color-action);
   color: var(--color-on-primary);
 }
 
@@ -227,7 +228,7 @@
 
 .ui-input {
   min-height: var(--size-field);
-  padding: 0 2px 0 16px;
+  padding: 0 2px 0 15px;
   border: 1px solid transparent;
   border-radius: 6px;
   display: flex;
@@ -271,24 +272,9 @@
   field-sizing: content;
 }
 
-/* The field shows the focus, not the text in it. */
-.ui-input:focus-within,
-.ui-search:focus-within {
-  outline: 2px solid var(--color-link);
-  outline-offset: -1px;
-}
-
-.ui-input:has(button:focus-visible),
-.ui-search:has(button:focus-visible) {
-  outline: 0;
-}
-
+/* The caret shows the focus where something is written; a field that is wrong has a red edge. */
 .ui-input-error {
   border-color: var(--color-danger-text);
-}
-
-.ui-input-error:focus-within {
-  outline-color: var(--color-danger-text);
 }
 
 .ui-input-disabled,
@@ -303,12 +289,12 @@
 .ui-search {
   flex: 1;
   min-width: 0;
-  min-height: var(--size-touch);
-  padding-inline-start: 14px;
+  min-height: 52px;
+  padding-inline-start: 15px;
   border-radius: 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: text;
@@ -317,6 +303,12 @@
 .ui-search input {
   height: 40px;
   appearance: none;
+}
+
+.ui-search > .ui-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--color-link);
 }
 
 .ui-search input::-webkit-search-cancel-button {
@@ -332,10 +324,10 @@
 
 /* Rows */
 .ui-section-heading {
-  padding: 16px var(--gutter-row) 4px;
-  font-size: var(--text-label);
-  font-weight: 700;
-  color: var(--color-text-muted);
+  padding: 14px var(--gutter-row) 4px;
+  font-size: var(--text-subtitle);
+  font-weight: 650;
+  color: var(--color-link);
 }
 
 .ui-row {
@@ -344,19 +336,19 @@
   padding: 5px var(--gutter-row);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 13px;
   text-align: start;
 }
 
 .ui-row-person {
-  min-height: 52px;
+  min-height: 66px;
   padding-block: 6px;
-  gap: 12px;
+  gap: 13px;
 }
 
 .ui-row-check {
-  min-height: 56px;
-  padding-block: 4px;
+  min-height: 66px;
+  padding-block: 6px;
 }
 
 /* m-key-export: an icon tile in place of the ring, and the tick at the end. */
@@ -365,7 +357,7 @@
 }
 
 .ui-row-tile .ui-row-label {
-  font-weight: 500;
+
 }
 
 .ui-row-text {
@@ -377,12 +369,12 @@
 }
 
 .ui-row-label {
-  font-size: var(--text-body);
+  font-size: var(--text-title);
   overflow-wrap: anywhere;
+  font-weight: 800;
 }
 
 .ui-row-person .ui-row-label {
-  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -391,6 +383,7 @@
 .ui-row-subtitle {
   font-size: var(--text-subtitle);
   color: var(--color-text-muted);
+  font-weight: 600;
 }
 
 .ui-row-value {
@@ -400,15 +393,24 @@
   white-space: nowrap;
   font-size: var(--text-secondary);
   color: var(--color-text-muted);
+  font-weight: 650;
 }
 
 .ui-row-icon {
   display: flex;
-  color: var(--color-text-muted);
+  color: var(--color-link);
+  width: 46px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.ui-row-icon > .ui-icon {
+  width: 31px;
+  height: 31px;
 }
 
 .ui-row-chevron {
-  color: var(--color-text-muted);
+  color: var(--color-link);
 }
 
 .ui-row-icon-accent {
@@ -444,8 +446,12 @@ button.ui-row:active:not(:disabled) {
 }
 
 button.ui-row:disabled {
-  opacity: 0.5;
+  color: var(--color-on-button-off);
   cursor: default;
+}
+
+button.ui-row:disabled .ui-row-icon {
+  color: inherit;
 }
 
 .ui-row-selected,
@@ -508,11 +514,15 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-radio,
 .ui-checkbox {
   flex-shrink: 0;
-  border: 2px solid var(--color-control-off);
+  border: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 30px;
+  height: 30px;
+  --face: var(--color-surface-muted);
+  filter: var(--lift);
 }
 
 .ui-radio {
@@ -532,19 +542,13 @@ button.ui-row-selected:active:not(:disabled) {
   background: var(--color-primary);
 }
 
-.ui-checkbox {
-  width: 26px;
-  height: 26px;
-}
-
 .ui-checkbox-square {
   border-radius: 8px;
 }
 
 .ui-checkbox.ui-checked {
-  border: 0;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --face: var(--color-leaf);
+  color: var(--color-on-leaf);
 }
 
 .ui-copy-chip {
@@ -581,14 +585,14 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-chips span {
-  min-height: 32px;
-  padding: 0 14px;
-  border-radius: 6px;
+  min-height: 39px;
+  padding: 0 14px 1px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   --face: var(--color-surface-muted);
   color: var(--color-link);
-  font-size: var(--text-chip);
+  font-size: var(--text-secondary);
   font-weight: 650;
 }
 
@@ -678,9 +682,9 @@ button.ui-row-selected:active:not(:disabled) {
 
 .ui-avatar img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
   object-fit: cover;
 }
 
@@ -705,7 +709,13 @@ button.ui-row-selected:active:not(:disabled) {
 
 .ui-avatar-ember {
   --ink: var(--color-spark);
-  --print: var(--color-night);
+  --print: var(--color-chat-plum);
+}
+
+/* Only ever chosen by the person themselves (stamp.ts). */
+.ui-avatar-sun {
+  --ink: var(--color-stamp);
+  --print: var(--color-chat-plum);
 }
 
 .ui-avatar-coal {
@@ -735,16 +745,16 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-badge {
-  min-width: 22px;
-  min-height: 22px;
-  padding: 0 6px;
-  border-radius: 11px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 5px;
+  border-radius: 12px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-caption);
-  font-weight: 700;
+  font-size: var(--text-label);
+  font-weight: 800;
   white-space: nowrap;
 }
 
@@ -758,7 +768,9 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-badge-neutral {
   --face: var(--color-surface-muted);
   color: var(--color-link);
-  font-weight: 600;
+  font-weight: 750;
+  padding: 4px 9px;
+  border-radius: 7px;
 }
 
 .ui-badge-icon,
@@ -777,18 +789,11 @@ button.ui-row-selected:active:not(:disabled) {
   justify-content: center;
   padding: calc(16px + env(safe-area-inset-top)) 0 calc(16px + env(safe-area-inset-bottom));
   background: var(--color-scrim);
-  animation: ui-fade var(--motion-enter) ease-out;
 }
 
 /* Over the call screen (z-index 250), under the toasts. */
 .ui-scrim-above-calls {
   z-index: 260;
-}
-
-@keyframes ui-fade {
-  from {
-    opacity: 0;
-  }
 }
 
 .ui-modal {
@@ -828,7 +833,7 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-modal-header h2 {
-  font-size: calc(1.5 * var(--rem));
+  font-size: var(--text-title-sheet);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -870,23 +875,11 @@ button.ui-row-selected:active:not(:disabled) {
   touch-action: none;
 }
 
-/* Two marks in one: the bar, and a target of 44 px around it. */
+/* A target of 44 px to pull the sheet down by, or to press. Nothing is drawn: a press beside the sheet closes it too. */
 .ui-sheet-handle::before {
   content: "";
   position: absolute;
   inset: -11px 0;
-}
-
-.ui-sheet-handle::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 10px;
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  translate: -50%;
-  background: var(--color-disabled);
 }
 
 @media (min-width: 900px) {
@@ -903,17 +896,14 @@ button.ui-row-selected:active:not(:disabled) {
 
   .ui-modal-sheet {
     width: 100%;
-    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    max-height: 86%;
+    border-radius: 0;
     transition: transform var(--motion-enter) ease-out;
     animation: ui-rise var(--motion-enter) ease-out;
   }
 
   .ui-modal-sheet .ui-modal-header {
-    padding: 4px var(--gutter-row) 8px;
-  }
-
-  .ui-modal-sheet .ui-modal-header h2 {
-    font-size: calc(1.5 * var(--rem));
+    padding: 2px 20px 8px;
   }
 
   .ui-modal-sheet .ui-modal-close {
@@ -921,7 +911,40 @@ button.ui-row-selected:active:not(:disabled) {
   }
 
   .ui-modal-sheet .ui-modal-body {
-    padding-bottom: max(30px, env(safe-area-inset-bottom));
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  /* A page, with the page's own paper and its title beside Back. */
+  .ui-scrim-page {
+    padding: 0;
+  }
+
+  .ui-modal.ui-modal-page {
+    --face: var(--color-bg);
+    --color-surface-muted: var(--color-surface-raised);
+    height: 100%;
+    max-height: none;
+    background: var(--color-bg);
+  }
+
+  .ui-modal-page .ui-sheet-handle {
+    display: none;
+  }
+
+  .ui-modal-page .ui-modal-header {
+    min-height: 62px;
+    padding: calc(13px + env(safe-area-inset-top)) 20px 5px 11px;
+    gap: 3px;
+  }
+
+  .ui-modal-page .ui-modal-header h2 {
+    color: var(--color-link);
+    font-size: var(--text-title-page);
+  }
+
+  .ui-modal-page .ui-modal-close {
+    order: -1;
+    display: flex;
   }
 }
 
@@ -1072,4 +1095,32 @@ button.ui-row-selected:active:not(:disabled) {
   min-width: 0;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+/* A computer's rows are for a pointer, and there are more of them. */
+@media (min-width: 900px) {
+  .ui-row {
+    min-height: 50px;
+  }
+
+  .ui-row-person {
+    min-height: 60px;
+  }
+
+  .ui-row-icon {
+    width: 40px;
+  }
+
+  .ui-row-icon > .ui-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ui-row-label {
+    font-size: var(--text-body);
+  }
+
+  .ui-search {
+    min-height: 46px;
+  }
 }

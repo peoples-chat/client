@@ -21,9 +21,9 @@ test.beforeEach(async ({ page }) => {
 
 test("Welcome: New user and I already have a profile", async ({ page }, testInfo) => {
   await page.goto(address(where(testInfo)));
-  await expect(page.getByTestId("create-account")).toHaveText("New user");
+  await expect(page.getByTestId("create-account")).toHaveText("I’m new here");
   await expect(page.getByTestId("sign-in")).toHaveText("I already have a profile");
-  await expect(page.getByText("No phone number or email needed.")).toBeVisible();
+  await expect(page.getByText("No phone number or email. Just you.")).toBeVisible();
   expect(await page.getByTestId("welcome").innerText()).not.toMatch(/account/i);
   await fits(page);
   await shot(page, "welcome", testInfo);

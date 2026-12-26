@@ -113,7 +113,7 @@ describe("Location in the attach sheet", () => {
     geolocation("found");
     await show({ phone: null });
     fireEvent.click(await screen.findByTestId("attach-button"));
-    expect(await screen.findByRole("menuitem", { name: "Poll" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Ask everyone something" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Location" })).toBeNull();
   });
 

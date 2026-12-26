@@ -50,7 +50,7 @@ test("on a phone Location is in the attach sheet; its sheet shows where the phon
     await page.getByRole("menu", { name: "Add attachment" }).getByRole("menuitem", { name: "Location" }).click();
   } else {
     // The browser's screen is not touched: no camera nor photo library, so the drawer's one row has room for it.
-    await expect(page.getByTestId("attach-sheet").locator(".attach-option")).toHaveText(["File", "Poll", "Location", "Contact"]);
+    await expect(page.getByTestId("attach-sheet").locator(".attach-option")).toHaveText(["File", "Ask everyone something", "Location", "Contact"]);
     await shot(page, "drawer", testInfo);
     await page.getByTestId("attach-option-location").click();
   }

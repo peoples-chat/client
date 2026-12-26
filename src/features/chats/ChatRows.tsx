@@ -12,7 +12,7 @@ import type { ChatWindow } from "./useChats";
 import { drawnRange, restoredScroll, type Viewport, visibleAnchor, visibleRange } from "./viewport";
 
 /** Until a row was measured. */
-const usualRowHeight = 68;
+const usualRowHeight = 76;
 /** The scrolling stopped when nothing was heard of it for this long. */
 const idleMs = 150;
 

@@ -58,7 +58,8 @@ export const chats = {
   // ConversationChromePresentation and conversationHeaderSecondary)
   "header-disappearing": "Disappearing messages: {duration}",
   "header-just-you": "Just you",
-  "header-members": { one: "{count} member", other: "{count} members" },
+  "header-encrypted": "End-to-end encrypted",
+  "header-members": { one: "{count} person", other: "{count} people" },
   "header-members-disappearing": "{members}, disappearing messages: {duration}",
   // A chat the account is invited to (5.2.1)
   request: "Request",

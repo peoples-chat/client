@@ -52,7 +52,7 @@ const avatar = (locator: ReturnType<Page["locator"]>) =>
 
 test("the chat list: a person on a seal, a group on a stamp", async ({ page }, testInfo) => {
   await open(page);
-  const width = (page.viewportSize()?.width ?? 0) < 600 ? 52 : 48;
+  const width = (page.viewportSize()?.width ?? 0) < 600 ? 54 : 48;
   await expect(row(page, "Weekend trip").getByTestId("avatar-picture")).toBeVisible();
   expect(await avatar(row(page, "Book club"))).toEqual({ width, group: true, picture: false });
   expect(await avatar(row(page, "Weekend trip"))).toEqual({ width, group: true, picture: true });
@@ -60,12 +60,12 @@ test("the chat list: a person on a seal, a group on a stamp", async ({ page }, t
   await shot(page, "list", testInfo);
 });
 
-test("the header of a group: its stamp at 40", async ({ page }, testInfo) => {
+test("the header of a group: its stamp at 46", async ({ page }, testInfo) => {
   await open(page);
   await row(page, "Book club").locator(".chat-open").click();
   await expect(page.getByTestId("chat-title")).toHaveText("Book club");
   await expect(page.getByTestId("timeline-row").last()).toBeInViewport();
-  expect(await avatar(page.getByTestId("open-details"))).toEqual({ width: 40, group: true, picture: false });
+  expect(await avatar(page.getByTestId("open-details"))).toEqual({ width: 46, group: true, picture: false });
   await shot(page, "header", testInfo);
 });
 

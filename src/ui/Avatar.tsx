@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { classes } from "./classes";
 import { Icon, type IconName } from "./Icon";
-import { stampOf } from "./stamp";
+import { type Stamp, stampOf } from "./stamp";
 
 /** `self` is one's own tile in a call, `dashed` an invitation not taken up yet, `radio` a radio. People have an ink of their own. */
 export type AvatarTone = "green" | "neutral" | "radio" | "self" | "dashed";
@@ -18,10 +18,11 @@ export function Avatar({
   publicKey,
   group = false,
   tone,
-  size = 44,
+  size = 46,
   src,
   icon,
   label,
+  stamp: chosen,
 }: {
   name: string;
   /** Picks the print, a group's id as a person's key; a rename does not change it. */
@@ -35,10 +36,12 @@ export function Avatar({
   icon?: IconName;
   /** Beside the name an avatar says nothing new, so it is hidden unless this is set. */
   label?: string;
+  /** In place of the key's own print. */
+  stamp?: Stamp;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const stamp = stampOf(publicKey ?? name);
-  const shown = tone ?? (icon ? "neutral" : stamp.ink);
+  const stamp = chosen ?? stampOf(publicKey ?? name);
+  const shown = (chosen ? undefined : tone) ?? (icon ? "neutral" : stamp.ink);
   return (
     <span
       className={classes("ui-avatar", group && "ui-avatar-group", `ui-avatar-${shown}`)}

@@ -5,10 +5,13 @@
 export const patterns = ["moons", "seeds", "burst", "weave", "gems", "ripple", "dots", "comb"] as const;
 /** Never yellow, nor black on yellow: they mean radio (UI spec U15). */
 export const inks = ["plum", "hello", "leaf", "ember", "coal"] as const;
+/** What a person can choose from. Yellow is there too: it is their own choice then, and the app never says radio with a stamp. */
+export const pickableInks = ["leaf", "hello", "plum", "sun", "coal", "ember"] as const;
+export type Ink = (typeof pickableInks)[number];
 
 export interface Stamp {
   pattern: (typeof patterns)[number];
-  ink: (typeof inks)[number];
+  ink: Ink;
 }
 
 /** Which of `count` a public key has: FNV-1a over its UTF-8 bytes, the same on every device. */

@@ -97,6 +97,8 @@ export interface ComposerProps {
 export interface ComposerTakeover {
   body: ReactNode;
   end?: ReactNode;
+  /** The mic is held: nothing moves under the finger. */
+  held?: boolean;
 }
 
 /** What the attachments give the composer, see src/features/conversation/attach. */
@@ -335,7 +337,8 @@ function Entry({
   const bytes = radio ? radioBytes(text) : 0;
   const radioWaits = radio && bytes > RADIO_TEXT_BYTES;
   const counterId = useId();
-  const counter = radio && text.trim() !== "" && (
+  // Only near the end of what fits.
+  const counter = radio && bytes > RADIO_TEXT_BYTES - 26 && text.trim() !== "" && (
     <span id={counterId} className={classes("composer-radio-count", radioWaits && "composer-radio-waits")} data-testid="composer-radio-count">
       <span aria-hidden="true">{radioWaits ? t("radio.waits-text") : `${bytes}/${RADIO_TEXT_BYTES}`}</span>
       <span className="ui-visually-hidden">
@@ -355,7 +358,8 @@ function Entry({
   const sendButton = (
     <span className={radio && !radioWaits ? "composer-send-radio" : "composer-send-plain"}>
       <IconButton
-        icon={editing ? "tick" : "arrow-up"}
+        icon={editing ? "tick" : "send"}
+        size={29}
         emphasis="primary"
         label={sendLabel}
         disabled={!canSend && !editing?.saving}
@@ -444,9 +448,10 @@ function Entry({
         </div>}
         {!takeover && columns === 2 && !radio && smiley}
         {!takeover && !radio && trailing}
-        {/* A desktop shows it always, as the design draws it; a phone once there is something to send, and always on
-            radio, where there are no photos or voice messages (m-chat-radio). */}
-        {takeover?.end ?? (columns === 1 && !radio ? (hasContent ? sendButton : idle) : sendButton)}
+        {/* A phone's mic lies in the field, on its end (composer.css), and has this one place while it is held too: its
+            release has to reach the recorder. The send button is always beside it, and leaves its place empty meanwhile. */}
+        {takeover?.end ?? (columns === 1 && !radio && !hasContent ? idle : null)}
+        {takeover?.held ? <span className="composer-send-place" /> : takeover?.end ? null : sendButton}
       </div>
     </>
   );

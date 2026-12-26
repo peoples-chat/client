@@ -638,7 +638,7 @@ describe("lines and cards", () => {
     ]);
     const lines = screen.getAllByTestId("call-line");
     expect(lines.map((row) => row.textContent)).toEqual([
-      "Voice call, 04:12",
+      "Voice call, 4:12",
       "Missed video call",
       "Voice call, not answered",
       "Declined voice call",

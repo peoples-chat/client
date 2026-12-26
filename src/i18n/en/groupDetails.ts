@@ -22,7 +22,7 @@ export const groupDetails = {
   "timer-off": "Off",
 
   // Members
-  members: { one: "{count} member", other: "{count} members" },
+  members: { one: "{count} person", other: "{count} people" },
   "search-members": "Search members",
   "no-match": "No members match your search.",
   "see-all": { one: "See all {count} member", other: "See all {count} members" },

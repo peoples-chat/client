@@ -871,9 +871,9 @@ describe("the own code and link", () => {
     await press("copy-link");
     await waitFor(() => expect(copied).toEqual([link]));
     await press("show-code");
-    // "Your code" is "Add someone who is here" with the profile link, which is kept and passed on.
+    // "My code" is the page of "Add someone" with the profile link, which is kept and passed on.
     const sheet = await shown("add-here");
-    expect(within(sheet).getByRole("heading", { name: "Add someone who is here" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "My code" })).toBeTruthy();
     expect(within(sheet).getByRole("img", { name: "Profile QR code" })).toBeTruthy();
     expect(within(sheet).getByTestId("profile-name").textContent).toBe("Ava Lind");
     expect(within(sheet).getByText("Scan to connect.")).toBeTruthy();

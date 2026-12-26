@@ -72,11 +72,11 @@ test("a group video call: those who join get a tile each with their camera, besi
   // A group call is a video call: the camera is on from the start, as m-call-group's pressed "Turn camera off".
   await expect(page.getByTestId("call-camera")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("call-tile-self")).toContainText("You");
-  // The group's buttons, in the design's order: camera, Mute, Speaker, Leave call.
+  // The group's buttons, in the design's order: Mute, Leave call, camera; the speaker is in the header.
   const buttons = await page
     .locator(".call-footer button")
     .evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")));
-  expect(buttons).toEqual(["Turn camera off", "Mute", "Speaker", "Leave call"]);
+  expect(buttons).toEqual(["Mute", "Leave call", "Turn camera off"]);
   const callId = (await screen.getAttribute("data-call-id")) ?? "";
   expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("startCall").map((args) => args[2]))).toEqual([
     true,
@@ -90,15 +90,12 @@ test("a group video call: those who join get a tile each with their camera, besi
   await expect(page.getByTestId("call-status")).toHaveText("3 people in the call");
   await expect.poll(() => tileNames(page)).toEqual(["Bo", "Cleo"]);
   await expect(page.getByTestId("call-remote-video")).toHaveCount(2);
-  // Once taken, a computer offers Share screen between Mute and Speaker (d-call, #1068); a phone does not (m-call-group).
+  // Once taken, a computer offers Share screen in the header (#1068); a phone does not (m-call-group).
   const taken = await page
     .locator(".call-footer button")
     .evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")));
-  expect(taken).toEqual(
-    isDesktop(testInfo)
-      ? ["Turn camera off", "Mute", "Share screen", "Speaker", "Leave call"]
-      : ["Turn camera off", "Mute", "Speaker", "Leave call"],
-  );
+  expect(taken).toEqual(["Mute", "Leave call", "Turn camera off"]);
+  await expect(page.getByTestId("call-screen")).toHaveCount(isDesktop(testInfo) ? 1 : 0);
   await cameraShows(page);
   // d-call's header says the call is encrypted; m-call-group's does not.
   await expect(page.getByTestId("call-encrypted")).toBeVisible({ visible: isDesktop(testInfo) });

@@ -89,5 +89,5 @@ export function IconButton(
 
 /** White Noise's WNBackButton. */
 export function BackButton(props: Pick<Shared, "disabled" | "onClick" | "data-testid">) {
-  return <IconButton icon="chevron-left" label={t("nav.back")} {...props} />;
+  return <IconButton icon="chevron-left" size={26} label={t("nav.back")} {...props} />;
 }

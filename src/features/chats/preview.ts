@@ -125,6 +125,8 @@ export interface Preview {
   prefix: string | null;
   text: string;
   icon: IconName | null;
+  /** What `text` starts with when it is a draft: "Draft:". */
+  draft?: string;
   /** The person a shared contact is, as `npub`: the row names them once their profile is read, else says `text`. */
   contact?: string;
 }
@@ -159,7 +161,7 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
   if (preview.type === "draft") {
     const { draft } = preview;
     const text = previewLine(draft.text) ?? attachmentLabel(draft.attachmentKind, draft.attachmentCount, t);
-    if (text) return plain(t("chats.draft", { text }));
+    if (text) return { ...plain(t("chats.draft", { text })), draft: t("chats.draft", { text: "" }).trimEnd() };
   }
   if (isExpired(chat, now)) return plain(t("chats.message-expired"));
   const message = row.lastMessage;

@@ -102,7 +102,7 @@ export function InviteDialog({
               {t("people.invite-turn-off")}
             </Button>
           )}
-          <Button size="compact" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
+          <Button size="compact" emphasis="secondary" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
             {t("profile.done")}
           </Button>
         </div>
@@ -117,18 +117,16 @@ function LinkAndCode({ link }: { link: string }) {
   return (
     <div className="invite-link-and-code">
       <div className="invite-link-side">
-        <span className="invite-link ui-mono" title={link} aria-label={link} data-testid="invite-link">
+        <span className="ui-visually-hidden" title={link} aria-label={link} data-testid="invite-link">
           {shortLink(link)}
         </span>
         <div className="invite-link-buttons">
           <Button
-            size="compact"
-            emphasis="secondary"
-            icon={copied ? "tick" : "copy"}
+            icon={copied ? "tick" : undefined}
             data-testid="invite-copy"
             onClick={() => void copy()}
           >
-            {copied ? t("ui.copied") : t("ui.copy")}
+            {copied ? t("ui.copied") : t("people.copy-link")}
           </Button>
         </div>
         <p className="invite-terms">{t("people.invite-terms")}</p>

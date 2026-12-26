@@ -25,21 +25,21 @@ function drawerWith(options: readonly AttachmentOption[]) {
 }
 
 describe("the drawer of +", () => {
-  test("is Photos and videos, Camera, File and More; More opens Poll, Location and Contact, with Back and no Close", () => {
+  test("is Photos and videos, Camera, File, Poll and More; More opens Location and Contact, with Back and no Close", () => {
     const { onOption, names } = drawerWith(["photosAndVideos", "camera", "files", "poll", "location", "contact"]);
-    const sheet = screen.getByRole("dialog", { name: "Add attachment" });
-    expect(names()).toEqual(["Photos and videos", "Camera", "File", "More"]);
+    const sheet = screen.getByRole("dialog", { name: "Send something" });
+    expect(names()).toEqual(["Photos and videos", "Camera", "File", "Ask everyone something", "More"]);
     focused("attach-option-photosAndVideos");
 
     act(() => fireEvent.click(screen.getByTestId("attach-option-more")));
     expect(screen.getByRole("dialog", { name: "More" })).toBe(sheet);
-    expect(names()).toEqual(["Poll", "Location", "Contact"]);
-    focused("attach-option-poll");
+    expect(names()).toEqual(["Location", "Contact"]);
+    focused("attach-option-location");
     expect(within(sheet).queryByTestId("sheet-close")).toBeNull();
 
     // Back is to the row, with More in focus.
     act(() => fireEvent.click(within(sheet).getByTestId("sheet-back")));
-    expect(names()).toEqual(["Photos and videos", "Camera", "File", "More"]);
+    expect(names()).toEqual(["Photos and videos", "Camera", "File", "Ask everyone something", "More"]);
     focused("attach-option-more");
 
     // An option behind More is its feature's, and the drawer goes.
@@ -51,7 +51,7 @@ describe("the drawer of +", () => {
 
   test("shows everything in one row, without More, when it fits (5.2.30)", () => {
     const { onOption, names } = drawerWith(["photosAndVideos", "camera", "files", "poll"]);
-    expect(names()).toEqual(["Photos and videos", "Camera", "File", "Poll"]);
+    expect(names()).toEqual(["Photos and videos", "Camera", "File", "Ask everyone something"]);
     expect(screen.queryByTestId("attach-option-more")).toBeNull();
     act(() => fireEvent.click(screen.getByTestId("attach-option-poll")));
     expect(onOption).toHaveBeenCalledWith("poll");
@@ -59,9 +59,9 @@ describe("the drawer of +", () => {
 
   test("Escape on More's page steps back to the row", () => {
     const { names } = drawerWith(["photosAndVideos", "files", "poll", "location", "contact"]);
-    expect(names()).toEqual(["Photos and videos", "File", "More"]);
+    expect(names()).toEqual(["Photos and videos", "File", "Ask everyone something", "More"]);
     act(() => fireEvent.click(screen.getByTestId("attach-option-more")));
     act(() => fireEvent.keyDown(document, { key: "Escape" }));
-    expect(names()).toEqual(["Photos and videos", "File", "More"]);
+    expect(names()).toEqual(["Photos and videos", "File", "Ask everyone something", "More"]);
   });
 });

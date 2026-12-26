@@ -41,11 +41,9 @@ async function newPoll(page: Page, question = "Tea?", labels = ["Yes", "No"]) {
 test("polls in a conversation", async ({ page }, testInfo) => {
   await open(page);
   await expect(lunch(page)).toHaveAccessibleName("Poll: Where should we have lunch on Friday?");
-  await expect(lunch(page)).toContainText("Poll · Select one");
-  await expect(lunch(page).getByTestId("poll-footer")).toHaveText("3 votes");
+  await expect(lunch(page).getByTestId("poll-footer")).toHaveText("Tap the one you like");
   await expect(lunch(page).getByRole("button", { name: "Tacos, 2 votes" })).toHaveAttribute("aria-pressed", "false");
-  await expect(books(page)).toContainText("Poll · Select one or more");
-  await expect(books(page).getByTestId("poll-footer")).toHaveText(/^3 votes · Ends Mar 3, 2026, 9:30/);
+  await expect(books(page).getByTestId("poll-footer")).toHaveText(/ · Ends Mar 3, 2026, 9:30/);
   await expect(books(page).getByTestId("poll-count")).toHaveText(["1", "3", "0"]);
   await fits(page);
   await shot(page, "polls", testInfo);
@@ -123,9 +121,10 @@ test("a poll that cannot be read, and one that was deleted", async ({ page }, te
 test("a new poll is written, sent and closes", async ({ page }, testInfo) => {
   await open(page);
   await page.getByTestId("new-poll").click();
-  const sheet = page.getByRole("dialog", { name: "New poll" });
+  const sheet = page.getByRole("dialog", { name: "Ask something" });
   await expect(sheet.getByLabel("Question")).toBeFocused();
-  await expect(page.getByTestId("poll-remove-option").first()).toBeDisabled();
+  // Two answers are the least: there is nothing to take away.
+  await expect(page.getByTestId("poll-remove-option")).toHaveCount(0);
   await fits(page);
   await shot(page, "composer", testInfo);
 
@@ -159,7 +158,7 @@ test("a new poll is written, sent and closes", async ({ page }, testInfo) => {
   const sent = page.getByTestId("poll").last();
   await expect(sent).toBeInViewport();
   await expect(sent.getByTestId("poll-question")).toHaveText("Who brings the cake?");
-  await expect(sent.getByTestId("poll-footer")).toHaveText(/^0 votes · Ends Mar 9, 2026/);
+  await expect(sent.getByTestId("poll-footer")).toHaveText(/ · Ends Mar 9, 2026/);
   await expect(sent.getByTestId("view-votes")).toHaveCount(0);
   const asked = await page.evaluate(() => window.fake.calls("createPoll"));
   expect(asked).toHaveLength(1);

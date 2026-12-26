@@ -263,13 +263,13 @@ describe("the message a search result or a notification names", () => {
 });
 
 describe("the line under the title", () => {
-  it("counts a group's members, and a chat of two has none", async () => {
+  it("counts a group's people, and says of a chat of two that it is encrypted", async () => {
     await show();
     await open(club);
-    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 members"));
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 people"));
     await open(direct);
     await said("See you at eight");
-    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("End-to-end encrypted");
   });
 
   it("has the timer of messages that disappear, said in full to a screen reader", async () => {
@@ -285,31 +285,31 @@ describe("the line under the title", () => {
     });
     await waitFor(() => expect(screen.getByTestId("chat-timer").textContent).toBe("1h"));
     expect(screen.getByTestId("chat-secondary").querySelector(".ui-visually-hidden")?.textContent).toBe(
-      "4 members, disappearing messages: 1 hour",
+      "4 people, disappearing messages: 1 hour",
     );
   });
 
   it("says Connecting while the runtime starts again", async () => {
     await show();
     await open(club);
-    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 members"));
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 people"));
     act(() => backend.setRuntimePhase("starting"));
     await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("Connecting…"));
     act(() => backend.setRuntimePhase("running"));
-    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 members"));
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("4 people"));
   });
 
   it("is decided as White Noise decides it", () => {
-    expect(memberSubtitle(5, false, t)).toBe("5 members");
-    expect(memberSubtitle(1, false, t)).toBe("1 member");
+    expect(memberSubtitle(5, false, t)).toBe("5 people");
+    expect(memberSubtitle(1, false, t)).toBe("1 person");
     expect(memberSubtitle(0, false, t)).toBe("Just you");
     expect(memberSubtitle(2, true, t)).toBeNull();
     expect(memberSubtitle(null, false, t)).toBeNull();
-    expect(headerSecondary({ warmingUp: true, subtitle: "5 members", retentionSeconds: 60 })).toEqual({ type: "connecting" });
-    expect(headerSecondary({ warmingUp: false, subtitle: "5 members", retentionSeconds: 60 })).toEqual({
+    expect(headerSecondary({ warmingUp: true, subtitle: "5 people", retentionSeconds: 60 })).toEqual({ type: "connecting" });
+    expect(headerSecondary({ warmingUp: false, subtitle: "5 people", retentionSeconds: 60 })).toEqual({
       type: "retention",
       seconds: 60,
-      subtitle: "5 members",
+      subtitle: "5 people",
     });
     expect(headerSecondary({ warmingUp: false, subtitle: null, retentionSeconds: 60 })).toEqual({
       type: "retention",
@@ -392,12 +392,12 @@ describe("the composer's buttons (m-chat, d-chats)", () => {
       .map((element) => element.getAttribute("data-testid"))
       .filter((id) => ["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic", "composer-send"].includes(id ?? ""));
 
-  it("on a phone with an empty field are attach, field with the smiley inside it, camera, mic; Send once something is written", async () => {
+  it("on a phone with an empty field are attach, field with the smiley inside it, camera, mic and Send, which takes the text alone", async () => {
     device(390, true);
     await show();
     await open(club);
     await screen.findByTestId("composer-camera");
-    expect(row()).toEqual(["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic"]);
+    expect(row()).toEqual(["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic", "composer-send"]);
     // The smiley is in the field, not beside it.
     expect(screen.getByTestId("emoji-button").closest(".composer-field")).not.toBeNull();
     expect(screen.getByTestId("composer-camera").closest(".composer-field")).toBeNull();

@@ -27,7 +27,7 @@ import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
 import { useLocation } from "../location/useLocation";
 import { usePolls } from "../polls/usePolls";
-import { AttachWaits, RadioLights, RadioNotice } from "../radio/chat";
+import { AttachWaits, RadioHeaderButton, RadioLights, RadioNotice, RadioPanel } from "../radio/chat";
 import { ReachLine, useChatRadio } from "../radio/marks";
 import { RadioPrivacySheet } from "../radio/RadioPrivacy";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
@@ -265,6 +265,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     warmingUp,
     subtitle: invitation.subtitle ?? memberSubtitle(header?.memberCount ?? null, !group, t),
     retentionSeconds,
+    encrypted: !group && !noteToSelf && !byRadio,
   });
 
   // In the composer's place, the first that applies (composerArea).
@@ -347,6 +348,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           <>
             {calls && <HeaderCallButtons groupIdHex={groupIdHex} group={group} />}
             <ConversationSearchButton search={search} />
+            {byRadio && <RadioHeaderButton onOpen={() => setRadioPrivacy(true)} />}
             {/* m-chat: on a phone the calls take the details button's place; the title opens the details. */}
             {/* A group keeps its details button beside "Start a group call" (#1013): its title does not open them. */}
             {!(calls && columns === 1 && !group) && <GroupDetailsButton chat={chat} />}
@@ -366,6 +368,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       {/* m-group-chat, d-group: a call that goes on here without this account (#1013). */}
       {group && calls && <CallBanner scopeId={scopeId} groupIdHex={groupIdHex} />}
       <div ref={area} className="conversation attach-drop-target" data-testid="conversation" {...attachments.dropTarget}>
+        {!invitation.pending && <RadioPanel key={groupIdHex} chat={chat} radio={radio} />}
         {invitation.prompt ?? thread ?? (
           <Timeline
             ref={timeline}

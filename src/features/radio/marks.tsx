@@ -56,7 +56,6 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   if (reach === "radio") {
     return (
       <span className="chat-pane-secondary radio-reach" data-testid="radio-reach">
-        <Icon name="radio" size={14} />
         <span>{t("radio.reachable")}</span>
       </span>
     );

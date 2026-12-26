@@ -772,7 +772,7 @@ describe("the sheet", () => {
     await open();
     // A computer copies its link (d-new-chat); it does not share it.
     for (const id of ["new-group", "add-here", "copy-link"]) await pressed(`new-chat-${id}`);
-    expect(screen.getByTestId("new-chat-add-here").textContent).toContain("Add someone who is here");
+    expect(screen.getByTestId("new-chat-add-here").textContent).toContain("Add someone");
     expect(screen.getByTestId("new-chat-copy-link").textContent).toContain("Copy my invite link");
     expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     cleanup();
@@ -780,12 +780,12 @@ describe("the sheet", () => {
     show({ actions });
     await open();
     await pressed("new-chat-add-here");
-    await pressed("new-chat-share-link");
-    expect(screen.getByTestId("new-chat-share-link").textContent).toContain("Share my invite link");
+    // A phone shares its link from "Add someone", where the code is.
+    expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     expect(screen.queryByTestId("new-chat-copy-link")).toBeNull();
     expect(actions.newGroup).toHaveBeenCalledTimes(1);
     expect(actions.addHere).toHaveBeenCalledTimes(2);
-    expect(actions.shareLink).toHaveBeenCalledTimes(1);
+    expect(actions.shareLink).not.toHaveBeenCalled();
     expect(actions.copyLink).toHaveBeenCalledTimes(1);
   });
 

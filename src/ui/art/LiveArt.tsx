@@ -76,24 +76,25 @@ export const welcoming: Drawing = ({ context, width, height, seconds, colour }) 
   const turns = seconds / 3;
   const apart = Math.max(116, Math.min(150, width / 3));
   const random = seeded(4);
-  const floor = height - apart * 0.76;
+  // Their feet stand just above the paper below.
+  const floor = height - apart * 1.03;
   const marks = new Path2D();
-  const rows = Math.ceil((floor - 40) / 42);
+  const rows = 10 + Math.max(0, Math.round((floor - 320) / 42));
   for (let k = 0; k < rows; k++) {
     // Slimmer and smaller towards the edge, never fainter.
     const size = 0.4 + 0.6 * Math.min(1, (k + 1) / 7);
-    const y = floor - 40 - (rows - k) * 42 + 20;
+    const y = floor - 250 + (k - rows + 10) * 42;
     const rise = apart * 0.17 * size;
     for (let i = -1; i < width / 29 + 1; i++) {
       const x = (i + (k % 2) / 2) * 29 + random() * 3;
-      const phase = (Math.PI * x) / apart - turn * (turns + (k - rows) * 0.05);
+      const phase = (Math.PI * x) / apart - turn * (turns + (k - rows + 4) * 0.05);
       const slope = ((-rise * Math.PI) / apart) * Math.cos(phase) * 57.3;
       trace(marks, mark(x, y - rise * Math.sin(phase), 29 * size, 10.5 * size, slope + random() * 4 - 2));
     }
   }
   context.fillStyle = colour("spark");
   context.fill(marks);
-  const count = Math.ceil(width / apart) + 2;
+  const count = Math.ceil(width / apart - 0.01) + 1;
   drawChain(context, {
     count,
     apart,
@@ -101,6 +102,21 @@ export const welcoming: Drawing = ({ context, width, height, seconds, colour }) 
     y: floor,
     wave: rolling(turns, 0.2),
     colours: [colour("paper")],
+  });
+  return undefined;
+};
+
+/** Everybody a link may bring, hand in hand in all the inks. */
+export const together: Drawing = ({ context, width, height, seconds, colour }) => {
+  const apart = 130;
+  const count = Math.ceil(width / apart - 0.01) + 1;
+  drawChain(context, {
+    count,
+    apart,
+    x: (width - (count - 1) * apart) / 2,
+    y: height - 150,
+    wave: rolling(seconds / 3, 0.2),
+    colours: ["hello", "leaf", "plum", "spark"].map(colour),
   });
   return undefined;
 };
@@ -144,13 +160,14 @@ export const talking =
   (quiet: boolean): Drawing =>
   ({ context, width, height, seconds, colour }) => {
     const apart = 130;
-    const count = Math.ceil(width / apart) + 2;
+    // An even number: a joined pair stands in the middle.
+    const count = 2 * Math.ceil(width / apart / 2) + 2;
     const loud = 0.12 + 0.09 * (0.5 + 0.5 * Math.sin(seconds * 1.9)) * (0.6 + 0.4 * Math.sin(seconds * 0.73 + 1));
     drawChain(context, {
       count,
       apart,
       x: (width - (count - 1) * apart) / 2,
-      y: height - 108,
+      y: height / 2,
       wave: rolling(seconds / 2.4, quiet ? 0.1 : loud),
       colours: [colour("paper")],
     });
@@ -163,8 +180,8 @@ export const talking =
  */
 export const voting =
   (count: number, places: number, role: string, grown: number[]): Drawing =>
-  ({ context, width, height, colour, still }) => {
-    const apart = Math.min(23, width / Math.max(places, 1));
+  ({ context, width, colour, still }) => {
+    const apart = Math.min(24, Math.floor((width - 24) / Math.max(places, 4)));
     const step = 0.034;
     let settled = true;
     const path = new Path2D();
@@ -177,7 +194,7 @@ export const voting =
       else if (now > to) now = Math.max(0, now - step / 0.25);
       grown[i] = now;
       if (now !== to) settled = false;
-      for (const outline of growing(i, apart * 0.78 + i * apart, height / 2 - apart * 0.13, apart, now)) trace(path, outline);
+      for (const outline of growing(i, 18 + i * apart, 19, apart, now)) trace(path, outline);
     }
     context.fillStyle = colour(role);
     context.fill(path);

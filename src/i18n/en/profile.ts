@@ -82,11 +82,9 @@ export const profile = {
   "card-title": "On peoples.chat? Message me here.",
 
   // Add someone who is here
-  "add-here": "Add someone who is here",
+  "add-here": "Add someone",
   "my-code": "My code",
   "scan-tab": "Scan",
-  "here-line": "Ask them to point their camera at this code. You both land in a chat together.",
-  "share-invite-instead": "Share my invite link instead",
   "turn-off-link": "Turn off link",
   "invite-code": "Invite QR code",
   "link-off": "Link turned off",

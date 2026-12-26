@@ -61,7 +61,7 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
       : previewOf(chat, context);
   return (
     <>
-      <ChatAvatar chat={chat} size={columns === 1 ? 52 : 48} />
+      <ChatAvatar chat={chat} size={columns === 1 ? 54 : 48} />
       <span className="chat-row-text">
         <span className="chat-row-line">
           <span className="chat-row-title">{titleOf(chat, t)}</span>
@@ -78,17 +78,22 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
             {preview.prefix !== null && <b>{preview.prefix}: </b>}
             {preview.icon && <Icon name={preview.icon} size={15} />}
             <span data-testid="row-preview-text">
-              {preview.contact ? <ContactPreview npub={preview.contact} fallback={preview.text} /> : preview.text}
+              {preview.contact ? <ContactPreview npub={preview.contact} fallback={preview.text} /> : preview.draft ? (
+                <>
+                  <b className="chat-row-draft">{preview.draft}</b>
+                  {preview.text.slice(preview.draft.length)}
+                </>
+              ) : preview.text}
             </span>
           </span>
           {pinned && (
             <span className="chat-row-mark">
-              <Icon name="pin" size={15} label={t("chats.pinned")} />
+              <Icon name="pin" size={18} label={t("chats.pinned")} />
             </span>
           )}
           {muted && (
             <span className="chat-row-mark">
-              <Icon name="bell-off" size={15} label={t("chats.muted")} />
+              <Icon name="bell-off" size={18} label={t("chats.muted")} />
             </span>
           )}
           {radio.marked && <RadioMark />}

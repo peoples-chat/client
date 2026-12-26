@@ -484,7 +484,7 @@ describe("states", () => {
 
 describe("icons and logo", () => {
   it("has the 61 glyphs of the design, backspace, five in its style, m-attach-more's poll, and those for playing and trying again", () => {
-    expect(Object.keys(icons)).toHaveLength(72);
+    expect(Object.keys(icons)).toHaveLength(74);
     expect(icons).toHaveProperty("backspace");
     // A video call's Switch camera (#998).
     expect(icons).toHaveProperty("camera-switch");

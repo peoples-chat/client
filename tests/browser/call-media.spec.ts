@@ -92,9 +92,9 @@ test("an outgoing call gives the ringback until it is answered, then the timer r
   await expect.poll(async () => (await tones(page)).closed).toBe(1);
   await page.clock.runFor(1_000);
   await expect(screen).toHaveAttribute("data-phase", "connected");
-  await expect(page.getByTestId("call-status")).toHaveText("00:00");
+  await expect(page.getByTestId("call-status")).toHaveText("0:00");
   await page.clock.runFor(12_000);
-  await expect(page.getByTestId("call-status")).toHaveText("00:12");
+  await expect(page.getByTestId("call-status")).toHaveText("0:12");
   expect((await tones(page)).started).toEqual([425]);
 });
 
@@ -109,7 +109,7 @@ test("Mute turns the microphone off in the engine, and on again", async ({ page 
   await expect(mute).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => isMuted(page, id)).toBe(true);
   await page.clock.runFor(31_000);
-  await expect(page.getByTestId("call-status")).toHaveText("00:31");
+  await expect(page.getByTestId("call-status")).toHaveText("0:31");
   await expect(page.getByTestId("call-error")).toHaveCount(0);
   await shot(page, "voice-muted", testInfo);
 

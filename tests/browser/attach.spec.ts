@@ -78,18 +78,18 @@ async function withTwo(page: Page) {
 test("+ offers what this device and conversation can do, in the redrawn board's order, and no stickers", async ({ page }, testInfo) => {
   await open(page, "&phone-media&others");
   await plus(page).click();
-  const names = ["Photos and videos", "Camera", "File", "Poll"];
+  const names = ["Photos and videos", "Camera", "File", "Ask everyone something"];
   if (isDesktop(testInfo)) {
     const menu = page.getByRole("menu", { name: "Add attachment" });
     await expect(menu.getByRole("menuitem")).toHaveText(names);
     await expect(menu.getByRole("menuitem").first()).toBeFocused();
   } else {
-    const sheet = page.getByRole("dialog", { name: "Add attachment" });
+    const sheet = page.getByRole("dialog", { name: "Send something" });
     await expect(sheet.locator(".attach-option")).toHaveText(names);
   }
   await shot(page, "menu", testInfo);
   // Another feature's option is that feature's.
-  if (isDesktop(testInfo)) await page.getByRole("menuitem", { name: "Poll" }).click();
+  if (isDesktop(testInfo)) await page.getByRole("menuitem", { name: "Ask everyone something" }).click();
   else await page.getByTestId("attach-option-poll").click();
   expect(await page.evaluate(() => window.chosen)).toBe("poll");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -105,7 +105,7 @@ test("a desktop has files only, and + works from the keyboard", async ({ page },
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(plus(page)).toBeFocused();
   } else {
-    await expect(page.getByRole("dialog", { name: "Add attachment" }).locator(".attach-option")).toHaveText(["File"]);
+    await expect(page.getByRole("dialog", { name: "Send something" }).locator(".attach-option")).toHaveText(["File"]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }

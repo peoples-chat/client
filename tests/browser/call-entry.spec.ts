@@ -121,7 +121,7 @@ test("the voice button rings Astrid; once answered and hung up, the chat has the
   await page.getByTestId("call-end").click();
   await expect(page.getByTestId("call-voice")).toHaveCount(0);
   const line = page.getByTestId("call-line").last();
-  await expect(line).toHaveText("Voice call, 04:12");
+  await expect(line).toHaveText("Voice call, 4:12");
   await expect(line).toBeInViewport();
   await expect(line).not.toHaveAttribute("data-missed");
   await fits(page);

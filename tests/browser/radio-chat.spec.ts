@@ -54,7 +54,7 @@ test("the chat list with a radio, online: the radio marks (1.4.1)", async ({ pag
 test("the chat list on radio: the banner, the marks and a message that waits (1.4.2)", async ({ page }, testInfo) => {
   await openList(page);
   await goOffline(page);
-  await expect(page.getByTestId("radio-banner")).toHaveText("No internet. Radio is on.Chats with a radio mark still send text.");
+  await expect(page.getByTestId("radio-banner")).toHaveText("Internet’s out. Radio’s on!Short messages still get to your people.");
   await expect(page.getByTestId("offline-band")).toHaveCount(0);
   await expect(chat(page, astrid).getByRole("img", { name: "Reachable by radio" })).toBeVisible();
   await expect(chat(page, familien)).toContainText("Message waits for internet");
@@ -68,8 +68,8 @@ test("the chat list on radio: the banner, the marks and a message that waits (1.
 });
 
 // Told once (UI spec U23, #427): the band over the chat list (the list screen on a phone, the list column on a
-// computer), the pill in the open chat, and no band over the chat.
-test("the band is over the chat list, and a chat on radio has the pill and no band (#427)", async ({ page }, testInfo) => {
+// computer), the button in the header of the open chat, and no band over the chat.
+test("the band is over the chat list, and a chat on radio says so in its header, and has no band (#427)", async ({ page }, testInfo) => {
   const evidence = (name: string) =>
     page.screenshot({ path: `evidence/427/${name}-${testInfo.project.name}.png`, animations: "disabled" });
   await openList(page);
@@ -87,7 +87,7 @@ test("the band is over the chat list, and a chat on radio has the pill and no ba
   await evidence("list-band");
 
   await openChat(page, astrid);
-  await expect(page.getByTestId("radio-notice")).toHaveText("Internet is down. Messages now go by radio.");
+  await expect(page.getByTestId("radio-notice")).toHaveAccessibleName(/^Internet is down\. Messages now go by radio\./);
   await expect(page.getByTestId("conversation").getByTestId("radio-banner")).toHaveCount(0);
   await expect(page.getByTestId("offline-band")).toHaveCount(0);
   if (isDesktop(testInfo)) {
@@ -107,10 +107,10 @@ test("a chat on radio: received and sent by radio, confirmed, and a photo that w
   await goOffline(page);
   await openChat(page, astrid);
   await expect(page.getByTestId("radio-reach")).toHaveText("Reachable by radio");
-  await expect(page.getByTestId("radio-notice")).toHaveText("Internet is down. Messages now go by radio.");
+  await expect(page.getByTestId("radio-notice")).toHaveAccessibleName(/^Internet is down\. Messages now go by radio\./);
   await expect(page.getByTestId("attach-waits")).toBeDisabled();
   const field = page.getByTestId("composer-text");
-  await expect(field).toHaveAttribute("placeholder", "Short text by radio");
+  await expect(field).toHaveAttribute("placeholder", "Keep it short and sweet");
   await expect(page.getByTestId("composer-send")).toHaveAccessibleName("Send by radio");
 
   await page.evaluate((group) => {
@@ -120,7 +120,11 @@ test("a chat on radio: received and sent by radio, confirmed, and a photo that w
   await expect(page.getByTestId("message-radio").first()).toHaveText("Radio");
 
   await field.fill("All fine here. Check on Jonas next door if you can.");
-  await expect(page.getByTestId("composer-radio-count")).toContainText("51/96");
+  // It counts near the end of what fits.
+  await expect(page.getByTestId("composer-radio-count")).toHaveCount(0);
+  await field.fill("All fine here. Check on Jonas next door if you can. And bring some candles.");
+  await expect(page.getByTestId("composer-radio-count")).toContainText("75/96");
+  await field.fill("All fine here. Check on Jonas next door if you can.");
   await expect(page.getByTestId("composer-send")).toBeEnabled();
   await shot(page, "composer-count", testInfo);
   await page.getByTestId("composer-send").click();

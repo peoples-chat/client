@@ -51,7 +51,7 @@ async function connected(page: Page) {
   await expect(page.getByTestId("call-voice")).toHaveAttribute("data-phase", "connected");
 }
 
-test("an incoming call: Decline 68, Message 56, Accept 68 and End-to-end encrypted (1.7.2)", async ({ page }, testInfo) => {
+test("an incoming call: Decline, Message and Accept, 76 each, and End-to-end encrypted (1.7.2)", async ({ page }, testInfo) => {
   const screen = await ringing(page);
   await expect(screen).toHaveAccessibleName("Voice call from Astrid Holm");
   await expect(page.getByTestId("call-kind")).toHaveText("peoples.chat voice call");
@@ -61,9 +61,9 @@ test("an incoming call: Decline 68, Message 56, Accept 68 and End-to-end encrypt
   await expect(screen.getByRole("button", { name: "Decline" })).toBeVisible();
   await expect(screen.getByRole("button", { name: "Message" })).toBeVisible();
   await expect(screen.getByRole("button", { name: "Accept" })).toBeVisible();
-  expect(await sizeOf(page, "call-decline")).toEqual([68, 68]);
-  expect(await sizeOf(page, "call-message")).toEqual([56, 56]);
-  expect(await sizeOf(page, "call-accept")).toEqual([68, 68]);
+  expect(await sizeOf(page, "call-decline")).toEqual([76, 76]);
+  expect(await sizeOf(page, "call-message")).toEqual([76, 76]);
+  expect(await sizeOf(page, "call-accept")).toEqual([76, 76]);
   // In order, left to right.
   const left = async (id: string) => (await page.getByTestId(id).boundingBox())?.x ?? 0;
   expect(await left("call-decline")).toBeLessThan(await left("call-message"));
@@ -83,17 +83,17 @@ test("Accept: connecting, then the voice call with its timer and buttons (1.7.3)
   await expect(page.getByTestId("call-status")).toHaveText("Connecting…");
   await page.clock.runFor(1_000);
   await expect(screen).toHaveAttribute("data-phase", "connected");
-  await expect(page.getByTestId("call-status")).toHaveText("00:00");
+  await expect(page.getByTestId("call-status")).toHaveText("0:00");
   await page.clock.runFor(4 * 60_000 + 12_000);
-  await expect(page.getByTestId("call-status")).toHaveText("04:12");
+  await expect(page.getByTestId("call-status")).toHaveText("4:12");
   await expect(screen).toHaveAccessibleName("Call with Astrid Holm");
   await expect(page.getByTestId("call-name")).toHaveText("Astrid Holm");
   await expect(page.getByTestId("call-encrypted")).toHaveText("End-to-end encrypted");
-  // On a computer, Share screen follows Mute once the call was taken (2.1.5, #1068).
+  // On a computer, Share screen is in the header once the call was taken (2.1.5, #1068).
   await expect
     .poll(() => labels(screen))
-    .toEqual(["Minimise call", "Speaker", "Turn camera on", "Mute", "Share screen", "End call"]);
-  for (const id of ["call-speaker", "call-camera", "call-mute", "call-screen", "call-end"]) expect(await sizeOf(page, id)).toEqual([60, 60]);
+    .toEqual(["Minimise call", "Share screen", "Speaker", "Mute", "End call", "Turn camera on"]);
+  for (const id of ["call-camera", "call-mute", "call-end"]) expect(await sizeOf(page, id)).toEqual([76, 76]);
   await fits(page);
   await shot(page, "voice", testInfo);
 });
@@ -120,7 +120,7 @@ test("Minimise leaves a bar over the app, which opens the call again", async ({ 
   const bar = page.getByTestId("call-bar");
   await expect(bar).toBeVisible();
   await expect(bar).toContainText("Astrid Holm");
-  await expect(page.getByTestId("call-bar-status")).toHaveText("01:05");
+  await expect(page.getByTestId("call-bar-status")).toHaveText("1:05");
   // The app is usable under it, and starts below it.
   const chat = page.getByTestId(`chat-${(1).toString(16).padStart(32, "0")}`);
   await expect(chat).toBeVisible();
@@ -186,11 +186,11 @@ test("An outgoing call: Ringing… until it is answered, then the timer", async 
   await expect(screen).toHaveAttribute("data-phase", "ringingOut");
   await expect(page.getByTestId("call-status")).toHaveText("Ringing…");
   await expect(page.getByTestId("call-name")).toHaveText("Astrid Holm");
-  await expect.poll(() => labels(screen)).toEqual(["Minimise call", "Speaker", "Turn camera on", "Mute", "End call"]);
+  await expect.poll(() => labels(screen)).toEqual(["Minimise call", "Speaker", "Mute", "End call", "Turn camera on"]);
   await page.clock.runFor(2_000);
   await expect(page.getByTestId("call-status")).toHaveText("Connecting…");
   await page.clock.runFor(1_000);
-  await expect(page.getByTestId("call-status")).toHaveText("00:00");
+  await expect(page.getByTestId("call-status")).toHaveText("0:00");
 });
 
 // What follows, Try again, Voice message and Close, is in call-failed.spec.ts (UI spec U27).

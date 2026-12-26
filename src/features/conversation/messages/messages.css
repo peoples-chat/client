@@ -14,7 +14,7 @@
   --message-link: var(--color-link);
   /* What only a screen reader sees stays in its row: outside, it would make the page taller. */
   position: relative;
-  max-width: 78%;
+  max-width: min(282px, 82%);
   align-self: flex-start;
   display: flex;
   flex-direction: column;
@@ -32,7 +32,7 @@
 
 .message-bubble {
   max-width: 100%;
-  padding: 9px 13px 7px;
+  padding: 11px 15px 9px;
   border-radius: var(--radius-bubble);
   display: flex;
   flex-direction: column;
@@ -55,8 +55,8 @@
   align-self: flex-start;
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--text-label);
-  font-weight: 700;
+  font-size: var(--text-chip);
+  font-weight: 800;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -97,8 +97,8 @@
 /* Somebody else's message in a group: White Noise's lane of 30 beside it, 7 from the bubble (U26). The bubble keeps its
    78 %; what is under it starts where the bubble does. */
 .message-laned {
-  --message-lane: 37px;
-  max-width: calc(78% + var(--message-lane));
+  --message-lane: 41px;
+  max-width: calc(min(282px, 82%) + var(--message-lane));
 }
 
 .message-laned > :not(.message-line) {
@@ -117,15 +117,15 @@
 }
 
 .message-lane {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
   display: flex;
 }
 
 .message-avatar {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -211,9 +211,10 @@
   align-self: flex-end;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: var(--message-muted);
-  font-size: var(--text-meta);
+  font-size: var(--text-caption);
+  font-weight: 700;
 }
 
 .message-meta button {
@@ -256,6 +257,43 @@
 
 .message-agent small {
   font-size: var(--text-meta);
+}
+
+.message-writing svg {
+  display: block;
+  overflow: visible;
+}
+
+.message-writing path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: message-writing 1.5s ease-in-out infinite;
+}
+
+.message-writing path:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.message-writing path:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes message-writing {
+  0%,
+  55%,
+  100% {
+    scale: 0.62;
+  }
+
+  25% {
+    scale: 1.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-writing path {
+    animation: none;
+  }
 }
 
 .message-reactions {
@@ -319,10 +357,11 @@ button.message-chip::before {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--color-text-muted);
-  font-size: var(--text-label);
+  color: var(--color-link);
+  font-size: var(--text-subtitle);
   text-align: center;
   overflow-wrap: anywhere;
+  font-weight: 650;
 }
 
 .message-operation {

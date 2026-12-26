@@ -89,7 +89,8 @@ test("fields: focus, growth, chrome", async ({ page }, { project }) => {
   const name = page.locator(".ui-input", { has: page.getByTestId("name") });
   await name.click({ position: { x: 4, y: 25 } });
   await expect(page.getByTestId("name")).toBeFocused();
-  await expect(name).toHaveCSS("outline-style", "solid");
+  // The caret shows the focus.
+  await expect(name).toHaveCSS("outline-style", "none");
   await name.scrollIntoViewIfNeeded();
   await shot(page, "field-focus", project.name);
 });

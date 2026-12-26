@@ -293,7 +293,7 @@ function ErrorLine({ error }: { error: unknown }) {
   ) : null;
 }
 
-/** Board 1.7.2: Decline 68, Message 56, Accept 68. */
+/** Board 1.7.2: Decline, Message and Accept. */
 export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDecline }: ScreenProps) {
   const t = useT();
   const { presentChat } = useApp();
@@ -306,9 +306,9 @@ export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDeclin
     presentChat({ groupIdHex: machine.call.groupIdHex });
   };
   const buttons: Record<"decline" | "message" | "accept", ReactNode> = {
-    decline: <RoundButton key="decline" action="decline" label={t("calls.decline")} icon="call-end" size={68} tone="danger" onClick={onDecline} />,
-    message: <RoundButton key="message" action="message" label={t("calls.message")} icon="message" size={56} tone="surface" onClick={message} />,
-    accept: <RoundButton key="accept" action="accept" label={t("calls.accept")} icon="phone" size={68} tone="accept" onClick={onAccept} />,
+    decline: <RoundButton key="decline" action="decline" label={t("calls.decline")} icon="call-end" tone="danger" onClick={onDecline} />,
+    message: <RoundButton key="message" action="message" label={t("calls.message")} icon="message" tone="surface" onClick={message} />,
+    accept: <RoundButton key="accept" action="accept" label={t("calls.accept")} icon="phone" tone="accept" onClick={onAccept} />,
   };
   return (
     <div
@@ -324,14 +324,14 @@ export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDeclin
     >
       <CallRings />
       <main className="call-main call-main-incoming">
-        <CallAvatar chat={chat} />
+        <div className="call-middle">
+          <CallAvatar chat={chat} />
+        </div>
         <div className="call-plate">
           <p className="call-kind" data-testid="call-kind">
             {t(machine.call.video ? "calls.kind-video" : "calls.kind-voice")}
           </p>
-          <h1 className="call-name" data-testid="call-name">
-            {name}
-          </h1>
+          <CallName name={name} />
           <Encrypted />
         </div>
         <ErrorLine error={error} />
@@ -344,52 +344,22 @@ export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDeclin
 }
 
 /**
- * Board 1.7.3: Minimise in the header; Speaker, Turn camera on, Mute and End call. Also a call ringing out, and one that
+ * Board 1.7.3: Minimise, Share screen and Speaker in the header; Mute, Hang up and Video under it. Also a call ringing out, and one that
  * is over. While either camera shows a picture, the call's two tiles take the place of the picture and name, in the tile
  * look of boards 1.7.4 and 2.1.5: the other person large and this device's camera small on a phone, side by side on a
  * computer.
  */
-export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+export function VoiceCall(props: ScreenProps) {
+  const { machine, scopeId, tone, error, video, screen, toggles, onMinimise } = props;
   const t = useT();
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
   const status = useStatus(machine);
   const ref = useFocusOnOpen<HTMLDivElement>();
-  // Share screen only where the screen can be shared: a computer's (#1068).
-  const actions = actionsOf(machine).filter((action) => action !== "screen" || screen.available);
+  const { actions, extras, dock } = useControls(props, "calls.end");
   const live = !isTerminal(machine.phase);
   const sharing = live ? screen.sharing : null;
   const showsVideo = live && (video.local !== null || video.remote !== null || sharing !== null);
-  const toggle = (action: CallAction & keyof CallToggles, label: MessageKey, icon: IconName) => (
-    <RoundButton
-      key={action}
-      action={action}
-      label={t(label)}
-      icon={icon}
-      size={60}
-      tone="surface"
-      pressed={toggles[action]}
-      onClick={() => onToggle(action)}
-    />
-  );
-  const buttons: Partial<Record<CallAction, ReactNode>> = {
-    speaker: toggle("speaker", "calls.speaker", "speaker"),
-    camera: toggle("camera", toggles.camera ? "calls.camera-off" : "calls.camera-on", "video"),
-    mute: toggle("mute", "calls.mute", "mic"),
-    screen: (
-      <RoundButton
-        key="screen"
-        action="screen"
-        label={t(sharing ? "calls.stop-sharing" : "calls.share-screen")}
-        icon="screen-share"
-        size={60}
-        tone="surface"
-        pressed={sharing !== null}
-        onClick={() => (sharing ? void screen.stop() : screen.choose())}
-      />
-    ),
-    end: <RoundButton key="end" action="end" label={t("calls.end")} icon="call-end" size={60} tone="danger" onClick={onEnd} />,
-  };
   const minimise = actions.includes("minimise") && (
     <button type="button" className="call-minimise" aria-label={t("calls.minimise")} data-testid="call-minimise" onClick={onMinimise}>
       <Icon name="chevron-down" size={24} />
@@ -426,6 +396,7 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
               {statusLine}
             </div>
             <Encrypted />
+            {extras}
           </header>
           {sharing && <ScreenSharingBar onStop={() => void screen.stop()} />}
           <main className="call-tiles" data-testid="call-tiles">
@@ -444,15 +415,22 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
         </>
       ) : (
         <>
-          {machine.phase === "connected" ? <LiveArt className="call-people" draw={toggles.mute ? talkingQuietly : talkingAloud} /> : <CallRings />}
-          <header className="call-header">{minimise}</header>
+          {machine.phase !== "connected" && <CallRings />}
+          <header className="call-header">
+            {minimise}
+            {extras}
+          </header>
           <main className="call-main">
-            <CallAvatar chat={chat} />
+            <div className="call-middle">
+              {machine.phase === "connected" ? (
+                <LiveArt className="call-people" draw={toggles.mute ? talkingQuietly : talkingAloud} />
+              ) : (
+                <CallAvatar chat={chat} />
+              )}
+            </div>
             <div className="call-plate">
-              <h1 className="call-name" data-testid="call-name">
-                {name}
-              </h1>
               {statusLine}
+              <CallName name={name} />
               <Encrypted />
             </div>
             <ErrorLine error={error} />
@@ -460,7 +438,7 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
           </main>
         </>
       )}
-      <footer className={showsVideo ? "call-footer" : "call-footer call-dock"}>{actions.map((action) => buttons[action] ?? null)}</footer>
+      {dock}
       {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
     </div>
   );
@@ -472,20 +450,8 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
  * screen (where the screen can be shared, #1068), Speaker and Leave call. While nobody else is in it yet, the line under
  * the name says it rings or connects. Add people at the end of the header opens its sheet (#1067).
  */
-export function GroupCall({
-  machine,
-  scopeId,
-  participants,
-  tone,
-  error,
-  video,
-  screen,
-  toggles,
-  onEnd,
-  onToggle,
-  onMinimise,
-  onRingAgain,
-}: ScreenProps) {
+export function GroupCall(props: ScreenProps) {
+  const { machine, scopeId, participants, tone, error, video, screen, onMinimise, onRingAgain } = props;
   const t = useT();
   const own = useActiveAccount();
   const [addingPeople, setAddingPeople] = useState(false);
@@ -493,40 +459,10 @@ export function GroupCall({
   const name = nameOf(chat, t);
   const status = useStatus(machine);
   const ref = useFocusOnOpen<HTMLDivElement>();
+  const { actions, extras, dock } = useControls(props, "calls.leave");
   const live = !isTerminal(machine.phase);
-  const actions = actionsOf(machine).filter((action) => action !== "screen" || screen.available);
   const sharing = live ? screen.sharing : null;
   const nameOfPerson = useCallNames(participants.map(({ accountIdHex }) => accountIdHex));
-  const toggle = (action: CallAction & keyof CallToggles, label: MessageKey, icon: IconName) => (
-    <RoundButton
-      key={action}
-      action={action}
-      label={t(label)}
-      icon={icon}
-      size={60}
-      tone="surface"
-      pressed={toggles[action]}
-      onClick={() => onToggle(action)}
-    />
-  );
-  const buttons: Partial<Record<CallAction, ReactNode>> = {
-    camera: toggle("camera", toggles.camera ? "calls.camera-off" : "calls.camera-on", "video"),
-    mute: toggle("mute", "calls.mute", "mic"),
-    screen: (
-      <RoundButton
-        key="screen"
-        action="screen"
-        label={t(sharing ? "calls.stop-sharing" : "calls.share-screen")}
-        icon="screen-share"
-        size={60}
-        tone="surface"
-        pressed={sharing !== null}
-        onClick={() => (sharing ? void screen.stop() : screen.choose())}
-      />
-    ),
-    speaker: toggle("speaker", "calls.speaker", "speaker"),
-    end: <RoundButton key="end" action="end" label={t("calls.leave")} icon="call-end" size={60} tone="danger" onClick={onEnd} />,
-  };
   // How many are in it, this account too, once anyone else is; before that, and once it is over, how far it got.
   const line =
     live && participants.length > 0 ? t("calls.people-in-call", { count: String(participants.length + 1) }) : status.text;
@@ -560,6 +496,7 @@ export function GroupCall({
           </p>
         </div>
         <Encrypted />
+        {extras}
         {actions.includes("addPeople") && own && (
           <button
             type="button"
@@ -595,7 +532,7 @@ export function GroupCall({
       </main>
       <ErrorLine error={error} />
       <CameraErrorLine text={cameraError} />
-      <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
+      {dock}
       {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
       {live && addingPeople && own && (
         <AddPeopleSheet
@@ -779,53 +716,139 @@ function CallRings() {
   );
 }
 
+/** As large as the slip allows: a short name fills it like a long one. */
+function CallName({ name }: { name: string }) {
+  return (
+    <h1 className={name.length > 7 ? "call-name call-name-long" : "call-name"} data-testid="call-name">
+      {name}
+    </h1>
+  );
+}
+
 function CallAvatar({ chat }: { chat: PresentedChatRow | undefined }) {
   return (
     <span className="call-avatar" data-testid="call-avatar">
-      {chat ? <ChatAvatar chat={chat} size={128} /> : <span className="call-avatar-empty" />}
+      {chat ? <ChatAvatar chat={chat} size={196} /> : <span className="call-avatar-empty" />}
     </span>
   );
 }
 
+/**
+ * The three that matter, large and with their word under them. Of an on and off button the word says what a press does
+ * next; a screen reader hears its name and whether it is on.
+ */
 function RoundButton({
   action,
   label,
+  word = label,
   icon,
-  size,
   tone,
   pressed,
   onClick,
 }: {
   action: CallAction;
   label: string;
+  word?: string;
   icon: IconName;
-  size: 56 | 60 | 68;
   tone: "danger" | "accept" | "surface";
   /** An on and off button. */
   pressed?: boolean;
   onClick(): void;
 }) {
-  const button = (
-    <button
-      type="button"
-      className={`call-button call-button-${tone}`}
-      style={{ width: size, height: size }}
-      aria-label={label}
-      {...(pressed !== undefined && { "aria-pressed": pressed })}
-      data-testid={`call-${action}`}
-      onClick={onClick}
-    >
-      <Icon name={icon} size={size === 60 ? 26 : 28} />
-    </button>
-  );
-  // On the incoming board each button has its name under it.
-  if (action !== "decline" && action !== "message" && action !== "accept") return button;
   return (
     <span className="call-labelled" key={action}>
-      {button}
+      <button
+        type="button"
+        className={`call-button call-button-${tone}`}
+        aria-label={label}
+        {...(pressed !== undefined && { "aria-pressed": pressed })}
+        data-testid={`call-${action}`}
+        onClick={onClick}
+      >
+        <Icon name={icon} size={42} />
+      </button>
       <span className="call-button-label" aria-hidden="true">
-        {label}
+        {word}
       </span>
     </span>
   );
+}
+
+/** What is needed now and then, at the end of the header: the speaker, and sharing the screen. */
+function HeaderButton({ action, label, icon, pressed, onClick }: { action: CallAction; label: string; icon: IconName; pressed: boolean; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      className="call-minimise call-extra"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      data-testid={`call-${action}`}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={28} />
+    </button>
+  );
+}
+
+/** The dock's buttons, and the header's, of a call this account is in. */
+function useControls({ machine, screen, toggles, onEnd, onToggle }: ScreenProps, endLabel: MessageKey) {
+  const t = useT();
+  // Share screen only where the screen can be shared: a computer's (#1068).
+  const actions = actionsOf(machine).filter((action) => action !== "screen" || screen.available);
+  const sharing = !isTerminal(machine.phase) && screen.sharing !== null;
+  return {
+    actions,
+    extras: (
+      <span className="call-extras">
+        {actions.includes("screen") && (
+          <HeaderButton
+            action="screen"
+            label={t(sharing ? "calls.stop-sharing" : "calls.share-screen")}
+            icon="screen-share"
+            pressed={sharing}
+            onClick={() => (sharing ? void screen.stop() : screen.choose())}
+          />
+        )}
+        {actions.includes("speaker") && (
+          <HeaderButton
+            action="speaker"
+            label={t("calls.speaker")}
+            icon="speaker"
+            pressed={toggles.speaker}
+            onClick={() => onToggle("speaker")}
+          />
+        )}
+      </span>
+    ),
+    dock: (
+      <footer className="call-footer call-dock">
+        {actions.includes("mute") && (
+          <RoundButton
+            action="mute"
+            label={t("calls.mute")}
+            word={t(toggles.mute ? "calls.unmute" : "calls.mute")}
+            icon={toggles.mute ? "mic-off" : "mic"}
+            tone="surface"
+            pressed={toggles.mute}
+            onClick={() => onToggle("mute")}
+          />
+        )}
+        {actions.includes("end") && (
+          <RoundButton action="end" label={t(endLabel)} word={t("calls.hang-up")} icon="call-end" tone="danger" onClick={onEnd} />
+        )}
+        {actions.includes("camera") && (
+          <RoundButton
+            action="camera"
+            label={t(toggles.camera ? "calls.camera-off" : "calls.camera-on")}
+            word={t(toggles.camera ? "calls.stop-video" : "calls.video")}
+            icon="video"
+            tone="surface"
+            pressed={toggles.camera}
+            onClick={() => onToggle("camera")}
+          />
+        )}
+      </footer>
+    ),
+  };
 }

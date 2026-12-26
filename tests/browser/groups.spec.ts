@@ -198,7 +198,7 @@ test("a new group with the keyboard", async ({ page }, testInfo) => {
 
 test("an invitation, and accepting it", async ({ page }, testInfo) => {
   await openInvitation(page);
-  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 members");
+  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 people");
   await expect(page.getByTestId("invitation-prompt")).toBeVisible();
   await fits(page);
   await shot(page, "invitation", testInfo);

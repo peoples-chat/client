@@ -113,7 +113,7 @@ export function CameraButton({ onFiles }: { onFiles: (files: File[]) => void }) 
   );
 }
 
-/** One of the drawer's round buttons with its name under it. */
+/** One of the drawer's rows. */
 function OptionButton({
   id,
   icon,
@@ -136,7 +136,7 @@ function OptionButton({
       onClick={onClick}
     >
       <span className="attach-option-icon">
-        <Icon name={icon} size={26} />
+        <Icon name={icon} size={28} />
       </span>
       <span>{label}</span>
     </button>
@@ -285,7 +285,7 @@ export function AttachButton({
       {sheet !== "closed" && (
         <Sheet
           // m-attach-more: More's page has Back, not Close.
-          title={sheet === "more" ? t("attach.more") : t("attach.add")}
+          title={sheet === "more" ? t("attach.more") : t("attach.send-something")}
           onBack={sheet === "more" ? () => setSheet("options") : undefined}
           closable={sheet !== "more"}
           onClose={() => setSheet("closed")}

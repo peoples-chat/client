@@ -53,6 +53,7 @@ function NewGroupSheet(props: StepProps) {
   if (state.status === "ready" && state.data) return <Steps key={state.data.scopeId} scope={state.data} {...props} />;
   return (
     <Sheet
+      page
       title={t("newGroup.title")}
       onClose={props.onClose}
       data-testid="new-group-sheet"
@@ -83,8 +84,9 @@ function Steps({ scope, step, editing, onStep, onClose }: StepProps & { scope: C
     // The design's headers: "New group" and how many are chosen, with Close alone (m-group-new-members); then "Name the
     // group" with Back alone (m-group-new-name). White Noise has a chevron and ✕ on both.
     <Sheet
+      page
       title={t(people ? "newGroup.title" : "newGroup.name-title")}
-      subtitle={people ? t("newGroup.chosen", { count }) : undefined}
+      subtitle={people && count > 0 ? t("newGroup.chosen", { count }) : undefined}
       // Not left while the group is being made: the user would not be brought to it.
       dismissible={!group.creating}
       onBack={people ? undefined : () => onStep("people")}

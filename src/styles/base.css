@@ -43,7 +43,7 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font: var(--text-body) / var(--line-height) var(--font-family);
+  font: 500 var(--text-body) / var(--line-height) var(--font-family);
   -webkit-text-size-adjust: 100%;
 }
 

@@ -240,7 +240,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
           // Name and address, without the Verified mark (5.1.v): the app checks only the address, so only a checked one
           // is shown, and checking it is not what "Verified" means in a messenger.
           address={verified ? address : null}
-          avatarSize={detailsBeside ? 76 : 92}
+          avatarSize={detailsBeside ? 92 : 132}
         />
         <div className="profile-buttons">
           {/* m-contact: Voice and Video before Mute (#997). */}

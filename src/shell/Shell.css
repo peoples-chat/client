@@ -33,8 +33,8 @@
 .list-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: calc(10px + var(--safe-top)) 8px 6px 10px;
+  gap: 12px;
+  padding: calc(12px + var(--safe-top)) 14px 12px 20px;
 }
 
 .list-header h1 {
@@ -44,19 +44,34 @@
   color: var(--color-link);
   font-size: var(--text-title-list);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* m-settings: on a phone the settings are a page opened from the list, with a page's header. */
+.list-header > .ui-icon-button {
+  color: var(--color-link);
+}
+
+.shell[data-columns="1"] .list-header > .ui-icon-button .ui-icon {
+  width: 32px;
+  height: 32px;
+}
+
+/* On a phone the settings are a page opened from the list, with a page's header. */
 .shell[data-columns="1"][data-section="settings"] .list-header {
-  gap: 8px;
-  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+  min-height: calc(56px + var(--safe-top));
+  gap: 3px;
+  padding: calc(7px + var(--safe-top)) 11px 5px;
 }
 
 .shell[data-columns="1"][data-section="settings"] .list-header h1 {
-  font-size: var(--text-hero);
+  font-size: var(--text-title-page);
+}
+
+.shell[data-columns="1"][data-section="settings"] .list-header .ui-icon {
+  width: 26px;
+  height: 26px;
 }
 
 .list-body {
@@ -71,6 +86,7 @@
   padding: 8px 20px;
   color: var(--color-text-muted);
   font-size: 14px;
+  font-weight: 600;
 }
 
 .version .ui-button {
@@ -153,13 +169,15 @@
 .details-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
   flex-shrink: 0;
-  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+  min-height: calc(56px + var(--safe-top));
+  padding: calc(7px + var(--safe-top)) 11px 5px;
 }
 
-.pane-header[data-divided] {
-  border-bottom: 1px solid var(--color-border);
+.pane-header .settings-pane-title,
+.details-header h2 {
+  color: var(--color-link);
 }
 
 /* An open chat's header is printed: plum between two, green for a group. What stands on it takes its colours from here. */
@@ -170,6 +188,8 @@
   --color-link: var(--color-on-primary);
   --color-disabled: var(--color-on-primary-muted);
   z-index: 2;
+  height: calc(66px + var(--safe-top));
+  padding: var(--safe-top) 11px 0 7px;
   border-bottom: 0;
   color: var(--color-on-primary);
 }
@@ -179,16 +199,23 @@
   --print: var(--color-primary);
 }
 
-/* In a group everything the person prints is green. */
-.main:has(> .pane-header[data-tone="group"]) {
-  --color-send: var(--color-leaf);
+/* In a group everything the person prints is green, and so is what is written on the paper around it. */
+.main:has(> .pane-header[data-tone="group"]),
+.main:has(> .group-details),
+/* The message menu lies over everything, with its message on top. */
+body:has(.pane-header[data-tone="group"]) .action-layer,
+.details:has(> .group-details),
+.ui-modal:has(.new-group) {
+  --color-action: var(--color-leaf);
+  --color-link: var(--color-leaf-text);
   --color-primary: var(--color-leaf);
   --color-primary-quote: var(--color-leaf-quote);
   --color-on-primary: var(--color-on-leaf);
   --color-on-primary-muted: var(--color-on-leaf-muted);
 }
 
-:root:not([data-chat-colour]) .main:has(> .pane-header[data-tone="group"]) {
+:root:not([data-chat-colour]) .main:has(> .pane-header[data-tone="group"]),
+:root:not([data-chat-colour]) body:has(.pane-header[data-tone="group"]) .action-layer {
   --color-own: var(--color-leaf);
   --color-own-quote: var(--color-leaf-quote);
   --color-on-own: var(--color-on-leaf);
@@ -200,13 +227,13 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
 }
 
 .details-header h2 {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-title-pane);
+  font-size: var(--text-title-page);
   font-weight: 600;
 }
 
@@ -217,7 +244,7 @@
 
 .tabs {
   display: flex;
-  padding: 0 8px env(safe-area-inset-bottom);
+  padding: 6px 40px calc(12px + env(safe-area-inset-bottom));
   --face: var(--color-surface-raised);
 }
 
@@ -228,14 +255,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 600;
+  gap: 1px;
+  color: var(--color-text);
+  font-size: var(--text-caption);
+  font-weight: 800;
 }
 
 .tab-icon {
-  height: 28px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -243,7 +270,7 @@
 
 /* Red on paper: it says hello where the person is. */
 .tab-item[aria-current] {
-  color: var(--color-here);
+  color: var(--color-hello);
 }
 
 /* Desktop */
@@ -274,7 +301,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .rail-icon {

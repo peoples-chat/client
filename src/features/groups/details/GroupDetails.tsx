@@ -238,7 +238,7 @@ function Loaded({
       <div className="group-details" aria-busy={busy} data-testid="group-details">
         <section className="group-details-identity" aria-labelledby="group-details-name">
           {noteToSelf ? (
-            <Avatar name={title} icon="bookmark" tone="green" size={84} />
+            <Avatar name={title} icon="bookmark" tone="green" size={detailsBeside ? 92 : 132} />
           ) : isAdmin && imageSrc === null ? (
             <button
               type="button"
@@ -248,12 +248,12 @@ function Loaded({
               data-testid="group-details-set-image"
               onClick={edit}
             >
-              <Avatar name={title} publicKey={groupIdHex} group size={84} src={imageSrc} />
+              <Avatar name={title} publicKey={groupIdHex} group size={detailsBeside ? 92 : 132} src={imageSrc} />
             </button>
           ) : (
-            <Avatar name={title} publicKey={groupIdHex} group size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
+            <Avatar name={title} publicKey={groupIdHex} group size={detailsBeside ? 92 : 132} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
           )}
-          <h3 id="group-details-name" className="group-details-name" data-testid="group-details-name">
+          <h3 id="group-details-name" className="group-details-name title-cut" data-testid="group-details-name">
             {title}
           </h3>
           <p className="group-details-count" data-testid="group-details-count">

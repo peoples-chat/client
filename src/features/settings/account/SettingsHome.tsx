@@ -136,12 +136,12 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
             onClick={() => navigation.select(profilePageId)}
           >
             {/* m-settings draws 60, d-settings 48. */}
-            <AccountSummary account={state.active} size={columns === 2 ? 48 : 60} />
+            <AccountSummary account={state.active} size={columns === 2 ? 48 : 66} />
           </button>
           {/* The QR icon of m-settings, also where d-settings draws a chevron: the code stays one click away. */}
           <IconButton
             icon="qr-code"
-            size={24}
+            size={30}
             label={t("profile.open-share", { name: nameOf(state.active) })}
             popup="dialog"
             data-testid="open-share"

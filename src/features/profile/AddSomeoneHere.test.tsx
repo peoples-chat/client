@@ -55,8 +55,8 @@ async function addHere(phone: ReturnType<typeof fakePhone> | null = null, overri
   return backend;
 }
 
-/** The link the code holds, as "Share my invite link instead" sends it. */
-/** What "Share my invite link instead" gave the share sheet: the words of #393 and the link. */
+/** The link the code holds, as "Share my invite link" sends it. */
+/** What "Share my invite link" gave the share sheet: the words of #393 and the link. */
 async function sharedText() {
   await waitFor(() => expect(screen.getByTestId("invite-code").dataset.state).toBe("ready"));
   await press("share-invite-link");
@@ -89,20 +89,18 @@ afterEach(() => {
 });
 
 describe("Add someone who is here", () => {
-  it("holds a one-time invite link, with its line, Turn off link under the code, and the link to share instead", async () => {
+  it("holds a one-time invite link, with its line, Turn off link under it, and the link to share", async () => {
     const backend = await addHere();
     const sheet = screen.getByTestId("add-here");
-    expect(within(sheet).getByRole("heading", { name: "Add someone who is here" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "Add someone" })).toBeTruthy();
     const text = await sharedText();
     expect(text).toMatch(
       new RegExp(`^I am on peoples\\.chat now\\. Tap to chat with me: https://on\\.peoples\\.chat/${self?.npub}#[A-Za-z0-9_-]{22}$`),
     );
     expect(within(sheet).getByRole("img", { name: "Invite QR code" })).toBeTruthy();
-    expect(
-      within(sheet).getByText("Ask them to point their camera at this code. You both land in a chat together."),
-    ).toBeTruthy();
+    expect(sheet.textContent).toContain("Welcome to peoples.chat!");
     expect(screen.getByTestId("turn-off-link").textContent).toBe("Turn off link");
-    expect(screen.getByTestId("share-invite-link").textContent).toBe("Share my invite link instead");
+    expect(screen.getByTestId("share-invite-link").textContent).toBe("Copy my invite link");
     // Nobody's in particular: "Invite one person" names whom its links are for.
     expect(backend.calls("makeInvite")).toEqual([[expect.any(String), null]]);
     // A computer has no camera: no Scan tab.

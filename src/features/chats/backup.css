@@ -2,7 +2,7 @@
 /* The chat list's "Back up your profile" (#410, board 7.9.2): neutral, as the list's other cards. */
 .backup-card {
   flex-shrink: 0;
-  margin: 6px 16px;
+  margin: 8px 20px 4px;
   padding: 12px 14px;
   border-radius: var(--radius-row);
   display: flex;
@@ -10,7 +10,7 @@
   align-items: flex-start;
   gap: 10px;
   --face: var(--color-surface-muted);
-  font-size: var(--text-meta);
+  font-size: var(--text-subtitle);
 }
 
 .backup-card > .ui-icon {
@@ -24,12 +24,31 @@
 }
 
 .backup-card-title {
-  font-size: var(--text-secondary);
-  font-weight: 600;
+  font-size: var(--text-body);
+  font-weight: 800;
 }
 
 .backup-card-actions {
   margin-inline-start: auto;
   display: flex;
   gap: 4px;
+}
+
+/* On the card, which has the button's own tone in the dark. */
+.backup-card .ui-button-secondary {
+  --face: var(--color-field);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .backup-card .ui-button-secondary {
+    --face: var(--color-coal);
+  }
+}
+
+:root[data-theme="dark"] .backup-card .ui-button-secondary {
+  --face: var(--color-coal);
+}
+
+:root .shell[data-radio] .backup-card .ui-button-secondary {
+  --face: var(--color-night);
 }
