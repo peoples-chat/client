@@ -34,7 +34,7 @@
   --color-sender-plum: #6a2c4f;
   /* The other names' colours in a group (U26), with plum, blue and the link green. None is honey (U15). */
   --color-sender-brick: #a8332a;
-  --color-sender-teal: #2c6650;
+  --color-sender-teal: #33602f;
   --color-sender-indigo: #6b4632;
   --color-sender-rose: #a02a58;
   --color-sender-olive: #4a6416;
@@ -60,11 +60,11 @@
   /* The plum of a seal: in the dark a lighter one, to be seen on it. */
   --color-plum: #6a2c4f;
   /* A group, as plum is a chat of two. */
-  --color-leaf: #2f7d3b;
-  --color-leaf-text: #28702f;
-  --color-leaf-quote: #235f2c;
+  --color-leaf: #5f7424;
+  --color-leaf-text: #54671f;
+  --color-leaf-quote: #4a5b1b;
   --color-on-leaf: #fcf6e8;
-  --color-on-leaf-muted: #f1f8e8;
+  --color-on-leaf-muted: #f7f3dc;
   /* The night of the radio: black under its yellow. */
   /* Under a seal or a stamp: its own outline, a little lifted off the paper. */
   --lift: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.27));
@@ -193,7 +193,7 @@
     --color-primary-soft: #4b2a3c;
     --color-on-primary-soft: #f4c9da;
     --color-link: #f2bcd0;
-    --color-leaf-text: #b5dba6;
+    --color-leaf-text: #cfd894;
     --color-link-hover: #fadbe6;
     --color-radio: #f2cf2a;
     --color-radio-soft: #45380f;
@@ -205,7 +205,7 @@
     --color-sender-blue: #f2b594;
     --color-sender-plum: #eab3cf;
     --color-sender-brick: #f6a596;
-    --color-sender-teal: #9fd6b6;
+    --color-sender-teal: #a9d6a0;
     --color-sender-indigo: #dcbfae;
     --color-sender-rose: #f7a8c4;
     --color-sender-olive: #bcd882;
@@ -240,7 +240,7 @@
   --color-primary-soft: #4b2a3c;
   --color-on-primary-soft: #f4c9da;
   --color-link: #f2bcd0;
-  --color-leaf-text: #b5dba6;
+  --color-leaf-text: #cfd894;
   --color-link-hover: #fadbe6;
   --color-radio: #f2cf2a;
   --color-radio-soft: #45380f;
@@ -252,7 +252,7 @@
   --color-sender-blue: #f2b594;
   --color-sender-plum: #eab3cf;
   --color-sender-brick: #f6a596;
-  --color-sender-teal: #9fd6b6;
+  --color-sender-teal: #a9d6a0;
   --color-sender-indigo: #dcbfae;
   --color-sender-rose: #f7a8c4;
   --color-sender-olive: #bcd882;

@@ -38,7 +38,7 @@ All colours are tokens in `src/styles/tokens.css`. Never write a colour in a fea
 |---|---|---|
 | Hello: the first button, unread, calls, sending in a chat of two | raspberry | `--color-hello`, `--color-action` |
 | A chat between two, links, titles, the app's own things | plum | `--color-primary`, `--color-link` |
-| A group and everything in it | green | `--color-leaf`; set by `data-tone="group"` |
+| A group and everything in it | moss green | `--color-leaf`; set by `data-tone="group"` |
 | Radio: no internet, messages go from hand to hand | yellow on black | `--color-radio`, `--color-night`; set by `data-radio`, `data-tone="radio"` |
 | Sparks, rings, stripes: only in drawings and patterns | orange | `--color-spark` |
 | The page, and what lies on it | paper | `--color-bg`, `--color-surface-raised`, `--color-field` |
@@ -49,6 +49,7 @@ All colours are tokens in `src/styles/tokens.css`. Never write a colour in a fea
 - Full raspberry is for buttons, badges and whole screens of welcome and calls, not behind messages.
 - Raspberry (`#bf2f55`), not red: a pure red looks like an alarm. Red is only for what went wrong or can’t be undone
   (`--color-danger`).
+- Greens lean to yellow, as moss (`#5f7424`) does. A cool or blue green stands out from the rest.
 - The one yellow that is not the radio is the edge of the small stamp on an invitation letter (`--color-stamp`).
 - Dark mode is warm brown-black, with the same roles. Both dark blocks in `tokens.css` must stay the same.
 

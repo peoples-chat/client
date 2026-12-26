@@ -79,7 +79,7 @@
 
 .poll-head > .ui-icon {
   flex-shrink: 0;
-  color: #2f7d3b;
+  color: #5f7424;
 }
 
 .poll-question {
@@ -161,7 +161,7 @@
 }
 
 .poll-ink-2 {
-  --color-poll: #2f7d3b;
+  --color-poll: #5f7424;
 }
 
 .poll-ink-3 {
