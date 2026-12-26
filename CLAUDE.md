@@ -7,13 +7,17 @@ TypeScript and Rust on MDK (`marmot-app`, v0.22.0). Read [README.md](README.md) 
 - `main` is this app since 2026-12-05 (#260). The earlier proof of concept is only in git history: take code from it only
   when Brian says so, as for the radio.
 - Behaviour starts from White Noise (`~/factory/repos/marmot-protocol/`, map in `~/factory/design/WHITENOISE-MAP.md`).
-  Looks, layout and wording follow the design (`~/factory/design/INVENTORY.md` and `project/`), as the UI review of
-  2026-12-08 revised it. `docs/invite-links.md` wins over the review.
+  Looks, movement and wording follow the brand guide, [docs/brand.md](docs/brand.md). Where things are and what they do
+  follow the design (`~/factory/design/INVENTORY.md` and `project/`), as the UI review of 2026-12-08 revised it.
+  `docs/invite-links.md` wins over the review.
   Where White Noise and the design disagree, follow the design, unless White Noise's behaviour is needed to stay
   compatible with other Marmot apps. List each difference, and why, under `## Differences` in the PR.
 - Decisions already made, with their reasons, are in `docs/designs/DECISIONS.md`. Don't reopen them without a new reason.
 - The code is the truth about what the app does. Don't add Markdown that describes it. A choice that looks like a mistake
   but is deliberate gets a test, or a comment beside the code that gives the reason.
+- **Read [docs/brand.md](docs/brand.md) before you add or change anything a person sees**: colour, surface, text, icon,
+  picture, movement or wording. It wins over the older design and over habit. `src/styles/brand.test.ts` checks part of it:
+  when it fails, change the design, not the test. Go through "Before you say it is done" there before you finish.
 - Every screen works at phone width (390 px) and desktop width (1280 px), in light and dark.
 - No White Noise name, logo or artwork. The launcher icon is in `design/assets/`; the in-app logo is the design's.
 - Translated files start with `SPDX-License-Identifier: AGPL-3.0-only` and a line naming their White Noise source file.

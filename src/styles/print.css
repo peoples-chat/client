@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /*
+ * How to make a surface, and all other rules of the look: docs/brand.md.
+ *
  * Paper and ink. What comes to a person is paper, laid on top: its edge is cut by hand and it throws a short shadow. What
  * they do themselves is ink, printed on: random grain wears it away over the outer three pixels, and it has no shadow. The
  * face lies in a ::before under the text, in the colour --face that the component's own style sheet sets, so that nothing
@@ -304,13 +306,13 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 
   :is(
       .ui-button-primary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-danger, .ui-chips [aria-pressed="true"] span, .ui-segments [aria-pressed="true"],
-      .message-own .message-bubble, .ui-badge-prominent, .ui-badge-dot, .avatar-button-unread, .rail-item, .radio-banner, .radio-notice, .call-button, .face
+      .message-own .message-bubble, .ui-badge-prominent, .ui-badge-dot, .avatar-button-unread, .rail-item, .radio-banner, .radio-notice, .call-button, .ui-checkbox, .face
     )::before {
     border-radius: 9px;
     filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="i" x="-3%25" y="-6%25" width="106%25" height="112%25"><feTurbulence baseFrequency=".07" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale=".7" xChannelSelector="R" yChannelSelector="G" result="s"/><feGaussianBlur in="s" stdDeviation="1.25" result="r"/><feTurbulence type="fractalNoise" baseFrequency=".34" numOctaves="3" seed="8" result="n"/><feComposite in="r" in2="n" operator="arithmetic" k2=".5" k3=".62"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 14 -8.8" result="m"/><feComposite in="s" in2="m" operator="in" result="w"/><feMorphology in="s" operator="erode" radius="3.2" result="c"/><feMerge><feMergeNode in="w"/><feMergeNode in="c"/></feMerge></filter></svg>#i');
   }
 
-  :is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread)::before {
+  :is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread, .ui-checkbox)::before {
     border-radius: 11px;
   }
 

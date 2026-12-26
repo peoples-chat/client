@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The design system. Screens import from here.
+// The design system. Screens import from here. How it is used: docs/brand.md.
 import "./ui.css";
 import "../styles/print.css";
 

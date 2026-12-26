@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Red says hello and
+/* The rules: docs/brand.md. The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Red says hello and
    rings, plum is for two people, green for a group, and yellow with black is the radio's alone. */
 :root {
   color-scheme: light;
