@@ -95,6 +95,8 @@ No scrim: a sheet does not darken what is behind it.
   who did not send it, and leave the sender's address off. The code must stay scannable; a test reads it with the app's own
   scanner. Do not make its marks thinner.
 - The logo is `Logo`. Do not redraw it, tilt it, recolour it or put it on a pattern.
+- Where the people and the name stand together, **the small letters (e, o, s) are exactly a third as high as the people**. Side by
+  side, they stand in the people's middle third. `.link-welcome-brand` in `link.css` shows how.
 
 ## Movement
 
