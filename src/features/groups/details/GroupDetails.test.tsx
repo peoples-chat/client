@@ -18,6 +18,7 @@ import type {
 import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
 import { avatarSrc } from "../../../backend/people";
+import { stampOf } from "../../../ui/stamp";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
 import { npub } from "../../../backend/fake/fixtures";
@@ -119,6 +120,10 @@ describe("opening", () => {
     // The count line is the design's "5 members" (1.6.7); the list's heading only says Members.
     expect(shown.getByTestId("group-details-count").textContent).toBe("4 members");
     expect(within(shown.getByTestId("group-members")).getByRole("heading").textContent).toBe("Members");
+    // The stamp is the chat list's own: made from the group's id, not from its name.
+    const { pattern, ink } = stampOf(neighbours);
+    const stamp = screen.getByTestId("group-details").querySelector<HTMLElement>(".group-details-identity .ui-avatar");
+    expect(stamp?.dataset.print).toBe(`${pattern} ${ink}`);
   });
 
   it("lists you first, then admins, then the others", async () => {
