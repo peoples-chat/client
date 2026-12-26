@@ -9,6 +9,45 @@
   height: min(320px, 42vh);
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
+}
+
+/* On a computer it is a card above the button that opens it, over the messages: they stay where they are. */
+.composer-area {
+  position: relative;
+}
+
+@media (min-width: 900px) {
+  .composer-tray {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% - 4px);
+    z-index: 20;
+    width: min(376px, calc(100% - 16px));
+    height: min(400px, 56vh);
+    padding: 6px 4px 8px;
+    background: none;
+    --face: var(--color-surface-raised);
+  }
+
+  .composer-tray .emoji-section-title {
+    border-radius: 0;
+    background: var(--color-surface-raised);
+  }
+
+  .composer-tray .emoji-cell {
+    min-height: 38px;
+    font-size: calc(1.5625 * var(--rem));
+  }
+
+  .composer-tray .emoji-rail-items {
+    gap: 0;
+  }
+
+  .composer-tray .emoji-rail-item {
+    width: 29px;
+    font-size: calc(1.125 * var(--rem));
+  }
 }
 
 .tray-tabs {

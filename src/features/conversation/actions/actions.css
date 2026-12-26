@@ -179,6 +179,7 @@
 }
 
 /* Only the bubble is lifted. */
+.action-preview .message-lane,
 .action-preview .message-reactions,
 .action-preview .message-failed,
 .action-info-message .message-failed {
@@ -193,10 +194,9 @@
 }
 
 .ui-menu.action-menu {
-  position: static;
+  position: relative;
   width: 240px;
   flex-shrink: 0;
-  border: 0;
   pointer-events: auto;
 }
 

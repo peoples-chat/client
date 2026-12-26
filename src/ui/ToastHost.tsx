@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: the views in whitenoise-ios/Core/Toast.swift
-import { type PointerEvent, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { classes } from "./classes";
@@ -16,6 +16,30 @@ const minimumDrag = 8;
 
 /** How far a swipe would go on: its speed for a quarter of a second, about what iOS predicts. */
 const predictionMs = 250;
+
+/**
+ * A toast slides out as it came in. React takes the real one away at once, so that nobody is told about it any longer; what
+ * slides is a picture of it, from where a swipe left it.
+ */
+function slideOut(toast: HTMLElement) {
+  const host = toast.closest(".ui-toasts");
+  if (!host || !toast.animate || !matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+  const picture = toast.cloneNode(true) as HTMLElement;
+  for (const element of [picture, ...picture.querySelectorAll("*")]) {
+    element.removeAttribute("id");
+    element.removeAttribute("data-testid");
+  }
+  picture.setAttribute("aria-hidden", "true");
+  picture.inert = true;
+  picture.classList.add("ui-toast-leaving");
+  const from = getComputedStyle(toast).transform;
+  host.prepend(picture);
+  const slide = picture.animate(
+    [{ transform: from }, { transform: `translateY(${-(toast.offsetHeight + host.getBoundingClientRect().top + 24)}px)` }],
+    { duration: 300, easing: "cubic-bezier(0.5, 0, 0.6, 1)", fill: "forwards" },
+  );
+  slide.onfinish = () => picture.remove();
+}
 
 /** Put it once at the root. Toasts show above sheets and dialogs, and stay usable there. */
 export function ToastHost({ store = toasts }: { store?: ToastStore }) {
@@ -41,6 +65,14 @@ function ToastView({ toast, store }: { toast: Toast; store: ToastStore }) {
   const [offset, setOffset] = useState(0);
   const drag = useRef<{ y: number; lastY: number; lastTime: number; speed: number; moved: boolean } | null>(null);
   const swiped = useRef(false);
+  const element = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const shown = element.current;
+    return () => {
+      if (shown) slideOut(shown);
+    };
+  }, []);
 
   useEffect(() => () => store.setExpanded(false, toast.id), [store, toast.id]);
 
@@ -95,12 +127,9 @@ function ToastView({ toast, store }: { toast: Toast; store: ToastStore }) {
 
   return (
     <div
+      ref={element}
       className={classes("ui-toast", `ui-toast-${toast.style}`)}
-      style={
-        offset
-          ? { transform: `translateY(${offset}px)`, opacity: 1 - Math.min(Math.abs(offset) / 120, 0.6), transition: "none" }
-          : undefined
-      }
+      style={offset ? { transform: `translateY(${offset}px)`, transition: "none" } : undefined}
       data-testid="toast"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

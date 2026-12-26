@@ -498,10 +498,8 @@
     width: min(520px, 100%);
     min-height: min(560px, 100%);
     max-height: 100%;
-    border: 1px solid var(--color-border);
-    border-radius: 32px;
-    overflow: hidden;
-    background: var(--color-surface-raised);
+    --face: var(--color-surface-raised);
+    --color-surface-muted: var(--color-field);
   }
 
   .onboarding-header {

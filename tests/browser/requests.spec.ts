@@ -91,6 +91,8 @@ test("a request to a group", async ({ page }, testInfo) => {
   await open(page, choir);
   await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 people");
   await expect(page.getByTestId("invitation-prompt")).toHaveText("Bo Marsh invited you to Choir");
+  // Its picture and name, large, over who asks.
+  await expect(page.getByTestId("invitation-intro").getByRole("heading")).toHaveText("Choir");
   await expect(page.getByTestId("invitation").getByRole("button")).toHaveText(["Block", "Decline", "Accept"]);
   await fits(page);
   await shot(page, "group", testInfo);

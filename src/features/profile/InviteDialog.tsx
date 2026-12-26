@@ -99,7 +99,7 @@ export function InviteDialog({
           {invite && (
             <Button
               size="compact"
-              emphasis="danger-text"
+              emphasis="text"
               loading={turningOff}
               data-testid="invite-turn-off"
               onClick={() => void turnOff()}
@@ -107,7 +107,7 @@ export function InviteDialog({
               {t("people.invite-turn-off")}
             </Button>
           )}
-          <Button size="compact" emphasis="secondary" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
+          <Button size="compact" emphasis="text" disabled={turningOff} data-testid="invite-done" onClick={onClose}>
             {t("profile.done")}
           </Button>
         </div>
@@ -125,22 +125,8 @@ function LinkAndCode({ link }: { link: string }) {
   const { copied, copy } = useCopy(link);
   return (
     <div className="invite-link-and-code">
-      <div className="invite-link-side">
-        <span className="ui-visually-hidden" title={link} aria-label={link} data-testid="invite-link">
-          {shortLink(link)}
-        </span>
-        <div className="invite-link-buttons">
-          <Button
-            icon={copied ? "tick" : undefined}
-            data-testid="invite-copy"
-            onClick={() => void copy()}
-          >
-            {copied ? t("ui.copied") : t("people.copy-link")}
-          </Button>
-        </div>
-        <p className="invite-terms">{t("people.invite-terms")}</p>
-      </div>
-      <div className="invite-code" data-testid="invite-code">
+      {/* The letter, as in "Add someone who is here": it is what is sent. */}
+      <div className="own-code-tile" data-testid="invite-code">
         {state.status === "loading" ? (
           <LoadingState />
         ) : (
@@ -155,6 +141,15 @@ function LinkAndCode({ link }: { link: string }) {
           </Letter>
         )}
       </div>
+      <span className="ui-visually-hidden" title={link} aria-label={link} data-testid="invite-link">
+        {shortLink(link)}
+      </span>
+      <div className="own-code-buttons">
+        <Button icon={copied ? "tick" : undefined} data-testid="invite-copy" onClick={() => void copy()}>
+          {copied ? t("ui.copied") : t("people.copy-link")}
+        </Button>
+      </div>
+      <p className="invite-terms">{t("people.invite-terms")}</p>
     </div>
   );
 }

@@ -177,6 +177,11 @@
   color: var(--color-chat-plum);
 }
 
+/* It lies on the sheet, and not in it. */
+.qr-letter::after {
+  box-shadow: var(--shadow-paper-on-paper);
+}
+
 .qr-letter-trim {
   width: 100%;
   display: block;
@@ -220,6 +225,7 @@
 }
 
 .own-code {
+  --around-letter: 390px;
   padding: 16px var(--gutter-form) 6px;
   display: flex;
   flex-direction: column;
@@ -228,7 +234,8 @@
 }
 
 .own-code-tile {
-  width: min(330px, 100%);
+  /* On a computer the whole letter and the buttons under it are to be seen at once. */
+  width: min(330px, 100%, max(220px, (100vh - var(--around-letter, 290px)) / 1.77));
   flex-shrink: 0;
 }
 
@@ -416,71 +423,51 @@
 
 /* "Invite people" on a computer (d-invite, #393): the link and its terms, the code beside them, the buttons below. */
 .invite-dialog {
-  padding: 4px var(--gutter-form) 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.invite-hint {
-  margin: 0;
-}
-
-.invite-link-and-code {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.invite-link-side {
-  flex: 1;
-  min-width: 0;
+  --around-letter: 322px;
+  padding: 0 var(--gutter-form) 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-/* Shortened in the middle by the code; the ellipsis here only guards a very narrow window. */
-.invite-link {
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  display: block;
-  line-height: 44px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  background: var(--color-surface-muted);
-  font-size: var(--text-chip);
+.invite-hint {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
 }
 
-.invite-link-buttons {
+.invite-link-and-code {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .invite-terms {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-chip);
-}
-
-.invite-code {
-  width: 190px;
-  flex-shrink: 0;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .invite-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px;
 }
 
+.add-here [data-testid="invite-code"] {
+  --around-letter: 290px;
+}
+
 .add-here .own-code {
+  --around-letter: 390px;
   padding-top: 12px;
 }
 
 .add-here .own-code-tile {
-  width: min(316px, 100%);
+  width: min(316px, 100%, max(220px, (100vh - var(--around-letter, 290px)) / 1.77));
 }
 
 .add-here-key {

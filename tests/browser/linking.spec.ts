@@ -74,12 +74,13 @@ async function openChooser(page: Page, testInfo: TestInfo) {
   await expect(page.getByTestId("welcome-back")).toBeVisible();
 }
 
-/** The new device's code: on a computer its first screen (#413), on a phone Welcome back → I have my other device here. */
+/** The new device's code: on a computer Welcome → I already have a profile (#413), on a phone Welcome back → I have my other device here. */
 async function openLink(page: Page, testInfo: TestInfo) {
   if (isDesktop(testInfo)) {
     await page.goto(newDevice(testInfo));
     await holdOtherDevice(page);
-    return page.getByTestId("welcome");
+    await page.getByTestId("sign-in").click();
+    return page.getByTestId("link-welcome");
   }
   await openChooser(page, testInfo);
   await page.getByTestId("way-link").click();
@@ -99,7 +100,7 @@ async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
 
 test.describe("the new device: I have my other device here", () => {
   test("Welcome back offers it first, worded for the code", async ({ page }, testInfo) => {
-    test.skip(isDesktop(testInfo), "A computer's first screen is the code (#413)");
+    test.skip(isDesktop(testInfo), "A computer goes straight to the code (#413)");
     await openChooser(page, testInfo);
     await expect(page.getByTestId("way-link")).toContainText("One device shows a code and the other scans it.");
     await expect(page.locator("button.way-in")).toHaveCount(2);
@@ -174,6 +175,7 @@ test.describe("the new device: I have my other device here", () => {
       await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
       await page.getByTestId("create-account").click();
       await page.getByTestId("onboarding-back").click();
+      await page.getByTestId("welcome").getByTestId("sign-in").click();
     } else {
       await openChooser(page, testInfo);
       await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
@@ -451,6 +453,7 @@ test.describe("QR code only, in both directions (#473)", () => {
       await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
       await page.getByTestId("create-account").click();
       await page.getByTestId("onboarding-back").click();
+      await page.getByTestId("welcome").getByTestId("sign-in").click();
     } else {
       await openChooser(page, testInfo);
       await page.evaluate(() => Object.assign(window.linkTiming, { scanNewDeviceAfter: 50, approveAfter: 50 }));
