@@ -376,7 +376,8 @@ describe("Share contact (5.3.29)", () => {
     const sheet = within(await shown("share-contact-sheet"));
     expect(screen.getByRole("dialog", { name: "Share contact" })).toBeTruthy();
     expect(sheet.getByTestId("qr-code")).toBeTruthy();
-    // Their link, not one's own; and no picture, whose card would say "Message me here".
+    // Their link, not one's own; and no picture, and the letter says nothing in their name.
+    expect(sheet.getByTestId("letter").textContent).toBe("Say hi to Bo Marsh!");
     await act(async () => fireEvent.click(sheet.getByTestId("copy-own-link")));
     await waitFor(() => expect(copied).toEqual([`https://on.peoples.chat/${bo.npub}`]));
     expect(sheet.queryByTestId("share-picture")).toBeNull();

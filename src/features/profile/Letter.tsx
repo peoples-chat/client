@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// An invitation is a letter: an airmail edge above and below, "Welcome to peoples.chat" over the code, and a stamp under it.
+// An invitation is a letter: an airmail edge above and below, whom it is from over the code, and a stamp under it.
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
 import { frayed, logoWave, pathOf, person, type Point, seeded } from "../../ui/art/cut";
@@ -64,12 +64,16 @@ const Trim = () => (
   </svg>
 );
 
-export function Letter({ children }: { children: ReactNode }) {
+/**
+ * `name`: who it is from, in the letter itself, as it may be passed on without the page around it. `theirs`: somebody else's
+ * code, which says nothing in their name.
+ */
+export function Letter({ name, theirs = false, children }: { name: string; theirs?: boolean; children: ReactNode }) {
   const t = useT();
   return (
     <div className="qr-letter" data-testid="letter">
       <Trim />
-      <p className="qr-letter-title title-cut">{t("onboarding.welcome")}!</p>
+      <p className="qr-letter-title title-cut">{t(theirs ? "profile.letter-theirs" : "profile.letter-title", { name })}</p>
       {children}
       <svg className="qr-letter-stamp" viewBox={`0 0 ${stampSize.width} ${stampSize.height}`} aria-hidden="true">
         <path className="letter-stamp" d={threeOnAStamp.paper} />

@@ -152,7 +152,7 @@ describe("on a computer", () => {
     expect(link.getAttribute("title")).toBe(made?.link);
     expect(link.textContent).toBe(shortLink(made?.link ?? ""));
     expect(link.textContent).toContain("…");
-    expect(within(within(dialog).getByTestId("invite-code")).getByRole("img", { name: "QR code of your invite link" })).toBeTruthy();
+    expect(await within(within(dialog).getByTestId("invite-code")).findByRole("img", { name: "QR code of your invite link" })).toBeTruthy();
     expect(within(dialog).getByTestId("invite-turn-off").textContent).toBe("Turn off link");
     expect(within(dialog).getByTestId("invite-done").textContent).toBe("Done");
   });

@@ -191,6 +191,7 @@
   font-size: 8.4cqw;
   text-align: center;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 /* The letter is its paper, and the title reaches down to it. */

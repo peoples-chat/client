@@ -17,10 +17,13 @@ export function Identity({
   publishedName,
   address,
   avatarSize = 92,
+  named = true,
   children,
 }: {
   /** m-contact's 92, or d-details' 76 in its column. */
   avatarSize?: number;
+  /** Not where a letter under it says the name. */
+  named?: boolean;
   name: string;
   publicKey: string;
   npub: string | null;
@@ -50,9 +53,11 @@ export function Identity({
       ) : (
         avatar
       )}
-      <h3 className="profile-name title-cut" data-testid="profile-name">
-        {name}
-      </h3>
+      {named && (
+        <h3 className="profile-name title-cut" data-testid="profile-name">
+          {name}
+        </h3>
+      )}
       {publishedName && <p className="profile-line">{t("profile.published-name", { name: publishedName })}</p>}
       {address && (
         <p className="profile-line" data-testid="profile-address">

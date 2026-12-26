@@ -98,7 +98,7 @@ describe("Add someone who is here", () => {
       new RegExp(`^I am on peoples\\.chat now\\. Tap to chat with me: https://on\\.peoples\\.chat/${self?.npub}#[A-Za-z0-9_-]{22}$`),
     );
     expect(within(sheet).getByRole("img", { name: "Invite QR code" })).toBeTruthy();
-    expect(sheet.textContent).toContain("Welcome to peoples.chat!");
+    expect(sheet.textContent).toContain("Ava Lind wants to be on your wavelength");
     expect(screen.getByTestId("turn-off-link").textContent).toBe("Turn off link");
     expect(screen.getByTestId("share-invite-link").textContent).toBe("Copy my invite link");
     // Nobody's in particular: "Invite one person" names whom its links are for.

@@ -68,7 +68,7 @@ test("from New chat: the code with an invite link, renewed once somebody joined,
   await expect(sheet.getByRole("heading", { name: "Add someone" })).toBeVisible();
   // A phone scans beside its code; a computer has no camera to.
   await expect(page.getByTestId("add-here-scan")).toHaveCount(isDesktop(testInfo) ? 0 : 1);
-  await expect(sheet.getByText("Welcome to peoples.chat!")).toBeVisible();
+  await expect(sheet.getByText(/wants to be on your wavelength$/)).toBeVisible();
   await expect(page.getByTestId("turn-off-link")).toBeVisible();
   const first = await sharedLink(page);
   expect(first).toMatch(new RegExp(`^https://on\\.peoples\\.chat/${fakePeople[0]?.npub}#[A-Za-z0-9_-]{22}$`));

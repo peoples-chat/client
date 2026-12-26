@@ -115,13 +115,14 @@ function MyCode({ account, mode }: { account: AccountItem; mode: HereMode }) {
         publicKey={account.accountIdHex}
         npub={mode === "profile" ? npub : null}
         avatarSize={72}
+        named={false}
         src={scopeId === null ? null : profilePictureSrc(backend, scopeId, person?.pictureUrl ?? null)}
         address={profileAddress(person?.profile?.nip05)}
       />
       {/* Without a key there is nothing to show or to share. */}
       {npub && mode === "profile" && <CodeToShow npub={npub} name={name} />}
       {npub && mode === "invite" && scopeId !== null && (
-        <InviteCode key={scopeId} scopeId={scopeId} accountIdHex={account.accountIdHex} />
+        <InviteCode key={scopeId} name={name} scopeId={scopeId} accountIdHex={account.accountIdHex} />
       )}
       {npub && mode === "invite" && scope.state.status === "loading" && <LoadingState />}
     </>
@@ -168,7 +169,7 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
 }
 
 /** The code with a one-time invite link, "Turn off link" under it, and the link to share instead. */
-function InviteCode({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: string }) {
+function InviteCode({ name, scopeId, accountIdHex }: { name: string; scopeId: string; accountIdHex: string }) {
   const t = useT();
   const native = useShareText();
   const { state, turnOff, renew } = useHereInvite(scopeId, accountIdHex);
@@ -182,7 +183,7 @@ function InviteCode({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: 
     <div className="own-code" data-testid="invite-code" data-state={state.kind}>
       <div className={classes("own-code-tile", state.kind !== "ready" && "own-code-tile-empty")}>
         {state.kind === "ready" && (
-          <Letter>
+          <Letter name={name}>
             <QrCode text={state.invite.link} label={t("profile.invite-code")} />
           </Letter>
         )}

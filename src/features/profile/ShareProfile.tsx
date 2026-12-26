@@ -49,7 +49,7 @@ export function CodeAndLink({ npub, onOpen }: { npub: string; onOpen: () => void
 
 /**
  * The code of the profile link, which is kept and passed on. `picture`: the picture of one's own code, whose card says
- * "Message me here", and which holds the profile link too; not for somebody else's.
+ * who wants to be on your wavelength, and which holds the profile link too; not for somebody else's.
  */
 export function CodeToShow({ npub, name, picture = true }: { npub: string; name: string; picture?: boolean }) {
   const t = useT();
@@ -68,7 +68,7 @@ export function CodeToShow({ npub, name, picture = true }: { npub: string; name:
     <div className="own-code">
       <div className={classes("own-code-tile", !available && "own-code-tile-empty")}>
         {available ? (
-          <Letter>
+          <Letter name={name} theirs={!picture}>
             <QrCode text={link} label={t("profile.code")} />
           </Letter>
         ) : (

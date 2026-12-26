@@ -107,7 +107,15 @@ const card = { width: 480, height: 660, scale: 3 };
 /** The letter's own colours: the picture is the same for every theme and text size. */
 const letterInks = { paper: "#fcf6e8", plum: "#6a2c4f", red: "#cd3436", orange: "#e8813a", yellow: "#f2cf2a" };
 
-/** The letter of the app (Letter.tsx) as a picture: whose it is over the code, the stamp and our name under it. */
+/** `text` on two lines as even as its words allow; on one where it has no words to part. */
+function inTwo(text: string, widthOf: (text: string) => number): string[] {
+  const words = text.split(" ");
+  const cuts = words.slice(1).map((_, cut) => [words.slice(0, cut + 1).join(" "), words.slice(cut + 1).join(" ")]);
+  const longest = (lines: string[]) => Math.max(...lines.map(widthOf));
+  return cuts.reduce((best, lines) => (best.length === 1 || longest(lines) < longest(best) ? lines : best), [text]);
+}
+
+/** The letter of the app (Letter.tsx) as a picture: whom it is from over the code, the stamp and our name under it. */
 export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> {
   const code = qrPathOf(profileLink(npub));
   const canvas = document.createElement("canvas");
@@ -144,18 +152,22 @@ export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> 
   context.textBaseline = "middle";
   context.textAlign = "center";
   context.fillStyle = letterInks.plum;
-  let shown = name;
   const width = card.width - 64;
-  if (context.measureText(shown).width > width) {
-    title(24);
-    const letters = [...shown];
-    while (letters.length > 1 && context.measureText(`${letters.join("")}…`).width > width) letters.pop();
-    shown = letters.length < [...name].length ? `${letters.join("")}…` : name;
+  // Over the code, on two lines: a long name is cut short, not the words after it.
+  let shown = name;
+  let lines: string[] = [];
+  for (const size of [32, 27, 23]) {
+    title(size);
+    lines = inTwo(t("profile.letter-title", { name: shown }), (text) => context.measureText(text).width);
+    if (lines.every((line) => context.measureText(line).width <= width)) break;
   }
-  context.fillText(shown, centre, 82);
-  title(22);
-  context.fillStyle = letterInks.red;
-  context.fillText(t("profile.card-title"), centre, 116, width);
+  const letters = [...name];
+  while (letters.length > 1 && lines.some((line) => context.measureText(line).width > width)) {
+    letters.pop();
+    shown = `${letters.join("")}…`;
+    lines = inTwo(t("profile.letter-title", { name: shown }), (text) => context.measureText(text).width);
+  }
+  lines.forEach((line, row) => context.fillText(line, centre, lines.length === 1 ? 98 : 79 + row * 36));
 
   const side = 390 / code.size;
   fill(code.marks, letterInks.plum, centre - 195, 112, side);

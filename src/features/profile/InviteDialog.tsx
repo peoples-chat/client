@@ -6,6 +6,8 @@ import type { Invite } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { Button, Dialog, ErrorState, LoadingState } from "../../ui";
 import { useCopy } from "../../ui/Copy";
+import { nameOf } from "../settings/account/rules";
+import { useAccounts } from "../settings/account/useAccounts";
 import "./profile.css";
 import { Letter } from "./Letter";
 import { QrCode } from "./QrImage";
@@ -113,6 +115,7 @@ export function InviteDialog({
 
 function LinkAndCode({ link }: { link: string }) {
   const t = useT();
+  const { state } = useAccounts();
   const { copied, copy } = useCopy(link);
   return (
     <div className="invite-link-and-code">
@@ -132,9 +135,13 @@ function LinkAndCode({ link }: { link: string }) {
         <p className="invite-terms">{t("people.invite-terms")}</p>
       </div>
       <div className="invite-code" data-testid="invite-code">
-        <Letter>
-          <QrCode text={link} label={t("people.invite-code")} />
-        </Letter>
+        {state.status === "loading" ? (
+          <LoadingState />
+        ) : (
+          <Letter name={nameOf(state.status === "ready" && state.active ? state.active : { displayName: null, npub: null })}>
+            <QrCode text={link} label={t("people.invite-code")} />
+          </Letter>
+        )}
       </div>
     </div>
   );

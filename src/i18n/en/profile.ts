@@ -79,7 +79,8 @@ export const profile = {
   "picture-copied": "Picture copied",
   "picture-failed": "Couldn't prepare profile picture",
   "picture-failed-message": "Please try sharing again.",
-  "card-title": "On peoples.chat? Message me here.",
+  "letter-title": "{name} wants to be on your wavelength",
+  "letter-theirs": "Say hi to {name}!",
 
   // Add someone who is here
   "add-here": "Add someone",
