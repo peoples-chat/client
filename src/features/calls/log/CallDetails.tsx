@@ -82,7 +82,7 @@ function Details({ scope: { scopeId, accountIdHex }, groupIdHex }: { scope: Chat
   return (
     <div className="call-details" data-testid="call-details" data-group={groupIdHex}>
       <ChatAvatar chat={chat} size={96} />
-      <h2 className="call-details-name" data-testid="call-details-name">
+      <h2 className="call-details-name title-cut" data-testid="call-details-name">
         {titleOf(chat, t)}
       </h2>
       {chat.presentation.peerId && <PeerAddress peerId={chat.presentation.peerId} />}

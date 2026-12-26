@@ -290,7 +290,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   else {
     withComposer = true;
     footer = (
-      <>
+      <div className="composer-area">
         {joined.replies}
         <Composer
           ref={composer}
@@ -315,7 +315,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           takeover={voice.takeover}
         />
         {emoji.tray}
-      </>
+      </div>
     );
   }
 
@@ -391,6 +391,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
             onVisible={invitation.pending ? undefined : composing.onVisible}
             start={
               <>
+                {invitation.intro}
                 {joined.lines}
                 {noteToSelf && <NoteToSelfLine />}
                 <TimerLine seconds={retentionSeconds} />
