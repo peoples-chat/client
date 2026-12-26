@@ -42,15 +42,15 @@ function signedInAsAnna() {
 }
 
 /**
- * A new install on a computer (no camera), whose first screen shows the code (#413), or on a phone, at I have my other
- * device here.
+ * A new install on a computer (no camera), whose I already have a profile shows the code (#413), or on a phone, at I
+ * have my other device here.
  */
 async function openLink(on: "computer" | "phone" = "computer") {
   backend = createFakeBackend({}, { phone: on === "phone" ? fakePhone({ system: "ios" }) : null });
   backend.setAccounts([]);
   render(<ConnectedApp backend={backend} />);
-  if (on === "computer") return shown("welcome");
   await press("sign-in");
+  if (on === "computer") return shown("link-welcome");
   // Welcome back is the chooser now: the link first, the key last (board 1.1.2).
   const chooser = await shown("welcome-back");
   expect(within(chooser).getAllByRole("button").map((button) => button.dataset.testid)).toContain("way-link");
@@ -65,7 +65,8 @@ describe("flow A on the new device: it shows its code", () => {
     backend = createFakeBackend({}, { phone: null });
     backend.setAccounts([]);
     render(<ConnectedApp backend={backend} />);
-    const page = await shown("welcome");
+    await press("sign-in");
+    const page = await shown("link-welcome");
     const opened = performance.now();
     const pending = await within(page).findByTestId("link-code-pending", {}, { timeout: 200 });
     expect(performance.now() - opened).toBeLessThan(200);
@@ -88,7 +89,7 @@ describe("flow A on the new device: it shows its code", () => {
     await within(page).findByTestId("link-code", {}, { timeout: 3000 });
   });
 
-  it("shows the code at once, worded as section 9, on a computer's first screen", async () => {
+  it("shows the code at once, worded as section 9, on a computer", async () => {
     fakeLinkTiming.scanAfter = 60_000;
     const page = await openLink();
     expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("peoples.chat");

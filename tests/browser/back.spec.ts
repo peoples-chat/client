@@ -206,9 +206,17 @@ test.describe("in the app", () => {
     await expect.poll(() => depth(page)).toBe(0);
     await shot(page, "create-profile-after-back", testInfo);
 
-    // On a computer "Use my profile key" opens the key form at once (#413).
+    // On a computer the code to link comes first, and "Use my profile key" on it opens the key form (#413).
     await page.getByTestId("sign-in").click();
+    const code = page.getByTestId("link-welcome");
+    await expect(code).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(1);
+    await code.getByTestId("sign-in").click();
     await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(code).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(1);
     await page.goBack();
     await expect(page.getByTestId("welcome")).toBeVisible();
     await expect.poll(() => depth(page)).toBe(0);

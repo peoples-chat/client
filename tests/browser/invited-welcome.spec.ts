@@ -104,7 +104,7 @@ test("I already have a profile leads to signing in, and back to the inviter's we
   await page.goto(app(info, `new&link=${encodeURIComponent(inviteLink)}`));
   await page.getByTestId("invited-sign-in").click();
   await expect(page.getByTestId("invited-welcome")).toHaveCount(0);
-  await expect(page.getByTestId("welcome-back").or(page.getByTestId("sign-in-screen"))).toBeVisible();
+  await expect(page.getByTestId("welcome-back").or(page.getByTestId("link-welcome"))).toBeVisible();
   await page.getByTestId("onboarding-back").click();
   await expect(page.getByTestId("invited-welcome")).toBeVisible();
 });
