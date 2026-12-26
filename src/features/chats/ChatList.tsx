@@ -416,6 +416,7 @@ function useRowActions({
             <span className="chat-more">
               <IconButton
                 icon="more"
+                emphasis="secondary"
                 size={20}
                 label={t("chats.actions", { title })}
                 popup={phone ? "dialog" : "menu"}

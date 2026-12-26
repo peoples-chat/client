@@ -43,18 +43,14 @@
   outline-offset: -2px;
 }
 
-.call-log-open:active {
+.call-log-row:not([data-selected]) .call-log-open:active {
   background: var(--color-surface-muted);
 }
 
 @media (hover: hover) {
-  .call-log-open:hover {
+  .call-log-row:not([data-selected]) .call-log-open:hover {
     background: var(--color-surface-muted);
   }
-}
-
-.call-log-row[data-selected] .call-log-open {
-  background: var(--color-primary-soft);
 }
 
 .call-log-avatar {
@@ -248,5 +244,13 @@
 
   .call-recent-length {
     width: 52px;
+  }
+}
+
+/* On a computer a row stands free of the edge, as a chat's does. */
+@media (min-width: 900px) {
+  .call-log-open {
+    margin-inline-start: 8px;
+    padding-inline-start: calc(var(--gutter-row) - 8px);
   }
 }

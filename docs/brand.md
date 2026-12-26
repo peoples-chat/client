@@ -19,10 +19,11 @@ When in doubt, choose the simpler and quieter. The charm is in the edges and the
 
 1. **Marks are there or not.** Nothing is see-through: no `opacity` between 0 and 1, no translucent colours, no gradients, no
    blur, no glass. Something fades by getting *smaller or slimmer*, and what matters less is smaller, not paler.
+   A pale tint counts as see-through too: the open chat is printed in the full ink of its header.
 2. **Nothing textured behind words.** Texture is on edges and in drawings. Only the page's own grain (`print.css`) lies over
    everything, and it is too faint to see while reading.
 3. **What comes to you is paper. What you do is ink.** Paper has a cut edge and a short shadow. Ink has a worn edge and no
-   shadow. Never both, never neither.
+   shadow. Never both, never neither: no surface has a machine's straight edge or round corner, the row under the pointer included.
 4. **Colour says where you are** (below). It is never decoration.
 5. **Yellow and black belong to the radio.** Nowhere else, stamps included. The one exception is a button that is pressed in
    a call (muted, for example): it is black.

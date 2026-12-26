@@ -700,6 +700,11 @@ button.radio-card-top:focus-visible {
   --print: var(--color-radio);
 }
 
+/* On the row of the open chat, in the ink that stands on it (print.css). */
+.chat-row.chat-selected .chat-open {
+  --color-radio-text: var(--color-on-primary);
+}
+
 .radio-lights {
   position: relative;
   z-index: 2;

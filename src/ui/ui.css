@@ -454,12 +454,6 @@ button.ui-row:disabled .ui-row-icon {
   color: inherit;
 }
 
-.ui-row-selected,
-button.ui-row-selected:hover:not(:disabled),
-button.ui-row-selected:active:not(:disabled) {
-  background: var(--color-primary-soft);
-}
-
 .ui-switch {
   height: var(--size-touch);
   flex-shrink: 0;
@@ -953,10 +947,12 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-menu);
   --face: var(--color-surface-raised);
   color: var(--color-text);
-  box-shadow: var(--shadow-paper-high);
+  /* Under the cut edge itself: a box's shadow would leave a straight line of light round it. */
+  filter: drop-shadow(var(--drop-paper-high));
 }
 
 .ui-menu-item {
+  position: relative;
   width: 100%;
   min-height: 48px;
   padding: 6px 16px;
@@ -977,8 +973,13 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-menu);
 }
 
-.ui-menu-item + .ui-menu-item {
-  border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, var(--color-surface-raised));
+/* Inside the cut edge, not across it. */
+.ui-menu-item + .ui-menu-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--color-border) 55%, var(--color-surface-raised));
 }
 
 .ui-menu-item > .ui-icon {

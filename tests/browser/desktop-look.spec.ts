@@ -59,3 +59,37 @@ test("the emoji are a card over the messages, put away by a press beside it or E
   await expect(tray).toHaveCount(0);
   await expect(page.getByTestId("composer-text")).toBeFocused();
 });
+
+test("the open chat is printed in the ink of its header, not in a pale tint, also under the pointer", async ({ page }) => {
+  await page.goto("/");
+  const inks: string[] = [];
+  for (const name of ["Ana", "Weekend trip"]) {
+    const row = page.locator(".chat-row").filter({ hasText: name }).first().locator(".chat-open");
+    await row.click();
+    await expect(page.getByTestId("chat-title")).toHaveText(name);
+    const header = await page.locator(".pane-header").evaluate((one) => getComputedStyle(one, "::before").backgroundColor);
+    await expect(row).toHaveCSS("background-color", header);
+    inks.push(header);
+  }
+  expect(new Set(inks).size).toBe(2);
+});
+
+test("no surface has a machine's edge: each has its print, or is a whole pane", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Weekend trip").first().click();
+  await page.getByTestId("emoji-button").click();
+  await expect(page.getByTestId("composer-tray")).toBeVisible();
+  const plain = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("#root *")]
+      .filter((one) => {
+        const style = getComputedStyle(one);
+        const box = one.getBoundingClientRect();
+        if (box.width < 14 || box.height < 14 || style.borderRadius === "0px" || style.opacity === "0") return false;
+        if (style.backgroundColor === "rgba(0, 0, 0, 0)") return false;
+        return style.webkitMaskBoxImageSource === "none" && style.maskImage === "none";
+      })
+      .map((one) => one.className),
+  );
+  // The ground a row slides on, in the page's own colour.
+  expect(plain.filter((name) => name !== "chat-swipe-content")).toEqual([]);
+});

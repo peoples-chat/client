@@ -71,6 +71,7 @@
 }
 
 .avatar-stack > * {
+  border-radius: 50%;
   outline: 2px solid var(--color-bg);
 }
 
@@ -462,8 +463,6 @@
   .settings-profile-row[data-selected] {
     margin-inline: 8px;
     padding-inline: 12px;
-    border-radius: var(--radius-control);
-    background: var(--color-primary-soft);
   }
 
   .profile-selection {
