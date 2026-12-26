@@ -7,11 +7,33 @@
 import { useOffline } from "../../app/connectivity";
 import type { PresentedChatRow, RadioIssue } from "../../backend/backend";
 import { type Translate, useT } from "../../i18n";
-import { Icon, IconButton } from "../../ui";
+import { Icon, IconButton, LiveArt } from "../../ui";
+import { type Drawing, drawChain } from "../../ui/art/LiveArt";
+import { rolling } from "../../ui/art/cut";
 import { titleOf } from "../chats/preview";
 import { radioConnected, useRadioLive } from "./live";
 import type { ChatRadio } from "./marks";
 import "./radio.css";
+
+/** The message goes from hand to hand, from the person at the left to whoever it is for. */
+const relaying: Drawing = ({ context, width, height, seconds, colour }) => {
+  const count = 5;
+  const apart = Math.min(64, width / (count - 0.05), height / 1.95);
+  const night = colour("night");
+  drawChain(context, {
+    count,
+    apart,
+    x: (width - (count - 1) * apart) / 2,
+    y: height - apart * 0.99,
+    wave: rolling(seconds / 2.6, 0.24),
+    colours: [colour("call-bg"), night, night, night, colour("chat-plum")],
+    shadow: false,
+  });
+  return undefined;
+};
+
+/** Fairy lights under the header of a chat that goes by radio. */
+export const RadioLights = () => <div className="radio-lights" aria-hidden="true" />;
 
 /** "No internet. Radio is on.", over the chat list while the internet is down and a radio is connected. */
 export function RadioBanner() {
@@ -22,11 +44,12 @@ export function RadioBanner() {
     <div aria-live="polite">
       {offline && radio && (
         <div className="radio-banner" data-testid="radio-banner">
-          <Icon name="radio" size={22} stroke={2.2} />
+          <Icon name="radio" size={26} />
           <span>
             <b>{t("radio.banner-title")}</b>
             <span>{t("radio.banner-text")}</span>
           </span>
+          <LiveArt className="radio-banner-people" draw={relaying} />
         </div>
       )}
     </div>
@@ -68,7 +91,7 @@ export function RadioNotice({ chat, radio, onOpen }: { chat: PresentedChatRow; r
         data-testid="radio-notice"
         onClick={onOpen}
       >
-        <Icon name={onRadio ? "radio" : "clock"} size={14} stroke={2.2} />
+        <Icon name={onRadio ? "radio" : "clock"} size={14} />
         <span>{text}</span>
       </button>
     </div>

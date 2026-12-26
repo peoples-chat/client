@@ -9,7 +9,6 @@ import type { SelectedMessageDraftAttachment } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { classes, Icon, IconButton, Spinner } from "../../ui";
 import { RetryIcon } from "../media/RetryIcon";
-import { PauseIcon, StopIcon } from "./icons";
 import type { RecorderState } from "./recorder";
 import { cancelProgress, clockLabel, haloScale, lockProgress, thumbOffset, type Translation } from "./rules";
 import { usePlayback } from "./usePlayback";
@@ -122,7 +121,7 @@ export function MicButton({
 function LockHint({ progress }: { progress: number }) {
   return (
     <span className="voice-lock-hint" aria-hidden="true" style={{ transform: `translateY(${-12 * progress}px)` }} data-testid="voice-lock-hint">
-      <Icon name="lock" size={20} stroke={progress >= 1 ? 2.6 : 2} />
+      <Icon name="lock" size={20} />
       <span className="voice-lock-chevron" style={{ opacity: 1 - progress }}>
         <Icon name="chevron-down" size={14} />
       </span>
@@ -190,7 +189,7 @@ export function FinishRecordingButton({ onFinish }: { onFinish: () => void }) {
   return (
     <button type="button" className="ui-icon-button ui-icon-button-primary" aria-label={label} title={label} data-testid="voice-finish" onClick={onFinish}>
       <span className="ui-button-label">
-        <StopIcon size={18} />
+        <Icon name="stop" size={18} />
       </span>
     </button>
   );
@@ -226,7 +225,7 @@ export function VoiceDraft({
           data-testid="voice-draft-play"
           onClick={playback.toggle}
         >
-          {playback.loading ? <Spinner size={18} /> : playback.playing ? <PauseIcon size={18} /> : playback.failed ? <RetryIcon size={18} /> : <Icon name="play" size={18} />}
+          {playback.loading ? <Spinner size={18} /> : playback.playing ? <Icon name="pause" size={18} /> : playback.failed ? <RetryIcon size={18} /> : <Icon name="play" size={18} />}
         </button>
         <Waveform samples={attachment.waveformSamples} progress={playback.progress} />
         <span className="voice-elapsed" data-testid="voice-draft-time">

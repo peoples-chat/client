@@ -161,11 +161,11 @@ describe("a group's people", () => {
     expect(within(rowOf(0)).getByTestId("sender")).toBeTruthy();
   });
 
-  it("have their initials without a picture, named for a screen reader", async () => {
+  it("have their print without a picture, named for a screen reader", async () => {
     const { rowOf } = await show([said({ plaintext: "one" })]);
     const button = within(rowOf(0)).getByTestId("sender-avatar");
     expect(button.getAttribute("aria-label")).toBe("Ben");
-    expect(button.textContent).toBe("BE");
+    expect(button.querySelector(".ui-avatar-print")).not.toBeNull();
     expect(within(button).queryByTestId("avatar-picture")).toBeNull();
   });
 

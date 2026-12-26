@@ -133,7 +133,7 @@
 .action-emojis {
   max-width: 100%;
   padding: 4px 6px;
-  border-radius: 28px;
+  border-radius: var(--radius-card);
   display: flex;
   background: var(--color-surface-raised);
   overflow-x: auto;

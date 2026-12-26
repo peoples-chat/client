@@ -390,7 +390,7 @@ test("appearance", async ({ page }, testInfo) => {
   await shot(page, "appearance", testInfo);
   const dark = testInfo.project.name.endsWith("dark");
   await page.getByRole("radio", { name: dark ? "Light" : "Dark" }).click();
-  await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(253, 253, 251)" : "rgb(18, 26, 21)");
+  await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(244, 234, 214)" : "rgb(31, 22, 23)");
   await page.getByRole("radio", { name: "Same as the computer" }).click();
   await page.getByTestId("language").click();
   await expect(page.getByTestId("languages").getByRole("radio")).toHaveText([

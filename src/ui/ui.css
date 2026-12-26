@@ -5,6 +5,12 @@
   display: block;
 }
 
+.ui-logo {
+  flex-shrink: 0;
+  max-width: 100%;
+  fill: var(--color-hello);
+}
+
 .ui-visually-hidden {
   position: absolute;
   width: 1px;
@@ -24,19 +30,19 @@
   min-height: var(--size-touch);
   padding: 6px 20px;
   border: 1px solid transparent;
-  border-radius: 22px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
-  transition: opacity var(--motion-press) ease-out;
+  transition: scale var(--motion-press) ease-out;
 }
 
 .ui-button-large {
   min-height: var(--size-button-large);
-  border-radius: 26px;
+  font-size: var(--text-title-pane);
 }
 
 .ui-button-large,
@@ -60,22 +66,22 @@
 .ui-button:active:not(:disabled, .ui-loading),
 .ui-icon-button:active:not(:disabled, .ui-loading),
 .ui-copy-chip:active {
-  opacity: 0.7;
+  translate: 0 1px;
+  scale: 0.98;
 }
 
 .ui-button-primary {
-  background: var(--color-primary);
+  --face: var(--color-primary);
   color: var(--color-on-primary);
 }
 
 .ui-button-secondary {
-  border-color: var(--color-border);
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text);
 }
 
 .ui-button-danger {
-  background: var(--color-danger);
+  --face: var(--color-danger);
   color: var(--color-on-primary);
 }
 
@@ -88,15 +94,9 @@
 }
 
 .ui-button:disabled {
-  border-color: transparent;
-  background: var(--color-surface-muted);
+  --face: var(--color-border);
   color: var(--color-text-muted);
   cursor: default;
-}
-
-.ui-button-text:disabled,
-.ui-button-danger-text:disabled {
-  background: transparent;
 }
 
 .ui-loading {
@@ -124,7 +124,7 @@
   align-items: center;
   justify-content: center;
   color: var(--color-text);
-  transition: opacity var(--motion-press) ease-out;
+  transition: scale var(--motion-press) ease-out;
 }
 
 .ui-icon-button-danger-text {
@@ -134,20 +134,20 @@
 .ui-icon-button-primary,
 .ui-icon-button-secondary,
 .ui-icon-button-danger {
-  border-radius: 50%;
+  border-radius: 9px;
 }
 
 .ui-icon-button-primary {
-  background: var(--color-primary);
+  --face: var(--color-primary);
   color: var(--color-on-primary);
 }
 
 .ui-icon-button-secondary {
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
 }
 
 .ui-icon-button-danger {
-  background: var(--color-danger);
+  --face: var(--color-danger);
   color: var(--color-on-primary);
 }
 
@@ -158,7 +158,7 @@
 
 .ui-icon-button-primary:disabled,
 .ui-icon-button-danger:disabled {
-  background: var(--color-surface-muted);
+  --face: var(--color-border);
 }
 
 .ui-spinner {
@@ -185,8 +185,8 @@
 }
 
 .ui-state h2 {
-  color: var(--color-text);
-  font-size: var(--text-title);
+  color: var(--color-link);
+  font-size: var(--text-hero);
   font-weight: 700;
 }
 
@@ -228,12 +228,12 @@
 .ui-input {
   min-height: var(--size-field);
   padding: 0 2px 0 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: text;
 }
@@ -305,11 +305,11 @@
   min-width: 0;
   min-height: var(--size-touch);
   padding-inline-start: 14px;
-  border-radius: 22px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: text;
 }
@@ -551,11 +551,11 @@ button.ui-row-selected:active:not(:disabled) {
   max-width: 100%;
   min-height: var(--size-touch);
   padding: 6px 16px;
-  border-radius: 22px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   font-size: var(--text-secondary);
 }
@@ -583,25 +583,25 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-chips span {
   min-height: 32px;
   padding: 0 14px;
-  border-radius: 16px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
+  --face: var(--color-surface-muted);
+  color: var(--color-link);
   font-size: var(--text-chip);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .ui-chips [aria-pressed="true"] span {
-  background: var(--color-primary-soft);
-  color: var(--color-on-primary-soft);
+  --face: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .ui-segments {
   padding: 3px;
   border-radius: var(--radius-control);
   display: flex;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
 }
 
 .ui-segments button {
@@ -615,8 +615,8 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-segments [aria-pressed="true"] {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  --face: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .ui-card {
@@ -625,7 +625,7 @@ button.ui-row-selected:active:not(:disabled) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text);
   font-size: var(--text-secondary);
 }
@@ -646,7 +646,7 @@ button.ui-row-selected:active:not(:disabled) {
 
 /* A notice, neutral with its icon (UI spec 5.4): honey is for the radio alone. */
 .ui-card-warning {
-  background: var(--color-notice-soft);
+  --face: var(--color-notice-soft);
 }
 
 .ui-card-warning > .ui-icon {
@@ -654,23 +654,24 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-card-success {
-  background: var(--color-primary-soft);
+  --face: var(--color-primary-soft);
 }
 
 .ui-card-success > .ui-icon {
   color: var(--color-on-primary-soft);
 }
 
-/* Avatars and badges */
+/* Avatars and badges. src/styles/print.css gives them their shapes; --ink is the ground and --print what is cut out of it. */
 .ui-avatar {
+  --ink: var(--color-primary);
+  --print: var(--color-paper);
   position: relative;
+  isolation: isolate;
   flex-shrink: 0;
-  border-radius: 50%;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
+  color: var(--print);
   line-height: 1;
   user-select: none;
 }
@@ -683,74 +684,54 @@ button.ui-row-selected:active:not(:disabled) {
   object-fit: cover;
 }
 
+.ui-avatar-group img {
+  inset: 9%;
+  width: 82%;
+  height: 82%;
+}
+
+.ui-avatar-plum {
+  --ink: var(--color-plum);
+}
+
+.ui-avatar-hello {
+  --ink: var(--color-hello);
+}
+
+.ui-avatar-leaf,
 .ui-avatar-green {
-  background: var(--color-primary-soft);
-  color: var(--color-on-primary-soft);
+  --ink: var(--color-leaf);
+}
+
+.ui-avatar-ember {
+  --ink: var(--color-spark);
+  --print: var(--color-night);
+}
+
+.ui-avatar-coal {
+  --ink: var(--color-coal);
 }
 
 .ui-avatar-neutral {
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  box-shadow: inset 0 0 0 1px var(--color-border);
-}
-
-.ui-avatar-blue {
-  background: var(--color-blue-soft);
-  color: var(--color-sender-blue);
+  --ink: var(--color-surface-muted);
+  --print: var(--color-link);
 }
 
 /* A radio itself, as on the pairing page. */
 .ui-avatar-radio {
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  --ink: var(--color-radio);
+  --print: var(--color-on-radio);
 }
 
 .ui-avatar-self {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --ink: var(--color-primary);
 }
 
 .ui-avatar-dashed {
+  --ink: transparent;
+  --print: var(--color-text-muted);
   border: 1.5px dashed var(--color-disabled);
-  color: var(--color-text-muted);
-}
-
-/* A group: two overlapping circles in the box of one (board 7.4.8 A). */
-.ui-avatar-pair {
-  position: relative;
-  flex-shrink: 0;
-  display: block;
-}
-
-.ui-avatar-pair-back,
-.ui-avatar-pair-front {
-  position: absolute;
-  display: flex;
   border-radius: 50%;
-}
-
-.ui-avatar-pair-back {
-  top: 0;
-  right: 0;
-}
-
-.ui-avatar-pair-front {
-  bottom: 0;
-  left: 0;
-}
-
-/* The colour behind the row: lists set --avatar-ring where they have another. */
-.ui-avatar-pair-ring .ui-avatar-pair-front {
-  box-shadow: 0 0 0 var(--avatar-ring-width) var(--avatar-ring);
-}
-
-.ui-avatar-back {
-  background: var(--color-group-back);
-}
-
-.ui-modal,
-.ui-menu {
-  --avatar-ring: var(--color-surface-raised);
 }
 
 .ui-badge {
@@ -769,14 +750,14 @@ button.ui-row-selected:active:not(:disabled) {
 
 .ui-badge-prominent,
 .ui-badge-dot {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  --face: var(--color-hello);
+  color: var(--color-on-hello);
   font-variant-numeric: tabular-nums;
 }
 
 .ui-badge-neutral {
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
+  --face: var(--color-surface-muted);
+  color: var(--color-link);
   font-weight: 600;
 }
 
@@ -816,7 +797,7 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-sheet);
   display: flex;
   flex-direction: column;
-  background: var(--color-surface-raised);
+  --face: var(--color-surface-raised);
   color: var(--color-text);
   outline: 0;
 }
@@ -847,7 +828,7 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-modal-header h2 {
-  font-size: var(--text-title-dialog);
+  font-size: calc(1.5 * var(--rem));
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -932,7 +913,7 @@ button.ui-row-selected:active:not(:disabled) {
   }
 
   .ui-modal-sheet .ui-modal-header h2 {
-    font-size: var(--text-title);
+    font-size: calc(1.5 * var(--rem));
   }
 
   .ui-modal-sheet .ui-modal-close {
@@ -960,6 +941,7 @@ button.ui-row-selected:active:not(:disabled) {
   border-radius: var(--radius-menu);
   background: var(--color-surface-raised);
   color: var(--color-text);
+  box-shadow: var(--shadow-paper-high);
 }
 
 .ui-menu-item {
@@ -1005,9 +987,9 @@ button.ui-row-selected:active:not(:disabled) {
 .ui-toast {
   --tint: var(--color-link);
   width: min(var(--size-dialog), calc(100vw - 32px));
-  border: 1px solid color-mix(in srgb, var(--tint) 30%, var(--color-border));
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
+  --face: var(--color-surface-raised);
   color: var(--color-text);
   pointer-events: auto;
   touch-action: none;

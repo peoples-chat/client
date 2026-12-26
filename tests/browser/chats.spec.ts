@@ -498,9 +498,9 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
   await open(page, "pictures");
   // A person and a group whose picture MDK keeps, one that the profile names, one that was fetched when the row showed.
   for (const number of [1, 2, 4, 5]) await drawn(chat(page, number));
-  // The others keep their initials.
+  // The others keep their print.
   await expect(pictureOf(chat(page, 3))).toHaveCount(0);
-  await expect(chat(page, 3).locator(".ui-avatar")).toHaveText("KW");
+  await expect(chat(page, 3).locator(".ui-avatar-print")).toBeVisible();
   const own = page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "chat-list-profile");
   await drawn(own);
   await expect(own).toHaveAccessibleName(/3 unread messages in your other profiles$/);

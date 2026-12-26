@@ -11,7 +11,8 @@ import { useBackendEvent } from "../../backend/hooks";
 import { type MessageKey, type Translate, t as translate, useT, userFacingError } from "../../i18n";
 import { useDesktopSystem } from "../desktop/DesktopIntegration";
 import { type CallAccount, callNotificationsOn, useIncomingCallNotice } from "./incomingNotice";
-import { AlertDialog, Button, Icon, type IconName, toasts, useLatest } from "../../ui";
+import { AlertDialog, Button, Icon, type IconName, LiveArt, toasts, useLatest } from "../../ui";
+import { ringing, talking } from "../../ui/art/LiveArt";
 import { requestVoiceMessage } from "../voice/voiceRequest";
 import { ChatAvatar } from "../chats/ChatAvatar";
 import { titleOf } from "../chats/preview";
@@ -278,7 +279,7 @@ function Encrypted() {
   const t = useT();
   return (
     <p className="call-encrypted" data-testid="call-encrypted">
-      <Icon name="lock" size={14} stroke={2.2} />
+      <Icon name="lock" size={14} />
       <span>{t("calls.encrypted")}</span>
     </p>
   );
@@ -321,18 +322,21 @@ export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDeclin
       data-call-id={machine.call.callId}
       data-tone={tone ?? undefined}
     >
+      <CallRings />
       <main className="call-main call-main-incoming">
-        <p className="call-kind" data-testid="call-kind">
-          {t(machine.call.video ? "calls.kind-video" : "calls.kind-voice")}
-        </p>
         <CallAvatar chat={chat} />
-        <h1 className="call-name" data-testid="call-name">
-          {name}
-        </h1>
-        <Encrypted />
+        <div className="call-plate">
+          <p className="call-kind" data-testid="call-kind">
+            {t(machine.call.video ? "calls.kind-video" : "calls.kind-voice")}
+          </p>
+          <h1 className="call-name" data-testid="call-name">
+            {name}
+          </h1>
+          <Encrypted />
+        </div>
         <ErrorLine error={error} />
       </main>
-      <footer className="call-footer call-footer-incoming">
+      <footer className="call-footer call-dock call-footer-incoming">
         {actionsOf(machine).map((action) => (action in buttons ? buttons[action as keyof typeof buttons] : null))}
       </footer>
     </div>
@@ -440,20 +444,23 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
         </>
       ) : (
         <>
+          {machine.phase === "connected" ? <LiveArt className="call-people" draw={toggles.mute ? talkingQuietly : talkingAloud} /> : <CallRings />}
           <header className="call-header">{minimise}</header>
           <main className="call-main">
             <CallAvatar chat={chat} />
-            <h1 className="call-name" data-testid="call-name">
-              {name}
-            </h1>
-            {statusLine}
-            <Encrypted />
+            <div className="call-plate">
+              <h1 className="call-name" data-testid="call-name">
+                {name}
+              </h1>
+              {statusLine}
+              <Encrypted />
+            </div>
             <ErrorLine error={error} />
             <CameraErrorLine text={cameraError} />
           </main>
         </>
       )}
-      <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
+      <footer className={showsVideo ? "call-footer" : "call-footer call-dock"}>{actions.map((action) => buttons[action] ?? null)}</footer>
       {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
     </div>
   );
@@ -747,6 +754,28 @@ export function CallBar({ machine, scopeId, screen, onEnd, onOpen }: ScreenProps
         </button>
       )}
     </div>
+  );
+}
+
+const talkingAloud = talking(false);
+const talkingQuietly = talking(true);
+
+/** The call going out in rings from the picture, wherever it is on the screen. */
+function CallRings() {
+  const place = useRef<HTMLSpanElement>(null);
+  const [draw] = useState(() =>
+    ringing(() => {
+      const screen = place.current?.parentElement;
+      const picture = screen?.querySelector(".call-avatar");
+      if (!screen || !picture) return null;
+      const { top, height } = picture.getBoundingClientRect();
+      return top + height / 2 - screen.getBoundingClientRect().top;
+    }),
+  );
+  return (
+    <span ref={place} className="call-rings">
+      <LiveArt draw={draw} />
+    </span>
   );
 }
 

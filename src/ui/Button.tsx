@@ -52,7 +52,7 @@ export function Button(
       onClick={press(props)}
     >
       <span className="ui-button-label">
-        {icon && <Icon name={icon} size={20} stroke={2.2} />}
+        {icon && <Icon name={icon} size={20} />}
         <span>{children}</span>
       </span>
       {loading && <Spinner />}

@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { Button, Dialog, ErrorState, LoadingState } from "../../ui";
 import { useCopy } from "../../ui/Copy";
 import "./profile.css";
+import { Letter } from "./Letter";
 import { QrCode } from "./QrImage";
 import { copyInviteLink } from "./share";
 import { type Invites, useInvites } from "./useInvites";
@@ -133,7 +134,9 @@ function LinkAndCode({ link }: { link: string }) {
         <p className="invite-terms">{t("people.invite-terms")}</p>
       </div>
       <div className="invite-code" data-testid="invite-code">
-        <QrCode text={link} label={t("people.invite-code")} />
+        <Letter>
+          <QrCode text={link} label={t("people.invite-code")} />
+        </Letter>
       </div>
     </div>
   );

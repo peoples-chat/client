@@ -311,15 +311,15 @@
   gap: 10px;
 }
 
-/* Black on white in both themes, so that every camera reads it. */
+/* Dark ink on light paper in both themes, so that every camera reads it. */
 .key-qr {
   width: min(280px, 100%);
   aspect-ratio: 1;
   align-self: center;
-  border: 1px solid var(--color-border);
-  border-radius: 18px;
+  border-radius: 4px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--color-paper);
+  box-shadow: var(--shadow-paper);
 }
 
 .key-qr-hint {
@@ -542,8 +542,9 @@
   border-radius: 50%;
 }
 
+/* The default follows the chat: plum between two, green in a group. */
 .appearance-swatch-moss {
-  background: var(--color-primary);
+  background: linear-gradient(120deg, var(--color-chat-plum) 50%, var(--color-leaf) 50%);
 }
 
 .appearance-swatch-petrol {

@@ -203,7 +203,7 @@ describe("choosing people", () => {
     await open();
     await choose(dani);
     const chip = await screen.findByTestId(`chosen-${dani.accountIdHex}`);
-    expect(chip.textContent).toBe("DRDani");
+    expect(chip.textContent).toBe("Dani");
     expect(chip.getAttribute("aria-label")).toBe("Remove Dani Roe");
   });
 

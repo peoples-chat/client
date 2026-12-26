@@ -8,6 +8,7 @@ import { depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useBackend } from "../backend/context";
 import { profilePictureSrc } from "../backend/people";
+import { useRadioNight } from "../features/radio/marks";
 import { ProfileSwitcher } from "../features/settings/account/Profiles";
 import { backgroundUnread } from "../features/settings/account/rules";
 import { useAttention } from "../features/settings/account/useAccounts";
@@ -27,6 +28,7 @@ export function Shell({ screens }: { screens: Screens }) {
   const t = useT();
   const { navigation } = useApp();
   const state = useNavigation();
+  const night = useRadioNight();
   const { section, listVisible, pendingChat } = state;
   const { List, ListActions, Pane, Details, EmptyPane, collapsible = false } = screens.sections[section];
 
@@ -73,7 +75,7 @@ export function Shell({ screens }: { screens: Screens }) {
 
   return (
     <LayoutContext value={layout}>
-      <div ref={shell} className="shell" data-testid="shell" data-section={section} data-columns={layout.columns}>
+      <div ref={shell} className="shell" data-radio={night || undefined} data-testid="shell" data-section={section} data-columns={layout.columns}>
         {!phone && (
           <nav className="rail" aria-label={t("nav.sections")} data-testid="rail">
             {sectionButton("chats", "rail")}

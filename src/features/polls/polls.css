@@ -24,6 +24,9 @@
 }
 
 .poll-question {
+  font-family: var(--font-title);
+  font-size: var(--text-title-name);
+  line-height: 1.15;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -109,25 +112,16 @@
   color: var(--color-own);
 }
 
-.poll-bar {
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--message-inset);
-}
-
-.poll-bar > span {
-  height: 100%;
-  border-radius: 2px;
+.poll-people {
+  --color-poll: var(--message-link);
+  height: 40px;
   display: block;
-  background: var(--message-link);
-  transition: width var(--motion-enter) ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .poll-bar > span {
-    transition: none;
-  }
+.poll-people canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .poll-view {

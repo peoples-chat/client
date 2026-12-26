@@ -509,8 +509,8 @@ describe("switch profile, on the home (#529)", () => {
     await openSettings(2);
     const row = await screen.findByTestId("switch-profile");
     expect(rowLabel(row)).toBe("Astrid Holm");
-    // Her picture, here her initials, and no stack.
-    expect(row.querySelector(".ui-avatar")?.textContent).toBe("AH");
+    // Her picture, here her print, and no stack.
+    expect(row.querySelectorAll(".ui-avatar")).toHaveLength(1);
     expect(row.querySelector(".avatar-stack")).toBeNull();
     // Right under the profile row, before the pages.
     const home = screen.getByTestId("settings-home");
@@ -531,11 +531,7 @@ describe("switch profile, on the home (#529)", () => {
     const row = await screen.findByTestId("switch-profile");
     expect(rowLabel(row)).toBe("Switch profile");
     // The three others' pictures.
-    expect([...row.querySelectorAll(".avatar-stack .ui-avatar")].map((avatar) => avatar.textContent)).toEqual([
-      "AH",
-      "JK",
-      "SL",
-    ]);
+    expect(row.querySelectorAll(".avatar-stack .ui-avatar")).toHaveLength(3);
     press("switch-profile");
     expect(within(screen.getByTestId("switcher")).getAllByTestId(/^profile-/)).toHaveLength(4);
   });

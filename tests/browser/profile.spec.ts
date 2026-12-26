@@ -420,7 +420,7 @@ test("the picture to share", async ({ page }, testInfo) => {
     image.style.width = "390px";
     return [image.naturalWidth, image.naturalHeight];
   }, fakePeople[0]?.npub ?? "");
-  expect(data).toEqual([1440, 1620]);
+  expect(data).toEqual([1440, 1980]);
   await page.locator("img").screenshot({ path: `evidence/242/share-picture-${testInfo.project.name}.png` });
 });
 

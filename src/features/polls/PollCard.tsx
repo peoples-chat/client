@@ -2,10 +2,11 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/PollMessageViews.swift (PollMessageCard, PollOptionRow,
 // PollResultProgressStyle). The design draws no poll: this is in its bubbles and tokens.
 // A poll, inside its bubble. Who sent it and when is the bubble's.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PollProjection } from "../../backend/backend";
 import { useT } from "../../i18n";
-import { classes, Icon, Spinner } from "../../ui";
+import { classes, Icon, LiveArt, Spinner } from "../../ui";
+import { voting } from "../../ui/art/LiveArt";
 import { useDisplayLocale } from "../conversation/messages/useMarkdown";
 import { PollIcon } from "./PollIcon";
 import "./polls.css";
@@ -98,6 +99,21 @@ export function PollCard({
   );
 }
 
+/** How many stand side by side. With more voters than that, they stand for shares. */
+const places = 12;
+
+/** A mark for everybody who may still come, and each vote grows its mark into a person, hand in hand with the last one. */
+function People({ votes, share }: { votes: number; share: number }) {
+  const count = share > 0 && votes / share > places ? Math.max(1, Math.round(share * places)) : Math.min(votes, places);
+  const grown = useRef<number[]>([]);
+  const draw = useMemo(() => voting(count, places, "poll", grown.current), [count]);
+  return (
+    <span className="poll-people" aria-hidden="true" data-testid="poll-people" data-count={count}>
+      <LiveArt draw={draw} />
+    </span>
+  );
+}
+
 function Option({
   option,
   many,
@@ -120,7 +136,7 @@ function Option({
     <>
       <span className="poll-option-line" aria-hidden="true">
         <span className={classes("poll-mark", many && "poll-mark-many", selected && "poll-mark-on")}>
-          {selected && <Icon name="tick" size={12} stroke={3} />}
+          {selected && <Icon name="tick" size={12} />}
         </span>
         <span className="poll-label">{label}</span>
         {changing && <Spinner size={14} />}
@@ -128,9 +144,7 @@ function Option({
           {new Intl.NumberFormat().format(option.votes)}
         </span>
       </span>
-      <span className="poll-bar" aria-hidden="true">
-        <span style={{ width: `${share * 100}%` }} />
-      </span>
+      <People votes={option.votes} share={share} />
     </>
   );
   const said = [label, votes, changing && t("polls.sending")].filter(Boolean).join(", ");

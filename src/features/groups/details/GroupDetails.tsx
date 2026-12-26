@@ -248,10 +248,10 @@ function Loaded({
               data-testid="group-details-set-image"
               onClick={edit}
             >
-              <Avatar name={title} icon="users" size={84} src={imageSrc} />
+              <Avatar name={title} group size={84} src={imageSrc} />
             </button>
           ) : (
-            <Avatar name={title} icon="users" size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
+            <Avatar name={title} group size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
           )}
           <h3 id="group-details-name" className="group-details-name" data-testid="group-details-name">
             {title}

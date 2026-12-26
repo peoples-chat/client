@@ -233,7 +233,7 @@ describe("the shell on a desktop", () => {
     for (const name of ["rail", "list", "main", "list-resizer"]) expect(screen.getByTestId(name)).toBeTruthy();
     expect(screen.queryByTestId("tabs")).toBeNull();
     expect(screen.getByText("Select a chat")).toBeTruthy();
-    expect(screen.getByTestId("rail-profile").textContent).toBe("ED");
+    expect(screen.getByTestId("rail-profile").querySelector(".ui-avatar")).not.toBeNull();
   });
 
   it("moves between the sections and marks the current one", async () => {

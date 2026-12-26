@@ -17,7 +17,7 @@ export const defaultTextSize: TextSize = 3;
 /** White Noise's Small, Default, Large and Extra large (AppFontScale), with one step between Small and Default. */
 export const textScale: Record<TextSize, number> = { 1: 0.85, 2: 0.92, 3: 1, 4: 1.15, 5: 1.3 };
 
-/** Anything unknown is Moss, the design's own colour. */
+/** Anything unknown is "moss", the default, which follows the chat: plum between two, green in a group. The name is what is stored. */
 export const resolveChatColour = (stored: string | null): ChatColour =>
   chatColours.find((colour) => colour === stored) ?? "moss";
 

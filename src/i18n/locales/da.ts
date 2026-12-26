@@ -151,7 +151,7 @@ export const da: Translation = {
   "accountSettings.theme": "Tema",
   "accountSettings.theme-hint": "Følg din enheds udseende, eller vælg lys eller mørk.",
   "accountSettings.chat-colour": "Chatfarve",
-  "accountSettings.chat-colour-moss": "Chatfarve mos",
+  "accountSettings.chat-colour-moss": "Standardfarve til chats",
   "accountSettings.chat-colour-petrol": "Chatfarve petrol",
   "accountSettings.chat-colour-plum": "Chatfarve blomme",
   "accountSettings.chat-colour-honey": "Chatfarve honning",

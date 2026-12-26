@@ -9,7 +9,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   font-size: var(--text-meta);
 }
 

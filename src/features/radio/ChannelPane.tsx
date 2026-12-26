@@ -46,7 +46,7 @@ export function RadioChannelPane({ index }: { index: number }) {
         </h2>
       </PaneHeader>
       <p className="radio-channel-note" data-testid="radio-channel-note">
-        <Icon name="globe" size={16} stroke={2.2} />
+        <Icon name="globe" size={16} />
         <span>{t("radio.channel-note")}</span>
       </p>
       <div className="radio-channel-body" data-testid="radio-channel-messages">

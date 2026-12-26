@@ -260,7 +260,7 @@ describe("a search", () => {
     await type("cle");
     const row = await person(cleo);
     // White Noise adds "Search result" or "You follow"; the design (5.2.6) has a second line only for two of one name.
-    expect(row.textContent).toBe("CHCleo Hart");
+    expect(row.textContent).toBe("Cleo Hart");
     expect(people()).toHaveLength(1);
     expect(screen.queryByRole("heading", { name: "Contacts" })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("people-searching")).toBeNull());
@@ -461,7 +461,7 @@ describe("an identifier", () => {
     clipboard.text = `https://on.peoples.chat/${bo.npub}`;
     fireEvent.click(screen.getByRole("button", { name: "Paste" }));
     await waitFor(() => expect(field.value).toBe(`https://on.peoples.chat/${bo.npub}`));
-    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
     expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
 
     // Paste is offered on an empty field.
@@ -482,7 +482,7 @@ describe("an identifier", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Paste" }));
     await waitFor(() => expect((screen.getByTestId("people-search") as HTMLInputElement).value).toBe(bo.npub));
     // The pasted key still finds the person, who is shown by name.
-    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
     await choose(bo);
     await waitFor(() => expect(backend.calls("startDirectConversation").length + backend.calls("groupsWithPerson").length).toBeGreaterThan(0));
   });

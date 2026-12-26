@@ -111,7 +111,7 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
     <div className="timeline thread" data-testid="thread-view" onKeyDown={threads.onKeyDown}>
       <div className="thread-bar" data-testid="thread-bar">
         <BackButton onClick={threads.back} data-testid="thread-back" />
-        <Icon name="message" size={18} stroke={2.2} />
+        <Icon name="message" size={18} />
         <h2 ref={threads.heading} tabIndex={-1} className="thread-title" data-testid="thread-title">
           {depth > 1 ? t("threads.thread-depth", { depth }) : t("threads.thread")}
         </h2>

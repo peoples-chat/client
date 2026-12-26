@@ -81,7 +81,7 @@
 .update-notes {
   margin: 0 0 8px;
   padding: 12px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--color-surface-muted);
   font-size: var(--text-secondary);
   overflow-wrap: anywhere;

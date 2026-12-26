@@ -180,7 +180,7 @@ function RepliesChip({
         aria-label={`${t("threads.replies", { count })}, ${t("threads.thread")}`}
         onClick={onOpen}
       >
-        <Icon name="message" size={14} stroke={2.2} />
+        <Icon name="message" size={14} />
         <span>{t("threads.replies", { count })}</span>
       </button>
     </div>

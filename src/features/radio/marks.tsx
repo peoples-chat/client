@@ -11,6 +11,12 @@ import { relativeText } from "../settings/system/rules";
 import { radioConnected, type RadioLive, useChatReach, useRadioLive } from "./live";
 import "./radio.css";
 
+/** Whether the app is at night: no internet, and a radio that carries messages instead. */
+export function useRadioNight(): boolean {
+  const offline = useOffline();
+  return radioConnected(useRadioLive()) && offline;
+}
+
 export interface ChatRadio {
   /** How the chat can be reached now; null until known, or when nobody asked. */
   reach: ChatReachView | null;
@@ -50,7 +56,7 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   if (reach === "radio") {
     return (
       <span className="chat-pane-secondary radio-reach" data-testid="radio-reach">
-        <Icon name="radio" size={14} stroke={2.2} />
+        <Icon name="radio" size={14} />
         <span>{t("radio.reachable")}</span>
       </span>
     );
@@ -65,7 +71,7 @@ export function ReachLine({ radio, direct, wide }: { radio: ChatRadio; direct: b
   if (!wide || !radio.marked) return null;
   return (
     <span className="radio-pill-small" data-testid="radio-mesh-pill">
-      <Icon name="radio" size={12} stroke={2.4} />
+      <Icon name="radio" size={12} />
       <span>{t("radio.by-radio")}</span>
     </span>
   );
@@ -100,7 +106,7 @@ export function PersonRadioMark({ accountIdHex }: { accountIdHex: string }) {
   if (!radioConnected(live) || !live.heard.has(accountIdHex.toLowerCase())) return null;
   return (
     <span className="person-radio" data-testid="person-radio-mark">
-      <Icon name="radio" size={16} stroke={2.2} label={t("radio.reachable")} />
+      <Icon name="radio" size={16} label={t("radio.reachable")} />
     </span>
   );
 }
@@ -110,7 +116,7 @@ export function RadioMark() {
   const t = useT();
   return (
     <span className="chat-row-mark chat-row-radio" data-testid="radio-mark">
-      <Icon name="radio" size={16} stroke={2.2} label={t("radio.reachable")} />
+      <Icon name="radio" size={16} label={t("radio.reachable")} />
     </span>
   );
 }

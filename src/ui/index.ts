@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The design system. Screens import from here.
 import "./ui.css";
+import "../styles/print.css";
 
-export { Avatar, AvatarBack, AvatarPair, type AvatarTone, initials, paletteIndex, personTone } from "./Avatar";
+export { LiveArt } from "./art/LiveArt";
+export { Avatar, type AvatarTone } from "./Avatar";
 export { Badge, UnreadBadge, unreadLabel } from "./Badge";
 export { BackButton, Button, type ButtonEmphasis, type ButtonSize, IconButton } from "./Button";
 export { FilterChips, InfoCard, Segments } from "./Choice";
@@ -16,6 +18,7 @@ export { Menu, type MenuItem } from "./Menu";
 export { AlertDialog, ConfirmDialog, Dialog, Sheet } from "./Modal";
 export { CheckboxRow, HeadingLevel, ListRow, RadioGroup, SectionHeading, Switch, SwitchRow } from "./Row";
 export { EmptyState, ErrorState, LoadingState, Spinner } from "./Spinner";
+export { paletteIndex } from "./stamp";
 export { ToastHost } from "./ToastHost";
 export { toasts } from "./toasts";
 export { useLatest } from "./useLatest";

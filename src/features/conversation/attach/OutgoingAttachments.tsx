@@ -82,7 +82,7 @@ function OutgoingTile({ outgoing, index, scopeId }: { outgoing: Outgoing; index:
         </span>
       )}
       <span className={classes("outgoing-status", failed && "outgoing-status-failed")} aria-hidden="true" data-testid="outgoing-status">
-        {failed ? <Icon name="info" size={14} stroke={2.4} /> : <Spinner />}
+        {failed ? <Icon name="info" size={14} /> : <Spinner />}
       </span>
     </li>
   );

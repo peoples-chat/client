@@ -404,7 +404,7 @@ test.describe("sign-ins", () => {
     await expect(card).toContainText("A device signed in with your profile key. Was this you?");
     await expect(card).toContainText("peoples.chat on Android");
     await expect(card.getByRole("button")).toHaveText(["Yes, it was me", "No, it wasn’t me"]);
-    await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(35, 43, 38)" : "rgb(236, 238, 233)");
+    await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(55, 45, 42)" : "rgb(232, 223, 210)");
     // Above the list, as on the board.
     const cardBox = await card.boundingBox();
     const listBox = await page.getByTestId("your-devices").boundingBox();

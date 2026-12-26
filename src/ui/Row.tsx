@@ -193,7 +193,7 @@ export function CheckboxRow({
       <RowText {...row} />
       {trailing}
       <span className={classes("ui-checkbox", square && "ui-checkbox-square", checked && "ui-checked")}>
-        {checked && <Icon name="tick" size={16} stroke={2.6} />}
+        {checked && <Icon name="tick" size={16} />}
       </span>
     </button>
   );
@@ -260,7 +260,7 @@ export function RadioGroup<Value extends string>({
                   avatar={<Avatar name="" icon={option.icon} tone={checked ? "green" : "neutral"} size={44} />}
                 />
                 <span className={classes("ui-checkbox", checked && "ui-checked")}>
-                  {checked && <Icon name="tick" size={16} stroke={2.6} />}
+                  {checked && <Icon name="tick" size={16} />}
                 </span>
               </>
             ) : (

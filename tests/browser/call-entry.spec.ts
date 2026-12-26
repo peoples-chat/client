@@ -154,7 +154,7 @@ test("the video button rings as a video call; a call nobody took leaves a red Mi
   await expect(missed).toHaveAttribute("data-missed", "true");
   // Red, as a missed call in the call log (m-calls).
   const color = await missed.evaluate((element) => getComputedStyle(element).color);
-  expect(["rgb(163, 39, 31)", "rgb(240, 165, 158)"]).toContain(color);
+  expect(["rgb(163, 31, 36)", "rgb(247, 160, 149)"]).toContain(color);
   await fits(page);
   await shot(page, "line-missed", testInfo);
 });

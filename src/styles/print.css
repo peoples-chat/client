@@ -1,0 +1,267 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/*
+ * Paper and ink. What comes to a person is paper, laid on top: its edge is cut by hand and it throws a short shadow. What
+ * they do themselves is ink, printed on: random grain wears it away over the outer three pixels, and it has no shadow. The
+ * face lies in a ::before under the text, in the colour --face that the component's own style sheet sets, so that nothing
+ * textured is ever behind a word and a focus ring is not cut. Marks are there or not: nothing is see-through.
+ *
+ * The edges are masks drawn beforehand (design/print/edges.ts), stretched over nine fields. -webkit-mask-box-image is what
+ * all of Tauri's web views have; Firefox, where only `npm run dev` is seen, gets the filter they were drawn with.
+ */
+:root {
+  --ink-5: url("./print/ink-5.webp") 36 / 12px repeat;
+  --ink-8: url("./print/ink-8.webp") 36 / 12px repeat;
+  --ink-12: url("./print/ink-12.webp") 48 / 16px repeat;
+  --ink-dot: url("./print/ink-dot.webp") 33 / 11px stretch;
+  --paper-5: url("./print/paper-5.webp") 48 / 16px repeat;
+  --paper-10: url("./print/paper-10.webp") 60 / 20px repeat;
+  --paper-bar: url("./print/paper-bar.webp") 48 0 / 16px 0 repeat;
+  --shadow-paper: 0 1.5px 2.5px rgb(60 30 20 / 0.36);
+  --shadow-paper-high: 0 4px 14px rgb(40 18 12 / 0.4);
+}
+
+:where(
+  .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
+  .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
+  .ui-segments, .ui-segments button, .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item, .tabs, .pane-header[data-tone],
+  .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+) {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(
+    .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
+    .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
+    .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .face
+  )::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--face);
+  pointer-events: none;
+}
+
+/* Paper */
+:is(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .call-plate, .qr-letter, .backup-card, .link-code)::before {
+  -webkit-mask-box-image: var(--paper-5);
+}
+
+:where(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .message-bubble, .composer-field, .chat-first-card, .call-plate, .qr-letter, .pane-header[data-tone], .tabs, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-modal, .ui-toast)::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  z-index: -2;
+  border-radius: 4px;
+  box-shadow: var(--shadow-paper);
+  pointer-events: none;
+}
+
+:is(.ui-modal, .ui-toast)::before {
+  -webkit-mask-box-image: var(--paper-10);
+}
+
+:is(.ui-modal, .ui-toast)::after {
+  border-radius: 9px;
+  box-shadow: var(--shadow-paper-high);
+}
+
+/* Ink. After paper: what is chosen turns from one into the other. */
+:is(.ui-button-primary, .ui-button-danger, .ui-chips [aria-pressed="true"] span, .ui-segments [aria-pressed="true"], .message-own .message-bubble, .radio-notice, .face)::before {
+  inset: 0;
+  -webkit-mask-box-image: var(--ink-5);
+}
+
+/* On a sheet of paper a field is the page's own tone. */
+.ui-modal {
+  --color-surface-muted: var(--color-field);
+}
+
+:is(.ui-icon-button-primary, .ui-icon-button-danger, .rail-item, .radio-banner)::before {
+  -webkit-mask-box-image: var(--ink-8);
+}
+
+:is(.ui-button-large:not(.ui-button-secondary), .call-button)::before {
+  -webkit-mask-box-image: var(--ink-12);
+}
+
+:is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread)::before {
+  -webkit-mask-box-image: var(--ink-dot);
+}
+
+:is(.ui-chips [aria-pressed="true"] span, .message-own .message-bubble, .ui-button:disabled)::after {
+  content: none;
+}
+
+/* A torn edge across the whole width. Only upwards may it reach out of its box: what lies there makes nothing scroll. */
+.pane-header[data-tone]::before {
+  inset: -4px 0 0;
+  -webkit-mask-box-image: var(--paper-bar);
+}
+
+.tabs::before,
+.welcome-brand::before,
+.call-dock::before {
+  inset: -2px 0 0;
+  -webkit-mask-box-image: var(--paper-bar);
+}
+
+/* At the foot of the screen only the top is torn. */
+:is(.tabs, .call-dock)::before {
+  -webkit-mask-box-image: url("./print/paper-bar.webp") 48 0 0 / 16px 0 0 repeat;
+}
+
+:is(.pane-header[data-tone], .tabs, .welcome-brand, .call-dock)::after {
+  border-radius: 0;
+  inset-inline: 0;
+}
+
+/* A person's seal and a group's stamp */
+.ui-avatar::before,
+.ui-avatar-group::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ink);
+  mask: url("./print/stamp-seal.webp") center / 100% 100% no-repeat;
+}
+
+.ui-avatar-group::before {
+  z-index: -2;
+  background: var(--color-paper);
+  mask-image: url("./print/stamp-paper.webp");
+}
+
+.ui-avatar-group::after {
+  inset: 9%;
+  mask-image: url("./print/stamp-ink.webp");
+}
+
+.ui-avatar img {
+  mask: url("./print/stamp-seal.webp") center / 100% 100% no-repeat;
+}
+
+.ui-avatar-group img {
+  mask-image: url("./print/stamp-ink.webp");
+}
+
+.ui-avatar-print {
+  position: absolute;
+  inset: 15%;
+  background: var(--print);
+  mask: center / 100% 100% no-repeat;
+}
+
+.ui-avatar-group .ui-avatar-print {
+  inset: 17%;
+}
+
+.ui-avatar-print-moons {
+  mask-image: url("./print/pattern-moons.webp");
+}
+
+.ui-avatar-print-seeds {
+  mask-image: url("./print/pattern-seeds.webp");
+}
+
+.ui-avatar-print-burst {
+  inset: 6%;
+  mask-image: url("./print/pattern-burst.webp");
+}
+
+.ui-avatar-print-weave {
+  mask-image: url("./print/pattern-weave.webp");
+}
+
+.ui-avatar-print-gems {
+  mask-image: url("./print/pattern-gems.webp");
+}
+
+.ui-avatar-print-ripple {
+  inset: 6%;
+  mask-image: url("./print/pattern-ripple.webp");
+}
+
+.ui-avatar-print-dots {
+  mask-image: url("./print/pattern-dots.webp");
+}
+
+.ui-avatar-print-comb {
+  mask-image: url("./print/pattern-comb.webp");
+}
+
+/* The paper's own grain lies over everything, once, and too faint to see while reading. Pictures and calls are not paper. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: url("./print/grain.webp") 0 0 / 360px;
+  pointer-events: none;
+}
+
+body:has(.media-viewer, .call-picture, .scanner)::after {
+  content: none;
+}
+
+/* Titles are cut by hand, and never smaller than they can be read. */
+.list-header h1,
+.details-header h2,
+.ui-modal-header h2,
+.ui-state h2,
+.welcome h1,
+.welcome h2,
+.link-welcome h1,
+.ui-button-large,
+.chat-pane-title,
+.call-name,
+.title-cut {
+  font-family: var(--font-title);
+  font-synthesis: none;
+  letter-spacing: 0.005em;
+  line-height: 1.1;
+}
+
+@supports not (-webkit-mask-box-image: none) {
+  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble, .qr-letter, .pane-header, .tabs, .ui-input, .ui-search, .ui-chips span, .ui-button-secondary, .ui-icon-button-secondary, .ui-copy-chip, .composer-field, .chat-first-card, .call-plate, .welcome-brand, .call-dock, .backup-card, .link-code)::after {
+    content: none;
+  }
+
+  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble:not(.message-own *), .qr-letter, .ui-input, .ui-search, .ui-chips [aria-pressed="false"] span, .ui-button-secondary, .composer-field, .call-plate) {
+    box-shadow: var(--shadow-paper);
+  }
+
+  :is(
+      .ui-button-primary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-danger, .ui-chips [aria-pressed="true"] span, .ui-segments [aria-pressed="true"],
+      .message-own .message-bubble, .ui-badge-prominent, .ui-badge-dot, .avatar-button-unread, .rail-item, .radio-banner, .radio-notice, .call-button, .face
+    )::before {
+    border-radius: 9px;
+    filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="i" x="-3%25" y="-6%25" width="106%25" height="112%25"><feTurbulence baseFrequency=".07" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale=".7" xChannelSelector="R" yChannelSelector="G" result="s"/><feGaussianBlur in="s" stdDeviation="1.25" result="r"/><feTurbulence type="fractalNoise" baseFrequency=".34" numOctaves="3" seed="8" result="n"/><feComposite in="r" in2="n" operator="arithmetic" k2=".5" k3=".62"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 14 -8.8" result="m"/><feComposite in="s" in2="m" operator="in" result="w"/><feMorphology in="s" operator="erode" radius="3.2" result="c"/><feMerge><feMergeNode in="w"/><feMergeNode in="c"/></feMerge></filter></svg>#i');
+  }
+
+  :is(.ui-badge-prominent, .ui-badge-dot, .avatar-button-unread)::before {
+    border-radius: 11px;
+  }
+
+  :is(
+      .ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .ui-modal, .ui-toast, .pane-header[data-tone], .tabs, .call-plate,
+      .qr-letter
+    ):not(.message-own .message-bubble, .ui-chips [aria-pressed="true"] span)::before {
+    border-radius: 5px;
+    filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="p" x="-8%25" y="-8%25" width="116%25" height="116%25"><feTurbulence baseFrequency=".045 .05" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>#p');
+  }
+}
+
+/* The system draws the surfaces then, with straight edges and lines around them. */
+@media (forced-colors: active) {
+  body::after {
+    content: none;
+  }
+
+  :is(.message-bubble, .ui-card, .ui-chips span, .ui-search, .ui-toast, .ui-modal, .composer-field) {
+    outline: 1px solid CanvasText;
+  }
+}

@@ -22,6 +22,7 @@ import { useAccounts } from "../settings/account/useAccounts";
 import { useShareText } from "../share/useShareText";
 import { Identity } from "./Identity";
 import "./profile.css";
+import { Letter } from "./Letter";
 import { profileAddress } from "./rules";
 import { CodeToShow, QrCode } from "./ShareProfile";
 import { useInviteDialog } from "./InviteDialog";
@@ -179,7 +180,11 @@ function InviteCode({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: 
   return (
     <div className="own-code" data-testid="invite-code" data-state={state.kind}>
       <div className={classes("own-code-tile", state.kind !== "ready" && "own-code-tile-empty")}>
-        {state.kind === "ready" && <QrCode text={state.invite.link} label={t("profile.invite-code")} />}
+        {state.kind === "ready" && (
+          <Letter>
+            <QrCode text={state.invite.link} label={t("profile.invite-code")} />
+          </Letter>
+        )}
         {state.kind === "loading" && (
           <div className="own-code-unavailable">
             <LoadingState />

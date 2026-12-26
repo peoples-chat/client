@@ -152,7 +152,7 @@ button.radio-card-top:focus-visible {
   gap: 12px;
   margin: 14px 16px 0;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--color-radio-soft);
   color: var(--color-text);
   font-size: 14.5px;
@@ -269,18 +269,30 @@ button.radio-card-top:focus-visible {
   gap: 12px;
   margin: 4px 16px 6px;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--color-radio-soft);
-  color: var(--color-text);
+  flex-wrap: wrap;
+  --face: var(--color-radio);
+  color: var(--color-on-radio);
   font-size: 15px;
 }
 
 .radio-banner > svg {
   flex-shrink: 0;
-  color: var(--color-radio-text);
+}
+
+.radio-banner b {
+  font-family: var(--font-title);
+  font-size: calc(1.375 * var(--rem));
+  line-height: 1.1;
+}
+
+.radio-banner-people {
+  flex: 1 0 100%;
+  height: 112px;
 }
 
 .radio-banner > span {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -304,8 +316,7 @@ button.radio-card-top:focus-visible {
   gap: 6px;
   padding: 7px 14px;
   border: 0;
-  border-radius: 999px;
-  background: var(--color-surface-muted);
+  --face: var(--color-surface-muted);
   color: var(--color-text-muted);
   font: inherit;
   font-size: 13px;
@@ -315,8 +326,8 @@ button.radio-card-top:focus-visible {
 }
 
 .radio-notice.radio-notice-on {
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  --face: var(--color-radio);
+  color: var(--color-on-radio);
 }
 
 .radio-notice > svg {
@@ -577,4 +588,83 @@ button.radio-card-top:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--text-label);
   text-align: center;
+}
+
+/*
+ * While the radio carries the messages it is night: black, with the radio's yellow for what the person can press. The whole
+ * app without internet, or the one chat that goes by radio. In both themes; roles only, so that everything follows.
+ */
+.shell[data-radio],
+.main:has(> .pane-header[data-tone="radio"]) {
+  --color-bg: var(--color-night);
+  --color-surface-raised: var(--color-night-slip);
+  --color-surface-muted: var(--color-night-slip);
+  --color-field: var(--color-night);
+  --color-bubble-in: var(--color-night-slip);
+  --color-border: #574441;
+  --color-text: var(--color-on-night);
+  --color-text-muted: #d9d0bd;
+  --color-disabled: #8d7a75;
+  --color-link: var(--color-radio);
+  --color-link-hover: var(--color-radio-soft);
+  --color-here: var(--color-radio);
+  --color-hello: var(--color-radio);
+  --color-send: var(--color-radio);
+  --color-on-hello: var(--color-on-radio);
+  --color-primary: var(--color-radio);
+  --color-on-primary: var(--color-on-radio);
+  --color-on-primary-muted: var(--color-on-radio);
+  --color-primary-soft: #45380f;
+  --color-on-primary-soft: var(--color-radio);
+  --color-notice-soft: var(--color-night-slip);
+  --color-notice-text: #d9d0bd;
+  --color-danger-text: #f7a095;
+  --color-radio-text: var(--color-radio);
+  background: var(--color-bg);
+  color: var(--color-text);
+  color-scheme: dark;
+}
+
+.shell[data-radio] .pane-header[data-tone],
+.pane-header[data-tone="radio"] {
+  --face: var(--color-night);
+  --color-text: var(--color-on-night);
+  --color-text-muted: var(--color-on-night);
+  --color-link: var(--color-radio);
+  --color-radio-text: var(--color-radio);
+  color: var(--color-on-night);
+}
+
+/* Everyone is lit the same: yellow seals, and black stamps with yellow in them. */
+.shell[data-radio] .ui-avatar:not(.ui-avatar-group),
+.pane-header[data-tone="radio"] .ui-avatar.ui-avatar:not(.ui-avatar-group) {
+  --ink: var(--color-radio);
+  --print: var(--color-on-radio);
+}
+
+.shell[data-radio] .ui-avatar-group {
+  --ink: var(--color-night);
+  --print: var(--color-radio);
+}
+
+.radio-lights {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  height: 40px;
+  margin-top: -2px;
+}
+
+.radio-lights::before,
+.radio-lights::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-spark);
+  mask: url("../../styles/print/lights-line.webp") 0 0 / 200px 40px repeat-x;
+}
+
+.radio-lights::after {
+  background: var(--color-radio);
+  mask-image: url("../../styles/print/lights-bulbs.webp");
 }

@@ -96,7 +96,7 @@ function SystemRow({ message, identities, ownAccountIdHex }: MessageProps) {
   if (text === null) return null;
   return (
     <div className="message-system" data-testid="system-row">
-      <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} stroke={2.2} />
+      <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} />
       <span>{text}</span>
     </div>
   );
@@ -109,7 +109,7 @@ function CallLineRow({ message, ownAccountIdHex }: MessageProps) {
   const { text, missed } = callLineView(message.call, ownAccountIdHex, t);
   return (
     <div className="message-system" data-testid="call-line" data-missed={missed || undefined}>
-      <Icon name={message.call.video ? "video" : "phone"} size={14} stroke={2.2} />
+      <Icon name={message.call.video ? "video" : "phone"} size={14} />
       <span>{text}</span>
     </div>
   );
@@ -498,7 +498,7 @@ function Footer({
     <div className={classes(visible ? "message-meta" : "ui-visually-hidden", radio && "message-meta-radio")} data-testid="message-meta">
       {radio && (
         <span className="message-radio" data-testid="message-radio">
-          <Icon name="radio" size={12} stroke={2.4} />
+          <Icon name="radio" size={12} />
           {t("radio.meta")}
         </span>
       )}
@@ -518,7 +518,7 @@ function Footer({
       <span>{time}</span>
       {mine && mark && markIcon && (
         <span className={byRadio === "confirmed" ? "message-mark-radio" : `message-mark-${state}`} data-testid="delivery">
-          <Icon name={markIcon} size={15} stroke={2.3} label={markLabel} />
+          <Icon name={markIcon} size={15} label={markLabel} />
         </span>
       )}
     </div>

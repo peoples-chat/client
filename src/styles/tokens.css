@@ -1,68 +1,90 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The Moss design by role (~/factory/design/INVENTORY.md, section 2). src/styles/tokens.test.ts checks this file. */
+/* The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Red says hello and
+   rings, plum is for two people, green for a group, and yellow with black is the radio's alone. */
 :root {
   color-scheme: light;
 
-  --color-bg: #fdfdfb;
-  --color-surface-raised: #ffffff;
-  --color-surface-muted: #f2f5f0;
-  --color-bubble-in: #edf1eb;
-  --color-media-placeholder: #d5ded3;
-  /* The plain circle behind a group's own picture (board 7.4.8 A). */
-  --color-group-back: #c9d6c8;
-  /* The ring that parts a group's two faces: the colour behind them, which lists and dialogs set where it differs. */
-  --avatar-ring: var(--color-bg);
-  --avatar-ring-width: 2px;
-  --color-border: #e1e6de;
-  --color-control-off: #7c897f;
-  --color-control-knob: #ffffff;
-  --color-disabled: #a8b1a9;
-  --color-text: #1e2a22;
-  --color-text-muted: #566259;
-  --color-primary: #3a6647;
-  --color-primary-quote: #2f5539;
-  --color-primary-soft: #dce8dd;
-  --color-on-primary-soft: #2c5237;
-  --color-link: #2f5a3d;
-  --color-link-hover: #274a32;
-  --color-radio: #d4a53a;
-  --color-radio-soft: #f6ebcc;
-  --color-radio-text: #735200;
+  --color-bg: #f4ead6;
+  --color-surface-raised: #fcf6e8;
+  --color-surface-muted: #fcf6e8;
+  --color-bubble-in: #fcf6e8;
+  --color-media-placeholder: #e3d3b6;
+  --color-border: #e0cfb0;
+  --color-control-off: #8d7568;
+  --color-control-knob: #fcf6e8;
+  --color-disabled: #b9a38c;
+  --color-text: #3d2430;
+  --color-text-muted: #6b4f57;
+  --color-primary: #6a2c4f;
+  --color-primary-quote: #552040;
+  --color-primary-soft: #ecd6c9;
+  --color-on-primary-soft: #5e2445;
+  --color-link: #6a2c4f;
+  --color-link-hover: #4d1c38;
+  --color-radio: #f2cf2a;
+  --color-radio-soft: #f8e487;
+  --color-radio-text: #654d00;
   /* A notice: the offline band, warning cards, toasts, banners and marks. Neutral, so that honey means radio (U15). */
-  --color-notice: #566259;
-  --color-notice-soft: #eceee9;
-  --color-notice-text: #3f4a43;
-  --color-danger-text: #a3271f;
-  --color-sender-blue: #2c5c8a;
-  --color-sender-plum: #7a4470;
+  --color-notice: #5f534e;
+  --color-notice-soft: #e8dfd2;
+  --color-notice-text: #4a3f3b;
+  --color-danger-text: #a31f24;
+  --color-sender-blue: #54407a;
+  --color-sender-plum: #6a2c4f;
   /* The other names' colours in a group (U26), with plum, blue and the link green. None is honey (U15). */
-  --color-sender-brick: #a0392c;
-  --color-sender-teal: #1d6466;
-  --color-sender-indigo: #4b4aa0;
-  --color-sender-rose: #a33463;
-  --color-sender-olive: #5a6614;
+  --color-sender-brick: #a8332a;
+  --color-sender-teal: #2c6650;
+  --color-sender-indigo: #5b3a86;
+  --color-sender-rose: #a02a58;
+  --color-sender-olive: #4a6416;
   /* The third tone of a picture-less avatar, with sender-blue on it; it was honey before U15. */
-  --color-blue-soft: #dde7f0;
-  --color-scrim: rgba(18, 26, 21, 0.45);
-  --color-call-bg: #0f1612;
-  --color-call-surface: #1c2721;
+  --color-blue-soft: #e6d8dc;
+  --color-scrim: rgba(44, 24, 20, 0.5);
+  --color-call-bg: #cd3436;
+  --color-call-surface: #6a2c4f;
 
   /* The same in both themes. */
-  --color-on-primary: #ffffff;
-  --color-on-primary-muted: #e3ede5;
-  --color-on-radio: #2a1f05;
-  --color-on-notice: #ffffff;
-  --color-danger: #b93226;
-  --color-call-text: #f1f5f0;
-  --color-call-text-muted: #a9b5ac;
-  --color-chat-petrol: #1f5f6e;
-  --color-chat-plum: #7a4470;
-  --color-chat-honey: #d4a53a;
-  --color-chat-graphite: #4a4f54;
+  /* Hello: the first buttons a person meets, what is unread, and a call. */
+  --color-hello: #cd3436;
+  --color-on-hello: #fcf6e8;
+  /* The same red as words on paper. */
+  --color-here: #b8292c;
+  --color-send: var(--color-hello);
+  --color-spark: #e8813a;
+  --color-coal: #231a1b;
+  /* The plum of a seal: in the dark a lighter one, to be seen on it. */
+  --color-plum: #6a2c4f;
+  /* A group, as plum is a chat of two. */
+  --color-leaf: #2f7d3b;
+  --color-leaf-quote: #235f2c;
+  --color-on-leaf: #fcf6e8;
+  --color-on-leaf-muted: #f1f8e8;
+  /* The night of the radio: black under its yellow. */
+  --color-night: #231a1b;
+  --color-on-night: #fcf6e8;
+  --color-night-slip: #3d2c2a;
+  /* A field or a card on a sheet. */
+  --color-field: #f4ead6;
+  --color-paper: #fcf6e8;
+  /* The edge of the stamp on a letter, the one yellow that is not the radio. */
+  --color-stamp: #f2cf2a;
+  --color-on-paper: #3d2430;
+  --color-on-primary: #fcf6e8;
+  --color-on-primary-muted: #f3e2d6;
+  --color-on-radio: #231a1b;
+  --color-on-notice: #fcf6e8;
+  --color-danger: #b3262b;
+  --color-call-text: #fcf6e8;
+  --color-call-text-muted: #fdf3e4;
+  --color-chat-petrol: #2a5a52;
+  --color-chat-plum: #6a2c4f;
+  --color-chat-honey: #f2cf2a;
+  --color-chat-graphite: #3b302f;
 
   /*
-   * The own bubble: the chat colour chosen in Appearance (src/app/theme/appearance.ts). Moss, the default, is the primary
-   * of each theme; the other four sets are below and the same in both themes. tokens.test.ts checks that each reads.
+   * The own bubble: the chat colour chosen in Appearance (src/app/theme/appearance.ts). The default, stored as Moss, is
+   * plum between two people and green in a group (print.css); the other four sets are below and the same in both themes.
+   * tokens.test.ts checks that each reads.
    */
   --color-own: var(--color-primary);
   --color-on-own: var(--color-on-primary);
@@ -77,12 +99,14 @@
    */
   --text-scale: 1;
   --rem: calc(1rem * var(--text-scale));
-  --font-family: "Albert Sans Variable", "Albert Sans", "Helvetica Neue", Arial, sans-serif;
-  --text-welcome: calc(2.125 * var(--rem)); /* 34 */
-  --text-display: calc(1.875 * var(--rem)); /* 30 */
-  --text-hero: calc(1.625 * var(--rem)); /* 26 */
-  --text-title-list: calc(1.5 * var(--rem)); /* 24; 22 on desktop */
-  --text-title-pane: calc(1.375 * var(--rem)); /* 22 */
+  /* Albert Sans has the letters the first two lack, Cyrillic above all. */
+  --font-family: "Peoples Text", "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-title: "Peoples Cut", "Peoples Text", "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --text-welcome: calc(3.25 * var(--rem));
+  --text-display: calc(2.375 * var(--rem));
+  --text-hero: calc(1.75 * var(--rem));
+  --text-title-list: calc(2 * var(--rem));
+  --text-title-pane: calc(1.5 * var(--rem));
   --text-title-name: calc(1.25 * var(--rem)); /* 20 */
   --text-title-dialog: calc(1.1875 * var(--rem)); /* 19 */
   --text-title: calc(1.0625 * var(--rem)); /* 17 */
@@ -97,13 +121,13 @@
   --text-meta: calc(0.75 * var(--rem)); /* 12 */
   --line-height: 1.35;
 
-  --radius-sheet: 24px;
-  --radius-bubble: 22px;
-  --radius-card: 20px;
-  --radius-menu: 18px;
-  --radius-row: 16px;
-  --radius-control: 14px;
-  --radius-icon-button: 12px;
+  --radius-sheet: 14px;
+  --radius-bubble: 5px;
+  --radius-card: 10px;
+  --radius-menu: 10px;
+  --radius-row: 10px;
+  --radius-control: 10px;
+  --radius-icon-button: 10px;
   --radius-pill: 999px;
 
   --size-touch: 44px;
@@ -132,7 +156,7 @@
 
 @media (min-width: 900px) {
   :root {
-    --text-title-list: calc(1.375 * var(--rem));
+    --text-title-list: calc(1.75 * var(--rem));
     --text-message: calc(0.9375 * var(--rem));
     --line-height: 1.4;
   }
@@ -142,111 +166,117 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-bg: #121a15;
-    --color-surface-raised: #1a251e;
-    --color-surface-muted: #18221c;
-    --color-bubble-in: #1f2b24;
-    --color-media-placeholder: #2a382f;
-    --color-group-back: #34463a;
-    --color-border: #28342c;
-    --color-control-off: #5a6a5f;
-    --color-control-knob: #eaefe8;
-    --color-disabled: #3c4a41;
-    --color-text: #eaefe8;
-    --color-text-muted: #9daaa0;
-    --color-primary: #3b7550;
-    --color-primary-quote: #2e5e40;
-    --color-primary-soft: #213327;
-    --color-on-primary-soft: #a9d4b5;
-    --color-link: #9ad2ab;
-    --color-link-hover: #cde6d4;
-    --color-radio: #d9ae4a;
-    --color-radio-soft: #332a14;
-    --color-radio-text: #e5c06a;
-    --color-notice: #5d6b62;
-    --color-notice-soft: #232b26;
-    --color-notice-text: #c5cfc8;
-    --color-danger-text: #f0a59e;
-    --color-sender-blue: #9cc3ea;
-    --color-sender-plum: #e0b0d8;
-    --color-sender-brick: #f2a99c;
-    --color-sender-teal: #8fd3d0;
-    --color-sender-indigo: #b9b8f2;
-    --color-sender-rose: #f3a7c6;
-    --color-sender-olive: #c8d47e;
-    --color-blue-soft: #1c2836;
+    --color-bg: #1f1617;
+    --color-surface-raised: #2d2122;
+    --color-surface-muted: #35282a;
+    --color-bubble-in: #3a2c2c;
+    --color-media-placeholder: #4a3836;
+    --color-border: #453434;
+    --color-control-off: #84706a;
+    --color-control-knob: #fcf6e8;
+    --color-disabled: #5f4d4a;
+    --color-text: #fcf6e8;
+    --color-text-muted: #cdbaa9;
+    --color-primary: #8a3d67;
+    --color-primary-quote: #702e53;
+    --color-primary-soft: #4b2a3c;
+    --color-on-primary-soft: #f4c9da;
+    --color-link: #f2bcd0;
+    --color-link-hover: #fadbe6;
+    --color-radio: #f2cf2a;
+    --color-radio-soft: #45380f;
+    --color-radio-text: #f2d44f;
+    --color-notice: #6c5f5a;
+    --color-notice-soft: #372d2a;
+    --color-notice-text: #dccfc6;
+    --color-danger-text: #f7a095;
+    --color-sender-blue: #cdbdf0;
+    --color-sender-plum: #eab3cf;
+    --color-sender-brick: #f6a596;
+    --color-sender-teal: #9fd6b6;
+    --color-sender-indigo: #d3b8f5;
+    --color-sender-rose: #f7a8c4;
+    --color-sender-olive: #bcd882;
+    --color-blue-soft: #40303c;
+    --color-here: #f7a095;
+    --color-field: #3d2f2f;
+    --color-coal: #5c4946;
+    --color-plum: #8a3d67;
     --color-scrim: rgba(0, 0, 0, 0.6);
-    --color-call-bg: #0b110e;
-    --color-call-surface: #18221c;
+    --color-call-bg: #b92c2f;
+    --color-call-surface: #55203f;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #121a15;
-  --color-surface-raised: #1a251e;
-  --color-surface-muted: #18221c;
-  --color-bubble-in: #1f2b24;
-  --color-media-placeholder: #2a382f;
-  --color-group-back: #34463a;
-  --color-border: #28342c;
-  --color-control-off: #5a6a5f;
-  --color-control-knob: #eaefe8;
-  --color-disabled: #3c4a41;
-  --color-text: #eaefe8;
-  --color-text-muted: #9daaa0;
-  --color-primary: #3b7550;
-  --color-primary-quote: #2e5e40;
-  --color-primary-soft: #213327;
-  --color-on-primary-soft: #a9d4b5;
-  --color-link: #9ad2ab;
-  --color-link-hover: #cde6d4;
-  --color-radio: #d9ae4a;
-  --color-radio-soft: #332a14;
-  --color-radio-text: #e5c06a;
-  --color-notice: #5d6b62;
-  --color-notice-soft: #232b26;
-  --color-notice-text: #c5cfc8;
-  --color-danger-text: #f0a59e;
-  --color-sender-blue: #9cc3ea;
-  --color-sender-plum: #e0b0d8;
-  --color-sender-brick: #f2a99c;
-  --color-sender-teal: #8fd3d0;
-  --color-sender-indigo: #b9b8f2;
-  --color-sender-rose: #f3a7c6;
-  --color-sender-olive: #c8d47e;
-  --color-blue-soft: #1c2836;
+  --color-bg: #1f1617;
+  --color-surface-raised: #2d2122;
+  --color-surface-muted: #35282a;
+  --color-bubble-in: #3a2c2c;
+  --color-media-placeholder: #4a3836;
+  --color-border: #453434;
+  --color-control-off: #84706a;
+  --color-control-knob: #fcf6e8;
+  --color-disabled: #5f4d4a;
+  --color-text: #fcf6e8;
+  --color-text-muted: #cdbaa9;
+  --color-primary: #8a3d67;
+  --color-primary-quote: #702e53;
+  --color-primary-soft: #4b2a3c;
+  --color-on-primary-soft: #f4c9da;
+  --color-link: #f2bcd0;
+  --color-link-hover: #fadbe6;
+  --color-radio: #f2cf2a;
+  --color-radio-soft: #45380f;
+  --color-radio-text: #f2d44f;
+  --color-notice: #6c5f5a;
+  --color-notice-soft: #372d2a;
+  --color-notice-text: #dccfc6;
+  --color-danger-text: #f7a095;
+  --color-sender-blue: #cdbdf0;
+  --color-sender-plum: #eab3cf;
+  --color-sender-brick: #f6a596;
+  --color-sender-teal: #9fd6b6;
+  --color-sender-indigo: #d3b8f5;
+  --color-sender-rose: #f7a8c4;
+  --color-sender-olive: #bcd882;
+  --color-blue-soft: #40303c;
+  --color-here: #f7a095;
+  --color-field: #3d2f2f;
+  --color-coal: #5c4946;
+  --color-plum: #8a3d67;
   --color-scrim: rgba(0, 0, 0, 0.6);
-  --color-call-bg: #0b110e;
-  --color-call-surface: #18221c;
+  --color-call-bg: #b92c2f;
+  --color-call-surface: #55203f;
 }
 
 /* The chat colours other than Moss (m-appearance), the same in both themes. The swatch is the design's; the rest of each
    set is ours: the text on it, its muted text, and the darker shade of a quote or a placeholder in the bubble. */
 :root[data-chat-colour="petrol"] {
-  --color-own: #1f5f6e;
-  --color-on-own: #ffffff;
-  --color-on-own-muted: #dcebef;
-  --color-own-quote: #184c58;
+  --color-own: #2a5a52;
+  --color-on-own: #fcf6e8;
+  --color-on-own-muted: #e3efe6;
+  --color-own-quote: #1f463f;
 }
 
 :root[data-chat-colour="plum"] {
-  --color-own: #7a4470;
-  --color-on-own: #ffffff;
-  --color-on-own-muted: #f2e3ef;
-  --color-own-quote: #62365a;
+  --color-own: #6a2c4f;
+  --color-on-own: #fcf6e8;
+  --color-on-own-muted: #f3e2d6;
+  --color-own-quote: #552040;
 }
 
 :root[data-chat-colour="honey"] {
-  --color-own: #d4a53a;
-  --color-on-own: #2a1f05;
-  --color-on-own-muted: #3d2e0a;
-  --color-own-quote: #e2bd66;
+  --color-own: #f2cf2a;
+  --color-on-own: #231a1b;
+  --color-on-own-muted: #3f3110;
+  --color-own-quote: #f8e487;
 }
 
 :root[data-chat-colour="graphite"] {
-  --color-own: #4a4f54;
-  --color-on-own: #ffffff;
-  --color-on-own-muted: #e4e6e8;
-  --color-own-quote: #3b3f43;
+  --color-own: #3b302f;
+  --color-on-own: #fcf6e8;
+  --color-on-own-muted: #eadfd2;
+  --color-own-quote: #2b2221;
 }

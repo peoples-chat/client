@@ -118,7 +118,7 @@ test("New group: New group / N chosen with Close alone, then Name the group with
   expect(await leftOf(close, header(sheet).getByRole("heading", { name: "New group" }))).toBe(!isDesktop(testInfo));
   for (const who of [dani, bo, cleo]) await sheet.getByTestId(`person-${who.accountIdHex}`).click();
   await expect(sheet.getByText("3 chosen")).toBeVisible();
-  await expect(sheet.getByTestId(`chosen-${dani.accountIdHex}`)).toHaveText("DRDani");
+  await expect(sheet.getByTestId(`chosen-${dani.accountIdHex}`)).toHaveText("Dani");
   await fits(page);
   await shot(page, "new-group-members", testInfo);
 

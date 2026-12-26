@@ -72,7 +72,7 @@ test("the app has the button, and a tap starts a chat", async ({ page }, testInf
 test("searching", async ({ page }, testInfo) => {
   await open(page);
   await search(page).fill("example.com");
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);

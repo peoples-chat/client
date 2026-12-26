@@ -27,7 +27,7 @@ import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
 import { useLocation } from "../location/useLocation";
 import { usePolls } from "../polls/usePolls";
-import { AttachWaits, RadioNotice } from "../radio/chat";
+import { AttachWaits, RadioLights, RadioNotice } from "../radio/chat";
 import { ReachLine, useChatRadio } from "../radio/marks";
 import { RadioPrivacySheet } from "../radio/RadioPrivacy";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
@@ -342,6 +342,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   return (
     <>
       <PaneHeader
+        tone={byRadio ? "radio" : group && !noteToSelf ? "group" : "direct"}
         actions={
           <>
             {calls && <HeaderCallButtons groupIdHex={groupIdHex} group={group} />}
@@ -359,6 +360,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           radio={<ReachLine radio={radio} direct={!group} wide={columns > 1} />}
         />
       </PaneHeader>
+      {byRadio && <RadioLights />}
       <ConversationSearchBar search={search} state={searching} container={container} />
       {status.banners}
       {/* m-group-chat, d-group: a call that goes on here without this account (#1013). */}

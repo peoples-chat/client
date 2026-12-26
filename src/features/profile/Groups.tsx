@@ -95,7 +95,7 @@ function GroupList({
         return (
           <li key={group.groupIdHex}>
             <ListRow
-              avatar={<Avatar name={title} icon="users" size={40} />}
+              avatar={<Avatar name={title} publicKey={group.groupIdHex} group size={40} />}
               label={title}
               subtitle={t("profile.members", { count: group.memberCount })}
               chevron={chevron}

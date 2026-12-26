@@ -134,10 +134,10 @@ test("Turn camera on in a voice call: the button turns light and says Turn camer
   await expect(page.getByTestId("call-remote-video")).toHaveCount(0);
   await expect(page.getByTestId("call-tile-peer")).toContainText("Astrid Holm");
   expect(await isCameraOn(page, id)).toBe(true);
-  // The pressed button is the design's light one (m-call-group, d-call): the call's text colour, with its background's.
+  // The pressed button is the light one: paper, with a dark sign on it.
   const colours = await camera.evaluate((button) => {
     const screenStyle = getComputedStyle(button.closest(".call-screen") as Element);
-    return [getComputedStyle(button).backgroundColor === screenStyle.color, getComputedStyle(button).color === screenStyle.backgroundColor];
+    return [getComputedStyle(button, "::before").backgroundColor === screenStyle.color, getComputedStyle(button).color !== screenStyle.color];
   });
   expect(colours).toEqual([true, true]);
   await cameraShows(page);

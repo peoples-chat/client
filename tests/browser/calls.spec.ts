@@ -68,9 +68,9 @@ test("an incoming call: Decline 68, Message 56, Accept 68 and End-to-end encrypt
   const left = async (id: string) => (await page.getByTestId(id).boundingBox())?.x ?? 0;
   expect(await left("call-decline")).toBeLessThan(await left("call-message"));
   expect(await left("call-message")).toBeLessThan(await left("call-accept"));
-  // Always dark: the design's call background in light as in dark.
+  // Red, in light as in dark.
   const background = await screen.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(["rgb(15, 22, 18)", "rgb(11, 17, 14)"]).toContain(background);
+  expect(["rgb(205, 52, 54)", "rgb(185, 44, 47)"]).toContain(background);
   await fits(page);
   await shot(page, "incoming", testInfo);
 });

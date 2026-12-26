@@ -40,13 +40,13 @@ test.beforeEach(async ({ page }) => {
 
 test("New chat lists people by name only (1.4.3, 2.1.4)", async ({ page }, testInfo) => {
   await newChat(page);
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("new-chat-list")).not.toContainText("npub1");
   await expect(page.getByTestId("person-second-line")).toHaveCount(0);
   await fits(page);
   await shot(page, "new-chat", testInfo);
   await search(page).fill("example.com");
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await shot(page, "new-chat-search", testInfo);
 });
@@ -68,7 +68,7 @@ test("a key that names nobody, and a pasted key that names somebody (5.2.7)", as
   await shot(page, "not-found", testInfo);
   // Pasting a key still works: the person is found, and shown by name.
   await search(page).fill(`nostr:${bo.npub}`);
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await shot(page, "pasted-key", testInfo);
 });
 
@@ -96,7 +96,7 @@ test("New group: people and members by name (1.6.5, 1.6.6)", async ({ page }, te
   await shot(page, "new-group-members", testInfo);
   await page.getByTestId("new-group-next").click();
   await expect(page.getByTestId("new-group-setup")).toBeVisible();
-  await expect(sheet.getByTestId(`member-${dani.accountIdHex}`)).toHaveText("DRDani Roe");
+  await expect(sheet.getByTestId(`member-${dani.accountIdHex}`)).toHaveText("Dani Roe");
   await expect(sheet).not.toContainText("npub1");
   await fits(page);
   await shot(page, "new-group-name", testInfo);

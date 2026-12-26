@@ -302,7 +302,7 @@ function ChoiceRow({
         name === null ? (
           <PersonAvatar accountIdHex={person.accountIdHex} name={title} />
         ) : (
-          <Avatar name={name} icon="users" />
+          <Avatar name={name} publicKey={choice.groupIdHex} group />
         )
       }
       chevron

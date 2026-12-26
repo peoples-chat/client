@@ -40,10 +40,10 @@ test("the home: the phone's page header, the computer's smaller profile block, t
     await expect(name).toHaveCSS("font-weight", "700");
   } else {
     expect(await avatar.boundingBox()).toMatchObject({ width: 60, height: 60 });
-    // m-settings: a page's 17/600 title after Back, and no hairline.
+    // A title as large as the chat list's after Back, and no hairline.
     const title = page.getByTestId("list").locator(".list-header h1");
-    await expect(title).toHaveCSS("font-size", "17px");
-    await expect(title).toHaveCSS("font-weight", "600");
+    await expect(title).toHaveCSS("font-size", "28px");
+    await expect(title).toHaveCSS("font-weight", "700");
     expect(await border(page, ".list-header")).toBe("0px");
   }
   // Every row has its 22 px icon.

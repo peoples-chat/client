@@ -3,10 +3,9 @@
 // ShareAndConnectView.swift
 // The own link and a picture of the own code, to the system's share sheet, or the clipboard where there is none.
 import { t } from "../../i18n";
-import { initials, initialsSize } from "../../ui/Avatar";
-import { logoShapes } from "../../ui/Logo";
 import { toasts } from "../../ui";
 import { reportShare, type ShareResult } from "../share/shareOut";
+import { stampSize, stripes, threeOnAStamp, trimSize } from "./Letter";
 import { qrPathOf } from "./useQrPath";
 import { profileLink } from "./rules";
 
@@ -104,9 +103,11 @@ export interface ShareCard {
 }
 
 /** Points, as White Noise draws it, and how many pixels one is. */
-const card = { width: 480, height: 540, scale: 3 };
+const card = { width: 480, height: 660, scale: 3 };
+/** The letter's own colours: the picture is the same for every theme and text size. */
+const letterInks = { paper: "#fcf6e8", plum: "#6a2c4f", red: "#cd3436", orange: "#e8813a", yellow: "#f2cf2a" };
 
-/** The same for every theme and text size. */
+/** The letter of the app (Letter.tsx) as a picture: whose it is over the code, the stamp and our name under it. */
 export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> {
   const code = qrPathOf(profileLink(npub));
   const canvas = document.createElement("canvas");
@@ -114,62 +115,59 @@ export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> 
   canvas.height = card.height * card.scale;
   const context = canvas.getContext("2d");
   if (!code || !context) throw new Error("the picture cannot be drawn");
-  const font = (size: number, weight: number) => {
-    context.font = `${weight} ${size}px "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif`;
+  const title = (size: number) => {
+    context.font = `700 ${size}px "Peoples Cut", "Peoples Text", "Albert Sans Variable", "Helvetica Neue", Arial, sans-serif`;
   };
-  const fill = (path: string, colour: string, x: number, y: number, scale: number) => {
+  title(34);
+  // A canvas does not wait for a font.
+  await document.fonts?.load(context.font, name).catch(() => {});
+  const fill = (path: string, colour: string, x: number, y: number, scale: number, rule: CanvasFillRule = "nonzero") => {
     context.save();
     context.translate(x, y);
     context.scale(scale, scale);
     context.fillStyle = colour;
-    context.fill(new Path2D(path));
+    context.fill(new Path2D(path), rule);
     context.restore();
   };
   const centre = card.width / 2;
   context.scale(card.scale, card.scale);
-  context.fillStyle = "#f5f5f5";
+  context.fillStyle = letterInks.paper;
   context.fillRect(0, 0, card.width, card.height);
+  const trim = card.width / trimSize.width;
+  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.red, 0, 4, trim);
+  context.save();
+  context.translate(card.width, card.height);
+  context.rotate(Math.PI);
+  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.red, 0, 4, trim);
+  context.restore();
+
   context.textBaseline = "middle";
   context.textAlign = "center";
-  font(23, 600);
-  context.fillStyle = "#666666";
-  context.fillText(t("profile.card-title"), centre, 35, card.width - 64);
-
-  // The avatar and the name, together in the middle.
-  font(28, 700);
+  context.fillStyle = letterInks.plum;
   let shown = name;
-  const width = card.width - 64 - 56;
+  const width = card.width - 64;
   if (context.measureText(shown).width > width) {
-    font(20, 700);
+    title(24);
     const letters = [...shown];
     while (letters.length > 1 && context.measureText(`${letters.join("")}…`).width > width) letters.pop();
     shown = letters.length < [...name].length ? `${letters.join("")}…` : name;
   }
-  const left = centre - (56 + context.measureText(shown).width) / 2;
-  context.fillStyle = "#1e2a22";
-  context.textAlign = "left";
-  context.fillText(shown, left + 56, 92);
-  context.beginPath();
-  context.arc(left + 22, 92, 22, 0, 2 * Math.PI);
-  context.fillStyle = "#dce8dd";
-  context.fill();
-  font(initialsSize(44), 600);
-  context.fillStyle = "#2c5237";
-  context.textAlign = "center";
-  context.fillText(initials(name), left + 22, 93);
+  context.fillText(shown, centre, 82);
+  title(22);
+  context.fillStyle = letterInks.red;
+  context.fillText(t("profile.card-title"), centre, 116, width);
 
-  context.beginPath();
-  context.roundRect(centre - 162, 130, 324, 324, 24);
-  context.fillStyle = "#ffffff";
-  context.fill();
-  fill(code.path, "#000000", centre - 150, 142, 300 / code.size);
+  const side = 390 / code.size;
+  fill(code.marks, letterInks.plum, centre - 195, 112, side);
+  fill(code.rings, letterInks.red, centre - 195, 112, side, "evenodd");
 
-  const logo = [centre - 22, 464, 44 / 68] as const;
-  fill(logoShapes.bubble, "#3a6647", ...logo);
-  for (const shape of [logoShapes.leftEye, logoShapes.rightEye, logoShapes.wave]) fill(shape, "#d4a53a", ...logo);
-  font(14, 400);
-  context.fillStyle = "#666666";
-  context.fillText("peoples.chat", centre, 522);
+  const at = [centre - stampSize.width / 2, 488, 1] as const;
+  fill(threeOnAStamp.paper, letterInks.yellow, ...at);
+  fill(threeOnAStamp.ground, letterInks.red, ...at);
+  for (const path of threeOnAStamp.people) fill(path, letterInks.paper, ...at);
+  title(20);
+  context.fillStyle = letterInks.plum;
+  context.fillText("peoples.chat", centre, 602);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the picture cannot be written"))), "image/png");

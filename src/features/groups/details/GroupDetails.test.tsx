@@ -242,7 +242,7 @@ describe("members", () => {
     expect(within(row(dani)).queryByTestId("person-second-line")).toBeNull();
   });
 
-  it("have the picture the conversation or their direct chat shows, and initials without one", async () => {
+  it("have the picture the conversation or their direct chat shows, and a print without one", async () => {
     await show(neighbours);
     await details();
     for (const person of [self, bo, cy]) expect(within(row(person)).queryByTestId("avatar-picture")).toBeNull();
@@ -274,7 +274,7 @@ describe("members", () => {
     await waitFor(() => expect(src(cy)).toBe(avatarSrc(backend, scopeId, asset("cy-chat"))), patient);
     expect(asked.mock.calls.map(([, targets]) => targets)).toEqual([["cy-chat"]]);
     expect(src(dani)).toBeUndefined();
-    expect(row(dani).querySelector(".ui-avatar")?.textContent).toMatch(/^\p{Lu}{1,2}$/u);
+    expect(row(dani).querySelector(".ui-avatar-print")).not.toBeNull();
   });
 
   it("makes somebody an admin and takes it back", async () => {

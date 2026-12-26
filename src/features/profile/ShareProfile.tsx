@@ -4,9 +4,10 @@
 // The own code and link.
 import { useState } from "react";
 import { useT } from "../../i18n";
-import { Button, ConfirmDialog, Icon } from "../../ui";
+import { Button, classes, ConfirmDialog, Icon } from "../../ui";
 import { useShareText } from "../share/useShareText";
 import "./profile.css";
+import { Letter } from "./Letter";
 import { QrCode } from "./QrImage";
 import { profileLink } from "./rules";
 import { copyProfileLink, shareProfileLink, shareProfilePicture } from "./share";
@@ -65,9 +66,11 @@ export function CodeToShow({ npub, name, picture = true }: { npub: string; name:
   };
   return (
     <div className="own-code">
-      <div className="own-code-tile">
+      <div className={classes("own-code-tile", !available && "own-code-tile-empty")}>
         {available ? (
-          <QrCode text={link} label={t("profile.code")} />
+          <Letter>
+            <QrCode text={link} label={t("profile.code")} />
+          </Letter>
         ) : (
           <div className="own-code-unavailable">
             <Icon name="qr-code" size={56} />

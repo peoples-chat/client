@@ -218,20 +218,17 @@
 }
 
 .chat-open:active {
-  --avatar-ring: var(--color-surface-muted);
   background: var(--color-surface-muted);
 }
 
 @media (hover: hover) {
   .chat-row:hover .chat-open {
-    --avatar-ring: var(--color-surface-muted);
     background: var(--color-surface-muted);
   }
 }
 
 .chat-row.chat-selected .chat-open,
 .chat-row.chat-menu-open .chat-open {
-  --avatar-ring: var(--color-primary-soft);
   background: var(--color-primary-soft);
 }
 
@@ -253,8 +250,8 @@
 .chat-row-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: calc(1.0625 * var(--rem));
+  font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -282,7 +279,7 @@
 }
 
 .chat-row-preview b {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .chat-row-preview .ui-icon {
@@ -364,12 +361,12 @@
   flex-shrink: 0;
   margin: 4px 16px 6px;
   padding: 14px 14px 14px 16px;
-  border-radius: 18px;
+  border-radius: 6px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  background: var(--color-primary-soft);
+  --face: var(--color-surface-raised);
   font-size: var(--text-chip);
 }
 
@@ -420,7 +417,7 @@
 .chat-pane-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-title);
+  font-size: var(--text-title-pane);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -442,8 +439,9 @@
   gap: 5px;
   overflow: hidden;
   color: var(--color-text-muted);
+  font-family: var(--font-family);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 650;
   white-space: nowrap;
 }
 

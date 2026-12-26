@@ -43,7 +43,7 @@ describe("the people to mention", () => {
   it("are by name only, without a key", () => {
     render(<Composer composing={composing("Hi @", [candidate(bo, "Bo Marsh", "bo@example.com"), candidate(dani, "Dani Roe", null)])} />);
     const list = screen.getByTestId("composer-mentions");
-    expect(within(list).getAllByTestId("composer-mention").map((row) => row.textContent)).toEqual(["BMBo Marsh", "DRDani Roe"]);
+    expect(within(list).getAllByTestId("composer-mention").map((row) => row.textContent)).toEqual(["Bo Marsh", "Dani Roe"]);
     expect(list.textContent).not.toContain("npub1");
     expect(within(list).queryByTestId("person-second-line")).toBeNull();
   });

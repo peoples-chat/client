@@ -108,7 +108,7 @@ function Gallery() {
           <SwitchRow icon="lock" label="App lock" subtitle="Ask for Face ID or passcode to open" checked={false} onChange={() => {}} />
           <SwitchRow label="Cannot be changed" checked disabled onChange={() => {}} />
           <CheckboxRow avatar={<Avatar name="Mor" tone="green" />} label="Mor" checked onChange={() => {}} />
-          <CheckboxRow avatar={<Avatar name="Lars Bak" tone="blue" />} label="Lars Bak" checked={false} onChange={() => {}} />
+          <CheckboxRow avatar={<Avatar name="Lars Bak" />} label="Lars Bak" checked={false} onChange={() => {}} />
           <CheckboxRow label="I have spoken to Astrid myself" square checked onChange={() => {}} />
           <CopyRow label="npub" value="npub1exampleexampleexample" display="npub1exam…mple" />
         </div>
@@ -118,10 +118,11 @@ function Gallery() {
         <div className="line">
           <Avatar name="Astrid Holm" tone="green" size={28} />
           <Avatar name="Jonas Kjær" tone="neutral" size={36} />
-          <Avatar name="Sofie Lund" tone="blue" />
+          <Avatar name="Sofie Lund" />
+          <Avatar name="Climbing" group />
           <Avatar name="Emil Dahl" tone="self" size={52} />
           <Avatar name="Mikkel Østergaard" tone="dashed" size={52} />
-          <Avatar name="Familien" icon="users" size={52} />
+          <Avatar name="Familien" group size={52} />
           <Avatar name="Note to self" icon="bookmark" tone="green" size={52} />
           <Avatar name="Emil Dahl" tone="green" size={92} />
         </div>

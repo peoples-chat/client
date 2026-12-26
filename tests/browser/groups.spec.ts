@@ -68,7 +68,7 @@ test("choosing the people", async ({ page }, testInfo) => {
 test("searching for people", async ({ page }, testInfo) => {
   await openGroup(page);
   await sheet(page).getByTestId("people-search").fill("example.com");
-  await expect(person(page, bo)).toHaveText("BMBo Marsh");
+  await expect(person(page, bo)).toHaveText("Bo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);
