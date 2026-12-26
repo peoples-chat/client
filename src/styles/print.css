@@ -26,7 +26,7 @@
   .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
   .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
   .ui-segments, .ui-segments button, .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item, .tabs, .pane-header[data-tone],
-  .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
+  .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .onboarding-panel, .ui-checkbox, .face
 ) {
   position: relative;
   isolation: isolate;
@@ -36,7 +36,7 @@
     .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
     .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
     .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
-    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .onboarding-panel, .ui-checkbox, .face
   )::before {
   content: "";
   position: absolute;
@@ -55,7 +55,7 @@
     .ui-button-primary, .ui-button-secondary, .ui-button-danger, .ui-icon-button-primary, .ui-icon-button-secondary,
     .ui-icon-button-danger, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-badge, .ui-copy-chip, .ui-toast, .ui-modal,
     .ui-segments, .ui-segments [aria-pressed="true"], .message-bubble, .composer-field, .chat-first-card, .avatar-button-unread, .rail-item[aria-current], .tabs,
-    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-checkbox, .face
+    .pane-header[data-tone], .radio-banner, .radio-notice, .call-button, .call-plate, .qr-letter, .welcome-brand, .call-dock, .backup-card, .link-code, .onboarding-panel, .ui-checkbox, .face
   ) {
   --rim: 5px;
   --rim-sides: var(--rim);
@@ -76,11 +76,11 @@
 }
 
 /* Paper */
-:is(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .call-plate, .qr-letter, .backup-card, .link-code)::before {
+:is(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .call-plate, .qr-letter, .backup-card, .link-code, .onboarding-panel)::before {
   -webkit-mask-box-image: var(--paper-5);
 }
 
-:where(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .message-bubble, .composer-field, .chat-first-card, .call-plate, .qr-letter, .pane-header[data-tone], .tabs, .welcome-brand, .call-dock, .backup-card, .link-code, .ui-modal, .ui-toast)::after {
+:where(.ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .message-bubble, .composer-field, .chat-first-card, .call-plate, .qr-letter, .pane-header[data-tone], .tabs, .welcome-brand, .call-dock, .backup-card, .link-code, .onboarding-panel, .ui-modal, .ui-toast)::after {
   content: "";
   position: absolute;
   inset: 2.5px;
@@ -90,7 +90,7 @@
   pointer-events: none;
 }
 
-:is(.ui-modal, .ui-toast)::before {
+:is(.ui-modal, .ui-toast, .onboarding-panel.onboarding-panel)::before {
   -webkit-mask-box-image: var(--paper-10);
 }
 
@@ -114,6 +114,14 @@
 
   .ui-modal-page::before,
   .ui-modal-page::after {
+    content: none;
+  }
+}
+
+/* Making a profile is a sheet of paper on a big screen. On a phone it is the page itself. */
+@media (max-width: 899.98px) {
+  .onboarding-panel::before,
+  .onboarding-panel::after {
     content: none;
   }
 }
@@ -296,11 +304,11 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 }
 
 @supports not (-webkit-mask-box-image: none) {
-  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble, .qr-letter, .pane-header, .tabs, .ui-input, .ui-search, .ui-chips span, .ui-button-secondary, .ui-icon-button-secondary, .ui-copy-chip, .composer-field, .chat-first-card, .call-plate, .welcome-brand, .call-dock, .backup-card, .link-code)::after {
+  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble, .qr-letter, .pane-header, .tabs, .ui-input, .ui-search, .ui-chips span, .ui-button-secondary, .ui-icon-button-secondary, .ui-copy-chip, .composer-field, .chat-first-card, .call-plate, .welcome-brand, .call-dock, .backup-card, .link-code, .onboarding-panel)::after {
     content: none;
   }
 
-  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble:not(.message-own *), .qr-letter, .ui-input, .ui-search, .ui-chips [aria-pressed="false"] span, .ui-button-secondary, .composer-field, .chat-first-card, .call-plate, .backup-card, .link-code) {
+  :is(.ui-card, .ui-modal, .ui-toast, .message-bubble:not(.message-own *), .qr-letter, .ui-input, .ui-search, .ui-chips [aria-pressed="false"] span, .ui-button-secondary, .composer-field, .chat-first-card, .call-plate, .backup-card, .link-code, .onboarding-panel) {
     box-shadow: var(--shadow-paper);
   }
 
@@ -318,7 +326,7 @@ body:has(.media-viewer, .call-picture, .scanner)::after {
 
   :is(
       .ui-button-secondary, .ui-icon-button-secondary, .ui-chips span, .ui-card, .ui-input, .ui-search, .ui-copy-chip, .ui-segments, .message-bubble, .composer-field, .chat-first-card, .ui-badge-neutral, .ui-modal, .ui-toast, .pane-header[data-tone], .tabs, .call-plate,
-      .qr-letter, .backup-card, .link-code, .call-dock, .welcome-brand, .radio-sweep-sheet
+      .qr-letter, .backup-card, .link-code, .onboarding-panel, .call-dock, .welcome-brand, .radio-sweep-sheet
     ):not(.message-own .message-bubble, .ui-chips [aria-pressed="true"] span)::before {
     border-radius: 5px;
     filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="p" x="-8%25" y="-8%25" width="116%25" height="116%25"><feTurbulence baseFrequency=".045 .05" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>#p');
