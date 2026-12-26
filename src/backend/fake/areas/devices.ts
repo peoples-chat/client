@@ -22,6 +22,8 @@ const waiting = new Set<DeviceLinkPromptState["type"]>([
   "competingRequests",
   "rateLimited",
   "cannotLink",
+  "updateNewDevice",
+  "updateThisDevice",
   "tooManyDevices",
 ]);
 

@@ -66,7 +66,12 @@ impl MediaServer {
                             hold.notified().await;
                         }
                         let path = head.split_whitespace().nth(1).unwrap_or_default();
-                        let blob = blobs.lock().expect("lock").get(&path[1..]).cloned();
+                        let key = path
+                            .trim_start_matches('/')
+                            .split('.')
+                            .next()
+                            .unwrap_or_default();
+                        let blob = blobs.lock().expect("lock").get(key).cloned();
                         blob.map_or((404, Vec::new()), |blob| (200, blob))
                     };
                     let head = format!(

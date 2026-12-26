@@ -82,6 +82,7 @@ from_native! {
         Recovering,
         Unrecoverable,
         Disbanded,
+        Reinitialized,
     }
 }
 
@@ -114,6 +115,8 @@ from_native! {
         Fetching,
         RetryScheduled,
         Blocked,
+        HeldForBlockedAccount,
+        HeldForPolicy,
     }
 }
 

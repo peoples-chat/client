@@ -706,33 +706,49 @@ async fn relays_are_classified_and_their_connections_shown() {
 #[tokio::test(flavor = "multi_thread")]
 async fn key_packages_are_listed_replaced_and_deleted() {
     let (kit, account, scope) = Kit::with_account().await;
-    let current = |packages: &[Value]| {
-        let mut current = packages
+    // With post-quantum enabled (MDK v0.24.0), an account holds a current KeyPackage per active ciphersuite
+    // (0x0001 and 0x0020); compare them as a sorted set rather than picking an arbitrary first row.
+    let current = |packages: &[Value]| -> Vec<Value> {
+        let mut current: Vec<Value> = packages
             .iter()
-            .filter(|package| package["localState"] == "current");
-        current.next().expect("a current one").clone()
+            .filter(|package| package["localState"] == "current")
+            .cloned()
+            .collect();
+        current.sort_by(|a, b| {
+            a["keyPackageRefHex"]
+                .as_str()
+                .cmp(&b["keyPackageRefHex"].as_str())
+        });
+        assert!(!current.is_empty(), "at least one current key package");
+        current
+    };
+    let refs = |packages: &[Value]| -> Vec<String> {
+        packages
+            .iter()
+            .map(|p| p["keyPackageRefHex"].as_str().expect("ref").to_owned())
+            .collect()
     };
     let first = current(&kit.key_packages(scope).await);
-    assert_eq!(first["accountIdHex"], *account.account_id_hex);
-    assert_eq!(first["local"], true);
+    for pkg in &first {
+        assert_eq!(pkg["accountIdHex"], *account.account_id_hex);
+        assert_eq!(pkg["local"], true);
+    }
 
     let rotated = rotate_key_package(scope, kit.runtime(), kit.session()).await;
     assert!(rotated.expect("rotate") > 0);
     let second = current(&kit.key_packages(scope).await);
-    assert_ne!(second["keyPackageRefHex"], first["keyPackageRefHex"]);
+    assert_ne!(refs(&second), refs(&first));
 
     let refreshed = refresh_account_key_packages(scope, kit.runtime(), kit.session()).await;
     let refreshed: Vec<Value> = refreshed.expect("refresh").into_iter().map(wire).collect();
     let on_relay = current(&refreshed);
-    assert_eq!(on_relay["keyPackageRefHex"], second["keyPackageRefHex"]);
-    assert_eq!(on_relay["relay"], true);
+    assert_eq!(refs(&on_relay), refs(&second));
+    assert!(on_relay.iter().all(|pkg| pkg["relay"] == true));
 
     let events = account_key_package_relay_events(scope, kit.runtime(), kit.session()).await;
     let events = events.expect("read");
-    let event = events
-        .iter()
-        .find(|event| event.is_current)
-        .expect("a current one");
+    let current_events: Vec<_> = events.iter().filter(|event| event.is_current).collect();
+    assert!(!current_events.is_empty(), "at least one current event");
     let delete = |id: String, relays: Vec<String>| {
         delete_account_key_package(scope, id, relays, kit.runtime(), kit.session())
     };
@@ -743,32 +759,44 @@ async fn key_packages_are_listed_replaced_and_deleted() {
     let published = republish_key_package(scope, kit.runtime(), kit.session()).await;
     assert!(published.expect("publish") > 0);
     let same = current(&kit.key_packages(scope).await);
-    assert_eq!(same["keyPackageRefHex"], second["keyPackageRefHex"]);
+    assert_eq!(refs(&same), refs(&second));
 
     // One that replaces another in the same second is dated a second ahead, and a relay ignores a deletion older than the
     // event.
+    let latest_created_at = current_events
+        .iter()
+        .map(|e| e.created_at)
+        .max()
+        .unwrap_or(0);
     until(|| {
         let now = std::time::UNIX_EPOCH.elapsed().expect("after 1970");
-        now.as_secs() >= event.created_at
+        now.as_secs() >= latest_created_at
     })
     .await;
-    let id = event.key_package_event_id.clone();
-    let deleted = delete(id, event.source_relays.clone()).await;
-    assert!(deleted.expect("delete") > 0);
+    for event in &current_events {
+        let deleted = delete(
+            event.key_package_event_id.clone(),
+            event.source_relays.clone(),
+        )
+        .await;
+        assert!(deleted.expect("delete") > 0);
+    }
 
     // What was deleted is gone, and publishing the same event again is refused. A new one is not.
     let left = account_key_package_relay_events(scope, kit.runtime(), kit.session()).await;
     let left = left.expect("read");
-    assert!(
-        left.iter()
-            .all(|one| one.key_package_event_id != event.key_package_event_id)
-    );
+    for event in &current_events {
+        assert!(
+            left.iter()
+                .all(|one| one.key_package_event_id != event.key_package_event_id)
+        );
+    }
     let again = republish_key_package(scope, kit.runtime(), kit.session()).await;
     assert_eq!(code(again), "Runtime");
     let rotated = rotate_key_package(scope, kit.runtime(), kit.session()).await;
     assert!(rotated.expect("rotate") > 0);
     let third = current(&kit.key_packages(scope).await);
-    assert_ne!(third["keyPackageRefHex"], second["keyPackageRefHex"]);
+    assert_ne!(refs(&third), refs(&second));
 }
 
 #[tokio::test(flavor = "multi_thread")]

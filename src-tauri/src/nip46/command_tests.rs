@@ -86,10 +86,10 @@ fn remote_signers_are_driven_by_commands() {
     let code = json!({ "method": { "type": "connectionCode" } });
     let pairing = call("start_remote_signer_pairing", code).expect("start");
     assert_eq!(pairing["pairingId"], json!(1));
-    assert_eq!(pairing["permissions"]["version"], json!(1));
+    assert_eq!(pairing["permissions"]["version"], json!(2));
     assert_eq!(
         pairing["permissions"]["grants"].as_array().map(Vec::len),
-        Some(15)
+        Some(16)
     );
     let id = json!({ "pairingId": 1 });
     assert_eq!(
@@ -101,7 +101,7 @@ fn remote_signers_are_driven_by_commands() {
             "generation": "0",
         }))
     );
-    let wrong = json!({ "pairingId": 1, "permissions": { "version": 2, "grants": [] } });
+    let wrong = json!({ "pairingId": 1, "permissions": { "version": 3, "grants": [] } });
     assert_eq!(
         call("approve_remote_signer_pairing", wrong),
         refused("permissionApprovalRequired")

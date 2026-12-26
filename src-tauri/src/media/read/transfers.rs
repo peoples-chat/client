@@ -238,6 +238,7 @@ mod tests {
             received: 0,
             total: None,
             retry_at: None,
+            policy_block_reason: None,
         }
     }
 
