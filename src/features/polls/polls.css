@@ -38,18 +38,26 @@
   margin: -21px 0 0 auto;
 }
 
-/* Its menu button lies over the edge, so that the card is as wide as a phone's chat. */
+/* Its menu button lies in the card's top corner, which the question keeps free, so that the card is as wide as a phone's chat. */
 @media (max-width: 899.98px) {
   .action-row:has(> .message-poll) > .action-more {
     margin-inline: -44px 0;
     z-index: 1;
-    border-radius: 8px;
-    background: var(--color-paper);
     color: var(--color-on-paper);
   }
 
+  /* An own message's row runs backwards. */
   .action-row-own:has(> .message-poll) > .action-more {
-    margin-inline: 0 -44px;
+    order: -1;
+  }
+
+  .action-row:has(> .message-poll) > .action-more .ui-icon-button {
+    top: 2px;
+    color: inherit;
+  }
+
+  .message-poll .poll-head {
+    padding-inline-end: 28px;
   }
 }
 
