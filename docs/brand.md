@@ -36,7 +36,7 @@ All colours are tokens in `src/styles/tokens.css`. Never write a colour in a fea
 
 | Where | Colour | Token |
 |---|---|---|
-| Hello: the first button, unread, calls, sending in a chat of two | red | `--color-hello`, `--color-action` |
+| Hello: the first button, unread, calls, sending in a chat of two | raspberry | `--color-hello`, `--color-action` |
 | A chat between two, links, titles, the app's own things | plum | `--color-primary`, `--color-link` |
 | A group and everything in it | green | `--color-leaf`; set by `data-tone="group"` |
 | Radio: no internet, messages go from hand to hand | yellow on black | `--color-radio`, `--color-night`; set by `data-radio`, `data-tone="radio"` |
@@ -44,9 +44,11 @@ All colours are tokens in `src/styles/tokens.css`. Never write a colour in a fea
 | The page, and what lies on it | paper | `--color-bg`, `--color-surface-raised`, `--color-field` |
 
 - Use the **role**, not the colour: `--color-action` turns green in a group and yellow on radio by itself. A component that
-  names `--color-hello` there stays red, which is wrong.
+  names `--color-hello` there stays raspberry, which is wrong.
 - One loud colour per screen, and one primary button. A second button is paper.
-- Full red is for buttons, badges and whole screens of welcome and calls, not behind messages.
+- Full raspberry is for buttons, badges and whole screens of welcome and calls, not behind messages.
+- Raspberry (`#bf2f55`), not red: a pure red looks like an alarm. Red is only for what went wrong or can’t be undone
+  (`--color-danger`).
 - The one yellow that is not the radio is the edge of the small stamp on an invitation letter (`--color-stamp`).
 - Dark mode is warm brown-black, with the same roles. Both dark blocks in `tokens.css` must stay the same.
 
@@ -83,7 +85,7 @@ No scrim: a sheet does not darken what is behind it.
 
 - **A person without a picture** has a round seal; **a group** has a square postage stamp with teeth. Never the other way
   round, and never initials. Always `Avatar`: it picks pattern and ink from the key (`src/ui/stamp.ts`).
-- Stamp inks are green, red, plum and orange. Eight patterns. Not yellow, not black.
+- Stamp inks are green, raspberry, plum and orange. Eight patterns. Not yellow, not black.
 - **The people** holding hands (`src/ui/art/`) are the brand. Plain cut-out figures of different heights, one arm up and the
   other down, following one wave through all the hands. No faces, clothes, hair or gender. Two is a chat, more is a group,
   black ones are the volunteers' radios. Draw them with `drawChain`, never anew.
@@ -143,5 +145,5 @@ Write as one neighbour to another. Short, warm, plain, and true.
 4. `npx vitest run src/styles` passes. If `brand.test.ts` fails, change the design, not the test. Its list of leftovers is of
    old places, most of them over photos and video. It only gets shorter; do not copy from them.
 
-If the app has to do something this guide has no answer for, take the plainest thing in it: paper, plum, Peoples Text, one red
-button. Say in the PR that it was new, so that a person can look.
+If the app has to do something this guide has no answer for, take the plainest thing in it: paper, plum, Peoples Text, one
+raspberry button. Say in the PR that it was new, so that a person can look.

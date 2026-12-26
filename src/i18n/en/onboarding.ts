@@ -44,7 +44,7 @@ export const onboarding = {
   "stamp-dots": "Dots",
   "stamp-comb": "Combs",
   "ink-green": "Green",
-  "ink-red": "Red",
+  "ink-raspberry": "Raspberry",
   "ink-plum": "Plum",
   "ink-orange": "Orange",
   // Sign-up on a phone has two steps: the profile, then "Bring your people" (#397).

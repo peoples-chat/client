@@ -149,7 +149,7 @@
     .media-tile, .media-album, .media-file, .media-note, .media-remote, .media-pill, .shared-media-tile, .viewer-preview, .viewer-button,
     .action-emojis, .action-tag, .action-version, .attach-unavailable, .attach-tile, .attach-tile-utility, .attach-recent-item, .composer-reply, .composer-people, .quick-reply,
     .radio-card, .radio-warning, .radio-contacts-use, .radio-pill-small, .radio-settings-compare, .radio-log-lines, .radio-channel-note,
-    .new-group-chip, .setup-list, .setup-callout, .signer-methods, .signer-error, .signer-callout, .start-prompt, .poll-option,
+    .new-group-chip, .setup-list, .setup-callout, .signer-methods, .signer-error, .signer-callout, .start-prompt,
     .welcome-key-missing, .way-in, .way-in-icon, .recovery-card, .key-row, .exported-key, .profile-about, .code-and-link, .update-notes, .relays-card, .system-count,
     .voice-speed, .voice-status, .voice-lock-hint, .scanner-hint, .invite-sent-reason, .notifications-off-card,
     .safety-error, .blocked-person, .report-card, .report-message, .history-notice, .history-notice-count,
@@ -186,6 +186,7 @@ button.ui-row-selected:is(:hover, :active):not(:disabled) {
   --color-link: var(--color-on-primary);
   --color-on-primary-soft: var(--color-on-primary);
   --color-danger-text: var(--color-on-primary);
+  --color-here: var(--color-on-primary);
   color: var(--color-on-primary);
 }
 

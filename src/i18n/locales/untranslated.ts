@@ -751,7 +751,7 @@ export const untranslated: Missing = {
   "onboarding.stamp-dots": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.stamp-comb": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-green": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
-  "onboarding.ink-red": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "onboarding.ink-raspberry": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-plum": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.ink-orange": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.step-of": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

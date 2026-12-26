@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The rules: docs/brand.md. The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Red says hello and
+/* The rules: docs/brand.md. The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Raspberry says hello and
    rings, plum is for two people, green for a group, and yellow with black is the radio's alone. */
 :root {
   color-scheme: light;
@@ -44,16 +44,16 @@
   --color-scrim: transparent;
   --color-button-off: #d9c8a8;
   --color-on-button-off: #6f5849;
-  --color-call-bg: #cd3436;
+  --color-call-bg: #bf2f55;
   --color-call-surface: #6a2c4f;
 
   /* The same in both themes. */
   /* Hello: the first buttons a person meets, what is unread, and a call. */
-  --color-hello: #cd3436;
+  --color-hello: #bf2f55;
   --color-on-hello: #fcf6e8;
-  /* The same red as words on paper. */
-  --color-here: #b8292c;
-  /* What a person does: red, and green in a group. */
+  /* The same raspberry as words on paper. */
+  --color-here: #ae2a4d;
+  /* What a person does: raspberry, and green in a group. */
   --color-action: var(--color-hello);
   --color-spark: #e8813a;
   --color-coal: #231a1b;
@@ -210,14 +210,14 @@
     --color-sender-rose: #f7a8c4;
     --color-sender-olive: #bcd882;
     --color-blue-soft: #40303c;
-    --color-here: #f7a095;
+    --color-here: #f7a0b4;
     --color-field: #3d2f2f;
     --color-coal: #5c4946;
     --color-plum: #8a3d67;
     --color-scrim: transparent;
     --color-button-off: #453434;
   --color-on-button-off: #c9b6a6;
-    --color-call-bg: #b92c2f;
+    --color-call-bg: #a9294b;
     --color-call-surface: #55203f;
   }
 }
@@ -257,14 +257,14 @@
   --color-sender-rose: #f7a8c4;
   --color-sender-olive: #bcd882;
   --color-blue-soft: #40303c;
-  --color-here: #f7a095;
+  --color-here: #f7a0b4;
   --color-field: #3d2f2f;
   --color-coal: #5c4946;
   --color-plum: #8a3d67;
   --color-scrim: transparent;
   --color-button-off: #453434;
   --color-on-button-off: #c9b6a6;
-  --color-call-bg: #b92c2f;
+  --color-call-bg: #a9294b;
   --color-call-surface: #55203f;
 }
 

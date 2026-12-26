@@ -16,7 +16,7 @@ const masks: Record<Stamp["pattern"], string> = { moons, seeds, burst, weave, ge
 /** The inks of src/styles/tokens.css by day: a picture is the same in both themes, and what is cut out of each. */
 const colours: Record<Ink, [ink: string, print: string]> = {
   leaf: ["#2f7d3b", "#fcf6e8"],
-  hello: ["#cd3436", "#fcf6e8"],
+  hello: ["#bf2f55", "#fcf6e8"],
   plum: ["#6a2c4f", "#fcf6e8"],
   ember: ["#e8813a", "#6a2c4f"],
 };

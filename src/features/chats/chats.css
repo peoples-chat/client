@@ -482,5 +482,5 @@
 }
 
 .chat-row-preview .chat-row-draft {
-  color: var(--color-danger-text);
+  color: var(--color-here);
 }

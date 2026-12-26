@@ -128,7 +128,7 @@ test("the voice button rings Astrid; once answered and hung up, the chat has the
   await shot(page, "line-answered", testInfo);
 });
 
-test("the video button rings as a video call; a call nobody took leaves a red Missed line", async ({ page }, testInfo) => {
+test("the video button rings as a video call; a call nobody took leaves a raspberry Missed line", async ({ page }, testInfo) => {
   await openChat(page, "Astrid Holm");
   await page.getByTestId("chat-call-video").click();
   await expect(page.getByTestId("call-voice")).toHaveAttribute("data-phase", "ringingOut");
@@ -152,9 +152,9 @@ test("the video button rings as a video call; a call nobody took leaves a red Mi
   const missed = page.getByTestId("call-line").last();
   await expect(missed).toHaveText("Missed voice call");
   await expect(missed).toHaveAttribute("data-missed", "true");
-  // Red, as a missed call in the call log (m-calls).
+  // Raspberry, as a missed call in the call log: it is no alarm.
   const color = await missed.evaluate((element) => getComputedStyle(element).color);
-  expect(["rgb(163, 31, 36)", "rgb(247, 160, 149)"]).toContain(color);
+  expect(["rgb(174, 42, 77)", "rgb(247, 160, 180)"]).toContain(color);
   await fits(page);
   await shot(page, "line-missed", testInfo);
 });

@@ -2,7 +2,7 @@
 // `npm run icons`: makes every launcher icon in src-tauri/icons from design/assets/.
 // - desktop and the Android legacy icons: the rounded app-icon.svg
 // - below 80 pixels: app-icon-small.svg and app-icon-square-small.svg, without the fold and the shadow
-// - Android adaptive: app-icon-android-foreground.svg on #cd3436
+// - Android adaptive: app-icon-android-foreground.svg on #bf2f55
 // - iOS: app-icon-square.svg (iOS rounds the corners itself)
 // The icons of the iOS and Android projects (src-tauri/gen) are replaced as well, so run this after `tauri ios init`.
 import { spawnSync } from "node:child_process";
@@ -78,9 +78,9 @@ function useSmall(large: string, small: string) {
 const work = mkdtempSync(join(tmpdir(), "peoples-chat-icons-"));
 try {
   tauriIcon("src-tauri/app-icon.json", "--output", join(work, "all"));
-  tauriIcon("design/assets/app-icon-square.svg", "--ios-color", "#cd3436", "--output", join(work, "square"));
+  tauriIcon("design/assets/app-icon-square.svg", "--ios-color", "#bf2f55", "--output", join(work, "square"));
   tauriIcon("design/assets/app-icon-small.svg", "--output", join(work, "all-small"));
-  tauriIcon("design/assets/app-icon-square-small.svg", "--ios-color", "#cd3436", "--output", join(work, "square-small"));
+  tauriIcon("design/assets/app-icon-square-small.svg", "--ios-color", "#bf2f55", "--output", join(work, "square-small"));
   useSmall(join(work, "all"), join(work, "all-small"));
   useSmall(join(work, "square"), join(work, "square-small"));
   cpSync(join(work, "all"), icons, { recursive: true });

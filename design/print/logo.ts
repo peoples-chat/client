@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { logoWave, pathOf, person } from "../../src/ui/art/cut.ts";
 
 const assets = join(import.meta.dirname, "../assets");
-const [red, paper] = ["#cd3436", "#fcf6e8"];
+const [raspberry, paper] = ["#bf2f55", "#fcf6e8"];
 const shape = (i: number) => pathOf(person(i, i * 100, 0, 100, logoWave, 0.8));
 
 /** The guide draws the icon on a tile of 440: the space between the two people, the first one's shoulders, the corner. */
@@ -27,11 +27,11 @@ function pair(folded: boolean, scale = 1): string {
   return `${folded ? shadow : ""}<g transform="translate(${at(tile.x)} ${at(tile.y)}) scale(${unit.toFixed(4)})"${folded ? ' filter="url(#shadow)"' : ""}>${people.join("")}</g>`;
 }
 
-/** Printed: the rim of the red is worn by random grain, as every print's is (edges.ts). */
+/** Printed: the rim of the raspberry is worn by random grain, as every print's is (edges.ts). */
 const print = `<filter id="print" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence baseFrequency=".07" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale=".7" xChannelSelector="R" yChannelSelector="G" result="s"/><feGaussianBlur in="s" stdDeviation="1.25" result="ramp"/><feTurbulence type="fractalNoise" baseFrequency=".34" numOctaves="3" seed="8" result="n"/><feComposite in="ramp" in2="n" operator="arithmetic" k2=".5" k3=".62"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 14 -8.8" result="m"/><feComposite in="s" in2="m" operator="in" result="w"/><feMorphology in="s" operator="erode" radius="3.2" result="core"/><feMerge><feMergeNode in="w"/><feMergeNode in="core"/></feMerge></filter>`;
 const inside = tile.side - 4;
-const printed = `${print}<rect x="2" y="2" width="${inside}" height="${inside}" rx="${tile.corner}" fill="${red}" filter="url(#print)"/>`;
-const plain = `<rect x="2" y="2" width="${inside}" height="${inside}" rx="${tile.corner}" fill="${red}"/>`;
+const printed = `${print}<rect x="2" y="2" width="${inside}" height="${inside}" rx="${tile.corner}" fill="${raspberry}" filter="url(#print)"/>`;
+const plain = `<rect x="2" y="2" width="${inside}" height="${inside}" rx="${tile.corner}" fill="${raspberry}"/>`;
 
 const svg = (body: string, title: string, width = tile.side, height = width) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${title}">\n<title>${title}</title>\n${body}\n</svg>\n`;
@@ -42,7 +42,7 @@ write("app-icon.svg", svg(printed + pair(true), icon));
 // Below 80 pixels the fold and the shadow go, so that the shape stays clear.
 write("app-icon-small.svg", svg(plain + pair(false), icon));
 // iOS rounds the corners itself, and a worn rim would show under its own.
-const square = `<rect width="${tile.side}" height="${tile.side}" fill="${red}"/>`;
+const square = `<rect width="${tile.side}" height="${tile.side}" fill="${raspberry}"/>`;
 write("app-icon-square.svg", svg(square + pair(true), icon));
 write("app-icon-square-small.svg", svg(square + pair(false), icon));
 // Android shows the middle two thirds of this, and may cut them to a circle.
@@ -50,7 +50,7 @@ write("app-icon-android-foreground.svg", svg(pair(true, 0.66), icon));
 
 const count = 4;
 const people = Array.from({ length: count }, (_, i) => `<path d="${shape(i)}"/>`).join("");
-write("logo.svg", svg(`<g fill="${red}" transform="translate(60 112)">${people}</g>`, "peoples.chat logo", (count - 1) * 100 + 120, 216));
+write("logo.svg", svg(`<g fill="${raspberry}" transform="translate(60 112)">${people}</g>`, "peoples.chat logo", (count - 1) * 100 + 120, 216));
 for (const [name, size] of [["logo.png", 1024], ["logo-512.png", 512], ["logo-152.png", 152]] as const) {
   const { status, error } = spawnSync("rsvg-convert", ["-w", `${size}`, "-o", join(assets, name), join(assets, "logo.svg")], { stdio: "inherit" });
   if (error) throw error;

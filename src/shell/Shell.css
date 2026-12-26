@@ -268,7 +268,7 @@ body:has(.pane-header[data-tone="group"]) .action-layer,
   justify-content: center;
 }
 
-/* Red on paper: it says hello where the person is. */
+/* Raspberry on paper: it says hello where the person is. */
 .tab-item[aria-current] {
   color: var(--color-hello);
 }

@@ -17,7 +17,7 @@ const patternName: Record<Stamp["pattern"], MessageKey> = {
 };
 const inkName: Record<Ink, MessageKey> = {
   leaf: "onboarding.ink-green",
-  hello: "onboarding.ink-red",
+  hello: "onboarding.ink-raspberry",
   plum: "onboarding.ink-plum",
   ember: "onboarding.ink-orange",
 };
