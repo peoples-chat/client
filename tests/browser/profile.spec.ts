@@ -401,7 +401,7 @@ test("a profile without a name, and its code", async ({ page }, testInfo) => {
   await shot(page, "share-empty", testInfo);
   await openSettings(page, testInfo, "long");
   await page.getByTestId("open-share").click();
-  await expect(page.getByTestId("add-here").getByTestId("profile-address")).toBeVisible();
+  await expect(page.getByTestId("add-here").getByTestId("letter")).toBeVisible();
   await fits(page);
   await shot(page, "share-long", testInfo);
 });

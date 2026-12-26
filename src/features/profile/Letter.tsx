@@ -2,6 +2,7 @@
 // An invitation is a letter: an airmail edge above and below, whom it is from over the code, and a stamp under it.
 import type { ReactNode } from "react";
 import { useT } from "../../i18n";
+import { Avatar } from "../../ui";
 import { frayed, logoWave, pathOf, person, type Point, seeded } from "../../ui/art/cut";
 import { torn } from "./qrArt";
 
@@ -64,15 +65,25 @@ const Trim = () => (
   </svg>
 );
 
+export interface Sender {
+  name: string;
+  publicKey: string;
+  src: string | null;
+}
+
 /**
- * `name`: who it is from, in the letter itself, as it may be passed on without the page around it. `theirs`: somebody else's
- * code, which says nothing in their name.
+ * `from`: whose it is, with their picture, in the letter itself, as it may be passed on without the page around it. `theirs`:
+ * somebody else's code, which says nothing in their name.
  */
-export function Letter({ name, theirs = false, children }: { name: string; theirs?: boolean; children: ReactNode }) {
+export function Letter({ from, theirs = false, children }: { from: Sender; theirs?: boolean; children: ReactNode }) {
+  const { name, publicKey, src } = from;
   const t = useT();
   return (
     <div className="qr-letter" data-testid="letter">
       <Trim />
+      <div className="qr-letter-picture">
+        <Avatar name={name} publicKey={publicKey} src={src} size={72} />
+      </div>
       <p className="qr-letter-title title-cut">{t(theirs ? "profile.letter-theirs" : "profile.letter-title", { name })}</p>
       {children}
       <svg className="qr-letter-stamp" viewBox={`0 0 ${stampSize.width} ${stampSize.height}`} aria-hidden="true">

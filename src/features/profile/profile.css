@@ -186,8 +186,18 @@
   rotate: 180deg;
 }
 
+/* As large a part of a small letter as of a large one, whatever size the avatar gives itself. */
+.qr-letter-picture {
+  margin-top: 4cqw;
+}
+
+.qr-letter-picture > .ui-avatar {
+  width: 22cqw !important;
+  height: 22cqw !important;
+}
+
 .qr-letter-title {
-  margin: 5cqw 12px -2cqw;
+  margin: 1.5cqw 12px -2cqw;
   font-size: 8.4cqw;
   text-align: center;
   text-wrap: balance;
@@ -465,16 +475,16 @@
   gap: 8px;
 }
 
-/* The letter is what the page is for: whose it is stands small above it, and all fits a phone. */
-.add-here .profile-name {
-  margin-top: 8px;
-  font-size: var(--text-title-page);
-}
-
 .add-here .own-code {
   padding-top: 12px;
 }
 
 .add-here .own-code-tile {
   width: min(316px, 100%);
+}
+
+.add-here-key {
+  padding: 6px var(--gutter-form) 12px;
+  display: flex;
+  justify-content: center;
 }

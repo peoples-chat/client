@@ -293,7 +293,10 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
             <NicknameRow accountIdHex={id} published={published} />
             <GroupsInCommonRow {...row} onOpenChat={openChat} />
             {/* 5.3.29: after Groups in common, before Block. */}
-            <ShareContactRow npub={member.npub} name={title} />
+            <ShareContactRow
+              npub={member.npub}
+              from={{ name: title, publicKey: id, src: profilePictureSrc(backend, scopeId, person.pictureUrl) }}
+            />
             <FollowRow scopeId={scopeId} accountIdHex={id} blocked={blocked} />
             <BlockUserSection scopeId={scopeId} accountIdHex={id} />
             {team && (

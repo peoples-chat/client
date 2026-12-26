@@ -53,7 +53,7 @@ describe("qrArt runs once per text", () => {
 
   it("once for the own code, which asks whether there is one and then draws it, across renders", () => {
     const npub = npubOf(round);
-    const view = (name: string) => <CodeToShow npub={npub} name={name} />;
+    const view = (name: string) => <CodeToShow npub={npub} from={{ name, publicKey: "ab".repeat(32), src: null }} />;
     const { rerender } = render(view("Ava"));
     expect(screen.getByTestId("qr-code")).toBeTruthy();
     rerender(view("Ava Lind"));

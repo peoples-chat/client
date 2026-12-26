@@ -924,7 +924,7 @@ describe("the own code and link", () => {
   });
 
   it("leave the link when the code cannot be made", () => {
-    render(<CodeToShow npub={"x".repeat(200)} name="Emil" />);
+    render(<CodeToShow npub={"x".repeat(200)} from={{ name: "Emil", publicKey: self.accountIdHex, src: null }} />);
     expect(screen.getByText("QR code unavailable")).toBeTruthy();
     expect(screen.getByTestId("copy-own-link")).toBeTruthy();
     expect(screen.queryByTestId("share-picture")).toBeNull();
@@ -949,7 +949,7 @@ describe("the own code and link", () => {
   });
 
   it("say when the picture could not be made", async () => {
-    render(<CodeToShow npub={self.npub} name="Emil" />);
+    render(<CodeToShow npub={self.npub} from={{ name: "Emil", publicKey: self.accountIdHex, src: null }} />);
     // jsdom draws nothing.
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     await press("share-picture");

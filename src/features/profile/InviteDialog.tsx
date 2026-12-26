@@ -2,7 +2,10 @@
 // White Noise has no invite links. A computer's "Invite people" (d-invite, #393): a new one-time invite link, shortened in the
 // middle with Copy, its code beside it, "Turn off link" and "Done".
 import { useEffect, useState } from "react";
+import { useActiveScopeId } from "../../app/context";
 import type { Invite } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
+import { profilePictureSrc } from "../../backend/people";
 import { useT } from "../../i18n";
 import { Button, Dialog, ErrorState, LoadingState } from "../../ui";
 import { useCopy } from "../../ui/Copy";
@@ -116,6 +119,9 @@ export function InviteDialog({
 function LinkAndCode({ link }: { link: string }) {
   const t = useT();
   const { state } = useAccounts();
+  const backend = useBackend();
+  const scopeId = useActiveScopeId();
+  const own = state.status === "ready" ? state.active : null;
   const { copied, copy } = useCopy(link);
   return (
     <div className="invite-link-and-code">
@@ -138,7 +144,13 @@ function LinkAndCode({ link }: { link: string }) {
         {state.status === "loading" ? (
           <LoadingState />
         ) : (
-          <Letter name={nameOf(state.status === "ready" && state.active ? state.active : { displayName: null, npub: null })}>
+          <Letter
+            from={{
+              name: nameOf(own ?? { displayName: null, npub: null }),
+              publicKey: own?.accountIdHex ?? "",
+              src: scopeId === null ? null : profilePictureSrc(backend, scopeId, own?.pictureUrl ?? null),
+            }}
+          >
             <QrCode text={link} label={t("people.invite-code")} />
           </Letter>
         )}

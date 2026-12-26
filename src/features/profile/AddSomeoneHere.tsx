@@ -10,20 +10,18 @@ import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Button, classes, ErrorState, Icon, LoadingState, Segments, Sheet } from "../../ui";
+import { Button, classes, CopyChip, ErrorState, Icon, LoadingState, Segments, Sheet } from "../../ui";
 import { useChatScope } from "../chats/useChats";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { ProfileScanner, useLeaveOnChat } from "../lock/scanner/Scanner";
 import { profileNpub } from "../conversation/messages/bech32";
 import { NewChatButton, type NewChatSheetProps } from "../people/NewChat";
 import { usableName } from "../people/identity";
-import { nameOf } from "../settings/account/rules";
+import { nameOf, short } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
 import { useShareText } from "../share/useShareText";
-import { Identity } from "./Identity";
 import "./profile.css";
-import { Letter } from "./Letter";
-import { profileAddress } from "./rules";
+import { Letter, type Sender } from "./Letter";
 import { CodeToShow, QrCode } from "./ShareProfile";
 import { useInviteDialog } from "./InviteDialog";
 import { inviteText, shareInviteText } from "./share";
@@ -100,29 +98,32 @@ function ScanTab({ onLeft }: { onLeft: () => void }) {
 }
 
 function MyCode({ account, mode }: { account: AccountItem; mode: HereMode }) {
+  const t = useT();
   const backend = useBackend();
   const scope = useChatScope();
-  // The picture and the address come when they are there; the code does not wait for them.
+  // The name and the picture come when they are there; the code does not wait for them.
   const { state } = useProfile(account.accountIdHex);
   const person = state.status === "ready" ? state.data : null;
   const scopeId = scope.state.status === "ready" ? (scope.state.data?.scopeId ?? null) : null;
-  const name = usableName(person?.profile?.displayName, person?.profile?.name) ?? nameOf(account);
+  const from = {
+    name: usableName(person?.profile?.displayName, person?.profile?.name) ?? nameOf(account),
+    publicKey: account.accountIdHex,
+    src: scopeId === null ? null : profilePictureSrc(backend, scopeId, person?.pictureUrl ?? null),
+  };
   const { npub } = account;
   return (
     <>
-      <Identity
-        name={name}
-        publicKey={account.accountIdHex}
-        npub={mode === "profile" ? npub : null}
-        avatarSize={72}
-        named={false}
-        src={scopeId === null ? null : profilePictureSrc(backend, scopeId, person?.pictureUrl ?? null)}
-        address={profileAddress(person?.profile?.nip05)}
-      />
       {/* Without a key there is nothing to show or to share. */}
-      {npub && mode === "profile" && <CodeToShow npub={npub} name={name} />}
+      {npub && mode === "profile" && (
+        <>
+          <CodeToShow npub={npub} from={from} />
+          <div className="add-here-key">
+            <CopyChip value={npub} display={short(npub, 14, 4)} name={t("profile.npub")} />
+          </div>
+        </>
+      )}
       {npub && mode === "invite" && scopeId !== null && (
-        <InviteCode key={scopeId} name={name} scopeId={scopeId} accountIdHex={account.accountIdHex} />
+        <InviteCode key={scopeId} from={from} scopeId={scopeId} accountIdHex={account.accountIdHex} />
       )}
       {npub && mode === "invite" && scope.state.status === "loading" && <LoadingState />}
     </>
@@ -169,7 +170,7 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
 }
 
 /** The code with a one-time invite link, "Turn off link" under it, and the link to share instead. */
-function InviteCode({ name, scopeId, accountIdHex }: { name: string; scopeId: string; accountIdHex: string }) {
+function InviteCode({ from, scopeId, accountIdHex }: { from: Sender; scopeId: string; accountIdHex: string }) {
   const t = useT();
   const native = useShareText();
   const { state, turnOff, renew } = useHereInvite(scopeId, accountIdHex);
@@ -183,7 +184,7 @@ function InviteCode({ name, scopeId, accountIdHex }: { name: string; scopeId: st
     <div className="own-code" data-testid="invite-code" data-state={state.kind}>
       <div className={classes("own-code-tile", state.kind !== "ready" && "own-code-tile-empty")}>
         {state.kind === "ready" && (
-          <Letter name={name}>
+          <Letter from={from}>
             <QrCode text={state.invite.link} label={t("profile.invite-code")} />
           </Letter>
         )}

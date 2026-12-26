@@ -90,10 +90,10 @@ No scrim: a sheet does not darken what is behind it.
   another app has bars, dots or a dashed line: sound waves, the typing bubble, the line at new messages, votes not cast.
 - **Icons** are solid, hand-cut, one colour: `Icon`. A new one is drawn in `design/print/icons.ts` and made with
   `node design/print/icons.ts`. Never an outline icon, an icon library or an emoji as an icon.
-- **An invitation is a letter**: an envelope with a striped edge, the code in lino, a stamp,
-  and "Ava wants to be on your wavelength", which is true for friends old and new. Never write that in the name of somebody who
-  did not send it. The code must stay scannable;
-  a test reads it with the app's own scanner. Do not make its marks thinner.
+- **An invitation is a letter**: an envelope with a striped edge, the sender's picture or seal, "Ava wants to be on your
+  wavelength", the code in lino, a stamp. The words are true for friends old and new. Never write them in the name of somebody
+  who did not send it, and leave the sender's address off. The code must stay scannable; a test reads it with the app's own
+  scanner. Do not make its marks thinner.
 - The logo is `Logo`. Do not redraw it, tilt it, recolour it or put it on a pattern.
 
 ## Movement
