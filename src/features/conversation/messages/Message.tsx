@@ -11,6 +11,7 @@ import { callLineView } from "../../calls/line";
 import { waitingKey } from "../../radio/rules";
 import { useT } from "../../../i18n";
 import { classes, Icon, Sheet } from "../../../ui";
+import type { PhotoCard } from "../../media/polaroid/Polaroids";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { MessageActions } from "./actions";
@@ -50,6 +51,8 @@ import { useDisplayLocale, useMarkdown } from "./useMarkdown";
 
 /** What other features draw inside a bubble. Without them a message says what it has. */
 export interface MessageParts {
+  /** The photos of a message that has nothing but photos, which lie on the page without a bubble. Null: it is a bubble. */
+  photos?(row: TimelineMessageRecord, card: PhotoCard): ReactNode;
   attachments?(row: TimelineMessageRecord): ReactNode;
   sticker?(row: TimelineMessageRecord): ReactNode;
   poll?(row: TimelineMessageRecord): ReactNode;
@@ -156,6 +159,7 @@ function Bubble({
   const mine = isMine(row, ownAccountIdHex);
   const state = deliveryState(row, ownAccountIdHex);
   const agent = useMemo(() => (kind === "agentActivity" ? agentEvent(row, t) : null), [kind, row, t]);
+  const [spills, setSpills] = useState(false);
   if (kind === "agentActivity" && !agent && !row.deleted) return null;
   // It travelled by radio (#1032); one of the user's that went neither way waits for a relay.
   const radio = message.radio ?? null;
@@ -177,18 +181,19 @@ function Bubble({
   // In a word at the user's newest message once it went out (U10), for a screen reader: everyone else sees the tick. One that waits keeps its clock, a failed one its
   // notice, and one that went by radio its radio line (m-chat-radio).
   const saysSent = newest && mine && state === "sent" && radio === null && !row.deleted;
-  const footerView = (
+  const footerSaying = (visible: boolean) => (
     <Footer
       row={row}
       state={state}
       mine={mine}
       mark={!row.deleted && !onFailed}
       actions={actions}
-      visible={saysTime}
+      visible={visible}
       radio={radio}
       waits={waits}
     />
   );
+  const footerView = footerSaying(saysTime);
   // In a group somebody else's messages have a lane beside them, with their picture at the end of their run and their
   // name, in their colour, at its start (MessageBubble.swift: GroupMessageIdentityLane, showsSenderName).
   // A poll is everybody's: a card as wide as the chat, without a lane.
@@ -197,8 +202,24 @@ function Bubble({
   const sender = !mine && group && cluster.startsCluster && (
     <Sender row={row} name={name} tone={toneOf(senderTones, row.sender)} actions={actions} />
   );
+  // Words that fit stand on the photo's own card. A quote, a link and what is longer are in a bubble below it.
+  const written = quote === null && !spills ? cardText(row) : null;
+  const below = quote !== null || (row.plaintext !== "" && written === null);
+  const photos =
+    kind === "chat" && !row.deleted && row.media.length > 0
+      ? parts?.photos?.(row, {
+          id: row.clientToken ?? row.messageIdHex,
+          sender: sender || null,
+          caption: written,
+          // A photo has its time on it, also in the middle of a run.
+          footer: below ? null : footerSaying(true),
+          onSpill: () => setSpills(true),
+        })
+      : null;
   const surface =
-    emoji !== null ? (
+    photos && !below ? (
+      photos
+    ) : emoji !== null ? (
       <div className="message-emoji" data-testid="standalone-emoji">
         {sender}
         <span>{emoji}</span>
@@ -213,7 +234,7 @@ function Bubble({
         )}
         data-testid="bubble"
       >
-        {sender}
+        {!photos && sender}
         {quote && (
           <button
             type="button"
@@ -226,7 +247,7 @@ function Bubble({
             <span className="message-quote-text">{quote.text}</span>
           </button>
         )}
-        <Content kind={kind} row={row} mine={mine} name={name} agent={agent} markdown={markdown} parts={parts} />
+        <Content kind={kind} row={row} mine={mine} name={name} agent={agent} markdown={markdown} parts={parts} without={photos ? "media" : undefined} />
         {footerView}
       </div>
     );
@@ -243,10 +264,20 @@ function Bubble({
           <div className="message-lane" data-testid="sender-lane">
             {cluster.endsCluster && <SenderAvatar row={row} name={name} actions={actions} />}
           </div>
-          {surface}
+          {photos && below ? (
+            <div className="message-with-photos">
+              {photos}
+              {surface}
+            </div>
+          ) : (
+            surface
+          )}
         </div>
       ) : (
-        surface
+        <>
+          {below && photos}
+          {surface}
+        </>
       )}
       {reactions && (reactions.items.length > 0 || reactions.omittedKinds > 0) && (
         <Reactions
@@ -273,6 +304,12 @@ function Bubble({
       )}
     </div>
   );
+}
+
+/** A caption that can be written on a photo's card: a line without links, mentions or anything else that has its own look. */
+export function cardText({ plaintext, sticker }: TimelineMessageRecord): string | null {
+  const text = plaintext.trim();
+  return text !== "" && text.length <= 80 && !sticker && !/[\n*_`~#>|[\]@\\]|:\/\/|www\.|nostr:/i.test(text) ? text : null;
 }
 
 /** A photo, a video, a voice message or a file of the user's that waits for a relay: media never goes by radio. */
@@ -347,6 +384,7 @@ function Content({
   agent,
   markdown,
   parts = {},
+  without,
 }: {
   kind: BubbleKind;
   row: TimelineMessageRecord;
@@ -355,6 +393,8 @@ function Content({
   agent: AgentEvent | null;
   markdown: BuiltMarkdown & { context: BuildContext };
   parts?: MessageParts;
+  /** What is shown elsewhere. */
+  without?: "media";
 }) {
   const t = useT();
   if (row.deleted) {
@@ -388,7 +428,7 @@ function Content({
   return (
     <>
       {row.sticker && (parts.sticker?.(row) ?? <span className="message-note">{t("messages.sticker")}</span>)}
-      {row.media.length > 0 && (parts.attachments?.(row) ?? <Attachments row={row} />)}
+      {row.media.length > 0 && without !== "media" && (parts.attachments?.(row) ?? <Attachments row={row} />)}
       {row.plaintext !== "" && (
         <>
           {parts.preview?.(row)}

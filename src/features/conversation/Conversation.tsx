@@ -243,6 +243,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       parts={{
         // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
         // A media message on its way shows what this device has of it, and how its upload goes (#1080).
+        // Photos lie on the page as polaroids.
+        photos: (one, card) => attachments.photos(one, card) ?? (emoji.attachments(one) ? null : media.photos(one, card)),
         attachments: (one) => attachments.part(one) ?? emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
@@ -256,6 +258,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     />
   );
 
+  /** The pattern of the page says where one is, as the colours do. */
+  const ground = byRadio ? "radio" : group && !noteToSelf ? "group" : "direct";
   const warmingUp = useRuntimeStarting();
   const callsAvailable = useCallsOffered();
   const header = open.state.window?.header;
@@ -337,6 +341,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         </ActionRow>
       )}
       renderRoot={message}
+      ground={ground}
     />
   );
 
@@ -373,6 +378,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           <Timeline
             ref={timeline}
             open={threads.main}
+            ground={ground}
             renderMessage={(row) => (
               <>
                 {boundary?.messageIdHex === row.message.timeline.messageIdHex && (

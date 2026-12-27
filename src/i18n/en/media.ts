@@ -26,9 +26,11 @@ export const media = {
   ok: "OK",
   "open-attachment": "Open attachment",
   "page-of": "{page} of {total}",
+  pile: { one: "{count} photo", other: "{count} photos" },
   "play-gif": "Play again",
   "play-video": "Play video",
   previous: "Previous",
+  "put-back": "Put it back",
   save: "Save",
   "save-failed": "Couldn't save media.",
   "save-to-phone": "Save to phone",
@@ -44,4 +46,5 @@ export const media = {
   "via-giphy-by": "via GIPHY · {name}",
   video: "Video attachment",
   viewer: "Media viewer",
+  "whole-picture": "See the whole picture",
 } as const;

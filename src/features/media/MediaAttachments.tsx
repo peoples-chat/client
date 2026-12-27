@@ -14,6 +14,8 @@ import { displaySize, durationLabel, gridOf, imageByteLimit, isGalleryItem, type
 import { RetryIcon } from "./RetryIcon";
 import { VoiceMessage } from "../voice/VoiceMessage";
 import { decodeThumbhash } from "./thumbhash";
+import { type PhotoCard, Polaroids } from "./polaroid/Polaroids";
+import { card as polaroid } from "./polaroid/pile";
 import { useAttachment, useVisible } from "./useAttachment";
 
 export interface MediaPlace {
@@ -58,6 +60,40 @@ export function MediaAttachments({ row, mine, place }: { row: TimelineMessageRec
         return <DocumentRow key={item.id} item={item} place={place} extent={extent} />;
       })}
     </div>
+  );
+}
+
+const picture: Size = { width: polaroid.picture, height: polaroid.picture };
+
+/** The photos of a message that has nothing but photos. Null: it has something else too, and stays a bubble. */
+export function photosOf(row: TimelineMessageRecord): MediaItem[] | null {
+  const items = slotsOf(row).map((slot) => (slot.type === "item" && isGalleryItem(slot.item) && slot.item.kind === "image" ? slot.item : null));
+  return items.length > 0 && items.every((item) => item !== null) ? items : null;
+}
+
+export function PhotoPile({
+  photos,
+  card,
+  mine,
+  place,
+  onLook,
+}: {
+  photos: MediaItem[];
+  card: PhotoCard;
+  mine: boolean;
+  place: MediaPlace;
+  onLook: () => void;
+}) {
+  const near = useMemo((): MediaPlace => ({ ...place, open: onLook }), [place, onLook]);
+  return (
+    <Polaroids
+      card={card}
+      count={photos.length}
+      picture={(index) => {
+        const item = photos[index];
+        return item && <Tile key={item.id} item={item} mine={mine} place={near} size={picture} />;
+      }}
+    />
   );
 }
 

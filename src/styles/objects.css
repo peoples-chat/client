@@ -1,0 +1,284 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Real things that lie on the page: polaroids. Only here is anything lit, shaded or blurred (docs/brand.md, Objects). How a
+   polaroid is lit is in the pictures in objects/, so that nothing is worked out while it moves. */
+.polaroids {
+  --color-text: #3a2a2c;
+  --message-muted: #6a5450;
+  --color-text-muted: #6a5450;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 244px;
+  height: 297px;
+  margin: 5px 5px 9px;
+  color: var(--color-text);
+  text-align: start;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.polaroids-many {
+  margin: 11px 12px 16px;
+  touch-action: pan-y;
+}
+
+.polaroid-deck,
+.polaroid,
+.polaroid-card {
+  position: absolute;
+  inset: 0;
+}
+
+.polaroid-card {
+  overflow: hidden;
+  background: url("./objects/polaroid-card.webp") 0 0 / 100% 100%;
+}
+
+.polaroid-shadow {
+  position: absolute;
+  left: -10px;
+  top: -9px;
+  width: 264px;
+  height: 318px;
+  background: url("./objects/polaroid-near.webp") 0 0 / 100% 100%;
+  opacity: 0.5;
+  transform: translate(2px, 4px);
+  pointer-events: none;
+}
+
+.polaroid-shadow-far {
+  left: -38px;
+  top: -37px;
+  width: 320px;
+  height: 374px;
+  background-image: url("./objects/polaroid-far.webp");
+  opacity: 0;
+  transform: translate(5px, 8px);
+}
+
+.polaroid-picture {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  width: 220px;
+  height: 220px;
+  overflow: hidden;
+  border-radius: 1.5px;
+  background: #1d1614;
+}
+
+/* The picture sits a hair below the card, and darkens a little to its corners. */
+.polaroid-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("./objects/polaroid-shade.webp") 0 0 / 100% 100%;
+  pointer-events: none;
+}
+
+.polaroid-picture .media-tile {
+  max-width: none;
+  border-radius: 0;
+  cursor: zoom-in;
+}
+
+.polaroid-picture .media-tile:active {
+  transform: none;
+}
+
+.polaroid-picture .media-tile:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -5px;
+}
+
+/* The light it catches is off the screen: it shows only while the polaroid is at an angle, never on one that lies still. */
+.polaroid-shine {
+  position: absolute;
+  left: -40%;
+  top: 0;
+  z-index: 0;
+  width: 180%;
+  height: 100%;
+  visibility: hidden;
+  background: linear-gradient(112deg, #fff0 27%, #ffffff40 41%, #ffffff66 50%, #ffffff2b 55%, #fff0 56.5%, #fff0 60%, #ffffff2b 61%, #fff0 72%);
+  transform: translateX(-90%);
+  pointer-events: none;
+}
+
+/* At half strength on the picture: it is somebody's photo. */
+.polaroid-picture .polaroid-shine {
+  left: -109.6px;
+  top: -14px;
+  z-index: 1;
+  width: 439.2px;
+  height: 297px;
+  opacity: 0.5;
+}
+
+:is(.polaroids-near, .polaroids-flying, .polaroids-tilted, .polaroid-going) .polaroid-shine {
+  visibility: visible;
+}
+
+.polaroid-caption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 239px;
+  bottom: 7px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.polaroid-words {
+  max-height: 2.36em;
+  overflow: hidden;
+  font-size: min(var(--text-chip), 17px);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.polaroid-words .message-sender {
+  display: inline;
+  margin-inline-end: 6px;
+  color: inherit;
+  font-size: inherit;
+}
+
+.polaroid-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: min(var(--text-caption), 14px);
+}
+
+.polaroid-foot .message-meta {
+  align-self: auto;
+  color: inherit;
+  font-size: inherit;
+}
+
+.polaroid-number {
+  margin-inline-end: auto;
+  font-weight: 700;
+}
+
+.polaroid-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 3.5px;
+  background: #3f210a;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A layer of its own, only while it moves or can. */
+.polaroids-many :is(.polaroid, .polaroid-shine),
+.polaroids-tilted :is(.polaroid-card, .polaroid-shine, .polaroid-shadow),
+:is(.polaroids-near, .polaroids-flying) :is(.polaroid-deck, .polaroid-shine) {
+  will-change: transform;
+}
+
+.polaroids-flying {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+}
+
+/* On the radio it is the kind with a black frame. */
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"])) .polaroids,
+.polaroids-night {
+  --color-text: #fcf6e8;
+  --message-muted: #fcf6e8;
+  --color-text-muted: #fcf6e8;
+}
+
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"])) .polaroid-card,
+.polaroids-night .polaroid-card {
+  background-image: url("./objects/polaroid-card-night.webp");
+}
+
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"])) .polaroid-shadow,
+.polaroids-night .polaroid-shadow {
+  background-image: url("./objects/polaroid-near-night.webp");
+}
+
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"])) .polaroid-shadow-far,
+.polaroids-night .polaroid-shadow-far {
+  background-image: url("./objects/polaroid-far-night.webp");
+}
+
+.polaroids-night .polaroid-dim {
+  background: #000000;
+}
+
+/* From close by. The eye is on the polaroid: what lies on the table behind it is darker, and out of focus. */
+.look,
+.look-haze,
+.look-back,
+.look-air {
+  position: fixed;
+  inset: 0;
+}
+
+.look {
+  z-index: 100;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+}
+
+.look-haze {
+  background: #3f210a75;
+  opacity: 0;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.look:has(.polaroids-night) .look-haze {
+  background: #00000085;
+}
+
+.look-back {
+  width: 100%;
+  cursor: zoom-out;
+}
+
+.look-air {
+  pointer-events: none;
+}
+
+.look-near {
+  position: absolute;
+  isolation: isolate;
+}
+
+.look-near .polaroids {
+  margin: 0;
+}
+
+.look-near .polaroid-dim {
+  will-change: opacity;
+}
+
+.look-foot {
+  position: absolute;
+  inset: auto 0 max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.look-foot > * {
+  pointer-events: auto;
+}
+
+/* Ready but not quite seen, so that the browser has it all drawn when it is needed. */
+.look-waits :is(.look-air, .look-haze) {
+  opacity: 0.004 !important;
+}

@@ -635,6 +635,7 @@ button.radio-card-top:focus-visible {
 .shell[data-radio],
 .main.main:has(> .pane-header[data-tone="radio"]) {
   --color-bg: var(--color-night);
+  --color-ground: var(--color-ground-night);
   --color-surface-raised: var(--color-night-slip);
   --color-surface-muted: var(--color-night-slip);
   --color-field: var(--color-night);

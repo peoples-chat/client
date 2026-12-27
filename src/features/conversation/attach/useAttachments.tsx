@@ -30,7 +30,8 @@ import { chooseFiles, releaseChosen } from "./chooseFiles";
 import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
 import { outgoingIdOf } from "./outgoing";
-import { OutgoingAttachments } from "./OutgoingAttachments";
+import type { PhotoCard } from "../../media/polaroid/Polaroids";
+import { OutgoingAttachments, outgoingPhotos, OutgoingPolaroids } from "./OutgoingAttachments";
 import { Tray } from "./Tray";
 
 /** The options other features open; one that is not given is not offered. */
@@ -54,6 +55,8 @@ export interface Attachments {
   button: ReactNode;
   /** The attachments of a media message on its way (#1080), for its bubble; null for any other row. */
   part: (row: TimelineMessageRecord) => ReactNode;
+  /** The same as polaroids, when it has nothing but photos. */
+  photos: (row: TimelineMessageRecord, card: PhotoCard) => ReactNode;
   /** The camera of m-chat, for a phone's empty composer: the system camera. Null where there is none or media cannot be sent. */
   camera: ReactNode;
   /** For the composer's `attachments`. */
@@ -215,6 +218,11 @@ export function useAttachments({
       const id = outgoingIdOf(row.messageIdHex);
       const item = id === null ? undefined : outgoing.list(groupIdHex).find((one) => one.id === id);
       return item ? <OutgoingAttachments outgoing={item} scopeId={scopeId} /> : null;
+    },
+    photos(row, card) {
+      const id = outgoingIdOf(row.messageIdHex);
+      const item = id === null ? undefined : outgoing.list(groupIdHex).find((one) => one.id === id);
+      return item && outgoingPhotos(item) ? <OutgoingPolaroids outgoing={item} scopeId={scopeId} card={card} /> : null;
     },
     camera: accepts && options.includes("camera") ? <CameraButton onFiles={(files) => add(files, "picked")} /> : null,
     composer: {

@@ -81,7 +81,7 @@ function HoldableRow({ acting, row, children }: { acting: Acting; row: TimelineR
       acting.bubble.showReactions?.(messageIdHex, emoji);
       return;
     }
-    const bubble = root.current?.querySelector(".message-bubble, .message-emoji");
+    const bubble = root.current?.querySelector(".polaroids, .message-bubble, .message-emoji");
     if (!bubble) return;
     acting.openMenu({
       messageIdHex,

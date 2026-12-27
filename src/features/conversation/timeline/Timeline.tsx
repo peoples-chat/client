@@ -25,6 +25,9 @@ import { pinnedOpacity } from "./datePinning";
 import { dayHeadings, dayLabel, nextDay, startOfDay, type DayHeadings } from "./days";
 import "./timeline.css";
 import type { OpenConversation } from "./useConversationWindow";
+import type { GroundKind } from "../page/ground";
+import { usePage } from "../page/usePage";
+import type { Arrivals } from "../page/arrivals";
 import { createTimelineViewport, type Place, type TimelineViewport } from "./viewport";
 
 export interface TimelineRow {
@@ -47,6 +50,8 @@ export interface TimelineHandle {
 export interface TimelineProps {
   open: OpenConversation;
   renderMessage: (row: TimelineRow) => ReactNode;
+  /** The pattern of the page behind the messages. */
+  ground?: GroundKind;
   /** In place of "No messages yet", such as an invitation. */
   empty?: ReactNode;
   /** Above the first message, once there is nothing older to load, such as the timer line of m-chat. */
@@ -85,18 +90,29 @@ function useToday(): number {
   return today;
 }
 
+interface Before {
+  place: Place | null;
+  landing: ReturnType<Arrivals["before"]>;
+}
+
 /** React says only to a class where things were before it changes them. */
-class KeepPlace extends Component<{ viewport: TimelineViewport; days: DayHeadings; children: ReactNode }> {
+class KeepPlace extends Component<{ viewport: TimelineViewport; arrivals: Arrivals; days: DayHeadings; children: ReactNode }, object, Before> {
   override componentDidMount() {
     this.props.viewport.committed(null, this.props.days);
   }
 
-  override getSnapshotBeforeUpdate(): Place | null {
-    return this.props.viewport.capture();
+  override getSnapshotBeforeUpdate(): Before {
+    const { viewport, arrivals } = this.props;
+    const place = viewport.capture();
+    const landing = arrivals.before(place?.atBottom ?? false);
+    // A glide that was stopped had moved what was measured.
+    return { place: landing ? place : viewport.capture(), landing };
   }
 
-  override componentDidUpdate(_props: unknown, _state: unknown, before: Place | null) {
-    this.props.viewport.committed(before, this.props.days);
+  override componentDidUpdate(_props: unknown, _state: unknown, { place, landing }: Before) {
+    const { viewport, arrivals, days } = this.props;
+    viewport.committed(place, days);
+    arrivals.after(landing, viewport.follows());
   }
 
   override render() {
@@ -193,11 +209,13 @@ function NoMessages({
   );
 }
 
+const keyOf = ({ timeline }: ConversationMessage) => timeline.clientToken ?? timeline.messageIdHex;
+
 /** The space above a message: White Noise's standard density (whitenoise-ios/Core/AppDensity.swift), which has no setting here. */
 const clusterGap = 10;
 const rowGap = 10;
 
-function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, start, ref }: Omit<TimelineProps, "empty">) {
+function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ground = "direct", start, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();
   const { locale } = useLanguage();
   const today = useToday();
@@ -206,6 +224,7 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
   const messages = useMemo(() => shownMessages(all ?? [], blockedAuthors), [all, blockedAuthors]);
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const { sheet, canvas, arrivals } = usePage(scroller, ground);
 
   const visible = useRef(onVisible);
   useLayoutEffect(() => {
@@ -249,7 +268,7 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
 
   const label = (day: number) => dayLabel(day, Date.now(), locale, t);
   return (
-    <KeepPlace viewport={viewport} days={days}>
+    <KeepPlace viewport={viewport} arrivals={arrivals} days={days}>
       <div className="timeline" data-testid="timeline">
         <section
           ref={attach}
@@ -260,6 +279,8 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
           data-testid="timeline-scroller"
         >
           <div ref={content} className="timeline-content">
+            <div ref={sheet} className="timeline-sheet">
+            <canvas ref={canvas} className="timeline-ground" data-kind={ground} aria-hidden="true" data-testid="ground" />
             {(state.window?.hasMoreBefore || state.loadingOlder) && (
               <PageEdge loading={state.loadingOlder} label={t("timeline.loading-older")} testId="older-edge" />
             )}
@@ -271,7 +292,8 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
                 const cluster = clusters.get(id) ?? { startsCluster: true, endsCluster: true };
                 const gap = cluster.startsCluster ? clusterGap : rowGap;
                 return (
-                  <li key={id} style={index === 0 || heading ? undefined : { paddingTop: gap }}>
+                  // One that is sent keeps its place on the page when MDK's own row takes over (`clientToken`).
+                  <li key={keyOf(message)} data-row={keyOf(message)} style={index === 0 || heading ? undefined : { paddingTop: gap }}>
                     {heading && (
                       <h3 className="timeline-date" data-heading-id={heading.id} data-testid="day-heading">
                         {label(heading.day)}
@@ -303,6 +325,7 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
             {(state.window?.hasMoreAfter || state.loadingNewer) && (
               <PageEdge loading={state.loadingNewer} label={t("timeline.loading-newer")} testId="newer-edge" />
             )}
+            </div>
           </div>
         </section>
         <PinnedDateLabel viewport={viewport} days={days} label={label} />

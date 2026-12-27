@@ -8,6 +8,7 @@ import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { classes, Icon, type IconName, Spinner } from "../../../ui";
 import { kindOf, type MediaKind } from "../../media/rules";
+import { type PhotoCard, Polaroids } from "../../media/polaroid/Polaroids";
 import "./attach.css";
 import type { Outgoing } from "./outgoing";
 import { readOutgoingPicture, rememberedPicture } from "./preview";
@@ -49,6 +50,50 @@ export function OutgoingAttachments({ outgoing, scopeId }: { outgoing: Outgoing;
           data-testid="outgoing-progress"
         />
       )}
+    </div>
+  );
+}
+
+/** Photos on their way are polaroids already, as they will be when they are sent. Null: there is something else too. */
+export function outgoingPhotos(outgoing: Outgoing): boolean {
+  return (
+    outgoing.attachments.length > 0 &&
+    outgoing.attachments.every(({ mediaType, fileName }) => kindOf(mediaType, fileName) === "image" && !/gif$/i.test(mediaType))
+  );
+}
+
+export function OutgoingPolaroids({ outgoing, scopeId, card }: { outgoing: Outgoing; scopeId: string; card: PhotoCard }) {
+  const t = useT();
+  const { state, progress } = outgoing;
+  const sending = state.type !== "failed";
+  return (
+    <div
+      role="group"
+      aria-label={t(sending ? "attach.outgoing-sending" : "attach.outgoing-failed")}
+      aria-busy={sending || undefined}
+      data-testid="outgoing-media"
+      data-state={state.type}
+    >
+      <Polaroids
+        card={card}
+        count={outgoing.attachments.length}
+        picture={(index, shown) => (
+          <>
+            <ul className="outgoing-photo">
+              <OutgoingTile outgoing={outgoing} index={index} scopeId={scopeId} />
+            </ul>
+            {shown && state.type === "sending" && !outgoing.handingOver && (
+              <progress
+                className="attach-tile-progress"
+                max={1}
+                value={progress ?? undefined}
+                aria-label={t("attach.outgoing-sending")}
+                data-testid="outgoing-progress"
+              />
+            )}
+          </>
+        )}
+      />
     </div>
   );
 }
