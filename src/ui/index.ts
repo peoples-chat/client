@@ -2,6 +2,7 @@
 // The design system. Screens import from here. How it is used: docs/brand.md.
 import "./ui.css";
 import "../styles/print.css";
+import "../styles/objects.css";
 
 export { LiveArt } from "./art/LiveArt";
 export { Avatar, type AvatarTone } from "./Avatar";

@@ -217,6 +217,7 @@ test.describe("in the app", () => {
     const picture = page.getByTestId("timeline-row").filter({ hasText: "The mast is finally up." }).getByTestId("media-tile");
     await picture.scrollIntoViewIfNeeded();
     await picture.click();
+    await page.getByTestId("look-open").click();
     const viewer = page.getByTestId("viewer");
     await expect(viewer).toBeVisible();
     await shot(page, "viewer", testInfo);

@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The page of a chat: ground.ts draws the pattern, and what lands is drawn in the layer over the messages and the composer. */
+.timeline-ground {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  color: var(--color-ground);
+  pointer-events: none;
+}
+
+.timeline-ground[data-kind="group"] {
+  color: var(--color-ground-group);
+}
+
+/* Its place is there, and it is still to come. */
+.timeline-soon .timeline-row {
+  visibility: hidden;
+}
+
+.page-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stamp-canvas,
+.sticker-roll {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sticker-back {
+  fill: var(--color-surface-muted);
+  stroke: var(--color-border);
+}
+
+.sticker-ridge {
+  fill: var(--color-border);
+}

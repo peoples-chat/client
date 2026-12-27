@@ -401,3 +401,16 @@
   font-weight: 600;
   pointer-events: none;
 }
+
+/* On a polaroid's picture (OutgoingPolaroids). */
+.outgoing-photo,
+.outgoing-photo > .attach-tile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  list-style: none;
+}

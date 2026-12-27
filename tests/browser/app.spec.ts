@@ -204,6 +204,8 @@ test.describe("a conversation in the app", () => {
     await picture.scrollIntoViewIfNeeded();
     await shotOfChat(page, "conversation-after", testInfo);
     await picture.click();
+    // First the polaroid from close by, and from there the whole picture.
+    await page.getByTestId("look-open").click();
     const viewer = page.getByTestId("viewer");
     await expect(viewer).toBeVisible();
     await expect(viewer.getByTestId("viewer-caption")).toHaveText("The mast is finally up.");

@@ -20,8 +20,9 @@ When in doubt, choose the simpler and quieter. The charm is in the edges and the
 1. **Marks are there or not.** Nothing is see-through: no `opacity` between 0 and 1, no translucent colours, no gradients, no
    blur, no glass. Something fades by getting *smaller or slimmer*, and what matters less is smaller, not paler.
    A pale tint counts as see-through too: the open chat is printed in the full ink of its header.
+   The one exception is a real thing that lies on the page: see Objects.
 2. **Nothing textured behind words.** Texture is on edges and in drawings. Only the page's own grain (`print.css`) lies over
-   everything, and it is too faint to see while reading.
+   everything, and it is too faint to see while reading. The pattern of a chat's page is around the messages, never behind words.
 3. **What comes to you is paper. What you do is ink.** Paper has a cut edge and a short shadow. Ink has a worn edge and no
    shadow. Never both, never neither: no surface has a machine's straight edge or round corner, the row under the pointer included.
 4. **Colour says where you are** (below). It is never decoration.
@@ -73,6 +74,26 @@ Nothing may reach outside its box to the right or below, or the page scrolls. Sh
 
 No scrim: a sheet does not darken what is behind it.
 
+## The page of a chat
+
+- The page has a pattern that says where you are, as the colours do: **half moons** between two people, **meadow** in a group,
+  **rain** on radio. It is one solid ink a shade off the page (`--color-ground`), its marks at their slimmest. Do not make it
+  stronger: it should only be noticed when it moves.
+- Where a message lands a wave runs out from its outline: the marks grow a little and shrink again. Far away is smaller, not fainter.
+- Paper, ink, grain and messages are **one sheet**. They scroll and glide together (`src/features/conversation/page/`).
+
+## Objects
+
+Some things are not prints but real: the **stamp** that prints what a person sends, and the **polaroids** that photos are.
+Only these are lit, shaded, turned in depth and out of focus. They are what they look like, so:
+
+- They keep their real shape. A polaroid is 88 by 107 mm with a square picture, wherever it is; the whole picture is in the viewer.
+- They lie on top of the paper, so they have no paper grain. On radio a polaroid has a black frame.
+- One light, from above. A shine is only on what is turned, never on what lies still.
+- What a photo says (who, the words, the time) stands on its card. Longer words, a link or a quote are in a bubble below it.
+- Their look is in `src/styles/objects.css` and in pictures made beforehand (`src/styles/objects/`), never worked out while they move.
+- Nothing else becomes an object because it can. A new one is something people have held in their hands.
+
 ## Type
 
 - **Peoples Cut** (`--font-title`): titles, names at the top, large buttons, the wordmark. Never under about 19 px, never in
@@ -108,6 +129,9 @@ No scrim: a sheet does not darken what is behind it.
 
 - It moves like paper and people: slides, a wave through the arms, a small overshoot that settles. No fades, no glow, no
   spinning, no bouncing for its own sake.
+- A new message: the chat glides up to make room, and only then does the message come. **What comes to you is rolled on like a
+  sticker**, from the sender's corner. **What you send is stamped**, in one swing. A photo is put down. Nothing else moves
+  meanwhile. Several at once, or while the reader is further up, are simply there.
 - Quick to answer: 120 to 250 ms. One thing moves at a time, and it never makes anyone wait.
 - A notification nobody asked for may take its time: it slides in from above in 400 ms and out again in 300. It never pops.
 - Header, content and footer move together. Nothing jumps when a transition ends.

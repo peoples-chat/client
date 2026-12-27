@@ -30,6 +30,16 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  /* What glides up from below makes the page no longer. */
+  overflow-y: clip;
+}
+
+/* Paper, ink and messages are one sheet, and move as one (page/ground.ts, page/arrivals.ts). */
+.timeline-sheet {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   justify-content: flex-end;
   padding: 14px 16px 10px;
 }
@@ -37,6 +47,8 @@
 .timeline-rows {
   margin: 0;
   padding: 0;
+  /* Over the pattern. */
+  position: relative;
   display: flex;
   flex-direction: column;
   list-style: none;
@@ -160,7 +172,7 @@ li:not(:first-child) > .timeline-date {
 }
 
 @media (min-width: 900px) {
-  .timeline-content {
+  .timeline-sheet {
     padding: 20px 24px 16px;
   }
 

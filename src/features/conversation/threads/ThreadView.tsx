@@ -8,6 +8,8 @@ import { userFacingError, useT } from "../../../i18n";
 import { BackButton, EmptyState, ErrorState, Icon, LoadingState } from "../../../ui";
 import { singleLine } from "../../chats/text";
 import { Composer } from "../composer/Composer";
+import type { GroundKind } from "../page/ground";
+import { usePage } from "../page/usePage";
 import { isMine, mediaLabel, nameOf } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
@@ -28,9 +30,10 @@ export interface ThreadViewProps {
   /** The root, without the menu: its Reply would answer outside the thread, and Reply in thread is where the reader is. */
   renderRoot: (row: TimelineRow) => ReactNode;
   blockedAuthors?: ReadonlySet<string>;
+  ground?: GroundKind;
 }
 
-export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage, renderRoot, blockedAuthors = nobody }: ThreadViewProps) {
+export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage, renderRoot, blockedAuthors = nobody, ground = "direct" }: ThreadViewProps) {
   const t = useT();
   const { current, placement, depth } = threads;
   const { window } = open.state;
@@ -40,6 +43,7 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
   const root = found ? inThread(found) : null;
   const replies = useMemo(() => threadMessages(all ?? [], current), [all, current]);
   const scroller = useRef<HTMLElement>(null);
+  const { sheet, canvas } = usePage(scroller, ground);
 
   // A thread opens at its newest answer, and follows the ones that come while the reader is there.
   const end = useRef(true);
@@ -132,7 +136,12 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
           end.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
         }}
       >
-        <div className="timeline-content">{body}</div>
+        <div className="timeline-content">
+          <div ref={sheet} className="timeline-sheet">
+            <canvas ref={canvas} className="timeline-ground" data-kind={ground} aria-hidden="true" />
+            {body}
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -472,6 +472,9 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
       measure();
     },
 
+    /** Whether the reader is at the end, and stays there. */
+    follows: () => atBottom && !movedAway && !userScrolling,
+
     /** The down arrow. */
     async scrollDown() {
       const now = stops();

@@ -374,10 +374,25 @@ body::after {
   inset: 0;
   z-index: 1000;
   background: url("./print/grain.webp") 0 0 / 360px;
+  clip-path: var(--page-hole, none);
   pointer-events: none;
 }
 
-body:has(.media-viewer, .call-picture, .scanner)::after {
+/* The page of an open chat takes its grain along when it moves (page/ground.ts). */
+.timeline-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: url("./print/grain.webp") 0 var(--grain-at, 0) / 360px;
+  pointer-events: none;
+}
+
+body:has(> .ui-scrim, > .action-layer)::after {
+  clip-path: none;
+}
+
+body:has(.look, .media-viewer, .call-picture, .scanner)::after {
   content: none;
 }
 

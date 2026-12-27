@@ -514,6 +514,7 @@ describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
     const tile = await screen.findByTestId("media-tile");
     await waitFor(() => expect(tile.getAttribute("data-state")).toBe("ready"));
     fireEvent.click(tile);
+    fireEvent.click(await screen.findByTestId("look-open"));
     const viewer = await screen.findByTestId("viewer");
     fireEvent.click(await within(viewer).findByTestId("viewer-forward"));
     expect(screen.queryByTestId("viewer")).toBeNull();

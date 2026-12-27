@@ -5,6 +5,10 @@
   color-scheme: light;
 
   --color-bg: #f4ead6;
+  /* The pattern on the page of a chat, and of a group: a shade off the page, and solid. */
+  --color-ground: #e3cfac;
+  --color-ground-group: #d9d5a8;
+  --color-ground-night: #46352f;
   --color-surface-raised: #fcf6e8;
   --color-surface-muted: #fcf6e8;
   --color-bubble-in: #fcf6e8;
@@ -178,6 +182,8 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --color-bg: #1f1617;
+    --color-ground: #35272a;
+    --color-ground-group: #2f2f1c;
     --color-surface-raised: #2d2122;
     --color-surface-muted: #35282a;
     --color-bubble-in: #3a2c2c;
@@ -225,6 +231,8 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --color-bg: #1f1617;
+  --color-ground: #35272a;
+  --color-ground-group: #2f2f1c;
   --color-surface-raised: #2d2122;
   --color-surface-muted: #35282a;
   --color-bubble-in: #3a2c2c;

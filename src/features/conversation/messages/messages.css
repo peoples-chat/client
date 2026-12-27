@@ -679,3 +679,18 @@ button.message-chip::before {
   font-size: var(--text-meta);
   text-align: end;
 }
+
+/* Photos with more words than their card has room for. */
+.message-with-photos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.message:has(.polaroids) {
+  max-width: none;
+}
+
+.message:has(.polaroids) .message-bubble {
+  max-width: min(282px, 82vw);
+}

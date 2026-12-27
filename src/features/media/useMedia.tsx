@@ -9,7 +9,9 @@ import { isMine } from "../conversation/messages/rules";
 import type { OpenConversation } from "../conversation/timeline/useConversationWindow";
 import { RemoteGifView } from "./Gif";
 import { remoteGif } from "./giphy";
-import { MediaAttachments, type MediaPlace } from "./MediaAttachments";
+import { MediaAttachments, type MediaPlace, PhotoPile, photosOf } from "./MediaAttachments";
+import { Look } from "./polaroid/Look";
+import type { PhotoCard } from "./polaroid/Polaroids";
 import "./media.css";
 import type { MediaItem } from "./rules";
 import { Viewer } from "./Viewer";
@@ -33,9 +35,11 @@ export interface MediaOptions {
 export interface Media {
   /** For the bubbles' `parts`. */
   attachments: (row: TimelineMessageRecord) => ReactNode;
+  /** For the messages' `parts`: photos, which need no bubble. */
+  photos: (row: TimelineMessageRecord, card: PhotoCard) => ReactNode;
   /** For the bubbles' `parts`: in place of a text that is a GIF. */
   text: (row: TimelineMessageRecord) => ReactNode;
-  /** The viewer. */
+  /** The viewer, or a photo seen from close by. */
   layer: ReactNode;
 }
 
@@ -44,12 +48,15 @@ const nobody: ReadonlySet<string> = new Set();
 export function useMedia(options: MediaOptions): Media {
   const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage, deleteFlow, forward } = options;
   const [opening, setOpening] = useState<MediaItem | null>(null);
+  /** The message whose photos are looked at, and those photos. */
+  const [looking, setLooking] = useState<{ id: string; messageIdHex: string; photos: MediaItem[] } | null>(null);
   const intent = useRef(0);
   // Another conversation starts with nothing open, and nothing about to be.
   useEffect(
     () => () => {
       intent.current += 1;
       setOpening(null);
+      setLooking(null);
     },
     [scopeId, groupIdHex],
   );
@@ -62,13 +69,30 @@ export function useMedia(options: MediaOptions): Media {
     [blocked, accountIdHex, groupIdHex],
   );
 
+  const lookedAt = looking && shown?.messages.find(({ timeline }) => timeline.messageIdHex === looking.messageIdHex)?.timeline;
+  const [first] = looking?.photos ?? [];
+
   return {
+    photos: (row, card) => {
+      const photos = photosOf(row);
+      return (
+        photos && (
+          <PhotoPile
+            photos={photos}
+            card={card}
+            mine={isMine(row, accountIdHex)}
+            place={place}
+            onLook={() => setLooking({ id: card.id, messageIdHex: row.messageIdHex, photos })}
+          />
+        )
+      );
+    },
     attachments: (row) => <MediaAttachments row={row} mine={isMine(row, accountIdHex)} place={place} />,
     text: (row) => {
       const gif = remoteGif(row.plaintext);
       return gif && <RemoteGifView key={gif.url} gif={gif} mine={isMine(row, accountIdHex)} />;
     },
-    layer: opening && (
+    layer: opening ? (
       <Viewer
         key={opening.id}
         scopeId={scopeId}
@@ -81,6 +105,20 @@ export function useMedia(options: MediaOptions): Media {
         forward={forward}
         onClose={() => setOpening(null)}
       />
+    ) : (
+      looking && (
+        <Look
+          key={looking.id}
+          id={looking.id}
+          count={looking.photos.length}
+          gone={!lookedAt || lookedAt.deleted || (first !== undefined && isHidden(first))}
+          onOpen={(index) => {
+            setLooking(null);
+            setOpening(looking.photos[index] ?? null);
+          }}
+          onClose={() => setLooking(null)}
+        />
+      )
     ),
   };
 }
