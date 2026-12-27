@@ -5435,7 +5435,7 @@ dependencies = [
 
 [[package]]
 name = "peoples-chat"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "android-native-keyring-store",
  "arboard",
