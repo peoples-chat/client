@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.1.16] - 2026-12-28
+
+The open chat comes alive.
+
+### Changed
+- What you send is stamped onto the page, and what you receive is rolled on like a sticker from the sender's corner.
+- Photos are polaroids. Several photos in one message are a pile to swipe through; press it to see it close up, where "See the whole picture" opens the viewer.
+- The page behind the messages has a faint pattern: half moons between two people, a meadow in a group, rain on the radio. A wave runs through it where a message lands.
+- The chat glides up to make room before a new message lands. With reduced motion, messages are simply there.
+
+## [0.1.15] - 2026-12-27
+
+Warmer colours and a new app icon.
+
+### Changed
+- The app icon shows three people, on raspberry.
+- Raspberry instead of red: Welcome, calls, badges, sending and the logo. Red stays for what went wrong or cannot be undone.
+- Moss instead of green for groups and the green stamp.
+- The open chat in the list has the colour of its header, and cards, menus, tiles and switches have a cut or printed edge.
+- While the radio is on, polls and people's names in a group follow its dark look.
+
+## [0.1.14] - 2026-12-27
+
+A new linocut look, and newer encryption.
+
+### Changed
+- A new look on every screen: cut paper, printed ink, and a colour for each kind of place.
+- A new profile picks a stamp, which becomes its profile picture.
+- Invitations are a letter that shows the sender's picture and no longer their address, and say "Ava wants to be on your wavelength".
+- On a computer, the app opens with the same Welcome as on a phone. "I already have a profile" opens the linking code, with a way back.
+- Notifications slide in from above and out again.
+- Polls say who asks above the question, and a poll's menu button sits in the card's corner.
+- The radio slides in under a sheet, and voice messages are drawn as cut marks.
+- Encryption is updated to post-quantum MLS (MDK 0.24). A device must be updated before it can link with another device on this version. A group made with a newer version asks you to update the app.
+
+### Fixed
+- Android back no longer leaves the app after it is reopened, or after a step back in a layer. It goes back from Calls to Chats, and from a chosen filter to All, before leaving the app.
+- No thin lines at the edges on screens whose pixels are not whole.
+
 ## [0.1.13] - 2026-12-12
 
 Switching profiles in one tap.
