@@ -162,8 +162,8 @@ docs/                   One file per area
 
 ## Releases
 
-`.github/workflows/build.yml` builds macOS (Apple silicon and Intel), Windows, Linux and Android on every push to
-`main`. A `v*` tag builds a release.
+`.github/workflows/build.yml` builds macOS (Apple silicon and Intel), iOS, Windows, Linux and Android for a `v*` tag,
+or when it is run by hand.
 
 To release, type `/release` in [Claude Code](https://claude.com/claude-code). The skill
 
@@ -171,7 +171,9 @@ To release, type `/release` in [Claude Code](https://claude.com/claude-code). Th
    release, for you to accept or edit;
 2. makes the branch `release/vX.Y.Z` from `origin/main`, sets the version in every file, writes `CHANGELOG.md` and
    `RELEASE_NOTES.txt`, and runs the checks;
-3. asks before it pushes the branch, which you have reviewed and merged into `main`;
+3. asks before it pushes the branch, which you have reviewed and merged into `main`. A pull request that changes only
+   the version, `RELEASE_NOTES.txt` and `CHANGELOG.md` gets the short verify (type checks and unit tests, a few
+   minutes), not the hour of the full one;
 4. asks again before it tags the merged commit and pushes the tag.
 
 A tag alone is not enough: CI refuses a tag that is not the version in the files. By hand, the same steps are

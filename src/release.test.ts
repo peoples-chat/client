@@ -13,7 +13,7 @@ import { exportOptions, signProject } from "../scripts/ios-signing";
 import { artifactNames } from "../scripts/symbolicate";
 import { identifier } from "../scripts/tauri-config";
 import { setNotes, token } from "../scripts/testflight-notes";
-import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } from "../scripts/version";
+import { checkTag, isReleaseOnly, isVersion, main, readVersion, readVersions, writeVersion } from "../scripts/version";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -95,6 +95,75 @@ describe("the version", () => {
     writeVersion(root, "1.2.3");
     expect(() => checkTag(root, "v1.2.3")).not.toThrow();
     for (const tag of ["1.2.3", "v1.2.4", "", "v1.2.3-rc.1"]) expect(() => checkTag(root, tag)).toThrow("the tag is");
+  });
+});
+
+// A pull request that only releases gets the short verify: the type checks and unit tests, not the build.
+describe("a release-only change", () => {
+  const files = Object.keys(readVersions("."));
+  let root: string;
+  // Every version file before and after `npm run version`, in a copy of this repository's files.
+  const bump = (version: string) => {
+    const before = Object.fromEntries(files.map((file) => [file, read(join(root, file))]));
+    writeVersion(root, version);
+    return files.map((file) => ({ file, before: before[file], after: read(join(root, file)) }));
+  };
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "peoples-chat-release-only-"));
+    for (const file of files) {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      cpSync(file, join(root, file));
+    }
+  });
+  afterEach(() => rmSync(root, { recursive: true }));
+
+  it("is the version files as npm run version writes them, the release notes and the changelog", () => {
+    const notes = [
+      { file: "CHANGELOG.md", before: "a", after: "b" },
+      { file: "RELEASE_NOTES.txt", before: "a", after: "b" },
+    ];
+    expect(isReleaseOnly([...bump("98.76.54"), ...notes])).toBe(true);
+  });
+
+  it("is not a dependency changed beside the version", () => {
+    const changes = bump("98.76.54");
+    const lock = changes.find(({ file }) => file === "src-tauri/Cargo.lock")!;
+    lock.after = lock.after!.replace(/^(name = "serde"\nversion = ")[^"]*/m, "$19.9.9");
+    expect(lock.after).not.toBe(read(join(root, "src-tauri/Cargo.lock")));
+    expect(isReleaseOnly(changes)).toBe(false);
+    const pkg = bump("98.76.55").find(({ file }) => file === "package.json")!;
+    expect(isReleaseOnly([{ ...pkg, after: pkg.after!.replace('"dependencies": {', '"dependencies": {\n    "left-pad": "1.3.0",') }])).toBe(false);
+  });
+
+  it("is not code, a document below the root, a removed version file, or nothing", () => {
+    const changes = bump("98.76.54");
+    expect(isReleaseOnly([...changes, { file: "src/main.tsx" }])).toBe(false);
+    expect(isReleaseOnly([...changes, { file: "docs/release/README.md" }])).toBe(false);
+    const pkg = changes.find(({ file }) => file === "package.json")!;
+    expect(isReleaseOnly([{ file: "package.json", before: pkg.before }])).toBe(false);
+    expect(isReleaseOnly([{ ...pkg, after: pkg.before!.replace(/"version": "[^"]*"/, '"version": "1.2"') }])).toBe(false);
+    expect(isReleaseOnly([])).toBe(false);
+  });
+
+  it("is read from git, since a base", () => {
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], {
+        cwd: root,
+        stdio: "ignore",
+      });
+    git("init", "-q");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    writeVersion(root, "98.76.54");
+    writeFileSync(join(root, "RELEASE_NOTES.txt"), "notes");
+    git("add", ".");
+    git("commit", "-q", "-m", "release");
+    expect(main(root, ["--release-only", "HEAD~1"])).toBe("true");
+    writeFileSync(join(root, "build.rs"), "fn main() {}");
+    git("add", ".");
+    git("commit", "-q", "-m", "code");
+    expect(main(root, ["--release-only", "HEAD~2"])).toBe("false");
+    expect(() => main(root, ["--release-only"])).toThrow("usage");
   });
 });
 
