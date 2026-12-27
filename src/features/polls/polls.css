@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* A card of paper of its own, the same for a poll of the user's and in both themes: its people are printed in five inks
-   that have to be told apart. In a bubble, whose last line (messages.css) goes on where the poll's ends. */
+   that have to be told apart. On the radio it is a slip of the night (radio.css). In a bubble, whose last line (messages.css) goes on where the poll's ends. */
 .message.message-poll {
   --message-muted: var(--color-on-paper);
   --message-link: #6a2c4f;
@@ -79,7 +79,7 @@
 
 .poll-head > .ui-icon {
   flex-shrink: 0;
-  color: #2f7d3b;
+  color: #5f7424;
 }
 
 .poll-question {
@@ -157,11 +157,11 @@
 }
 
 .poll-ink-1 {
-  --color-poll: #cd3436;
+  --color-poll: #bf2f55;
 }
 
 .poll-ink-2 {
-  --color-poll: #2f7d3b;
+  --color-poll: #5f7424;
 }
 
 .poll-ink-3 {

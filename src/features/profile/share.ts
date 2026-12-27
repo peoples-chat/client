@@ -105,7 +105,7 @@ export interface ShareCard {
 /** Points, as White Noise draws it, and how many pixels one is. */
 const card = { width: 480, height: 660, scale: 3 };
 /** The letter's own colours: the picture is the same for every theme and text size. */
-const letterInks = { paper: "#fcf6e8", plum: "#6a2c4f", red: "#cd3436", orange: "#e8813a", yellow: "#f2cf2a" };
+const letterInks = { paper: "#fcf6e8", plum: "#6a2c4f", raspberry: "#bf2f55", orange: "#e8813a", yellow: "#f2cf2a" };
 
 /** `text` on two lines as even as its words allow; on one where it has no words to part. */
 function inTwo(text: string, widthOf: (text: string) => number): string[] {
@@ -142,11 +142,11 @@ export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> 
   context.fillStyle = letterInks.paper;
   context.fillRect(0, 0, card.width, card.height);
   const trim = card.width / trimSize.width;
-  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.red, 0, 4, trim);
+  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.raspberry, 0, 4, trim);
   context.save();
   context.translate(card.width, card.height);
   context.rotate(Math.PI);
-  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.red, 0, 4, trim);
+  for (const { path, first } of stripes) fill(path, first ? letterInks.orange : letterInks.raspberry, 0, 4, trim);
   context.restore();
 
   context.textBaseline = "middle";
@@ -171,11 +171,11 @@ export async function renderShareCard({ name, npub }: ShareCard): Promise<Blob> 
 
   const side = 390 / code.size;
   fill(code.marks, letterInks.plum, centre - 195, 112, side);
-  fill(code.rings, letterInks.red, centre - 195, 112, side, "evenodd");
+  fill(code.rings, letterInks.raspberry, centre - 195, 112, side, "evenodd");
 
   const at = [centre - stampSize.width / 2, 488, 1] as const;
   fill(threeOnAStamp.paper, letterInks.yellow, ...at);
-  fill(threeOnAStamp.ground, letterInks.red, ...at);
+  fill(threeOnAStamp.ground, letterInks.raspberry, ...at);
   for (const path of threeOnAStamp.people) fill(path, letterInks.paper, ...at);
   title(20);
   context.fillStyle = letterInks.plum;

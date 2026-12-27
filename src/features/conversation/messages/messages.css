@@ -318,7 +318,6 @@ button.message-reactions::before {
   align-items: center;
   gap: 4px;
   background: var(--color-surface-raised);
-  box-shadow: inset 0 0 0 1px var(--color-border);
   color: var(--color-text);
   font-size: var(--text-label);
 }
@@ -345,9 +344,9 @@ button.message-chip::before {
   color: var(--color-on-primary-soft);
 }
 
-/* A call the user missed, red as in the call log (m-calls). */
+/* A call the user missed, raspberry as in the call log (m-calls). */
 .message-system[data-missed] {
-  color: var(--color-danger-text);
+  color: var(--color-here);
 }
 
 .message-system {

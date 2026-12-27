@@ -258,6 +258,9 @@ export function LiveArt({ draw, className }: { draw: Drawing; className?: string
     lessMotion.addEventListener("change", wake);
     const themed = new MutationObserver(wake);
     themed.observe(document.documentElement, { attributes: true });
+    // The radio's night falls on the shell, or on one chat, and a drawing at rest has to take its colours too.
+    const shell = element.closest(".shell");
+    if (shell) themed.observe(shell, { subtree: true, attributeFilter: ["data-radio", "data-tone"] });
     paint(started);
     wake();
     return () => {

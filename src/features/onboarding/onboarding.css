@@ -53,7 +53,7 @@
   flex-direction: column;
 }
 
-/* Red, with people on it: before a word is read it is clear what this is about. */
+/* Raspberry, with people on it: before a word is read it is clear what this is about. */
 .welcome-people {
   flex: 1 1 0;
   min-height: 210px;

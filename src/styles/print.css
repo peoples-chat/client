@@ -21,6 +21,8 @@
   --shadow-paper: 0 1.5px 2.5px rgb(60 30 20 / 0.36);
   /* A sheet lying on a sheet of the same paper. */
   --shadow-paper-on-paper: 0 2px 7px rgb(60 30 20 / 0.42);
+  --drop-paper: 0 1.5px 1.5px rgb(60 30 20 / 0.3);
+  --drop-paper-high: 0 5px 10px rgb(40 18 12 / 0.4);
   --shadow-paper-high: 0 5px 22px rgb(40 18 12 / 0.45);
 }
 
@@ -134,6 +136,99 @@
 :is(.ui-button-primary, .ui-button-danger, .ui-chips [aria-pressed="true"] span, .ui-segments [aria-pressed="true"], .message-own .message-bubble, .radio-notice, .face)::before {
   inset: 0;
   -webkit-mask-box-image: var(--ink-5);
+}
+
+/*
+ * Everything else that has a ground of its own: cut by hand as well, never a machine's round corners. The mask is on the thing
+ * itself, as nothing of it reaches past its edge. Not while it has the focus: its ring lies outside.
+ */
+:is(
+    .message-quote, .message-chip, .message-json, .md-code, .message-waiting, .preview-card, .location-card, .contact-card, .timeline-row-failed, .timeline-error,
+    .link-emoji, .link-row, .link-camera, .link-summary-lines, .sync-summary, .device-sign-in-card, .device-banner,
+    .emoji-rail, .quick-slots, .sticker-tab-on, .sticker-placeholder, .set-picture-retry,
+    .media-tile, .media-album, .media-file, .media-note, .media-remote, .media-pill, .shared-media-tile, .viewer-preview, .viewer-button,
+    .action-emojis, .action-tag, .action-version, .attach-unavailable, .attach-tile, .attach-tile-utility, .attach-recent-item, .composer-reply, .composer-people, .quick-reply,
+    .radio-card, .radio-warning, .radio-contacts-use, .radio-pill-small, .radio-settings-compare, .radio-log-lines, .radio-channel-note,
+    .new-group-chip, .setup-list, .setup-callout, .signer-methods, .signer-error, .signer-callout, .start-prompt,
+    .welcome-key-missing, .way-in, .way-in-icon, .recovery-card, .key-row, .exported-key, .profile-about, .code-and-link, .update-notes, .relays-card, .system-count,
+    .voice-speed, .voice-status, .voice-lock-hint, .scanner-hint, .invite-sent-reason, .notifications-off-card,
+    .safety-error, .blocked-person, .report-card, .report-message, .history-notice, .history-notice-count,
+    .call-tile, .call-tile-self, .call-sharing, .call-sharing-stop, .call-bar-end, .call-minimise,
+    .timeline-pinned > span, .action-filter > span
+  ):not(:focus-visible) {
+  border-radius: 4px !important;
+  -webkit-mask-box-image: var(--paper-5);
+}
+
+/* What is chosen or pointed at in a list. */
+:is(.settings-pages .ui-row, .settings-profile-row, .list-profile, .emoji-cell, .quick-slot, .sticker-cell, .composer-person, .ui-menu-item:hover):not(:focus-visible) {
+  border-radius: 4px !important;
+  -webkit-mask-box-image: var(--ink-5);
+}
+
+/* On a phone these go from edge to edge. */
+@media (min-width: 900px) {
+  :is(.chat-open, .call-log-open):not(:focus-visible) {
+    border-radius: 4px !important;
+    -webkit-mask-box-image: var(--ink-8);
+  }
+}
+
+/*
+ * What is open is printed in its own ink, as its header is: plum, green for a group, yellow on the radio. Never a pale tint,
+ * which looks see-through. What stands on it takes its colours from here.
+ */
+:is(.chat-row.chat-selected .chat-open, .call-log-row[data-selected] .call-log-open, .ui-row-selected, .settings-profile-row[data-selected]),
+button.ui-row-selected:is(:hover, :active):not(:disabled) {
+  background: var(--color-primary);
+  --color-text: var(--color-on-primary);
+  --color-text-muted: var(--color-on-primary);
+  --color-link: var(--color-on-primary);
+  --color-on-primary-soft: var(--color-on-primary);
+  --color-danger-text: var(--color-on-primary);
+  --color-here: var(--color-on-primary);
+  color: var(--color-on-primary);
+}
+
+.shell:not([data-radio]) :is(.chat-row, .call-log-row):has(.ui-avatar-group) {
+  --color-primary: var(--color-leaf);
+  --color-on-primary: var(--color-on-leaf);
+}
+
+:is(.chat-row.chat-selected .chat-open, .call-log-row[data-selected] .call-log-open, .ui-row-selected, .settings-profile-row[data-selected]) .ui-avatar.ui-avatar.ui-avatar:not(.ui-avatar-group) {
+  --ink: var(--color-on-primary);
+  --print: var(--color-primary);
+}
+
+:is(.chat-row.chat-selected, .ui-row-selected) .ui-badge-neutral {
+  --face: var(--color-on-primary);
+  color: var(--color-primary);
+}
+
+/* Round ones are pressed with the round stamp. */
+:is(.profile-round-icon, .avatar-stack-more, .profile-photo-button .ui-icon-button) {
+  position: relative;
+  isolation: isolate;
+  background: none !important;
+  box-shadow: none !important;
+  filter: drop-shadow(var(--drop-paper));
+}
+
+:is(.profile-round-icon, .avatar-stack-more, .profile-photo-button .ui-icon-button)::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: var(--color-surface-raised);
+  mask: url("./print/stamp-seal.webp") center / 100% 100% no-repeat;
+}
+
+.ui-switch-knob {
+  mask: url("./print/stamp-seal.webp") center / 100% 100% no-repeat;
+}
+
+.ui-switch:not(:focus-visible) .ui-switch-track {
+  -webkit-mask-box-image: var(--ink-8);
 }
 
 /* On a sheet of paper a field is the page's own tone. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The rules: docs/brand.md. The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Red says hello and
+/* The rules: docs/brand.md. The linocut look by role: paper, ink and a few loud colours. src/styles/tokens.test.ts checks this file. Raspberry says hello and
    rings, plum is for two people, green for a group, and yellow with black is the radio's alone. */
 :root {
   color-scheme: light;
@@ -34,7 +34,7 @@
   --color-sender-plum: #6a2c4f;
   /* The other names' colours in a group (U26), with plum, blue and the link green. None is honey (U15). */
   --color-sender-brick: #a8332a;
-  --color-sender-teal: #2c6650;
+  --color-sender-teal: #33602f;
   --color-sender-indigo: #6b4632;
   --color-sender-rose: #a02a58;
   --color-sender-olive: #4a6416;
@@ -44,27 +44,27 @@
   --color-scrim: transparent;
   --color-button-off: #d9c8a8;
   --color-on-button-off: #6f5849;
-  --color-call-bg: #cd3436;
+  --color-call-bg: #bf2f55;
   --color-call-surface: #6a2c4f;
 
   /* The same in both themes. */
   /* Hello: the first buttons a person meets, what is unread, and a call. */
-  --color-hello: #cd3436;
+  --color-hello: #bf2f55;
   --color-on-hello: #fcf6e8;
-  /* The same red as words on paper. */
-  --color-here: #b8292c;
-  /* What a person does: red, and green in a group. */
+  /* The same raspberry as words on paper. */
+  --color-here: #ae2a4d;
+  /* What a person does: raspberry, and green in a group. */
   --color-action: var(--color-hello);
   --color-spark: #e8813a;
   --color-coal: #231a1b;
   /* The plum of a seal: in the dark a lighter one, to be seen on it. */
   --color-plum: #6a2c4f;
   /* A group, as plum is a chat of two. */
-  --color-leaf: #2f7d3b;
-  --color-leaf-text: #28702f;
-  --color-leaf-quote: #235f2c;
+  --color-leaf: #5f7424;
+  --color-leaf-text: #54671f;
+  --color-leaf-quote: #4a5b1b;
   --color-on-leaf: #fcf6e8;
-  --color-on-leaf-muted: #f1f8e8;
+  --color-on-leaf-muted: #f7f3dc;
   /* The night of the radio: black under its yellow. */
   /* Under a seal or a stamp: its own outline, a little lifted off the paper. */
   --lift: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.27));
@@ -193,7 +193,7 @@
     --color-primary-soft: #4b2a3c;
     --color-on-primary-soft: #f4c9da;
     --color-link: #f2bcd0;
-    --color-leaf-text: #b5dba6;
+    --color-leaf-text: #cfd894;
     --color-link-hover: #fadbe6;
     --color-radio: #f2cf2a;
     --color-radio-soft: #45380f;
@@ -205,19 +205,19 @@
     --color-sender-blue: #f2b594;
     --color-sender-plum: #eab3cf;
     --color-sender-brick: #f6a596;
-    --color-sender-teal: #9fd6b6;
+    --color-sender-teal: #a9d6a0;
     --color-sender-indigo: #dcbfae;
     --color-sender-rose: #f7a8c4;
     --color-sender-olive: #bcd882;
     --color-blue-soft: #40303c;
-    --color-here: #f7a095;
+    --color-here: #f7a0b4;
     --color-field: #3d2f2f;
     --color-coal: #5c4946;
     --color-plum: #8a3d67;
     --color-scrim: transparent;
     --color-button-off: #453434;
   --color-on-button-off: #c9b6a6;
-    --color-call-bg: #b92c2f;
+    --color-call-bg: #a9294b;
     --color-call-surface: #55203f;
   }
 }
@@ -240,7 +240,7 @@
   --color-primary-soft: #4b2a3c;
   --color-on-primary-soft: #f4c9da;
   --color-link: #f2bcd0;
-  --color-leaf-text: #b5dba6;
+  --color-leaf-text: #cfd894;
   --color-link-hover: #fadbe6;
   --color-radio: #f2cf2a;
   --color-radio-soft: #45380f;
@@ -252,19 +252,19 @@
   --color-sender-blue: #f2b594;
   --color-sender-plum: #eab3cf;
   --color-sender-brick: #f6a596;
-  --color-sender-teal: #9fd6b6;
+  --color-sender-teal: #a9d6a0;
   --color-sender-indigo: #dcbfae;
   --color-sender-rose: #f7a8c4;
   --color-sender-olive: #bcd882;
   --color-blue-soft: #40303c;
-  --color-here: #f7a095;
+  --color-here: #f7a0b4;
   --color-field: #3d2f2f;
   --color-coal: #5c4946;
   --color-plum: #8a3d67;
   --color-scrim: transparent;
   --color-button-off: #453434;
   --color-on-button-off: #c9b6a6;
-  --color-call-bg: #b92c2f;
+  --color-call-bg: #a9294b;
   --color-call-surface: #55203f;
 }
 

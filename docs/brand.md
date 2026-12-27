@@ -19,10 +19,11 @@ When in doubt, choose the simpler and quieter. The charm is in the edges and the
 
 1. **Marks are there or not.** Nothing is see-through: no `opacity` between 0 and 1, no translucent colours, no gradients, no
    blur, no glass. Something fades by getting *smaller or slimmer*, and what matters less is smaller, not paler.
+   A pale tint counts as see-through too: the open chat is printed in the full ink of its header.
 2. **Nothing textured behind words.** Texture is on edges and in drawings. Only the page's own grain (`print.css`) lies over
    everything, and it is too faint to see while reading.
 3. **What comes to you is paper. What you do is ink.** Paper has a cut edge and a short shadow. Ink has a worn edge and no
-   shadow. Never both, never neither.
+   shadow. Never both, never neither: no surface has a machine's straight edge or round corner, the row under the pointer included.
 4. **Colour says where you are** (below). It is never decoration.
 5. **Yellow and black belong to the radio.** Nowhere else, stamps included. The one exception is a button that is pressed in
    a call (muted, for example): it is black.
@@ -35,17 +36,20 @@ All colours are tokens in `src/styles/tokens.css`. Never write a colour in a fea
 
 | Where | Colour | Token |
 |---|---|---|
-| Hello: the first button, unread, calls, sending in a chat of two | red | `--color-hello`, `--color-action` |
+| Hello: the first button, unread, calls, sending in a chat of two | raspberry | `--color-hello`, `--color-action` |
 | A chat between two, links, titles, the app's own things | plum | `--color-primary`, `--color-link` |
-| A group and everything in it | green | `--color-leaf`; set by `data-tone="group"` |
+| A group and everything in it | moss green | `--color-leaf`; set by `data-tone="group"` |
 | Radio: no internet, messages go from hand to hand | yellow on black | `--color-radio`, `--color-night`; set by `data-radio`, `data-tone="radio"` |
 | Sparks, rings, stripes: only in drawings and patterns | orange | `--color-spark` |
 | The page, and what lies on it | paper | `--color-bg`, `--color-surface-raised`, `--color-field` |
 
 - Use the **role**, not the colour: `--color-action` turns green in a group and yellow on radio by itself. A component that
-  names `--color-hello` there stays red, which is wrong.
+  names `--color-hello` there stays raspberry, which is wrong.
 - One loud colour per screen, and one primary button. A second button is paper.
-- Full red is for buttons, badges and whole screens of welcome and calls, not behind messages.
+- Full raspberry is for buttons, badges and whole screens of welcome and calls, not behind messages.
+- Raspberry (`#bf2f55`), not red: a pure red looks like an alarm. Red is only for what went wrong or can’t be undone
+  (`--color-danger`).
+- Greens lean to yellow, as moss (`#5f7424`) does. A cool or blue green stands out from the rest.
 - The one yellow that is not the radio is the edge of the small stamp on an invitation letter (`--color-stamp`).
 - Dark mode is warm brown-black, with the same roles. Both dark blocks in `tokens.css` must stay the same.
 
@@ -82,7 +86,7 @@ No scrim: a sheet does not darken what is behind it.
 
 - **A person without a picture** has a round seal; **a group** has a square postage stamp with teeth. Never the other way
   round, and never initials. Always `Avatar`: it picks pattern and ink from the key (`src/ui/stamp.ts`).
-- Stamp inks are green, red, plum and orange. Eight patterns. Not yellow, not black.
+- Stamp inks are green, raspberry, plum and orange. Eight patterns. Not yellow, not black.
 - **The people** holding hands (`src/ui/art/`) are the brand. Plain cut-out figures of different heights, one arm up and the
   other down, following one wave through all the hands. No faces, clothes, hair or gender. Two is a chat, more is a group,
   black ones are the volunteers' radios. Draw them with `drawChain`, never anew.
@@ -94,6 +98,8 @@ No scrim: a sheet does not darken what is behind it.
   wavelength", the code in lino, a stamp. The words are true for friends old and new. Never write them in the name of somebody
   who did not send it, and leave the sender's address off. The code must stay scannable; a test reads it with the app's own
   scanner. Do not make its marks thinner.
+- The app icon has **three** people. Two alone, on raspberry, look like a couple, and like a dating app. It is made by
+  `node design/print/logo.ts` and `npm run icons`.
 - The logo is `Logo`. Do not redraw it, tilt it, recolour it or put it on a pattern.
 - Where the people and the name stand together, **the small letters (e, o, s) are exactly a third as high as the people**. Side by
   side, they stand in the people's middle third. `.link-welcome-brand` in `link.css` shows how.
@@ -142,5 +148,5 @@ Write as one neighbour to another. Short, warm, plain, and true.
 4. `npx vitest run src/styles` passes. If `brand.test.ts` fails, change the design, not the test. Its list of leftovers is of
    old places, most of them over photos and video. It only gets shorter; do not copy from them.
 
-If the app has to do something this guide has no answer for, take the plainest thing in it: paper, plum, Peoples Text, one red
-button. Say in the PR that it was new, so that a person can look.
+If the app has to do something this guide has no answer for, take the plainest thing in it: paper, plum, Peoples Text, one
+raspberry button. Say in the PR that it was new, so that a person can look.

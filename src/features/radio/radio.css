@@ -658,6 +658,13 @@ button.radio-card-top:focus-visible {
   --color-notice-text: #d9d0bd;
   --color-danger-text: #f7a095;
   --color-radio-text: var(--color-radio);
+  --color-sender-blue: var(--color-radio);
+  --color-sender-plum: var(--color-radio);
+  --color-sender-brick: var(--color-radio);
+  --color-sender-teal: var(--color-radio);
+  --color-sender-indigo: var(--color-radio);
+  --color-sender-rose: var(--color-radio);
+  --color-sender-olive: var(--color-radio);
   background: var(--color-bg);
   color: var(--color-text);
   color-scheme: dark;
@@ -698,6 +705,28 @@ button.radio-card-top:focus-visible {
 .shell[data-radio] .ui-avatar-group {
   --ink: var(--color-night);
   --print: var(--color-radio);
+}
+
+/* On the row of the open chat, in the ink that stands on it (print.css). */
+.chat-row.chat-selected .chat-open {
+  --color-radio-text: var(--color-on-primary);
+}
+
+/* A poll is a slip of the night as well, and its people are lit like everyone else: here their rows tell the answers apart. */
+.shell[data-radio] .message.message-poll,
+.main:has(> .pane-header[data-tone="radio"]) .message.message-poll,
+body:has(.shell[data-radio], .pane-header[data-tone="radio"]) .action-layer .message.message-poll {
+  --color-paper: var(--color-night-slip);
+  --color-on-paper: var(--color-on-night);
+  --message-link: var(--color-radio);
+}
+
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"]), body:has(.shell[data-radio], .pane-header[data-tone="radio"]) .action-layer) .message-poll .poll-options > li {
+  --color-poll: var(--color-radio);
+}
+
+:is(.shell[data-radio], .main:has(> .pane-header[data-tone="radio"]), body:has(.shell[data-radio], .pane-header[data-tone="radio"]) .action-layer) .message-poll .poll-head > .ui-icon {
+  color: var(--color-radio);
 }
 
 .radio-lights {

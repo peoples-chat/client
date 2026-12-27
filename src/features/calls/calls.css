@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Boards 1.7.2 and 1.7.3 (m-call-incoming, m-call-voice): red with the call going out in rings, in light and dark alike. */
+/* Boards 1.7.2 and 1.7.3 (m-call-incoming, m-call-voice): raspberry with the call going out in rings, in light and dark alike. */
 .call-screen {
   position: fixed;
   inset: 0;
@@ -123,7 +123,7 @@
   background: var(--color-call-surface);
 }
 
-/* Red would be lost on the red. */
+/* Raspberry would be lost on raspberry. */
 .call-avatar .ui-avatar-hello:not(.ui-avatar-group) {
   --ink: var(--color-chat-plum);
 }

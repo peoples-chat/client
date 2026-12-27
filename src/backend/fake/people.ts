@@ -57,7 +57,7 @@ export function chatMembers(accountIdHex: string): FakeChatMembers[] {
     .sort((a, b) => b.at - a.at);
 }
 
-const colours = ["#6a2c4f", "#2f7d3b", "#e8813a", "#cd3436", "#231a1b"];
+const colours = ["#6a2c4f", "#5f7424", "#e8813a", "#bf2f55", "#231a1b"];
 
 /** A drawn portrait, always the same for a path: no initials, so that it is told from a missing picture. */
 export function fakeAvatarUrl(path: string): string {

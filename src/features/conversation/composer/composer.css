@@ -266,7 +266,7 @@
   }
 }
 
-/* Sending is red between two, green in a group (as all of its ink), yellow by radio. */
+/* Sending is raspberry between two, green in a group (as all of its ink), yellow by radio. */
 .composer .ui-icon-button-primary:not(:disabled) {
   --face: var(--color-action);
 }

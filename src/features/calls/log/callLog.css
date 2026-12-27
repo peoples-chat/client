@@ -43,18 +43,14 @@
   outline-offset: -2px;
 }
 
-.call-log-open:active {
+.call-log-row:not([data-selected]) .call-log-open:active {
   background: var(--color-surface-muted);
 }
 
 @media (hover: hover) {
-  .call-log-open:hover {
+  .call-log-row:not([data-selected]) .call-log-open:hover {
     background: var(--color-surface-muted);
   }
-}
-
-.call-log-row[data-selected] .call-log-open {
-  background: var(--color-primary-soft);
 }
 
 .call-log-avatar {
@@ -105,10 +101,10 @@
   flex-shrink: 0;
 }
 
-/* A missed call is red, its name too (m-calls: Jonas Kjær). */
+/* A missed call is raspberry, its name too: it is no alarm. */
 .call-log-row-missed .call-log-name,
 .call-log-row-missed .call-log-kind {
-  color: var(--color-danger-text);
+  color: var(--color-here);
 }
 
 .call-log-time {
@@ -212,7 +208,7 @@
 }
 
 .call-recent-row[data-missed] .call-recent-kind {
-  color: var(--color-danger-text);
+  color: var(--color-here);
 }
 
 .call-recent-when {
@@ -248,5 +244,13 @@
 
   .call-recent-length {
     width: 52px;
+  }
+}
+
+/* On a computer a row stands free of the edge, as a chat's does. */
+@media (min-width: 900px) {
+  .call-log-open {
+    margin-inline-start: 8px;
+    padding-inline-start: calc(var(--gutter-row) - 8px);
   }
 }
