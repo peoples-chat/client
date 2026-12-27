@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.15] - 2026-12-27
+
+Warmer colours and a new app icon.
+
+### Changed
+- The app icon shows three people, on raspberry.
+- Raspberry instead of red: Welcome, calls, badges, sending and the logo. Red stays for what went wrong or cannot be undone.
+- Moss instead of green for groups and the green stamp.
+- The open chat in the list has the colour of its header, and cards, menus, tiles and switches have a cut or printed edge.
+- While the radio is on, polls and people's names in a group follow its dark look.
+
 ## [0.1.14] - 2026-12-27
 
 A new linocut look, and newer encryption.
