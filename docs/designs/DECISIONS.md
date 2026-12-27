@@ -138,6 +138,8 @@ The architecture of 3 December and its reasons are in [calls.md](../calls.md).
 - **9 Dec:** every build that reaches a tester gets a new version number.
 - **9 Dec:** after the move to MDK 0.22, testers' data cannot go back to an older build. Accepted.
 - **11 Dec:** full builds run only for version tags or by hand, not on every push.
+- **27 Dec:** a pull request that only releases (the version as `npm run version` writes it, the release notes and the
+  changelog) gets the short verify, as a root document does: waiting an hour for the build held up every release.
 - **11 Dec:** updates: eight answers in [updates-plan.md](../updates-plan.md), section 11. Desktop checks are on by default
   with a switch, Windows stays unsigned for now, and an old version is warned but never blocked from sending.
 - **Open:** the updater and release-announcement keys (#511) and the certificate for the macOS download (#512).
