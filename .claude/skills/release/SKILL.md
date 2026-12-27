@@ -57,13 +57,13 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 ### 4. Branch, version, changelog
 
 - `git switch -c release/vX.Y.Z origin/main`
-- `npm run version -- X.Y.Z`. It changes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
-  `src-tauri/Cargo.lock`. Never edit those by hand.
+- `npm run version -- X.Y.Z`. It changes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock` and the iOS project (`project.yml`, `project.push.yml` and two `Info.plist` files in
+  `src-tauri/gen/apple/`). Never edit those by hand.
 - Insert the entry in `CHANGELOG.md` above the newest one, with a blank line between. If there is no `CHANGELOG.md`, make
   one with the heading `# Changelog`.
 - Write the entry without its `##` heading to `RELEASE_NOTES.txt`, replacing what was there. CI puts it in TestFlight's
   "What to Test".
-- Run `npm run verify`. Stop if it fails.
 - Show the person `git diff`.
 
 ### 5. Commit and push the branch
@@ -71,10 +71,15 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 - **Ask: push the branch?** Name the branch, the version and the remote.
 - Only after a yes:
   ```sh
-  git add CHANGELOG.md RELEASE_NOTES.txt package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+  git add CHANGELOG.md RELEASE_NOTES.txt package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock \
+    src-tauri/gen/apple/project.yml src-tauri/gen/apple/project.push.yml \
+    src-tauri/gen/apple/peoples-chat_iOS/Info.plist src-tauri/gen/apple/NotificationService/Info.plist
   git commit -m "Update CHANGELOG for vX.Y.Z"
+  npm run version --silent -- --release-only origin/main   # must print true; stop if it prints false
   git push -u origin release/vX.Y.Z
   ```
+- A release changes nothing but the version, `CHANGELOG.md` and `RELEASE_NOTES.txt`, so its pull request gets the
+  short verify. If the check prints `false`, something else is on the branch: stop and show `git diff --stat origin/main`.
 - The person has it reviewed and merged into `main`. Never push to `main`.
 
 ### 6. Tag the merged commit
