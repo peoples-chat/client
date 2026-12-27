@@ -98,6 +98,8 @@ No scrim: a sheet does not darken what is behind it.
   wavelength", the code in lino, a stamp. The words are true for friends old and new. Never write them in the name of somebody
   who did not send it, and leave the sender's address off. The code must stay scannable; a test reads it with the app's own
   scanner. Do not make its marks thinner.
+- The app icon has **three** people. Two alone, on raspberry, look like a couple, and like a dating app. It is made by
+  `node design/print/logo.ts` and `npm run icons`.
 - The logo is `Logo`. Do not redraw it, tilt it, recolour it or put it on a pattern.
 - Where the people and the name stand together, **the small letters (e, o, s) are exactly a third as high as the people**. Side by
   side, they stand in the people's middle third. `.link-welcome-brand` in `link.css` shows how.

@@ -11,14 +11,14 @@ const assets = join(import.meta.dirname, "../assets");
 const [raspberry, paper] = ["#bf2f55", "#fcf6e8"];
 const shape = (i: number) => pathOf(person(i, i * 100, 0, 100, logoWave, 0.8));
 
-/** The guide draws the icon on a tile of 440: the space between the two people, the first one's shoulders, the corner. */
-const tile = { side: 440, apart: 170.45, x: 134.8, y: 193.6, corner: 104 };
+/** The guide draws the icon on a tile of 440: the space between two people, the first one's shoulders, the corner. */
+const tile = { side: 440, apart: 126, x: 94, y: 203, corner: 104 };
 
-/** Two people in the tile, `scale` times the guide's size around its middle. Folded: the right halves lie in shade. */
-function pair(folded: boolean, scale = 1): string {
+/** Three people in the tile, as two look like a couple, `scale` times the guide's size around its middle. Folded: the right halves lie in shade. */
+function three(folded: boolean, scale = 1): string {
   const [middle, unit] = [tile.side / 2, (tile.apart * scale) / 100];
   const at = (from: number) => (middle + (from - middle) * scale).toFixed(2);
-  const people = [0, 1].map((i) => {
+  const people = [0, 1, 2].map((i) => {
     const whole = `<path fill="${paper}" d="${shape(i)}"/>`;
     if (!folded) return whole;
     return `${whole}<clipPath id="half-${i}"><rect x="${i * 100}" y="-150" width="80" height="300"/></clipPath><path fill="#e1dbce" clip-path="url(#half-${i})" d="${shape(i)}"/>`;
@@ -38,15 +38,15 @@ const svg = (body: string, title: string, width = tile.side, height = width) =>
 const write = (name: string, text: string) => writeFileSync(join(assets, name), text);
 
 const icon = "peoples.chat app icon";
-write("app-icon.svg", svg(printed + pair(true), icon));
+write("app-icon.svg", svg(printed + three(true), icon));
 // Below 80 pixels the fold and the shadow go, so that the shape stays clear.
-write("app-icon-small.svg", svg(plain + pair(false), icon));
+write("app-icon-small.svg", svg(plain + three(false), icon));
 // iOS rounds the corners itself, and a worn rim would show under its own.
 const square = `<rect width="${tile.side}" height="${tile.side}" fill="${raspberry}"/>`;
-write("app-icon-square.svg", svg(square + pair(true), icon));
-write("app-icon-square-small.svg", svg(square + pair(false), icon));
-// Android shows the middle two thirds of this, and may cut them to a circle.
-write("app-icon-android-foreground.svg", svg(pair(true, 0.66), icon));
+write("app-icon-square.svg", svg(square + three(true), icon));
+write("app-icon-square-small.svg", svg(square + three(false), icon));
+// Android shows the middle two thirds of this, and may cut them to a circle: the outer hands need room.
+write("app-icon-android-foreground.svg", svg(three(true, 0.57), icon));
 
 const count = 4;
 const people = Array.from({ length: count }, (_, i) => `<path d="${shape(i)}"/>`).join("");
