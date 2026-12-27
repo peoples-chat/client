@@ -167,6 +167,9 @@ report format of their own here: their symbol files are kept for a debugger.
 `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and the iOS project (`src-tauri/gen/apple/project.yml` and its
 `Info.plist`); `npm run version` prints it, and fails when a copy differs;
 `npm run version -- --check vX.Y.Z` is what CI runs on a tag. Three plain numbers only.
+`npm run version -- --release-only BASE` prints `true` when every change since `BASE` is the version as
+`npm run version` writes it, the release notes or a root document; Verify's `scope` job then runs only the type checks
+and unit tests.
 
 ## Jobs
 
