@@ -22,6 +22,7 @@ import { ProfilePhotoField } from "../onboarding/ProfilePhotoField";
 import { imageUrl } from "../onboarding/sanitize";
 import { nameOf } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
+import { OwnWallSection } from "../wall/WallSection";
 import "./profile.css";
 import { AddSomeoneHereSheet } from "./AddSomeoneHere";
 import { CodeAndLink } from "./ShareProfile";
@@ -178,6 +179,7 @@ function EditableProfile({ account, editor }: ProfileProps) {
         )}
       </form>
       <PhotoDialogs editor={editor} />
+      <OwnWallSection accountIdHex={account.accountIdHex} />
       {account.npub && <CodeAndLink npub={account.npub} onOpen={() => setSharing(true)} />}
       {sharing && <AddSomeoneHereSheet mode="profile" onClose={() => setSharing(false)} />}
     </div>

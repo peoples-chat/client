@@ -1,0 +1,215 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The wall on a profile. The things on it are real, as the polaroids are (docs/brand.md, Objects): their light and shadows are
+   in objects/wall/. Loaded with the first wall, so not at all while the app has none (docs/wall-plan.md). */
+.wall-section {
+  padding: 4px var(--gutter-row) 12px;
+}
+.wall-section > .ui-row {
+  margin-inline: calc(-1 * var(--gutter-row));
+  width: auto;
+}
+.wall-section > button.ui-row {
+  width: calc(100% + 2 * var(--gutter-row));
+}
+.own-profile .wall-section {
+  padding-inline: 0;
+  align-self: stretch;
+}
+.own-profile .wall-section > .ui-row {
+  margin-inline: 0;
+  width: 100%;
+}
+.wall-hint {
+  margin: 4px 0 12px;
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+.wall-hint .ui-icon {
+  vertical-align: -3px;
+}
+
+.wall {
+  position: relative;
+  margin: 12px 0 8px;
+}
+.wall-hung {
+  position: absolute;
+  margin: 0;
+}
+.wall-look {
+  position: relative;
+  /* Over the paper's grain. */
+  z-index: 2;
+  display: block;
+  width: 100%;
+  padding: 0;
+  cursor: zoom-in;
+  -webkit-touch-callout: none;
+}
+.wall-look:focus-visible {
+  outline-offset: 7px;
+}
+.wall-hung figcaption {
+  position: relative;
+  margin: 13px -4px 0;
+  font-size: var(--text-label);
+  line-height: 1.25;
+  text-align: center;
+}
+.wall-hung figcaption > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wall-thing {
+  position: relative;
+  display: block;
+}
+.wall-thing > canvas {
+  position: absolute;
+  pointer-events: none;
+}
+.wall-shadow {
+  position: absolute;
+  background: 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* On a message */
+.wall-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 0 4px;
+}
+.wall-chat .wall-look {
+  margin-bottom: 14px;
+}
+
+/* Held up to the eye. What is behind it is darker, and out of focus. */
+.wall-near {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+}
+.wall-near-haze,
+.wall-near-back {
+  position: absolute;
+  inset: 0;
+}
+.wall-near-haze {
+  background: #3f210a75;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.wall-near-night {
+  background: #00000085;
+}
+.wall-near-back {
+  width: 100%;
+  cursor: zoom-out;
+}
+.wall-near-place {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: env(safe-area-inset-top);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.wall-near-thing {
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+  will-change: transform;
+}
+.wall-near-thing:active {
+  cursor: grabbing;
+}
+.wall-near .wall-near-said {
+  position: relative;
+  flex: none;
+  width: auto;
+  margin: 0 -8px -8px;
+  padding: 24px 28px calc(20px + env(safe-area-inset-bottom));
+  background: var(--color-surface-raised);
+}
+.wall-near-said h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-title-sheet);
+  line-height: 1.1;
+  color: var(--color-link);
+  overflow-wrap: anywhere;
+}
+.wall-near-by {
+  margin: 4px 0 0;
+  font-weight: 650;
+}
+.wall-why {
+  margin: 14px 0 0;
+  text-wrap: pretty;
+}
+.wall-near-said > .ui-button {
+  width: 100%;
+  margin-top: 14px;
+}
+.wall-near-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wall-near-buttons > * {
+  flex: 1;
+}
+@media (min-width: 820px) {
+  .wall-near {
+    flex-direction: row;
+    align-items: center;
+  }
+  .wall-near-place {
+    align-self: stretch;
+  }
+  .wall-near .wall-near-said {
+    width: 400px;
+    margin: 0 8% 0 0;
+    padding: 28px 30px 22px;
+  }
+}
+
+.wall-glue {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 var(--gutter-form) max(16px, env(safe-area-inset-bottom));
+}
+.wall-preview {
+  height: 190px;
+  display: grid;
+  place-items: center;
+}
+.wall-drawer-row {
+  display: flex;
+  align-items: center;
+  padding-right: var(--gutter-row);
+}
+.wall-drawer-row > .ui-row {
+  flex: 1;
+  min-width: 0;
+}
+.wall-section > .ui-section-heading {
+  padding-inline: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-title-sheet);
+  line-height: 1.1;
+  color: var(--color-link);
+}

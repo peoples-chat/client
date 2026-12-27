@@ -48,6 +48,8 @@ export const shared: Shared = {
   "help.version": ["da","de","fr"],
   "help.mdk": ["da"],
   "help.license-subtitle": ["da"],
+  "wall.link": ["da"],
+  "wall.kind-film": ["da"],
   "media.gif": ["da","de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.gif-from-giphy": ["fr","pt"],
   "media.image": ["fr"],

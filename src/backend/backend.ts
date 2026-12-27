@@ -12,6 +12,7 @@ import {
   type OpenError,
   type SubscriptionMessage,
 } from "./bindings";
+import type { WallBackend } from "./wall";
 
 export type {
   AccountDevicesActivation,
@@ -523,4 +524,6 @@ export interface Backend {
    * it may not be shown. Rejects when asking again may work.
    */
   remoteGif(url: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>>;
+  /** The walls on profiles. The app has none yet, and without it there is no wall anywhere (docs/wall-plan.md). */
+  wall?: WallBackend;
 }

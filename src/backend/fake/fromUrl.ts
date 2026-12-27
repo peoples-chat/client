@@ -16,6 +16,7 @@
 //   /?dialog=long-video                    and Photos and videos (the Photos picker on a Mac, the open panel elsewhere)
 //                                          gives a 120 MB video, too large to send (#1083)
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
+//   /?wall                                 the wall on profiles, which the app does not have yet (docs/wall-plan.md)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
 //   /?link=<link>                          the app was opened with that link, on a phone or a computer (#398:
 //                                          `/?new&link=…` is an invite link opened before there is a profile)
@@ -43,6 +44,7 @@ import {
 import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone, fakePush } from ".";
 import type { FakePush } from "./areas/phone";
 import { fakeLibrary, fakeShare } from "./areas/share";
+import { createFakeWall } from "./wall";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 const photoAnswers: readonly string[] = ["full", "limited", "denied"] satisfies PhotoAccess[];
@@ -113,6 +115,7 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
       ...(updater !== null && { updatesOff: updater as UpdatesOff }),
     });
   if (isNew) backend.setAccounts([]);
+  if (params.has("wall")) backend.wall = createFakeWall();
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");
   if (diagnostics !== null && diagnostics !== "ask") throw new Error(`There is no diagnostics=${diagnostics}`);

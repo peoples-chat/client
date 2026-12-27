@@ -24,6 +24,7 @@ import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
 import { BlockUserSection } from "../safety/Block";
 import { useBlockList } from "../safety/blockList";
+import { SomebodysWallSection } from "../wall/WallSection";
 import { AddToGroupRow, GroupsInCommonRow } from "./Groups";
 import { Identity } from "./Identity";
 import { currentNicknameOwner, nicknameOf, setNickname, useNicknames } from "./nicknames";
@@ -153,6 +154,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
           {about}
         </p>
       )}
+      {!isSelf && !blocked && <SomebodysWallSection scopeId={scopeId} accountIdHex={id} name={title} />}
       {!isSelf && (
         <PersonActions
           scopeId={scopeId}

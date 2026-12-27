@@ -18,6 +18,7 @@ import { groupLifecycle } from "./groupLifecycle";
 import { help } from "./help";
 import { invites } from "./invites";
 import { linkPreviews } from "./linkPreviews";
+import { wall } from "./wall";
 import { location } from "./location";
 import { lock } from "./lock";
 import { media } from "./media";
@@ -66,6 +67,7 @@ export const en = {
   help,
   invites,
   linkPreviews,
+  wall,
   location,
   lock,
   media,
