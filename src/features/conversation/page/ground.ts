@@ -199,6 +199,7 @@ export function createGround(scroller: HTMLElement, content: HTMLElement, canvas
       [low, high] = [Math.max(low, Math.min(now[0], last[0])), Math.min(high, Math.max(now[1], last[1]))];
       strip = now;
     } else strip = null;
+    // Filling closes the outlines. `closePath` goes over all there is so far, for every mark: half a second on a slow device.
     const path = new Path2D();
     for (const one of marks) {
       if (one.y < low - 14 || one.y > high + 14) continue;
@@ -212,7 +213,6 @@ export function createGround(scroller: HTMLElement, content: HTMLElement, canvas
         grown = Math.max(grown, ((1 + Math.cos(place * Math.PI)) / 2) * near * strength);
       }
       outlineOf(pattern.shape, one, grown).forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
-      path.closePath();
     }
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, (-shown.from * canvas.height) / height);
     context.save();
