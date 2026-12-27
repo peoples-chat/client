@@ -71,7 +71,7 @@ pub fn rgba_to_thumb_hash(w: usize, h: usize, rgba: &[u8]) -> Vec<u8> {
 
     // The average colour.
     let (mut avg_r, mut avg_g, mut avg_b, mut avg_a) = (0f32, 0f32, 0f32, 0f32);
-    for pixel in rgba.chunks_exact(4) {
+    for pixel in rgba.as_chunks::<4>().0 {
         let alpha = f32::from(pixel[3]) / 255.0;
         avg_r += alpha / 255.0 * f32::from(pixel[0]);
         avg_g += alpha / 255.0 * f32::from(pixel[1]);
@@ -92,7 +92,12 @@ pub fn rgba_to_thumb_hash(w: usize, h: usize, rgba: &[u8]) -> Vec<u8> {
 
     // RGBA to LPQA, over the average colour.
     let mut lpqa = vec![0f32; w * h * 4];
-    for (pixel, out) in rgba.chunks_exact(4).zip(lpqa.chunks_exact_mut(4)) {
+    for (pixel, out) in rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(lpqa.as_chunks_mut::<4>().0.iter_mut())
+    {
         let alpha = f32::from(pixel[3]) / 255.0;
         let r = avg_r * (1.0 - alpha) + alpha / 255.0 * f32::from(pixel[0]);
         let g = avg_g * (1.0 - alpha) + alpha / 255.0 * f32::from(pixel[1]);

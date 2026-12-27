@@ -155,7 +155,7 @@ export function quarantineReason(reason: GroupHydrationQuarantineReason): Quaran
   return {
     title: t(`groupLifecycle.reason-${reason}`),
     guidance: t(`groupLifecycle.reason-${reason}-guidance`),
-    allowsRetry: reason !== "rewindRestoreFailed",
+    allowsRetry: reason !== "rewindRestoreFailed" && reason !== "unsupportedCiphersuite",
   };
 }
 

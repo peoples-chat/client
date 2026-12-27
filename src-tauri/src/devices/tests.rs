@@ -272,6 +272,7 @@ fn only_a_sign_in_that_was_linked_elsewhere_has_a_linker() {
             signed_in: false,
             state,
             previously_linked_here: true,
+            other_pq_key: false,
         });
         assert_eq!(
             wire(sign_in),

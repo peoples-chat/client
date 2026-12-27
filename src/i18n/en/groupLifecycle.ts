@@ -175,4 +175,7 @@ export const groupLifecycle = {
   "reason-rewindRestoreFailed": "Rewind restore failed",
   "reason-rewindRestoreFailed-guidance":
     "Reading this group's earlier state left it unable to return to its current state. Restart the app to restore it; retrying here can't clear it.",
+  "reason-unsupportedCiphersuite": "Unsupported ciphersuite",
+  "reason-unsupportedCiphersuite-guidance":
+    "This group uses an encryption ciphersuite that this build of peoples.chat doesn’t support. Update the app to open it.",
 } as const;

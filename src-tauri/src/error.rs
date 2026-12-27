@@ -286,6 +286,9 @@ command_error! {
     /// None of the group's relays may be used; nothing was sent. Do not offer a retry.
     #[error("no usable relay")]
     NoUsableRelay,
+    /// Uploading an external ratchet-tree blob failed and inline delivery did not fit.
+    #[error("ratchet tree blob upload failed")]
+    RatchetTreeBlobUploadFailed,
     /// No current follow list was found. Retrying is safe; publishing from an assumed empty list is not.
     #[error("current account follow list is unavailable")]
     FollowListUnavailable,
@@ -731,6 +734,7 @@ impl From<&AppError> for CommandError {
                 size_class: (*size_class).into(),
             },
             AppError::NoUsableRelay => Self::NoUsableRelay,
+            AppError::RatchetTreeBlobUploadFailed => Self::RatchetTreeBlobUploadFailed,
             AppError::FollowListUnavailable => Self::FollowListUnavailable,
             AppError::FollowListTooLarge => Self::FollowListTooLarge,
             AppError::TransportClosed => Self::TransportClosed,

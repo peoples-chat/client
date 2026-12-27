@@ -75,7 +75,7 @@ describe("the backups plan", () => {
       expect(sources).toMatch(new RegExp(`\\| \`${repository}\`[^|]*\\| \`[0-9a-f]{40}\` \\|`));
     }
     expect(sources).toContain("6ef5a3480b93e1f7ba7ab2f12b997b6ce535b91b");
-    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("tag=v0.22.0#6ef5a3480b93e1f7ba7ab2f12b997b6ce535b91b");
+    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("tag=v0.24.0#17ed88612429cab69d16886fd2660a4572bbfd75");
   });
 
   it("cites its sources by file and line", () => {

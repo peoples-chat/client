@@ -160,7 +160,7 @@ for; the package.json scripts go through it, and so does `npx tauri dev` and `bu
 `tauri.conf.json`). Phone builds call cargo themselves, so start them with `npm run tauri`. On Windows, start
 the desktop commands with `npm run tauri` too. Windows and Linux packages: [release/desktop.md](release/desktop.md).
 
-The app links MDK v0.22.0 (`6ef5a348`), the version White Noise ships. Its store cannot be opened by an earlier MDK
+The app links MDK v0.24.0 (`17ed8861`), which enables post-quantum MLS (`0x0020`, X-Wing + ML-DSA-44) by default alongside `0x0001`. Its store cannot be opened by an earlier MDK
 again, so every process that opens it links the same tag: the app, the iPhone notification extension and Android's
 background service all build from this crate. To move to another release, change together: the tag and the two patches in
 `src-tauri/Cargo.toml`, the `rusqlite` version in `Cargo.lock` (the patched SQLCipher only applies to the version MDK

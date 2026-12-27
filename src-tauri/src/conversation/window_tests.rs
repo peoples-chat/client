@@ -81,6 +81,7 @@ fn references_keep_the_bounded_reactions_and_the_people() {
         reply_author: None,
         mentions: vec!["bob".into()],
         mentions_truncated: true,
+        mentions_viewer: false,
         reply_mentions: Vec::new(),
         reply_mentions_truncated: false,
         system: Some(presentation::ConversationSystemReferences {

@@ -50,6 +50,7 @@ const endKeys: Record<DeviceLinkEndReason, MessageKey> = {
   cannotLink: "devices.end-cannot-link",
   rejected: "devices.end-rejected",
   linkFailed: "devices.end-link-failed",
+  updateOtherDevice: "devices.end-update-other-device",
 };
 
 /** Why a link ended, worded for either side. */
@@ -84,6 +85,10 @@ export function promptSummary(state: DeviceLinkPromptState, t: Translate, now: D
       return t("devices.prompt-rate-limited", { when: relativeTime(state.retryAt, now, locale) });
     case "cannotLink":
       return t("devices.prompt-cannot-link");
+    case "updateNewDevice":
+      return t("devices.prompt-update-new-device");
+    case "updateThisDevice":
+      return t("devices.prompt-update-this-device");
     case "tooManyDevices":
       return t("devices.prompt-too-many");
     case "linking":

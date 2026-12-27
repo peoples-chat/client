@@ -100,7 +100,7 @@ describe("the invite protocol note", () => {
     expect(mdk).toContain(`\`${test}\` in \`src-tauri/tests/two_clients.rs\``);
     expect(readFileSync("src-tauri/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
     // The pinned MDK is the one cited.
-    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.22.0#6ef5a348");
+    expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.24.0#17ed8861");
   });
 
   it("accepts by itself only for an own, unused, not turned off token under 7 days old, from the other person of a request of two", () => {

@@ -140,6 +140,7 @@ export const devices = {
   "end-cannot-link": "These devices can’t be linked. One of them may need to update peoples.chat.",
   "end-rejected": "This sign-in was marked as not you, so it wasn’t linked.",
   "end-link-failed": "Linking didn’t finish. Try again with both devices open.",
+  "end-update-other-device": "Your other device needs to update peoples.chat before these devices can be linked.",
   // Linking, on the device that is signed in
   "link-new-title": "Link new device",
   "request-gone": "This request is no longer active.",
@@ -155,6 +156,8 @@ export const devices = {
     "More than one device is asking to link at the same time. To keep your profile safe, none of them can be linked. Cancel on the new device and try again.",
   "prompt-rate-limited": "Too many link requests. Try again {when}.",
   "prompt-cannot-link": "This device can’t be linked. It may need to update peoples.chat.",
+  "prompt-update-new-device": "Update peoples.chat on the new device before linking it.",
+  "prompt-update-this-device": "Update peoples.chat on this device before linking the new one.",
   "prompt-too-many": "Your profile already has 20 devices. Remove one before linking another.",
   "prompt-linking": "Linking… Keep peoples.chat open on both devices.",
   "prompt-linked": "The new device is linked.",

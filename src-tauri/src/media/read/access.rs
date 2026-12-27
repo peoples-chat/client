@@ -56,8 +56,8 @@ pub struct AttachmentLocalAsset {
 }
 redact!(AttachmentLocalAsset);
 
-impl From<Option<app::RetainedAttachmentAsset>> for AttachmentLocalAsset {
-    fn from(value: Option<app::RetainedAttachmentAsset>) -> Self {
+impl From<Option<app::AttachmentLocalAsset>> for AttachmentLocalAsset {
+    fn from(value: Option<app::AttachmentLocalAsset>) -> Self {
         Self {
             byte_count: value.as_ref().map_or(0, |asset| asset.byte_count),
             reference: value.map(|asset| asset.reference.to_opaque()),
@@ -84,9 +84,16 @@ pub(super) mod tests {
     fn what_is_not_kept_is_not_an_empty_file() {
         let absent = AttachmentLocalAsset::from(None);
         assert_eq!((absent.reference, absent.byte_count), (None, 0));
-        let empty = AttachmentLocalAsset::from(Some(app::RetainedAttachmentAsset {
+        let empty = AttachmentLocalAsset::from(Some(app::AttachmentLocalAsset {
             reference: app::AttachmentAssetRef::from_opaque(LOCATOR).expect("a reference"),
             byte_count: 0,
+            verification: app::AttachmentVerification {
+                kind: app::AttachmentKind::Unknown,
+                declared_media_type: String::new(),
+                declared_match: app::AttachmentDeclaredMatch::Matches,
+                open_class: app::AttachmentOpenClass::Document,
+                file_name: "file".to_owned(),
+            },
         }));
         assert_eq!(empty.reference.as_deref(), Some(LOCATOR));
         assert_eq!(empty.byte_count, 0);

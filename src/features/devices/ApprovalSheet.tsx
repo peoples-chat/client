@@ -125,6 +125,8 @@ function Content({
     case "addedElsewhere":
       return status("tick", "success", t("devices.already-linked-title"), true);
     case "cannotLink":
+    case "updateNewDevice":
+    case "updateThisDevice":
       // What it lacks is for diagnostics, not for the screen.
       return status("info", "warning", t("devices.cannot-link-title"), false);
     case "competingRequests":

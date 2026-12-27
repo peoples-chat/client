@@ -518,7 +518,7 @@ async fn a_pairing_starts_offline_and_asks_for_mdks_grants() {
         .expect("start");
     let expected: Nip46Permissions = marmot_app::Nip46Session::permissions().into();
     assert_eq!(pairing.permissions, expected);
-    assert_eq!(pairing.permissions.version, 1);
+    assert_eq!(pairing.permissions.version, 2);
     assert!(
         pairing
             .permissions
@@ -617,7 +617,7 @@ async fn a_bunker_link_signs_in_and_the_account_keeps_its_signer() {
     let reviewed = review_permissions(&open, &account.label)
         .await
         .expect("review");
-    assert_eq!(reviewed.version, 1);
+    assert_eq!(reviewed.version, 2);
     let approved = approve_permissions(&open, &account.label, reviewed)
         .await
         .expect("approve");

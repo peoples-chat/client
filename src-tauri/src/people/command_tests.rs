@@ -549,10 +549,11 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_changes_nothing_when_the_list_cannot_be_read() {
     let mut kit = Kit::new().await;
-    // The account's relay goes away.
+    // The account's relay goes away: from MDK v0.24.0, a failed relay connection returns RelayDirectory (Runtime)
+    // rather than FollowListUnavailable, and still changes nothing.
     kit.relay = relay::TestRelay::start().await;
     let followed = follow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
-    assert_eq!(code(followed.await), "FollowListUnavailable");
+    assert_eq!(code(followed.await), "Runtime");
     let following = is_following(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
     assert_eq!(following.await, Ok(false));
 }

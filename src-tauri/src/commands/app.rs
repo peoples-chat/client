@@ -40,8 +40,8 @@ mod tests {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).expect("tauri.conf.json");
         assert_eq!(Some(info.version.as_str()), conf["version"].as_str());
-        assert_eq!(info.mdk_version, "0.22.0");
-        assert_eq!(info.mdk_commit, "6ef5a3480b93e1f7ba7ab2f12b997b6ce535b91b");
+        assert_eq!(info.mdk_version, "0.24.0");
+        assert_eq!(info.mdk_commit, "17ed88612429cab69d16886fd2660a4572bbfd75");
     }
 
     #[test]
@@ -51,7 +51,7 @@ mod tests {
         assert!(json.get("mdkCommit").is_some());
     }
 
-    /// Cargo drops a patch without failing when another version is locked; MDK v0.22.0 relies on this one for SQLCipher
+    /// Cargo drops a patch without failing when another version is locked; MDK v0.24.0 relies on this one for SQLCipher
     /// 4.20.0 (its Cargo.toml, RUSTSEC-2026-0502).
     #[test]
     fn sqlcipher_is_the_one_mdk_patches_in() {

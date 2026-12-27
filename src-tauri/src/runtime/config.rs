@@ -85,6 +85,7 @@ mod tests {
         );
         assert_eq!(config.deployment, deployment::deployment());
         assert!(config.device_groups);
+        assert!(config.supported_ciphersuites.contains(&0x0020));
     }
 
     #[test]

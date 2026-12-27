@@ -1,7 +1,7 @@
 # peoples.chat: notes for agents
 
 A private messenger for iOS, Android, macOS, Windows and Linux, translated from the White Noise apps to React,
-TypeScript and Rust on MDK (`marmot-app`, v0.22.0). Read [README.md](README.md) and [NOTICE.md](NOTICE.md).
+TypeScript and Rust on MDK (`marmot-app`, v0.24.0). Read [README.md](README.md) and [NOTICE.md](NOTICE.md).
 
 ## Rules
 - `main` is this app since 2026-12-05 (#260). The earlier proof of concept is only in git history: take code from it only

@@ -76,19 +76,34 @@ fn defined(file: &Path, external_only: bool) -> BTreeSet<String> {
 /// The OpenSSL that openssl-src built for SQLCipher in this target folder: libcrypto.a and libssl.a.
 fn openssl_archives() -> Vec<PathBuf> {
     let exe = std::env::current_exe().expect("this test's path");
+    // Cargo 1.100+ places test binaries under `target/<profile>/build/<pkg>/<hash>/out/<bin>` and build scripts under
+    // `target/<profile>/build/<pkg>/<hash>/out`; earlier Cargo used `target/<profile>/deps/<bin>` and
+    // `target/<profile>/build/<pkg>-<hash>/out`.
     let build = exe
-        .parent()
-        .and_then(Path::parent)
-        .expect("target/<profile>/deps")
-        .join("build");
-    let mut found = Vec::new();
+        .ancestors()
+        .find(|dir| dir.file_name().and_then(|n| n.to_str()) == Some("build"))
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| {
+            exe.parent()
+                .and_then(Path::parent)
+                .expect("target/<profile>/deps")
+                .join("build")
+        });
+    let mut out_dirs = Vec::new();
     for entry in std::fs::read_dir(&build).expect("the build folder") {
         let dir = entry.expect("an entry").path();
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        if !name.starts_with("openssl-sys-") {
-            continue;
+        if name == "openssl-sys" && dir.is_dir() {
+            for hash in std::fs::read_dir(&dir).expect("openssl-sys build dir") {
+                out_dirs.push(hash.expect("an entry").path().join("out"));
+            }
+        } else if name.starts_with("openssl-sys-") {
+            out_dirs.push(dir.join("out"));
         }
-        let lib = dir.join("out/openssl-build/install/lib");
+    }
+    let mut found = Vec::new();
+    for out in out_dirs {
+        let lib = out.join("openssl-build/install/lib");
         // openssl-src names them libcrypto.lib and libssl.lib for MSVC.
         for archive in ["libcrypto.a", "libssl.a", "libcrypto.lib", "libssl.lib"] {
             if lib.join(archive).exists() {

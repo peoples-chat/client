@@ -1379,7 +1379,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -2074,7 +2074,7 @@ export type AutomaticAttachmentRequest_Serialize = {
 	newlyQueued: boolean,
 };
 
-export type AvatarAcquisitionState = "idle" | "queued" | "fetching" | "retryScheduled" | "blocked";
+export type AvatarAcquisitionState = "idle" | "queued" | "fetching" | "retryScheduled" | "blocked" | "heldForBlockedAccount" | "heldForPolicy";
 
 /**  A picture MDK keeps. `reference` names the bytes; read them again when `contentRevision` moves. */
 export type AvatarAsset = AvatarAsset_Serialize | AvatarAsset_Deserialize;
@@ -3198,6 +3198,8 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 { code: "EventTooLarge"; artifact: OversizedArtifact; sizeClass: EventSizeClass } | 
 /**  None of the group's relays may be used; nothing was sent. Do not offer a retry. */
 { code: "NoUsableRelay" } | 
+/**  Uploading an external ratchet-tree blob failed and inline delivery did not fit. */
+{ code: "RatchetTreeBlobUploadFailed" } | 
 /**  No current follow list was found. Retrying is safe; publishing from an assumed empty list is not. */
 { code: "FollowListUnavailable" } | 
 /**  The list is larger than MDK reads, so a change could drop follows. Nothing was published. */
@@ -3893,7 +3895,9 @@ export type DeviceLinkEndReason = "cancelled" |
 /**  The sign-in was rejected on one of the account's devices. */
 "rejected" | 
 /**  Both users confirmed, but the new device was not added. What was begun may still have to be cleaned up. */
-"linkFailed";
+"linkFailed" | 
+/**  The other device needs an update before it can join a post-quantum device group. */
+"updateOtherDevice";
 
 /**  Another device's request to be linked. */
 export type DeviceLinkPrompt = DeviceLinkPrompt_Serialize | DeviceLinkPrompt_Deserialize;
@@ -3910,6 +3914,10 @@ export type DeviceLinkPromptState =
 { type: "rateLimited"; retryAt: number } | 
 /**  The other client lacks what `missing` names. For diagnostics, not for the screen. */
 { type: "cannotLink"; missing: string[] } | 
+/**  The new device needs an update before it can join. */
+{ type: "updateNewDevice" } | 
+/**  This device needs an update before it can link the new one. */
+{ type: "updateThisDevice" } | 
 /**  The account has 20 devices. */
 { type: "tooManyDevices" } | 
 /**  The user chose to link it. It has up to an hour to confirm and join. */
@@ -4516,7 +4524,9 @@ export type GroupEncryptedMedia_Serialize = {
 /**  Why a stored group could not be opened. */
 export type GroupHydrationQuarantineReason = "openMlsLoadFailed" | "openMlsGroupMissing" | "memberValidationFailed" | "groupRecordLoadFailed" | "pendingCommitRecoveryFailed" | 
 /**  A retry cannot clear it. The next start of the app does. */
-"rewindRestoreFailed";
+"rewindRestoreFailed" | 
+/**  The stored group's MLS ciphersuite is not enabled in this build. */
+"unsupportedCiphersuite";
 
 export type GroupInviteDeclineResult = GroupInviteDeclineResult_Serialize | GroupInviteDeclineResult_Deserialize;
 
@@ -4553,7 +4563,7 @@ export type GroupLeaveFailure = {
 	reason: string,
 };
 
-export type GroupLifecycleState = "stable" | "pendingPublish" | "merging" | "recovering" | "unrecoverable" | "disbanded";
+export type GroupLifecycleState = "stable" | "pendingPublish" | "merging" | "recovering" | "unrecoverable" | "disbanded" | "reinitialized";
 
 /**  What can be offered to the account. The commands check again. */
 export type GroupManagementState = GroupManagementState_Serialize | GroupManagementState_Deserialize;
