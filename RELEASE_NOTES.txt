@@ -1,9 +1,7 @@
-Version 0.1.3 was tagged but never released.
+The open chat comes alive.
 
 ### Changed
-- On Android and iOS the app is now `dk.alexandra.peoples.chat`. A phone sees it as a new app: install it beside the old
-  one, sign in with your key, and remove the old one.
-
-### Fixed
-- The iOS project and the app's own version check carry the release version, and `npm run version` now sets the iOS
-  project's version too, so a release tag can no longer disagree with it.
+- What you send is stamped onto the page, and what you receive is rolled on like a sticker from the sender's corner.
+- Photos are polaroids. Several photos in one message are a pile to swipe through; press it to see it close up, where "See the whole picture" opens the viewer.
+- The page behind the messages has a faint pattern: half moons between two people, a meadow in a group, rain on the radio. A wave runs through it where a message lands.
+- The chat glides up to make room before a new message lands. With reduced motion, messages are simply there.
