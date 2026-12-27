@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.14] - 2026-12-27
+
+A new linocut look, and newer encryption.
+
+### Changed
+- A new look on every screen: cut paper, printed ink, and a colour for each kind of place.
+- A new profile picks a stamp, which becomes its profile picture.
+- Invitations are a letter that shows the sender's picture and no longer their address, and say "Ava wants to be on your wavelength".
+- On a computer, the app opens with the same Welcome as on a phone. "I already have a profile" opens the linking code, with a way back.
+- Notifications slide in from above and out again.
+- Polls say who asks above the question, and a poll's menu button sits in the card's corner.
+- The radio slides in under a sheet, and voice messages are drawn as cut marks.
+- Encryption is updated to post-quantum MLS (MDK 0.24). A device must be updated before it can link with another device on this version. A group made with a newer version asks you to update the app.
+
+### Fixed
+- Android back no longer leaves the app after it is reopened, or after a step back in a layer. It goes back from Calls to Chats, and from a chosen filter to All, before leaving the app.
+- No thin lines at the edges on screens whose pixels are not whole.
+
 ## [0.1.13] - 2026-12-12
 
 Switching profiles in one tap.
