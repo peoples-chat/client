@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.17] - 2026-12-28
+
+Look closer at photos and profile pictures.
+
+### Changed
+- A polaroid you have lifted zooms: pinch, scroll, press twice, or use + and -. The arrow keys move around it while it is zoomed.
+- Pressing your own profile picture opens the crop again, with the whole picture and your last crop, so you can zoom back out. The whole picture is kept on this device only.
+- Somebody else's profile picture opens large, as a circle that fits the screen.
+- Developer tools has a switch, "Profile wall (experimental)". It does nothing yet.
+
 ## [0.1.16] - 2026-12-28
 
 The open chat comes alive.
