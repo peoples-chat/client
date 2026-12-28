@@ -92,7 +92,8 @@ Privacy:
 
 - Never show `details` to the user: choose the text by `code`.
 - Never log an error's fields or its `Display`. Log `error.code()`. `{:?}` prints the code only.
-- Types with text, keys, paths or bytes get `redact!(Type)` (`src-tauri/src/ipc.rs`) instead of `derive(Debug)`.
+- Types with text, keys, paths or bytes get `redact!(Type)` (`core/crates/wire/src/lib.rs`, named in the app through
+  `src-tauri/src/ipc.rs`) instead of `derive(Debug)`.
 
 ## Ids and addresses
 

@@ -5425,6 +5425,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+]
+
+[[package]]
 name = "pem-rfc7468"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5468,6 +5477,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-ui-kit",
+ "pc-wire",
  "peoples-chat-fake-radio",
  "percent-encoding",
  "reqwest 0.12.28",

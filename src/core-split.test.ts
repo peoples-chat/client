@@ -46,6 +46,63 @@ function expectListed(found: string[], listed: string[], added: string, gone: st
   expect(listed.filter((path) => !found.includes(path)), gone).toEqual([]);
 }
 
+describe("G1: a crate of the core names only what the plan allows", () => {
+  // Section 4.2 of the plan. A crate cannot name what its manifest does not list, so the manifests are what is checked.
+  const ours: Record<string, string[]> = {
+    wire: [],
+    rules: ["pc-wire"],
+    meshcore: ["pc-wire", "pc-rules"],
+    calls: ["pc-wire", "pc-rules"],
+    linking: ["pc-rules"],
+    media: ["pc-wire", "pc-rules"],
+    marmot: ["pc-wire", "pc-rules"],
+    domain: ["pc-wire", "pc-rules", "pc-meshcore", "pc-calls", "pc-linking", "pc-media", "pc-marmot"],
+    tauri: ["pc-wire", "pc-domain"],
+  };
+  const mdk = ["marmot-app", "marmot-account", "cgka-traits", "storage-sqlite", "transport-nostr-adapter"];
+  /** The MDK crates a crate may name besides `marmot`, `domain` and the test crates, which may name all. */
+  const mdkAllowed: Record<string, string[]> = { meshcore: ["cgka-traits"], linking: ["transport-nostr-adapter"] };
+  const allOfMdk = ["marmot", "domain", "devhost", "testkit"];
+
+  /** The names under a manifest's dependency tables, target tables included. */
+  function listed(manifest: string, table: "dependencies" | "dev-dependencies"): string[] {
+    const names = new Set<string>();
+    let inside = false;
+    for (const line of manifest.split("\n")) {
+      const header = /^\[(.+)\]$/.exec(line.trim());
+      if (header) inside = header[1] === table || (header[1] ?? "").endsWith(`.${table}`);
+      else if (inside) {
+        const name = /^([A-Za-z0-9_-]+)\s*=/.exec(line)?.[1];
+        if (name) names.add(name);
+      }
+    }
+    return [...names].sort();
+  }
+
+  const crates = readdirSync("core/crates").filter((name) => statSync(join("core/crates", name)).isDirectory());
+
+  it("has a list for every crate, and every crate keeps to its list", () => {
+    expect(crates.sort()).toEqual(Object.keys(ratchet.crates).sort());
+    for (const [name, allowed] of Object.entries(ratchet.crates)) {
+      const manifest = readFileSync(`core/crates/${name}/Cargo.toml`, "utf8");
+      expect(listed(manifest, "dependencies"), `${name}: a new dependency is a decision, see docs/core-split/README.md, 4.2`).toEqual(
+        allowed.dependencies,
+      );
+      expect(listed(manifest, "dev-dependencies"), `${name}: its tests' dependencies`).toEqual(allowed.devDependencies);
+    }
+  });
+
+  it.each(Object.entries(ratchet.crates))("%s depends on our crates, MDK and Tauri only as allowed", (name, allowed) => {
+    const names = allowed.dependencies;
+    expect(names.filter((dependency) => dependency.startsWith("pc-") && !(ours[name] ?? []).includes(dependency))).toEqual([]);
+    if (name !== "tauri") expect(names.filter((dependency) => dependency.startsWith("tauri"))).toEqual([]);
+    if (!allOfMdk.includes(name)) {
+      expect(names.filter((dependency) => mdk.includes(dependency) && !(mdkAllowed[name] ?? []).includes(dependency))).toEqual([]);
+    }
+    if (name === "wire" || name === "rules") expect(names).not.toContain("tokio");
+  });
+});
+
 describe("G3: the shell is thin", () => {
   const rust = walk("src-tauri/src").filter((path) => path.endsWith(".rs"));
 

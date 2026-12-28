@@ -1,0 +1,16 @@
+[package]
+name = "pc-wire"
+version = "0.1.0"
+description = "What crosses a boundary of peoples.chat's core and has no behaviour"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[dependencies]
+serde = { workspace = true }
+specta = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -1,4 +1,15 @@
 {
+  "crates": {
+    "wire": {
+      "dependencies": [
+        "serde",
+        "specta"
+      ],
+      "devDependencies": [
+        "serde_json"
+      ]
+    }
+  },
   "shell": {
     "rustLines": 137000,
     "filesNamingProtocolCrates": 165
