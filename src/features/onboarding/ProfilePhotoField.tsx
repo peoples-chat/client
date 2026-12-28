@@ -8,9 +8,12 @@ import { type MessageKey, useT } from "../../i18n";
 import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, type MenuItem, Spinner, toasts } from "../../ui";
 import { useShareCapability } from "../share/useShareCapability";
 import { CropEditor } from "./CropEditor";
+import type { Crop } from "./cropper";
+import { clearOriginal, loadOriginal, saveOriginal, stampOriginalSrc } from "./originalPhoto";
 import {
   type CropSource,
   canRetry,
+  PhotoError,
   type PhotoFailure,
   type PhotoMenuAction,
   type PhotoSource,
@@ -79,7 +82,7 @@ export function ProfilePhotoField({
   const backend = useOptionalBackend();
   // The Mac's Photos picker, besides the open panel (#1095). Elsewhere the file field is all: a phone's offers its photos.
   const photos = useShareCapability().pickPhoto && backend !== null;
-  const [source, setSource] = useState<CropSource | null>(null);
+  const [editing, setEditing] = useState<{ source: CropSource; file: File; initial?: Crop } | null>(null);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<{ kind: PhotoFailure; retry?: () => void } | null>(null);
   const [removalFailed, setRemovalFailed] = useState(false);
@@ -89,6 +92,8 @@ export function ProfilePhotoField({
   const controls = useRef<HTMLDivElement>(null);
   const newest = useRef(0);
   const refocus = useRef(false);
+  const lastOriginal = useRef<{ file: File; crop: Crop } | null>(null);
+  const storageKey = publicKey ? (group ? `group:${publicKey}` : publicKey) : null;
 
   // Gone, and not only left by strict mode, which comes back: a photo can have been chosen before that.
   const shown = useRef(true);
@@ -98,17 +103,22 @@ export function ProfilePhotoField({
       shown.current = false;
     };
   }, []);
-  useEffect(() => () => source?.release(), [source]);
+  useEffect(() => () => editing?.source.release(), [editing]);
+
+  // Once an uploaded picture gets its new address, tie the kept original to it.
+  useEffect(() => {
+    if (storageKey && published?.src) void stampOriginalSrc(storageKey, published.src);
+  }, [storageKey, published?.src]);
 
   // With the photo comes or goes the menu, and the button that had the focus with it.
   const hasPhoto = photo !== null || (published?.exists ?? false);
   const blocked = disabled || opening || busy !== undefined;
   const hasMenu = hasPhoto || camera || photos;
   useEffect(() => {
-    if (!refocus.current || source || blocked) return;
+    if (!refocus.current || editing || blocked) return;
     refocus.current = false;
-    controls.current?.querySelector<HTMLElement>(`button[aria-haspopup="${hasMenu ? "menu" : "dialog"}"]`)?.focus();
-  }, [hasMenu, source, blocked]);
+    controls.current?.querySelector<HTMLElement>(`.profile-photo-button button[aria-haspopup="${hasMenu ? "menu" : "dialog"}"]`)?.focus();
+  }, [hasMenu, editing, blocked]);
 
   // Where the last photo came from: Choose another goes back there.
   const lastSource = useRef<PhotoSource>("library");
@@ -122,20 +132,64 @@ export function ProfilePhotoField({
   const choose = () => pick(lastSource.current === "photos" && photos ? "photos" : "library");
   const ask = (from: PhotoSource) => (confirmsPublicUpload ? setConfirming(from) : pick(from));
 
-  const open = async (file: File) => {
+  const open = async (file: File, initial?: Crop) => {
     newest.current += 1;
     const own = newest.current;
     const isWanted = () => shown.current && own === newest.current;
     setOpening(true);
     try {
       const opened = await tools.open(file);
-      if (isWanted()) setSource(opened);
+      if (isWanted()) setEditing({ source: opened, file, initial });
       else opened.release();
     } catch (error) {
-      if (isWanted()) setFailure({ kind: photoFailure(error), retry: () => void open(file) });
+      if (isWanted()) setFailure({ kind: photoFailure(error), retry: () => void open(file, initial) });
     } finally {
       if (isWanted()) setOpening(false);
     }
+  };
+
+  // Clicking the current photo opens the crop editor again: with the uncropped original and previous crop when this device
+  // has them (so the user can zoom back out), otherwise with the shown photo.
+  const currentSrc = photo ? photoUrl(photo) : (published?.src ?? null);
+  const editCurrent = async () => {
+    if (blocked || !currentSrc) return;
+    if (lastOriginal.current) {
+      await open(lastOriginal.current.file, lastOriginal.current.crop);
+      return;
+    }
+    if (storageKey) {
+      const saved = await loadOriginal(storageKey);
+      const matches = saved !== null && (photo !== null || saved.pending || saved.src === null || saved.src === published?.src);
+      if (matches) {
+        const file = new File([saved.blob], "photo.jpg", { type: saved.blob.type || "image/jpeg" });
+        await open(file, saved.crop);
+        return;
+      }
+    }
+    if (photo) {
+      const raw = atob(photo.data);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      await open(new File([bytes], "photo.jpg", { type: photo.mediaType || "image/jpeg" }));
+      return;
+    }
+    newest.current += 1;
+    const own = newest.current;
+    const isWanted = () => shown.current && own === newest.current;
+    setOpening(true);
+    let file: File | null = null;
+    try {
+      const response = await fetch(currentSrc);
+      if (!response.ok) throw new PhotoError("preparation");
+      const blob = await response.blob();
+      if (!isWanted()) return;
+      file = new File([blob], "photo.jpg", { type: blob.type || "image/jpeg" });
+    } catch (error) {
+      if (isWanted()) setFailure({ kind: photoFailure(error), retry: () => void editCurrent() });
+    } finally {
+      if (isWanted() && !file) setOpening(false);
+    }
+    if (file) await open(file);
   };
 
   // The picture the Photos picker gave goes through the same crop and checks as a file. While the picker is open, and
@@ -180,6 +234,8 @@ export function ProfilePhotoField({
   const remove = () => {
     try {
       onChange(null);
+      lastOriginal.current = null;
+      if (storageKey) void clearOriginal(storageKey);
       refocus.current = true;
     } catch {
       setRemovalFailed(true);
@@ -187,18 +243,35 @@ export function ProfilePhotoField({
   };
 
   const label = t(hasPhoto ? "onboarding.change-photo" : "onboarding.choose-photo");
+  const avatar = (
+    <Avatar
+      name={name}
+      icon={icon}
+      publicKey={publicKey}
+      tone={publicKey === undefined ? "green" : undefined}
+      size={size}
+      group={group}
+      stamp={stamp}
+      src={currentSrc}
+    />
+  );
   return (
     <div className="profile-photo" ref={controls} style={{ width: size, height: size }}>
-      <Avatar
-        name={name}
-        icon={icon}
-        publicKey={publicKey}
-        tone={publicKey === undefined ? "green" : undefined}
-        size={size}
-        group={group}
-        stamp={stamp}
-        src={photo ? photoUrl(photo) : published?.src}
-      />
+      {currentSrc ? (
+        <button
+          type="button"
+          className={group ? "profile-photo-preview profile-photo-preview-group" : "profile-photo-preview"}
+          aria-label={t("onboarding.crop-image")}
+          aria-haspopup="dialog"
+          disabled={blocked}
+          data-testid="photo-edit"
+          onClick={() => void editCurrent()}
+        >
+          {avatar}
+        </button>
+      ) : (
+        avatar
+      )}
       {(opening || busy !== undefined) && (
         <span className="profile-photo-opening" role="status">
           <Spinner size={28} />
@@ -259,17 +332,27 @@ export function ProfilePhotoField({
           data-testid="public-photo"
         />
       )}
-      {source && (
+      {editing && (
         <CropEditor
-          source={source}
+          source={editing.source}
           tools={tools}
-          onCrop={(cropped) => {
+          initial={editing.initial}
+          onCrop={(cropped, crop) => {
             onChange(cropped);
+            lastOriginal.current = { file: editing.file, crop };
+            if (storageKey) {
+              void saveOriginal(storageKey, {
+                blob: editing.file,
+                crop,
+                src: published?.src ?? null,
+                pending: published !== undefined,
+              });
+            }
             refocus.current = true;
           }}
-          onClose={() => setSource(null)}
+          onClose={() => setEditing(null)}
           onChooseAnother={() => {
-            setSource(null);
+            setEditing(null);
             choose();
           }}
         />

@@ -25,20 +25,25 @@ const distance = ([a, b]: Offset[]) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y
 export function CropEditor({
   source,
   tools,
+  initial,
   onCrop,
   onClose,
   onChooseAnother,
 }: {
   source: CropSource;
   tools: PhotoTools;
+  /** Starting zoom and framing when re-editing a photo that was already cropped. */
+  initial?: Crop;
   /** Throws when the photo could not be kept. */
-  onCrop: (photo: ProfilePhoto) => void;
+  onCrop: (photo: ProfilePhoto, crop: Crop) => void;
   onClose: () => void;
   onChooseAnother: () => void;
 }) {
   const t = useT();
   const hint = useId();
-  const [crop, setCrop] = useState<Crop>(() => initialCrop(availableSide()));
+  const [crop, setCrop] = useState<Crop>(() =>
+    initial ? resized(initial, source, availableSide()) : initialCrop(availableSide()),
+  );
   const [preparing, setPreparing] = useState(false);
   const [failure, setFailure] = useState<PhotoFailure | null>(null);
   const pointers = useRef(new Map<number, Offset>());
@@ -88,7 +93,7 @@ export function CropEditor({
     try {
       const photo = await tools.crop(source, crop);
       if (!shown.current) return;
-      onCrop(photo);
+      onCrop(photo, crop);
       onClose();
     } catch (error) {
       if (!shown.current) return;

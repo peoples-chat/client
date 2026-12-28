@@ -14,6 +14,7 @@ import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople, ok } from
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
+import { forgetOriginals } from "../onboarding/originalPhoto";
 import { browserPhotos } from "../onboarding/photo";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
@@ -86,6 +87,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  forgetOriginals();
   act(() => toasts.dismiss());
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");
@@ -158,16 +160,11 @@ describe("somebody's profile", () => {
     for (const id of ["profile-message", "nickname", "follow", "groups", "add-to-group"]) expect(screen.queryByTestId(id)).toBeNull();
   });
 
-  it("has a picture to look at closely, with the keyboard too", async () => {
+  it("maximizes the avatar as a circle without zooming", async () => {
     await openPerson(bo.npub);
     await press("view-photo");
-    const picture = await shown("photo-viewer-picture");
-    expect(document.activeElement).toBe(picture);
-    fireEvent.keyDown(picture, { key: "+" });
-    expect(Number(value("photo-viewer-zoom"))).toBeCloseTo(1.25);
-    fireEvent.keyDown(picture, { key: "-" });
-    fireEvent.keyDown(picture, { key: "-" });
-    expect(Number(value("photo-viewer-zoom"))).toBe(1);
+    await shown("photo-viewer-picture");
+    expect(screen.queryByTestId("photo-viewer-zoom")).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
     await absent("photo-viewer");
     expect(screen.getByTestId("profile-sheet")).toBeTruthy();
@@ -656,6 +653,29 @@ describe("the own photo", () => {
     await waitFor(() =>
       expect(backend.calls("publishUserProfile")[0]?.[1]).toMatchObject({ picture: "https://pictures.example/uploaded.jpg" }),
     );
+  });
+
+  it("can be clicked to re-open the uncropped original at the previous zoom and zoom back out", async () => {
+    const open = vi.spyOn(browserPhotos, "open").mockResolvedValue(source);
+    const crop = vi.spyOn(browserPhotos, "crop").mockResolvedValue(photo);
+    const original = new File(["original-uncropped"], "a.jpg", { type: "image/jpeg" });
+    await edit();
+    fireEvent.change(await shown("photo-file"), { target: { files: [original] } });
+    fireEvent.change(await shown("crop-zoom"), { target: { value: "3" } });
+    await press("crop-done");
+    await absent("crop");
+    await waitFor(() => expect(backend.calls("uploadProfileImage")).toHaveLength(1));
+
+    await press("photo-edit");
+    await shown("crop");
+    // Re-opens with the original uncropped file at the previous zoom, so the user can zoom back out.
+    expect(open.mock.calls[1]?.[0]).toBe(original);
+    expect(Number(value("crop-zoom"))).toBeCloseTo(3);
+    fireEvent.change(await shown("crop-zoom"), { target: { value: "1" } });
+    await press("crop-done");
+    await absent("crop");
+    expect(crop.mock.calls[1]?.[1]).toMatchObject({ zoom: 1 });
+    await waitFor(() => expect(backend.calls("uploadProfileImage")).toHaveLength(2));
   });
 
   it("is asked about first: anybody can see it", async () => {

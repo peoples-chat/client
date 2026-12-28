@@ -162,6 +162,13 @@ test("a pile is swiped through, looked at from close by, and lies there again", 
   expect(await seen(pile)).toBe("hidden");
   await expect.poll(() => look.evaluate((element) => element.getAnimations({ subtree: true }).every(({ playState }) => playState === "finished"))).toBe(true);
   await shot(page, "look", testInfo);
+  // Zooming right on the lifted polaroid: double-click zooms in and back out, and + / - work too.
+  const nearBox = await look.locator(".look-near").boundingBox();
+  if (!nearBox) throw new Error("no near polaroid");
+  await page.mouse.dblclick(nearBox.x + nearBox.width / 2, nearBox.y + nearBox.height / 2);
+  await expect(look).toHaveAttribute("data-zoomed", "true");
+  await page.mouse.dblclick(nearBox.x + nearBox.width / 2, nearBox.y + nearBox.height / 2);
+  await expect(look).toHaveAttribute("data-zoomed", "false");
   await page.keyboard.press("ArrowRight");
   await expect(look).toHaveAccessibleName("Image, 3 of 3");
   await page.keyboard.press("Escape");

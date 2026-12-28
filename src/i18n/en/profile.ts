@@ -10,7 +10,6 @@ export const profile = {
   npub: "code",
   photo: "Photo",
   "view-photo": "View photo",
-  "photo-hint": "Drag to move the photo. Pinch, scroll or use the slider to zoom.",
   message: "Message",
   actions: "Profile actions",
 

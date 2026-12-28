@@ -2132,7 +2132,6 @@ export const da: Translation = {
   "profile.npub": "kode",
   "profile.photo": "Billede",
   "profile.view-photo": "Se billede",
-  "profile.photo-hint": "Træk for at flytte billedet. Knib, scroll eller brug skyderen for at zoome.",
   "profile.message": "Besked",
   "profile.actions": "Profilhandlinger",
   "profile.nickname": "Kaldenavn",

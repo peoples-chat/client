@@ -20,6 +20,7 @@ import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
 import { backupOf, markBackedUp, markRealChat } from "./backup";
 import { erasurePendingKey } from "./exit";
+import { loadOriginal, saveOriginal } from "../../onboarding/originalPhoto";
 import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
@@ -275,6 +276,15 @@ describe("the profile page", () => {
     markRealChat(id(0));
     forgetAccount({ label: "emil", accountIdHex: id(0) });
     expect(backupOf(id(0))).toEqual({});
+  });
+
+  it("forgets the uncropped photos kept for re-cropping when the profile leaves the device, the groups' too", async () => {
+    const kept = { blob: new Blob(["uncropped"]), crop: { side: 200, zoom: 2, offset: { x: 0, y: 0 } }, src: null, pending: false };
+    await saveOriginal(id(0), kept);
+    await saveOriginal("group:abc", kept);
+    forgetAccount({ label: "emil", accountIdHex: id(0) });
+    expect(await loadOriginal(id(0))).toBeNull();
+    expect(await loadOriginal("group:abc")).toBeNull();
   });
 
   it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {

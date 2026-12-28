@@ -321,26 +321,39 @@ export class Pile {
     else this.turnTo(Math.round(this.at ?? this.front) + by, quick ? 430 : 600);
   }
 
-  /** Swipes, the wheel and the mouse on `surface`. */
-  listen(surface: HTMLElement): () => void {
+  /** Swipes, the wheel and the mouse on `surface`. While `paused` is true (e.g. zoomed), swipes and wheel are left alone. */
+  listen(surface: HTMLElement, paused: () => boolean = () => false): () => void {
     const stops = new AbortController();
     const { signal } = stops;
     this.listenToMouse(surface, signal);
     if (this.sheets.length > 1) {
-      this.listenToSwipes(surface, signal);
-      this.listenToWheel(surface, signal);
+      this.listenToSwipes(surface, signal, paused);
+      this.listenToWheel(surface, signal, paused);
     }
     return () => stops.abort();
   }
 
-  private listenToSwipes(surface: HTMLElement, signal: AbortSignal) {
+  private listenToSwipes(surface: HTMLElement, signal: AbortSignal, paused: () => boolean) {
     let drag: { x: number; y: number; at: number; on: boolean; zoom: number; speed: number; lastX: number; last: number } | null = null;
     let swiped = false;
+    const settle = (to: number) => this.turnTo(to, 140 + 400 * Math.abs(to - (this.at ?? to)), (t) => 1 - (1 - t) ** 2);
+    // A second finger, or zooming in, ends a swipe: what was half turned goes back.
+    const abandon = () => {
+      const done = drag;
+      drag = null;
+      if (!done?.on || !this.dragging) return;
+      this.dragging = false;
+      settle(done.at);
+    };
     surface.addEventListener(
       "pointerdown",
       (event) => {
         swiped = false;
-        if (event.button !== 0 || !event.isPrimary || this.run) return;
+        if (!event.isPrimary) {
+          abandon();
+          return;
+        }
+        if (event.button !== 0 || this.run || paused()) return;
         const { clientX: x, clientY: y, timeStamp: last } = event;
         const zoom = this.root.getBoundingClientRect().width / card.width || 1;
         drag = { x, y, at: this.front, on: false, zoom, speed: 0, lastX: x, last };
@@ -351,6 +364,10 @@ export class Pile {
       "pointermove",
       (event) => {
         if (!drag) return;
+        if (paused()) {
+          abandon();
+          return;
+        }
         const x = event.clientX - drag.x;
         const y = event.clientY - drag.y;
         if (!drag.on) {
@@ -385,7 +402,7 @@ export class Pile {
       const far = Math.abs(x) > 64 || Math.abs(done.speed) > 0.45;
       const same = Math.abs(done.speed) < 0.2 || Math.sign(done.speed) === Math.sign(x);
       const to = event.type === "pointerup" && far && same ? done.at - Math.sign(x) : done.at;
-      this.turnTo(to, 140 + 400 * Math.abs(to - (this.at ?? to)), (t) => 1 - (1 - t) ** 2);
+      settle(to);
     };
     surface.addEventListener("pointerup", drop, { signal });
     surface.addEventListener("pointercancel", drop, { signal });
@@ -403,12 +420,12 @@ export class Pile {
   }
 
   /** Sideways in the chat, where up and down is the chat's; either way from close by. One push is one photo. */
-  private listenToWheel(surface: HTMLElement, signal: AbortSignal) {
+  private listenToWheel(surface: HTMLElement, signal: AbortSignal, paused: () => boolean) {
     let push = { at: 0, last: 0, sum: 0, done: false };
     surface.addEventListener(
       "wheel",
       (event) => {
-        if (event.ctrlKey) return;
+        if (event.ctrlKey || paused()) return;
         const sideways = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
         const upright = event.shiftKey ? 0 : event.deltaY;
         if (!this.near && Math.abs(sideways) <= Math.abs(upright)) return;
