@@ -1,0 +1,215 @@
+# The dev host
+
+Part of the [core library spec](README.md). The dev host is the real core in a program of its own, which a page in a
+plain browser talks to. It replaces `src/backend/fake/` for `npm run dev` and for the browser tests. Phase 3 builds it.
+
+## Why
+
+The fake is 12,794 lines of TypeScript in 61 files that act as the back end would. It has its own chat-list window, its
+own call rules ("as `Machine::accept`"), its own radio fit rule and its own copies of Rust's numbers. Every browser test
+and every screenshot shows what the fake does, not what the app does. Once rules move from TypeScript into the core
+(phase 4), each would have to be written a second time in the fake. With the dev host there is one implementation, and
+the browser tests test it.
+
+## What uses what
+
+| What runs | Today | After phase 3 |
+| --- | --- | --- |
+| The app | Rust through Tauri (`src/backend/tauri.ts`) | The same |
+| `npm run dev` in a browser | The fake, set by the page's address (`src/backend/fake/fromUrl.ts`) | The dev host (`src/backend/host.ts`) |
+| Browser tests of the whole app (`tests/browser/*.spec.ts` that open `/`) | The fake, and `window.fake` to steer it | The dev host, and `window.host` to steer it |
+| Browser tests of one component (the 32 pages such as `tests/browser/gallery/index.html`) | The fake or a feature's `fixtures.ts` | The stub and recorded fixtures: no back end runs |
+| Unit tests (Vitest; 167 of the 261 test files import the fake) | `createFakeBackend()` | The stub and recorded fixtures, area by area in phase 4 |
+| End-to-end tests (`tests/e2e/`) | Two real apps, each driven through its hidden web view and a hub | A dev host process per person and the tests' relay in a process of its own (P3.8 in the README; the bridge goes in P3.9) |
+
+## The program
+
+`core/crates/devhost/`: the crate `pc-devhost`, a library and a program.
+
+```
+Chromium page                         pc-devhost (one process)
+  the front end                         ┌──────────────────────────────────────────────┐
+  src/backend/host.ts  ── WebSocket ──▶ │ world 7f3a…                                   │
+                       ◀── WebSocket ── │   Core (pc-domain), with a fake for each port │
+  <img src="http://127.0.0.1:…/…">  ──▶ │   the other people: a Core each               │
+                                        │   a relay (nostr-relay-builder), in memory    │
+                                        │   mock radios (fake-radio)                    │
+                                        │   a data folder under the system's temp       │
+                                        ├──────────────────────────────────────────────┤
+                                        │ world 91c2…   (another page, another test)    │
+                                        └──────────────────────────────────────────────┘
+```
+
+- It calls the core through the command table, as `pc-tauri` does ([README.md](README.md#44-the-door)). It has no
+  Tauri and no web view.
+- It listens on 127.0.0.1 only, on the port it is given or a free one, which it prints.
+- It links MDK with `test-support`, as the Rust tests do: no memory locking and no full sync on each commit.
+- It never publishes: a world's cores know the world's relay and no other. It refuses a relay that is not on this
+  machine, as the end-to-end bridge does today.
+- It is not in any release. The crate is not a dependency of the shell; `packaging/smoke.ts`, which looks for the
+  end-to-end bridge in every package, looks for this too from P3.1 on.
+
+## Worlds
+
+A world is everything one page talks to: one person's core with its accounts, the other people, their relay, their
+radios, and the fakes of the platform. Worlds share nothing, so tests run side by side.
+
+| Step | How |
+| --- | --- |
+| Make | `POST /worlds` with `{ scenario, platform, options }` answers `{ id, token }` |
+| Use | `ws://127.0.0.1:<port>/worlds/<id>?token=…`, one socket per page. A page that loads again opens a new socket; the dev host then calls `Core::page_replaced`, as the app does when its web view loads a page |
+| Pictures | `http://127.0.0.1:<port>/worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` answer what the three URI schemes answer in the app |
+| End | `DELETE /worlds/<id>`, or 30 s after its last socket closed. Its folder is removed |
+
+**Snapshots.** Making an account derives keys and writes encrypted databases; making a chat between two people runs
+MLS over the relay. That is too slow to do for each of 819 tests in 4 projects. So a scenario is built once for each
+run of the dev host, then frozen: the data folders of its cores, their development secrets, and the relay's events. A
+new world of that scenario starts from a copy. Spike S2 measures this; its pass mark is a world ready within 300 ms.
+
+**The same every time.** Each person of a scenario has a fixed key, name and picture, so ids, colours and the order of
+rows are the same in every run and on every machine. Times are not: MDK reads the system's clock (spike S3).
+
+## The wire
+
+JSON over the WebSocket. It carries what Tauri's IPC carries, so `src/backend/host.ts` is as thin as
+`src/backend/tauri.ts`.
+
+| From | Frame | Meaning |
+| --- | --- | --- |
+| page | `{ "id": 12, "command": "sendText", "args": { … } }` | A command, by the name and arguments `bindings.ts` has |
+| host | `{ "id": 12, "ok": … }` or `{ "id": 12, "error": { "code": … } }` | Its answer: the same value, or the same error object, as in the app |
+| host | `{ "id": 12, "fault": "…" }` | The call never reached the command (no such command, a bad argument). `host.ts` throws, as the app's bindings do |
+| host | `{ "event": "accountsChanged", "payload": … }` | An event |
+| host | `{ "channel": "c3", "message": … }` | A subscription's message. The page made the id `c3` and gave it as the command's channel argument |
+| page | `{ "control": "receiveMessage", "args": … }` | A test's control (below). Answered like a command |
+
+`src/backend/host.ts` implements `Backend`: `commands` is made from the list of command names in `bindings.ts`,
+`listen` and `channel` keep handlers by name and id, the three address builders point at the world's HTTP paths.
+`create.ts` picks it outside the app. It has no rule about any area.
+
+## Scenarios
+
+`core/crates/devhost/src/scenarios/`, one file each, in Rust: a function that takes an empty world and uses the core's
+own commands to fill it. A scenario replaces a state of the fake that a page's address asks for today.
+
+| Address today | Scenario | What it has |
+| --- | --- | --- |
+| `/` | `default` | One account with the chats, groups and people the fake starts with (Ana, Ben and the others) |
+| `/?new` | `new` | A new install: no account, and no chats in those that are made |
+| `/?call=incoming`, `answered`, `failed` | `call-<state>` | Ana calls, or a call to Ana is answered or fails, with the fake media engine |
+| `/?link=<link>` | an option of any scenario | The app was opened with that link; with `new`, before there is a profile |
+| `/?wall` | an option, once the wall has a back end | The wall is on |
+
+Those are all the worlds the fake's address can ask for (`src/backend/fake/fromUrl.ts`); its other parameters set the
+platform (below) or hold, refuse and fail a command (Controls). Many tests reach their state another way: they load
+`default` and then steer the fake (several accounts, a setup that stands at a step, a signer that waits). Each such
+state becomes a scenario too, so that a test starts in it. P3.3 lists them from the tests.
+
+A scenario's name and options go in the page's address (`/?scenario=call-incoming&phone`), and the test's fixture makes
+the world before the page loads.
+
+## The other people
+
+Ana, Ben and the others are cores in the same world, without a page. The test steers them with controls. They do what
+a person's app would do, through the same commands, so what the page shows is what a real peer causes.
+
+## Controls
+
+Today's tests steer the fake through `window.fake`. The count is about how often the browser tests name each.
+
+| Today | Uses | Tomorrow | Where it is done |
+| --- | --- | --- | --- |
+| `fake.calls` (which commands were called, with what) | 78 | `host.calls` | `intercept.ts`, in the page |
+| `fake.commands.<name>(…)` | 19 | `host.commands.<name>(…)` | the same commands |
+| `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names | `intercept.ts` |
+| `fake.receiveEvent`, `fake.emit` | 21, 6 | `host.emit` for a platform's event; for the rest, the cause instead | a fake port raises it |
+| `fake.receiveMessage`, `removeMessage`, `receivePollVote`, `receiveReport`, `expireMessages` | 8, 4, 3, 1, 1 | `host.as("ana").send(…)`, `.delete(…)`, `.vote(…)`, `.report(…)` | the other person's core |
+| `fake.setMemberStatus`, `setGroupLifecycle`, `setGroupAdmins`, `commitLeave` | 6, 3, 2, 1 | `host.as("ana").leave(…)`, `.promote(…)`, `.endGroup(…)` | the other person's core |
+| `fake.setDevices`, `hearUnlink` | 5, 3 | `host.devices.link(…)`, `.unlink(…)`: a second core of the same account | a core in the world |
+| `fake.holdDownloads`, `holdOutgoing`, `holdInstalls`, `failNextSend`, `failNextOutgoing`, `setAttachment` | 8, 3, 1, 6, 1, 3 | `host.network.hold(what)`, `.failNext(what)` | the fake of the port `Fetch` and the world's relay |
+| `fake.setRuntimePhase`, `setRecoveryStatus`, `setRelayStatus`, `setBlockedUsers` | 3, 2, 1, 2 | a scenario, or the cause (`host.relay.stop()`, `host.as("me").block(…)`) | |
+| `fake.updates`, `photosPicker` | 2, 2 | `host.platform.updater`, `.picker` | the fakes of those ports |
+
+`src/backend/testing/intercept.ts` wraps any `Backend`: it records each call, and can hold, refuse or fail a command by
+name before it leaves the page. It knows nothing of any area, and works over the dev host and the stub alike.
+
+Where a control set a state directly that a real peer cannot cause on demand ("the runtime is busy now"), the test
+either holds or fails the command with `intercept.ts`, which is what the screen reacts to, or moves to a Rust test.
+
+## The platform
+
+A world is made with a platform, which sets the fake of each port. This replaces the part of the fake that plays a
+phone or a computer.
+
+| Address today | Option | The fake of |
+| --- | --- | --- |
+| `/?phone`, `/?phone=android` | `platform: "ios"`, `"android"` | every port |
+| `/?computer=linux`, `windows` | `platform: "linux"`, `"windows"`; `"macos"` at first | every port |
+| `/?phone&notifications=denied`, `granted` | `notifications` | `Notifier` |
+| `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `photos`, `save` | `Picker` |
+| `/?dialog`, `/?dialog=long-video` | `dialog` | `Picker` |
+| `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase` | `push` | `PushDevice` |
+| `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others | `update`, `updater` | `Updater` |
+| `/?calls=none` | `calls: "none"` | no media engine |
+| `/?previews` | `previews` | a setting, and `Fetch` answers the pages the tests name |
+| `/?diagnostics=ask` | `diagnostics` | a setting |
+| a paired radio, a contact in range | `radio` | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` |
+| the lock, Touch ID | `owner` | `OwnerAuth` |
+| going offline | `host.network.offline()` | `Connectivity` |
+
+The fakes are in `core/crates/devhost/src/platform/`, one file for each port. They are the scripted implementations of
+`pc-testkit`, with options.
+
+## Component tests
+
+A component that only shows a view model needs no back end, only the view model.
+
+- `src/backend/testing/stub.ts`: `stubBackend({ commands, snapshots })` is a `Backend` whose commands answer what the
+  test gives and reject every other with "not stubbed: <name>". `push(channel, update)` sends a subscription's update.
+  It has no behaviour of its own and no knowledge of any area. About 200 lines.
+- `src/backend/testing/fixtures/`: view models as JSON, written by the dev host from its scenarios
+  (`pc-devhost --fixtures <folder>`): `default.chatList.json`, `default.conversation.ana.json`, and so on. A Rust test
+  fails when a committed fixture is not what the core produces, as `typescript_bindings_are_in_step` does for the
+  bindings. So a fixture cannot show a state the core cannot be in.
+- A feature's `fixtures.ts` (eight today import the fake) reads these files.
+
+In phase 4, when an area's logic has left TypeScript, the unit tests of that logic are deleted with it (its tests are
+then Rust's), the area's component tests change from `createFakeBackend()` to the stub, and the area's file under
+`src/backend/fake/` is deleted. Guard G5 counts the lines down.
+
+## Running it
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Builds and starts the dev host, then Vite, and opens the app against a world of `default` |
+| `npm run dev -- --scenario setup-relays --platform android` | The same with another world |
+| `npm run test:browser` | Builds the dev host, starts one for the run, and gives each test a world |
+| `npm run fixtures` | Writes the fixtures again (`UPDATE_FIXTURES=1`, as `npm run bindings`) |
+
+Until phase 5 the dev host is built from `core/` by Cargo, with the debug profile the Rust tests use. A front-end-only
+pull request then needs a Rust build for its browser tests: CI builds the dev host in one job, with the Rust cache, and
+the four browser shards fetch the program. After phase 5 it is a file of the core's release, fetched by its checksum
+([README.md](README.md#9-phase-5-the-repository)), and a front-end-only pull request builds no Rust.
+
+## Budgets
+
+Measured by spike S2 before P3.1, and held by P3.5:
+
+| What | Budget |
+| --- | --- |
+| A world ready from a snapshot | 300 ms at the 95th percentile on a CI runner |
+| Building all scenarios at the start of a run | 60 s |
+| A browser shard | no more than 1.5 times today's 14 to 20 minutes |
+| Memory | so that a runner holds as many worlds as it has browser workers |
+
+If the first or third cannot be met, the browser tests that only look at a screen move to the stub and the fixtures,
+and only the tests that act keep a world.
+
+## What it does not do
+
+- It does not test Tauri: not the IPC, not the capabilities, not the native plugins. `src-tauri/tests/dispatch_stack.rs`,
+  `plain_launch.rs`, `packaging/smoke.ts` and the two tests of P3.9 do, and a person with the app on a device.
+- It does not keep one app's state apart by having a process each: a world's cores share one. Rule D7 and guard G9 in
+  the README are what keep them apart. The end-to-end scenarios run a process per person (P3.8).
+- It does not move time (spike S3).
+- It is not a server for anything but a test or a developer on the same machine.

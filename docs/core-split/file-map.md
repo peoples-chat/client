@@ -1,0 +1,271 @@
+# Where every Rust file goes
+
+Part of the [core library spec](README.md). The left column is a path under `src-tauri/src/` at `b31aea7e`; the right
+column is where it is at the end of phase 2. Phase 1 makes the moves; phase 2 empties `commands/` and thins the shell.
+
+Rules for every move:
+
+- A file's tests move with it: `x_tests.rs` beside `x.rs`, `command_tests.rs` beside the area it tests.
+- A file keeps its header: the SPDX line and the line that names its White Noise source.
+- A file that names Tauri and has rules is split: the rules go to the crate named here, the Tauri part stays in the
+  shell or goes to `pc-tauri`. The table says "split" and how.
+- The crate's rules of what it may name are in [README.md](README.md#42-crates). Where a file breaks them today, the
+  table says what is cut.
+
+How the split of `radio/`, `calls/`, `linking/` and `media/` was found: from each file's `use crate::…` lines and the
+outside crates it names, tests left out. A file that names no other module of ours and no MDK crate is a leaf.
+
+## pc-wire
+
+`core/crates/wire/src/`
+
+| From | To | Notes |
+| --- | --- | --- |
+| `ipc.rs`: `U64Text`, `redact!`, `saturating_u32` | `lib.rs` | The rest of `ipc.rs` converts MDK's types and goes to `pc-marmot` |
+| `radio/pairing.rs`: `RadioPairingProblem` | `problems.rs` | `error.rs` carries it in `CommandError`; `pc-meshcore` uses it again from here |
+| `radio/channels.rs`: `RadioChannelProblem` | `problems.rs` | the same |
+| `calls/machine.rs`: `CallProblem` | `problems.rs` | the same, for `pc-calls` |
+
+## pc-rules
+
+`core/crates/rules/src/`. New code for the most part: it is where the rules of [inventory.md](inventory.md) land that
+have no I/O. In phase 1 it takes what Rust has more than once:
+
+| From | To | Notes |
+| --- | --- | --- |
+| `notify/sanitize.rs`: the stripping of control and direction characters, `single_line`, the name and URL sanitisers | `text.rs` | `link_previews/text.rs` and `people/address.rs` have their own copies of parts: one definition, their tests kept |
+| `notify/shared.rs`: `is_location`, `shared_contact`; `notify/sanitize.rs`: `is_giphy_envelope`; `media/giphy.rs`: `gif_url` | `content.rs` | What a text message is besides text. Phase 4 adds the view model's `content` on top |
+| `people/address.rs`, `notify/sanitize.rs`: the tables of addresses that are not public | `hosts.rs` | two copies today |
+| `link_previews/text.rs`: `display_host`; `desktop/links.rs`: the app's schemes and the longest link | `links.rs` | Phase 4 adds the allow-list and the IDN warning from the front end |
+| `push/config.rs`: `normalized_relay`; `people/refresh.rs`: `MAX_RELAYS` | `relays.rs` | Phase 4 adds the front end's relay rules |
+| `conversation/markdown.rs` | `markdown.rs` | It parses and bounds; it names `marmot-markdown` only |
+| `desktop/save.rs`: `sanitized_file_name_if_usable` | `files.rs` | `key_export/file.rs` uses it |
+| `search/mod.rs`: `fold`, `matches` | `search.rs` | the folding a query and a text share |
+| `ids.rs`: `endpoints`, and the parsing of hex that needs no MDK type | `ids.rs` | `normalize_member_ref` names `nostr` for NIP-19, which this crate may |
+| new | `limits.rs` | Every number the front end also needs, in one value ([README.md](README.md#46-what-the-front-end-sees), C6) |
+
+## pc-meshcore
+
+`core/crates/meshcore/src/`, with `fuzz/` and `presets.json`.
+
+| From | To | Notes |
+| --- | --- | --- |
+| `radio/mod.rs` | `lib.rs` | The trait `Radio`, `Mesh`, `RadioError` |
+| `radio/meshcore.rs`, `ble.rs`, `cable.rs`, `ports.rs` | the same names | The links. `BleCentral`, `UsbHost`, `RadioPorts` are implemented by the shell |
+| `radio/format.rs` | `format.rs` | Names `cgka_traits::app_event` for the event id a packet rebuilds: allowed |
+| `radio/airtime.rs`, `channels.rs`, `keys.rs`, `reach.rs`, `record.rs`, `radio_log.rs`, `background.rs`, `settings.rs` | the same names | No module of ours named |
+| `radio/apply.rs`, `inbox.rs`, `pairing.rs`, `path.rs` | the same names | Each names the store or the records of an account. Cut with a trait of what it needs, as `records.rs` has `ChatState`; a file where that does not work goes to `pc-domain/radio/` |
+| `radio/mock.rs`, `fake_state.rs` | `pc-testkit` | |
+| `src/features/radio/presets.json` (the front end's tree) | `presets.json` | `radio/settings.rs` reads it with `include_str!("../../../src/features/radio/presets.json")` today. The front end gets the countries from a command (inventory S-24) |
+| `src-tauri/fuzz/` | `fuzz/` | The target `radio_packet` and its seeds. `radio/format.rs` names the seeds' folder in a test |
+| `fake-radio/` | `core/crates/fake-radio/` | |
+| `src-tauri/examples/verify_radio/` | `examples/verify_radio/` | `npm run verify:radio` names the manifest: add `-p pc-meshcore` |
+
+Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_account` for the account's home),
+`records.rs` (MDK), `scope.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, `notice.rs`.
+
+## pc-calls
+
+`core/crates/calls/src/`. The feature `calls-media` moves here; the shell's feature of that name turns it on.
+
+| From | To | Notes |
+| --- | --- | --- |
+| `calls/signal.rs`, `machine.rs`, `sdp.rs`, `line.rs`, `missed.rs` | the same names | The protocol and the state machine. `missed.rs` and `system.rs` take `Call`, `CallList`, `CallState`, `CallDirection`, `MediaState` from `calls/mod.rs`: those types come along into `lib.rs` |
+| `calls/media.rs`, `engine_start.rs`, `video.rs` | the same names | The engine's traits |
+| `calls/webrtc.rs`, `screen.rs`, `screen_mac.rs`, `android.rs` | the same names | libwebrtc. `webrtc.rs` and `screen_mac.rs` use `executor`: the stack size comes from `pc-marmot` or is passed in. `android.rs` has a JNI function: see "What stays in the shell" |
+| `calls/system.rs` | `system.rs` | Split: it uses the types of `tauri_plugin_call` (`AudioRoute`, `EndReason`, `Report`, `SystemEvent`). They are defined here; the shell converts |
+| `calls/fake_media.rs` | `pc-testkit` | |
+| `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs`, `ssl_symbols.rs` | `tests/` | `scripts/test-calls-media.ts` and `scripts/webrtc-engine.ts` name them |
+
+Stays out, in `pc-domain/calls/`: `mod.rs` (signals over MDK), `history.rs` (MDK), `notice.rs`.
+`src-tauri/build.rs` keeps the link arguments for libwebrtc (`-ObjC`, the renamed engine): they belong to the final
+program.
+
+## pc-linking
+
+`core/crates/linking/src/`
+
+| From | To | Notes |
+| --- | --- | --- |
+| `linking/mod.rs`, `frame.rs`, `wire.rs`, `qr.rs`, `limits.rs`, `schedule.rs` | the same names | |
+| `linking/flow_a.rs`, `flow_b.rs`, `session.rs` | the same names | `session.rs` has its own relay client (`nostr-sdk`, `transport-nostr-adapter`): allowed |
+
+Stays out, in `pc-domain/identity/linking/`: `device.rs` (2,062 lines: accounts, the scope, the runtime, a Tauri
+event).
+
+## pc-media
+
+`core/crates/media/src/`
+
+| From | To | Notes |
+| --- | --- | --- |
+| `media/write/kinds.rs`, `quality.rs`, `thumbhash.rs`, `waveform.rs`, `video_dim.rs` | the same names | |
+| `media/write/prepare.rs` | `prepare.rs` | Uses `ipc` for `U64Text` only |
+| `media/write/shrink.rs` | `shrink.rs` | Split: the trait `VideoShrinker` and its rules here; the Tauri call goes with `shrink_apple.rs` to the shell |
+| `calls/video.rs` shares nothing with it | | stays in `pc-calls` |
+
+Stays out, in `pc-domain/media/`: `write/limits.rs` (takes its largest size from `marmot_app`), `chosen.rs`,
+`flow.rs`, `outbox.rs`, `uploads.rs`, all of `read/`, `giphy.rs`.
+
+## pc-marmot
+
+`core/crates/marmot/src/`
+
+| From | To | Notes |
+| --- | --- | --- |
+| `runtime/owner.rs`, `host.rs`, `lease.rs`, `config.rs`, `error.rs`, `storage_root.rs`, `legacy_id.rs`, `development.rs`, `development_secrets.rs` | `runtime/` | `storage_root.rs` names `objc2_foundation` for the app group's folder: the folder is given by the shell |
+| `runtime/deployment.rs` | `runtime/deployment.rs` | Names `network` for the default relays: the list comes along. `scripts/build.ts` and `src/build-config.test.ts` read this file by path |
+| `runtime/state.rs` | `runtime/state.rs` | Split: `RuntimeStateChanged` loses its Tauri derive (D4) |
+| `runtime/testing.rs` | `pc-testkit` | |
+| `subscriptions/registry.rs`, `source.rs`, `cursor.rs` | `subscriptions/` | |
+| `subscriptions/message.rs` | `subscriptions/message.rs` | Split: `SubscriptionChannel` and its `CommandArg` go to `pc-tauri`; `MessageSink` stays and becomes the door's `Sink<T>` |
+| `subscriptions/testing.rs` | `pc-testkit` | |
+| `error.rs`, `error_tests.rs` | `error.rs` | `CommandError` and MDK's table of errors. The three problem enums come from `pc-wire` |
+| `ids.rs` | `ids.rs` | What names `cgka_traits::GroupId` and `marmot_app` |
+| `ipc.rs`: `SelfMembership`, `MessageTag`, `TimelineMessageQuery` and their conversions | `wire.rs` | |
+| `executor.rs` | `executor.rs` | The Tokio runtime with the stack MDK needs. Its one Tauri line (handing the runtime to Tauri) stays in the shell |
+
+## pc-domain
+
+`core/crates/domain/src/`. Everything else that is not the shell's. The groups are those of
+[README.md](README.md#43-folders); P1.9 moves one group in each pull request.
+
+| From | To | Cut on the way |
+| --- | --- | --- |
+| `scope/account.rs`, `session.rs` | `session/` | `scope/mod.rs` (`launch`, `page_replaced`) becomes `Core::start` and `Core::page_replaced` |
+| `commands/subscriptions.rs`: `AccountScopeInfo` | `session/view.rs` | `accounts/mod.rs`, `accounts/types.rs` and `onboarding/types.rs` name it in `commands` today |
+| `accounts/` | `identity/accounts/` | The Tauri events `AccountsChanged`, `AccountScopeChanged`, `AccountRemoved`; `launch` |
+| `onboarding/mod.rs`, `types.rs`, `protected_key.rs` | `identity/onboarding/` | `clipboard.rs` (AppKit, UIKit) goes to the shell behind `Pasteboard` |
+| `nip46/` | `identity/nip46/` | `launch`; the state `RemoteSigners` becomes a field of `Core` |
+| `key_export/mod.rs`, `file.rs` | `identity/key_export/` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save::Staged` become the port `Picker`; `clipboard.rs` (`arboard`) goes to the shell behind `Pasteboard` |
+| `devices/` | `identity/devices/` | The events of `events.rs`; `launch` |
+| `linking/device.rs` | `identity/linking/device.rs` | `CodeLinkChanged`; 32 Tauri lines, the most of any domain file |
+| `chats/` | `chats/list/` | |
+| `groups/`, `groups/lifecycle/` | `chats/groups/` | The events of `lifecycle/events.rs`; `launch` |
+| `invites/` | `chats/invites/` | `InviteJoined`; `launch` |
+| `people/` | `chats/people/` | `serve_avatar` (D5); `launch`; `reqwest` behind the port `Fetch` |
+| `safety/` | `chats/safety/` | |
+| `conversation/window.rs`, `timeline.rs`, `cache.rs`, `media.rs`, `mod.rs` | `conversation/window/` | `markdown.rs` goes to `pc-rules` |
+| `messages/` | `conversation/messages/` | |
+| `mutations/` | `conversation/mutations/` | `MessagesExpired`; `sweep::launch` |
+| `polls/`, `forward/`, `search/` | `conversation/polls/`, `forward/`, `search/` | |
+| `link_previews/` | `conversation/link_previews/` | `launch`; `reqwest` behind `Fetch` |
+| `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | `stickers::pictures::serve` (D5) |
+| `media/read/` | `media/read/` | `serve.rs` (D5); `handoff.rs` names Tauri and `objc2_foundation`: the hand-over to the system becomes a method of `Picker`; `AttachmentPermissionChanged`; `policy::launch` |
+| `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | `flow.rs` names `plugins::share::PickedFiles`: the state moves here; `OutgoingMediaChanged` |
+| `storage/` | `media/storage/` | |
+| `radio/store.rs`, `records.rs`, `scope.rs`, `overlay.rs`, `view.rs`, `settings_view.rs` | `radio/` | |
+| `radio/notice.rs` | `radio/notice.rs` | `desktop::radio_text` and `plugins::notify::radio_text` become `Notifier`; `RadioContactInRange` |
+| `calls/mod.rs`, `history.rs` | `calls/` | |
+| `calls/notice.rs` | `calls/notice.rs` | `desktop::missed_call` and `plugins::notify::missed_call` become `Notifier` |
+| `notify/` without what went to `pc-rules` | `notify/` | |
+| `wake/mod.rs` | `notify/wake.rs` | `wake/ffi.rs` stays in the shell |
+| `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
+| `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
+| `desktop/notifications.rs` | `notify/desktop.rs` | P2.6: which notifications a computer shows and where a click goes |
+| `plugins/background/supervisor.rs`, `delivery.rs`, `network.rs` | `notify/background/` | P2.6. `delivery.rs` already has the traits `Device` and `LocalNotifications` |
+| `network/` | `network/` | |
+| `connectivity/recovery.rs` | `network/recovery.rs` | `connectivity/mod.rs` stays in the shell behind `Connectivity` |
+| `updates/mod.rs`, `schedule.rs`, `store.rs` | `updates/` | `UpdateStatusChanged`; `plugin.rs` and `key.rs` stay in the shell |
+| `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | They name no Tauri crate today: what the badge counts, what the menu offers, the trait for login items |
+| `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed |
+| `commands/<area>.rs`, all 39 | `<group>/<area>/api.rs` and `api/` | Phase 2 (P2.4). `commands/mod.rs` and its macros are replaced by the command table |
+| `events.rs` | `ports/events.rs` | The six shell events become variants of `CoreEvent` that the shell's ports raise |
+
+## pc-tauri
+
+`core/crates/tauri/src/`
+
+| From | To | Notes |
+| --- | --- | --- |
+| `bindings.rs` | `bindings.rs` | The builder and the test `typescript_bindings_are_in_step`, which writes `src/backend/bindings.ts` |
+| `dispatch.rs` | `dispatch.rs` | Which thread a command runs on, and the size of its future. `src-tauri/tests/dispatch_stack.rs` comes along |
+| `subscriptions/message.rs`: `SubscriptionChannel`, `ChannelId` | `channel.rs` | |
+| new | `commands.rs` | Generated from the command table |
+| new | `schemes.rs` | Registers `avatar`, `sticker`, `attachment` over the functions of D5 |
+| new | `events.rs` | `EventSink` over Tauri's events, with today's names |
+| new | `lib.rs`: `install(builder, core)` | What `lib.rs`'s `run` does for the core today: the handler, the schemes, the events |
+
+## pc-testkit
+
+`core/crates/testkit/src/`
+
+| From | To |
+| --- | --- |
+| `src-tauri/tests/support/` (`client.rs`, `relay.rs`, `mod.rs`) | `two_clients/` |
+| `runtime/testing.rs`, `subscriptions/testing.rs`, `notify/fixtures.rs` | `runtime.rs`, `subscriptions.rs`, `notify.rs` |
+| `radio/mock.rs`, `radio/fake_state.rs`, `calls/fake_media.rs` | `radio.rs`, `calls.rs` |
+| `src-tauri/examples/relay.rs` | `examples/relay.rs`; `scripts/test-e2e.ts` and the dev host start it |
+| The `Kit` each `command_tests.rs` builds | `kit.rs`, once the tests call `api` functions (P2.4) |
+
+Tests of two clients (`src-tauri/tests/two_clients.rs`, `invites.rs`, `calls.rs`, `call_mesh.rs`, `radio_records.rs`,
+`radio_sending.rs`, `radio_transport/`, `notification_actions.rs`, `wake.rs`) go to `core/crates/domain/tests/`.
+`src-tauri/.config/nextest.toml` names their programs in its groups: the names stay, the file stays beside the
+workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go with them. `plain_launch.rs` and
+`dispatch_stack.rs` test the app's start and stay with the shell and `pc-tauri`.
+
+## What stays in the shell
+
+`src-tauri/src/` at the end of phase 2. Guard G3 holds its size.
+
+| File | Why it is the shell's |
+| --- | --- |
+| `main.rs`, `lib.rs` | Builds the ports, the core and the window. `lib.rs` shrinks to that |
+| `runtime/launch.rs` | The app's start and exit, Android's activity, the window |
+| `plugins/mod.rs`, `phone.rs`, `call.rs`, `radio.rs`, `share.rs` | The Rust side of each native plugin: the port's implementation |
+| `plugins/notify/mod.rs`, `android.rs`, `badge.rs` | The same; `badge.rs` loses what it counts to `session/desktop/` |
+| `plugins/background/mod.rs`, `android.rs`, `process.rs` | The same; `android.rs` has nine JNI functions Kotlin calls by name |
+| `plugins/lifecycle/mod.rs`, `ios.rs` | UIKit's notifications |
+| `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules` |
+| `connectivity/mod.rs` | The system's network signal |
+| `push/native.rs`, `off.rs`, `mod.rs`, `wake/android.rs` | The push plugin; three JNI functions |
+| `wake/ffi.rs` | `pc_wake_collect` and `pc_wake_free`, which the iPhone's notification extension calls; `src-tauri/include/peoples_chat_wake.h` |
+| `calls/android.rs`'s JNI function | Kotlin calls it by name; what it does is in `pc-calls` |
+| `onboarding/clipboard.rs`, `key_export/clipboard.rs` | AppKit, UIKit, `arboard` |
+| `media/write/shrink_apple.rs` | The system's encoder, through a plugin |
+| `updates/plugin.rs`, `updates/key.rs` | Tauri's updater; `build.rs` includes `key.rs` |
+| `e2e.rs`, `smoke.rs` | The bridge of the end-to-end tests, which P3.9 removes, and the packaged app's check |
+| `capability_tests.rs` | Reads `capabilities/main.json` |
+| `build.rs`, `tauri.*.conf.json`, `capabilities/`, `gen/`, `icons/`, `include/` | Tauri's |
+
+The JNI and C functions stay here because the system finds them by name in the one library the app ships. Each is a
+call into the core and nothing else.
+
+## Cuts
+
+The lines in domain modules that reach into `commands`, `plugins` or `desktop` today, and what replaces each:
+
+| Line | Reaches | Becomes |
+| --- | --- | --- |
+| `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | The type moves to `session/view.rs` |
+| `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier` |
+| `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier` |
+| `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | `Picker`; the file-name rule to `pc-rules` |
+| `media/write/flow.rs` | `plugins::share::PickedFiles` | The state moves to `media/write/` |
+| `runtime/launch.rs` (four lines) | `plugins::lifecycle`, `plugins::background::process`, `plugins::notify` | The file stays in the shell |
+| `push/wake/android.rs` | `plugins::{background, notify}` | The file stays in the shell |
+| `error.rs` (three lines) | `radio::RadioPairingProblem`, `radio::RadioChannelProblem`, `calls::CallProblem` | `pc-wire` |
+| `scope/account.rs` | the slots of `calls`, `emoji`, `media`, `messages`, `radio`, `stickers` | No cut: the scope and those areas are all in `pc-domain` |
+
+Tauri in domain files, by kind:
+
+| Kind | Where | Becomes |
+| --- | --- | --- |
+| `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs`, `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3) |
+| `pub(crate) fn launch(app: &AppHandle)` and `app.manage(…)` | 25 calls in `lib.rs` | `Core::start` and fields of `Core` (P2.1) |
+| A URI scheme's handler | `people/mod.rs`, `people/pictures.rs`, `stickers/pictures.rs`, `media/read/serve.rs` | D5 (P2.5) |
+| A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs`, `media/write/shrink.rs` | The types are defined in the core; the shell converts |
+| `tauri::ipc::Channel` | `subscriptions/message.rs` | `Sink<T>` (D3) |
+| `tauri::State` and `AppHandle` as parameters | every file of `commands/` | `core` and the ports (P2.4) |
+
+## Files outside `src-tauri/src/` that a move touches
+
+| File | What names the old place |
+| --- | --- |
+| `src/` (105 files, 40 of them tests; 179 paths) | Guard tests read Rust files by path: `android-project.test.ts`, `build-config.test.ts`, `background-plugin.test.ts`, `invite-protocol.test.ts`, `e2e.test.ts`, `calls-spike.test.ts`, `group-links.test.ts` and others. The other files name them in comments |
+| `docs/*.md` (266 paths) | Each area's document names its files. `docs/architecture.md` has the table of folders |
+| `plugins/*/` (54 paths) | READMEs, Kotlin and Swift comments |
+| `scripts/build.ts`, `dev.ts`, `licenses.ts`, `test-rust.ts`, `test-e2e.ts`, `test-calls-media.ts`, `webrtc-engine.ts`, `version.ts` | `runtime/deployment.rs` and `push/config.rs` by path; the manifest; the package's name in `Cargo.lock` |
+| `package.json` | `verify:radio` and `bindings` name the manifest: add `-p` |
+| `src-tauri/gen/apple/`, `gen/android/` | Four paths, and how each project finds the library: P1.1 builds both |
+| `CLAUDE.md`, `.github/` | A few paths each: Brian's to change |

@@ -1,0 +1,599 @@
+# The core library: spec for splitting the business logic from the front end
+
+All business logic moves into a Rust library that people review with care. The front end shows what the library sends
+and tells it what the user did. This document says what is built, where each file goes, in which order, and how each
+step is checked. Nothing here is built yet.
+
+- **Decided:** 2026-12-28, by Brian (section 2).
+- **Starts from:** `b31aea7e`, `main` on 2026-12-28 with #559 (`design/profile-wall`) and #561
+  (`zoom-images-and-avatars`) merged. Section 11 is the list of first steps.
+- **Measured at:** the front end at `b714f4e3` (the head of #561, before #559 came in), Rust at `84d56c17`. Checked
+  again at `b31aea7e`: the two changed three lines of Rust (`people/pictures.rs`); the sizes of the fake and the browser
+  tests below are that commit's; the wall #559 added is in [inventory.md](inventory.md#the-wall). Front-end facts are
+  given by file and name, not by line.
+
+The other files in this folder:
+
+| File | What it holds |
+| --- | --- |
+| [file-map.md](file-map.md) | Where every Rust file of today goes, and which other files a move touches |
+| [inventory.md](inventory.md) | The business logic that is in the front end today, item by item, with what it becomes |
+| [dev-host.md](dev-host.md) | The real core behind a WebSocket, which replaces the TypeScript fake |
+
+## 1. In short
+
+- **Three zones.** The core (Rust, reviewed by people), the shell (Tauri wiring and the native plugins, reviewed by
+  people, small) and the front end (React, where agents work freely).
+- **One door.** Every command is declared once, in a table in the core. A Tauri adapter and the dev host are both made
+  from that table. The front end can reach the core in no other way.
+- **The front end holds no business logic.** It gets view models that are ready to show, sends one command for each
+  thing the user means to do, and keeps only what is about the screen: layout, scrolling, gestures, animation, wording.
+- **A workspace first, a second repository last.** The core is cut out inside this repository, as crates under `core/`.
+  It moves to its own repository when its interface has stopped changing every week (phase 5).
+- **The fake back end goes.** Browser tests run against the real core in a dev host. Component tests get a stub that
+  answers with recorded view models and has no behaviour of its own.
+- **Order:** workspace and leaf crates (phase 1), the door (phase 2), the dev host (phase 3), then the logic moves out
+  of TypeScript area by area (phase 4), then the repository split (phase 5). The dev host comes before the logic moves,
+  so that no rule has to be written in Rust and again in the fake.
+
+## 2. Decisions
+
+Brian, 2026-12-28. Recorded in [DECISIONS.md](../designs/DECISIONS.md), "The core library":
+
+| Decision | Why |
+| --- | --- |
+| All business logic lives in a Rust library, which gets its own repository and is reviewed by people. Agents work freely in the front end | A reviewed core makes fast front-end work safe. Of the 38 commits of the two weeks before, 25 changed only the front end and 4 changed Rust |
+| The split is made inside this repository first, as a Cargo workspace. The library moves out when its interface is stable | Over 100 pieces of logic move out of TypeScript, and each changes the interface. Across two repositories each such change is two pull requests |
+| The TypeScript fake back end is replaced by a dev host: the real core behind a WebSocket | The fake is 12,794 lines that copy the back end's rules by hand, and every browser test trusts it |
+| The shell (`src-tauri/`, `plugins/`) is reviewed by people as the core is. Its rules move into the core | It is small but decides about the app lock, notifications and the background connection |
+| The review of core and shell is kept by hand: no CODEOWNERS file and no rule in GitHub. A pull request that changes `core/`, `src-tauri/` or `plugins/` is merged by a person who has read all of it (P2.7). A person merges every other pull request too | No fixed list of owners. The factory bot, which merged its own pull requests, is being retired |
+| The library is `core/`, its repository `peoples-chat/core`, and its crates start with `pc-` | After the `pc_wake_` functions |
+| The end-to-end bridge through the app's hidden web view is removed when its scenarios pass on the dev host (P3.8, P3.9) | After the split it would test only `pc-tauri`, which is generated from the table the dev host uses, and two small tests cover that. It never tested the app's own web view, the pictures' URI schemes, the keychain or a release build. It needs a build of the whole app, so it runs in neither `npm run verify` nor CI, and its hidden web view stalls (#1074) |
+
+## 3. Where we are
+
+| Fact | Number | How it was measured |
+| --- | --- | --- |
+| Rust in `src-tauri/src/` | 136,786 lines, tests included | `wc -l` |
+| Commands | 372 in `bindings.ts`; `src-tauri/src/commands/` is 10,804 lines in 39 files | `grep` |
+| Events | 29 | `collect_events!` in `bindings.rs` |
+| Commands that take Tauri's `AppHandle` | 59 (54 for the real web view only, 5 for any) | `grep` |
+| Rust modules that name an MDK crate | 31 of 36 | `use` lines, tests left out |
+| Lines in Rust domain modules that reach into `commands`, `plugins` or `desktop` | 15 | `grep`, listed in [file-map.md](file-map.md#cuts) |
+| The fake back end, `src/backend/fake/` | 12,794 lines in 61 files, tests left out | `wc -l` |
+| Business logic found in the front end | 108 items, and 3 for the wall | three audits, [inventory.md](inventory.md) |
+| Keys in the web view's storage that hold domain data | 24, and one IndexedDB database | [inventory.md](inventory.md#web-storage) |
+| Browser tests | 819 in 138 files, each run at 2 widths in 2 themes | `grep` |
+| End-to-end scenarios | 31 in 13 files | `grep` |
+| CI: the Rust job | 37 to 43 minutes | `gh run view`, two runs of 2026-12-27 |
+| CI: a browser shard, the front-end job | 14 to 20 minutes, 5 minutes | the same runs |
+| Paths under `src-tauri/` named by other files | 179 in `src/` (115 different), 266 in `docs/`, 54 in `plugins/`, 9 in `scripts/` | `grep` |
+
+Three findings shape the plan:
+
+1. **The Rust domain code is nearly free of Tauri already.** Tauri is in `commands/`, `plugins/`, `desktop/` and a
+   handful of `launch` and `events` files. Many rules are already written "without the phone" behind a trait
+   (`plugins/notify/presenter.rs`, `calls/system.rs`, `radio/ble.rs`).
+2. **The command functions are not thin.** They hold orchestration (`activate_account_scope` filters accounts and opens
+   the radio; `send_text_with_client_token` orders sends and hands the text to the radio) and they are bound to
+   `tauri::State`.
+3. **The front end rebuilds meaning from raw records.** Much of it is White Noise's Swift view models translated one to
+   one. The window Rust sends for a conversation is rewritten five times in TypeScript before it is shown.
+
+## 4. The target
+
+### 4.1 Zones
+
+| Zone | Where (phases 1 to 4) | Where (after phase 5) | Who changes it |
+| --- | --- | --- | --- |
+| Core | `core/` | the repository `peoples-chat/core` | Anyone by pull request; a person reviews every line |
+| Shell | `src-tauri/`, `plugins/` | the same, in this repository | The same |
+| Front end | `src/`, `tests/` | the same | Agents, freely; a person merges |
+
+The shell is not a place for rules. What decides something moves to the core and reaches the platform through a port
+(4.5). What is left in the shell moves bytes: it shows a notification it was handed, opens a panel, reads a Bluetooth
+frame.
+
+### 4.2 Crates
+
+```
+core/crates/
+  wire/       pc-wire       What crosses a boundary and has no behaviour: U64Text, redact!, problem enums
+  rules/      pc-rules      Pure functions: text, links, hosts, relay addresses, key formats, limits. No I/O
+  meshcore/   pc-meshcore   The radio: transport, packet format, paths, airtime, pairing. Names meshcore-rs
+  calls/      pc-calls      Calls: signals, the state machine, SDP, the media engine. Names libwebrtc
+  linking/    pc-linking    The device-linking protocol: frames, the two flows, the QR code
+  media/      pc-media      What is done to bytes: kinds, shrinking, ThumbHash, waveforms
+  marmot/     pc-marmot     Hosting MDK: the runtime owner, leases, subscriptions, the error table, ids
+  domain/     pc-domain     Our logic, area by area, and the door (4.4)
+  tauri/      pc-tauri      The Tauri adapter: generated commands, channels, URI schemes, bindings.ts
+  devhost/    pc-devhost    The dev host (dev-host.md)
+  testkit/    pc-testkit    What tests share: the relay, two clients, mock radios, the fake media engine
+  fake-radio/               Today's `fake-radio/`, moved
+```
+
+Which crate may depend on which (an arrow reads "may depend on"):
+
+```
+pc-tauri ──┐
+pc-devhost ┼──▶ pc-domain ──▶ pc-marmot ──▶ pc-wire
+shell ─────┘        │
+                    ├──▶ pc-meshcore ──▶ pc-wire
+                    ├──▶ pc-calls ─────▶ pc-wire
+                    ├──▶ pc-linking
+                    ├──▶ pc-media
+                    └──▶ pc-rules        (every crate may depend on pc-rules and pc-wire)
+```
+
+| Crate | May name | May not name |
+| --- | --- | --- |
+| `pc-wire` | `serde`, `specta` | anything else of ours, MDK, Tauri, `tokio` |
+| `pc-rules` | `pc-wire`, `url`, `unicode-*`, `marmot-markdown`, `nostr` for NIP-19 only | `tokio`, `marmot-app`, Tauri, the network, the file system |
+| `pc-meshcore` | `pc-wire`, `pc-rules`, `meshcore-rs`, `tokio-serial`, `cgka-traits` for the event id a packet rebuilds | `marmot-app`, `marmot-account`, Tauri, the other leaf crates |
+| `pc-calls` | `pc-wire`, `pc-rules`, `libwebrtc`, `image` | MDK, Tauri, the other leaf crates |
+| `pc-linking` | `pc-rules`, `nostr`, `nostr-sdk`, `transport-nostr-adapter`, `marmot-pairing` | `marmot-app`, Tauri, the other leaf crates |
+| `pc-media` | `pc-wire`, `pc-rules`, `image` | MDK, Tauri, the other leaf crates |
+| `pc-marmot` | `pc-wire`, `pc-rules`, every MDK crate | Tauri, the leaf crates, `pc-domain` |
+| `pc-domain` | every crate above | Tauri, any Tauri plugin, `objc2`, `jni`, `arboard`, `notify-rust` |
+| `pc-tauri` | `pc-domain`, `tauri`, `tauri-specta` | MDK crates, the leaf crates directly |
+| `pc-devhost`, `pc-testkit` | `pc-domain` and below | Tauri |
+| shell | `pc-tauri`, `pc-domain` for its ports, Tauri and its plugins, the system's crates | MDK crates, `meshcore-rs`, `libwebrtc` |
+
+MDK cannot be fenced into one crate without wrapping its whole interface: 31 of the 36 modules name one of its crates, because the app
+is a layer over `marmot-app`. So the line is drawn differently. `pc-marmot` holds what hosts MDK and what changes
+mechanically when MDK is upgraded: the runtime, the subscription sources, the table of errors, the conversions of ids.
+`pc-domain` holds our logic, which calls MDK through a lease. Inside `pc-domain`, each area keeps its MDK calls and its
+`From<marmot_app::…>` conversions in one file, `native.rs`, so that an upgrade touches files one can name. Guard G1
+(section 7) holds this for new code and lets the list of older files only shrink.
+
+The two crates that today join the radio and calls to chats do not meet in the leaf crates. `chats` overlays radio
+reach on rows, `conversation` shows call lines, `notify` reads all three: those joins are in `pc-domain`.
+
+### 4.3 Folders
+
+The full tree, with every file of today mapped, is in [file-map.md](file-map.md). Inside `pc-domain` the 30 areas are
+grouped, and each area has the same files:
+
+```
+core/crates/domain/src/
+  lib.rs          Core, and nothing else that is public
+  api/            the command table (4.4), one file per group
+  ports/          the traits the shell and the dev host implement (4.5)
+  session/        the account scope, the session, settings, the app lock
+  identity/       accounts, onboarding, sign_up, nip46, key_export, devices, linking
+  chats/          list, groups, invites, people, safety, note_to_self
+  conversation/   window, presentation, composer, messages, mutations, polls, threads, forward, search,
+                  link_previews, stickers, emoji
+  media/          read, write, storage
+  radio/          the radio path of an account, over pc-meshcore
+  calls/          calls of an account, over pc-calls
+  notify/         policy, projection, text, wake, push
+  network/        relays, key packages, connectivity
+  updates/
+```
+
+An area's files, by what they are for. An area has only those it needs:
+
+| File | Holds |
+| --- | --- |
+| `api.rs` | The functions the command table names: one per intent or query. The only functions an adapter calls |
+| `view.rs` | View models: what the front end shows, `Serialize` and `specta::Type` |
+| `flow.rs`, `machine.rs` | State machines that outlive one call: a sign-up, a pairing, a send on its way |
+| `rules.rs` | Decisions without I/O. One shared by areas is in `pc-rules` instead |
+| `native.rs` | Every call to MDK and every conversion from its types |
+| `store.rs` | What the area keeps on disk |
+| `tests/` | Tests over a real runtime and a relay in the test's process |
+
+### 4.4 The door
+
+`pc-domain` has one handle, `Core`, and one table of commands.
+
+```rust
+// core/crates/domain/src/lib.rs
+pub struct Core { /* the runtime owner, the session, the subscription registry, the stores, the ports */ }
+
+impl Core {
+    pub fn builder() -> CoreBuilder;          // takes the ports and the storage root
+    pub async fn start(&self);                // what lib.rs's `setup` does today, in the same order
+    pub async fn stop(&self);
+    pub fn page_replaced(&self);              // a web view loaded a new page: close what the old one had open
+}
+```
+
+```rust
+// core/crates/domain/src/api/conversation.rs  (the shape; the macro is the subject of spike S1)
+api! {
+    area conversation;
+
+    /// Sends text. Answers once the message is stored here.
+    async fn send_text(core, scope_id: U64Text, group_id_hex: String, text: String,
+                       mentions: Vec<Mention>, client_token: String) -> Result<SendAccepted, OpenError>;
+
+    /// Opens the window over a conversation. Updates go to `sink` until the subscription is closed.
+    async fn open_conversation(core, scope_id: U64Text, group_id_hex: String, at: OpenAt,
+                               sink: Sink<ConversationUpdate>) -> Result<Opened<ConversationView>, OpenError>;
+}
+```
+
+From that one table:
+
+- `pc-tauri` gets a `#[tauri::command]` function per entry, whose body is the call and nothing else, and the list for
+  `tauri_specta::collect_commands!`. `bindings.ts` is generated from it as today.
+- `pc-devhost` gets a dispatcher from a command's name and its JSON arguments to the same call.
+- A test gets the list, to check that every command has a test with its name.
+
+Rules of the door:
+
+- **D1.** An adapter adds nothing: no check, no conversion, no default. A command's wrapper is one expression.
+- **D2.** No entry takes a Tauri type. What a command needs from the platform it gets from a port in `Core`.
+- **D3.** A subscription's entry takes a `Sink<T>`. `pc-tauri` gives it a Tauri channel, the dev host a WebSocket.
+  `MessageSink` in `subscriptions/message.rs` is this trait already.
+- **D4.** Events go through one port, `EventSink`, as one enum, `CoreEvent`. `pc-tauri` gives each variant its Tauri
+  event, with today's names.
+- **D5.** The three URI schemes (`avatar`, `sticker`, `attachment`) are functions of `Core` from a path to a response
+  (status, media type, bytes or a file range). `pc-tauri` registers them; the dev host serves them over HTTP.
+- **D6.** The shell has no commands of its own at the end of phase 2. What `commands/phone.rs`, `share.rs`,
+  `desktop.rs`, `background.rs`, `local_notifications.rs`, `updates.rs`, `lifecycle.rs` and `app.rs` do becomes core
+  commands over ports, so that the dev host can answer every command the front end has.
+- **D7.** What belongs to one app hangs on `Core`, not on the process. The dev host holds many cores in one process (a
+  world's person and each of the other people), where the app holds one. A `static` in a core crate holds only what
+  every core may share: the executor, a lock on a file, a table that never changes. Of the 27 statics outside tests in
+  the files that move to the core, ten look like one app's state: the app's handle in `calls/notice.rs` and
+  `radio/notice.rs` (three, which become ports), `radio/background.rs`, the current log and its mirror in
+  `radio/radio_log.rs`, `connectivity/mod.rs`, the attached listeners in `calls/mod.rs`, and the two search turns in
+  `commands/search.rs`. P2.1 reads each and moves what is one app's (guard G9).
+
+During phases 1 and 2 the wire does not change: `src/backend/bindings.ts` stays the same byte for byte (guard G2). The
+interface changes in phase 4 only, one area at a time.
+
+### 4.5 Ports
+
+A port is a trait in `core/crates/domain/src/ports/`. The shell implements it over Tauri and the native plugins, the dev
+host with a fake, a test with a script. A port has no rule in it: its methods say what to do, never whether.
+
+| Port | What the core asks of it | Implemented today by | Comes from |
+| --- | --- | --- | --- |
+| `EventSink` | Deliver a `CoreEvent` to whoever shows the app | `tauri_specta::Event::emit` at 29 places | new |
+| `Notifier` | Show, replace and take away a notification; report a tap or an action | `plugins/notify/mod.rs`, `desktop/shell.rs` | `ProcessPoster` in `plugins/notify/mod.rs`, widened |
+| `CallScreen` | Tell the system's call screen about a call; report what the user did there; audio routes | `plugins/call.rs` | the split `calls/system.rs` already makes |
+| `OwnerAuth` | Whether the device can prove its owner; ask for the proof; hide the window's content | `commands/phone.rs`, `desktop/owner.rs` | new |
+| `Scene` | The app came to the front, went away, was opened with a link | `plugins/lifecycle/`, `plugins/phone.rs` | `plugins/lifecycle/scene.rs` |
+| `BleCentral`, `UsbHost`, `RadioPorts` | Scan, connect, move frames | `plugins/radio.rs`, `radio/ports.rs` | exist |
+| `Picker` | The photo picker, the open and save panels, the share sheet, what another app shared | `plugins/share.rs`, `desktop/save.rs` | new |
+| `Pasteboard` | Read a pasted key once and clear it; copy with an expiry | `onboarding/clipboard.rs`, `key_export/clipboard.rs` | `Pasteboard` and `Board`, joined |
+| `VideoShrinker` | Make a film smaller with the system's encoder | `media/write/shrink_apple.rs` | exists |
+| `Connectivity` | Whether there is a network, and when it came back | `connectivity/mod.rs`, the web view's `navigator.onLine` | new; see [inventory.md](inventory.md), S-39 |
+| `Background` | Android's foreground service: start, stop, whether the system took it | `plugins/background/mod.rs` | `Device` in `plugins/background/delivery.rs` |
+| `PushDevice` | Ask the system for a push token | `push/native.rs` | `Device` in `push/flow.rs` |
+| `Updater` | Check for, download and install an update | `updates/plugin.rs` | `UpdateSource` in `updates/mod.rs` |
+| `DesktopShell` | The badge, the tray, the menu bar, launch at login, open a link in the browser | `desktop/shell.rs` | `LaunchAtLoginService`, widened |
+| `Locale` | The system's languages and region | the web view's `navigator.languages` | new |
+| `Fetch` | An HTTP GET to an address that was checked (pictures, link previews, GIPHY, NIP-05) | `reqwest` in `people/` and `link_previews/` | new, so that the dev host answers without a network |
+| `Clock` | The time | `SystemTime::now` | new, only where a rule is about time (S3 in section 10) |
+
+### 4.6 What the front end sees
+
+These rules hold for every area once its part of phase 4 is done. They are the test of "is this still business logic in
+the front end".
+
+- **C1. View models, not records.** What Rust sends is ready to show. A message arrives with its `delivery`, the
+  `actions` it offers, its `content` as a tagged value (`chat`, `poll`, `location`, `contact`, `remoteGif`, `call`,
+  `system`, `unsupported`), its one-line `summary` and every name already chosen. The front end never reads a Nostr
+  kind, a tag, an epoch or an invalidation status.
+- **C2. One command for one thing the user means.** "Leave this group" is one command, also when it means promoting a
+  successor first. A flow with steps is a state machine in Rust with a subscription to its state; the front end shows
+  the state and sends the next press.
+- **C3. What is on its way is Rust's.** A message that was just sent is in the window Rust sends, with
+  `delivery: sending`, under the id it keeps. An edit, a deletion or a reaction shows at once because Rust applies it to
+  its own window before it publishes, and takes it back with an error event if it fails. The front end never makes a
+  record up.
+- **C4. Subscriptions, not questions on a timer.** Where the front end today gets a ping and reads everything again
+  (radio, the call log, accounts, updates) or asks on a timer (storage, upload progress, setup readiness, the signer's
+  approval), Rust sends the changed view model.
+- **C5. Text is the front end's; what the text is about is Rust's.** Rust sends a key and values
+  (`{ key: "groupRenamed", by: "Ana", name: "Trip" }`), the front end picks the sentence in the user's language.
+  Notifications that are shown without the web view keep the Rust wording they have (`notify/text.rs`).
+- **C6. Limits travel as data.** One `limits` value, read once, has every number the front end needs while the user
+  types (message length, radio bytes, name lengths, poll options, relay count). Rust checks again when the command
+  comes, and answers a typed error for each field.
+- **C7. Errors are codes.** No error's `details` is read or matched. An error that today means "it worked after all"
+  becomes a normal answer.
+- **C8. Rust keeps what must outlive the page.** Settings that change behaviour, nicknames, what was deleted for me,
+  invite records, the journal of a sign-up: all in the core's store, removed with the account by `remove_account`.
+  The web view's storage keeps only how the app looks (theme, language, text size, the width of the list).
+- **C9. One import of the old storage.** Version 0.1.16 has domain data in the web view's storage. The first start of a
+  version whose core keeps it, the front end reads the old keys and hands them over with one command,
+  `import_web_storage`, then deletes them when Rust says it has them. The app lock's keys go first, before the first
+  screen is shown. The list of keys is in [inventory.md](inventory.md#web-storage).
+
+What keeps the app fast:
+
+- A command answers when the change is stored on the device, never when the network has it. That is so today for sends.
+- A call into Rust is a local call. Whatever happens once for a tap or once for a pause in typing can ask Rust.
+- What happens for every key or every frame stays in the web view and uses data Rust sent before: the counter under the
+  composer uses the limit, the mention list filters the roster it has, the down arrow compares order keys Rust gave.
+
+### 4.7 What stays in TypeScript
+
+- Layout, the shell around screens, navigation, what is open.
+- Scrolling: anchors, paging edges, the pinned date, the place of the reader.
+- Gestures, animation, the polaroid pile, the page's pattern and stamps (WebGL).
+- The camera, the microphone, `MediaRecorder`, WebAudio, the canvas: they exist only in the web view. Their results go
+  to Rust as bytes.
+- Editor mechanics: the caret, the growth of the field, the IME, where the mention list opens.
+- Wording, plurals, dates and numbers in the user's language.
+- Grouping that depends on the screen or the time zone: day headings, clusters of bubbles by minute.
+- One reducer that applies a window update, and one transport for subscriptions. Both are generic.
+
+### 4.8 The front end's folders afterwards
+
+```
+src/
+  backend/
+    bindings.ts        generated; nobody edits it
+    backend.ts         the Backend interface, derived from the bindings
+    tauri.ts           the transport inside the app
+    host.ts            the transport to the dev host (dev-host.md)
+    subscription.ts    opening, acknowledging, reopening: no rule about any area
+    window.ts          the one reducer for window updates (today chatList.ts and conversation.ts, each with its own)
+    hooks.ts, context.tsx, create.ts
+    testing/           stub.ts, intercept.ts, fixtures/ (dev-host.md, "Component tests")
+  app/, shell/, ui/, styles/, i18n/      as today
+  features/<area>/     components and what is about the screen
+```
+
+Gone from `src/backend/`: `fake/`, and the helpers that hold rules (`attachments.ts`, `avatars.ts`, `people.ts`,
+`chatListQuery.ts`, `uploads.ts`, `external.ts`), each when its item in the inventory is done. A feature folder keeps
+its components; its `rules.ts`, `model.ts`, `store.ts` and `plan.ts` files shrink to what is about the screen or go.
+
+## 5. The dev host
+
+[dev-host.md](dev-host.md) has the design. In one paragraph: `pc-devhost` is a program that runs the real core with
+MDK's `test-support`, a relay in its own process, the fake radio and fakes for every port. A page talks to it over a
+WebSocket on 127.0.0.1. Each page gets a world of its own, started from a snapshot of a named scenario. Other people in
+a scenario are real cores in the same world, driven by the test. It replaces the fake for `npm run dev` and the browser
+tests. It is never in a release build.
+
+## 6. Phases and work packages
+
+Each package is one pull request unless it says otherwise, starts with `Closes #<issue>` and passes `npm run verify`.
+"Moves only" means: files move and paths are corrected, no behaviour changes, no test is rewritten, and `bindings.ts` is
+the same. Sizes are S, M and L.
+
+A package that moves files also corrects every path that names them, in the same pull request: in `src/` (guard tests
+read Rust files by path), `docs/`, `plugins/`, `scripts/` and `packaging/`. `CLAUDE.md` and `.github/` name a few such
+paths too; those are Brian's to change, and each package lists them in its pull request.
+
+### Phase 0: prepare
+
+| Id | What | By | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P0.1 | Commit this folder. Add the decisions of section 2 to `docs/designs/DECISIONS.md` | agent | | on `main` |
+| P0.2 | Remove the untracked folder `core/` at the root of the checkout. It holds build output of the proof of concept (`core/fuzz/target/`), nothing tracked | Brian, on each machine | | `git status --ignored` shows no `core/` |
+| P0.3 | Guards G3 to G7 (section 7), each with today's number as its ceiling | agent | P0.1 | the guards pass and fail when a number is raised |
+| P0.4 | Spike S1: the command table (section 10) | agent, reviewed | P0.1 | the spike's questions are answered in its pull request; nothing merged into the app |
+| P0.5 | Spike S2: a world of the dev host in time (section 10) | agent, reviewed | P0.1 | the same |
+| P0.6 | A front-end-only pull request skips the Rust job in CI (section 8). Independent of all else | Brian | | such a pull request runs no Rust job |
+| P0.7 | `docs/wall-plan.md`, section 5, is brought in line with this spec: the wall's back end is built in the core, its commands are entries of the command table, and `src/backend/wall.ts` goes when they are in `bindings.ts` ([inventory.md](inventory.md#the-wall)) | agent | P0.1 | the plan names `core/` and the table, and no file under `src-tauri/src/` |
+
+### Phase 1: the workspace and the crates (moves only)
+
+| Id | What | Size | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P1.1 | `src-tauri/Cargo.toml` becomes the root of a workspace with the members `../core/crates/*` and `default-members` that name the shell and all of them. `[workspace.dependencies]` holds the MDK tag, the nostr revision and every version two crates share. `[patch.crates-io]` and the profiles stay in the root. `pc-wire` is the first member, with `U64Text`, `redact!`, `saturating_u32` | M | P0 | `npm run verify` is green with no change to `scripts/verify.sh`; `cargo nextest list` shows a test of `pc-wire`; `npm run version`, `npm run licenses` and the Rust cache of CI still work; a phone build and a desktop build still build |
+| P1.2 | `pc-meshcore`, with `fake-radio/`, the fuzz target and `presets.json` | L | P1.1 | G1 holds for it; `npm run verify:radio` runs |
+| P1.3 | `pc-calls`, with the feature `calls-media` | L | P1.1 | G1; `npm run test:calls-media` runs; the link arguments in `src-tauri/build.rs` still apply |
+| P1.4 | `pc-linking` | M | P1.1 | G1 |
+| P1.5 | `pc-media` | M | P1.1 | G1 |
+| P1.6 | `pc-rules`: the Rust copies become one each (text sanitising, private hosts, the host shown for a link, relay addresses, Markdown bounds). See [file-map.md](file-map.md#pc-rules) | M | P1.1 | each rule has one definition in Rust; the tests of the copies all pass against it |
+| P1.7 | `pc-marmot` | L | P1.1 | G1 |
+| P1.8 | `pc-testkit` | M | P1.7 | no test builds its own relay or runtime kit |
+| P1.9 | `pc-domain`, one pull request per group of 4.3 (nine). The 15 lines that reach into `commands`, `plugins` and `desktop` are cut as each group moves ([file-map.md](file-map.md#cuts)) | L each | P1.2 to P1.8 | G1; `src-tauri/src/` holds only what [file-map.md](file-map.md#what-stays-in-the-shell) lists, plus `commands/` |
+
+Phase 1 was checked for Cargo itself: with the root in one folder and members beside it, `cargo test`, `cargo clippy
+--all-targets` and `cargo fmt --all --check`, each with `--manifest-path` of the root, cover every member. `Cargo.lock`
+and `target/` stay beside the root. `cargo nextest` was not installed where this was tried: P1.1 checks it.
+
+### Phase 2: the door
+
+| Id | What | Size | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P2.1 | `Core` and its builder. The 25 `launch` calls of `lib.rs` become `Core::start`, in the same order. The 19 kinds of Tauri state become fields of `Core`; the shell manages one `Core`. One app's state leaves the statics (D7) | L | P1.9 | `lib.rs` builds the ports, the core and the window, and nothing else; the launch tests pass; a test starts two cores in one process, and what one does the other does not see (G9) |
+| P2.2 | The ports of 4.5, each with the shell's implementation and a scripted one in `pc-testkit` | L, in three | P2.1 | `pc-domain` names no Tauri type (G1) |
+| P2.3 | `CoreEvent` and `EventSink` | M | P2.1 | the 29 events arrive under today's names; `bindings.ts` is the same |
+| P2.4 | The command table and `pc-tauri`, one pull request per group of 4.3. A command's body moves from `commands/<area>.rs` into the area's `api.rs` with `State<…>` replaced by `core`; the command tests call the `api` function | L each | P0.4, P2.2 | `src-tauri/src/commands/` is gone; `bindings.ts` is the same; the core's tests build without Tauri |
+| P2.5 | The three URI schemes (D5) | M | P2.1 | they answer the same bytes and headers; `media/read/command_tests.rs` passes |
+| P2.6 | The shell's rules move: `plugins/notify/presenter.rs` and `actions.rs`, `plugins/background/supervisor.rs` and `delivery.rs`, the policy in `desktop/notifications.rs`, `push/flow.rs` | L | P2.2 | G3: the shell is under its ceiling and names no MDK crate |
+| P2.7 | The review rule starts: a pull request that changes `core/`, `src-tauri/` or `plugins/` is merged by a person who has read all of it, never by an agent. `CLAUDE.md` says so, so that an agent leaves such a pull request open and says which folders it changed | Brian: `CLAUDE.md` | P2.6 | the rule is in `CLAUDE.md` |
+
+### Phase 3: the dev host
+
+| Id | What | Size | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| P3.1 | `pc-devhost`: the server, worlds, one scenario. `src/backend/host.ts`. `npm run dev:host` | L | P2.4, P0.5 | the app runs in a browser against it: sign up, start a chat, send |
+| P3.2 | A fake for every port, set by the world's options | L | P3.1 | each address of today's fake that sets a platform has its option ([dev-host.md](dev-host.md#the-platform)) |
+| P3.3 | Scenarios and the other people in them | L | P3.1 | each world of today's fake has a scenario ([dev-host.md](dev-host.md#scenarios)) |
+| P3.4 | The test's controls: `intercept.ts` for holding, refusing and failing a command, and the controls over the other people | M | P3.3 | every control today's tests use has one ([dev-host.md](dev-host.md#controls)) |
+| P3.5 | The browser tests move, one pull request per folder of `tests/browser/` (about ten). Both back ends can be chosen until the last | L each | P3.2 to P3.4 | all 819 tests pass against the dev host, at both widths, light and dark; the suite takes no more than 1.5 times as long as before |
+| P3.6 | The stub and the fixtures for component tests | M | P3.3 | a Rust test fails when a fixture is stale |
+| P3.7 | The browser tests' fake is switched off: `create.ts` picks the dev host outside the app. `verify.sh` and CI build the dev host first (section 8) | Brian for the two guarded files | P3.5 | `npm run dev` and `npm run test:browser` use the dev host |
+| P3.8 | The end-to-end scenarios run on the dev host: a dev host process per person and the tests' relay in a process of its own, as the harness starts two apps and the relay today. `tests/e2e/harness/processes.ts`, `fixtures.ts` and `steps.ts` stay; the front end uses `src/backend/host.ts` in place of the bridge's client. The bridge stays beside it until P3.9 | L | P3.3 | the 31 scenarios pass on the dev host, each five times in a row; `npm run test:e2e` builds no app |
+| P3.9 | The bridge goes: `src-tauri/src/e2e.rs`, the feature `e2e`, `tests/e2e/bridge/`, `tests/e2e/harness/hub.ts`, the bridge's part of `docs/e2e.md`. What only it tested gets two small tests. One in `pc-tauri`, with Tauri's test web view as `tests/dispatch_stack.rs` makes it: sign up, subscribe to a chat over a real `Channel`, send, and see the message on the channel and the event under its name. One in the smoke open (`smoke.rs`): the packaged app's page gets one message over a channel, so a release build's web view is tested too, which the bridge never did. `packaging/package.ts` still refuses a package that reads the bridge's variable | M | P3.8 | no file names the feature `e2e`; both tests pass, and fail when a channel's message is dropped |
+
+### Phase 4: the logic moves
+
+One slice per row of the table below. A slice does all of this, in one pull request or a short chain:
+
+1. The view model, the intent or the state machine in Rust, with tests over a real runtime.
+2. The front end changes to show it and send it.
+3. The TypeScript logic, its unit tests and its part of the fake are deleted. Component tests of the area use the stub.
+4. The guards' ceilings go down to the new numbers (G4 to G7).
+5. `## Differences` in the pull request names each behaviour that changed, for example a rule that was only in
+   TypeScript and is now enforced.
+
+| Id | Slice | Inventory items | Why here |
+| --- | --- | --- | --- |
+| P4.1 | The core's settings store, and `import_web_storage` (C8, C9) | W-1 to W-24, S-35, X-3 | every later slice stores something |
+| P4.2 | The app lock | S-1 | security |
+| P4.3 | What came from others: sanitising text, the Markdown tree, links and their warnings, GIF admission, reading shared documents | C-8, C-9, C-23, C-35 | security |
+| P4.4 | Links into the app, QR codes, invite links: one `resolve_link` | S-13 | security |
+| P4.5 | Keys: formats, the export password, the clipboard | O-7, S-19 | security |
+| P4.6 | Removing an account, wiping, erasing: one command each | S-3, O-33 | privacy |
+| P4.7 | Nicknames, the one name a person is shown under, and what a notification may say | S-10, S-11, S-12, O-27, O-28 | privacy; notifications on a phone cannot use nicknames today |
+| P4.8 | Deleted for me, blocked authors: applied in Rust's windows, search and gallery | C-16, O-30 | privacy |
+| P4.9 | The message view model (C1): kind and content, delivery, actions, summary, quotes, custom emoji, previews | C-4, C-5, C-6, C-20, C-21, C-22, C-30, C-31 | everything in the conversation builds on it; shared with `notify` and the chat list |
+| P4.10 | Threads, reactions, polls, the emoji and sticker library | C-17, C-18, C-19, C-34, C-36 | |
+| P4.11 | The composer: drafts, sends, what is on its way, retries, mentions, the read marker | C-1, C-2, C-3, C-7, C-10, C-11, C-32, C-33 | the largest state machine in the front end |
+| P4.12 | Attachments: admission, kinds, the media send, voice, forwarding, downloads, progress | C-12, C-13, C-14, C-15, C-28, C-29, S-15, S-16, S-36 | |
+| P4.13 | Search, shared media and links, finding a message | C-24, C-25, C-26, C-27 | |
+| P4.14 | The session, the start of the app, whether there is a network | S-2, S-33, S-39 | |
+| P4.15 | Sign-up, account setup, sign-in, recovery | O-1 to O-6, O-9 | |
+| P4.16 | Remote signers | O-8, S-34 | |
+| P4.17 | The chat list: rows, actions, note to self, left chats, search, the cards | O-10 to O-14, O-16, S-20, S-28 to S-30 | |
+| P4.18 | People and profiles; the wall's back end, if it is built by then | O-15, O-32, S-31, X-1, X-2 | |
+| P4.19 | Groups: leaving, ending, changing, invitations, notices, recovery | O-17 to O-26 | |
+| P4.20 | Devices and linking; joining by an invite | O-29, O-31, S-14 | |
+| P4.21 | Calls | S-4 to S-7, S-37 | |
+| P4.22 | The radio | S-23 to S-27 | |
+| P4.23 | Notifications, push and the background connection | S-8, S-21, S-22 | |
+| P4.24 | Relays, key packages, storage, updates | S-9, S-17, S-18, S-32, S-38 | |
+| P4.25 | The fake is deleted. `src/backend/` is as in 4.8 | | all above |
+
+P4.1 to P4.8 go first, in that order. After them, slices of different groups can run side by side; P4.9 comes before
+P4.10 to P4.13.
+
+### Phase 5: the repository
+
+Section 9.
+
+## 7. Guards
+
+Each guard is a test in the repository. One with a ceiling or a list is a ratchet: it may go down in a pull request and
+never up. The pull request that moves something out lowers it. G3 to G7 are `src/core-split.test.ts`, and their numbers
+and lists are `src/core-split.ratchet.json`. The two ceilings on lines (G3, G5) are today's numbers rounded up, to the
+next thousand and the next hundred, so that work on other things does not fail them before the moves begin.
+
+| Id | Holds | How | From |
+| --- | --- | --- | --- |
+| G1 | The crates depend on each other only as 4.2 allows, and name only the outside crates it allows | A test over `cargo metadata` for the edges, and over `use` lines for the names. `marmot_app::` in `pc-domain` only in `native.rs` files and in a list of older files that may only shrink | P1.1, a crate at a time |
+| G2 | The wire does not change in phases 1 and 2 | `typescript_bindings_are_in_step` (exists); a pull request of those phases that changes `bindings.ts` is refused in review | now |
+| G3 | The shell is thin | A ceiling on the lines of Rust in `src-tauri/src/` (137,000 at the start), and on the files there that name `marmot_app`, `marmot_account`, `cgka_traits`, `meshcore_rs` or `libwebrtc` (165 at the start, none at P2.6) | P0.3, enforced fully at P2.6 |
+| G4 | The front end reads no protocol | In `src/` outside tests, the fake and `src/backend/bindings.ts`: no Nostr kind as a number, no read of `.tags`, `sourceEpoch`, `invalidationStatus` or an error's `details`, no bech32 code, no `setInterval` but in the files listed as moving only the screen. For each, a list of the files that still do (4, 4, 6, 3, 8, 31, and 6 that poll), which may only shrink | P0.3 |
+| G5 | The fake shrinks | A ceiling on the lines in `src/backend/fake/`, tests left out: 12,800 at the start (12,794 counted), 0 at P4.25 | P0.3 |
+| G6 | The web view stores only looks | The files that may use the web view's storage are listed (eight: theme, language, the list's width, the recent and quick emoji, `developer.enabled.*`). The 21 other files that do, and the 24 keys with `wall.enabled`, are lists that may only shrink | P0.3 |
+| G7 | A number is defined once | The 38 constants of [inventory.md](inventory.md#numbers-kept-twice), each by its file and name, are a list that may only shrink | P0.3 |
+| G8 | Every command has a test | From the command table: each name appears in a test of its area | P2.4 |
+| G9 | One app's state is not in a static (D7) | The statics of the core crates outside tests are a list, each with what it holds and why every core may share it. A static that is not on the list fails. And P2.1's test with two cores in one process | P2.1 |
+
+G4 is the guard that lets agents work freely afterwards: a rule that creeps back into the front end fails a test, not a
+review.
+
+## 8. Verify and CI
+
+`scripts/verify.sh`, `.github/` and `CLAUDE.md` are Brian's. What each phase needs of them:
+
+| When | File | Change |
+| --- | --- | --- |
+| P0.6 | `.github/workflows/verify-noise.yml` | The job `scope` gives a second answer, `rust`, which is false when every changed file is under `src/`, `tests/browser/`, `docs/` or `design/`, or is a root document, and `src/backend/bindings.ts` is not among them: the test `verify.sh` has for `VERIFY_BASE`. The job `rust` runs only when it is true |
+| P1.1 | none | `--manifest-path src-tauri/Cargo.toml` covers the members through `default-members`. The Rust cache's `workspaces: src-tauri -> target` still names the right folder |
+| P1.1 | `scripts/verify.sh` | Nothing is needed. A change under `core/` is not on its list of front-end paths, so the Rust layer runs; it is not on its list of Rust paths either, so the browser layer runs too, which is right from phase 3 on |
+| P2.7 | `CLAUDE.md` | The rule of P2.7: which folders a person reviews and merges. Nothing in `.github/` |
+| P3.7 | `scripts/verify.sh`, the workflow | The browser tests need the dev host: build it once (`cargo build -p pc-devhost`), in CI in a job of its own whose program the four shards download. A change to Rust now runs the browser tests: remove `src-tauri/(src\|tests)/` from the list that leaves them out |
+| P3.7 | `CLAUDE.md` | "it has a fake with the same interface" becomes the dev host; the architecture section names `core/` |
+| P3.8 | `scripts/verify.sh`, the workflow | The end-to-end scenarios can join the browser layer, since they need only the dev host and the relay. Today they run in neither |
+| Phase 5 | all three | Section 9 |
+
+What a pull request runs at the end:
+
+| It changes | Rust lints and tests | Type check, unit tests | Browser tests |
+| --- | --- | --- | --- |
+| The front end only | no | yes | yes, against the dev host of the core's pinned version |
+| The shell only | the shell's (a few minutes) | yes | yes |
+| The core (after phase 5: in its own repository) | all of the core's | the core's fixtures and bindings | the app's suite against the new core, before a version is tagged |
+
+## 9. Phase 5: the repository
+
+Start when two weeks have passed in which no pull request changed both `core/` and `src/`.
+
+1. `git filter-repo --path core/ --path-rename core/:` on a fresh clone makes the new repository with the history of
+   every file under `core/`. History from before a file moved there stays in this repository; the first commit of the new
+   one says so and names the commit here.
+2. The new repository gets `LICENSE`, `NOTICE.md` (the White Noise sources stay named in each file's header), its own
+   `rust-toolchain.toml`, `Cargo.toml` as a workspace root with the `[patch.crates-io]` entries and profiles that were in
+   `src-tauri/Cargo.toml`, its own verify script and CI with the full Rust suite.
+3. A version of the core is a tag. Each tag has: the crates, the generated `bindings.ts` with the tag in its first line,
+   the fixtures, and the dev host as a program for macOS on Apple silicon and Linux on x86-64, each with a checksum.
+4. This repository depends on the tag: `pc-tauri = { git = "…/core", tag = "v…" }`, as it depends on MDK's. The
+   `[patch.crates-io]` entries stay here too, since a patch applies only from the root manifest of what is built.
+5. `npm run core -- <tag>` sets the tag in `src-tauri/Cargo.toml`, copies `bindings.ts` and the fixtures, and fetches the
+   dev host, checking its checksum as `scripts/setup.sh` does for Odin. A unit test compares the tag in `Cargo.toml` with
+   the first line of `bindings.ts`, so the front end's checks notice a mismatch without building Rust.
+6. `npm run core -- --path ../core` points Cargo at a checkout beside this one, for work that changes both. Such a change
+   is merged in the core first, tagged, then used here.
+7. The core's CI runs this repository's browser suite against a candidate before it is tagged, so that a core version
+   that breaks the app is not tagged.
+8. A person reviews and merges every pull request of the core, by the rule of P2.7: kept by hand there too, and no
+   agent merges in that repository.
+
+MDK is upgraded in the core. Every program that opens MDK's store must link the same tag: the app, the iPhone
+notification extension and Android's background service all build from the shell's one library, which links one core,
+so that stays true.
+
+## 10. Risks, spikes and questions
+
+### Spikes, before the phase that needs them
+
+**S1. The command table (P0.4, before P2.4).** Questions: Can one declaration make both a `#[tauri::command]`
+`#[specta::specta]` function and a JSON dispatcher entry, with `bindings.ts` the same byte for byte as today's for the
+converted commands? Does `dispatch.rs`, which sizes each command's future, still get its list? Do a subscription's
+`Sink<T>` and a command without arguments or without an error fit? Try it on `messages` (sends), `conversation`
+(subscriptions) and `app` (plain reads). If a `macro_rules!` macro cannot do it, try a derive-style procedural macro in
+a crate of its own. Fallback if neither is good: write the Tauri wrappers by hand in `pc-tauri`, generate only the
+dispatcher from a list, and let G8 compare the two lists.
+
+**S2. A world in time (P0.5, before P3.1).** Questions: How long does a world take to start from a snapshot (a copy of
+a data folder with its development secrets, and of the relay's events)? How much memory does one hold? How long does one
+shard of the browser suite take with it? Pass: a world is ready within 300 ms at the 95th percentile on a CI runner, and
+the projected suite is within 1.5 times today's. Fallback if it fails: the browser tests that only look at a screen
+(galleries, states of one component) use the stub and fixtures; only tests that act run against the dev host.
+
+**S3. Time (during P3.3).** MDK reads the system's clock. A test that needs "five minutes later" (disappearing messages,
+a mute that ends, clusters of bubbles) cannot move the core's clock. Find which browser tests need it. Each either gets a
+scenario whose data was made with times in the past, or becomes a Rust test with Tokio's paused clock and a component
+test with a fixture.
+
+### Risks
+
+| Risk | What limits it |
+| --- | --- |
+| Moves collide with other open work, since much of it touches paths that move | Phase 1 is nine to seventeen pull requests of moves. Do each when few pull requests are open, merge within the day, and rebase the others. P1.9's groups are chosen so that one feature's work is in one group |
+| 445 paths under `src-tauri/` are named elsewhere, 179 of them by guard tests in `src/` | Each move corrects them in the same pull request; the guard tests fail until it does, so none is forgotten |
+| MDK is upgraded while files move | An upgrade goes in between two packages, never inside one. `pc-marmot` and the `native.rs` files are where it lands |
+| The phone builds find the library by paths in the Xcode and Gradle projects | P1.1 builds both before it is merged. The library's name and its crate stay `peoples_chat_lib` in `src-tauri/` |
+| A rule that was only in TypeScript is now enforced, and something that worked is refused | Each slice of phase 4 lists these under `## Differences`; the two functions that disagree today about a message's delivery (C-5) are settled by a person, not by which was moved |
+| Data in the web view's storage is lost or left behind at the upgrade | C9, and a test per key in P4.1 that starts from 0.1.16's storage |
+| The dev host makes the browser suite slow or unsteady | S2's fallback. The relay and the other people are in the world's own process, so no test waits on another |
+| The front end's speed suffers where a rule moved | The three rules at the end of 4.6. Each slice of phase 4 that touches typing or scrolling says in its pull request what runs per key or per frame, and that it asks nothing of Rust |
+| Two crates need each other after all | The leaf crates were chosen from the `use` lines: `radio`'s transport files, `calls`' machine and signal files and all of `linking` but `device.rs` name no other module of ours. Where a leaf file does (`radio/apply.rs`, `inbox.rs`, `pairing.rs`, `path.rs` name the store or the records), it gets a trait as `radio/records.rs` has `ChatState`, or it goes to `pc-domain` |
+
+### Questions for Brian
+
+- **Q1.** Answered on 2026-12-28: the end-to-end bridge is removed (section 2, P3.9). What is given up: after P3.9 no
+  test drives the real front end through Tauri. A person with the app on a device is then the only one who sees the
+  whole app, as today for everything the bridge leaves out.
+- **Q2.** Answered on 2026-12-28: the names stand (section 2).
+- **Q3.** Answered on 2026-12-28: no named reviewers. The review is kept by hand (section 2, P2.7).
+- **Q4.** C-5: a sent message that was invalidated and that a recipient confirmed. `deliveryState` shows it as failed,
+  `sendStatus` as sent. Which is right?
+
+## 11. First steps
+
+Both pull requests are merged, so nothing waits.
+
+1. Pull `main` (`b31aea7e` or later). If Rust changed since, look the changed files up in [file-map.md](file-map.md):
+   `git diff --stat b31aea7e -- src-tauri/src plugins fake-radio`.
+2. Commit this folder (P0.1). No other document and no test names a file in it, so nothing else changes.
+3. P0.2 on each machine that had the proof of concept checked out.
+4. Answer Q4 before P4.9.
+5. Open an issue for each package of phase 0 and phase 1 from section 6, each naming what it depends on. Start one
+   only when this folder is on `main`, since the issue tells whoever does it to read it.

@@ -129,6 +129,24 @@ The architecture of 3 December and its reasons are in [calls.md](../calls.md).
 - **11 Dec:** GitHub Releases is accepted as the source of desktop updates.
 - **Open (#328):** who runs the relays, media server and push server in the long run.
 
+## The core library
+
+The plan, with what was measured and each work package, is [core-split/README.md](../core-split/README.md).
+
+- **28 Dec:** all business logic lives in a Rust library that gets its own repository and that people review. The front
+  end holds none: it shows what Rust sends and sends what the user means. Agents work freely there. A reviewed core
+  makes fast front-end work safe, and a release that changes only the front end need not wait for the Rust tests.
+- **28 Dec:** the split is made inside this repository first, as a Cargo workspace under `core/` with crates named
+  `pc-…`. The library moves to `peoples-chat/core` when its interface has stopped changing: until then each move of
+  logic out of TypeScript would be two pull requests.
+- **28 Dec:** the TypeScript fake back end is replaced by a dev host, the real core behind a WebSocket. The fake copies
+  the back end's rules by hand, and every browser test trusts it.
+- **28 Dec:** the shell (`src-tauri/`, `plugins/`) is reviewed as the core is, and its rules move into the core.
+- **28 Dec:** a person merges every pull request, and reads all of one that changes `core/`, `src-tauri/` or `plugins/`.
+  This is kept by hand: no CODEOWNERS file and no rule in GitHub. The factory bot is being retired.
+- **28 Dec:** the end-to-end bridge through the app's hidden web view is removed when its scenarios pass on the dev host.
+  It would then test only the generated Tauri adapter, which two small tests cover.
+
 ## Releases and platforms
 
 - **1 Dec:** npm and node only, no other package manager or runtime.
