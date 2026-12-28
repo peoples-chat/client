@@ -65,7 +65,7 @@ fn the_bundled_list_reads_and_finds_countries_in_any_case() {
 
 #[test]
 fn an_incomplete_list_knows_no_country() {
-    let json = include_str!("../../../src/features/radio/presets.json").replacen(
+    let json = include_str!("../../../../src/features/radio/presets.json").replacen(
         r#""status": "researched""#,
         r#""status": "incomplete""#,
         1,

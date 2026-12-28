@@ -296,19 +296,19 @@ what sends and receives through them comes in P15 to P17.
 - **`store.rs`**: `RadioStore`, the keys with their counters, the contacts' keys and the messages, sealed in the
   account's folder.
 
-**Fuzzing.** `src-tauri/fuzz` holds a cargo-fuzz target. It feeds arbitrary input to the decoder, as raw packets and as
+**Fuzzing.** `core/crates/meshcore/fuzz` holds a cargo-fuzz target. It feeds arbitrary input to the decoder, as raw packets and as
 text messages, and checks two things: nothing panics, and a packet that opens seals back to the same bytes. Its body is
-`radio::format::fuzz::check`, which the app's tests also run on every seed and on 20,000 random inputs. It needs
-cargo-fuzz and a nightly toolchain, and Odin for MDK's build:
+`pc_meshcore::format::fuzz::check`, which the crate's tests also run on every seed and on 20,000 random inputs. It needs
+cargo-fuzz and a nightly toolchain:
 
 ```sh
 cargo install cargo-fuzz
-cd src-tauri && node ../scripts/with-tools.ts cargo +nightly fuzz run radio_packet --sanitizer none \
+cd core/crates/meshcore && node ../../../scripts/with-tools.ts cargo +nightly fuzz run radio_packet --sanitizer none \
   fuzz/corpus/radio_packet fuzz/seeds/radio_packet
 ```
 
-The seeds are the vectors above, so mutations start from packets that open. `--sanitizer none`: the app is safe Rust,
-so the fuzzer looks for panics, and a sanitizer would only slow it down and reach into MDK's C and Odin code.
+The seeds are the vectors above, so mutations start from packets that open. `--sanitizer none`: the crate is safe Rust,
+so the fuzzer looks for panics, and a sanitizer would only slow it down.
 
 ## Not in v0
 

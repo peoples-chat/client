@@ -229,5 +229,5 @@ A country without a legal entry gives `unknown`.
 [`presets.test.ts`](../src/features/radio/presets.test.ts) runs it for every community and Meshtastic preset in the
 file and requires `outsideLegal` to say what it finds (`false` inside, `true` outside, `null` unknown), so a preset
 outside the limits cannot be in the file without its flag. It checks the band only. Duty cycle and power are limits on
-how a radio is used, not on a preset: the app's hourly airtime cap is in `src-tauri/src/radio/airtime.rs`, and power is
+how a radio is used, not on a preset: the app's hourly airtime cap is in `core/crates/meshcore/src/airtime.rs`, and power is
 never taken from a preset.

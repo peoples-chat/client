@@ -93,10 +93,13 @@ chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending
 
 ## The transport (#1026)
 
-`src-tauri/src/radio/`, carried over from the earlier client (`core/src/radio/{mod,meshcore,mock,ports}.rs`) with its
-behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) and sending (#1029) will.
+The crate `pc-meshcore` (`core/crates/meshcore/src/`), carried over from the earlier client
+(`core/src/radio/{mod,meshcore,mock,ports}.rs`) with its behaviour unchanged. It is the radio without an account: the
+transports, the packet format, the keys, the record, reach, the settings and the log. `src-tauri/src/radio/` joins it to an
+account's chats (the store, the records in a chat's state, the path a message takes) and names everything of the crate
+as `radio::…` too. No command, event or screen uses it yet: pairing (#1031) and sending (#1029) will.
 
-`Radio` (`radio/mod.rs`), one implementation per mesh, held as `Arc<dyn Radio>` (`async-trait`):
+`Radio` (`core/crates/meshcore/src/lib.rs`), one implementation per mesh, held as `Arc<dyn Radio>` (`async-trait`):
 
 | Method | What it does |
 | --- | --- |
@@ -118,7 +121,7 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
 
 **Implementations:**
 
-- **`MeshCoreRadio`** (`radio/meshcore.rs`), over `meshcore-rs`:
+- **`MeshCoreRadio`** (`core/crates/meshcore/src/meshcore.rs`), over `meshcore-rs`:
   - `connect_serial(port)` (computers) over USB serial at 115,200 baud. A radio that doesn't answer its greeting, or
     that is dropped, lets go of the port, so that it can be opened again.
   - `connect_tcp(host, port)` (computers) over TCP, for the radio lab's Bluetooth bridge and the fake radios; it
@@ -133,13 +136,13 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
     `radioState` shows it, with the model and firmware the device query read, on This radio (#1071). USB serial links
     aren't checked, so a radio on a cable shows no battery.
   - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting.
-- **`MockMesh` and `MockRadio`** (`radio/mock.rs`): radios on a mesh in memory, for tests and for interface work
+- **`MockMesh` and `MockRadio`** (`core/crates/meshcore/src/mock.rs`): radios on a mesh in memory, for tests and for interface work
   without hardware. They hold each other as contacts, hear each other, confirm delivery, can be taken out of range, and
   a mock radio can say it runs Meshtastic. `MockPorts` plugs them into mock USB ports; a port with another device on
   it times out, and unplugging drops the link.
-- **`RadioPorts`** (`radio/ports.rs`): `SerialPorts` lists the computer's USB serial ports (a Mac's `cu.` twin of each
+- **`RadioPorts`** (`core/crates/meshcore/src/ports.rs`): `SerialPorts` lists the computer's USB serial ports (a Mac's `cu.` twin of each
   `tty.` port only; Linux ports without udev by their names; Bluetooth ports and consoles left out) and opens a
-  `MeshCoreRadio` on one. `BluetoothPorts` (`radio/ble.rs`) lists the radios an Android phone's scan finds as ports.
+  `MeshCoreRadio` on one. `BluetoothPorts` (`core/crates/meshcore/src/ble.rs`) lists the radios an Android phone's scan finds as ports.
 
 ### meshcore-rs
 
@@ -211,11 +214,11 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
   radio, a link that goes quiet, a new link, a port that doesn't answer).
 - `fake_radio.rs`: meshcore-rs, unchanged, against the fake: each command, a pair, each knob, the replay, the lab
   captures and adverts.
-- `src/radio/`: the contact name, the text check, mesh names, and the USB port listing.
+- `core/crates/meshcore/src/`: the contact name, the text check, mesh names, and the USB port listing.
 
 ## Packets, the radio store and the inbox (#1027)
 
-`src-tauri/src/radio/{format,keys,inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
+`core/crates/meshcore/src/{format,keys}.rs` and `src-tauri/src/radio/{inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
 `core/src/radio_store.rs`, `core/src/vault.rs`, `core/fuzz/`, `scripts/radio_vectors.py`). The format, its rules and its test
 vectors are unchanged: [radio-format-v0.md](radio-format-v0.md). No command, event or screen uses them yet: the records
 (P15) fill the keys, sending (P16) takes counters, and the window (P17) shows the messages.
@@ -271,11 +274,11 @@ fuzz seeds; `radio::inbox` for each rule and the restored windows; `radio::store
 the contact's keys, messages, the sealed file, a damaged file, and the account's folder; and
 `src-tauri/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
 radios, with replays, forgeries, reflections, strangers, relay copies and a restart refused, and the longest text in one
-text message. The fuzz target is in `src-tauri/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
+text message. The fuzz target is in `core/crates/meshcore/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
 
 ## The records in the chat's state (#1028)
 
-`src-tauri/src/radio/{record,records}.rs` and the record parts of `store.rs`, carried over from the earlier client
+`core/crates/meshcore/src/record.rs`, `src-tauri/src/radio/records.rs` and the record parts of `store.rs`, carried over from the earlier client
 (`core/src/radio/address.rs`, the records in `core/src/app/radio.rs`, `core/src/app/radio_contacts.rs`, and their tests
 `core/tests/issue_128_radio_records.rs`, `issue_163_exposed_radio_keys.rs`, `issue_35_radio_contacts.rs`). The record is
 version 1 of [the design carried over](#the-design-carried-over), unchanged. No command, event or screen uses it yet:
@@ -339,7 +342,7 @@ direct chat by Bob's other app; and the switch off and on.
 
 ## Reach, path and confirmation (#1029)
 
-`src-tauri/src/radio/{reach,airtime,path,scope,view}.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+`core/crates/meshcore/src/{reach,airtime}.rs`, `src-tauri/src/radio/{path,scope,view}.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
 earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
 receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
 `core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
@@ -640,7 +643,7 @@ the user picks, and uses it as a computer uses a radio over USB: the same radio 
 receiving and confirmations. The native side only scans, bonds, connects and moves bytes
 ([plugins/radio](../plugins/radio/README.md)); the rest is Rust.
 
-**How it fits.** A radio a scan finds is a port (`radio/ble.rs`): its path is `ble:` and its Bluetooth address, its
+**How it fits.** A radio a scan finds is a port (`core/crates/meshcore/src/ble.rs`): its path is `ble:` and its Bluetooth address, its
 description the name it announces, its serial number the address, and it has a signal. `BluetoothPorts` implements
 `RadioPorts` over a `BleCentral` (the plugin on a phone, a fake in tests), so pairing, forgetting and opening the radio
 again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bonds and connects, then runs
@@ -739,7 +742,7 @@ and links the package there with swift-rs, as Tauri does on iOS. The one differe
 has no restore identifier (`#if os(iOS)`): macOS neither ends nor relaunches an app for a radio. See the plugin's
 [README](../plugins/radio/README.md#macos-1045).
 
-**How it fits.** A Mac's ports are `ComputerPorts` (`radio/ports.rs`): its USB serial ports and `BluetoothPorts` over the
+**How it fits.** A Mac's ports are `ComputerPorts` (`core/crates/meshcore/src/ports.rs`): its USB serial ports and `BluetoothPorts` over the
 plugin. Each path goes to the ports of its link (`PortLink::of`): opening, finding, and looking for the paired radio again
 after a drop (`reachable` now takes the paired port). So a Mac that pairs over USB never asks Bluetooth anything, and
 never sees the system's Bluetooth question. Nothing at launch touches Bluetooth: the central is made at the first scan.
@@ -773,7 +776,7 @@ that need no central: a write refused `notConnected`, a channel let go of); the 
 Design audit P17, board 1.8.6 ("Connect with a USB cable instead"). An Android phone pairs a radio by Bluetooth and by its
 USB port, as a Mac does (`ComputerPorts`); an iPhone gives apps no way to a USB serial device, and the pairing page says so.
 
-- **The link** (`radio/cable.rs`, `plugins/radio/android/…/UsbSerial.kt`). Android has no serial ports for apps: the plugin
+- **The link** (`core/crates/meshcore/src/cable.rs`, `plugins/radio/android/…/UsbSerial.kt`). Android has no serial ports for apps: the plugin
   lists the USB devices with a CDC-ACM serial interface (a CDC data interface with a bulk endpoint each way), claims it, sets
   the line as MeshCore's companion firmware expects it (115200 baud 8N1, DTR and RTS up), and moves bytes. Rust frames them
   as meshcore-rs does on a serial port (`<` or `>`, a little-endian length, the payload) and hands meshcore-rs's command
@@ -937,7 +940,7 @@ real runtime, the App Group root is locked while kept and free before the task e
 ## Checking the radio's settings (#486)
 
 The core of "verify the radio's settings when pairing, and offer to reconfigure it" (Brian, 10 December 2026):
-`src-tauri/src/radio/settings.rs` (the rules), `apply.rs` (a part of the path), `settings_view.rs` (the wire), and
+`core/crates/meshcore/src/settings.rs` (the rules), `apply.rs` (a part of the path), `settings_view.rs` (the wire), and
 `radioSettingsCheck` and `applyRadioSettings` in `commands/radio.rs`. New for peoples.chat: White Noise has no radio. The
 screens are [below](#the-screens-487).
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for peoples.chat (#486). The rules are those of src-tauri/src/radio/settings.rs (docs/radio.md, "Checking the
+// New for peoples.chat (#486). The rules are those of core/crates/meshcore/src/settings.rs (docs/radio.md, "Checking the
 // radio's settings"). White Noise has no radio.
 // The fake's check of the paired radio's settings. It knows one country, Denmark, with the figures of
 // src/features/radio/presets.json; every other country is one the list doesn't have, as Iceland is for the app.

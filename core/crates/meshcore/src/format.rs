@@ -9,7 +9,7 @@
 //! keeping counters and the replay window is the store's and the inbox's job.
 //!
 //! Every function that reads a packet takes whatever arrived over the air and returns an error for anything malformed.
-//! None of them panics; the fuzz target in `src-tauri/fuzz` checks that, and [`fuzz::check`] in CI.
+//! None of them panics; the fuzz target in `core/crates/meshcore/fuzz` checks that, and [`fuzz::check`] in CI.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -240,11 +240,11 @@ fn nonce(counter: u64) -> Nonce {
     Nonce::from(nonce)
 }
 
-/// What the fuzz target in `src-tauri/fuzz` runs on every input, here so that the tests run it on the seeds too.
+/// What the fuzz target in `core/crates/meshcore/fuzz` runs on every input, here so that the tests run it on the seeds too.
 #[doc(hidden)]
 pub mod fuzz {
     use super::{Header, full_counter, open_text, seal_text};
-    use crate::radio::keys::{RadioKey, radio_key_from_hex};
+    use crate::keys::{RadioKey, radio_key_from_hex};
 
     /// The keys of the format's test vectors (docs/radio-format-v0.md): Ada's and Bea's.
     pub const VECTOR_KEYS: [&str; 2] = [
@@ -308,7 +308,7 @@ pub mod fuzz {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::radio::keys::radio_key_from_hex;
+    use crate::keys::radio_key_from_hex;
 
     const ADA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const BEA: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -507,7 +507,7 @@ mod tests {
         }
     }
 
-    /// The fuzz target in `src-tauri/fuzz` does this at length; this keeps a short version in CI.
+    /// The fuzz target in `core/crates/meshcore/fuzz` does this at length; this keeps a short version in CI.
     #[test]
     fn malformed_input_never_panics() {
         let key = ada_key();

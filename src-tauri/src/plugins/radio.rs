@@ -2,7 +2,7 @@
 // New for this app (#1043, #1044, #1045, #1072). White Noise has no radio.
 //! MeshCore radios over Bluetooth on phones and Macs: the system's Bluetooth (`plugins/radio`: Android's, CoreBluetooth on
 //! iOS and macOS) as the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in
-//! `radio/ble.rs`. On an Android phone also its USB port, by cable, as the `UsbHost` of `radio/cable.rs` (#1072). On
+//! `core/crates/meshcore/src/ble.rs`. On an Android phone also its USB port, by cable, as the `UsbHost` of `core/crates/meshcore/src/cable.rs` (#1072). On
 //! Windows and Linux nothing here runs: they pair over USB.
 
 // Only phones and Macs call most of this; the tests run the error mapping on every system.
@@ -20,7 +20,7 @@ use crate::radio::ble::BluetoothProblem;
 /// was managed with the app (`RadioPortsState::system`).
 pub(crate) fn launch(app: &AppHandle) {
     // The radio's modules write the radio log from now on (#498).
-    crate::radio::radio_log::install();
+    crate::radio::install_radio_log();
     #[cfg(any(mobile, target_os = "macos"))]
     {
         use std::sync::Arc;

@@ -301,7 +301,7 @@ mod tests {
     use zeroize::Zeroizing;
 
     use super::*;
-    use crate::radio::{MeshtasticInfo, RADIO_KEY_BYTES, RadioSettings};
+    use crate::{MeshtasticInfo, RADIO_KEY_BYTES, RadioSettings};
 
     const KEY: &str = "7d1c4a3be0f2a9c85e6b1f40d3a29e7c1b8f05d64e2a97c3b51f80e6d4c2a913";
 

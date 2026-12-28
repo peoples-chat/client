@@ -1,0 +1,44 @@
+[package]
+name = "pc-meshcore"
+version = "0.1.0"
+description = "The radio of peoples.chat without an account: transports, the packet format, keys, the record, reach, settings"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[dependencies]
+# The radio transport's trait is held as `dyn Radio`, of one mesh or another.
+async-trait = "0.1"
+base64 = "0.22"
+# The event id a packet rebuilds (src/format.rs). The only MDK crate this one may name.
+cgka-traits = { workspace = true }
+chacha20poly1305 = "0.10"
+getrandom = "0.4"
+hex = "0.4"
+# What the adapter notes about a radio that misbehaves (src/meshcore.rs), as meshcore-rs itself does.
+log = "0.4"
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# `derive`: cgka-traits v0.24.0 derives Zeroize without asking for the feature, which the app's other crates turn on. With
+# it here this crate also builds alone (`-p pc-meshcore`).
+zeroize = { version = "1", features = ["derive"] }
+
+# MeshCore's companion protocol, MIT, pinned exactly as in the earlier client. On computers it reaches radios over USB
+# serial, which brings in `serialport` (MPL-2.0, per file), and over TCP, which is how the radio lab reaches a Bluetooth
+# radio through a bridge. Phones build it without a link of its own.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["serial", "tcp"] }
+# Lists the USB serial ports a radio can be paired on. meshcore-rs uses the same crate.
+tokio-serial = { version = "5.5", default-features = false }
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+meshcore-rs = { version = "=0.2.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }

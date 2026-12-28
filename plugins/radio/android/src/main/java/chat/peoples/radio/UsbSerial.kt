@@ -85,7 +85,7 @@ internal fun usbDeviceOf(intent: Intent): UsbDevice? =
 /**
  * One radio's link over the USB cable: claims the device's serial interfaces, sets the line (115200 baud, 8N1, DTR and
  * RTS up), reads on a thread of its own and writes on another. It only moves bytes: the frames are Rust's
- * (src-tauri/src/radio/cable.rs). The app may use the device already (the plugin asked).
+ * (core/crates/meshcore/src/cable.rs). The app may use the device already (the plugin asked).
  */
 internal class UsbSerialLink(
     private val context: Context,

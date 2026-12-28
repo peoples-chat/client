@@ -37,7 +37,7 @@ import { bytes, scopedCommands } from "../scoped";
 import type { FakeSubscriptionState } from "../subscriptions";
 import type { FakePhone } from "./phone";
 
-/** The airtime the app may use for the user's messages in any hour, as `HOURLY_AIRTIME` in src-tauri/src/radio/airtime.rs. */
+/** The airtime the app may use for the user's messages in any hour, as `HOURLY_AIRTIME` in core/crates/meshcore/src/airtime.rs. */
 export const HOURLY_AIRTIME_MS = 36_000;
 /** As `RadioChanges::IN_FLIGHT` in src-tauri/src/radio/scope.rs. */
 const CHANGES_IN_FLIGHT = 16;
@@ -48,7 +48,7 @@ export const OUT_OF_RANGE_AFTER_MS = 12 * 60 * 60 * 1000;
 
 export const FAKE_RADIO_PORT = "/dev/cu.usbmodem1101";
 export const FAKE_OTHER_PORT = "/dev/cu.usbserial-0001";
-/** A radio on an Android phone's USB port (#1072): `usb:` and the name Android gives the device, as src-tauri/src/radio/cable.rs. */
+/** A radio on an Android phone's USB port (#1072): `usb:` and the name Android gives the device, as core/crates/meshcore/src/cable.rs. */
 export const FAKE_PHONE_USB_PORT = "usb:/dev/bus/usb/001/002";
 
 interface FakeRadio {
@@ -84,7 +84,7 @@ export const fakeRadio: FakeRadio = {
 /** A second MeshCore radio near the phone, further away. */
 export const fakeFarRadio: FakeRadio = { ...fakeRadio, name: "MeshCore-91C7", publicKey: "91c7".repeat(16) };
 
-/** The phone's radios over Bluetooth: `ble:` and their addresses, as src-tauri/src/radio/ble.rs names their ports. */
+/** The phone's radios over Bluetooth: `ble:` and their addresses, as core/crates/meshcore/src/ble.rs names their ports. */
 export const FAKE_BLUETOOTH_PORT = "ble:C8:2B:96:0A:4F:2A";
 export const FAKE_FAR_BLUETOOTH_PORT = "ble:D4:11:7E:02:91:C7";
 
@@ -95,9 +95,9 @@ interface Plugged {
   signalDbm?: number;
 }
 
-/** As `PortLink::of` in src-tauri/src/radio/ports.rs. */
+/** As `PortLink::of` in core/crates/meshcore/src/ports.rs. */
 const linkOf = (port: string): RadioLinkView => (port.startsWith("ble:") ? "bluetooth" : "usb");
-/** As `KEPT_LINES` in src-tauri/src/radio/radio_log.rs. */
+/** As `KEPT_LINES` in core/crates/meshcore/src/radio_log.rs. */
 export const RADIO_LOG_LINES = 2_000;
 
 /** What tests can do to the fake's radio. */
@@ -145,7 +145,7 @@ export interface FakeRadioControl {
 
 /** As `CHANNEL_HISTORY` in src-tauri/src/radio/store.rs (#509). */
 export const RADIO_CHANNEL_HISTORY = 500;
-/** As `MAX_TEXT_BYTES` in src-tauri/src/radio/meshcore.rs: a channel message holds `Name: ` and its text in these. */
+/** As `MAX_TEXT_BYTES` in core/crates/meshcore/src/meshcore.rs: a channel message holds `Name: ` and its text in these. */
 const RADIO_MESSAGE_BYTES = 160;
 
 /** What the radio tells with a received message (#1081): `null` where it tells nothing. */
@@ -157,7 +157,7 @@ export interface FakeArrival {
 /** A sent message's radio fields have none of a received one's. */
 const noArrival = { receivedAtMs: null, hops: null, snrQuarterDb: null } as const;
 
-/** As `MAX_RADIO_TEXT_BYTES` in src-tauri/src/radio/format.rs. */
+/** As `MAX_RADIO_TEXT_BYTES` in core/crates/meshcore/src/format.rs. */
 export const RADIO_TEXT_BYTES = 96;
 
 const expected = (radio: FakeRadio) =>
@@ -198,7 +198,7 @@ export function createFakeRadio(
     ...(links.includes("bluetooth") ? nearby : []),
   ]);
   let paired: { port: string; radio: FakeRadio; connected: boolean } | null = null;
-  // The radio log (#498), as src-tauri/src/radio/radio_log.rs keeps it: the last lines, each with its time in UTC, and the
+  // The radio log (#498), as core/crates/meshcore/src/radio_log.rs keeps it: the last lines, each with its time in UTC, and the
   // lines the back end writes for what the fake does.
   const radioLog: string[] = [];
   const note = (...texts: string[]) => {
@@ -258,7 +258,7 @@ export function createFakeRadio(
     }
   };
 
-  /** As `RadioReach::chat` in src-tauri/src/radio/reach.rs. */
+  /** As `RadioReach::chat` in core/crates/meshcore/src/reach.rs. */
   function reachOf(accountIdHex: string, groupIdHex: string): ChatReachView {
     if (internet) return { reach: "internet", radioIssue: null };
     const conversation = conversations.of(accountIdHex, groupIdHex);

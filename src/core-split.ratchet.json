@@ -8,11 +8,34 @@
       "devDependencies": [
         "serde_json"
       ]
+    },
+    "meshcore": {
+      "dependencies": [
+        "async-trait",
+        "base64",
+        "cgka-traits",
+        "chacha20poly1305",
+        "getrandom",
+        "hex",
+        "log",
+        "meshcore-rs",
+        "serde",
+        "serde_json",
+        "specta",
+        "thiserror",
+        "tokio",
+        "tokio-serial",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "tempfile",
+        "tokio"
+      ]
     }
   },
   "shell": {
-    "rustLines": 137000,
-    "filesNamingProtocolCrates": 165
+    "rustLines": 131000,
+    "filesNamingProtocolCrates": 160
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

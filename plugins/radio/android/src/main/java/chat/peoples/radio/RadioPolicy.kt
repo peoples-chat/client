@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for this app (#1043). White Noise has no radio. The UUIDs are meshcore-rs 0.2.0's (src/meshcore/ble.rs), from
-// MeshCore's companion firmware; src-tauri/src/radio/ble.rs has the same.
+// MeshCore's companion firmware; core/crates/meshcore/src/ble.rs has the same.
 package chat.peoples.radio
 
 import java.util.UUID
@@ -78,7 +78,7 @@ internal object RadioPolicy {
     const val USB_REFUSED = "usbRefused"
     const val NOT_SERIAL = "notSerial"
 
-    /** The line MeshCore's companion firmware expects: 115200 baud (`BAUD_RATE` in src-tauri/src/radio/meshcore.rs). */
+    /** The line MeshCore's companion firmware expects: 115200 baud (`BAUD_RATE` in core/crates/meshcore/src/meshcore.rs). */
     const val BAUD_RATE = 115_200
 
     /** How long one write to the radio may take. */

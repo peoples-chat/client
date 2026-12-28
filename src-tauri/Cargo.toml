@@ -75,8 +75,8 @@ hex = "0.4"
 # Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
 # Tauri already link: no new crate.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
-# What the radio adapter notes about a radio that misbehaves (src/radio/meshcore.rs), as meshcore-rs itself does. The
-# version Tauri and meshcore-rs link.
+# What the radio's modules note (src/radio/), as pc-meshcore and meshcore-rs themselves do. The version Tauri and
+# meshcore-rs link.
 log = "0.4"
 # Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
 # the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
@@ -92,6 +92,9 @@ marmot-pairing = { workspace = true }
 nostr = { workspace = true }
 # What crosses a boundary and has no behaviour, the first crate of the core (../core/crates/wire).
 pc-wire = { path = "../core/crates/wire" }
+# The radio fallback without an account (../core/crates/meshcore, docs/radio.md): the transports over MeshCore's companion
+# protocol (meshcore-rs), the packet format, the keys. src/radio/ joins it to an account's chats.
+pc-meshcore = { path = "../core/crates/meshcore" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -142,19 +145,12 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # Only with the feature `updater`: Tauri's own updater, which checks a minisign signature against the built-in key before
 # it installs (docs/updates.md). Desktop only, as the plugin is.
 tauri-plugin-updater = { version = "2", optional = true }
-# The radio fallback (src/radio/, docs/radio.md): MeshCore's companion protocol, MIT, pinned exactly as in the earlier
-# client. On computers it reaches radios over USB serial, which brings in `serialport` (MPL-2.0, per file), and over TCP,
-# which is how the radio lab reaches a Bluetooth radio through a bridge. Phones build it without a link of its own.
-meshcore-rs = { version = "=0.2.0", default-features = false, features = ["serial", "tcp"] }
-# Lists the USB serial ports a radio can be paired on. meshcore-rs uses the same crate.
-tokio-serial = { version = "5.5", default-features = false }
 
 # The app lock asks for Windows Hello (src/desktop/owner.rs). The version Tauri's webview already links.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Security_Credentials_UI"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-meshcore-rs = { version = "=0.2.0", default-features = false }
 # MeshCore radios over Bluetooth on phones: see plugins/radio/README.md. Android (#1043) and iOS (#1044).
 tauri-plugin-radio = { path = "../plugins/radio" }
 
@@ -255,6 +251,9 @@ rusqlite = { version = "0.41.1", default-features = false }
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../fake-radio" }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
+# The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
+# pc-meshcore links.
+tokio-serial = { version = "5.5", default-features = false }
 # `signal`: the radio lab run (examples/verify_radio) lets go of the lab lock on Ctrl-C, SIGTERM and SIGHUP. It brings in
 # signal-hook-registry, which the lockfile has already.
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "signal", "test-util"] }

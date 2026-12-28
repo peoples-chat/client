@@ -11,7 +11,7 @@ const plugin = kotlin("RadioPlugin");
 const policy = kotlin("RadioPolicy");
 const connection = kotlin("RadioConnection");
 const rust = read("plugins/radio/src/lib.rs");
-const ble = read("src-tauri/src/radio/ble.rs");
+const ble = read("core/crates/meshcore/src/ble.rs");
 const glue = read("src-tauri/src/plugins/radio.rs");
 const attribute = (element: Element, name: string) => element.getAttribute(`android:${name}`);
 const manifest = new DOMParser().parseFromString(
@@ -140,7 +140,7 @@ describe("Kotlin and Rust", () => {
     expect(usb).toContain("RadioPolicy.CDC_SET_LINE_CODING");
     expect(usb).toContain("RadioPolicy.CDC_SET_CONTROL_LINE_STATE");
     expect(policy).toContain("const val BAUD_RATE = 115_200");
-    expect(read("src-tauri/src/radio/meshcore.rs")).toContain("const BAUD_RATE: u32 = 115_200;");
+    expect(read("core/crates/meshcore/src/meshcore.rs")).toContain("const BAUD_RATE: u32 = 115_200;");
     // What the cable brings, as the Bluetooth link sends it; and the end when the cable comes out.
     expect(usb).toContain('event.put("type", "notified")');
     expect(usb).toContain('event.put("type", "closed")');

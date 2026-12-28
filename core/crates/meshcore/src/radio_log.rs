@@ -149,24 +149,24 @@ struct Bridge;
 
 static BRIDGE: Bridge = Bridge;
 
-/// The modules whose `log` calls go to the radio log: the radio's own, and the bridge to the phone's Bluetooth.
-fn is_radio_target(target: &str) -> bool {
+/// The modules outside this crate whose `log` calls go to the radio log too: what [`install`] was given first.
+static ALSO: OnceLock<&'static [&'static str]> = OnceLock::new();
+
+/// The modules whose `log` calls go to the radio log: this crate's, and those of `also`, which the app names: its radio
+/// module and its bridge to the phone's Bluetooth.
+fn is_radio_target(target: &str, also: &[&str]) -> bool {
     const CRATE: &str = env!("CARGO_CRATE_NAME");
-    let Some(rest) = target
-        .strip_prefix(CRATE)
-        .and_then(|rest| rest.strip_prefix("::"))
-    else {
-        return false;
-    };
-    ["radio", "plugins::radio"].iter().any(|module| {
-        rest.strip_prefix(module)
+    std::iter::once(&CRATE).chain(also).any(|module| {
+        target
+            .strip_prefix(module)
             .is_some_and(|after| after.is_empty() || after.starts_with("::"))
     })
 }
 
 impl log::Log for Bridge {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.level() <= log::Level::Info && is_radio_target(metadata.target())
+        metadata.level() <= log::Level::Info
+            && is_radio_target(metadata.target(), ALSO.get().copied().unwrap_or_default())
     }
 
     fn log(&self, record: &log::Record) {
@@ -184,9 +184,11 @@ impl log::Log for Bridge {
     fn flush(&self) {}
 }
 
-/// Has the `log` calls of the radio's modules write the radio log. The app does it as it starts; tests that read the log
-/// too. Nothing changes when a logger is set already.
-pub fn install() {
+/// Has the `log` calls of the radio's modules write the radio log: this crate's, and the modules `also` names by their
+/// paths (`my_crate::radio`). The app does it as it starts; tests that read the log too. Nothing changes when a logger is
+/// set already, and the first call's `also` stays.
+pub fn install(also: &'static [&'static str]) {
+    let _ = ALSO.set(also);
     if log::set_logger(&BRIDGE).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
@@ -353,19 +355,28 @@ mod tests {
     #[test]
     fn the_radio_modules_log_calls_are_bridged_and_no_others() {
         let crate_name = env!("CARGO_CRATE_NAME");
-        for target in ["radio", "radio::meshcore", "plugins::radio"] {
-            assert!(
-                is_radio_target(&format!("{crate_name}::{target}")),
-                "{target}"
-            );
+        let also = ["app::radio", "app::plugins::radio"];
+        for target in [
+            crate_name.to_owned(),
+            format!("{crate_name}::meshcore"),
+            "app::radio".to_owned(),
+            "app::radio::path".to_owned(),
+            "app::plugins::radio".to_owned(),
+        ] {
+            assert!(is_radio_target(&target, &also), "{target}");
         }
-        for target in ["radios", "messages", "plugins::radios", "plugins::notify"] {
-            assert!(
-                !is_radio_target(&format!("{crate_name}::{target}")),
-                "{target}"
-            );
+        for target in [
+            format!("{crate_name}s"),
+            "app::radios".to_owned(),
+            "app::messages".to_owned(),
+            "app::plugins::radios".to_owned(),
+            "app::plugins::notify".to_owned(),
+            "app".to_owned(),
+        ] {
+            assert!(!is_radio_target(&target, &also), "{target}");
         }
-        assert!(!is_radio_target("meshcore_rs::reader"));
-        assert!(!is_radio_target("radio"));
+        assert!(!is_radio_target("meshcore_rs::reader", &also));
+        assert!(!is_radio_target("radio", &also));
+        assert!(!is_radio_target("app::radio", &[]));
     }
 }

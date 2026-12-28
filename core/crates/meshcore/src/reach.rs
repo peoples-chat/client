@@ -168,7 +168,7 @@ impl Reachability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::radio::MeshAddress;
+    use crate::MeshAddress;
 
     const SECOND: Duration = Duration::from_secs(1);
 

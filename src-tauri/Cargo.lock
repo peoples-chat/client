@@ -5425,6 +5425,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-meshcore"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "cgka-traits",
+ "chacha20poly1305 0.10.1",
+ "getrandom 0.4.3",
+ "hex",
+ "log",
+ "meshcore-rs",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-serial",
+ "zeroize",
+]
+
+[[package]]
 name = "pc-wire"
 version = "0.1.0"
 dependencies = [
@@ -5477,6 +5499,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-ui-kit",
+ "pc-meshcore",
  "pc-wire",
  "peoples-chat-fake-radio",
  "percent-encoding",

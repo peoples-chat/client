@@ -6,7 +6,7 @@
 """Test vectors for the radio message format v0 (docs/radio-format-v0.md).
 
 A reference written apart from the app, with nothing but the standard library, so that the
-app's implementation (src-tauri/src/radio/format.rs) can be checked against something it didn't
+app's implementation (core/crates/meshcore/src/format.rs) can be checked against something it didn't
 produce. Each primitive
 first checks itself against a published vector: ChaCha20-Poly1305 against RFC 8439, HKDF against
 RFC 5869, and the event id against MDK's own NIP-01 test.

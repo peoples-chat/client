@@ -22,7 +22,7 @@ use serde::Deserialize;
 use super::{Mesh, RadioSettings};
 
 /// The list of #476, as the front end has it too.
-const PRESETS_JSON: &str = include_str!("../../../src/features/radio/presets.json");
+const PRESETS_JSON: &str = include_str!("../../../../src/features/radio/presets.json");
 /// How far below a band's legal maximum a lowered power goes, in dB. The limits are ERP, which counts the antenna's gain
 /// over a dipole: 3 dB leaves room for an antenna of up to about 5 dBi.
 pub const POWER_MARGIN_DB: f64 = 3.0;

@@ -960,7 +960,7 @@ async fn the_radio_log_tells_the_pairing_and_a_reconnect_in_order() {
     if !alone("the_radio_log_tells_the_pairing_and_a_reconnect_in_order").await {
         return;
     }
-    super::radio_log::install();
+    super::install_radio_log();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
     let world: SharedWorld = Arc::new(Mutex::new(world));
@@ -1041,7 +1041,7 @@ async fn the_radio_log_tells_failed_link_checks_and_the_lost_link() {
     if !alone("the_radio_log_tells_failed_link_checks_and_the_lost_link").await {
         return;
     }
-    super::radio_log::install();
+    super::install_radio_log();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
     let world: SharedWorld = Arc::new(Mutex::new(world));
@@ -1080,7 +1080,7 @@ async fn the_radio_log_tells_a_messages_way_and_never_its_text_keys_or_pin() {
     if !alone("the_radio_log_tells_a_messages_way_and_never_its_text_keys_or_pin").await {
         return;
     }
-    super::radio_log::install();
+    super::install_radio_log();
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
     let world: SharedWorld = Arc::new(Mutex::new(world));
