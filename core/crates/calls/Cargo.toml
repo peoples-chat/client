@@ -1,0 +1,42 @@
+[package]
+name = "pc-calls"
+version = "0.1.0"
+description = "Calls of peoples.chat without an account: the signals, the state machine, the media engine's traits, and Google's libwebrtc behind a feature"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[features]
+# The call media engine, Google's libwebrtc (src/webrtc.rs, docs/calls.md). The app's feature of the same name turns it
+# on, in every build (#1048). Without it a call that is taken fails as it connects. The engine linked is a copy with
+# BoringSSL's symbols renamed: scripts/webrtc-engine.ts prepares it, the app's build.rs checks it (docs/calls.md).
+calls-media = ["dep:libwebrtc", "dep:log", "dep:tokio-stream"]
+
+[dependencies]
+async-trait = "0.1"
+# A call's id (src/signal.rs).
+getrandom = "0.4"
+hex = "0.4"
+# A camera's picture comes and goes as a JPEG (src/video.rs).
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
+# the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
+libwebrtc = { version = "=0.4.2", optional = true }
+# Only with `calls-media`: what the engine notes.
+log = { version = "0.4", optional = true }
+pc-wire = { path = "../wire" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# Only with `calls-media`: decoded call audio arrives as a stream, measured in tests. The version libwebrtc links.
+tokio-stream = { version = "0.1", optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The engine's start on Android takes the JVM and the app's context (src/android.rs). The version the app links.
+jni = "0.21"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

@@ -73,10 +73,11 @@ Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_accoun
 | --- | --- | --- |
 | `calls/signal.rs`, `machine.rs`, `sdp.rs`, `line.rs`, `missed.rs` | the same names | The protocol and the state machine. `missed.rs` and `system.rs` take `Call`, `CallList`, `CallState`, `CallDirection`, `MediaState` from `calls/mod.rs`: those types come along into `lib.rs` |
 | `calls/media.rs`, `engine_start.rs`, `video.rs` | the same names | The engine's traits |
-| `calls/webrtc.rs`, `screen.rs`, `screen_mac.rs`, `android.rs` | the same names | libwebrtc. `webrtc.rs` and `screen_mac.rs` use `executor`: the stack size comes from `pc-marmot` or is passed in. `android.rs` has a JNI function: see "What stays in the shell" |
-| `calls/system.rs` | `system.rs` | Split: it uses the types of `tauri_plugin_call` (`AudioRoute`, `EndReason`, `Report`, `SystemEvent`). They are defined here; the shell converts |
-| `calls/fake_media.rs` | `pc-testkit` | |
-| `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs`, `ssl_symbols.rs` | `tests/` | `scripts/test-calls-media.ts` and `scripts/webrtc-engine.ts` name them |
+| `calls/webrtc.rs`, `screen.rs`, `screen_mac.rs`, `android.rs` | the same names | libwebrtc. `webrtc.rs` and `screen_mac.rs` start threads with the app's stack size: `STACK_SIZE` in `lib.rs` is the same number as `executor::STACK_SIZE`, held by a test in the app, until the core's builder passes it in (P2.1). `android.rs` has a JNI function: see "What stays in the shell" |
+| `calls/system.rs` | `system.rs` | Not in P1.3: it uses the types of `tauri_plugin_call` (`AudioRoute`, `EndReason`, `Report`, `SystemEvent`). It moves when they are defined here and the shell converts (the `CallScreen` port, P2.2) |
+| `calls/fake_media.rs` | `pc-testkit` | In `pc-calls` since P1.3, until P1.8 |
+| `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs` | `pc-domain`'s `tests/` (P1.9) | They run two clients over a relay, which needs MDK: not this crate's. `scripts/test-calls-media.ts` names them |
+| `src-tauri/tests/ssl_symbols.rs` | stays | It checks the app's link; `src-tauri/build.rs` gives it the engine's path |
 
 Stays out, in `pc-domain/calls/`: `mod.rs` (signals over MDK), `history.rs` (MDK), `notice.rs`.
 `src-tauri/build.rs` keeps the link arguments for libwebrtc (`-ObjC`, the renamed engine): they belong to the final

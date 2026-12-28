@@ -46,7 +46,7 @@ export const MARKER = "pc-bssl-renamed.json";
 
 /**
  * iOS: the symbol of the one object that holds libwebrtc's Objective-C categories in the copy (`objcCategoryMembers`).
- * src-tauri/src/calls/webrtc.rs refers to it, so the linker loads them without `-ObjC`.
+ * core/crates/calls/src/webrtc.rs refers to it, so the linker loads them without `-ObjC`.
  */
 export const CATEGORIES_ANCHOR = "PC_WEBRTC_OBJC_CATEGORIES";
 

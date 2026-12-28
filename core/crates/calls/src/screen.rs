@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::video::I420;
-use crate::ipc::redact;
+use pc_wire::redact;
 
 /// How many pictures of the screen a second go to the other side.
 pub const SCREEN_PICTURES_PER_SECOND: u64 = 10;

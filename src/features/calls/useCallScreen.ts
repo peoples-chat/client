@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sharing the screen in a call (#1068): the picker reads the screens and windows from the back end (`callScreenSources`),
-// and what is chosen goes on the call's video track there (`shareCallScreen`, src-tauri/src/calls/screen.rs). The call
+// and what is chosen goes on the call's video track there (`shareCallScreen`, core/crates/calls/src/screen.rs). The call
 // list says what is shared (`useCall`'s `screen`). White Noise has no calls; the button is board 2.1.5's (d-call).
 import { useEffect, useState } from "react";
 import { type Backend, type ScreenShare, type ScreenSource, commandErrorOf } from "../../backend/backend";

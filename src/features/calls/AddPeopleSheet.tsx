@@ -3,7 +3,7 @@
 // members and who may add more are White Noise's, as the group's details read them (GroupDetailsViewModel.swift,
 // through useGroupDetails), and Add members is its AddMembersSheet.swift (#924).
 // The sheet lists the members of the call's group who are not in the call. "Ring again" sends the call's invite again
-// under the same call (src-tauri/src/calls/machine.rs, `ring_again`), so that they ring; an admin can also add members to
+// under the same call (core/crates/calls/src/machine.rs, `ring_again`), so that they ring; an admin can also add members to
 // the group, who then ring with Ring again, or join through the chat's banner once it has rung for them.
 import { useEffect, useMemo, useState } from "react";
 import type { Participant } from "../../backend/backend";

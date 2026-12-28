@@ -267,7 +267,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
-| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `src-tauri/src/calls/mod.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
+| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
 
 ## 11. Group links (#418)

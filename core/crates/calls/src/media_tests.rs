@@ -6,8 +6,8 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::*;
-use crate::calls::fake_media::FakeMedia;
-use crate::calls::{CallDirection, MediaState, RemoteMedia};
+use crate::fake_media::FakeMedia;
+use crate::{CallDirection, MediaState, RemoteMedia};
 
 /// Who each side connects with: the other side.
 const PEER: &str = "bb";

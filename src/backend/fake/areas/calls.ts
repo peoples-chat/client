@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of src-tauri/src/calls/machine.rs (docs/calls.md), translated from Pika's call_control.rs. White
+// The rules are those of core/crates/calls/src/machine.rs (docs/calls.md), translated from Pika's call_control.rs. White
 // Noise has no calls. Nobody answers in the fake on their own: a call rings until it is hung up or 30 seconds have passed.
 // A test, or the browser build's `/?call=` (fromUrl.ts), plays the other person through `FakeCallControl`: an incoming
 // call, an outgoing one that is answered, and one whose connection fails. The media engine is the back end's
-// (src-tauri/src/calls/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
+// (core/crates/calls/src/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
 // connected or failed.
 import type {
   AudioRoute,
@@ -30,7 +30,7 @@ import type { FakeConversationState } from "../conversations";
 import { scopedCommands } from "../scoped";
 import type { FakeSubscriptionState } from "../subscriptions";
 
-/** As `RING_TIMEOUT_MS` in src-tauri/src/calls/machine.rs: Pika's offer timeout. */
+/** As `RING_TIMEOUT_MS` in core/crates/calls/src/machine.rs: Pika's offer timeout. */
 export const RING_TIMEOUT_MS = 30_000;
 /** How long the other person of a played call takes to answer. */
 export const FAKE_ANSWER_MS = 2_000;
@@ -96,7 +96,7 @@ export interface FakeCallControl {
   /** Whether the build has a media engine (`callsAvailable`); yes at first. Without one the app offers no calls (#997). */
   setAvailable(available: boolean): void;
   /**
-   * Sharing the screen (#1068), as src-tauri/src/calls/screen.rs: whether the device can (`screenShareAvailable`; a
+   * Sharing the screen (#1068), as core/crates/calls/src/screen.rs: whether the device can (`screenShareAvailable`; a
    * computer can, a phone cannot), what the picker lists, and whether the system allows recording the screen.
    */
   screen(options: { available?: boolean; sources?: ScreenSource[]; access?: boolean }): void;
@@ -119,7 +119,7 @@ export interface FakeCallControl {
   log(entries: CallLogEntry[]): void;
 }
 
-/** As `MAX_IN_CALL` in src-tauri/src/calls/machine.rs. */
+/** As `MAX_IN_CALL` in core/crates/calls/src/machine.rs. */
 export const FAKE_MAX_IN_CALL = 4;
 
 interface Entry {
@@ -299,7 +299,7 @@ export function createFakeCalls(
     logChanged(accountIdHex);
   };
 
-  /** As the back end's window (src-tauri/src/calls/line.rs): a call that is over leaves one line in its chat. */
+  /** As the back end's window (core/crates/calls/src/line.rs): a call that is over leaves one line in its chat. */
   const writeLine = (accountIdHex: string, { call, answeredAtMs }: Entry, reason: string) => {
     const { groupIdHex, peerAccountIdHex, direction, video, callId } = call;
     if (subscriptions.active()?.accountIdHex !== accountIdHex || !conversations.of(accountIdHex, groupIdHex)) return;

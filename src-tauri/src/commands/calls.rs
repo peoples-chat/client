@@ -34,7 +34,7 @@ fn service(
 
 /// Whether a call may be placed or taken after the microphone was asked for: not when the user refused it. A system that
 /// asks by itself (`Unsupported`), or a phone whose answer did not come, leaves it to the call's audio, which fails the
-/// call as it connects when the microphone is still missing (calls/engine_start.rs).
+/// call as it connects when the microphone is still missing (pc-calls' engine_start.rs).
 fn microphone_allows(answer: Result<bool, tauri_plugin_phone::Error>) -> Result<(), OpenError> {
     match answer {
         Ok(false) => Err(OpenError::Command(CommandError::Call {

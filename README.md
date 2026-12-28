@@ -134,7 +134,7 @@ src-tauri/              Back end
   src/commands/         One module per area: the contract with the front end
   src/runtime/          The owner of the marmot-app runtime, and the deployment
   src/subscriptions/    Live data; src/scope/ is the active account's lifetime
-  src/calls/            Call signalling, the call state machine and the media engine
+  src/calls/            Calls of an account: the signals over MDK, the call log, the phone's call screen
   src/radio/            The radio fallback
   src/…/                One folder per area: accounts, groups, messages, media, people, …
   tests/                Two back ends over a relay on this machine

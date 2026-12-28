@@ -84,7 +84,7 @@ describe("the invite protocol note", () => {
     expect(free).toContain("`marmot/foundation/registries.md:109-144` at `03f0cff2`");
     expect(free).toContain("#349 registers it with Marmot");
     // The app's own kinds today: call signals are 10.
-    expect(readFileSync("src-tauri/src/calls/signal.rs", "utf8")).toMatch(/pub const KIND: u16 = 10;/);
+    expect(readFileSync("core/crates/calls/src/signal.rs", "utf8")).toMatch(/pub const KIND: u16 = 10;/);
   });
 
   it("confirms both MDK facts with file and line, and names the test that proves them, which exists", () => {

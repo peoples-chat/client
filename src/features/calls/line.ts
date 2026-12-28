@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The line a call that is over leaves in its chat (#997, design audit P6), from what the back end's window says of it
-// (src-tauri/src/calls/line.rs). White Noise has no calls and the design draws no such line: the words follow the call
+// (core/crates/calls/src/line.rs). White Noise has no calls and the design draws no such line: the words follow the call
 // log of m-calls (1.7.1), where a missed call is red.
 import type { CallLine } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";

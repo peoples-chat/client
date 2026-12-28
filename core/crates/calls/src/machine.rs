@@ -4,7 +4,8 @@
 // White Noise has no calls. Glare, "answered on another device", the media signals and the mesh of up to four (#1013)
 // are this app's: docs/calls.md.
 //! One account's calls as a state machine, without I/O or clocks of its own: every input names the time, and every
-//! output is a signal to send or the calls as they now are. `calls/mod.rs` feeds it MDK's messages and the commands.
+//! output is a signal to send or the calls as they now are. The app's `calls/mod.rs` feeds it MDK's messages and the
+//! commands.
 //!
 //! A call is between the members of one chat: two people, or a group, where up to `MAX_IN_CALL` take part as a mesh.
 //! Every pair of those in the call has its own connection, set up as a call of two: of each pair, the one who joined
@@ -79,7 +80,7 @@ pub enum CallState {
 }
 
 impl CallState {
-    pub(crate) fn live(&self) -> bool {
+    pub fn live(&self) -> bool {
         matches!(
             self,
             CallState::Offering | CallState::Ringing | CallState::Connecting

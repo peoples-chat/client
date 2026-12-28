@@ -50,6 +50,12 @@ pub(crate) fn thread(work: impl FnOnce() + Send + 'static) -> io::Result<JoinHan
 
 #[cfg(test)]
 mod tests {
+    /// The call engine's threads are started in the crate pc-calls, which cannot see this number and keeps its own.
+    #[test]
+    fn the_call_engines_threads_have_the_apps_stack() {
+        assert_eq!(pc_calls::STACK_SIZE, super::STACK_SIZE);
+    }
+
     /// tests/plain_launch.rs runs what `install` gives Tauri. This is that the app asks for it before Tauri does anything.
     #[test]
     fn the_app_installs_it_first() {

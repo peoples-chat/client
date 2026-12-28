@@ -1,7 +1,8 @@
 # Calls: the media engine (spike #992)
 
 Status: **spike done on macOS and the iOS simulator; Android built, not run; Windows and Linux not built.** The spike
-is the crate in `calls-spike/`. **Signalling (#993) is in the app**: `src-tauri/src/calls/`, specified under
+is the crate in `calls-spike/`. **Signalling (#993) is in the app**: the crate `pc-calls` (`core/crates/calls/`) and
+`src-tauri/src/calls/`, specified under
 [Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
 with the cargo feature `calls-media`, **on in every build since #1048**: see [Media](#media-996), and
 [How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048). **Two-person
@@ -137,7 +138,7 @@ of 2026-12-05):
    Rust library, and `-ObjC` there (as in rustc's own links for iOS) also loads every Tauri plugin's copy of Tauri's
    Swift code, which fails on 246 duplicate symbols. So for iOS targets the step moves the category objects out of the
    archive and joins them (`ld -r`) with a small object that defines `PC_WEBRTC_OBJC_CATEGORIES`, and
-   `src-tauri/src/calls/webrtc.rs` refers to that symbol: the linker loads the categories with it, in rustc's links and
+   `core/crates/calls/src/webrtc.rs` refers to that symbol: the linker loads the categories with it, in rustc's links and
    in Xcode's alike. The category objects are found by their local `_OBJC_$_CATEGORY_` symbols.
 
 5. **Windows (#1076).** LiveKit's Windows engine is an MSVC library, `lib/webrtc.lib` (the one webrtc-sys links there),
@@ -217,9 +218,10 @@ Why this one:
 ## Signalling: the protocol (#993)
 
 No server. Every signal is a Marmot application message in the call's own chat, sent with MDK's `send_custom_event`, so
-the chat's MLS group encrypts it and authenticates its sender. The code is `src-tauri/src/calls/`: `signal.rs` (the
-envelope), `machine.rs` (the state machine, without I/O or clocks), `mod.rs` (MDK in and out) and
-`commands/calls.rs`. Translated from Pika (`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
+the chat's MLS group encrypts it and authenticates its sender. The code is the crate `pc-calls`,
+`core/crates/calls/src/`: `signal.rs` (the envelope) and `machine.rs` (the state machine, without I/O or clocks); and in
+the app `src-tauri/src/calls/mod.rs` (MDK in and out) and `commands/calls.rs`. Translated from Pika
+(`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
 `crates/pika-marmot-runtime/src/call.rs`, `call_runtime.rs` and `message.rs`. White Noise has no calls.
 
 ### Kind and envelope
@@ -430,9 +432,10 @@ Boards 1.5.1 (m-chat), 2.1.1 (d-chats), 1.6.1 (m-contact) and 2.1.2 (d-details).
 ## Media (#996)
 
 The back end sets up the media of a call that was taken by itself; the front end only shows how far it got. The code is
-`src-tauri/src/calls/`: `media.rs` (the engine trait and `connect`), `webrtc.rs` (Google's libwebrtc, feature
-`calls-media`), `sdp.rs` (the fingerprint), `fake_media.rs` (a fake engine for tests), and `mod.rs`, which follows the
-call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika and White Noise have nothing to follow here.
+`core/crates/calls/src/`: `media.rs` (the engine trait and `connect`), `webrtc.rs` (Google's libwebrtc, feature
+`calls-media`), `sdp.rs` (the fingerprint), `fake_media.rs` (a fake engine for tests), and the app's
+`src-tauri/src/calls/mod.rs`, which follows the call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika
+and White Noise have nothing to follow here.
 
 ### How a call connects
 
@@ -509,13 +512,14 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 ### Android (#1050)
 
 - **The start.** `MainActivity.onCreate` calls `CallEngine.start(this)` (`chat.peoples.calls.CallEngine`, in the app
-  module) after Tauri's own start. Its native half (`src-tauri/src/calls/android.rs`) calls
+  module) after Tauri's own start. Its native half (`src-tauri/src/calls/android.rs`, which passes on to
+  `core/crates/calls/src/android.rs`) calls
   `libwebrtc::android::initialize_android_context` with the JVM and the application context, once for the process
   (`EngineStart`): a later activity does nothing, and a start that failed is not tried again. It must run on a thread
   of Java's: libwebrtc finds `livekit.org.webrtc.*` (`WebRtcClassLoader`, `ContextUtils`) with `FindClass`, which on a
   thread started in Rust, such as the runtime's workers, sees only the system's classes.
 - **No factory before it.** On Android `media::default_engine` is the libwebrtc engine behind `StartedEngine`
-  (`calls/engine_start.rs`): a call taken before the start (a process the background connection started, with no
+  (`engine_start.rs`): a call taken before the start (a process the background connection started, with no
   activity yet) fails as it connects, "the call engine was not started", without touching libwebrtc.
 - **`libwebrtc.jar`** comes from the prepared engine (`android-arm64-release`, its renamed copy): `prepareEngine` in
   `scripts/webrtc-engine.ts` copies it to `src-tauri/gen/android/app/libs/` (ignored by git) for every Android build,
@@ -547,7 +551,7 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 
 ### Tests
 
-- `src-tauri/src/calls/media_tests.rs`: `connect` between two fake peer connections: one signal each way, a forged
+- `core/crates/calls/src/media_tests.rs`: `connect` between two fake peer connections: one signal each way, a forged
   certificate refused on the side that checks it, late candidates added, a call that ends or a signal that cannot be
   sent stops it. `sdp.rs`: the fingerprint parser.
 - `src-tauri/tests/call_media.rs` (two clients and a relay on this machine, fake engine, in `npm run verify`): a voice call
@@ -636,7 +640,7 @@ Tests: `history_tests.rs` (the rules and paging), `tests/calls.rs`
 
 ## Video (#998)
 
-Two-person video over the same peer connection. The code is `src-tauri/src/calls/video.rs` (pictures),
+Two-person video over the same peer connection. The code is `core/crates/calls/src/video.rs` (pictures),
 `webrtc.rs` (the video track), `mod.rs` (`set_camera`, `send_video`, `pictures`, `CallPictures`), and in the front end
 `src/features/calls/camera.ts`, `useCallVideo.ts` and the tiles in `CallScreen.tsx`. Pika and White Noise have nothing to
 follow here; the looks are boards 1.7.3 ("Turn camera on"), 1.7.4 and 2.1.5 (the tiles).
@@ -705,7 +709,7 @@ the camera goes on sending.
 
 ### Tests
 
-- `src-tauri/src/calls/video.rs`: colours through I420 and back, odd sizes, strides, JPEG in and out, what is refused.
+- `core/crates/calls/src/video.rs`: colours through I420 and back, odd sizes, strides, JPEG in and out, what is refused.
 - `src-tauri/src/calls/command_tests.rs`: the pictures' subscription sends only its call's, as JPEGs, at most 15 a second.
 - `src-tauri/tests/call_media.rs`, `the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected` (two
   installations over a relay, fake engine): a picture while it rings goes nowhere, one once connected arrives, Off stops
@@ -719,9 +723,9 @@ the camera goes on sending.
 ## Groups (#1013)
 
 A group call for up to four people as a mesh: each of them holds a direct connection to every other, set up exactly as
-a call of two, with the same signals and the group call's id; no forwarding server. The code is `calls/machine.rs`
-(who is in the call), `calls/mod.rs` (a connection per member), `calls/media.rs` (`connect` for one pair) and
-`calls/line.rs`; in the front end `CallScreen.tsx` (`GroupCall`), `CallBanner.tsx` and the fake's `areas/calls.ts`.
+a call of two, with the same signals and the group call's id; no forwarding server. The code is `machine.rs`
+(who is in the call), the app's `calls/mod.rs` (a connection per member), `media.rs` (`connect` for one pair) and
+`line.rs`; in the front end `CallScreen.tsx` (`GroupCall`), `CallBanner.tsx` and the fake's `areas/calls.ts`.
 Pika carries group calls over MoQ relays and White Noise has no calls, so there is nothing to translate here; the looks
 are boards 1.7.4 (m-call-group), 2.1.5 (d-call), 1.5.7 (m-group-chat) and 2.1.3 (d-group).
 
@@ -788,7 +792,7 @@ otherwise. The invite's `"group": true` tells the window so; a call of two keeps
 
 ### Tests
 
-- `src-tauri/src/calls/mesh_tests.rs`: three, four and five machines passing each other's signals: one offer per pair,
+- `core/crates/calls/src/mesh_tests.rs`: three, four and five machines passing each other's signals: one offer per pair,
   media signals for their member only, a late joiner after it rang out, the fifth refused, two joining at once with the
   later one out, leaving, declining and joining again, everyone declining, a caller left alone, a removed member, a
   ringing call whose caller stopped, a joiner whose clock is behind.
@@ -798,7 +802,7 @@ otherwise. The invite's `"group": true` tells the window so; a call of two keeps
   joins late (twelve connections), then one removed from the group mid-call, dropped by the others, whose own call ends.
 - `src-tauri/tests/call_media_webrtc.rs`, `a_group_call_of_three_installations_carries_audio_each_to_each`: the same on
   Google's libwebrtc, each hears each of the others' tone.
-- `src-tauri/src/calls/line.rs`, `signal.rs`, `command_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
+- `core/crates/calls/src/line.rs`, `signal.rs`, `command_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
   `src/backend/calls.test.ts`, and `tests/browser/call-group.spec.ts` (the screenshots in `evidence/1013/`).
 
 ### Not done here
@@ -842,7 +846,7 @@ Noise has no calls; the members, who may add more, and Add members are White Noi
 - **Older builds** read the ring again as a duplicate invite and ignore it: `in_call` is an extra field of the invite,
   not a new type.
 
-Tests: `src-tauri/src/calls/ring_again_tests.rs` (machines passing each other's signals: one who declined and one who
+Tests: `core/crates/calls/src/ring_again_tests.rs` (machines passing each other's signals: one who declined and one who
 rang out ring again and join; a caller alone keeps the call; a member added mid-call rings, joins and connects with
 each; one who lets it ring out can join through the banner; refusals; duplicates and a busy member),
 `src-tauri/tests/call_mesh.rs` `ring_again_rings_one_who_declined_and_a_member_added_mid_call` (four installations over
@@ -852,7 +856,7 @@ declined, joins too), `signal.rs` (the wire shape), `src/features/calls/useCall.
 
 ## Sharing the screen (#1068)
 
-Board 2.1.5 (d-call) has Share screen between Mute and Speaker. The code is `src-tauri/src/calls/screen.rs` (the
+Board 2.1.5 (d-call) has Share screen between Mute and Speaker. The code is `core/crates/calls/src/screen.rs` (the
 trait, the sources, a fake), `screen_mac.rs` (macOS), `mod.rs` (`share_screen`, `stop_screen`, `CallList::screen`),
 `video.rs` (`I420::from_bgra`), and in the front end `useCallScreen.ts`, `ScreenPicker.tsx` and the button in
 `CallScreen.tsx`. White Noise and Pika have nothing to follow.
@@ -902,10 +906,10 @@ trait, the sources, a fake), `screen_mac.rs` (macOS), `mod.rs` (`share_screen`, 
 
 ### Tests
 
-- `src-tauri/src/calls/video.rs`: the size a screen goes out at, colours through BGRA, the mean of the covered pixels,
+- `core/crates/calls/src/video.rs`: the size a screen goes out at, colours through BGRA, the mean of the covered pixels,
   frames whose bytes do not match.
-- `src-tauri/src/calls/screen.rs`: no screen sharing where there is none, a stopped capture sends nothing, a refusal.
-- `src-tauri/src/calls/screen_mac.rs`: on a Mac that allows the app to record the screen, the first display is offered
+- `core/crates/calls/src/screen.rs`: no screen sharing where there is none, a stopped capture sends nothing, a refusal.
+- `core/crates/calls/src/screen_mac.rs`: on a Mac that allows the app to record the screen, the first display is offered
   and a picture arrives. Without that permission the test returns without asking (on the factory's Mac it returns).
 - `src-tauri/tests/call_media.rs`, `a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it_stops` (two
   installations over a relay, fake engine and fake screen): nothing while it rings; the camera's green, then the

@@ -32,6 +32,26 @@
         "tokio"
       ]
     },
+    "calls": {
+      "dependencies": [
+        "async-trait",
+        "getrandom",
+        "hex",
+        "image",
+        "jni",
+        "libwebrtc",
+        "log",
+        "pc-wire",
+        "serde",
+        "serde_json",
+        "specta",
+        "tokio",
+        "tokio-stream"
+      ],
+      "devDependencies": [
+        "tokio"
+      ]
+    },
     "linking": {
       "dependencies": [
         "base64",
@@ -71,8 +91,8 @@
     }
   },
   "shell": {
-    "rustLines": 122000,
-    "filesNamingProtocolCrates": 160
+    "rustLines": 115000,
+    "filesNamingProtocolCrates": 151
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

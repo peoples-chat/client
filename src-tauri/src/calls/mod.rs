@@ -9,24 +9,9 @@
 #[doc(hidden)]
 #[cfg(all(target_os = "android", feature = "calls-media"))]
 mod android;
-#[cfg(any(test, all(target_os = "android", feature = "calls-media")))]
-mod engine_start;
-pub mod fake_media;
 pub mod history;
-pub mod line;
-pub mod machine;
-pub mod media;
-pub mod missed;
 pub(crate) mod notice;
-pub mod screen;
-#[cfg(all(feature = "calls-media", target_os = "macos"))]
-mod screen_mac;
-pub mod sdp;
-pub mod signal;
 pub mod system;
-pub mod video;
-#[cfg(feature = "calls-media")]
-pub mod webrtc;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -35,16 +20,14 @@ use std::time::Duration;
 use cgka_traits::GroupId;
 use cgka_traits::engine::GroupEvent;
 use marmot_app::MarmotAppEvent;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use specta::Type;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-pub use machine::{
-    Call, CallDirection, CallProblem, CallState, MediaState, Participant, RemoteMedia,
-};
-pub use media::{MediaEngine, MediaSession, MediaStats};
-pub use signal::Candidate;
+// The signals, the state machine and the media engine are the crate pc-calls (core/crates/calls/): its modules and
+// types under the names they had here.
+pub use pc_calls::*;
 
 use crate::{
     error::CommandError, groups::lifecycle::events::follow_events, ipc::redact,
@@ -56,77 +39,6 @@ use signal::{Body, Signal, now_ms};
 
 /// How often ringing calls are checked for their timeout, and ended ones let go of.
 const TICK: Duration = Duration::from_secs(1);
-
-/// Whether a message of this kind is a call signal: Pika's `classify_message` takes every kind 10 for one. Such messages
-/// are never rows of a chat, nor its preview, nor unread.
-pub fn is_call_signal(kind: u64) -> bool {
-    kind == u64::from(signal::KIND)
-}
-
-/// What this side sends one of the others for the media: its offer or answer once gathering is complete, with every
-/// candidate found, and then at most once more the candidates found late. No trickle per candidate. `to` is the account
-/// it is for; in a call of two it may be left out.
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize, Type)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum CallSignal {
-    /// From the one of a pair who joined first, once the other joined.
-    Offer {
-        #[serde(default)]
-        to: Option<String>,
-        sdp: String,
-        candidates: Vec<Candidate>,
-    },
-    /// From the other one, after the offer.
-    Answer {
-        #[serde(default)]
-        to: Option<String>,
-        sdp: String,
-        candidates: Vec<Candidate>,
-    },
-    Candidates {
-        #[serde(default)]
-        to: Option<String>,
-        candidates: Vec<Candidate>,
-    },
-}
-redact!(CallSignal);
-
-impl From<CallSignal> for Body {
-    fn from(value: CallSignal) -> Self {
-        match value {
-            CallSignal::Offer {
-                to,
-                sdp,
-                candidates,
-            } => Body::Offer {
-                to,
-                sdp,
-                candidates,
-            },
-            CallSignal::Answer {
-                to,
-                sdp,
-                candidates,
-            } => Body::Answer {
-                to,
-                sdp,
-                candidates,
-            },
-            CallSignal::Candidates { to, candidates } => Body::Candidates { to, candidates },
-        }
-    }
-}
-
-/// The account's calls as they now are: the live one, and those that ended in the last minute with why.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CallList {
-    pub calls: Vec<Call>,
-    /// What this device shares of its screen, and in which call; `null` while it shares nothing (#1068). It stops by
-    /// itself when the call ends or the window it shows is closed.
-    pub screen: Option<screen::ScreenShare>,
-}
-redact!(CallList);
 
 fn refused(problem: CallProblem) -> OpenError {
     OpenError::Command(CommandError::Call { problem })

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Call in progress … Join" (boards 1.5.7 m-group-chat and 2.1.3 d-group, #1013): a group call that goes on without this
-// account, which it can join. White Noise has no calls; the call's states are the back end's (src-tauri/src/calls/
+// account, which it can join. White Noise has no calls; the call's states are the back end's (core/crates/calls/src/
 // machine.rs, `joinable`, docs/calls.md "Groups"), and joining is `acceptCall`.
 import { useEffect, useState } from "react";
 import { unwrap } from "../../backend/call";

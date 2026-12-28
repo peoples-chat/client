@@ -74,7 +74,7 @@ impl MissedCalls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calls::{Call, MediaState};
+    use crate::{Call, MediaState};
 
     fn call(id: &str, direction: CallDirection, state: CallState) -> Call {
         Call {

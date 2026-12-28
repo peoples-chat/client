@@ -94,7 +94,7 @@ impl ScreenCapture for MacScreen {
         let running = Arc::clone(&stopped);
         std::thread::Builder::new()
             .name("call-screen".into())
-            .stack_size(crate::executor::STACK_SIZE)
+            .stack_size(crate::STACK_SIZE)
             .spawn(move || capture(kind, &id, sink, &running))
             .map_err(|e| ScreenError::Unavailable(e.to_string()))?;
         Ok(ScreenStop::new(move || {

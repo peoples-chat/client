@@ -3,7 +3,7 @@
 // `initialize_android_context` before the first factory) and what a phone's system asks of a call's audio.
 //! An engine that must be started once before its first factory, and whose system sets its audio up for each call and
 //! back afterwards. Android's libwebrtc needs the JVM and the app's context, which only the activity can give
-//! (`calls/android.rs`): until then a call fails as it connects, and no factory is made. Platform-free, so that the
+//! (`android.rs`): until then a call fails as it connects, and no factory is made. Platform-free, so that the
 //! order is tested on every machine.
 
 use std::sync::atomic::{AtomicBool, Ordering};

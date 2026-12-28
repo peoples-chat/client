@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::*;
-use crate::calls::fake_media::FakeMedia;
-use crate::calls::{CallDirection, CallState, MediaState};
+use crate::fake_media::FakeMedia;
+use crate::{CallDirection, CallState, MediaState};
 
 /// What happened, in order: the engine's start, the system's audio, and factories.
 #[derive(Default)]

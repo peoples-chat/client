@@ -60,7 +60,8 @@ describe("scripts/test-calls-media.ts", () => {
     expect(lock).toMatch(/name = "libwebrtc"\nversion = "0\.4\.2"/);
     const manifest = readFileSync("src-tauri/Cargo.toml", "utf8");
     // On in every build (#1048).
-    expect(manifest).toMatch(/^calls-media = \["dep:libwebrtc"/m);
+    expect(manifest).toMatch(/^calls-media = \["pc-calls\/calls-media"\]$/m);
+    expect(readFileSync("core/crates/calls/Cargo.toml", "utf8")).toMatch(/^calls-media = \["dep:libwebrtc"/m);
     expect(manifest).toMatch(/^default = \[.*"calls-media".*\]$/m);
   });
 });

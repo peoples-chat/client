@@ -40,10 +40,10 @@ push = ["dep:tauri-plugin-push"]
 # The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
 e2e = []
 default = ["calls-media"]
-# The call media engine, Google's libwebrtc (src/calls/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
+# The call media engine, Google's libwebrtc (pc-calls' src/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
 # call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does
 # not collide with SQLCipher's OpenSSL: scripts/webrtc-engine.ts prepares it, build.rs checks it (docs/calls.md).
-calls-media = ["dep:libwebrtc", "dep:tokio-stream"]
+calls-media = ["pc-calls/calls-media"]
 # The updater of the direct downloads (docs/updates.md): only the jobs that build the .dmg, the Windows installer and the
 # AppImage may pass it, never the Mac App Store's or a phone's. Off by default, so a forgotten flag leaves it out. A release
 # build with it does not compile while tauri.updater.conf.json has the placeholder key (build.rs, #511).
@@ -58,9 +58,9 @@ toml = "0.9"
 async-trait = "0.1"
 base64 = "0.22"
 cgka-traits = { workspace = true }
-# The radio store seals its file (src/radio/store.rs: ChaCha20-Poly1305, HKDF), and it, the invite tokens and the call
-# signals draw on the system's randomness. The versions MDK, OpenMLS and nostr already link: no new crate in the
-# lockfile. The device-linking protocol, which first brought them in, is the crate pc-linking.
+# The radio store seals its file (src/radio/store.rs: ChaCha20-Poly1305, HKDF), and it and the invite tokens draw on
+# the system's randomness. The versions MDK, OpenMLS and nostr already link: no new crate in the lockfile. The
+# device-linking protocol, which first brought them in, is the crate pc-linking.
 chacha20poly1305 = "0.10"
 getrandom = "0.4"
 hkdf = "0.12"
@@ -73,9 +73,6 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 # What the radio's modules note (src/radio/), as pc-meshcore and meshcore-rs themselves do. The version Tauri and
 # meshcore-rs link.
 log = "0.4"
-# Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
-# the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
-libwebrtc = { version = "=0.4.2", optional = true }
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
 # Parses the Markdown of messages. marmot-app links it too, but does not export its types.
@@ -96,6 +93,9 @@ pc-linking = { path = "../core/crates/linking" }
 # What is done to an attachment's bytes before it goes (../core/crates/media, docs/uploads.md). src/media/write/ adds
 # them to a draft, uploads and sends.
 pc-media = { path = "../core/crates/media" }
+# Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
+# src/calls/ sends and hears the signals for an account.
+pc-calls = { path = "../core/crates/calls" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -125,8 +125,6 @@ tauri-plugin-call = { path = "../plugins/call" }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-# Only with `calls-media`: decoded call audio arrives as a stream, measured in tests. The version libwebrtc links.
-tokio-stream = { version = "0.1", optional = true }
 # A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
 unicode-segmentation = "1.13"
 # A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.

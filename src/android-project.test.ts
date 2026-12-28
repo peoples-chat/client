@@ -426,7 +426,9 @@ describe("Take photo opens the camera (#1094)", () => {
 
 describe("calls (#1050)", () => {
   const engine = read(`${main}/java/chat/peoples/calls/CallEngine.kt`);
-  const rust = read("src-tauri/src/calls/android.rs");
+  // The function Kotlin calls by name is in the app's library; what it does is in the crate pc-calls.
+  const shim = read("src-tauri/src/calls/android.rs");
+  const rust = read("core/crates/calls/src/android.rs");
 
   it("starts the call engine in the activity, after Tauri's start, which loads the library and gives tao the context", () => {
     const activity = read(`${main}/java/${idPath}/MainActivity.kt`);
@@ -438,7 +440,9 @@ describe("calls (#1050)", () => {
 
   it("calls Rust and is called from Rust by the same names and signatures", () => {
     expect(engine).toMatch(/@JvmStatic\s+private external fun startEngine\(context: Context\): Boolean/);
-    expect(rust).toContain('pub extern "system" fn Java_chat_peoples_calls_CallEngine_startEngine<');
+    expect(shim).toContain('pub extern "system" fn Java_chat_peoples_calls_CallEngine_startEngine<');
+    expect(shim).toContain("pc_calls::android::start_engine(");
+    expect(rust).toContain("pub fn start_engine(");
     expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun beginCall\(\): Boolean/);
     expect(rust).toContain('Self::call("beginCall", "()Z"');
     expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun endCall\(\)/);

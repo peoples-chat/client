@@ -131,7 +131,7 @@ impl MediaEngine for Engine {
 fn new_factory() -> Result<PeerConnectionFactory, String> {
     std::thread::Builder::new()
         .name("call-engine-start".into())
-        .stack_size(crate::executor::STACK_SIZE)
+        .stack_size(crate::STACK_SIZE)
         .spawn(PeerConnectionFactory::default)
         .map_err(|e| e.to_string())?
         .join()
