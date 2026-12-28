@@ -1,7 +1,7 @@
-The open chat comes alive.
+Look closer at photos and profile pictures.
 
 ### Changed
-- What you send is stamped onto the page, and what you receive is rolled on like a sticker from the sender's corner.
-- Photos are polaroids. Several photos in one message are a pile to swipe through; press it to see it close up, where "See the whole picture" opens the viewer.
-- The page behind the messages has a faint pattern: half moons between two people, a meadow in a group, rain on the radio. A wave runs through it where a message lands.
-- The chat glides up to make room before a new message lands. With reduced motion, messages are simply there.
+- A polaroid you have lifted zooms: pinch, scroll, press twice, or use + and -. The arrow keys move around it while it is zoomed.
+- Pressing your own profile picture opens the crop again, with the whole picture and your last crop, so you can zoom back out. The whole picture is kept on this device only.
+- Somebody else's profile picture opens large, as a circle that fits the screen.
+- Developer tools has a switch, "Profile wall (experimental)". It does nothing yet.
