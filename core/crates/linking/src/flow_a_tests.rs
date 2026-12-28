@@ -18,7 +18,8 @@ use super::{
     qr::QrCode,
     schedule::{EphemeralKey, SessionKeys, Transcript},
     session::SessionError,
-    tests::{Bus, FakeRelays, identity},
+    testing::{Bus, FakeRelays},
+    tests::identity,
     wire::{self, Address, MessageType},
 };
 

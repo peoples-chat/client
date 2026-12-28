@@ -5425,6 +5425,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-linking"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chacha20poly1305 0.10.1",
+ "data-encoding",
+ "getrandom 0.4.3",
+ "hex",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "marmot-pairing",
+ "nostr 0.45.7",
+ "nostr-sdk",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "transport-nostr-adapter",
+ "url",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
 name = "pc-meshcore"
 version = "0.1.0"
 dependencies = [
@@ -5475,12 +5498,10 @@ dependencies = [
  "block2",
  "cgka-traits",
  "chacha20poly1305 0.10.1",
- "data-encoding",
  "dispatch2",
  "getrandom 0.4.3",
  "hex",
  "hkdf 0.12.4",
- "hmac 0.12.1",
  "image",
  "jni 0.21.1",
  "libwebrtc",
@@ -5499,6 +5520,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-ui-kit",
+ "pc-linking",
  "pc-meshcore",
  "pc-wire",
  "peoples-chat-fake-radio",
@@ -5539,7 +5561,6 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "windows",
- "x25519-dalek",
  "zeroize",
 ]
 

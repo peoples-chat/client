@@ -18,7 +18,7 @@ use crate::linking::{
     frame::Greeting,
     qr::QrCode,
     schedule::EphemeralKey,
-    tests::{Bus, FakeRelays},
+    testing::{Bus, FakeRelays},
 };
 
 /// Who answers a request of the new device first.

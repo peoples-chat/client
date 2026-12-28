@@ -31,10 +31,35 @@
         "tempfile",
         "tokio"
       ]
+    },
+    "linking": {
+      "dependencies": [
+        "base64",
+        "chacha20poly1305",
+        "data-encoding",
+        "getrandom",
+        "hex",
+        "hkdf",
+        "hmac",
+        "nostr",
+        "nostr-sdk",
+        "sha2",
+        "thiserror",
+        "tokio",
+        "transport-nostr-adapter",
+        "url",
+        "x25519-dalek",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "marmot-pairing",
+        "nostr-sdk",
+        "tokio"
+      ]
     }
   },
   "shell": {
-    "rustLines": 131000,
+    "rustLines": 124000,
     "filesNamingProtocolCrates": 160
   },
   "fakeLines": 12800,

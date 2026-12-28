@@ -58,18 +58,13 @@ toml = "0.9"
 async-trait = "0.1"
 base64 = "0.22"
 cgka-traits = { workspace = true }
-# Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
-# HMAC over SHA-256, X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already
-# link: no new crate in the lockfile.
+# The radio store seals its file (src/radio/store.rs: ChaCha20-Poly1305, HKDF), and it, the invite tokens and the call
+# signals draw on the system's randomness. The versions MDK, OpenMLS and nostr already link: no new crate in the
+# lockfile. The device-linking protocol, which first brought them in, is the crate pc-linking.
 chacha20poly1305 = "0.10"
-data-encoding = "2.11"
 getrandom = "0.4"
 hkdf = "0.12"
-hmac = "0.12"
-x25519-dalek = { version = "3", features = ["static_secrets"] }
-# A linking session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
-# client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor. The revision and tag MDK uses.
-nostr-sdk = { workspace = true }
+# The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
 transport-nostr-adapter = { workspace = true }
 hex = "0.4"
 # Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
@@ -95,6 +90,9 @@ pc-wire = { path = "../core/crates/wire" }
 # The radio fallback without an account (../core/crates/meshcore, docs/radio.md): the transports over MeshCore's companion
 # protocol (meshcore-rs), the packet format, the keys. src/radio/ joins it to an account's chats.
 pc-meshcore = { path = "../core/crates/meshcore" }
+# The device-linking protocol without an account (../core/crates/linking, docs/device-linking-protocol.md).
+# src/linking/device.rs drives it for an account.
+pc-linking = { path = "../core/crates/linking" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -250,6 +248,8 @@ rusqlite = { version = "0.41.1", default-features = false }
 # Fake MeshCore companion radios over TCP (../fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../fake-radio" }
+# The fake relay of the linking flows' tests, for the tests of src/linking/device.rs.
+pc-linking = { path = "../core/crates/linking", features = ["test-support"] }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 # The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
 # pc-meshcore links.

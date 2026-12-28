@@ -153,7 +153,7 @@ This is the variant that fits the decisions, and the one recommended:
 - **When the relay is down:** a lookup through one relay returns an empty list after the timeout, the same answer as
   "nobody has this handle" (`a_lookup_with_the_relay_down_finds_nobody`, 10 s). A real lookup must ask all the account
   relays and wait for each one's end-of-stored-events, as the app's linking session does
-  (`src-tauri/src/linking/session.rs:130-150`), so that it can say "could not look this up" apart from "nobody". With a
+  (`core/crates/linking/src/session.rs:130-150`), so that it can say "could not look this up" apart from "nobody". With a
   first-claim relay as the authority, that one relay being down means no handle resolves at all. A link with the key
   keeps working in the app whatever is down: the app needs any one relay for the profile, and nothing for the key.
 

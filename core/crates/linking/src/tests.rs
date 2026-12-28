@@ -4,10 +4,7 @@
 //! for other implementations, every check and failure case of the sections, and sessions over a fake relay that delivers
 //! junk and over a relay in this process. Nothing public is contacted.
 
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::time::Duration;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chacha20poly1305::{
@@ -20,11 +17,10 @@ use nostr::prelude::{
     Event, EventBuilder, Filter, FinalizeEvent, Keys, Kind, PublicKey, Tag, Timestamp,
 };
 use sha2::{Digest, Sha256};
-use tokio::sync::broadcast;
 use zeroize::Zeroizing;
 
 use super::{
-    KIND, LABEL_PREFIX, Purpose, Role, VERSION, device,
+    KIND, LABEL_PREFIX, Purpose, Role, VERSION,
     frame::{
         self, AbortReason, FRAME_LEN, Frame, FrameError, Go, Hello, Identity, IdentityError, Join,
         MAX_RELAYS, PADDED_LEN,
@@ -34,6 +30,7 @@ use super::{
     qr::{QrCode, QrError, Rid},
     schedule::{EphemeralKey, ScheduleError, SessionKeys, Transcript},
     session::{Relays, SdkRelays, Session, SessionError, not_sent, rendezvous_relays},
+    testing::{Bus, FakeRelays},
     wire::{self, Address, MessageType, WireError},
 };
 
@@ -1309,86 +1306,6 @@ async fn a_second_start_ends_the_first() {
 
 // ----- Sessions over a fake relay that delivers everything -----
 
-/// Every event to every listener, whatever the filters, as a hostile relay may.
-#[derive(Clone)]
-pub(super) struct Bus {
-    events: broadcast::Sender<Event>,
-    pub(super) published: Arc<Mutex<Vec<Event>>>,
-    /// Types published but never delivered: what a device of an older version drops unread.
-    unknown: Arc<Mutex<Vec<MessageType>>>,
-}
-
-impl Bus {
-    pub(super) fn new() -> Self {
-        Self {
-            events: broadcast::channel(256).0,
-            published: Arc::default(),
-            unknown: Arc::default(),
-        }
-    }
-
-    /// From now on, messages of `kind` reach nobody, as a peer of an older version that does not know the type drops
-    /// them (`wire::decode_content` refuses an unknown type).
-    pub(super) fn unknown_to_the_peer(&self, kind: MessageType) {
-        self.unknown.lock().expect("unknown").push(kind);
-    }
-
-    pub(super) fn relays(&self) -> FakeRelays {
-        FakeRelays {
-            bus: self.clone(),
-            inbox: self.events.subscribe(),
-            filters: Arc::default(),
-            unreachable: false,
-        }
-    }
-
-    pub(super) fn inject(&self, event: Event) {
-        let _ = self.events.send(event);
-    }
-}
-
-pub(super) struct FakeRelays {
-    bus: Bus,
-    inbox: broadcast::Receiver<Event>,
-    filters: Arc<Mutex<Vec<Filter>>>,
-    unreachable: bool,
-}
-
-impl Relays for FakeRelays {
-    async fn listen(&mut self, filters: Vec<Filter>) -> Result<(), SessionError> {
-        if self.unreachable {
-            return Err(SessionError::Unreachable);
-        }
-        self.filters.lock().expect("filters").extend(filters);
-        Ok(())
-    }
-
-    async fn publish(&self, event: &Event) -> Result<(), SessionError> {
-        self.bus
-            .published
-            .lock()
-            .expect("published")
-            .push(event.clone());
-        let unknown = wire::decode_content(&event.content).is_ok_and(|message| {
-            self.bus
-                .unknown
-                .lock()
-                .expect("unknown")
-                .contains(&message.kind)
-        });
-        if !unknown {
-            self.bus.inject(event.clone());
-        }
-        Ok(())
-    }
-
-    async fn next(&mut self) -> Option<Event> {
-        self.inbox.recv().await.ok()
-    }
-
-    async fn close(&mut self) {}
-}
-
 async fn pair(bus: &Bus) -> (Session<FakeRelays>, Session<FakeRelays>) {
     let shower = Session::show(bus.relays(), Role::Target, rid(), Duration::from_secs(60))
         .await
@@ -1665,74 +1582,6 @@ fn the_rendezvous_is_the_defaults_and_at_most_two_hints() {
         ["wss://a", "wss://b", "wss://c"]
     );
     assert_eq!(rendezvous_relays(&defaults, &[]), defaults);
-}
-
-/// #463: the rendezvous relays first, then the runtime's, then the account's, each once; the code adds its hints.
-#[test]
-fn a_session_uses_the_rendezvous_relays_before_the_runtimes_and_the_accounts() {
-    let rendezvous = crate::runtime::deployment::rendezvous_relays();
-    let runtime = crate::runtime::deployment::runtime_relays();
-    let account: Vec<String> = crate::runtime::deployment::ACCOUNT_RELAYS
-        .iter()
-        .map(|relay| (*relay).to_owned())
-        .collect();
-    // A new device: no account yet.
-    assert_eq!(
-        device::own_relays(&rendezvous, &runtime, &[]),
-        [
-            "wss://nos.lol",
-            "wss://relay.primal.net",
-            "wss://relay.us.whitenoise.chat",
-            "wss://relay.eu.whitenoise.chat",
-            "wss://relay.peoples.chat",
-        ]
-    );
-    // A signed-in device: the account's list adds what is not there yet.
-    assert_eq!(
-        device::own_relays(&rendezvous, &runtime, &account),
-        [
-            "wss://nos.lol",
-            "wss://relay.primal.net",
-            "wss://relay.us.whitenoise.chat",
-            "wss://relay.eu.whitenoise.chat",
-            "wss://relay.peoples.chat",
-            "wss://whitenoise.nostrdev.com",
-        ]
-    );
-    // Development and tests: the runtime's relay only.
-    let local = vec!["ws://127.0.0.1:7777".to_owned()];
-    assert_eq!(device::own_relays(&[], &local, &local), local);
-}
-
-/// #463: a shown code names the rendezvous relays, so both devices meet on them; at most two, and only those a code
-/// can carry.
-#[test]
-fn a_shown_code_names_its_rendezvous_relays() {
-    let rendezvous = crate::runtime::deployment::rendezvous_relays();
-    let hints = device::shown_hints(&rendezvous);
-    assert_eq!(hints, ["wss://nos.lol", "wss://relay.primal.net"]);
-    let code = QrCode::new(Role::Target, [7; 32], hints.clone());
-    // The screens draw at most 180 bytes (src/features/profile/qrCode.ts, versions 1 to 9 at level M).
-    assert!(code.encode().len() <= 180, "{}", code.encode().len());
-    let scanned = QrCode::parse_for(Role::Source, &code.encode()).expect("a flow A code");
-    assert_eq!(scanned.relay_hints, hints);
-    // The scanner's relays then include them even if its own list lacks them.
-    let other_version = vec!["wss://relay.us.whitenoise.chat".to_owned()];
-    let relays = rendezvous_relays(&other_version, &scanned.relay_hints);
-    assert!(relays.contains(&"wss://nos.lol".to_owned()));
-    assert!(relays.contains(&"wss://relay.primal.net".to_owned()));
-    // A local relay (tests) or more than two: not in a code.
-    let many = vec![
-        "ws://127.0.0.1:7777".to_owned(),
-        "wss://a.example".to_owned(),
-        "wss://b.example".to_owned(),
-        "wss://c.example".to_owned(),
-    ];
-    assert_eq!(
-        device::shown_hints(&many),
-        ["wss://a.example", "wss://b.example"]
-    );
-    assert!(device::shown_hints(&[]).is_empty());
 }
 
 /// #463: a relay's own refusal is a refusal; the client's failures without one are the network.

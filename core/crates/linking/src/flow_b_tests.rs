@@ -21,7 +21,8 @@ use super::{
     qr::{QrCode, QrError, Rid},
     schedule::{self, EphemeralKey, SessionKeys, Transcript},
     session::{Relays, SessionError},
-    tests::{Bus, FakeRelays, identity},
+    testing::{Bus, FakeRelays},
+    tests::identity,
     wire::{self, Address, MessageType},
 };
 
