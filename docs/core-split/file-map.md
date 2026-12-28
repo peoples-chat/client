@@ -54,12 +54,12 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `radio/meshcore.rs`, `ble.rs`, `cable.rs`, `ports.rs` | the same names | The links. `BleCentral`, `UsbHost`, `RadioPorts` are implemented by the shell |
 | `radio/format.rs` | `format.rs` | Names `cgka_traits::app_event` for the event id a packet rebuilds: allowed |
 | `radio/airtime.rs`, `keys.rs`, `reach.rs`, `record.rs`, `radio_log.rs`, `settings.rs` | the same names | No module of ours named. `radio_log::install` is given the app's module names, whose `log` calls it bridges besides the crate's own |
-| `radio/background.rs` | `background.rs` | It names `RadioPath` and `Carrying` of `path.rs`: it moves when it is cut from them (P1.2b), or goes with `path.rs` |
+| `radio/background.rs` | `pc-domain`'s `radio/` | It names `RadioPath` and `Carrying` of `path.rs`: it goes with `path.rs` (P1.9) |
 | `radio/apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs` | `pc-domain/radio/` | Each names the store or the records of an account: `path.rs` holds `RadioRecords`, the three files beside it are its children, and `inbox.rs` reads the store. They stayed in the app's `radio` module at P1.2 and move with it in P1.9. Cutting them with a trait, as `records.rs` has `ChatState`, is a change of design and not a move |
 | `radio/mock.rs`, `fake_state.rs` | `pc-testkit` | |
 | `src/features/radio/presets.json` (the front end's tree) | `presets.json` | `radio/settings.rs` reads it with `include_str!("../../../src/features/radio/presets.json")` today. The front end gets the countries from a command (inventory S-24) |
 | `core/crates/meshcore/fuzz/` | `fuzz/` | The target `radio_packet` and its seeds. `radio/format.rs` names the seeds' folder in a test |
-| `fake-radio/` | `core/crates/fake-radio/` | |
+| `fake-radio/` | `core/crates/fake-radio/` | Done in P1.2b. The package keeps its name |
 | `src-tauri/examples/verify_radio/` | `examples/verify_radio/` | `npm run verify:radio` names the manifest: add `-p pc-meshcore` |
 
 Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_account` for the account's home),

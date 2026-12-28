@@ -109,7 +109,7 @@ core/crates/
   tauri/      pc-tauri      The Tauri adapter: generated commands, channels, URI schemes, bindings.ts
   devhost/    pc-devhost    The dev host (dev-host.md)
   testkit/    pc-testkit    What tests share: the relay, two clients, mock radios, the fake media engine
-  fake-radio/               Today's `fake-radio/`, moved
+  fake-radio/               The fake MeshCore radios of the tests (`peoples-chat-fake-radio`)
 ```
 
 Which crate may depend on which (an arrow reads "may depend on"):
@@ -381,7 +381,7 @@ paths too; those are Brian's to change, and each package lists them in its pull 
 | Id | What | Size | Depends on | Done when |
 | --- | --- | --- | --- | --- |
 | P1.1 | `src-tauri/Cargo.toml` becomes the root of a workspace with the members `../core/crates/*` and `default-members` that name the shell and all of them. `[workspace.dependencies]` holds the MDK tag, the nostr revision and every version two crates share. `[patch.crates-io]` and the profiles stay in the root. `pc-wire` is the first member, with `U64Text`, `redact!`, `saturating_u32` | M | P0 | `npm run verify` is green with no change to `scripts/verify.sh`; `cargo nextest list` shows a test of `pc-wire`; `npm run version`, `npm run licenses` and the Rust cache of CI still work; a phone build and a desktop build still build |
-| P1.2 | `pc-meshcore`, in two steps. **a**, done: the files that name no other module of ours (the trait and its types, `meshcore`, `mock`, `ble`, `cable`, `ports`, `format`, `keys`, `airtime`, `record`, `reach`, `settings`, `radio_log`) and the fuzz target, which now builds without MDK's store. **b**: `fake-radio/` becomes a member; `background.rs` comes along; `presets.json` moves when the front end gets the countries from a command (S-24); `mock.rs` goes on to `pc-testkit` in P1.8 | L | P1.1 | G1 holds for it; `npm run verify:radio` runs |
+| P1.2 | `pc-meshcore`, in two steps. **a**, done: the files that name no other module of ours (the trait and its types, `meshcore`, `mock`, `ble`, `cable`, `ports`, `format`, `keys`, `airtime`, `record`, `reach`, `settings`, `radio_log`) and the fuzz target, which now builds without MDK's store. **b**, done: `fake-radio/` is a member, under `core/crates/`. `background.rs` goes with `path.rs` in P1.9: the hook it counts is `path.rs`'s type, and its one static is the app's (D7); `presets.json` moves when the front end gets the countries from a command (S-24); `mock.rs` goes on to `pc-testkit` in P1.8 | L | P1.1 | G1 holds for it; `npm run verify:radio` runs |
 | P1.3 | `pc-calls`, with the feature `calls-media`: the signals, the state machine, the media engine and libwebrtc. `system.rs` waits for its port (P2.2), since it speaks in the call plugin's types; the two-client call tests stay with the app until P1.9 | L | P1.1 | G1; `npm run test:calls-media` runs; the link arguments in `src-tauri/build.rs` still apply |
 | P1.4 | `pc-linking`: all of `linking/` but `device.rs`. Its fake relay is `testing.rs` behind the feature `test-support`, which the app's tests of `device.rs` turn on | M | P1.1 | G1 |
 | P1.5 | `pc-media`: `kinds`, `quality`, `thumbhash`, `waveform`, `video_dim`, `prepare` and `limits`, whose one number from MDK is written out and held by a test in the app. `shrink.rs` stays until its Tauri call is a port (`VideoShrinker`, P2.2) | M | P1.1 | G1 |
@@ -591,7 +591,7 @@ test with a fixture.
 Both pull requests are merged, so nothing waits.
 
 1. Pull `main` (`b31aea7e` or later). If Rust changed since, look the changed files up in [file-map.md](file-map.md):
-   `git diff --stat b31aea7e -- src-tauri/src plugins fake-radio`.
+   `git diff --stat b31aea7e -- src-tauri/src plugins fake-radio core`.
 2. Commit this folder (P0.1). No other document and no test names a file in it, so nothing else changes.
 3. P0.2 on each machine that had the proof of concept checked out.
 4. Answer Q4 before P4.9.

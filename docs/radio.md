@@ -178,7 +178,7 @@ as `radio::…` too. No command, event or screen uses it yet: pairing (#1031) an
 
 ### The fake companion radio
 
-`fake-radio/` (`peoples-chat-fake-radio`), a dev-dependency only: a MeshCore companion radio in software that speaks
+`core/crates/fake-radio/` (`peoples-chat-fake-radio`), a dev-dependency only: a MeshCore companion radio in software that speaks
 firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run side by side. meshcore-rs reaches it with
 `MeshCore::tcp`, and `MeshCoreRadio::connect_tcp` or `over` works on that link.
 
@@ -191,7 +191,7 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
 - **Knobs** (`Config`, per radio): `loss`, `duplication` and `delay` of what it puts on the air, `max_contacts`, a
   `seed` that repeats what is lost, `reply_latency` (20 ms), `frequency_khz`. Also `lose_next_messages`, `set_clock`,
   and `go_quiet`, which makes the link stop answering without closing, as a lost Bluetooth link does.
-- **Fixtures** (`fake-radio/fixtures/`, `FIXTURES`): captured frames, one per line, `app` or `radio` and the payload
+- **Fixtures** (`core/crates/fake-radio/fixtures/`, `FIXTURES`): captured frames, one per line, `app` or `radio` and the payload
   in hex. `FakeRadio::replay` answers with them. `receive-and-send.frames` is built by hand; `lab-r1` and `lab-r2` are
   the earlier client's captures from two real radios.
 - **Channels** (#509): every fake radio starts with MeshCore's "Public" (its well-known key) in slot 0 of

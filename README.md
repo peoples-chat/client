@@ -140,7 +140,8 @@ src-tauri/              Back end
   tests/                Two back ends over a relay on this machine
   gen/                  The iOS and Android projects
 plugins/                Tauri plugins for phones: phone, background, share, notify, call, radio, push (off)
-fake-radio/             Fake MeshCore radios, for tests
+core/crates/            The core library, one crate per area (docs/core-split/README.md): wire, meshcore, calls, linking, media
+  fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
 tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps
 packaging/              Linux desktop files, and the check that opens a built package

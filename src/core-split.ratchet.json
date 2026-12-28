@@ -88,6 +88,15 @@
       "devDependencies": [
         "tempfile"
       ]
+    },
+    "fake-radio": {
+      "dependencies": [
+        "hex",
+        "rand",
+        "sha2",
+        "tokio"
+      ],
+      "devDependencies": []
     }
   },
   "shell": {
