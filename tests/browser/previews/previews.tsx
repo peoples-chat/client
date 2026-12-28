@@ -4,6 +4,7 @@
 //   ?set=cards     every card (the default)
 //   ?set=plain     what has no card: a page that fails, one with nothing to show, a missing event, a picture that fails
 //   ?set=slow      a card whose picture is still on its way
+//   ?set=things    links to a book and a picture, which are things with `?wall` (docs/wall-plan.md)
 // Tests reach the fake back end as `window.fake`, and find what was pressed in `window.pressed`.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -52,7 +53,19 @@ const slow = (): FakeEvent[] => [
     },
   },
 ];
-const sets = { cards: previewMessages, plain: plainMessages, slow };
+const things = (): FakeEvent[] =>
+  [
+    { from: 1, words: "This one next? ", link: "https://www.gutenberg.org/ebooks/11" },
+    { from: 0, words: "Yes! And look at this ", link: "https://commons.wikimedia.org/wiki/File:Anna_Ancher" },
+  ].map(({ from, words, link }) => ({
+    timeline: {
+      sender: fakePeople[from]?.accountIdHex ?? "",
+      direction: from === 0 ? "sent" : "received",
+      plaintext: words + link,
+      contentTokens: tokens(para({ type: "text", content: words }, autolink(link))),
+    },
+  }));
+const sets = { cards: previewMessages, plain: plainMessages, slow, things };
 Object.assign(window, { fake: backend, pressed: [] });
 
 const press = (what: string) => (id: string) => void window.pressed.push(`${what} ${id}`);

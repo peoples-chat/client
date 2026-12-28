@@ -48,6 +48,7 @@ import { useChatActions } from "../useChatActions";
 import { type ChatScope, useChatRow, useChatScope } from "../useChats";
 import "./chatDetails.css";
 import { RoundButton } from "./RoundButton";
+import { SomebodysWallSection } from "../../wall/WallSection";
 
 /**
  * What the shell's details show for an open chat: a group's details, or those of a chat of two. The menu bar's Info, the
@@ -268,6 +269,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
           />
         </div>
 
+        {!isSelf && !blocked && <SomebodysWallSection scopeId={scopeId} accountIdHex={id} name={title} />}
         <ListRow
           icon="timer"
           label={t("groupDetails.timer")}
