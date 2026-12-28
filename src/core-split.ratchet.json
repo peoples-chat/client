@@ -103,6 +103,22 @@
         "tempfile"
       ]
     },
+    "marmot": {
+      "dependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-account",
+        "marmot-app",
+        "pc-wire",
+        "serde",
+        "specta",
+        "thiserror"
+      ],
+      "devDependencies": [
+        "marmot-app",
+        "serde_json"
+      ]
+    },
     "fake-radio": {
       "dependencies": [
         "hex",
@@ -114,8 +130,8 @@
     }
   },
   "shell": {
-    "rustLines": 113000,
-    "filesNamingProtocolCrates": 151
+    "rustLines": 110000,
+    "filesNamingProtocolCrates": 147
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

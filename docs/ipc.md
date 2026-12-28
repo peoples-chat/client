@@ -69,7 +69,7 @@ main thread.
 
 ## Errors
 
-A command that can fail returns `Result<T, CommandError>` (`src-tauri/src/error.rs`). `AppError`,
+A command that can fail returns `Result<T, CommandError>` (`core/crates/marmot/src/error.rs`, the crate `pc-marmot`). `AppError`,
 `DirectoryError`, `Nip46Error`, `ChatListQueryError` and the two window errors of `marmot-app` convert with `?`.
 
 The front end gets a value, not an exception:
@@ -93,11 +93,11 @@ Privacy:
 - Never show `details` to the user: choose the text by `code`.
 - Never log an error's fields or its `Display`. Log `error.code()`. `{:?}` prints the code only.
 - Types with text, keys, paths or bytes get `redact!(Type)` (`core/crates/wire/src/lib.rs`, named in the app through
-  `src-tauri/src/ipc.rs`) instead of `derive(Debug)`.
+  `core/crates/marmot/src/wire.rs`, `ipc` in the app) instead of `derive(Debug)`.
 
 ## Ids and addresses
 
-Parse what the front end sends with `src-tauri/src/ids.rs`:
+Parse what the front end sends with `core/crates/marmot/src/ids.rs`:
 
 | Function | Takes | Gives |
 | --- | --- | --- |

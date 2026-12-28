@@ -387,7 +387,7 @@ export function findPerson(memberRef: string): MemberRef | undefined {
   return fakePeople.find((p) => p.npub === canonical || p.accountIdHex === canonical.toLowerCase());
 }
 
-/** As `canonical_member_ref` in src-tauri/src/ids.rs. */
+/** As `canonical_member_ref` in core/crates/marmot/src/ids.rs. */
 function canonicalMemberRef(memberRef: string): string {
   const [bare = ""] = memberRef
     .trim()

@@ -478,7 +478,7 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
   };
 }) satisfies FakeArea;
 
-/** As `group_id_from_hex` in src-tauri/src/ids.rs. */
+/** As `group_id_from_hex` in core/crates/marmot/src/ids.rs. */
 function badHex(groupIdHex: string): CommandError | undefined {
   const id = groupIdHex.trim();
   if (id === "") return { code: "InvalidHex", details: "group id must not be empty" };

@@ -12,10 +12,9 @@ use crate::{
     ids::{normalize_member_ref, optional_group_id_hex, optional_message_id_hex},
 };
 
-// `U64Text`, `redact!` and `saturating_u32` are in the crate pc-wire (docs/core-split/README.md, phase 1): every crate of
-// the core uses them. The areas here still name them through this module.
-pub use pc_wire::{U64Text, saturating_u32};
-pub(crate) use pc_wire::{from_native, redact};
+// `U64Text`, `redact!`, `from_native!` and `saturating_u32` are in the crate pc-wire: every crate of the core uses them.
+// The app's areas still name them through this module, as `ipc`.
+pub use pc_wire::{U64Text, from_native, redact, saturating_u32};
 
 /// The account's own membership in a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]

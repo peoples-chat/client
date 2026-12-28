@@ -13,7 +13,7 @@ use marmot_app::{AppError, ChatListWindowError, ConversationOpenError, Conversat
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::ipc::{U64Text, saturating_u32};
+use pc_wire::{U64Text, saturating_u32};
 
 /// Declares a payload enum, what it is called in error texts, and the MDK enum it mirrors.
 macro_rules! payload {
@@ -444,18 +444,18 @@ command_error! {
     /// A radio could not be paired, listed or forgotten (radio/pairing.rs). Nothing on the radio changed.
     #[error("radio pairing failed: {problem}")]
     RadioPairing {
-        problem: crate::radio::RadioPairingProblem,
+        problem: pc_wire::problems::RadioPairingProblem,
     },
     /// A radio's channels could not be read, or a message not sent to one (radio/channels.rs, #509). Nothing went on
     /// the air.
     #[error("radio channel: {problem}")]
     RadioChannel {
-        problem: crate::radio::RadioChannelProblem,
+        problem: pc_wire::problems::RadioChannelProblem,
     },
     /// A call command was refused (calls/machine.rs). Nothing changed.
     #[error("call refused: {problem:?}")]
     Call {
-        problem: crate::calls::CallProblem,
+        problem: pc_wire::problems::CallProblem,
     },
     /// Everything without a code of its own.
     #[error("marmot runtime error: {details}")]

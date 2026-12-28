@@ -19,14 +19,14 @@ pub mod dispatch;
 #[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 mod e2e;
 pub mod emoji;
-pub mod error;
+pub use pc_marmot::error;
 mod events;
 pub mod executor;
 pub mod forward;
 pub mod groups;
-pub mod ids;
+pub use pc_marmot::ids;
 pub mod invites;
-pub mod ipc;
+pub use pc_marmot::wire as ipc;
 pub mod key_export;
 pub mod link_previews;
 pub mod linking;

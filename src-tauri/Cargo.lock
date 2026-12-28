@@ -5467,6 +5467,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-marmot"
+version = "0.1.0"
+dependencies = [
+ "cgka-traits",
+ "hex",
+ "marmot-account",
+ "marmot-app",
+ "pc-wire",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pc-media"
 version = "0.1.0"
 dependencies = [
@@ -5565,6 +5580,7 @@ dependencies = [
  "objc2-ui-kit",
  "pc-calls",
  "pc-linking",
+ "pc-marmot",
  "pc-media",
  "pc-meshcore",
  "pc-rules",

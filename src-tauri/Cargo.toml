@@ -97,6 +97,9 @@ pc-calls = { path = "../core/crates/calls" }
 # Rules without an account or I/O (../core/crates/rules): text from other people made safe, which addresses may be
 # used, what a message is besides text, Markdown.
 pc-rules = { path = "../core/crates/rules", features = ["markdown"] }
+# What the app is to MDK, and nothing of an area (../core/crates/marmot): errors, ids, what several areas put on the
+# wire.
+pc-marmot = { path = "../core/crates/marmot" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }

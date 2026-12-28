@@ -22,9 +22,9 @@ outside crates it names, tests left out. A file that names no other module of ou
 | From | To | Notes |
 | --- | --- | --- |
 | `ipc.rs`: `U64Text`, `redact!`, `saturating_u32` | `lib.rs` | The rest of `ipc.rs` converts MDK's types and goes to `pc-marmot` |
-| `radio/pairing.rs`: `RadioPairingProblem` | `problems.rs` | `error.rs` carries it in `CommandError`; `pc-meshcore` uses it again from here |
-| `radio/channels.rs`: `RadioChannelProblem` | `problems.rs` | the same |
-| `calls/machine.rs`: `CallProblem` | `problems.rs` | the same, for `pc-calls` |
+| `radio/pairing.rs`: `RadioPairingProblem` | `problems.rs` | Done in P1.7a. `error.rs` carries it in `CommandError`; the radio names it again from here |
+| `radio/channels.rs`: `RadioChannelProblem` | `problems.rs` | the same, done in P1.7a |
+| `calls/machine.rs`: `CallProblem` | `problems.rs` | the same, for `pc-calls`, done in P1.7a |
 
 ## pc-rules
 
@@ -124,9 +124,9 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `subscriptions/registry.rs`, `source.rs`, `cursor.rs` | `subscriptions/` | |
 | `subscriptions/message.rs` | `subscriptions/message.rs` | Split: `SubscriptionChannel` and its `CommandArg` go to `pc-tauri`; `MessageSink` stays and becomes the door's `Sink<T>` |
 | `subscriptions/testing.rs` | `pc-testkit` | |
-| `error.rs`, `error_tests.rs` | `error.rs` | `CommandError` and MDK's table of errors. The three problem enums come from `pc-wire` |
-| `ids.rs` | `ids.rs` | What names `cgka_traits::GroupId` and `marmot_app` |
-| `ipc.rs`: `SelfMembership`, `MessageTag`, `TimelineMessageQuery` and their conversions | `wire.rs` | |
+| `error.rs`, `error_tests.rs` | `error.rs` | Done in P1.7a. `CommandError` and MDK's table of errors. The three problem enums come from `pc-wire` |
+| `ids.rs` | `ids.rs` | Done in P1.7a, whole. What names `cgka_traits::GroupId` and `marmot_app` |
+| `ipc.rs`: `SelfMembership`, `MessageTag`, `TimelineMessageQuery` and their conversions | `wire.rs` | Done in P1.7a. The app names it `ipc` |
 | `executor.rs` | `executor.rs` | The Tokio runtime with the stack MDK needs. Its one Tauri line (handing the runtime to Tauri) stays in the shell |
 
 ## pc-domain

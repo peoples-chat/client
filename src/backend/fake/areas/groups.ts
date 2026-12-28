@@ -375,7 +375,7 @@ function memberOf(group: FakeGroup, memberRef: string): string | CommandError {
     : { code: "MemberNotInGroup", groupIdHex: group.groupIdHex, memberIdHex: id };
 }
 
-/** As `group_id_from_hex` in src-tauri/src/ids.rs. */
+/** As `group_id_from_hex` in core/crates/marmot/src/ids.rs. */
 export function parsed(groupIdHex: string): string | CommandError {
   const id = groupIdHex.trim().toLowerCase();
   if (id === "") return { code: "InvalidHex", details: "group id must not be empty" };

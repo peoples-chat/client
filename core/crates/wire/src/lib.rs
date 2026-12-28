@@ -3,6 +3,8 @@
 //! What crosses a boundary and has no behaviour: the types and helpers every crate of the core may use to put data on the
 //! wire. It names no crate of ours, no MDK and no Tauri (docs/core-split/README.md, 4.2).
 
+pub mod problems;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use specta::Type;
 

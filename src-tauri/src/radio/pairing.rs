@@ -13,7 +13,8 @@
 
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+pub use pc_wire::problems::RadioPairingProblem;
+use serde::Serialize;
 use specta::Type;
 
 use super::*;
@@ -49,47 +50,6 @@ pub const OUT_OF_RANGE_AFTER_MS: u64 = 12 * 60 * 60 * 1000;
 /// before, or not for [`OUT_OF_RANGE_AFTER_MS`].
 pub fn came_within_range(before: Option<u64>, now_ms: u64) -> bool {
     before.is_none_or(|at| now_ms.saturating_sub(at) >= OUT_OF_RANGE_AFTER_MS)
-}
-
-/// Why a radio could not be listed, paired or forgotten. The front end has a sentence for each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum RadioPairingProblem {
-    /// This device has no ports to pair a radio on: an iPhone (Bluetooth there is a task of its own), or a phone without
-    /// Bluetooth Low Energy.
-    CantPair,
-    /// The port is not listed any more.
-    PortGone,
-    /// The device on the port didn't answer as a MeshCore companion radio over USB.
-    NoAnswer,
-    /// The port couldn't be opened: another app may hold it.
-    PortBusy,
-    /// Anything else, such as the store not being written.
-    Failed,
-    /// Bluetooth is off on this phone.
-    BluetoothOff,
-    /// The user didn't allow the app to find and connect to nearby devices.
-    NoPermission,
-    /// The phone didn't pair with the radio: the PIN dialog was cancelled, or the PIN was wrong.
-    NotBonded,
-    /// The user didn't let the app use the radio on the phone's USB port: the system's USB dialog (#1072).
-    UsbRefused,
-}
-
-impl std::fmt::Display for RadioPairingProblem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::CantPair => "this device can't pair a radio",
-            Self::PortGone => "the port is gone",
-            Self::NoAnswer => "the device on the port didn't answer",
-            Self::PortBusy => "the port could not be opened",
-            Self::Failed => "the radio could not be paired",
-            Self::BluetoothOff => "Bluetooth is off",
-            Self::NoPermission => "the app may not use Bluetooth",
-            Self::NotBonded => "the phone didn't pair with the radio",
-            Self::UsbRefused => "the app may not use the USB device",
-        })
-    }
 }
 
 /// Whether the link to the paired radio is open.

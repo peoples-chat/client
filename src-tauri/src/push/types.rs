@@ -193,9 +193,16 @@ impl From<RuntimeError> for PushError {
     }
 }
 
-/// So that `?` works on MDK's errors.
-impl<E: Into<CommandError>> From<E> for PushError {
-    fn from(error: E) -> Self {
+impl From<CommandError> for PushError {
+    fn from(error: CommandError) -> Self {
+        Self::Command(error)
+    }
+}
+
+/// So that `?` works on MDK's errors. Not for every `Into<CommandError>`: `CommandError` is another crate's (pc-marmot),
+/// and such an implementation would rule out the ones for the push plugin's error and the runtime's.
+impl From<marmot_app::AppError> for PushError {
+    fn from(error: marmot_app::AppError) -> Self {
         Self::Command(error.into())
     }
 }

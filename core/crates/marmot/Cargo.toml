@@ -1,0 +1,24 @@
+[package]
+name = "pc-marmot"
+version = "0.1.0"
+description = "What peoples.chat is to MDK, and nothing of an area: errors, ids, what several areas put on the wire"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[dependencies]
+cgka-traits = { workspace = true }
+hex = "0.4"
+marmot-account = { workspace = true }
+marmot-app = { workspace = true }
+pc-wire = { path = "../wire" }
+serde = { workspace = true }
+specta = { workspace = true }
+thiserror = "2"
+
+[dev-dependencies]
+# The table of MDK's errors that the error tests go through is behind this.
+marmot-app = { workspace = true, features = ["test-support"] }
+serde_json = { workspace = true }

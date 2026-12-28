@@ -11,48 +11,13 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
-use specta::Type;
+pub use pc_wire::problems::RadioChannelProblem;
 
 use super::*;
 #[cfg(doc)]
 use crate::radio::CHANNEL_HISTORY;
 use crate::radio::airtime::channel_airtime;
 use crate::radio::{ChannelMessage, RadioChannel, channel_sender, channel_text_limit};
-
-/// Why a channel's list could not be read, or a message not sent to it. Nothing went on the air.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum RadioChannelProblem {
-    /// No MeshCore radio is paired, or its link is down.
-    NoRadio,
-    /// The radio has no channel with that index.
-    UnknownChannel,
-    /// The text is empty.
-    Empty,
-    /// The text, with the radio's name in front of it, is longer than one MeshCore message holds.
-    TooLong,
-    /// The text holds a character the radio can't send.
-    InvalidText,
-    /// It would take the last hour's airtime over the app's share.
-    AirtimeUsed,
-    /// The radio refused or didn't answer.
-    Failed,
-}
-
-impl std::fmt::Display for RadioChannelProblem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::NoRadio => "no radio is connected",
-            Self::UnknownChannel => "the radio has no such channel",
-            Self::Empty => "the text is empty",
-            Self::TooLong => "the text is too long for a channel message",
-            Self::InvalidText => "the text holds a character the radio can't send",
-            Self::AirtimeUsed => "the hour's airtime is used",
-            Self::Failed => "the radio failed",
-        })
-    }
-}
 
 impl RadioPath {
     /// The channels on the connected radio, by index: read from it the first time, then as read until the link is

@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+pub use pc_wire::problems::CallProblem;
 use serde::Serialize;
 use specta::Type;
 
@@ -156,33 +157,6 @@ pub struct Call {
 pub struct Outgoing {
     pub group_id_hex: String,
     pub signal: Signal,
-}
-
-/// Why a command was refused. Nothing changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum CallProblem {
-    /// The account is in another call already.
-    Busy,
-    /// No call with that id, or it has ended.
-    NotFound,
-    /// The call is not in a state for that: accepting a call that is not ringing here, an answer from the caller, a
-    /// second `call.candidates`, and the like.
-    WrongState,
-    /// No longer sent since the mesh (#1013): every chat can call. Kept for the front end's words.
-    NotOneToOne,
-    /// The user refused the microphone when the call was placed or taken (Android's dialog, #1050). A call that rings
-    /// here keeps ringing.
-    NoMicrophone,
-    /// A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`).
-    BadPicture,
-    /// The group call has `MAX_IN_CALL` people in it already.
-    Full,
-    /// The system does not let the app record the screen: on macOS it is not allowed under Privacy & Security, Screen &
-    /// System Audio Recording (#1068).
-    NoScreenAccess,
-    /// The screen cannot be shared: not on this device, or the screen or window is gone (#1068).
-    ScreenUnavailable,
 }
 
 /// One of the others who joined a call, and this account's connection with them.
