@@ -249,6 +249,10 @@
   cursor: zoom-out;
 }
 
+.look[data-zoomed="true"] .look-back {
+  cursor: grab;
+}
+
 .look-air {
   pointer-events: none;
 }

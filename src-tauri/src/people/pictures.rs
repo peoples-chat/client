@@ -287,6 +287,8 @@ fn answer(status: StatusCode, media_type: Option<&str>, bytes: Vec<u8>) -> Respo
         .status(status)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
+        // The app's page reads the own picture when re-cropping it. Only pages in this web view reach the scheme.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(
             header::CONTENT_SECURITY_POLICY,
             "default-src 'none'; sandbox",
@@ -438,6 +440,7 @@ pub(crate) mod tests {
     fn answers_are_taken_for_nothing_but_pictures() {
         let response = answer(StatusCode::OK, Some("image/png"), PNG.to_vec());
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(response.headers()["access-control-allow-origin"], "*");
         assert_eq!(response.headers()["content-type"], "image/png");
     }
 }

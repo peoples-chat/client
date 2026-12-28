@@ -134,6 +134,84 @@ describe("looking closer", () => {
     await waitFor(() => expect(screen.queryByTestId("look")).toBeNull());
   });
 
+  it("can be zoomed with + and -, the wheel, a pinch and a double press, and arrows pan instead of flipping while zoomed", async () => {
+    await show([withMedia(ana, "", ...three)]);
+    const look = await lookAt();
+    expect(look.dataset.zoomed).toBe("false");
+    expect(look.dataset.scale).toBe("1");
+
+    // + zooms in; while zoomed, arrows pan and do not flip the pile.
+    fireEvent.keyDown(look, { key: "+" });
+    expect(look.dataset.zoomed).toBe("true");
+    expect(look.dataset.scale).toBe("2");
+    expect(look.getAttribute("aria-label")).toBe("Image, 200 %, 1 of 3");
+    fireEvent.keyDown(look, { key: "ArrowRight" });
+    expect(look.getAttribute("aria-label")).toBe("Image, 200 %, 1 of 3");
+
+    // - zooms back out; once fitted, arrows flip again.
+    fireEvent.keyDown(look, { key: "-" });
+    expect(look.dataset.zoomed).toBe("false");
+    expect(look.dataset.scale).toBe("1");
+    fireEvent.keyDown(look, { key: "ArrowRight" });
+    await waitFor(() => expect(look.getAttribute("aria-label")).toBe("Image, 2 of 3"));
+
+    // Trackpad pinch (ctrl+wheel) zooms even on a pile.
+    fireEvent(look, new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(look.dataset.zoomed).toBe("true");
+    expect(Number(look.dataset.scale)).toBeGreaterThan(1);
+    fireEvent.keyDown(look, { key: "-" });
+    fireEvent.keyDown(look, { key: "-" });
+    expect(look.dataset.zoomed).toBe("false");
+
+    // Two-finger pinch zooms in.
+    fireEvent.pointerDown(look, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(look, { pointerId: 2, button: 0, clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(look, { pointerId: 2, clientX: 300, clientY: 100 });
+    fireEvent.pointerUp(look, { pointerId: 1 });
+    fireEvent.pointerUp(look, { pointerId: 2 });
+    expect(look.dataset.zoomed).toBe("true");
+    expect(Number(look.dataset.scale)).toBeCloseTo(2);
+  });
+
+  it("adds up both fingers' moves in a pinch, even when they come before it is drawn again", async () => {
+    await show([withMedia(ana, "", photo())]);
+    const look = await lookAt();
+    fireEvent.pointerDown(look, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(look, { pointerId: 2, button: 0, clientX: 200, clientY: 100 });
+    // 100 apart, then 150, then 200: twice as large, though React draws only after both.
+    act(() => {
+      fireEvent.pointerMove(look, { pointerId: 1, clientX: 50, clientY: 100 });
+      fireEvent.pointerMove(look, { pointerId: 2, clientX: 250, clientY: 100 });
+    });
+    expect(Number(look.dataset.scale)).toBeCloseTo(2);
+  });
+
+  it("turns back what was half swiped when a second finger comes down to pinch", async () => {
+    if (!HTMLElement.prototype.setPointerCapture) HTMLElement.prototype.setPointerCapture = () => {};
+    await show([withMedia(ana, "", ...three)]);
+    const look = await lookAt();
+    const poses = () => [...look.querySelectorAll<HTMLElement>(".look-near .polaroid")].map(({ style }) => style.transform);
+    await waitFor(() => expect(poses().every(Boolean)).toBe(true));
+    const lying = poses();
+
+    fireEvent.pointerDown(look, { pointerId: 1, isPrimary: true, button: 0, clientX: 300, clientY: 300 });
+    fireEvent.pointerMove(look, { pointerId: 1, isPrimary: true, clientX: 220, clientY: 300 });
+    expect(poses()).not.toEqual(lying);
+    fireEvent.pointerDown(look, { pointerId: 2, isPrimary: false, button: 0, clientX: 400, clientY: 300 });
+    await waitFor(() => expect(poses()).toEqual(lying));
+    expect(look.getAttribute("aria-label")).toBe("Image, 1 of 3");
+  });
+
+  it("can be zoomed with the wheel on a single photo, and Escape puts it back while zoomed", async () => {
+    await show([withMedia(ana, "", photo())]);
+    const look = await lookAt();
+    fireEvent(look, new WheelEvent("wheel", { deltaY: -300, bubbles: true, cancelable: true }));
+    expect(look.dataset.zoomed).toBe("true");
+    expect(Number(look.dataset.scale)).toBeGreaterThan(1);
+    fireEvent.keyDown(look, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("look")).toBeNull());
+  });
+
   it("ends when the message is deleted", async () => {
     const { backend, ids, scopeId } = await show([withMedia(self, "", photo())]);
     await lookAt();

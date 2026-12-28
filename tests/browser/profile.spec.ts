@@ -124,14 +124,23 @@ test("the focus goes through a profile from the top", async ({ page }) => {
   }
 });
 
-test("the photo, large", async ({ page }, testInfo) => {
+test("clicking another person's avatar maximizes it as a circle fitting the screen, without zooming", async ({
+  page,
+}, testInfo) => {
   await openPerson(page, "pictures");
   await page.getByTestId("view-photo").click();
-  await expect(page.getByTestId("photo-viewer-picture")).toBeFocused();
-  await page.keyboard.press("+");
+  const picture = page.getByTestId("photo-viewer-picture");
+  await expect(picture).toBeVisible();
+  await expect(page.getByTestId("photo-viewer-zoom")).toHaveCount(0);
+  const box = await picture.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || !viewport) throw new Error("no box");
+  expect(Math.abs(box.width - box.height)).toBeLessThan(2);
+  expect(box.width).toBeGreaterThanOrEqual(Math.min(viewport.width, viewport.height - 80) - 2);
   await fits(page);
   await shot(page, "photo", testInfo);
   await page.keyboard.press("Escape");
+  await expect(page.getByTestId("photo-viewer")).toHaveCount(0);
   await expect(page.getByTestId("view-photo")).toBeFocused();
 });
 
@@ -272,6 +281,24 @@ test("the own photo: what is asked, cropped and uploaded", async ({ page }, test
   await page.getByTestId("crop-done").click();
   await expect(page.getByTestId("upload-failure")).toBeVisible();
   await shot(page, "photo-upload-failed", testInfo);
+});
+
+test("clicking the own avatar opens the crop editor with the uncropped photo so the zoom can be changed back", async ({
+  page,
+}, testInfo) => {
+  await openOwn(page, testInfo);
+  await page.getByTestId("photo-file").setInputFiles(await aPhoto(page));
+  await page.getByTestId("crop-zoom").fill("3");
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByTestId("crop")).toHaveCount(0);
+  await expect(page.getByTestId("photo-edit")).toBeEnabled();
+  await page.getByTestId("photo-edit").click();
+  await expect(page.getByTestId("crop")).toBeVisible();
+  await expect(page.getByTestId("crop-zoom")).toHaveValue("3");
+  await page.getByTestId("crop-zoom").fill("1");
+  await expect(page.getByTestId("crop-zoom")).toHaveValue("1");
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByTestId("crop")).toHaveCount(0);
 });
 
 test("the own photo is changed on the unchanged form: taken on a phone, chosen on a computer, and removed (#1012)", async ({

@@ -5,6 +5,7 @@
 import type { EventPayload } from "../../../backend/backend";
 import { deviceStorage, type SessionStorage } from "../../../app/session";
 import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
+import { clearOriginals } from "../../onboarding/originalPhoto";
 import { clearNicknames } from "../../profile/nicknames";
 import { setDeveloperMode } from "../system/rules";
 import { forgetBackup } from "./backup";
@@ -18,4 +19,5 @@ export function forgetAccount(
   clearNicknames(accountIdHex);
   setDeveloperMode(label, false, storage);
   forgetBackup(accountIdHex, storage);
+  void clearOriginals();
 }

@@ -197,6 +197,21 @@
   height: 96px;
 }
 
+.profile-photo-preview {
+  display: block;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.profile-photo-preview-group {
+  border-radius: 4px;
+}
+
+.profile-photo-preview:disabled {
+  cursor: default;
+}
+
 /* "Pick your stamp": who has no photo is known by a print of their own. */
 .stamp-picker h2 {
   margin-top: 8px;
