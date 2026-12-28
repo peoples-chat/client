@@ -73,7 +73,7 @@ pub enum AttachmentSource {
     /// Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB.
     Bytes { base64: String },
 }
-crate::ipc::redact!(AttachmentSource);
+pc_wire::redact!(AttachmentSource);
 
 /// What the front end knows of an attachment.
 #[derive(Clone, Default)]

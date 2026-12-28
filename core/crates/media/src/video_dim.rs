@@ -140,8 +140,8 @@ fn video_track_size(track: &[u8]) -> Option<(f64, f64)> {
     Some((a * width + c * height, b * width + d * height))
 }
 
-/// Small MP4 and QuickTime files made by the tests.
-#[cfg(test)]
+/// Small MP4 and QuickTime files made by the tests, here and in the app (the feature `test-support`).
+#[cfg(any(test, feature = "test-support"))]
 pub mod sample {
     /// The identity matrix, and a quarter turn as a phone held upright records.
     pub const UPRIGHT: [i32; 4] = [0x0001_0000, 0, 0, 0x0001_0000];

@@ -1,7 +1,8 @@
 # Attachments: sending
 
 `src-tauri/src/commands/media_write.rs` has the commands, `src-tauri/src/media/write/` what they do, and
-`src/backend/uploads.ts` what screens do with them. Reading attachments is in [attachments.md](attachments.md).
+`src/backend/uploads.ts` what screens do with them. What is done to an attachment's bytes before it goes (its kind, the
+smaller picture, the ThumbHash, the waveform, a video's size, the limits) is the crate `pc-media`, `core/crates/media/src/`. Reading attachments is in [attachments.md](attachments.md).
 
 An attachment goes into the conversation's draft first, made ready as White Noise iOS makes it. When the user sends, the
 draft's attachments are uploaded, and the draft is sent with them and its text. MDK copies each attachment into its own

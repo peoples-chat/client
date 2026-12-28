@@ -34,8 +34,9 @@ pub const MAX_VIDEO_SOURCE_BYTES: u64 = if VIDEO_SHRINKS {
 pub const MAX_DRAFT_ATTACHMENT_BYTES: u64 = 50 * 1024 * 1024;
 /// From this size together a batch goes from files, as do videos and documents always.
 pub const FILE_BACKED_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
-/// MDK's bound on one send: the ciphertext of all its attachments.
-pub const MAX_FILE_MEDIA_CIPHERTEXT_BYTES: u64 = marmot_app::MAX_FILE_MEDIA_CIPHERTEXT_BYTES;
+/// MDK's bound on one send: the ciphertext of all its attachments. This crate names no MDK crate, so the number is
+/// written here; the app's test `the_largest_send_is_mdks` holds it to `marmot_app::MAX_FILE_MEDIA_CIPHERTEXT_BYTES`.
+pub const MAX_FILE_MEDIA_CIPHERTEXT_BYTES: u64 = 900 * 1024 * 1024;
 
 /// The limits, for the screens: what they refuse before reading a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]

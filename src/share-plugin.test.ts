@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const kotlin = read("plugins/share/android/src/main/java/chat/peoples/share/SharePlugin.kt");
-const limits = read("src-tauri/src/media/write/limits.rs");
+const limits = read("core/crates/media/src/limits.rs");
 const commands = read("src-tauri/src/commands/share.rs");
 const plugin = read("src-tauri/src/plugins/share.rs");
 

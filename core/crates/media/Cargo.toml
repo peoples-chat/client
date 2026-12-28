@@ -1,0 +1,25 @@
+[package]
+name = "pc-media"
+version = "0.1.0"
+description = "What peoples.chat does to an attachment's bytes before it goes: kinds, shrinking, ThumbHash, waveforms, limits"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[features]
+# The small films of the tests (src/video_dim.rs, `sample`), for the app's tests of attachments. Never in the app.
+test-support = []
+
+[dependencies]
+base64 = "0.22"
+# Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
+# Tauri already link.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+pc-wire = { path = "../wire" }
+serde = { workspace = true }
+specta = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -93,6 +93,9 @@ pc-meshcore = { path = "../core/crates/meshcore" }
 # The device-linking protocol without an account (../core/crates/linking, docs/device-linking-protocol.md).
 # src/linking/device.rs drives it for an account.
 pc-linking = { path = "../core/crates/linking" }
+# What is done to an attachment's bytes before it goes (../core/crates/media, docs/uploads.md). src/media/write/ adds
+# them to a draft, uploads and sends.
+pc-media = { path = "../core/crates/media" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -250,6 +253,8 @@ rusqlite = { version = "0.41.1", default-features = false }
 peoples-chat-fake-radio = { path = "../fake-radio" }
 # The fake relay of the linking flows' tests, for the tests of src/linking/device.rs.
 pc-linking = { path = "../core/crates/linking", features = ["test-support"] }
+# The small films the tests of attachments make.
+pc-media = { path = "../core/crates/media", features = ["test-support"] }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 # The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
 # pc-meshcore links.

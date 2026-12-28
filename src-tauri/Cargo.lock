@@ -5448,6 +5448,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-media"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "pc-wire",
+ "serde",
+ "specta",
+ "tempfile",
+]
+
+[[package]]
 name = "pc-meshcore"
 version = "0.1.0"
 dependencies = [
@@ -5521,6 +5533,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-ui-kit",
  "pc-linking",
+ "pc-media",
  "pc-meshcore",
  "pc-wire",
  "peoples-chat-fake-radio",

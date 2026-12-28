@@ -56,10 +56,22 @@
         "nostr-sdk",
         "tokio"
       ]
+    },
+    "media": {
+      "dependencies": [
+        "base64",
+        "image",
+        "pc-wire",
+        "serde",
+        "specta"
+      ],
+      "devDependencies": [
+        "tempfile"
+      ]
     }
   },
   "shell": {
-    "rustLines": 124000,
+    "rustLines": 122000,
     "filesNamingProtocolCrates": 160
   },
   "fakeLines": 12800,

@@ -102,11 +102,11 @@ event).
 | --- | --- | --- |
 | `media/write/kinds.rs`, `quality.rs`, `thumbhash.rs`, `waveform.rs`, `video_dim.rs` | the same names | |
 | `media/write/prepare.rs` | `prepare.rs` | Uses `ipc` for `U64Text` only |
-| `media/write/shrink.rs` | `shrink.rs` | Split: the trait `VideoShrinker` and its rules here; the Tauri call goes with `shrink_apple.rs` to the shell |
+| `media/write/limits.rs` | `limits.rs` | Its one number from `marmot_app` (the largest send) is written out; the app's test `the_largest_send_is_mdks` holds it to MDK's |
+| `media/write/shrink.rs` | `shrink.rs` | Split, with the port `VideoShrinker` (P2.2): the trait and its rules here; the Tauri call goes with `shrink_apple.rs` to the shell. Until then it stays in the app |
 | `calls/video.rs` shares nothing with it | | stays in `pc-calls` |
 
-Stays out, in `pc-domain/media/`: `write/limits.rs` (takes its largest size from `marmot_app`), `chosen.rs`,
-`flow.rs`, `outbox.rs`, `uploads.rs`, all of `read/`, `giphy.rs`.
+Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, all of `read/`, `giphy.rs`.
 
 ## pc-marmot
 
