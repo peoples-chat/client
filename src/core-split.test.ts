@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// No White Noise source. The guards of the core library's plan (docs/core-split/README.md, section 7): business logic is
+// on its way out of the front end and the app's shell, into a Rust library that people review. Each guard here holds
+// what is already out, so that none of it comes back while the rest moves.
+//
+// The numbers and lists are in core-split.ratchet.json. Each is a ratchet: it goes down in the pull request that moves
+// something out, and it never goes up. When a guard fails because of new code, the answer is in the plan: a rule belongs
+// in Rust, and the front end shows what Rust sends (section 4.6). Do not add to a list to make the test pass.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import ratchet from "./core-split.ratchet.json";
+
+function walk(folder: string, out: string[] = []): string[] {
+  for (const name of readdirSync(folder)) {
+    const path = join(folder, name);
+    if (statSync(path).isDirectory()) walk(path, out);
+    else out.push(path.replaceAll("\\", "/"));
+  }
+  return out;
+}
+
+const isTest = (path: string) => /\.test\.tsx?$/.test(path);
+const lineCount = (paths: string[]) =>
+  paths.reduce((sum, path) => sum + (readFileSync(path, "utf8").match(/\n/g)?.length ?? 0), 0);
+
+/** The front end's own code: not its tests, not the generated bindings, not the fake (G5 has that). */
+const frontEnd = walk("src").filter(
+  (path) =>
+    /\.tsx?$/.test(path) && !isTest(path) && path !== "src/backend/bindings.ts" && !path.startsWith("src/backend/fake/"),
+);
+
+/** The lines of a file that are code: a line that is only a comment may name anything. */
+function codeLines(path: string): string[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
+}
+
+const filesWith = (pattern: RegExp, among = frontEnd) =>
+  among.filter((path) => codeLines(path).some((line) => pattern.test(line))).sort();
+
+/** A list that may only shrink: what is found is what is listed, no more and no less. */
+function expectListed(found: string[], listed: string[], added: string, gone: string) {
+  expect(found.filter((path) => !listed.includes(path)), added).toEqual([]);
+  expect(listed.filter((path) => !found.includes(path)), gone).toEqual([]);
+}
+
+describe("G3: the shell is thin", () => {
+  const rust = walk("src-tauri/src").filter((path) => path.endsWith(".rs"));
+
+  it("has no more Rust than its ceiling", () => {
+    expect(
+      lineCount(rust),
+      "src-tauri/src/ grew past its ceiling. New logic goes into a crate under core/ (docs/core-split/README.md, 4.2). " +
+        "Until the workspace exists (P1.1), say in the pull request why the ceiling is raised.",
+    ).toBeLessThanOrEqual(ratchet.shell.rustLines);
+  });
+
+  it("names the protocol crates in no more files than its ceiling", () => {
+    const naming = rust.filter((path) =>
+      /\b(marmot_app|marmot_account|cgka_traits|meshcore_rs|libwebrtc)\b/.test(readFileSync(path, "utf8")),
+    );
+    expect(
+      naming.length,
+      "more files in src-tauri/src/ name MDK, meshcore-rs or libwebrtc. At the end of phase 2 none does.",
+    ).toBeLessThanOrEqual(ratchet.shell.filesNamingProtocolCrates);
+  });
+});
+
+describe("G4: the front end reads no protocol", () => {
+  const rules: Record<keyof typeof ratchet.frontEndReadsProtocol, [RegExp, string]> = {
+    tags: [/\.tags\b/, "reads a message's Nostr tags"],
+    sourceEpoch: [/\bsourceEpoch\b/, "reads a message's MLS epoch"],
+    invalidationStatus: [/\binvalidationStatus\b/, "decides from a message's invalidation"],
+    errorDetails: [
+      /\b(error|failure|answered|problem|caught|reason|cause)\.details\b/,
+      "reads the text of an error: a code is what the front end may read (C7)",
+    ],
+    nostrKind: [
+      /\b\w*(kind|Kind|KIND)S?s?\w*\s*(=|===|!==|:)\s*\[?\s*[1-9]\d*\b|\bcase \d+:/,
+      "knows a Nostr kind by its number",
+    ],
+    bech32: [/\b(npub|nsec|naddr|nprofile|nevent|note|ncryptsec)1|bech32/i, "reads or writes bech32"],
+  };
+
+  it.each(Object.entries(rules))("%s: only the files still listed", (name, [pattern, what]) => {
+    expectListed(
+      filesWith(pattern),
+      ratchet.frontEndReadsProtocol[name as keyof typeof rules],
+      `a file ${what}. Rust sends it ready to show (docs/core-split/README.md, C1)`,
+      `a file no longer ${what}: take it off the list "${name}" in core-split.ratchet.json`,
+    );
+  });
+
+  it("asks the back end on a timer only in the files still listed", () => {
+    const timers = filesWith(/\bsetInterval\(/);
+    const screen = ratchet.timers.screen;
+    expectListed(
+      timers.filter((path) => !screen.includes(path)),
+      ratchet.timers.polling,
+      "a file uses setInterval. If it asks the back end, it wants a subscription (C4); if it only moves the screen, list it under timers.screen",
+      'a file no longer polls: take it off "timers.polling" in core-split.ratchet.json',
+    );
+    expect(screen.filter((path) => !timers.includes(path)), "timers.screen lists a file without a timer").toEqual([]);
+  });
+});
+
+describe("G5: the fake shrinks", () => {
+  it("has no more lines than its ceiling", () => {
+    const fake = walk("src/backend/fake").filter((path) => /\.tsx?$/.test(path) && !isTest(path));
+    expect(
+      lineCount(fake),
+      "src/backend/fake/ grew past its ceiling. It copies the back end's rules by hand and goes in phase 4; " +
+        "say in the pull request why the ceiling is raised.",
+    ).toBeLessThanOrEqual(ratchet.fakeLines);
+  });
+});
+
+describe("G6: the web view stores only looks", () => {
+  const users = filesWith(/\b(localStorage|sessionStorage|indexedDB)\b|\.(getItem|setItem|removeItem)\(/);
+
+  it("keeps something only in the files listed", () => {
+    const { looks, domain } = ratchet.storage;
+    expect(looks.filter((path) => !users.includes(path)), "storage.looks lists a file that stores nothing").toEqual([]);
+    expectListed(
+      users.filter((path) => !looks.includes(path)),
+      domain,
+      "a file keeps something in the web view's storage. What changes behaviour is kept by Rust (C8); only looks stay here",
+      'a file no longer uses the web view\'s storage: take it off "storage.domain" in core-split.ratchet.json',
+    );
+  });
+
+  it("still has each key it lists, and no key twice", () => {
+    const all = frontEnd.map((path) => readFileSync(path, "utf8")).join("\n");
+    const { domainKeys } = ratchet.storage;
+    expect(new Set(domainKeys).size).toBe(domainKeys.length);
+    expect(
+      domainKeys.filter((key) => !all.includes(`"${key}"`)),
+      'a key is gone from the front end: take it off "storage.domainKeys" in core-split.ratchet.json',
+    ).toEqual([]);
+  });
+});
+
+describe("G7: a number is defined once", () => {
+  it("still has each number it lists as defined beside Rust", () => {
+    const gone = ratchet.numbersKeptTwice.filter(([path, name]) => {
+      const defined = new RegExp(`\\b(const|let)\\s+${name}\\b`);
+      return !(path !== undefined && frontEnd.includes(path) && codeLines(path).some((line) => defined.test(line)));
+    });
+    expect(gone, 'a number is no longer defined here: take it off "numbersKeptTwice" in core-split.ratchet.json').toEqual(
+      [],
+    );
+  });
+});
