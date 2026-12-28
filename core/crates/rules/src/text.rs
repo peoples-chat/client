@@ -9,60 +9,16 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use nostr::prelude::{PublicKey, ToBech32};
 use url::{Host, Url};
 
+use crate::chars::{is_invisible, keeps_text};
+use crate::hosts::is_non_public_v4;
+
 pub const MAX_NAME_LENGTH: usize = 80;
 pub const MAX_GROUP_NAME_LENGTH: usize = 100;
 pub const MAX_REACTION_LENGTH: usize = 8;
 pub const MAX_IMAGE_URL_LENGTH: usize = 2048;
 
-/// Control, direction and zero-width characters go; newline, tab and return stay for the caller to collapse.
-fn keeps_text_scalar(c: char) -> bool {
-    if matches!(c, '\n' | '\t' | '\r') {
-        return true;
-    }
-    if c.is_control() {
-        return false;
-    }
-    !matches!(
-        c as u32,
-        0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069 | 0x061C | 0x200B | 0xFEFF | 0x2028 | 0x2029
-    )
-}
-
-/// Unicode's format characters (category Cf), and the letters and blanks that never show.
-fn is_invisible_format(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x00AD
-            | 0x0600..=0x0605
-            | 0x061C
-            | 0x06DD
-            | 0x070F
-            | 0x0890..=0x0891
-            | 0x08E2
-            | 0x180E
-            | 0x200B..=0x200F
-            | 0x202A..=0x202E
-            | 0x2060..=0x2064
-            | 0x2066..=0x206F
-            | 0xFEFF
-            | 0xFFF9..=0xFFFB
-            | 0x110BD
-            | 0x110CD
-            | 0x13430..=0x1343F
-            | 0x1BCA0..=0x1BCA3
-            | 0x1D173..=0x1D17A
-            | 0xE0001
-            | 0xE0020..=0xE007F
-            | 0x115F
-            | 0x1160
-            | 0x3164
-            | 0xFFA0
-            | 0x2800
-    )
-}
-
 fn strip_unsafe(raw: &str) -> String {
-    raw.chars().filter(|c| keeps_text_scalar(*c)).collect()
+    raw.chars().filter(|c| keeps_text(*c)).collect()
 }
 
 /// At most `max` characters. White Noise counts what a reader sees as one character (a grapheme) and caps the scalars
@@ -83,10 +39,7 @@ pub fn single_line(raw: Option<&str>, max: usize) -> Option<String> {
 /// One line without the invisible characters either: for previews, names and other short chrome.
 pub fn compact_single_line(raw: Option<&str>, max: usize) -> Option<String> {
     let collapsed = single_line(raw, max)?;
-    let stripped: String = collapsed
-        .chars()
-        .filter(|c| !is_invisible_format(*c))
-        .collect();
+    let stripped: String = collapsed.chars().filter(|c| !is_invisible(*c)).collect();
     (!stripped.is_empty()).then(|| bounded_prefix(&stripped, max))
 }
 
@@ -94,6 +47,8 @@ pub fn display_name(raw: Option<&str>) -> Option<String> {
     compact_single_line(raw, MAX_NAME_LENGTH)
 }
 
+/// A group's name in a notification: 100 characters. `address::group_name` is the one for the screens, which cut it
+/// themselves.
 pub fn group_name(raw: Option<&str>) -> Option<String> {
     compact_single_line(raw, MAX_GROUP_NAME_LENGTH)
 }
@@ -104,6 +59,10 @@ pub fn reaction_emoji(raw: &str) -> String {
 }
 
 /// Only an `https` address of a public host on the standard port. Anything else is no picture.
+///
+/// This is the check of a notification's picture, and not `address::image_url`, the check before a fetch, which
+/// refuses more: the test `the_notifications_check_of_a_picture_is_not_the_fetchs` lists where the two answer
+/// differently. They are two rules until a person decides for one (docs/core-split/README.md, question Q5).
 pub fn image_url(raw: Option<&str>) -> Option<String> {
     let trimmed = raw?.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_IMAGE_URL_LENGTH {
@@ -116,7 +75,7 @@ pub fn image_url(raw: Option<&str>) -> Option<String> {
         && url.port().is_none_or(|port| port == 443)
         && match url.host()? {
             Host::Domain(domain) => !is_non_public_domain(domain),
-            Host::Ipv4(address) => !is_non_public_ipv4(address),
+            Host::Ipv4(address) => !is_non_public_v4(address),
             Host::Ipv6(address) => !is_non_public_ipv6(address),
         };
     public.then(|| url.to_string())
@@ -138,27 +97,11 @@ fn is_non_public_domain(domain: &str) -> bool {
     canonical.split('.').all(number)
 }
 
-fn is_non_public_ipv4(address: Ipv4Addr) -> bool {
-    let [a, b, c, _] = address.octets();
-    a == 0
-        || a == 10
-        || a == 127
-        || (a == 169 && b == 254)
-        || (a == 172 && (16..=31).contains(&b))
-        || (a == 192 && b == 168)
-        || (a == 100 && (64..=127).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 192 && ((b == 0 && c == 2) || (b == 88 && c == 99)))
-        || (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
-        || (a == 203 && b == 0 && c == 113)
-        || a >= 224
-}
-
 fn is_non_public_ipv6(address: Ipv6Addr) -> bool {
     let bytes = address.octets();
     let v4 = |range: std::ops::Range<usize>| {
         let piece: [u8; 4] = bytes[range].try_into().expect("four bytes");
-        is_non_public_ipv4(Ipv4Addr::from(piece))
+        is_non_public_v4(Ipv4Addr::from(piece))
     };
     if address.is_unspecified() || address.is_loopback() {
         return true;
@@ -193,7 +136,7 @@ fn is_non_public_ipv6(address: Ipv6Addr) -> bool {
     }
     if bytes[..4] == [0x20, 0x01, 0x00, 0x00] {
         let client: [u8; 4] = std::array::from_fn(|i| bytes[12 + i] ^ 0xff);
-        return v4(4..8) || is_non_public_ipv4(Ipv4Addr::from(client));
+        return v4(4..8) || is_non_public_v4(Ipv4Addr::from(client));
     }
     (bytes[0] & 0xfe) == 0xfc || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)
 }
@@ -406,6 +349,49 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where this file's `image_url` and `address::image_url` answer differently, so that a change to either shows
+    /// here.
+    #[test]
+    fn the_notifications_check_of_a_picture_is_not_the_fetchs() {
+        let both = |raw: &str| {
+            (
+                image_url(Some(raw)).is_some(),
+                crate::address::image_url(raw).is_some(),
+            )
+        };
+        for agreed in [
+            "https://cdn.example/a.png",
+            "https://cdn.example:443/a.png",
+            "https://[2001:4860:4860::8888]/a.png",
+        ] {
+            assert_eq!(both(agreed), (true, true), "{agreed}");
+        }
+        for agreed in [
+            "http://cdn.example/a.png",
+            "https://cdn.example:8443/a.png",
+            "https://user@cdn.example/a.png",
+            "https://127.0.0.1/a.png",
+            "https://2130706433/a.png",
+            "https://[::1]/a.png",
+            "https://[2001:db8::1]/a.png",
+            "https://[fec0::1]/a.png",
+        ] {
+            assert_eq!(both(agreed), (false, false), "{agreed}");
+        }
+        // Special-purpose IPv6 blocks only the fetch's table has, and spellings only the fetch refuses as written.
+        for looser_here in [
+            "https://[100::1]/a.png",
+            "https://[3fff::1]/a.png",
+            "https://[5f00::1]/a.png",
+            "https://[64:ff9b:1::1]/a.png",
+            "https://[2001:2::1]/a.png",
+            "https://cdn.example\\@127.0.0.1/a.png",
+            "https://cdn.example/a b.png",
+        ] {
+            assert_eq!(both(looser_here), (true, false), "{looser_here}");
+        }
+    }
 
     #[test]
     fn one_line_collapses_white_space_drops_spoofing_characters_and_caps() {

@@ -33,12 +33,14 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 
 | From | To | Notes |
 | --- | --- | --- |
-| `notify/sanitize.rs`: the stripping of control and direction characters, `single_line`, the name and URL sanitisers | `text.rs` | `link_previews/text.rs` and `people/address.rs` have their own copies of parts: one definition, their tests kept |
-| `notify/shared.rs`: `is_location`, `shared_contact`; `notify/sanitize.rs`: `is_giphy_envelope`; `media/giphy.rs`: `gif_url` | `content.rs` | What a text message is besides text. Phase 4 adds the view model's `content` on top |
-| `people/address.rs`, `notify/sanitize.rs`: the tables of addresses that are not public | `hosts.rs` | two copies today |
-| `link_previews/text.rs`: `display_host`; `desktop/links.rs`: the app's schemes and the longest link | `links.rs` | Phase 4 adds the allow-list and the IDN warning from the front end |
+| `notify/sanitize.rs` | `text.rs` | Done in P1.6, whole. The app names it `notify::sanitize` |
+| `link_previews/text.rs` | `preview_text.rs` | Done in P1.6, whole, with `display_host`. The app names it `link_previews::text` |
+| `people/address.rs` | `address.rs`, `hosts.rs` | Done in P1.6. The tables of hosts that are not public are `hosts.rs` |
+| the tables of characters, three times in those files | `chars.rs` | Done in P1.6: one definition each |
+| `notify/shared.rs`: `is_location`, `shared_contact` | `content.rs` | Done in P1.6, whole. What a text message is besides text. `is_giphy_envelope` is still in `text.rs` and `gif_url` in `media/giphy.rs`: they join it when `media/giphy.rs` moves. Phase 4 adds the view model's `content` on top |
+| `preview_text.rs`: `display_host`; `desktop/links.rs`: the app's schemes and the longest link | `links.rs` | Phase 4 adds the allow-list and the IDN warning from the front end |
 | `push/config.rs`: `normalized_relay`; `people/refresh.rs`: `MAX_RELAYS` | `relays.rs` | Phase 4 adds the front end's relay rules |
-| `conversation/markdown.rs` | `markdown.rs` | It parses and bounds; it names `marmot-markdown` only |
+| `conversation/markdown.rs` | `markdown.rs` | Done in P1.6, behind the feature `markdown`. It parses and bounds; it names `marmot-markdown` only. `markdown_content_tokens` stays with the conversation: it asks `cgka-traits` what a chat message is |
 | `desktop/save.rs`: `sanitized_file_name_if_usable` | `files.rs` | `key_export/file.rs` uses it |
 | `search/mod.rs`: `fold`, `matches` | `search.rs` | the folding a query and a text share |
 | `ids.rs`: `endpoints`, and the parsing of hex that needs no MDK type | `ids.rs` | `normalize_member_ref` names `nostr` for NIP-19, which this crate may |

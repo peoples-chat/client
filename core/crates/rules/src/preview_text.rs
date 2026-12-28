@@ -7,28 +7,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
-/// U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069: `PeerDisplayText.strippingBidiControls`.
-fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-}
-
-/// Unicode's format characters (`Cf`).
-fn is_format(c: char) -> bool {
-    matches!(c,
-        '\u{00AD}' | '\u{0600}'..='\u{0605}' | '\u{061C}' | '\u{06DD}' | '\u{070F}' | '\u{0890}'..='\u{0891}'
-        | '\u{08E2}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}'
-        | '\u{2066}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}'
-        | '\u{13430}'..='\u{1343F}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}' | '\u{E0001}'
-        | '\u{E0020}'..='\u{E007F}')
-}
-
-/// Letters that draw nothing: Hangul fillers and the blank Braille pattern.
-fn is_blank_letter(c: char) -> bool {
-    matches!(
-        c,
-        '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}' | '\u{2800}'
-    )
-}
+use crate::chars::{is_bidi_control, is_invisible, keeps_text};
 
 /// The first `max` characters as the user sees them, and at most eight code points for each.
 fn bounded(text: &str, max: usize) -> String {
@@ -39,19 +18,9 @@ fn bounded(text: &str, max: usize) -> String {
 /// `ContentSanitizer.compactSingleLine`: one line, nothing invisible, at most `max` characters, no ellipsis. None when
 /// nothing is left.
 pub fn single_line(raw: &str, max: usize) -> Option<String> {
-    let visible: String = raw
-        .chars()
-        .filter(|&c| {
-            !(c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
-                && !is_bidi_control(c)
-                && !matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{2028}' | '\u{2029}')
-        })
-        .collect();
+    let visible: String = raw.chars().filter(|&c| keeps_text(c)).collect();
     let line = visible.split_whitespace().collect::<Vec<_>>().join(" ");
-    let line: String = line
-        .chars()
-        .filter(|&c| !is_format(c) && !is_blank_letter(c))
-        .collect();
+    let line: String = line.chars().filter(|&c| !is_invisible(c)).collect();
     let line = line.trim();
     (!line.is_empty()).then(|| bounded(line, max))
 }

@@ -128,7 +128,7 @@ shell ─────┘        │
 | Crate | May name | May not name |
 | --- | --- | --- |
 | `pc-wire` | `serde`, `specta` | anything else of ours, MDK, Tauri, `tokio` |
-| `pc-rules` | `pc-wire`, `url`, `unicode-*`, `marmot-markdown`, `nostr` for NIP-19 only | `tokio`, `marmot-app`, Tauri, the network, the file system |
+| `pc-rules` | `pc-wire`, `url`, `unicode-*`, `nostr` for NIP-19 only, and `marmot-markdown` behind the feature `markdown`, since it needs the Odin compiler | `tokio`, `marmot-app`, Tauri, the network, the file system |
 | `pc-meshcore` | `pc-wire`, `pc-rules`, `meshcore-rs`, `tokio-serial`, `cgka-traits` for the event id a packet rebuilds | `marmot-app`, `marmot-account`, Tauri, the other leaf crates |
 | `pc-calls` | `pc-wire`, `pc-rules`, `libwebrtc`, `image`, `jni` on Android for the engine's start | MDK, Tauri, the other leaf crates |
 | `pc-linking` | `pc-rules`, `nostr`, `nostr-sdk`, `transport-nostr-adapter`, `marmot-pairing` | `marmot-app`, Tauri, the other leaf crates |
@@ -385,7 +385,7 @@ paths too; those are Brian's to change, and each package lists them in its pull 
 | P1.3 | `pc-calls`, with the feature `calls-media`: the signals, the state machine, the media engine and libwebrtc. `system.rs` waits for its port (P2.2), since it speaks in the call plugin's types; the two-client call tests stay with the app until P1.9 | L | P1.1 | G1; `npm run test:calls-media` runs; the link arguments in `src-tauri/build.rs` still apply |
 | P1.4 | `pc-linking`: all of `linking/` but `device.rs`. Its fake relay is `testing.rs` behind the feature `test-support`, which the app's tests of `device.rs` turn on | M | P1.1 | G1 |
 | P1.5 | `pc-media`: `kinds`, `quality`, `thumbhash`, `waveform`, `video_dim`, `prepare` and `limits`, whose one number from MDK is written out and held by a test in the app. `shrink.rs` stays until its Tauri call is a port (`VideoShrinker`, P2.2) | M | P1.1 | G1 |
-| P1.6 | `pc-rules`: the Rust copies become one each (text sanitising, private hosts, the host shown for a link, relay addresses, Markdown bounds). See [file-map.md](file-map.md#pc-rules) | M | P1.1 | each rule has one definition in Rust; the tests of the copies all pass against it |
+| P1.6 | `pc-rules`. Done for what moved as whole files: `text.rs`, `preview_text.rs`, `address.rs`, `content.rs` and, behind the feature `markdown`, `markdown.rs`. What was the same in several of them is once: the tables of characters (`chars.rs`) and the IPv4 table (`hosts.rs`), each checked against every copy over all its inputs before the copies went. What answers differently stays two rules, with a test that lists where: the two checks of a picture's address (Q5). The rules that are parts of files (`display_host`'s neighbours in `desktop/links.rs`, `normalized_relay`, the file name, the search folding, `ids.rs`) come with their areas in P1.9. See [file-map.md](file-map.md#pc-rules) | M | P1.1 | each rule that is the same has one definition in Rust; the tests of the copies all pass against it |
 | P1.7 | `pc-marmot` | L | P1.1 | G1 |
 | P1.8 | `pc-testkit` | M | P1.7 | no test builds its own relay or runtime kit |
 | P1.9 | `pc-domain`, one pull request per group of 4.3 (nine). The 15 lines that reach into `commands`, `plugins` and `desktop` are cut as each group moves ([file-map.md](file-map.md#cuts)) | L each | P1.2 to P1.8 | G1; `src-tauri/src/` holds only what [file-map.md](file-map.md#what-stays-in-the-shell) lists, plus `commands/` |
@@ -477,7 +477,7 @@ next thousand and the next hundred, so that work on other things does not fail t
 | --- | --- | --- | --- |
 | G1 | The crates depend on each other only as 4.2 allows, and name only the outside crates it allows | A test over `cargo metadata` for the edges, and over `use` lines for the names. `marmot_app::` in `pc-domain` only in `native.rs` files and in a list of older files that may only shrink | P1.1, a crate at a time |
 | G2 | The wire does not change in phases 1 and 2 | `typescript_bindings_are_in_step` (exists); a pull request of those phases that changes `bindings.ts` is refused in review | now |
-| G3 | The shell is thin | A ceiling on the lines of Rust in `src-tauri/src/` (137,000 at the start, 131,000 after P1.2a, 124,000 after P1.4, 122,000 after P1.5, 115,000 after P1.3), and on the files there that name `marmot_app`, `marmot_account`, `cgka_traits`, `meshcore_rs` or `libwebrtc` (165 at the start, 160 after P1.2a, 151 after P1.3, none at P2.6) | P0.3, enforced fully at P2.6 |
+| G3 | The shell is thin | A ceiling on the lines of Rust in `src-tauri/src/` (137,000 at the start, 131,000 after P1.2a, 124,000 after P1.4, 122,000 after P1.5, 115,000 after P1.3, 113,000 after P1.6), and on the files there that name `marmot_app`, `marmot_account`, `cgka_traits`, `meshcore_rs` or `libwebrtc` (165 at the start, 160 after P1.2a, 151 after P1.3, none at P2.6) | P0.3, enforced fully at P2.6 |
 | G4 | The front end reads no protocol | In `src/` outside tests, the fake and `src/backend/bindings.ts`: no Nostr kind as a number, no read of `.tags`, `sourceEpoch`, `invalidationStatus` or an error's `details`, no bech32 code, no `setInterval` but in the files listed as moving only the screen. For each, a list of the files that still do (4, 4, 6, 3, 8, 31, and 6 that poll), which may only shrink | P0.3 |
 | G5 | The fake shrinks | A ceiling on the lines in `src/backend/fake/`, tests left out: 12,800 at the start (12,794 counted), 0 at P4.25 | P0.3 |
 | G6 | The web view stores only looks | The files that may use the web view's storage are listed (eight: theme, language, the list's width, the recent and quick emoji, `developer.enabled.*`). The 21 other files that do, and the 24 keys with `wall.enabled`, are lists that may only shrink | P0.3 |
@@ -585,6 +585,12 @@ test with a fixture.
 - **Q3.** Answered on 2026-12-28: no named reviewers. The review is kept by hand (section 2, P2.7).
 - **Q4.** C-5: a sent message that was invalidated and that a recipient confirmed. `deliveryState` shows it as failed,
   `sendStatus` as sent. Which is right?
+- **Q5.** A picture's address is checked twice, differently: `text::image_url` for a notification's picture and
+  `address::image_url` before a fetch (both in `pc-rules` since P1.6). The second refuses more: five special-purpose
+  IPv6 blocks, a backslash, a space inside. The test `the_notifications_check_of_a_picture_is_not_the_fetchs` lists the
+  cases. Should notifications use the stricter one? Recommended: yes. It is a change of behaviour, so it is not done
+  in a move. The same goes for the three ways a line is cut to length (by scalars in `text.rs`, by what a reader sees as
+  one character in `preview_text.rs`): one rule or three?
 
 ## 11. First steps
 
@@ -594,6 +600,6 @@ Both pull requests are merged, so nothing waits.
    `git diff --stat b31aea7e -- src-tauri/src plugins fake-radio core`.
 2. Commit this folder (P0.1). No other document and no test names a file in it, so nothing else changes.
 3. P0.2 on each machine that had the proof of concept checked out.
-4. Answer Q4 before P4.9.
+4. Answer Q4 before P4.9, and Q5 before the slice that takes the rules of a profile's fields (O-32).
 5. Open an issue for each package of phase 0 and phase 1 from section 6, each naming what it depends on. Start one
    only when this folder is on `main`, since the issue tells whoever does it to read it.
