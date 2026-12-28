@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppProvider } from "../../app/context";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend } from "../../backend/fake";
 import { createFakeWall } from "../../backend/fake/wall";
 import { mostUp, type WallPiece, wallKinds } from "../../backend/wall";
+import { backendAccounts } from "../settings/account/rules";
+import { DeveloperPage } from "../settings/system/DeveloperPage";
+import { setWallEnabled, wallEnabled, wallEnabledKey } from "./enabled";
 import { guess, linkIn, siteOf, sites } from "./links";
 import { pieceOf } from "./look";
 import { chatSize, dimensions, hang } from "./things";
-import { linkToThing } from "./WallSection";
+import { linkToThing, useWallBackend } from "./WallSection";
 
 const piece = (id: string, more: Partial<WallPiece> = {}): WallPiece => ({ id, kind: "music", title: "x", by: "", why: "", url: null, cover: null, size: null, ...more });
 
@@ -82,5 +89,73 @@ describe("how it hangs", () => {
 
   it("is never taller in a chat than there is room for", () => {
     for (const kind of wallKinds) for (const aspect of [null, 0.5, 1, 2]) expect(chatSize(piece("a", { kind }), aspect).height).toBeLessThan(233);
+  });
+});
+
+describe("the Developer tools toggle", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setWallEnabled(false);
+  });
+  afterEach(() => cleanup());
+
+  it("is off by default, and kept on the device", () => {
+    expect(wallEnabled()).toBe(false);
+    setWallEnabled(true);
+    expect(localStorage.getItem(wallEnabledKey)).toBe("true");
+    expect(wallEnabled()).toBe(true);
+    setWallEnabled(false);
+    expect(localStorage.getItem(wallEnabledKey)).toBeNull();
+    expect(wallEnabled()).toBe(false);
+  });
+
+  it("gates useWallBackend even when Backend.wall is present, and stays null without Backend.wall", () => {
+    const wall = createFakeWall();
+    const withWall = createFakeBackend();
+    withWall.wall = wall;
+    const withoutWall = createFakeBackend();
+    let seen: ReturnType<typeof useWallBackend> = null;
+    function Probe() {
+      seen = useWallBackend();
+      return null;
+    }
+
+    const view = render(
+      <BackendProvider backend={withWall}>
+        <Probe />
+      </BackendProvider>,
+    );
+    expect(seen).toBeNull();
+    act(() => setWallEnabled(true));
+    expect(seen).toBe(wall);
+    act(() => setWallEnabled(false));
+    expect(seen).toBeNull();
+
+    view.rerender(
+      <BackendProvider backend={withoutWall}>
+        <Probe />
+      </BackendProvider>,
+    );
+    act(() => setWallEnabled(true));
+    expect(seen).toBeNull();
+  });
+
+  it("can be toggled in Developer tools", () => {
+    const backend = createFakeBackend();
+    render(
+      <BackendProvider backend={backend}>
+        <AppProvider accounts={backendAccounts(backend)}>
+          <DeveloperPage />
+        </AppProvider>
+      </BackendProvider>,
+    );
+    const toggle = screen.getByTestId("wall-experimental");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(wallEnabled()).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(wallEnabled()).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import { useLoad } from "../../../backend/hooks";
 import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { InfoCard, ListRow, SectionHeading, SwitchRow } from "../../../ui";
 import { setCallsEnabled, useCallsEnabled } from "../../calls/enabled";
+import { setWallEnabled, useWallEnabled } from "../../wall/enabled";
 import { KeyPackages } from "./KeyPackages";
 import { developerMode, exporterSummary, setDeveloperMode } from "./rules";
 import { Scoped } from "./Scoped";
@@ -60,6 +61,7 @@ export function DeveloperPage() {
       />
       <Footer>{t("systemSettings.developer-mode-footer")}</Footer>
       <CallsSwitch />
+      <WallSwitch />
       {enabled && (
         <>
           <UsageDiagnostics />
@@ -95,6 +97,24 @@ function CallsSwitch() {
         onChange={setCallsEnabled}
       />
       <Footer>{t("systemSettings.calls-experimental-footer")}</Footer>
+    </>
+  );
+}
+
+/** Profile wall (experimental): off on this device until turned on here (docs/wall-plan.md). */
+function WallSwitch() {
+  const t = useT();
+  const enabled = useWallEnabled();
+  return (
+    <>
+      <SwitchRow
+        icon="picture"
+        label={t("systemSettings.wall-experimental")}
+        checked={enabled}
+        data-testid="wall-experimental"
+        onChange={setWallEnabled}
+      />
+      <Footer>{t("systemSettings.wall-experimental-footer")}</Footer>
     </>
   );
 }

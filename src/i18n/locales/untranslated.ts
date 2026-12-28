@@ -1436,6 +1436,8 @@ export const untranslated: Missing = {
   "systemSettings.download-by-type": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.download-custom": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.auto-download-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "systemSettings.wall-experimental": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "systemSettings.wall-experimental-footer": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.relay-health": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.relays-connected": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.relays-connecting": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

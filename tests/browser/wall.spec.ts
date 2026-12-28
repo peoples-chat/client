@@ -47,6 +47,33 @@ test("off: there is no wall anywhere, and none of it is loaded", async ({ page }
   expect(loaded.filter((url) => /wall\/(Own|Somebodys|ChatThing|renderer|meshes)|objects\/wall|styles\/wall/.test(url))).toEqual([]);
 });
 
+test("turning Profile wall (experimental) on in Developer tools shows the wall, and off hides it", async ({ page }, info) => {
+  await page.goto("/");
+  await toSettings(page, info.project.name.startsWith("desktop"));
+  await page.getByTestId("settings-advanced").click();
+  await page.getByTestId("settings-developer").click();
+  const toggle = page.getByTestId("wall-experimental");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(await page.evaluate(() => localStorage.getItem("wall.enabled"))).toBe("true");
+
+  await page.goto("/");
+  await openDetails(page, "Ana");
+  await expect(page.getByTestId("somebodys-wall")).toBeVisible();
+
+  await page.goto("/");
+  await toSettings(page, info.project.name.startsWith("desktop"));
+  await page.getByTestId("settings-advanced").click();
+  await page.getByTestId("settings-developer").click();
+  await page.getByTestId("wall-experimental").click();
+  await expect(page.getByTestId("wall-experimental")).not.toBeChecked();
+
+  await page.goto("/");
+  await openDetails(page, "Ana");
+  await expect(page.getByTestId("somebodys-wall")).toHaveCount(0);
+});
+
 test("somebody's wall hangs on their details, and a press brings a thing closer", async ({ page }, info) => {
   await page.goto("/?wall");
   await openDetails(page, "Ana");

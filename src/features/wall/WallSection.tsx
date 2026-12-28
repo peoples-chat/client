@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// No White Noise source. NOT IN THE APP YET: the wall waits for its back end (docs/wall-plan.md). Where it goes in the app is here:
-// each of these is nothing at all while `backend.wall` is missing, and then none of the wall's code is loaded either.
+// No White Noise source. NOT IN THE APP YET: the wall waits for its back end (docs/wall-plan.md) and is off behind
+// "Profile wall (experimental)" in Developer tools. Where it goes in the app is here: each of these is nothing at all while
+// the toggle is off or `backend.wall` is missing, and then none of the wall's code is loaded either.
 import { lazy, Suspense } from "react";
 import { useOptionalBackend } from "../../backend/context";
 import type { WallBackend } from "../../backend/wall";
 import { useChatScope } from "../chats/useChats";
+import { useWallEnabled } from "./enabled";
 import { linkIn, siteOf } from "./links";
 
 const SomebodysWall = lazy(() => import("./SomebodysWall"));
@@ -12,7 +14,11 @@ const OwnWall = lazy(() => import("./OwnWall"));
 const ChatThing = lazy(() => import("./ChatThing"));
 
 /** The back end of the walls, or null: then there is no wall anywhere. */
-export const useWallBackend = (): WallBackend | null => useOptionalBackend()?.wall ?? null;
+export function useWallBackend(): WallBackend | null {
+  const enabled = useWallEnabled();
+  const wall = useOptionalBackend()?.wall ?? null;
+  return enabled ? wall : null;
+}
 
 /** On somebody's profile, and in the details of the chat with them. */
 export function SomebodysWallSection(props: { scopeId: string; accountIdHex: string; name: string }) {

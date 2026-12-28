@@ -10,21 +10,29 @@ A link to such a thing in a chat can become the object too, in place of its prev
 
 ## 1. See it
 
-- `npm run dev`, then `http://localhost:1420/?wall`: Ana's and Ben's walls (chat, then its details), and one's own under
-  Settings, on the profile.
+- `npm run dev`, then turn on **Profile wall (experimental)** under Settings → Advanced → Developer tools (or open
+  `http://localhost:1420/?wall`): Ana's and Ben's walls (chat, then its details), and one's own under Settings, on the
+  profile.
 - `http://localhost:1420/tests/browser/previews/index.html?set=things&wall&previews`: links in a chat that are things.
-- `npm run test:browser -- tests/browser/wall.spec.ts` checks both, and that without `?wall` there is nothing.
+- `npm run test:browser -- tests/browser/wall.spec.ts` checks both, the Developer tools toggle, and that while off there is
+  nothing.
 
 ## 2. The switch
 
-`Backend.wall` in `src/backend/backend.ts` is optional. Only the browser's fake sets it, at `/?wall`. `createTauriBackend` in
-`src/backend/tauri.ts` does not, and that alone keeps the wall off. There is no other flag. When it is set there, the wall
-is on everywhere at once.
+Two things keep the wall off by default:
+
+1. **The Developer tools toggle** (`src/features/wall/enabled.ts`, mounted in `src/features/settings/system/DeveloperPage.tsx`):
+   **Profile wall (experimental)** is off on every device until turned on there (`wall.enabled` in device storage, or `/?wall`
+   in the browser build).
+2. **`Backend.wall` in `src/backend/backend.ts`** is optional. The browser's fake sets it; `createTauriBackend` in
+   `src/backend/tauri.ts` does not. When the real back end is wired up there, the wall still stays off until the Developer
+   tools toggle is turned on.
 
 | File | What it holds |
 | --- | --- |
 | `src/backend/wall.ts` | **The interface to build**, with what each call promises |
 | `src/backend/fake/wall.ts` | A small working example of it, in memory |
+| `src/features/wall/enabled.ts` | The per-device feature toggle (`wall.enabled`) |
 | `src/features/wall/WallSection.tsx` | The only way in: every place in the app mounts something from here |
 | `src/features/profile/ProfileSheet.tsx`, `src/features/chats/details/ChatDetails.tsx` | Where somebody's wall goes |
 | `src/features/profile/OwnProfilePage.tsx` | Where one's own goes |
@@ -123,8 +131,10 @@ takes its cover's shape.
 ## 8. Turn it on
 
 1. Build the commands in Rust with their tests, run `npm run bindings`, and write `src/backend/wall.ts` as a thin layer over them.
-2. Set `wall` in `createTauriBackend`.
-3. In `tests/browser/wall.spec.ts`, the test that starts with "off" goes. So does `src/wall-plan.test.ts`, with this document.
+2. Set `wall` in `createTauriBackend`. The wall is then testable on real devices by turning on **Profile wall (experimental)**
+   in Developer tools.
+3. When it is ready for everybody, remove the Developer tools toggle (`src/features/wall/enabled.ts`), the `off` test in
+   `tests/browser/wall.spec.ts`, and `src/wall-plan.test.ts` with this document.
 4. Look at it on a real iPhone, an Android phone and a computer: the objects need WebGL, and five of them on a screen is the most.
 5. Add the six things to "Objects" in `docs/brand.md`: they are real, as the stamp and the polaroids are.
 6. Have the translations read: only English and Danish are written, the other languages show English.

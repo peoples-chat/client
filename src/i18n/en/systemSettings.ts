@@ -266,6 +266,8 @@ export const systemSettings = {
   "developer-mode-footer": "Enable technical tools for this profile.",
   "calls-experimental": "Calls (experimental)",
   "calls-experimental-footer": "Start voice and video calls from this device. Incoming calls ring either way.",
+  "wall-experimental": "Profile wall (experimental)",
+  "wall-experimental-footer": "Glue things you love onto your profile and see other people's walls on this device.",
   "usage-diagnostics": "Usage and diagnostics",
   "exporter-summary": "Usage: {usage}. Diagnostics: {diagnostics}.",
   "exporter-disabled": "Off",

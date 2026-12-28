@@ -2947,6 +2947,8 @@ export const da: Translation = {
   "systemSettings.developer-mode-footer": "Slå tekniske værktøjer til for denne profil.",
   "systemSettings.calls-experimental": "Opkald (eksperimentelt)",
   "systemSettings.calls-experimental-footer": "Start tale- og videoopkald fra denne enhed. Indgående opkald ringer uanset hvad.",
+  "systemSettings.wall-experimental": "Profilvæg (eksperimentelt)",
+  "systemSettings.wall-experimental-footer": "Lim ting du elsker op på din profil, og se andres vægge på denne enhed.",
   "systemSettings.usage-diagnostics": "Brug og diagnosticering",
   "systemSettings.exporter-summary": "Brug: {usage}. Diagnosticering: {diagnostics}.",
   "systemSettings.exporter-disabled": "Fra",

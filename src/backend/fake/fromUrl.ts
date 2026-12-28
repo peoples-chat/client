@@ -44,6 +44,7 @@ import {
 import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone, fakePush } from ".";
 import type { FakePush } from "./areas/phone";
 import { fakeLibrary, fakeShare } from "./areas/share";
+import { setWallEnabled } from "../../features/wall/enabled";
 import { createFakeWall } from "./wall";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
@@ -115,7 +116,8 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
       ...(updater !== null && { updatesOff: updater as UpdatesOff }),
     });
   if (isNew) backend.setAccounts([]);
-  if (params.has("wall")) backend.wall = createFakeWall();
+  backend.wall = createFakeWall();
+  if (params.has("wall")) setWallEnabled(true);
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");
   if (diagnostics !== null && diagnostics !== "ask") throw new Error(`There is no diagnostics=${diagnostics}`);
