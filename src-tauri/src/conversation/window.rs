@@ -20,7 +20,7 @@ use crate::{
     chats::{AvatarAsset, ConversationPresentation, EpochMs, GroupLifecycleState, SelectedAvatar},
     error::CommandError,
     ids::optional_message_id_hex,
-    ipc::{U64Text, redact, saturating_u32},
+    ipc::{U64Text, from_native, redact, saturating_u32},
     messages::DraftRevisions,
     radio::{
         overlay::{ChatOverlay, Neighbors, RadioOverlay, RadioRow, Slot, neighbors, place},

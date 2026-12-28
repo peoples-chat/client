@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::query::into_native;
-use crate::ipc::{SelfMembership, U64Text, redact};
+use crate::ipc::{SelfMembership, U64Text, from_native, redact};
 use crate::radio::{
     overlay::{RadioRow, RowRadio},
     view::MessageRadio,
@@ -18,23 +18,6 @@ use crate::radio::{
 /// A count that is only shown.
 fn count(value: u64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
-}
-
-/// An enum that is the same in MDK, converted from it.
-macro_rules! from_native {
-    ($(#[$meta:meta])* $name:ident from $native:path { $($(#[$variant_meta:meta])* $variant:ident),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
-        #[serde(rename_all = "camelCase")]
-        pub enum $name { $($(#[$variant_meta])* $variant),+ }
-
-        impl From<$native> for $name {
-            fn from(value: $native) -> Self {
-                type Native = $native;
-                match value { $(Native::$variant => Self::$variant),+ }
-            }
-        }
-    };
 }
 
 /// Unix milliseconds. JavaScript counts them exactly.

@@ -9,6 +9,20 @@
         "serde_json"
       ]
     },
+    "rules": {
+      "dependencies": [
+        "marmot-markdown",
+        "nostr",
+        "pc-wire",
+        "serde",
+        "specta",
+        "unicode-segmentation",
+        "url"
+      ],
+      "devDependencies": [
+        "serde_json"
+      ]
+    },
     "meshcore": {
       "dependencies": [
         "async-trait",
@@ -100,7 +114,7 @@
     }
   },
   "shell": {
-    "rustLines": 115000,
+    "rustLines": 113000,
     "filesNamingProtocolCrates": 151
   },
   "fakeLines": 12800,

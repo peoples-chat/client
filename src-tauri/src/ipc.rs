@@ -14,8 +14,8 @@ use crate::{
 
 // `U64Text`, `redact!` and `saturating_u32` are in the crate pc-wire (docs/core-split/README.md, phase 1): every crate of
 // the core uses them. The areas here still name them through this module.
-pub(crate) use pc_wire::redact;
 pub use pc_wire::{U64Text, saturating_u32};
+pub(crate) use pc_wire::{from_native, redact};
 
 /// The account's own membership in a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]

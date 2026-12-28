@@ -172,7 +172,7 @@ fn act(service: &Arc<CallService>, actions: Vec<Action>) {
 }
 
 /// How the system's call screen names the other person: their name or the user's label for them, else a short npub. As
-/// a notification names a sender (notify/sanitize.rs).
+/// a notification names a sender (pc-rules' text.rs).
 async fn name_of(app: &AppHandle, peer: &str) -> String {
     let known = async {
         let lease = app.state::<AppRuntime>().lease().ok()?;

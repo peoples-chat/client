@@ -8,7 +8,7 @@ use specta::Type;
 
 use crate::{
     error::MediaAttachmentRejectionKind,
-    ipc::{U64Text, redact},
+    ipc::{U64Text, from_native, redact},
 };
 
 from_native! {

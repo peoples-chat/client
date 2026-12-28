@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     chats::{DeletionSource, GroupSystemEvent, StickerRef},
-    ipc::{MessageTag, U64Text, message_tags, redact},
+    ipc::{MessageTag, U64Text, from_native, message_tags, redact},
 };
 
 /// A count that is only shown.

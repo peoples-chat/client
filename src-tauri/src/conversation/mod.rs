@@ -2,23 +2,6 @@
 //! Conversation windows: what their messages are on the wire, and what changed in a window. The commands are in
 //! commands/conversation.rs. See docs/conversation.md.
 
-/// An enum that is the same in MDK, converted from it.
-macro_rules! from_native {
-    ($(#[$meta:meta])* $name:ident from $native:path { $($(#[$variant_meta:meta])* $variant:ident),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
-        #[serde(rename_all = "camelCase")]
-        pub enum $name { $($(#[$variant_meta])* $variant),+ }
-
-        impl From<$native> for $name {
-            fn from(value: $native) -> Self {
-                type Native = $native;
-                match value { $(Native::$variant => Self::$variant),+ }
-            }
-        }
-    };
-}
-
 mod cache;
 mod markdown;
 mod media;

@@ -8,7 +8,7 @@ import { displayName, imageUrl, isNonPublicHost, multilineText } from "../onboar
 import { singleLine } from "../chats/text";
 import { webHost } from "../lock/links";
 
-/** A well-formed Nostr address (NIP-05) on a public host, as `profile_address` in src-tauri/src/people/address.rs. */
+/** A well-formed Nostr address (NIP-05) on a public host, as `profile_address` in core/crates/rules/src/address.rs. */
 export function profileAddress(raw: string | null | undefined): string | null {
   // Invisible characters are kept there, and then refused; a cut one could be another address.
   const text = singleLine(raw, 255)?.toLowerCase() ?? "";

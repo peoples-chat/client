@@ -9,7 +9,7 @@ of its pictures and the relays of the post the user's IP address, and that they 
 | --- | --- | --- |
 | `src-tauri/src/link_previews/mod.rs` | The page fetch, its cache, three loads at a time, the setting in memory | `ios/Conversation/LinkPreviewLoader.swift`, `mac/Core/LinkPreview/LinkPreviewLoader.swift` |
 | `src-tauri/src/link_previews/metadata.rs` | Title, summary and picture out of the page's `<head>` | `ios/Conversation/LinkPreviewMetadata.swift`, `mac/Core/LinkPreview/LinkPreviewMetadata.swift` |
-| `src-tauri/src/link_previews/text.rs` | Text from others made one safe, bounded line | `ios-shared/ContentSanitizer.swift`, `mac/Core/PeerDisplayText.swift` |
+| `core/crates/rules/src/preview_text.rs` (`pc-rules`), as `link_previews::text` | Text from others made one safe, bounded line | `ios-shared/ContentSanitizer.swift`, `mac/Core/PeerDisplayText.swift` |
 | `src-tauri/src/link_previews/nostr.rs` | The card of a signed event MDK hands back | `mac/Core/LinkPreview/NostrEventPreview.swift` |
 | `src-tauri/src/link_previews/settings.rs` | `link-preview-preferences.json` beside MDK's folder | `mac/Core/LinkPreview/LinkPreviewPreference.swift`, `ios/Conversation/LinkPreviewSettingsStore.swift` |
 | `src-tauri/src/people/fetch.rs` | The pinned HTTPS fetch every address somebody else chose goes through | `ios-shared/PinnedHTTPSFetcher.swift` |

@@ -10,7 +10,7 @@ the messages, their order, the title, who people are and what the account may do
 | `conversation/window.rs` | `ConversationWindowUpdate`, `ConversationDiff`, which makes it, and what a window has beside its messages |
 | `conversation/timeline.rs` | One message, named as MarmotKit's `TimelineMessageRecordFfi` |
 | `conversation/cache.rs` | The converted messages of a window |
-| `conversation/markdown.rs` | The parsed text of a message |
+| `conversation/markdown.rs`, and `markdown.rs` of the crate `pc-rules` (`core/crates/rules/src/`) | The parsed text of a message: which messages have it, and the parsing with its bounds |
 | `conversation/media.rs` | The attachments a message names |
 | `src/backend/conversation.ts` | `applyConversationUpdate`: puts the differences together |
 

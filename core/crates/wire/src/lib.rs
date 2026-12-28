@@ -20,6 +20,25 @@ macro_rules! redact {
     };
 }
 
+/// An enum that is the same in another crate, such as MDK, converted from it: the same variants, camelCase on the
+/// wire. The crate that uses it names `serde` and `specta`.
+#[macro_export]
+macro_rules! from_native {
+    ($(#[$meta:meta])* $name:ident from $native:path { $($(#[$variant_meta:meta])* $variant:ident),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::specta::Type)]
+        #[serde(rename_all = "camelCase")]
+        pub enum $name { $($(#[$variant_meta])* $variant),+ }
+
+        impl From<$native> for $name {
+            fn from(value: $native) -> Self {
+                type Native = $native;
+                match value { $(Native::$variant => Self::$variant),+ }
+            }
+        }
+    };
+}
+
 /// A count that is only shown: the largest `u32` when it does not fit.
 pub fn saturating_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)

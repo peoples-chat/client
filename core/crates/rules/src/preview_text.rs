@@ -38,7 +38,7 @@ fn bounded(text: &str, max: usize) -> String {
 
 /// `ContentSanitizer.compactSingleLine`: one line, nothing invisible, at most `max` characters, no ellipsis. None when
 /// nothing is left.
-pub(crate) fn single_line(raw: &str, max: usize) -> Option<String> {
+pub fn single_line(raw: &str, max: usize) -> Option<String> {
     let visible: String = raw
         .chars()
         .filter(|&c| {
@@ -57,7 +57,7 @@ pub(crate) fn single_line(raw: &str, max: usize) -> Option<String> {
 }
 
 /// `PeerDisplayText.sanitize`: without direction, control and line-separator characters, and never blank.
-pub(crate) fn peer_text(raw: &str) -> Option<String> {
+pub fn peer_text(raw: &str) -> Option<String> {
     let text: String = raw
         .chars()
         .filter(|&c| {
@@ -68,13 +68,13 @@ pub(crate) fn peer_text(raw: &str) -> Option<String> {
 }
 
 /// `NostrEventPreview.singleLine`: whitespace made single spaces, then `peer_text`, then at most `max` characters.
-pub(crate) fn peer_line(raw: &str, max: usize) -> Option<String> {
+pub fn peer_line(raw: &str, max: usize) -> Option<String> {
     let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     peer_text(&collapsed).map(|text| text.graphemes(true).take(max).collect())
 }
 
 /// `MarkdownMentionText.shortBech32`: `npub1abcdefg...wxyz` for anything longer than 16.
-pub(crate) fn short_bech32(bech32: &str) -> String {
+pub fn short_bech32(bech32: &str) -> String {
     let chars: Vec<char> = bech32.chars().collect();
     if chars.len() <= 16 {
         return bech32.to_owned();
@@ -115,7 +115,7 @@ fn shorten_references(text: &str) -> String {
 
 /// `NostrEventPreview.noteText`: a note as its card draws it. Newlines stay, at most one empty line in a row, every
 /// `nostr:` reference short, and at most 600 characters, with `…` when it is cut.
-pub(crate) fn note_text(content: &str, max: usize) -> String {
+pub fn note_text(content: &str, max: usize) -> String {
     let filtered: String = content
         .chars()
         .filter(|&c| {
@@ -141,7 +141,7 @@ pub(crate) fn note_text(content: &str, max: usize) -> String {
 }
 
 /// How a link's host is shown: without `www.`, safe, and at most 64 characters (`LinkPreviewCardContent.host`).
-pub(crate) fn display_host(host: &str) -> Option<String> {
+pub fn display_host(host: &str) -> Option<String> {
     let shown = if host.to_lowercase().starts_with("www.") {
         &host[4..]
     } else {

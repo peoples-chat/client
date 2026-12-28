@@ -13,7 +13,7 @@ const MAX_IMAGE_URL_BYTES: usize = 2048;
 const MAX_GROUP_NAME_SCALARS: usize = 800;
 
 /// The name and the domain, in lowercase, of a well-formed Nostr address (NIP-05) on a public host.
-pub(crate) fn profile_address(raw: &str) -> Option<(String, String)> {
+pub fn profile_address(raw: &str) -> Option<(String, String)> {
     let stripped: String = raw.chars().filter(|c| keeps_text(*c)).collect();
     let text = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() || text.len() > MAX_PROFILE_ADDRESS_BYTES {
@@ -25,7 +25,7 @@ pub(crate) fn profile_address(raw: &str) -> Option<(String, String)> {
 }
 
 /// An address a picture may be fetched from: HTTPS, at the usual port of a public host.
-pub(crate) fn image_url(raw: &str) -> Option<Url> {
+pub fn image_url(raw: &str) -> Option<Url> {
     const SCHEME: &str = "https://";
     let text = raw.trim();
     if text.len() > MAX_IMAGE_URL_BYTES
@@ -59,14 +59,14 @@ pub(crate) fn image_url(raw: &str) -> Option<Url> {
 }
 
 /// A 32-byte id in lowercase hex.
-pub(crate) fn hex32(raw: &str) -> Option<String> {
+pub fn hex32(raw: &str) -> Option<String> {
     let text = raw.trim();
     (text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| text.to_ascii_lowercase())
 }
 
 /// A group's name as one line of visible text, or none. The screen cuts it to the room it has.
-pub(crate) fn group_name(raw: &str) -> Option<String> {
+pub fn group_name(raw: &str) -> Option<String> {
     let kept: String = raw.chars().filter(|c| keeps_text(*c)).collect();
     let line = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     let visible: String = line
@@ -158,7 +158,7 @@ fn is_domain(domain: &str) -> bool {
 
 /// Whether a host in an address is this machine's or a private network's, in any spelling. A name that has to be looked
 /// up is not: check what it resolves to with `is_non_public_resolved`.
-pub(crate) fn is_non_public_host(host: &str) -> bool {
+pub fn is_non_public_host(host: &str) -> bool {
     let name = host.trim_matches(['[', ']']).to_lowercase();
     let name = name.trim_end_matches('.');
     if name.is_empty() || name == "localhost" {
@@ -177,7 +177,7 @@ pub(crate) fn is_non_public_host(host: &str) -> bool {
 
 /// The same for what a host name resolved to. VPNs that answer DNS with made-up addresses take them from
 /// 198.18.0.0/15, so those may be used here.
-pub(crate) fn is_non_public_resolved(address: IpAddr) -> bool {
+pub fn is_non_public_resolved(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
             !matches!(address.octets(), [198, 18 | 19, ..]) && is_non_public_v4(address)

@@ -75,8 +75,6 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 log = "0.4"
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
-# Parses the Markdown of messages. marmot-app links it too, but does not export its types.
-marmot-markdown = { workspace = true }
 # Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
 # marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
 marmot-pairing = { workspace = true }
@@ -96,6 +94,9 @@ pc-media = { path = "../core/crates/media" }
 # Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
 # src/calls/ sends and hears the signals for an account.
 pc-calls = { path = "../core/crates/calls" }
+# Rules without an account or I/O (../core/crates/rules): text from other people made safe, which addresses may be
+# used, what a message is besides text, Markdown.
+pc-rules = { path = "../core/crates/rules", features = ["markdown"] }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }

@@ -2,7 +2,7 @@
 //! People: who was meant, searching, the people of the account's chats, profiles, follows and pictures. The commands are
 //! in commands/people.rs. See docs/people.md.
 
-mod address;
+use pc_rules::address;
 pub(crate) mod directory;
 mod fetch;
 mod nip05;

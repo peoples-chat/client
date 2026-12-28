@@ -37,7 +37,7 @@ the account's calls start, so this works while the page is away:
 | muted in the app | `CXSetMutedCallAction` | noted (Telecom lets no app set it) |
 
 - The other person is named as a notification names a sender: their name or the user's label for them, else a short npub
-  (`notify/sanitize.rs`).
+  (`pc-rules`, `text.rs`).
 - A call that is taken before the system heard of it (the call that won a glare, accepted at once) goes in as an outgoing
   call, so that it never rings.
 - A call whose connection failed is ended by the back end too, so that the other side hears it while the page is away.

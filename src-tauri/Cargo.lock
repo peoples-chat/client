@@ -5501,6 +5501,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-rules"
+version = "0.1.0"
+dependencies = [
+ "marmot-markdown",
+ "nostr 0.45.7",
+ "pc-wire",
+ "serde",
+ "serde_json",
+ "specta",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "pc-wire"
 version = "0.1.0"
 dependencies = [
@@ -5538,7 +5552,6 @@ dependencies = [
  "log",
  "marmot-account",
  "marmot-app",
- "marmot-markdown",
  "marmot-pairing",
  "meshcore-rs",
  "ndk-context",
@@ -5554,6 +5567,7 @@ dependencies = [
  "pc-linking",
  "pc-media",
  "pc-meshcore",
+ "pc-rules",
  "pc-wire",
  "peoples-chat-fake-radio",
  "percent-encoding",

@@ -10,7 +10,7 @@
 pub(crate) mod metadata;
 pub mod nostr;
 mod settings;
-pub(crate) mod text;
+pub(crate) use pc_rules::preview_text as text;
 
 use std::{
     collections::{HashMap, VecDeque},

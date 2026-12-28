@@ -11,9 +11,9 @@ pub mod policy;
 pub mod preferences;
 pub mod projection;
 pub mod radio;
-pub mod sanitize;
+pub use pc_rules::text as sanitize;
 pub mod service;
-pub mod shared;
+pub use pc_rules::content as shared;
 pub mod state;
 pub mod text;
 

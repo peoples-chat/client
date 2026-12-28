@@ -11,7 +11,7 @@ use super::address::image_url;
 use crate::{
     accounts::UserProfile,
     error::CommandError,
-    ipc::{U64Text, redact, saturating_u32},
+    ipc::{U64Text, from_native, redact, saturating_u32},
     runtime::OpenRuntime,
 };
 
@@ -114,23 +114,6 @@ pub(crate) fn cached_identities(
         .into_iter()
         .map(Into::into)
         .collect())
-}
-
-/// An enum that is the same in MDK, converted from it.
-macro_rules! from_native {
-    ($(#[$meta:meta])* $name:ident from $native:path { $($(#[$variant_meta:meta])* $variant:ident),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
-        #[serde(rename_all = "camelCase")]
-        pub enum $name { $($(#[$variant_meta])* $variant),+ }
-
-        impl From<$native> for $name {
-            fn from(value: $native) -> Self {
-                type Native = $native;
-                match value { $(Native::$variant => Self::$variant),+ }
-            }
-        }
-    };
 }
 
 from_native! {

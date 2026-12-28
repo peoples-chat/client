@@ -397,7 +397,7 @@ function canonicalMemberRef(memberRef: string): string {
   return bare.replace(/^\/+|\/+$/g, "").trim();
 }
 
-/** As `profile_address` in src-tauri/src/people/address.rs, as far as the fake needs it. */
+/** As `profile_address` in core/crates/rules/src/address.rs, as far as the fake needs it. */
 function profileAddress(text: string): string | null {
   const address = text.trim().toLowerCase();
   return /^[a-z0-9._+-]{1,64}@([a-z0-9][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(address) ? address : null;
