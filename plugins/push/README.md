@@ -7,7 +7,8 @@ empty: it only tells the app to fetch from its relays. MDK encrypts the token an
 | --- | --- |
 | `plugins/push/src/lib.rs` | `Push`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/push/ios`, `plugins/push/android` | Permission, token, rotation; on Android also the wake |
-| `src-tauri/src/push/wake/` | Android: what a push starts, and its tries ([below](#a-push-on-android)) |
+| `core/crates/domain/src/notify/push/wake/` | Android: what a push starts, and its tries ([below](#a-push-on-android)) |
+| `src-tauri/src/push/wake/android.rs` | The functions Kotlin calls those decisions through, and the Kotlin they call back |
 | `src-tauri/src/push/mod.rs`, `device.rs` | What the app gives the core: the plugin as its push device, the build's push server, and the tokens the system brings |
 | `core/crates/domain/src/ports/push.rs` | The core's port for the device's push service, and for the system's question |
 | `core/crates/domain/src/notify/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
@@ -58,7 +59,7 @@ first four when both settings are in its environment, and refuses a build that h
 
 Translated from White Noise's `PushWakeRecoveryCoordinator`, `PushWakeRecoveryScheduler`, `PushWakeRecoveryWorker`,
 `PushWakeAttemptBudget` and the push wake parts of `PushTokenStore`, `PushWakeRecoveryController` and
-`NotificationStreamForegroundService`. The decisions are Rust's (`src-tauri/src/push/wake/`, tested there); Kotlin carries
+`NotificationStreamForegroundService`. The decisions are Rust's (`core/crates/domain/src/notify/push/wake/`, tested there); Kotlin carries
 them out (`PushWake.kt`, `PushWakeWorker.kt`, and the background plugin's `ConnectionService`).
 
 - A push is written down first, "a wake is owed" (`push-wake.json` in the app's data folder), then handed on, in this order:

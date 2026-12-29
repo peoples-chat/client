@@ -217,8 +217,8 @@
     }
   },
   "shell": {
-    "rustLines": 27100,
-    "filesNamingProtocolCrates": 23
+    "rustLines": 25800,
+    "filesNamingProtocolCrates": 22
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {
@@ -550,6 +550,15 @@
     },
     "core/crates/domain/src/notify/preferences.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/notify/push/wake/attempt.rs": {
+      "ONE": "One try at what an Android push owes at a time in the process: its service, its job and its app start the same runtime."
+    },
+    "core/crates/domain/src/notify/push/wake/mod.rs": {
+      "SCHEDULE": "One query of Android's job queue and its enqueue at a time. A process has one queue, whichever core asks."
+    },
+    "core/crates/domain/src/notify/push/wake/store.rs": {
+      "LOCK": "One reader or writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/session/desktop/preferences.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."

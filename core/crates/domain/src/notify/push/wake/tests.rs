@@ -39,6 +39,15 @@ impl Persist for Memory {
     }
 }
 
+/// Runs what waits for nothing but its fakes.
+fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(future)
+}
+
 fn store() -> (WakeStore, Memory) {
     let memory = Memory::default();
     (WakeStore::new(memory.clone()), memory)
@@ -409,7 +418,7 @@ fn work_now<F>(
 where
     F: std::future::Future<Output = Result<(), Failed>>,
 {
-    tauri::async_runtime::block_on(work(
+    block_on(work(
         run_attempt_count,
         store,
         || allowed,
@@ -605,7 +614,7 @@ impl Recovery for FakeRecovery {
 }
 
 fn try_once(store: &WakeStore, recovery: &FakeRecovery, now: u64) -> Result<bool, Failed> {
-    tauri::async_runtime::block_on(attempt::run(store, recovery, || now))
+    block_on(attempt::run(store, recovery, || now))
 }
 
 #[test]

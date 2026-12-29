@@ -13,14 +13,14 @@ use super::store::{MAX_ATTEMPTS, Reservation, WakeStore};
 use crate::runtime::{AppRuntime, RuntimePhase};
 
 /// How long a try waits for the notifications a catch-up brings.
-pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The try failed; it cost one of the tries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Failed;
+pub struct Failed;
 
 /// What a try needs of the process.
-pub(crate) trait Recovery {
+pub trait Recovery {
     /// Starts the runtime, once; true when it runs. The notifications are followed from then on.
     fn start_runtime(&self) -> impl Future<Output = bool> + Send;
     /// MDK's catch-up of every account; true when it worked.
@@ -35,7 +35,7 @@ pub(crate) trait Recovery {
 static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Runs one try if a wake is owed and the budget allows it. Answers whether a notification came within ten seconds.
-pub(crate) async fn run(
+pub async fn run(
     store: &WakeStore,
     recovery: &impl Recovery,
     now_ms: impl Fn() -> u64,
@@ -58,9 +58,9 @@ pub(crate) async fn run(
 }
 
 /// The process's runtime, and the notifications it follows.
-pub(crate) struct ProcessRecovery {
-    pub(crate) runtime: AppRuntime,
-    pub(crate) handled: watch::Receiver<u64>,
+pub struct ProcessRecovery {
+    pub runtime: AppRuntime,
+    pub handled: watch::Receiver<u64>,
 }
 
 impl Recovery for ProcessRecovery {
@@ -89,11 +89,7 @@ impl Recovery for ProcessRecovery {
 }
 
 /// True once the count passes `before`, false after `timeout` or when nobody counts any more.
-pub(crate) async fn more_than(
-    mut handled: watch::Receiver<u64>,
-    before: u64,
-    timeout: Duration,
-) -> bool {
+pub async fn more_than(mut handled: watch::Receiver<u64>, before: u64, timeout: Duration) -> bool {
     tokio::time::timeout(timeout, handled.wait_for(|count| *count > before))
         .await
         .is_ok_and(|waited| waited.is_ok())

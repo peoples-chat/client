@@ -13,14 +13,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 /// Tries per episode: the service, the job and a running app share them.
-pub(crate) const MAX_ATTEMPTS: u32 = 4;
+pub const MAX_ATTEMPTS: u32 = 4;
 /// The first pause after a failed try; it doubles.
-pub(crate) const BACKOFF_MS: u64 = 30_000;
+pub const BACKOFF_MS: u64 = 30_000;
 /// The longest pause, and the cool-down after the last try.
-pub(crate) const MAX_BACKOFF_MS: u64 = 240_000;
+pub const MAX_BACKOFF_MS: u64 = 240_000;
 
 /// The file in the app's data folder.
-pub(crate) const FILE: &str = "push-wake.json";
+pub const FILE: &str = "push-wake.json";
 
 /// Every store in the process shares this, as White Noise's `PushTokenStore.LOCK`: a callback, the job and the service
 /// each open their own.
@@ -28,14 +28,14 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WakeState {
+pub struct WakeState {
     /// The last generation handed out, kept after the marker is cleared, so that a later wake is a new one.
-    pub(crate) sequence: u64,
+    pub sequence: u64,
     /// The generation owed; zero when nothing is.
-    pub(crate) pending: u64,
-    pub(crate) attempts: u32,
+    pub pending: u64,
+    pub attempts: u32,
     /// When the next try may start, in milliseconds since 1970; zero for now.
-    pub(crate) retry_at_ms: u64,
+    pub retry_at_ms: u64,
 }
 
 impl WakeState {
@@ -71,7 +71,7 @@ impl WakeState {
 }
 
 /// Where the state is kept.
-pub(crate) trait Persist: Send + Sync {
+pub trait Persist: Send + Sync {
     /// The state, or the empty one when there is none or it cannot be read.
     fn load(&self) -> WakeState;
     /// True once it is on disk.
@@ -79,10 +79,10 @@ pub(crate) trait Persist: Send + Sync {
 }
 
 /// A JSON file, written whole and then renamed into place, so a process that dies meanwhile leaves the old one.
-pub(crate) struct FilePersist(PathBuf);
+pub struct FilePersist(PathBuf);
 
 impl FilePersist {
-    pub(crate) fn in_folder(folder: &Path) -> Self {
+    pub fn in_folder(folder: &Path) -> Self {
         Self(folder.join(FILE))
     }
 }
@@ -105,25 +105,25 @@ impl Persist for FilePersist {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reservation {
+pub enum Reservation {
     Claimed,
     /// Nothing owed, the tries used up, or a pause still running.
     Rejected,
     PersistenceFailed,
 }
 
-pub(crate) struct WakeStore {
+pub struct WakeStore {
     persist: Box<dyn Persist>,
 }
 
 impl WakeStore {
-    pub(crate) fn new(persist: impl Persist + 'static) -> Self {
+    pub fn new(persist: impl Persist + 'static) -> Self {
         Self {
             persist: Box::new(persist),
         }
     }
 
-    pub(crate) fn in_folder(folder: &Path) -> Self {
+    pub fn in_folder(folder: &Path) -> Self {
         Self::new(FilePersist::in_folder(folder))
     }
 
@@ -142,26 +142,26 @@ impl WakeStore {
         self.persist.save(&state)
     }
 
-    pub(crate) fn pending(&self) -> bool {
+    pub fn pending(&self) -> bool {
         self.generation() != 0
     }
 
     /// The generation owed. A catch-up clears only the one it saw before it fetched: a wake during the fetch stays.
-    pub(crate) fn generation(&self) -> u64 {
+    pub fn generation(&self) -> u64 {
         self.read(|state| state.pending)
     }
 
-    pub(crate) fn attempts(&self) -> u32 {
+    pub fn attempts(&self) -> u32 {
         self.read(|state| state.attempts)
     }
 
-    pub(crate) fn retry_delay(&self, now_ms: u64) -> u64 {
+    pub fn retry_delay(&self, now_ms: u64) -> u64 {
         self.read(|state| state.retry_delay(now_ms))
     }
 
     /// Writes down a new wake.
     #[cfg(test)]
-    pub(crate) fn record(&self) -> bool {
+    pub fn record(&self) -> bool {
         self.write(|state| {
             state.record();
             true
@@ -169,7 +169,7 @@ impl WakeStore {
     }
 
     /// Writes down a new wake, and opens a new episode if the last one used its tries and its cool-down is over.
-    pub(crate) fn record_and_admit(&self, now_ms: u64) -> bool {
+    pub fn record_and_admit(&self, now_ms: u64) -> bool {
         self.write(|state| {
             state.record();
             if state.exhausted() && state.retry_delay(now_ms) == 0 {
@@ -180,7 +180,7 @@ impl WakeStore {
     }
 
     /// Clears `generation` if it is still the one owed. False when a newer one is, or it could not be written.
-    pub(crate) fn clear(&self, generation: u64) -> bool {
+    pub fn clear(&self, generation: u64) -> bool {
         if generation == 0 {
             return false;
         }
@@ -198,7 +198,7 @@ impl WakeStore {
     }
 
     /// Takes one try, if a wake is owed, tries are left and no pause runs. The last try starts the cool-down.
-    pub(crate) fn reserve(&self, now_ms: u64) -> Reservation {
+    pub fn reserve(&self, now_ms: u64) -> Reservation {
         let mut claimed = false;
         let written = self.write(|state| {
             if state.pending == 0 || state.exhausted() || state.retry_delay(now_ms) > 0 {
@@ -219,7 +219,7 @@ impl WakeStore {
     }
 
     /// A try failed: the next waits 30 s, then 60, 120 and 240.
-    pub(crate) fn defer(&self, now_ms: u64) -> bool {
+    pub fn defer(&self, now_ms: u64) -> bool {
         self.write(|state| {
             let doublings = state.attempts.saturating_sub(1).min(3);
             state.retry_at_ms = now_ms + (BACKOFF_MS << doublings);
@@ -228,7 +228,7 @@ impl WakeStore {
     }
 
     /// A try worked: the episode ends, even if a newer wake still asks for a fetch.
-    pub(crate) fn complete(&self) -> bool {
+    pub fn complete(&self) -> bool {
         self.write(|state| {
             state.reset_budget();
             true

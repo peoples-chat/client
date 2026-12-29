@@ -6,7 +6,7 @@
 #[cfg(any(test, feature = "push"))]
 mod device;
 /// Android's only: on iOS the notification extension gets the push.
-#[cfg(any(test, all(feature = "push", target_os = "android")))]
+#[cfg(all(feature = "push", target_os = "android"))]
 pub(crate) mod wake;
 
 use std::sync::Arc;

@@ -10,6 +10,7 @@ pub mod flow;
 pub mod off;
 pub mod restore;
 mod types;
+pub mod wake;
 
 use std::sync::Arc;
 
