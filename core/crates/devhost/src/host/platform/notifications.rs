@@ -4,6 +4,7 @@
 //! asked for the first time, its owner allows.
 //!
 //! One double for both ports that read the permission (`Notifier`, `PermissionAsker`), since a phone has one answer.
+//! A build with push asks through its push service instead (push.rs), which reads and changes the same answer.
 
 use std::{
     sync::{Mutex, MutexGuard, PoisonError},
@@ -41,12 +42,17 @@ impl Notifications {
         }
     }
 
+    /// What holds now, without asking.
+    pub(super) fn now(&self) -> Permission {
+        *lock(&self.permission)
+    }
+
     fn allowed(&self) -> bool {
-        *lock(&self.permission) == Permission::Granted
+        self.now() == Permission::Granted
     }
 
     /// The system's question. It is shown once: afterwards the answer stands, as on both systems.
-    fn ask(&self) -> Permission {
+    pub(super) fn ask(&self) -> Permission {
         let mut now = lock(&self.permission);
         if *now == Permission::NotDetermined {
             *now = Permission::Granted;
@@ -103,7 +109,7 @@ impl Notifier for Notifications {
     async fn action_done(&self, _: String, _: bool) {}
 
     async fn permission(&self) -> Option<Permission> {
-        Some(*lock(&self.permission))
+        Some(self.now())
     }
 
     async fn open_settings(&self) -> bool {
@@ -118,7 +124,7 @@ impl Notifier for Notifications {
 #[async_trait]
 impl PermissionAsker for Notifications {
     async fn permission(&self) -> Result<Option<Permission>, PushError> {
-        Ok(Some(*lock(&self.permission)))
+        Ok(Some(self.now()))
     }
 
     async fn request(&self) -> Result<Option<Permission>, PushError> {

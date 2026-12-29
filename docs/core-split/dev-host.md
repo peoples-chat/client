@@ -167,7 +167,7 @@ that is asked for again with other options is refused too.
 | `/?phone&notifications=denied`, `granted`; at first nobody was asked, and the owner allows when they are | `Notifier`, `PermissionAsker`: one double, since a phone has one answer. It keeps what it is given to show, with what waits for its delay apart from what is in the list | P3.2b |
 | `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `Picker` | |
 | `/?dialog`, `/?dialog=long-video` | `Picker` | |
-| `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase` | `PushDevice` | |
+| `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase`; without it the build has no push | `PushDevice`, with the phone's one answer about notifications. No push server is in a world: what a phone registers goes to the world's relay and stays there | P3.2c |
 | `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others | `Updater` | |
 | `/?calls=none` | no media engine | |
 | `/?previews` | a setting, and `Fetch` answers the pages the tests name | |

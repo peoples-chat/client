@@ -2,7 +2,7 @@
 // No White Noise source: White Noise has no dev host.
 //! The dev host over real sockets on this machine, as a page and a test's fixture reach it.
 
-use std::{collections::VecDeque, future::Future, sync::OnceLock};
+use std::{cell::RefCell, collections::VecDeque, future::Future, sync::OnceLock};
 
 use pc_domain::chats::people::pictures;
 use tokio::{
@@ -15,18 +15,43 @@ use super::*;
 
 /// One runtime for every test of this process: the cores' tasks start on the runtime that was named first
 /// (pc-marmot's executor.rs), so it has to outlive each test.
+///
+/// The test's dev hosts are ended before the test is, and with them their worlds, as the program ends its own
+/// (host/mod.rs). The runtime stays, so a core that still read its database when the last test's process left would
+/// have crashed it: SQLCipher frees what it has when a process leaves.
 fn on_the_runtime(test: impl Future<Output = ()>) {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RUNTIME
         .get_or_init(|| crate::host::runtime().expect("a runtime"))
-        .block_on(test);
+        .block_on(async {
+            test.await;
+            for (end, served) in HOSTS.take() {
+                let _ = end.send(());
+                served.await.expect("the dev host ends").expect("it served");
+            }
+        });
 }
 
-/// A dev host on a free port. Its port.
+/// A dev host of a test: what ends it, and its task.
+type Served = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<io::Result<()>>,
+);
+
+thread_local! {
+    /// The dev hosts of the test on this thread: `block_on` runs a test on the thread that called it.
+    static HOSTS: RefCell<Vec<Served>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A dev host on a free port, until the test ends. Its port.
 async fn host() -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listen");
     let port = listener.local_addr().expect("an address").port();
-    tokio::spawn(serve(listener));
+    let (end, ended) = tokio::sync::oneshot::channel::<()>();
+    let served = tokio::spawn(serve_until(listener, async {
+        let _ = ended.await;
+    }));
+    HOSTS.with_borrow_mut(|hosts| hosts.push((end, served)));
     port
 }
 
@@ -528,6 +553,131 @@ fn a_phone_s_notifications_are_as_its_address_says_and_its_owner_allows_when_ask
         assert_eq!(permission, Value::Null);
         let push = page.ask("push_status", Value::Null).await;
         assert_eq!(push["unavailable"], "unsupported", "{push}");
+    });
+}
+
+/// A new account of a world's page, as the commands name it.
+async fn new_account(page: &mut Page) -> Value {
+    let created = page
+        .ask("create_identity", json!({ "profile": null }))
+        .await;
+    json!({ "accountRef": created["account"]["label"] })
+}
+
+fn turned_on(account: &Value) -> Value {
+    json!({ "accountRef": account["accountRef"], "enabled": true })
+}
+
+#[test]
+fn a_phone_s_build_with_push_registers_with_the_token_its_system_gives() {
+    on_the_runtime(async {
+        let port = host().await;
+        let phones = [("", "apns"), ("android", "fcm")];
+        for (phone, platform) in phones {
+            let id = format!("a-world-with-push-on-{platform}");
+            let options = json!({ "phone": phone, "pushBuild": "" });
+            assert_eq!(make_world_as(port, &id, options).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let push = page.ask("push_status", Value::Null).await;
+            assert_eq!(push["platform"], platform, "{push}");
+            assert_eq!(push["unavailable"], Value::Null, "{push}");
+            assert_eq!(push["tokenReceived"], false, "{push}");
+
+            let account = new_account(&mut page).await;
+            assert_eq!(
+                page.ask("push_registration", account.clone()).await,
+                Value::Null
+            );
+            // Turning push on asks the owner, who allows, and the system for a token, which it gives.
+            let settings = page
+                .ask("set_native_push_enabled", turned_on(&account))
+                .await;
+            assert_eq!(settings["nativePushEnabled"], true, "{settings}");
+            page.until(|frame| frame["event"] == "pushStatusChanged")
+                .await;
+            let push = page.ask("push_status", Value::Null).await;
+            assert_eq!(push["permission"], "granted", "{push}");
+            assert_eq!(push["tokenReceived"], true, "{push}");
+            assert_eq!(push["tokenFailed"], false, "{push}");
+
+            // The registration is for the world's push server, which nobody is, by way of the world's relay.
+            let registered = page.ask("sync_push_registration", account.clone()).await;
+            assert_eq!(registered["platform"], platform, "{registered}");
+            let relay = registered["relayHint"].as_str().expect("a relay");
+            assert!(relay.starts_with("ws://127.0.0.1:"), "{relay}");
+            let kept = page.ask("push_registration", account).await;
+            assert_eq!(kept["tokenFingerprint"], registered["tokenFingerprint"]);
+        }
+    });
+}
+
+#[test]
+fn a_phone_s_build_with_push_says_what_its_address_says_it_lacks() {
+    on_the_runtime(async {
+        let port = host().await;
+
+        // An Android phone without what Firebase needs has no push, and says which it is.
+        let lacking = [
+            ("no-play", "googlePlayServices"),
+            ("no-firebase", "firebase"),
+        ];
+        for (build, lacks) in lacking {
+            let id = format!("a-world-with-push-and-{build}");
+            let options = json!({ "phone": "android", "pushBuild": build });
+            assert_eq!(make_world_as(port, &id, options).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let push = page.ask("push_status", Value::Null).await;
+            assert_eq!(push["unavailable"], lacks, "{push}");
+            let account = new_account(&mut page).await;
+            let refused = page
+                .call("set_native_push_enabled", turned_on(&account))
+                .await
+                .expect_err("there is no push");
+            assert_eq!(refused["code"], "pushUnavailable", "{refused}");
+        }
+
+        // FCM answers, so a token that fails is a refusal and push stays off.
+        let id = "a-world-with-push-and-a-token-that-fails";
+        let options = json!({ "phone": "android", "pushBuild": "token-fails" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let account = new_account(&mut page).await;
+        let refused = page
+            .call("set_native_push_enabled", turned_on(&account))
+            .await
+            .expect_err("the token failed");
+        assert_eq!(refused["code"], "pushTokenFailed", "{refused}");
+        let push = page.ask("push_status", Value::Null).await;
+        assert_eq!(push["tokenFailed"], true, "{push}");
+        let settings = page.ask("notification_settings", account).await;
+        assert_eq!(settings["nativePushEnabled"], false, "{settings}");
+
+        // APNs brings its token when it likes: push is on without one, and nothing is registered yet.
+        let id = "a-world-with-push-and-no-token";
+        let options = json!({ "phone": "", "pushBuild": "no-token" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let account = new_account(&mut page).await;
+        let settings = page
+            .ask("set_native_push_enabled", turned_on(&account))
+            .await;
+        assert_eq!(settings["nativePushEnabled"], true, "{settings}");
+        let push = page.ask("push_status", Value::Null).await;
+        assert_eq!(push["tokenReceived"], false, "{push}");
+        assert_eq!(push["tokenFailed"], false, "{push}");
+        assert_eq!(page.ask("push_registration", account).await, Value::Null);
+
+        // A phone whose owner said no has no push to turn on.
+        let id = "a-world-with-push-and-an-owner-who-said-no";
+        let options = json!({ "phone": "", "pushBuild": "", "notifications": "denied" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let account = new_account(&mut page).await;
+        let refused = page
+            .call("set_native_push_enabled", turned_on(&account))
+            .await
+            .expect_err("the owner said no");
+        assert_eq!(refused["code"], "permissionDenied", "{refused}");
     });
 }
 

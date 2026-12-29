@@ -4,22 +4,25 @@
 //! (src/backend/fake/fromUrl.ts), so that an address means the same world with either.
 
 mod notifications;
+mod push;
 mod system;
 
 use std::{path::Path, sync::Arc};
 
 use notifications::Notifications;
 use pc_domain::{
-    CoreBuilder,
-    notify::push::PushPlatform,
+    Core, CoreBuilder,
+    notify::push::{PushPlatform, PushServerConfig},
     ports::{
         desktop::{DesktopSystem, testing::Scripted},
         platform::PhoneSystem,
-        push::Permission,
+        push::{DeviceEvent, Permission, Unavailable},
     },
 };
+use push::{PushBuild, PushService, Token};
 use serde_json::Value;
 use system::System;
+use tokio::{sync::mpsc, task::JoinHandle};
 
 /// The device of a world's page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +37,8 @@ pub(crate) struct Options {
     pub(crate) device: Device,
     /// Whether a phone's owner lets the app notify. A computer is not asked.
     notifications: Permission,
+    /// A phone's build with push; none, as every build until there is a push server, has no push.
+    push: Option<PushBuild>,
 }
 
 impl Default for Options {
@@ -42,6 +47,7 @@ impl Default for Options {
         Self {
             device: Device::Computer(DesktopSystem::Macos),
             notifications: Permission::NotDetermined,
+            push: None,
         }
     }
 }
@@ -60,6 +66,26 @@ impl std::fmt::Display for Options {
             Permission::NotDetermined => "",
             Permission::Denied => "&notifications=denied",
             Permission::Granted => "&notifications=granted",
+        })?;
+        formatter.write_str(match self.push {
+            None => "",
+            Some(PushBuild {
+                lacks: Some(Unavailable::GooglePlayServices),
+                ..
+            }) => "&pushBuild=no-play",
+            Some(PushBuild { lacks: Some(_), .. }) => "&pushBuild=no-firebase",
+            Some(PushBuild {
+                token: Token::Gives,
+                ..
+            }) => "&pushBuild",
+            Some(PushBuild {
+                token: Token::Never,
+                ..
+            }) => "&pushBuild=no-token",
+            Some(PushBuild {
+                token: Token::Fails,
+                ..
+            }) => "&pushBuild=token-fails",
         })
     }
 }
@@ -77,6 +103,7 @@ impl Options {
         let mut phone = None;
         let mut computer = DesktopSystem::Macos;
         let mut notifications = Permission::NotDetermined;
+        let mut push = None;
         for (name, value) in asked {
             let Some(value) = value.as_str() else {
                 return Err(format!("the option \"{name}\" is not a text"));
@@ -105,19 +132,39 @@ impl Options {
                         other => return Err(format!("there is no permission \"{other}\"")),
                     };
                 }
+                "pushBuild" => {
+                    let (token, lacks) = match value {
+                        "" => (Token::Gives, None),
+                        "no-token" => (Token::Never, None),
+                        "token-fails" => (Token::Fails, None),
+                        "no-play" => (Token::Gives, Some(Unavailable::GooglePlayServices)),
+                        "no-firebase" => (Token::Gives, Some(Unavailable::Firebase)),
+                        other => return Err(format!("there is no pushBuild \"{other}\"")),
+                    };
+                    push = Some(PushBuild { token, lacks });
+                }
                 other => return Err(format!("the dev host has no option \"{other}\"")),
             }
         }
         // As the fake has it: with `phone` it is a phone, whatever is said of a computer.
         let device = phone.map_or(Device::Computer(computer), Device::Phone);
-        // And a computer has nobody to ask: the option says nothing there.
-        let notifications = match device {
-            Device::Phone(_) => notifications,
-            Device::Computer(_) => Permission::NotDetermined,
+        // And a computer has nobody to ask and no push service: the options say nothing there. Nor does an iPhone
+        // lack what only Android needs for push.
+        let (notifications, push) = match device {
+            Device::Phone(PhoneSystem::Android) => (notifications, push),
+            Device::Phone(PhoneSystem::Ios) => (
+                notifications,
+                push.map(|build| PushBuild {
+                    lacks: None,
+                    ..build
+                }),
+            ),
+            Device::Computer(_) => (Permission::NotDetermined, None),
         };
         Ok(Self {
             device,
             notifications,
+            push,
         })
     }
 }
@@ -125,32 +172,102 @@ impl Options {
 /// The folders a computer's user has, under the person's own folder.
 pub(crate) const USER_FOLDERS: [&str; 2] = ["Downloads", "Documents"];
 
-/// Gives the core what the device has: the system itself; on a computer its shell, and on a phone its notifications.
-/// `folder` is the person's own.
-pub(crate) fn equip(builder: CoreBuilder, options: Options, folder: &Path) -> CoreBuilder {
+/// The push server a world's build with push names: the key that pc-domain's own tests of push name. No push server
+/// is in a world, so what a phone registers for it is left on the world's relay and stays there.
+const PUSH_SERVER_PUBKEY_HEX: &str =
+    "73a4996bd18de19f6ac5f6ad42f5f2671eba6e5b739ea9695f07b00b0693fc04";
+
+/// A core that has what its device has, before it is built.
+pub(crate) struct Equipped {
+    builder: CoreBuilder,
+    /// What a phone's push service says without being asked.
+    said: Option<mpsc::UnboundedReceiver<DeviceEvent>>,
+}
+
+/// Gives the core what the device has: the system itself; on a computer its shell, and on a phone its notifications
+/// and, in a build with push, its push service. `folder` is the person's own, `relay` the world's.
+pub(crate) fn equip(
+    builder: CoreBuilder,
+    options: Options,
+    folder: &Path,
+    relay: &str,
+) -> Equipped {
     let system = Arc::new(System::of(options.device));
     let builder = builder.owner_auth(system.clone()).platform(system);
-    match options.device {
+    let system = match options.device {
         Device::Computer(system) => {
             let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
-            builder.desktop_shell(Arc::new(Scripted {
+            let builder = builder.desktop_shell(Arc::new(Scripted {
                 system,
                 downloads,
                 documents,
                 ..Scripted::default()
-            }))
+            }));
+            return Equipped {
+                builder,
+                said: None,
+            };
         }
-        // A phone's core is given no shell. Its build has no push (the fake's has none at first), so the system's
+        // A phone's core is given no shell.
+        Device::Phone(system) => system,
+    };
+    let notifications = Arc::new(Notifications::new(options.notifications));
+    let builder = builder
+        .notifier(notifications.clone())
+        .push_platform(match system {
+            PhoneSystem::Ios => PushPlatform::Apns,
+            PhoneSystem::Android => PushPlatform::Fcm,
+        });
+    match options.push {
+        // As the app gives its core what its build has (src-tauri/src/push/mod.rs): without push, the system's
         // question about notifications is the core's to ask.
-        Device::Phone(system) => {
-            let notifications = Arc::new(Notifications::new(options.notifications));
-            builder
-                .notifier(notifications.clone())
-                .permission_asker(notifications)
-                .push_platform(match system {
-                    PhoneSystem::Ios => PushPlatform::Apns,
-                    PhoneSystem::Android => PushPlatform::Fcm,
-                })
+        None => Equipped {
+            builder: builder.permission_asker(notifications),
+            said: None,
+        },
+        Some(build) => {
+            let (service, said) = PushService::new(notifications, build, system);
+            let server = PushServerConfig {
+                server_pubkey_hex: PUSH_SERVER_PUBKEY_HEX.to_owned(),
+                relay_hint: relay.to_owned(),
+            };
+            Equipped {
+                builder: builder
+                    .push_device(Arc::new(service), Some(server))
+                    .push_relay(Some(relay.to_owned())),
+                said: Some(said),
+            }
+        }
+    }
+}
+
+impl Equipped {
+    /// Builds the core, and does what the app does once its core is built (src-tauri/src/lib.rs): a computer's shell
+    /// is opened, so its user's choices are read and the tray and the menu bar drawn, and the core is told what a
+    /// phone's push service says. Nothing of the core runs yet.
+    pub(crate) fn build(self) -> (Core, Wires) {
+        let core = self.builder.build();
+        pc_domain::session::desktop::open(&core);
+        let wires = self.said.map(|mut said| {
+            let core = core.clone();
+            tokio::spawn(async move {
+                while let Some(event) = said.recv().await {
+                    core.push_device_event(event);
+                }
+            })
+        });
+        (core, Wires(wires.into_iter().collect()))
+    }
+}
+
+/// What carries to a core what its device says without being asked. The core holds the device and a wire holds the
+/// core, so neither would end by itself: the wires end when whoever holds this lets go of it.
+pub(crate) struct Wires(Vec<JoinHandle<()>>);
+
+impl Drop for Wires {
+    fn drop(&mut self) {
+        for wire in &self.0 {
+            wire.abort();
         }
     }
 }
@@ -205,6 +322,7 @@ mod tests {
         let phone = |notifications| Options {
             device: Device::Phone(PhoneSystem::Ios),
             notifications,
+            push: None,
         };
         assert_eq!(
             read(json!({ "phone": "" })),
@@ -237,6 +355,42 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_s_build_has_no_push_unless_the_address_says_which_it_has() {
+        let read = |asked| Options::read(&asked).expect("read");
+        let build = |asked| read(asked).push;
+        let gives = Some(PushBuild {
+            token: Token::Gives,
+            lacks: None,
+        });
+        assert_eq!(build(json!({ "phone": "" })), None);
+        assert_eq!(build(json!({ "phone": "", "pushBuild": "" })), gives);
+        let never = build(json!({ "phone": "", "pushBuild": "no-token" }));
+        assert_eq!(never.map(|build| build.token), Some(Token::Never));
+        let fails = build(json!({ "phone": "", "pushBuild": "token-fails" }));
+        assert_eq!(fails.map(|build| build.token), Some(Token::Fails));
+        // Only an Android phone can lack something for push.
+        for (says, lacks) in [
+            ("no-play", Unavailable::GooglePlayServices),
+            ("no-firebase", Unavailable::Firebase),
+        ] {
+            let android = read(json!({ "phone": "android", "pushBuild": says }));
+            assert_eq!(android.push.and_then(|build| build.lacks), Some(lacks));
+            assert_eq!(
+                android.to_string(),
+                format!("phone=android&pushBuild={says}")
+            );
+            assert_eq!(build(json!({ "phone": "", "pushBuild": says })), gives);
+        }
+        // A computer has no push service: the same world with or without it.
+        assert_eq!(read(json!({ "pushBuild": "" })), Options::default());
+        let iphone = json!({ "phone": "", "notifications": "granted", "pushBuild": "no-token" });
+        assert_eq!(
+            read(iphone).to_string(),
+            "phone=ios&notifications=granted&pushBuild=no-token"
+        );
+    }
+
+    #[test]
     fn what_the_dev_host_does_not_have_is_refused_by_name() {
         let refused = |asked| device(asked).expect_err("refused");
         assert_eq!(
@@ -252,8 +406,12 @@ mod tests {
             "there is no permission \"maybe\""
         );
         assert_eq!(
-            refused(json!({ "phone": "", "pushBuild": "" })),
-            "the dev host has no option \"pushBuild\""
+            refused(json!({ "phone": "", "pushBuild": "maybe" })),
+            "there is no pushBuild \"maybe\""
+        );
+        assert_eq!(
+            refused(json!({ "phone": "", "photos": "limited" })),
+            "the dev host has no option \"photos\""
         );
         assert_eq!(
             refused(json!({ "phone": true })),

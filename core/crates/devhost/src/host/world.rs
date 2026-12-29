@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 
 use super::{
     events,
-    platform::{self, Options},
+    platform::{self, Options, Wires},
     scenarios,
 };
 use crate::{Outbox, call};
@@ -96,6 +96,7 @@ pub(crate) struct Person {
     owner: AppRuntime,
     /// The account, once the person has one: what the scenario says of it to the page's test.
     account: Option<Value>,
+    _wires: Wires,
     _folder: TempDir,
 }
 
@@ -128,15 +129,14 @@ impl Person {
         let builder = Core::builder(owner.clone(), about(), events)
             .device_folder(Some(data))
             .cache_folder(Some(cache));
-        let core = platform::equip(builder, options, folder.path()).build();
-        // A computer's shell is there: its user's choices are read, and the tray and the menu bar are drawn.
-        pc_domain::session::desktop::open(&core);
+        let (core, wires) = platform::equip(builder, options, folder.path(), relay).build();
         core.start();
         Ok(Self {
             name: name.to_owned(),
             core,
             owner,
             account: None,
+            _wires: wires,
             _folder: folder,
         })
     }
