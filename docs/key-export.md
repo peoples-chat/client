@@ -19,7 +19,7 @@ from. Checked against the code on 12 December 2026 (#410, #415, #530).
 | `src-tauri/src/key_export/` | The file (`file.rs`), the clipboard (`clipboard.rs`), and the commands' work (`mod.rs`) |
 | `src-tauri/src/commands/key_export.rs` | `saveAccountKey`, `copySecretText` |
 | `plugins/phone` | `copySecret`: the phone's clipboard |
-| `src-tauri/src/onboarding/protected_key.rs` | `openProtectedKey`: the protected copy opened at sign-in (#1010) |
+| `core/crates/domain/src/identity/onboarding/protected_key.rs` | `openProtectedKey`: the protected copy opened at sign-in (#1010) |
 
 ## The export
 
@@ -107,7 +107,7 @@ device gets the key without typing it, and then goes on to the setup and the emo
   A scanned or opened plain key only fills the field, as White Noise's `IdentityEntryForm.kt`; a protected copy goes to its
   password at once.
 - **The password step** sends the copy and the password to `openProtectedKey(text, password)`
-  (`src-tauri/src/onboarding/protected_key.rs`), which opens it with NIP-49 off the async workers and answers `opened` with the
+  (`core/crates/domain/src/identity/onboarding/protected_key.rs`), which opens it with NIP-49 off the async workers and answers `opened` with the
   `nsec`, `wrongPassword`, `notAKey` or `unsupported` (scrypt's `LOG_N` above 18, about 256 MB; MDK's own copies use 18). The
   page then signs in with the `nsec` through `beginOnboarding`, as a typed key.
 - A wrong password stays on the step with an empty field. A copy that is no key, or cannot be opened here, goes back to the

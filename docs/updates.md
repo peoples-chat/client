@@ -29,7 +29,7 @@ What the app does to update itself, and how a build gets it. The why, the choice
 
 ## What the app does
 
-All of it is in Rust (`src-tauri/src/updates/`), driven through our own commands; the page cannot reach the plugin, and
+All of it is in Rust (`core/crates/domain/src/updates/`), driven through our own commands; the page cannot reach the plugin, and
 no capability names it.
 
 - **Checks.** At launch, then a day after the last check that got an answer, or a quarter of an hour after one that

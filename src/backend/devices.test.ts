@@ -135,7 +135,7 @@ describe("linked devices", () => {
       linked[0],
       { ...linked[1], label: "Tablet", bringHistory: false, removalPending: true },
     ]);
-    // As src-tauri/src/devices/events.rs: the chats are read again with the devices.
+    // As core/crates/domain/src/identity/devices/events.rs: the chats are read again with the devices.
     expect(parts()).toEqual(["devices", "chats", "devices", "chats", "devices", "chats", "devices", "chats"]);
   });
 

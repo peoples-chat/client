@@ -15,7 +15,7 @@ import { bytes, refused, runtimeError, scopedCommands } from "../scoped";
 
 const refusal = (reason: string) => runtimeError(`device group refused: ${reason}`);
 
-/** As `pending` in src-tauri/src/devices/requests.rs. */
+/** As `pending` in core/crates/domain/src/identity/devices/requests.rs. */
 const waiting = new Set<DeviceLinkPromptState["type"]>([
   "preparing",
   "comparing",

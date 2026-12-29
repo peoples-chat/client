@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The updater of the direct downloads, as src-tauri/src/updates/ answers (docs/updates.md): a computer has one, which finds
+// The updater of the direct downloads, as core/crates/domain/src/updates/ answers (docs/updates.md): a computer has one, which finds
 // what a test or the address says; a phone has none and says so. Checks are on until turned off.
 import type { UpdateError, UpdatePhase, UpdateStatus, UpdatesOff } from "../../backend";
 import type { FakeArea, FakeContext } from "../context";

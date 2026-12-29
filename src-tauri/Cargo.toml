@@ -58,12 +58,6 @@ toml = "0.9"
 async-trait = "0.1"
 base64 = "0.22"
 cgka-traits = { workspace = true }
-# The radio store seals its file (src/radio/store.rs: ChaCha20-Poly1305, HKDF), and it and the invite tokens draw on
-# the system's randomness. The versions MDK, OpenMLS and nostr already link: no new crate in the lockfile. The
-# device-linking protocol, which first brought them in, is the crate pc-linking.
-chacha20poly1305 = "0.10"
-getrandom = "0.4"
-hkdf = "0.12"
 # What a scheme answers the web view with. Tauri speaks in this crate's types and links this version already.
 http = "1"
 # The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
@@ -82,31 +76,18 @@ marmot-app = { workspace = true }
 marmot-pairing = { workspace = true }
 # The fork and revision MDK uses: marmot-account's secret store trait names its key type.
 nostr = { workspace = true }
-# What crosses a boundary and has no behaviour, the first crate of the core (../core/crates/wire).
-pc-wire = { path = "../core/crates/wire" }
-# The radio fallback without an account (../core/crates/meshcore, docs/radio.md): the transports over MeshCore's companion
-# protocol (meshcore-rs), the packet format, the keys. src/radio/ joins it to an account's chats.
-pc-meshcore = { path = "../core/crates/meshcore" }
 # The device-linking protocol without an account (../core/crates/linking, docs/device-linking-protocol.md).
 # src/linking/device.rs drives it for an account.
 pc-linking = { path = "../core/crates/linking" }
-# What is done to an attachment's bytes before it goes (../core/crates/media, docs/uploads.md). src/media/write/ adds
-# them to a draft, uploads and sends.
-pc-media = { path = "../core/crates/media" }
 # Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
-# src/calls/ sends and hears the signals for an account.
+# pc-domain's calls/ sends and hears the signals for an account; the feature of the engine is chosen here.
 pc-calls = { path = "../core/crates/calls" }
-# Rules without an account or I/O (../core/crates/rules): text from other people made safe, which addresses may be
-# used, what a message is besides text, Markdown.
-pc-rules = { path = "../core/crates/rules", features = ["markdown"] }
 # What the app is to MDK, and nothing of an area (../core/crates/marmot): errors, ids, what several areas put on the
 # wire.
 pc-marmot = { path = "../core/crates/marmot" }
 # What the app does, area by area. The areas come there one group at a time (docs/core-split/README.md, P1.9).
 pc-domain = { path = "../core/crates/domain" }
 percent-encoding = "2.3"
-# The client and TLS that MDK builds with, for fetches from addresses that were checked.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The ids MDK gives secrets that are not an account's own key. MDK links it too.
@@ -131,7 +112,6 @@ tauri-plugin-share = { path = "../plugins/share" }
 # The phone's own call screen and call audio (CallKit, Android's ConnectionService): see plugins/call/README.md.
 tauri-plugin-call = { path = "../plugins/call" }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
-thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
 unicode-segmentation = "1.13"
@@ -258,7 +238,10 @@ rusqlite = { version = "0.41.1", default-features = false }
 peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
 # The fake relay of the linking flows' tests, for the tests of src/linking/device.rs.
 pc-linking = { path = "../core/crates/linking", features = ["test-support"] }
-# The small films the tests of attachments make.
+# A test of linked devices opens an account's database with the key MDK derives for it (src/devices/command_tests.rs).
+# The version pc-domain and pc-linking link.
+hkdf = "0.12"
+# The small films the tests of attachments make (pc_domain's media::write names the crate's items again).
 pc-media = { path = "../core/crates/media", features = ["test-support"] }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
 # subscriptions read from a scripted one (subscriptions::testing).

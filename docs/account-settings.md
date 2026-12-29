@@ -71,4 +71,4 @@ language.
   finish fails the erasure, even if it is gone.
 - The back end removes no signed-in account that cannot sign (`SecretNotFound`). Erasing is not offered while there is one,
   and an erasure that meets one ends, so that the app is not kept from its user. When `remove` in
-  `src-tauri/src/accounts/mod.rs` takes MDK's local removal for such an account, `canErase` can go.
+  `core/crates/domain/src/identity/accounts/mod.rs` takes MDK's local removal for such an account, `canErase` can go.

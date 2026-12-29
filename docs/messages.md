@@ -1,6 +1,6 @@
 # Sends, drafts and read state
 
-`src-tauri/src/commands/messages.rs` has the commands, `src-tauri/src/messages/` what they take and answer. They are a layer
+`src-tauri/src/commands/messages.rs` has the commands, `core/crates/domain/src/conversation/messages/` what they take and answer. They are a layer
 over `marmot-app`: MDK stores a message before it publishes it, keeps the drafts encrypted, and decides what is unread.
 
 | File | What it holds |

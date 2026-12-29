@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The refusals are those of src-tauri/src/groups/lifecycle/rules.rs, and of MDK where it decides.
+// The refusals are those of core/crates/domain/src/chats/groups/lifecycle/rules.rs, and of MDK where it decides.
 import type { DisbandRequest, GroupMutationResult, OpenCommandResult, SendSummary } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeGroup, type FakeGroupLifecycle, managementOf, snapshotOf } from "../groups";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt (one app state
 // per process, which the service and the activity share) and state/AppState.kt (noteUsableValidatedInternetSnapshot,
-// the network's returns, which the recovery in src/connectivity follows)
+// the network's returns, which the recovery in ../core/crates/domain/src/network/connectivity follows)
 //! What belongs to the process rather than to Tauri: on Android the service can start the process, and the runtime in it,
 //! before there is an activity, and Tauri only starts with the activity. Both then use the one runtime kept here.
 

@@ -9,7 +9,7 @@ app does (`whitenoise-mac/Features/Forwarding/`, `Core/MessageForwarding.swift`)
 | `src/features/conversation/forward/rules.ts` | What can be forwarded, to which chats, the limits, the question about missing files |
 | `src/features/conversation/forward/model.ts` | The chats offered, what is sent (the plan), sending it |
 | `src/features/conversation/forward/ForwardSheet.tsx` | The "Forward To" sheet |
-| `src-tauri/src/commands/forward.rs`, `src-tauri/src/forward/` | `forwardAttachments` |
+| `src-tauri/src/commands/forward.rs`, `core/crates/domain/src/conversation/forward/` | `forwardAttachments` |
 
 The message actions ([message-actions.md](message-actions.md)) open it: Forward in a message's menu, after Reply, and "Forward
 selected messages" in the selection bar, which ends the selection.
@@ -55,7 +55,7 @@ Text goes with `sendTextWithClientToken` ([messages.md](messages.md)).
 
 ## Tests
 
-- Rust: `src-tauri/src/forward/` (limits, captions, nothing logged) and `forward/command_tests.rs`, over a real runtime with a
+- Rust: `core/crates/domain/src/conversation/forward/` (limits, captions, nothing logged) and `forward/command_tests.rs`, over a real runtime with a
   relay and a media server in the process.
 - Front end: `rules.test.ts`, `model.test.ts`, `ForwardSheet.test.tsx` with the fake (`forwardAttachments` in `src/backend/fake/areas/messages.ts`), and
   `tests/browser/forward.spec.ts` at both widths in light and dark (screenshots in `evidence/915/`).

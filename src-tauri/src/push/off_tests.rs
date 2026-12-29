@@ -49,7 +49,7 @@ async fn everything_about_push_answers_that_there_is_none() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn local_notifications_are_still_a_choice() {
-    let _turn = crate::accounts::tests::TURN.lock().await;
+    let _turn = crate::accounts::testing::TURN.lock().await;
     let app_data = tempfile::tempdir().expect("temporary directory");
     let secrets = MemorySecretStore::default();
     let home = AccountHome::open_with_secret_store(
@@ -134,7 +134,7 @@ struct Device {
 
 impl Device {
     async fn new() -> Self {
-        let turn = crate::accounts::tests::TURN.lock().await;
+        let turn = crate::accounts::testing::TURN.lock().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
         let secrets = MemorySecretStore::default();
         let home = AccountHome::open_with_secret_store(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-android/app/src/test/java/dev/ipf/whitenoise/android/ui/onboarding/
 // remotesigner/FakeRemoteSignerSession.kt
-// Remote signers (NIP-46), as src-tauri/src/nip46/ keeps them: pairings under way, and each account's signer status.
+// Remote signers (NIP-46), as core/crates/domain/src/identity/nip46/ keeps them: pairings under way, and each account's signer status.
 import type {
   Nip46Approval,
   Nip46Permissions,
@@ -33,7 +33,7 @@ export const fakeNip46Permissions: Nip46Permissions = {
   ],
 };
 
-/** As `needs_attention` and `can_disconnect` in src-tauri/src/nip46/mod.rs. */
+/** As `needs_attention` and `can_disconnect` in core/crates/domain/src/identity/nip46/mod.rs. */
 export function fakeRemoteSignerStatus(
   health: RemoteSignerHealth,
   approval: Nip46Approval | null = null,

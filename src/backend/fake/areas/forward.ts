@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of src-tauri/src/forward/, over MDK v0.19.0's `upload_media_with_client_token`.
+// The rules are those of core/crates/domain/src/conversation/forward/, over MDK v0.19.0's `upload_media_with_client_token`.
 import type { ForwardedAttachment } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
 import { type FakeArea, type FakeContext, fail } from "../context";

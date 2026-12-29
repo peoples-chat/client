@@ -5,11 +5,7 @@
 //!
 //! The radio of an account (the store, the records in a chat's state, the path a message takes, what the screens show)
 //! is the crate pc-domain's `radio`, and the radio without an account pc-meshcore; this module names both again. Here is
-//! what still names the rest of the app: the path of the active account (`scope`) and the notification of a text that
-//! came over the radio (`notice`), until the scope and the notifier are the core's (docs/core-split/README.md, P1.9).
-
-pub mod notice;
-pub(crate) mod scope;
+//! what names the app itself: the modules whose lines the radio log keeps.
 
 pub use pc_domain::radio::*;
 

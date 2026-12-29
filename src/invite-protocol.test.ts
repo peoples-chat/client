@@ -122,7 +122,7 @@ describe("the invite protocol note", () => {
       expect(hidden).toContain(row);
     }
     expect(hidden).toContain("`calls::is_call_signal`");
-    expect(readFileSync("src-tauri/src/conversation/window.rs", "utf8")).toContain("crate::calls::is_call_signal(");
+    expect(readFileSync("core/crates/domain/src/conversation/window.rs", "utf8")).toContain("crate::calls::is_call_signal(");
     expect(readFileSync("core/crates/domain/src/conversation/search/mod.rs", "utf8")).toContain("record.kind == CHAT_MESSAGE_KIND");
   });
 

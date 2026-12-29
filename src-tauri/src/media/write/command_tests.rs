@@ -21,7 +21,7 @@ use crate::{
         flow,
         limits::MAX_VIDEO_SEND_BYTES,
         prepare::StagingDirectory,
-        shrink::{ShrinkOutcome, VideoShrinker, tests::FakeShrinker},
+        shrink::{ShrinkOutcome, VideoShrinker, testing::FakeShrinker},
     },
     plugins::share::PickedFiles,
     runtime::OpenRuntime,

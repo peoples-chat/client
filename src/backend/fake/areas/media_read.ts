@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules are those of MDK v0.19.0: crates/marmot-app/src/runtime/attachment_access.rs, attachment_controls.rs,
-// attachment_history.rs and attachment_permission.rs, and of src-tauri/src/media/read/.
+// attachment_history.rs and attachment_permission.rs, and of core/crates/domain/src/media/read/.
 import type {
   AttachmentCategory,
   AttachmentControl,
@@ -458,7 +458,7 @@ export const media_read = ((context: FakeContext) => {
       }
       return ok(null);
     },
-    /** src-tauri/src/media/giphy.rs: a `.gif` at GIPHY's media hosts, which here is always the same small one. */
+    /** core/crates/domain/src/media/giphy.rs: a `.gif` at GIPHY's media hosts, which here is always the same small one. */
     async remoteGif(url: string) {
       let address: URL | null = null;
       try {

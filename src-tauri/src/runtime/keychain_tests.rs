@@ -12,7 +12,7 @@ use marmot_account::{AccountHome, AccountHomeResult, AccountSecretStore, Account
 use nostr::prelude::Keys;
 
 use crate::{
-    accounts::{Accounts, tests::TURN},
+    accounts::{Accounts, testing::TURN},
     runtime::{
         AppRuntime, DEVELOPMENT_SECRETS_DIRECTORY, DevelopmentSecrets, MarmotHost, OpenRuntime,
         RuntimeConfig, RuntimeLease, RuntimeOwner, SecretStorage, WriteTo,

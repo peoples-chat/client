@@ -690,7 +690,7 @@ async fn the_process_try_starts_the_real_runtime_and_counts_notifications() {
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     };
-    let _turn = crate::accounts::tests::TURN.lock().await;
+    let _turn = crate::accounts::testing::TURN.lock().await;
     let app_data = tempfile::tempdir().unwrap();
     let secrets = MemorySecretStore::default();
     AccountHome::open_with_secret_store(app_data.path().join("Marmot"), Arc::new(secrets.clone()))

@@ -1,6 +1,6 @@
 # Linked devices
 
-`src-tauri/src/commands/devices.rs` has the commands, `src-tauri/src/devices/` their types and what watches. MDK owns all of
+`src-tauri/src/commands/devices.rs` has the commands, `core/crates/domain/src/identity/devices/` their types and what watches. MDK owns all of
 it: the code, the account's device group, the sign-ins, the warning.
 
 | File | What it holds |

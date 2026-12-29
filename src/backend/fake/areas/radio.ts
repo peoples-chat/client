@@ -39,7 +39,7 @@ import type { FakePhone } from "./phone";
 
 /** The airtime the app may use for the user's messages in any hour, as `HOURLY_AIRTIME` in core/crates/meshcore/src/airtime.rs. */
 export const HOURLY_AIRTIME_MS = 36_000;
-/** As `RadioChanges::IN_FLIGHT` in src-tauri/src/radio/scope.rs. */
+/** As `RadioChanges::IN_FLIGHT` in core/crates/domain/src/radio/scope.rs. */
 const CHANGES_IN_FLIGHT = 16;
 /** As `HEARD_RECENTLY_MS` in core/crates/domain/src/radio/pairing.rs. */
 const HEARD_RECENTLY_MS = 24 * 60 * 60 * 1000;

@@ -30,7 +30,7 @@ pub(in crate::commands) mod relay {
     pub use pc_testkit::two_clients::TestRelay;
 }
 
-/// As `accounts::tests::TURN`: for plain `cargo test`. Nobody waits when each test is its own process.
+/// As `accounts::testing::TURN`: for plain `cargo test`. Nobody waits when each test is its own process.
 pub(in crate::commands) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// An account with local groups, and the app's state around it.

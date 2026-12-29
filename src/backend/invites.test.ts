@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// One-time invites over the fake, as src-tauri/src/invites/ answers them, and what the real commands send.
+// One-time invites over the fake, as core/crates/domain/src/chats/invites/ answers them, and what the real commands send.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { InviteJoined } from "./backend";

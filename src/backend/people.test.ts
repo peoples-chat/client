@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The people area: the fake, which answers as src-tauri/src/people/ does, and the helpers for lists and pictures.
+// The people area: the fake, which answers as core/crates/domain/src/chats/people/ does, and the helpers for lists and pictures.
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { AvatarAsset, RecipientResolution, UserSearchResult, UserSearchState } from "./backend";
 import { unwrap } from "./call";

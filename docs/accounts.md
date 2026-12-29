@@ -1,6 +1,6 @@
 # Accounts
 
-`src-tauri/src/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
+`core/crates/domain/src/identity/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
 keys and counts what is unread. Which account is active is the session's (`src/app/session.ts`), and only the session's:
 see [Who chooses the active account](#who-chooses-the-active-account) and [subscriptions.md](subscriptions.md).
 

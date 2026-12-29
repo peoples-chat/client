@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn the_saved_file_opens_with_the_password_and_is_the_account() {
-        let _turn = crate::accounts::tests::TURN.blocking_lock();
+        let _turn = crate::accounts::testing::TURN.blocking_lock();
         let app_data = tempfile::tempdir().expect("temporary directory");
         let secrets = MemorySecretStore::default();
         let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(

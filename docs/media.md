@@ -63,7 +63,7 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
 
 ## What is not there yet
 
-- In the app, a GIF at GIPHY is fetched by the back end's `remote_gif` (`src-tauri/src/media/giphy.rs`): only a `.gif` at
+- In the app, a GIF at GIPHY is fetched by the back end's `remote_gif` (`core/crates/domain/src/media/giphy.rs`): only a `.gif` at
   GIPHY's media hosts, through the pinned fetch of profile pictures, 12 s, 5 MiB, `image/gif` or `application/octet-stream`,
   no key of GIPHY's. What is wrong with the GIF (gone, too large, another type, a private address) says "This GIF isn't
   supported."; a failure of the network offers Retry. GIF search needs GIPHY's key and stays off.

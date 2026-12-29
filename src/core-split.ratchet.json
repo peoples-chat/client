@@ -131,32 +131,39 @@
     "domain": {
       "dependencies": [
         "async-trait",
+        "base64",
         "cgka-traits",
         "chacha20poly1305",
         "getrandom",
         "hex",
         "hkdf",
+        "http",
         "log",
         "marmot-account",
         "marmot-app",
+        "nostr",
         "pc-calls",
         "pc-marmot",
+        "pc-media",
         "pc-meshcore",
         "pc-rules",
         "pc-wire",
+        "percent-encoding",
+        "reqwest",
         "serde",
         "serde_json",
         "sha2",
         "specta",
+        "storage-sqlite",
         "thiserror",
         "tokio",
         "unicode-normalization",
+        "url",
         "zeroize"
       ],
       "devDependencies": [
-        "base64",
         "meshcore-rs",
-        "nostr",
+        "nostr-sdk",
         "pc-marmot",
         "peoples-chat-fake-radio",
         "storage-sqlite",
@@ -190,8 +197,8 @@
     }
   },
   "shell": {
-    "rustLines": 83000,
-    "filesNamingProtocolCrates": 112
+    "rustLines": 51000,
+    "filesNamingProtocolCrates": 48
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

@@ -252,7 +252,7 @@ export const previewModeFor = (hide: boolean): PreviewMode => (hide ? "senderOnl
 export const mediaTypes: MediaAutoDownloadType[] = ["image", "audio", "video", "document"];
 export const downloadLevels: MediaAutoDownloadLevel[] = ["never", "wifiOnly", "wifiAndCellular"];
 
-/** The back end's defaults (`Matrix::default` in src-tauri/src/media/read/auto_download.rs): the reset is offered only away from them. */
+/** The back end's defaults (`Matrix::default` in core/crates/domain/src/media/read/auto_download.rs): the reset is offered only away from them. */
 export const defaultLevels: MediaAutoDownloadLevels = {
   image: "wifiAndCellular",
   audio: "wifiAndCellular",

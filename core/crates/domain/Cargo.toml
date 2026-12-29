@@ -9,46 +9,58 @@ publish = false
 workspace = "../../../src-tauri"
 
 [features]
-# What the tests of the app take from here: the fake chat state of the radio's tests and a chat row as MDK gives it.
+# What the tests of the app take from here: the fake chat state of the radio's tests, a chat row as MDK gives it, and
+# what the tests of an area's commands start from (the turn of a runtime, a fake encoder, people's fetches answered).
 # Nothing of it is in the app.
 test-support = []
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 cgka-traits = { workspace = true }
 chacha20poly1305 = "0.10"
 getrandom = "0.4"
 hex = "0.4"
 hkdf = "0.12"
+# What a scheme answers the web view with (chats/people/pictures.rs, conversation/stickers/pictures.rs).
+http = "1"
 log = "0.4"
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
+nostr = { workspace = true }
 # A call that was missed, for its notification.
 pc-calls = { path = "../calls" }
 pc-marmot = { path = "../marmot" }
+# What an attachment becomes before it goes, and its limits.
+pc-media = { path = "../media" }
 pc-meshcore = { path = "../meshcore" }
 # The text and the content of a notification (text.rs, content.rs).
-pc-rules = { path = "../rules" }
+pc-rules = { path = "../rules", features = ["markdown"] }
 # The problem enums the radio's errors carry (problems.rs).
 pc-wire = { path = "../wire" }
+percent-encoding = "2.3"
+# Pictures, link previews, GIPHY and NIP-05 are fetched over HTTPS, each from an address that was checked.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.10"
 specta = { workspace = true }
+# How much the databases of an account hold (media/storage).
+storage-sqlite = { workspace = true }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
 unicode-normalization = "0.1.26"
+url = "2.5"
 zeroize = "1"
 
 [dev-dependencies]
-# A key as a person might paste it, in the tests of pairing over Bluetooth.
-base64 = "0.22"
+# A relay in the test's own process, for the tests of accounts, signers and people. MDK builds the same crate with the
+# same feature.
+nostr-sdk = { workspace = true, features = ["local-relay"] }
 # The radio's tests speak to fake MeshCore radios over TCP, and one of them to meshcore-rs itself. The version and
 # feature pc-meshcore and the app's tests have.
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
-# A person's key as text, in a test of a notification's title.
-nostr = { workspace = true }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do.
 pc-marmot = { path = "../marmot", features = ["test-support"] }
 peoples-chat-fake-radio = { path = "../fake-radio" }

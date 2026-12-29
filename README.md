@@ -132,15 +132,16 @@ src/                    Front end
   i18n/                 The translation layer, English first
 src-tauri/              Back end
   src/commands/         One module per area: the contract with the front end
-  src/runtime/          The owner of the marmot-app runtime, and the deployment
-  src/subscriptions/    Live data; src/scope/ is the active account's lifetime
-  src/calls/            Calls of an account: the signals over MDK, the call log, the phone's call screen
-  src/radio/            The radio fallback
-  src/…/                One folder per area: accounts, groups, messages, media, people, …
+  src/runtime/          The marmot-app runtime's start and end with the app
+  src/launch.rs         What starts with the app, in order
+  src/calls/            The phone's call screen
+  src/radio/            The radio's ports on this device
+  src/…/                Per area, what still names Tauri, and the tests of its commands
   tests/                Two back ends over a relay on this machine
   gen/                  The iOS and Android projects
 plugins/                Tauri plugins for phones: phone, background, share, notify, call, radio, push (off)
-core/crates/            The core library, one crate per area (docs/core-split/README.md): wire, meshcore, calls, linking, media
+core/crates/            The core library (docs/core-split/README.md): wire, rules, meshcore, calls, linking, media, marmot
+  domain/               What the app does, area by area: identity, chats, conversation, media, calls, radio, …
   fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
 tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps

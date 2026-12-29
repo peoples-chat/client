@@ -40,7 +40,7 @@ stored; its information document stays readable (below).
   CompletionUnknown`: MDK keeps the exact event and publishes it later, so the relay copy has the same id.
 - **Later is when the app says so.** After the outage MDK published nothing by itself within a minute, and messages sent
   meanwhile did not arrive either. Once each app called `notify_connectivity_restored` and `catch_up_accounts`, as
-  `src-tauri/src/connectivity/` does on the network's return (after White Noise), the queued text arrived about 4
+  `core/crates/domain/src/network/connectivity/` does on the network's return (after White Noise), the queued text arrived about 4
   seconds later. Radio needs no extra step for it. A relay that comes back without the system seeing a network change
   (a relay outage, not the phone's) is noticed by the radio path since #1042 ([below](#the-relays-return-1042)).
 - **The relay's information document matters.** In a first version of the test the outage also refused the relay's
@@ -342,7 +342,7 @@ direct chat by Bob's other app; and the switch off and on.
 
 ## Reach, path and confirmation (#1029)
 
-`core/crates/meshcore/src/{reach,airtime}.rs`, `core/crates/domain/src/radio/{path,view}.rs`, `src-tauri/src/radio/scope.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+`core/crates/meshcore/src/{reach,airtime}.rs`, `core/crates/domain/src/radio/{path,view}.rs`, `core/crates/domain/src/radio/scope.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
 earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
 receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
 `core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
@@ -360,7 +360,7 @@ receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/a
 | … another mesh, another preset | `unreachable` | `otherMesh`, `otherPreset` |
 | … the hour's airtime is used | `unreachable` | `airtimeUsed` |
 
-- **The relays** come from MDK's relay liveness (`subscribe_relay_liveness`, as `src-tauri/src/network/` shows them): a
+- **The relays** come from MDK's relay liveness (`subscribe_relay_liveness`, as `core/crates/domain/src/network/` shows them): a
   relay counts as connected only when MDK says `connected`. A relay that keeps failing doesn't restart the 10 seconds,
   and one that connects brings the internet back at once. The system's online flag plays no part.
 - **Nothing is sent to find out** whether the contact's radio is in range, as in the earlier client: a radio that is off
@@ -593,7 +593,7 @@ second, well inside the radio's estimate and `CONFIRM_MARGIN`.
 ## The relay's return (#1042)
 
 A relay can go away while the device keeps its internet: the relay's own outage, or a path to it that dies. The system
-then reports no change of network, so the app's connectivity recovery (`src-tauri/src/connectivity/`, after White
+then reports no change of network, so the app's connectivity recovery (`core/crates/domain/src/network/connectivity/`, after White
 Noise's), which tells MDK `notify_connectivity_restored` and then `catch_up_accounts` when the network comes back, used to
 have nothing to start it. Radio messages' relay copies and the messages that waited (mentions, replies, texts sent while
 the relay was gone) were left to MDK alone.

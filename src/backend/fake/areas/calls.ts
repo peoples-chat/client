@@ -143,7 +143,7 @@ interface Entry {
   rungAgain: number;
 }
 
-/** As `PICTURES_PER_SECOND` in src-tauri/src/calls/mod.rs. */
+/** As `PICTURES_PER_SECOND` in core/crates/domain/src/calls/mod.rs. */
 export const FAKE_PICTURES_PER_SECOND = 15;
 
 /** What the fake's picker lists: a computer's screen and three windows, as `MacScreen::sources` lists them. */
@@ -189,7 +189,7 @@ export function fakePeerPicture(frame: number): string {
   return url.startsWith(prefix) ? url.slice(prefix.length) : PIXEL_JPEG;
 }
 
-/** The call log's row of a call that ended, as `history::entries` in src-tauri/src/calls/history.rs makes it. */
+/** The call log's row of a call that ended, as `history::entries` in core/crates/domain/src/calls/history.rs makes it. */
 function logEntryOf({ call, answeredAtMs: takenAtMs }: Entry, reason: string, endedAtMs: number): CallLogEntry {
   const incoming = call.direction === "incoming";
   const outcome: CallLogOutcome =

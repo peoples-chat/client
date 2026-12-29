@@ -25,7 +25,7 @@ export function createTauriBackend(): Backend {
 }
 
 /**
- * The web view loads nothing from the network: the back end fetches the GIF from GIPHY (src-tauri/src/media/giphy.rs). What
+ * The web view loads nothing from the network: the back end fetches the GIF from GIPHY (core/crates/domain/src/media/giphy.rs). What
  * may not be shown at all answers no bytes, which admission refuses; a failure of the network rejects, and may be retried.
  * The back end's fetch cannot be stopped; an abort only stops waiting for it.
  */

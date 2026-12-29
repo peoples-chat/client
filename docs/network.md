@@ -1,6 +1,6 @@
 # Relays and key packages
 
-`src-tauri/src/commands/network.rs` has the commands, `src-tauri/src/network/` their types. Every command about an account
+`src-tauri/src/commands/network.rs` has the commands, `core/crates/domain/src/network/` their types. Every command about an account
 takes the scope's id and fails with an `OpenError`.
 
 ## Relays
@@ -25,7 +25,7 @@ takes the scope's id and fails with an `OpenError`.
 
 ## When the network comes back
 
-`src-tauri/src/connectivity/` tells MDK, on every system, as White Noise does (`NotificationCoordinator.swift`,
+`core/crates/domain/src/network/connectivity/` tells MDK, on every system, as White Noise does (`NotificationCoordinator.swift`,
 `scheduleConnectivityCatchUp`; `NotificationNetworkRecovery.kt`):
 
 | Signal | Where it comes from | What runs |

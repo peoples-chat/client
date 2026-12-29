@@ -137,43 +137,43 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 
 | From | To | Cut on the way |
 | --- | --- | --- |
-| `scope/account.rs`, `session.rs` | `session/` | `scope/mod.rs` (`launch`, `page_replaced`) becomes `Core::start` and `Core::page_replaced` |
-| `commands/subscriptions.rs`: `AccountScopeInfo` | `session/view.rs` | In `scope/account.rs` since P2.0a, so that `accounts/` and `onboarding/` no longer name `commands` |
-| `accounts/` | `identity/accounts/` | The Tauri events `AccountsChanged`, `AccountScopeChanged`, `AccountRemoved`; `launch` |
-| `onboarding/mod.rs`, `types.rs`, `protected_key.rs` | `identity/onboarding/` | `clipboard.rs` (AppKit, UIKit) goes to the shell behind `Pasteboard` |
-| `nip46/` | `identity/nip46/` | `launch`; the state `RemoteSigners` becomes a field of `Core` |
+| `scope/account.rs`, `session.rs` | `session/account.rs`, `active.rs` | Done in P1.9d. `session.rs` has another name, as a module may not have its folder's. What `scope/mod.rs` started (`launch`, `page_replaced`) is in the app's `launch.rs` since P2.0b and becomes `Core::start` and `Core::page_replaced` |
+| `commands/subscriptions.rs`: `AccountScopeInfo` | `session/account.rs` | Done: in `scope/account.rs` since P2.0a, so that `accounts/` and `onboarding/` no longer name `commands`, and moved with it in P1.9d |
+| `accounts/` | `identity/accounts/` | Done in P1.9d. The turn of the tests with a runtime (`TURN`) is `accounts::testing`, behind `test-support`. Its events and its `launch` were cut in P2.0b |
+| `onboarding/mod.rs`, `types.rs`, `protected_key.rs` | `identity/onboarding/` | Done in P1.9d. `clipboard.rs` (AppKit, UIKit) stays in the shell, later behind `Pasteboard` |
+| `nip46/` | `identity/nip46/` | Done in P1.9d; `launch` was cut in P2.0b. The state `RemoteSigners` becomes a field of `Core` (P2.1) |
 | `key_export/mod.rs`, `file.rs` | `identity/key_export/` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save::Staged` become the port `Picker`; `clipboard.rs` (`arboard`) goes to the shell behind `Pasteboard` |
-| `devices/` | `identity/devices/` | The events of `events.rs`; `launch` |
+| `devices/` | `identity/devices/` | Done in P1.9d; the events of `events.rs` and `launch` were cut in P2.0b |
 | `linking/device.rs` | `identity/linking/device.rs` | `CodeLinkChanged`; 32 Tauri lines, the most of any domain file |
 | `chats/` | `chats/list/` | Done in P1.9a. `command_tests.rs` stays with the commands. The conversion of a `StickerRef` to MDK's, which was in `stickers/mod.rs`, is beside the type |
-| `groups/`, `groups/lifecycle/` | `chats/groups/` | The events of `lifecycle/events.rs`; `launch` |
-| `invites/` | `chats/invites/` | `InviteJoined`; `launch` |
-| `people/` | `chats/people/` | `serve_avatar` (D5); `launch`; `reqwest` behind the port `Fetch` |
-| `safety/` | `chats/safety/` | |
-| `conversation/window.rs`, `timeline.rs`, `cache.rs`, `media.rs`, `mod.rs` | `conversation/window/` | `markdown.rs` goes to `pc-rules` |
-| `messages/` | `conversation/messages/` | |
-| `mutations/` | `conversation/mutations/` | `MessagesExpired`; `sweep::launch` |
-| `polls/`, `forward/` | `conversation/polls/`, `forward/` | |
+| `groups/`, `groups/lifecycle/` | `chats/groups/` | Done in P1.9d; the events of `lifecycle/events.rs` and `launch` were cut in P2.0b |
+| `invites/` | `chats/invites/` | Done in P1.9d; `InviteJoined` and `launch` were cut in P2.0b |
+| `people/` | `chats/people/` | Done in P1.9d. `serve_avatar` is the app's `schemes.rs` since P2.0b (D5); `reqwest` moved with it and goes behind the port `Fetch` (P2.2). The answers its tests fetch are `people::testing`, behind `test-support` |
+| `safety/` | `chats/safety/` | Done in P1.9d |
+| `conversation/window.rs`, `timeline.rs`, `cache.rs`, `media.rs`, `markdown.rs`, `mod.rs` | `conversation/`, the same names | Done in P1.9d. They stay directly in `conversation/`: a folder `window/` with a `window.rs` in it gains nothing. `markdown.rs` is what stayed when the parsing went to `pc-rules`. `threads_tests.rs` tests commands and stays with them |
+| `messages/` | `conversation/messages/` | Done in P1.9d |
+| `mutations/` | `conversation/mutations/` | Done in P1.9d; `MessagesExpired` and `sweep::launch` were cut in P2.0b |
+| `polls/`, `forward/` | `conversation/polls/`, `forward/` | Done in P1.9d |
 | `search/` | `conversation/search/` | Done in P1.9c. `command_tests.rs` stays with the commands |
-| `link_previews/` | `conversation/link_previews/` | `launch`; `reqwest` behind `Fetch` |
-| `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | `stickers::pictures::serve` (D5) |
-| `media/read/` | `media/read/` | `serve.rs` (D5); `handoff.rs` names Tauri and `objc2_foundation`: the hand-over to the system becomes a method of `Picker`; `AttachmentPermissionChanged`; `policy::launch` |
-| `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | `flow.rs` named `plugins::share::PickedFiles`; since P2.0a it is given where the picker keeps the copy a handle names, and the state stays beside the share plugin until `Picker` (P2.2); `OutgoingMediaChanged` |
-| `storage/` | `media/storage/` | |
+| `link_previews/` | `conversation/link_previews/` | Done in P1.9d; `launch` was cut in P2.0b. `reqwest` moved with it and goes behind `Fetch` (P2.2) |
+| `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | Done in P1.9d. `stickers::pictures::serve` is the app's `schemes.rs` since P2.0b (D5) |
+| `media/read/` | `media/read/` | Done in P1.9d. `serve.rs` stays in the shell (D5). `handoff.rs` named `objc2_foundation` for the protection of a copy on a locked iPhone: `handoff::open` is given it, and it is the shell's `media/read/protection.rs`, later a method of `Picker`. The events and `policy::launch` went in P2.0b |
+| `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | Done in P1.9d. `shrink.rs` moved too: the trait `VideoShrinker`, and a fake encoder behind `test-support`; `shrink_apple.rs` stays in the shell. `flow.rs` named `plugins::share::PickedFiles`; since P2.0a it is given where the picker keeps the copy a handle names, and the state stays beside the share plugin until `Picker` (P2.2); `OutgoingMediaChanged` |
+| `storage/` | `media/storage/` | Done in P1.9d |
 | `radio/store.rs`, `records.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, and `apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs`, `background.rs`, `fake_state.rs`, with their tests | `radio/` | Done in P1.9a. `fake_state.rs` is behind the feature `test-support`. The app's `install_radio_log` adds the app's modules to the crate's |
-| `radio/scope.rs` | `radio/scope.rs` | It names the scope, the connectivity and `notice.rs`: it moves with the scope |
-| `radio/notice.rs` | `radio/notice.rs` | `desktop::radio_text` and `plugins::notify::radio_text` become `Notifier`; `RadioContactInRange` |
-| `calls/mod.rs`, `history.rs` | `calls/` | |
-| `calls/notice.rs` | `calls/notice.rs` | `desktop::missed_call` and `plugins::notify::missed_call` become `Notifier` |
+| `radio/scope.rs` | `radio/scope.rs` | Done in P1.9d: it names the scope, the connectivity and `notice.rs`, and moved with the scope |
+| `radio/notice.rs` | `radio/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::radio_text` or `plugins::notify::radio_text`, which become `Notifier` (P2.2) |
+| `calls/mod.rs`, `history.rs` | `calls/` | Done in P1.9d. `system.rs` and `android.rs` stay in the shell. The engine's feature `calls-media` is chosen by the app, whose manifest names `pc-calls` for that |
+| `calls/notice.rs` | `calls/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::missed_call` or `plugins::notify::missed_call`, which become `Notifier` (P2.2) |
 | `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
 | `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
 | `desktop/notifications.rs` | `notify/desktop.rs` | P2.6: which notifications a computer shows and where a click goes |
 | `plugins/background/supervisor.rs`, `delivery.rs`, `network.rs` | `notify/background/` | P2.6. `delivery.rs` already has the traits `Device` and `LocalNotifications` |
-| `network/` | `network/` | |
-| `connectivity/recovery.rs` | `network/recovery.rs` | `connectivity/mod.rs` stays in the shell behind `Connectivity` |
-| `updates/mod.rs`, `schedule.rs`, `store.rs` | `updates/` | `UpdateStatusChanged`; `plugin.rs` and `key.rs` stay in the shell |
+| `network/` | `network/` | Done in P1.9d |
+| `connectivity/mod.rs`, `recovery.rs` | `network/connectivity/` | Done in P1.9d. `mod.rs` names no Tauri since P2.0b and moved too; who tells it that the network returned is the shell, later behind `Connectivity` |
+| `updates/mod.rs`, `schedule.rs`, `store.rs` | `updates/` | Done in P1.9d; `UpdateStatusChanged` was cut in P2.0b. `plugin.rs` and `key.rs` stay in the shell |
 | `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | They name no Tauri crate today: what the badge counts, what the menu offers, the trait for login items |
 | `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed |
 | `commands/<area>.rs`, all 39 | `<group>/<area>/api.rs` and `api/` | Phase 2 (P2.4). `commands/mod.rs` and its macros are replaced by the command table |
@@ -226,12 +226,13 @@ workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go
 | `plugins/background/mod.rs`, `android.rs`, `process.rs` | The same; `android.rs` has nine JNI functions Kotlin calls by name |
 | `plugins/lifecycle/mod.rs`, `ios.rs` | UIKit's notifications |
 | `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules` |
-| `connectivity/mod.rs` | The system's network signal |
+| `launch.rs`, `schemes.rs` | Since P2.0b: what starts with the app and the three schemes, until `Core::start` (P2.1) and D5 (P2.5) take them |
 | `push/native.rs`, `off.rs`, `mod.rs`, `wake/android.rs` | The push plugin; three JNI functions |
 | `wake/ffi.rs` | `pc_wake_collect` and `pc_wake_free`, which the iPhone's notification extension calls; `src-tauri/include/peoples_chat_wake.h` |
 | `calls/android.rs`'s JNI function | Kotlin calls it by name; what it does is in `pc-calls` |
 | `onboarding/clipboard.rs`, `key_export/clipboard.rs` | AppKit, UIKit, `arboard` |
 | `media/write/shrink_apple.rs` | The system's encoder, through a plugin |
+| `media/read/protection.rs` | Foundation's file protection for a lent copy on a locked iPhone (`objc2`) |
 | `updates/plugin.rs`, `updates/key.rs` | Tauri's updater; `build.rs` includes `key.rs` |
 | `e2e.rs`, `smoke.rs` | The bridge of the end-to-end tests, which P3.9 removes, and the packaged app's check |
 | `capability_tests.rs` | Reads `capabilities/main.json` |
@@ -246,7 +247,7 @@ The lines in domain modules that reach into `commands`, `plugins` or `desktop` t
 
 | Line | Reaches | Becomes |
 | --- | --- | --- |
-| `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | Done in P2.0a: the type is the scope's (`scope/account.rs`), and goes to `session/view.rs` with it |
+| `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | Done in P2.0a: the type is the scope's (`scope/account.rs`), and went to `session/account.rs` with it (P1.9d) |
 | `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier`. Since P2.0b the file hands a missed call to a hook that `launch.rs` sets, one for the process |
 | `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier`. Since P2.0b as `calls/notice.rs` |
 | `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | `Picker`; the file-name rule to `pc-rules` |
@@ -255,6 +256,7 @@ The lines in domain modules that reach into `commands`, `plugins` or `desktop` t
 | `push/wake/android.rs` | `plugins::{background, notify}` | The file stays in the shell |
 | `error.rs` (three lines) | `radio::RadioPairingProblem`, `radio::RadioChannelProblem`, `calls::CallProblem` | `pc-wire` |
 | `scope/account.rs` | the slots of `calls`, `emoji`, `media`, `messages`, `radio`, `stickers` | No cut: the scope and those areas are all in `pc-domain` |
+| `media/read/handoff.rs` | `objc2_foundation`: the protection of a copy on a locked iPhone | Done in P1.9d: `handoff::open` is given the protection; the shell's is `media/read/protection.rs`. A method of `Picker` (P2.2) |
 
 Tauri in domain files, by kind:
 

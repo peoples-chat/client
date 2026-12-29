@@ -1,6 +1,6 @@
 # Subscriptions and the account scope
 
-`core/crates/marmot/src/subscriptions/` delivers live data to the front end. `src-tauri/src/scope/` owns what lives as long as one
+`core/crates/marmot/src/subscriptions/` delivers live data to the front end. `core/crates/domain/src/session/` owns what lives as long as one
 account is the active one. Areas (accounts, chats, conversation, …) bring what is subscribed to.
 
 | File | What it holds |
@@ -9,8 +9,8 @@ account is the active one. Areas (accounts, chats, conversation, …) bring what
 | `subscriptions/source.rs` | `SubscriptionSource`: `marmot-app`'s subscription types behind one trait |
 | `subscriptions/cursor.rs` | Which replacement of a window is the latest |
 | `subscriptions/message.rs` | What crosses the boundary |
-| `scope/account.rs` | `AccountScope`: what ends with the account |
-| `scope/session.rs` | `SessionState`: which account is active |
+| `session/account.rs` | `AccountScope`: what ends with the account |
+| `session/active.rs` | `SessionState`: which account is active |
 | `src/backend/subscription.ts` | `followSubscription`, for the screens |
 
 ## Commands and messages

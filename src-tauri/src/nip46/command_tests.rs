@@ -39,7 +39,7 @@ fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Res
 
 #[test]
 fn remote_signers_are_driven_by_commands() {
-    let _turn = crate::accounts::tests::TURN.blocking_lock();
+    let _turn = crate::accounts::testing::TURN.blocking_lock();
     let app_data = tempfile::tempdir().expect("temporary directory");
     let secrets = MemorySecretStore::default();
     let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(

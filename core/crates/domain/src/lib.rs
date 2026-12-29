@@ -5,10 +5,22 @@
 //! The areas come here one group at a time (P1.9). Until all are here, the app's module of the same name names an
 //! area's items again and keeps what still names Tauri.
 
+pub mod calls;
 pub mod chats;
 pub mod conversation;
+pub mod identity;
+pub mod media;
+pub mod network;
 pub mod notify;
 pub mod radio;
+pub mod session;
+pub mod updates;
 
-// The names these had while the files here were the app's own modules.
-use pc_marmot::{error, runtime, subscriptions, wire as ipc};
+// The names these had while the files here were the app's own modules, and each area a folder of its own. The files
+// still say `crate::accounts`, `crate::scope` and so on.
+use chats::{groups, invites, people, safety};
+use conversation::{emoji, link_previews, messages, mutations, stickers};
+use identity::accounts;
+use network::connectivity;
+use pc_marmot::{error, executor, ids, runtime, subscriptions, wire as ipc};
+use session as scope;

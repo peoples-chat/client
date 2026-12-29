@@ -20,7 +20,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let turn = crate::accounts::tests::TURN.lock().await;
+        let turn = crate::accounts::testing::TURN.lock().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
         let secrets = MemorySecretStore::default();
         let home = AccountHome::open_with_secret_store(

@@ -1,6 +1,6 @@
 # People
 
-`src-tauri/src/people/` finds people, knows who the account has chats with, reads, fetches and publishes profiles, follows
+`core/crates/domain/src/chats/people/` finds people, knows who the account has chats with, reads, fetches and publishes profiles, follows
 and unfollows, and serves pictures.
 
 | File | What it holds |

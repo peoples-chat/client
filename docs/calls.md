@@ -2,7 +2,7 @@
 
 Status: **spike done on macOS and the iOS simulator; Android built, not run; Windows and Linux not built.** The spike
 is the crate in `calls-spike/`. **Signalling (#993) is in the app**: the crate `pc-calls` (`core/crates/calls/`) and
-`src-tauri/src/calls/`, specified under
+`core/crates/domain/src/calls/`, specified under
 [Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
 with the cargo feature `calls-media`, **on in every build since #1048**: see [Media](#media-996), and
 [How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048). **Two-person
@@ -220,7 +220,7 @@ Why this one:
 No server. Every signal is a Marmot application message in the call's own chat, sent with MDK's `send_custom_event`, so
 the chat's MLS group encrypts it and authenticates its sender. The code is the crate `pc-calls`,
 `core/crates/calls/src/`: `signal.rs` (the envelope) and `machine.rs` (the state machine, without I/O or clocks); and in
-the app `src-tauri/src/calls/mod.rs` (MDK in and out) and `commands/calls.rs`. Translated from Pika
+the app `core/crates/domain/src/calls/mod.rs` (MDK in and out) and `commands/calls.rs`. Translated from Pika
 (`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
 `crates/pika-marmot-runtime/src/call.rs`, `call_runtime.rs` and `message.rs`. White Noise has no calls.
 
@@ -434,7 +434,7 @@ Boards 1.5.1 (m-chat), 2.1.1 (d-chats), 1.6.1 (m-contact) and 2.1.2 (d-details).
 The back end sets up the media of a call that was taken by itself; the front end only shows how far it got. The code is
 `core/crates/calls/src/`: `media.rs` (the engine trait and `connect`), `webrtc.rs` (Google's libwebrtc, feature
 `calls-media`), `sdp.rs` (the fingerprint), `fake_media.rs` (a fake engine for tests), and the app's
-`src-tauri/src/calls/mod.rs`, which follows the call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika
+`core/crates/domain/src/calls/mod.rs`, which follows the call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika
 and White Noise have nothing to follow here.
 
 ### How a call connects
@@ -585,7 +585,7 @@ Boards 1.7.1 (m-calls) and 2.1.6 (d-calls). There is no store of calls of its ow
 MDK keeps (kind 10, above), so it is the same on every device of the account that has the chats, and it needs no new
 event kind. White Noise has no calls; the rules follow the signals, Pika's.
 
-### Rows (`src-tauri/src/calls/history.rs`)
+### Rows (`core/crates/domain/src/calls/history.rs`)
 
 The back end reads every kind-10 row of the account with MDK's `messages_with_query` (its `kinds` filter: the chats'
 messages are never read) and makes one row per call, keyed by chat and `call_id`, from its signals:

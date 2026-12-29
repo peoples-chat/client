@@ -184,7 +184,7 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
     );
   };
 
-  /** As `automatic_action` in src-tauri/src/onboarding/mod.rs. */
+  /** As `automatic_action` in core/crates/domain/src/identity/onboarding/mod.rs. */
   const automatic = (setup: OnboardingSnapshot, acknowledges: boolean): (() => Answer) | null => {
     if (setup.ready || setup.cancellationPending) return null;
     if (setup.proposal) {

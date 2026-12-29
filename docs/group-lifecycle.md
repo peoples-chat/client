@@ -1,6 +1,6 @@
 # Leaving, ending and recovering a group
 
-`src-tauri/src/commands/group_lifecycle.rs` has the commands, `src-tauri/src/groups/lifecycle/` their types, checks and
+`src-tauri/src/commands/group_lifecycle.rs` has the commands, `core/crates/domain/src/chats/groups/lifecycle/` their types, checks and
 events. What the screens decide with is in `src/features/groups/lifecycle/`. They take the scope's id and fail as those in
 [groups.md](groups.md) do.
 

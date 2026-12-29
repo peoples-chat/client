@@ -153,7 +153,7 @@ struct Retry {
 pub type KnownMessage = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
 
 /// What the app does when a relay that had counted as gone connects again: in the app, the connectivity recovery that
-/// the network's return starts (src/connectivity/), so that what waited goes now (#1042).
+/// the network's return starts (src/network/connectivity/), so that what waited goes now (#1042).
 pub type RelaysBack = Arc<dyn Fn() + Send + Sync>;
 
 /// A contact came within radio range while no relay was reachable, and the user asked to be told (#1046).
@@ -165,12 +165,12 @@ pub struct InRange {
     pub chat_id: Option<String>,
 }
 
-/// What the app does when a contact comes within radio range: in the app, a local notification (src/radio/notice.rs).
+/// What the app does when a contact comes within radio range: in the app, a local notification (radio/notice.rs).
 /// Nothing goes on the air for it.
 pub type ContactInRange = Arc<dyn Fn(InRange) + Send + Sync>;
 
 /// What the app does with a text the radio brought that MDK doesn't have yet: in the app, the notification of a message
-/// (src/radio/notice.rs, #1047).
+/// (radio/notice.rs, #1047).
 pub type TextReceived = Arc<dyn Fn(&ReceivedText) + Send + Sync>;
 
 /// What the app does when the radio starts or stops carrying the messages ([`RadioPath::carries_messages`]): in the app,

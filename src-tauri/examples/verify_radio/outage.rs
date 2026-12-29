@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After the earlier peoples.chat client's headline bench scenario (its issue #49, "one chat survives an outage"), on this
-// app's radio path over MDK (src/radio/) and with the relay's return handled as src/connectivity/ handles the network's
+// app's radio path over MDK (src/radio/) and with the relay's return handled as ../core/crates/domain/src/network/connectivity/ handles the network's
 // (translated from White Noise's connectivity recovery), or noticed by the apps (#1042). White Noise has no radio.
 //! `npm run verify:radio -- --outage`: one direct chat through a relay outage, on the lab's first two USB radios
 //! or the pair the command line chose (`--pair usb,ble`, `--radios R1,R3`).
@@ -215,7 +215,7 @@ pub async fn scenario(
     }
     let online_again = back.elapsed();
     match back_by {
-        // What the app does when the network returns (src/connectivity/): MDK is told, then the accounts catch up.
+        // What the app does when the network returns (../core/crates/domain/src/network/connectivity/): MDK is told, then the accounts catch up.
         Return::Told => {
             for side in [ada, bea] {
                 let lease = side.client.lease();

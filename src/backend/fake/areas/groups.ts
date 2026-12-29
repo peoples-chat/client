@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The refusals are those of src-tauri/src/groups/rules.rs.
+// The refusals are those of core/crates/domain/src/chats/groups/rules.rs.
 import type {
   CommandError,
   CreateGroupOptions,

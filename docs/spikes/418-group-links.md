@@ -30,7 +30,7 @@ invite links task 19). No app code ships from this card. The protocol is section
 | What | Where |
 | --- | --- |
 | The card | `.factory/issue.md` (#418). The UI spec it names, `docs/ui-review/peoples-chat-ui-spec.md` (U18), and boards 7.7.5 and 7.2.5 are not in this repository or in `~/factory/design/project/`; the card's description of them is used, and the card wins where they differ |
-| The one-time invite | [`docs/invite-protocol.md`](../invite-protocol.md) (#390), as built in #391, #392, #394 and #398 (its section 9): `src-tauri/src/invites/` (`accept.rs`, `store.rs`, `token.rs`) |
+| The one-time invite | [`docs/invite-protocol.md`](../invite-protocol.md) (#390), as built in #391, #392, #394 and #398 (its section 9): `core/crates/domain/src/chats/invites/` (`accept.rs`, `store.rs`, `token.rs`) |
 | Brian's decisions | [`docs/invite-links.md`](../invite-links.md): decision 7 (the page shows nothing that isn't public, so not a group's name or picture; the admin's app adds the person) and the answers of 9 December 2026 (only a one-time link skips the request) |
 | Scope | [`docs/scope.md`](../scope.md) (invite links brought in on 9 December 2026; group links stay in the "Later" row of [`invite-links.md`](../invite-links.md)); [`docs/ui-decisions.md`](../ui-decisions.md) 11 and 72 (no Group link row) |
 | Adding today | `invite_members` in `src-tauri/src/commands/groups.rs` (admins only, `rules::ensure_group_admin`); the invitation `src/features/groups/requests/Invitation.tsx` ("{name} invited you to {group}", `src/i18n/en/newGroup.ts`); the member rows "{actor} added {subject}" (`src/i18n/en/chats.ts`) |

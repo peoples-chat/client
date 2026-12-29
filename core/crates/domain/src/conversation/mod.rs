@@ -1,5 +1,45 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! An open chat. The search of messages is here; the rest of the area comes when its events no longer name Tauri
-//! (docs/core-split/README.md, P1.9).
+//! Conversation windows: what their messages are on the wire, and what changed in a window. The commands are in
+//! commands/conversation.rs. See docs/conversation.md.
 
+mod cache;
+pub mod emoji;
+pub mod forward;
+pub mod link_previews;
+mod markdown;
+mod media;
+pub mod messages;
+pub mod mutations;
+pub mod polls;
 pub mod search;
+pub mod stickers;
+mod timeline;
+mod window;
+
+pub use markdown::{
+    MarkdownAlignment, MarkdownAutolinkKind, MarkdownBlock, MarkdownCodeBlockKind,
+    MarkdownDocument, MarkdownInline, MarkdownLinkDestinationKind, MarkdownListItem,
+    MarkdownListKind, MarkdownNostrEntity, MarkdownNostrHrp, MarkdownTableCell,
+    MarkdownTimestampStyle, parse_markdown_document,
+};
+pub use media::{
+    EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference,
+    MediaAttachmentRejection, MediaLocator,
+};
+pub use timeline::timeline_record;
+pub use timeline::{
+    BackupHistorySource, HistoryImportProvenance, HistoryImportSource, PollOptionResult,
+    PollProjection, PollType, TimelineEditSummary, TimelineMessageRecord, TimelineReplyPreview,
+    TimelineThreadRef,
+};
+pub(crate) use window::lifecycle;
+pub use window::target_message;
+pub use window::{
+    ConversationAnchorKind, ConversationAnchorOutcome, ConversationCapabilities,
+    ConversationCommands, ConversationDiff, ConversationHeader, ConversationIdentity,
+    ConversationMessage, ConversationMessageReferences, ConversationOpenReadState,
+    ConversationOpenTarget, ConversationPageDirection, ConversationParticipation,
+    ConversationReaction, ConversationReactions, ConversationSystemReferences,
+    ConversationWindowRevision, ConversationWindowUpdate, SelectedMessageDraft,
+    SelectedMessageDraftAttachment, SelectedMessageDraftContent,
+};

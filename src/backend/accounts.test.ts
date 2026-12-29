@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The accounts area of the fake, which answers as src-tauri/src/accounts/ does.
+// The accounts area of the fake, which answers as core/crates/domain/src/identity/accounts/ does.
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { AccountAttention, AccountItem, AccountList, OpenError } from "./backend";
 import { unwrap } from "./call";

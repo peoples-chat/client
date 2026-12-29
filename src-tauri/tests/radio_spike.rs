@@ -218,7 +218,7 @@ async fn a_text_sent_offline_keeps_the_id_the_radio_rebuilds() {
         let rebuilt = radio_message_id(alice.account(), heard.sent_at, &heard.text);
         assert_eq!(rebuilt, id);
 
-        // The internet is back, and each app tells MDK so, as src/connectivity does: MDK publishes the retained event,
+        // The internet is back, and each app tells MDK so, as ../core/crates/domain/src/network/connectivity does: MDK publishes the retained event,
         // and Bob's copy has the radio's id.
         relay.set_offline(false);
         for client in [&alice, &bob] {

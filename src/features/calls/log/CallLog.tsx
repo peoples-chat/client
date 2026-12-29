@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The call log of boards 1.7.1 (m-calls) and 2.1.6 (d-calls): All and Missed, a row per call with a button that calls
 // back, and New call beside the title. White Noise has no calls: the rows come from the call signals the back end keeps
-// (src-tauri/src/calls/history.rs, after Pika's crates/pika-marmot-runtime/src/call.rs at dd226e2). The design's "Create a
+// (core/crates/domain/src/calls/history.rs, after Pika's crates/pika-marmot-runtime/src/call.rs at dd226e2). The design's "Create a
 // call link" row is left out: call links wait for Brian (#999).
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useApp, useListView, useNavigation } from "../../../app/context";

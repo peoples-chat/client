@@ -82,7 +82,7 @@ the command line chose.
 ## The over-the-air tests
 
 `messages.rs`. Two apps, each with its own MDK runtime, account and radio path, wired as the app wires them
-(`src-tauri/src/radio/scope.rs`), start a direct chat through a relay inside the harness. Each path pairs its radio over
+(`core/crates/domain/src/radio/scope.rs`), start a direct chat through a relay inside the harness. Each path pairs its radio over
 USB as the app does (`pair_radio`), through ports that open the radio with the harness's own link: the radio is checked
 again at every open, and every frame is logged. Each path writes its radio record, with its radio key, into the chat's
 state, which the relay carries. The relay is then cut off, so only the radios can carry what follows.
@@ -141,7 +141,7 @@ relay came back; and the mention's arrival after its send.
 confirmations. No advert: the apps put the contacts on the radios from the records, and a text to a contact without a
 known route floods, which a radio in direct range hears.
 
-**The relay's return is told to MDK** by the run, as the app's connectivity recovery (`src-tauri/src/connectivity/`) does
+**The relay's return is told to MDK** by the run, as the app's connectivity recovery (`core/crates/domain/src/network/connectivity/`) does
 when the system reports the network back.
 
 **`--outage-noticed`** (#1042) runs the same outage, but at step 4 the run tells MDK nothing, as when a relay comes back

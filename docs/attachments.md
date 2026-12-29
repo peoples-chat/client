@@ -1,6 +1,6 @@
 # Attachments: reading
 
-`src-tauri/src/commands/media_read.rs` has the commands, `src-tauri/src/media/read/` what they take and answer, and
+`src-tauri/src/commands/media_read.rs` has the commands, `core/crates/domain/src/media/read/` what they take and answer, and
 `src/backend/attachments.ts` what screens do with them. MDK downloads, checks, decrypts and keeps the bytes; nothing is kept
 beside them. Commands name the scope's id and fail with an `OpenError`, as those in [messages.md](messages.md). Uploads are not
 here.

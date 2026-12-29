@@ -172,7 +172,7 @@ turned off: it is spent.
 
 | Where | Today, for kind 10 (call signals) | For kind 9910 |
 | --- | --- | --- |
-| Conversation | `calls::is_call_signal` keeps them out of the window (`src-tauri/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
+| Conversation | `calls::is_call_signal` keeps them out of the window (`core/crates/domain/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
 | Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1308-1331`) | The same, by MDK |
 | Unread count | The same, by MDK | The same, by MDK; the test asserts it |
 | Search | Only kind 9 is searched (`core/crates/domain/src/conversation/search/mod.rs`) | The same |
@@ -223,7 +223,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 - Kind 9910 is filtered as kind 10 is (section 7), with tests for each row of that table.
 - The interface: Bring your people, Invite one person, and the joiner's line (the design's `m-invite` and `invite-*`).
 
-**Built in #391** (the back end; no screen): `src-tauri/src/invites/` and `src-tauri/src/commands/invites.rs`.
+**Built in #391** (the back end; no screen): `core/crates/domain/src/chats/invites/` and `src-tauri/src/commands/invites.rs`.
 
 | What | Where |
 | --- | --- |
@@ -250,7 +250,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | Reading the link | `parseLink` and `inviteOf` in `src/features/lock/links.ts`: the token of section 2, on the web link only |
 | With a profile | `src/features/lock/OpenedLinks.tsx`: once the app is unlocked and the account's scope is open, `joinByInvite` (`src/features/invites/invited.ts`) starts or reuses the direct chat, sends the token with `sendInviteToken`, and opens the chat. A token that cannot be sent leaves a request on the inviter's side; a chat that cannot be started opens the profile and says why. An invite of one of the device's own profiles opens that profile |
 | Before a profile | The link goes into the sign-up draft (`invite` in `src/features/onboarding/signUpDraft.ts`), kept over a restart even before anything is submitted. Onboarding opens at the inviter's welcome (`CreateProfile` with `invite`, `InvitedHeader.tsx`) in place of Welcome. After the name, or after signing in with "I already have a profile", the chat opens as above, and the draft lets go of the invite |
-| The inviter before an account | `personProfile`, then `refreshProfile`, which asks the runtime's relays when no account is active; the picture through `avatar://localhost/welcome/picture/<address>`, which the back end answers only while no account's scope is open (`src-tauri/src/people/pictures.rs`) |
+| The inviter before an account | `personProfile`, then `refreshProfile`, which asks the runtime's relays when no account is active; the picture through `avatar://localhost/welcome/picture/<address>`, which the back end answers only while no account's scope is open (`core/crates/domain/src/chats/people/pictures.rs`) |
 | The chat | `invitedChats` (`invites.invitedChats` on the device) marks it; `JoinedConversation.tsx` shows "Emil invited you. Say hello." (section 8.3) above the encryption line, and "Hi Emil!" and "I am here" until the account sends anything |
 
 **Built in #392** ("Add someone who is here"): `parseLink` reads the token (`src/features/lock/links.ts`); a scanned code
@@ -267,7 +267,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
-| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `core/crates/domain/src/conversation/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
+| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `core/crates/domain/src/conversation/window.rs`, `core/crates/domain/src/conversation/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
 
 ## 11. Group links (#418)

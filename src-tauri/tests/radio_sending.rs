@@ -78,7 +78,7 @@ impl Side {
                 .await
                 .expect("follow the relays"),
         );
-        // As the app's connectivity recovery does when the path tells that a relay came back (src/radio/scope.rs, #1042):
+        // As the app's connectivity recovery does when the path tells that a relay came back (../core/crates/domain/src/radio/scope.rs, #1042):
         // MDK is told, as on the network's return, then the account catches up.
         let relays_back = Arc::new(AtomicUsize::new(0));
         let (runtime, count) = (lease.runtime.clone(), Arc::clone(&relays_back));

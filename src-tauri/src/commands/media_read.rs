@@ -23,6 +23,7 @@ use crate::{
         auto_download::MediaNetwork,
         handoff,
         policy::{AttachmentPolicy, Limits},
+        protection,
         transfers::TransferSource,
     },
     people::People,
@@ -286,7 +287,16 @@ pub async fn open_attachment_handoff(
     // A copy can take long, and MDK ends it by itself when the runtime closes: it does not keep suspension waiting.
     drop(lease);
     let runtime = runtime.inner().clone();
-    handoff::open(scope, runtime, open, group, target.into(), handoff_id).await
+    handoff::open(
+        scope,
+        runtime,
+        open,
+        group,
+        target.into(),
+        handoff_id,
+        protection::protect,
+    )
+    .await
 }
 
 /// How much is copied. Null when no such copy is being made.
