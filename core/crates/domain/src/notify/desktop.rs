@@ -12,6 +12,7 @@ use specta::Type;
 
 use crate::{
     calls::missed::MissedCall,
+    ipc::redact,
     notify::{
         ChatNotifyMode, ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
         NotificationPreviewMode, NotificationRoute,
@@ -294,6 +295,19 @@ pub struct ShownNotification {
     pub title: String,
     pub body: String,
 }
+
+/// A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopNotificationDue {
+    pub presentation: NotificationPresentation,
+}
+redact!(DesktopNotificationDue);
+
+/// The user clicked a notification. `takeOpenedNotification` has where it goes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopNotificationOpened {}
 
 #[cfg(test)]
 mod tests {

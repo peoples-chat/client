@@ -865,7 +865,7 @@ in the app is the same code as MDK's notifications:
 | Where | Code | Shown by |
 | --- | --- | --- |
 | A phone (Android now; iOS once it can pair a radio) | `plugins::notify::radio_text` → `Presenter::present_by_radio` | The plugin notify, as MDK's messages |
-| A computer | `desktop::radio_text` → `Deliveries::admit_by_radio` | The page's `desktopNotificationDue`, as MDK's messages |
+| A computer | `notify::desktop_follow::radio_text` (the core) → `Deliveries::admit_by_radio` | The page's `desktopNotificationDue`, as MDK's messages |
 
 - **The same gates**: the account's local notifications, an archived chat, MDK's mute and the chat's mode on this device
   (muted, mentions only: a radio text never mentions), the chat on screen while the app is in front, the preview mode, and

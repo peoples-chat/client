@@ -146,7 +146,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `accounts/` | `identity/accounts/` | Done in P1.9d. The turn of the tests with a runtime (`TURN`) is `accounts::testing`, behind `test-support`. Its events and its `launch` were cut in P2.0b |
 | `onboarding/mod.rs`, `types.rs`, `protected_key.rs` | `identity/onboarding/` | Done in P1.9d. `clipboard.rs` (AppKit, UIKit) stays in the shell, later behind `Pasteboard` |
 | `nip46/` | `identity/nip46/` | Done in P1.9d; `launch` was cut in P2.0b. The state `RemoteSigners` becomes a field of `Core` (P2.1) |
-| `key_export/mod.rs`, `file.rs` | `identity/key_export/` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save::Staged` become the port `Picker`; `clipboard.rs` (`arboard`) goes to the shell behind `Pasteboard` |
+| `key_export/mod.rs`, `file.rs` | `identity/key_export/` | Done with `DesktopShell` (P2.2i): the save panel is the port's, the share sheet `Picker`'s. `clipboard.rs` (`arboard`) stays in the shell behind `Pasteboard` |
 | `devices/` | `identity/devices/` | Done in P1.9d; the events of `events.rs` and `launch` were cut in P2.0b |
 | `linking/device.rs` | `identity/linking/device.rs` | `CodeLinkChanged`; 32 Tauri lines, the most of any domain file |
 | `chats/` | `chats/list/` | Done in P1.9a. `command_tests.rs` stays with the commands. The conversion of a `StickerRef` to MDK's, which was in `stickers/mod.rs`, is beside the type |
@@ -166,9 +166,9 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `storage/` | `media/storage/` | Done in P1.9d |
 | `radio/store.rs`, `records.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, and `apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs`, `background.rs`, `fake_state.rs`, with their tests | `radio/` | Done in P1.9a. `fake_state.rs` is behind the feature `test-support`. The app's `install_radio_log` adds the app's modules to the crate's |
 | `radio/scope.rs` | `radio/scope.rs` | Done in P1.9d: it names the scope, the connectivity and `notice.rs`, and moved with the scope |
-| `radio/notice.rs` | `radio/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::radio_text` or `plugins::notify::radio_text`, which become `Notifier` (P2.2) |
+| `radio/notice.rs` | `radio/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::radio_text` (since P2.2i the core's `notify::desktop_follow::radio_text`) or `plugins::notify::radio_text`, which become `Notifier` (P2.2) |
 | `calls/mod.rs`, `history.rs` | `calls/` | Done in P1.9d. `system.rs` and `android.rs` stay in the shell. The engine's feature `calls-media` is chosen by the app, whose manifest names `pc-calls` for that |
-| `calls/notice.rs` | `calls/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::missed_call` or `plugins::notify::missed_call`, which become `Notifier` (P2.2) |
+| `calls/notice.rs` | `calls/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::missed_call` (since P2.2i the core's `notify::desktop_follow::missed_call`) or `plugins::notify::missed_call`, which become `Notifier` (P2.2) |
 | `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
@@ -229,7 +229,7 @@ workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go
 | `plugins/notify/mod.rs`, `android.rs`, `badge.rs` | The same; `badge.rs` loses what it counts to `session/desktop/` |
 | `plugins/background/mod.rs`, `android.rs`, `process.rs` | The same; `android.rs` has nine JNI functions Kotlin calls by name |
 | `plugins/lifecycle/mod.rs`, `ios.rs` | UIKit's notifications |
-| `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules` |
+| `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules`. Since P2.2i `shell.rs` is the port `DesktopShell` for this computer, and what it followed and decided is the core's |
 | `launch.rs`, `schemes.rs` | `launch.rs` builds the core over the runtime, puts its state in Tauri's hands until the commands take `core` (P2.4), and makes each `CoreEvent` a Tauri event (since P2.1a; before, since P2.0b, it started each area). `schemes.rs`: Tauri's side of the three schemes, each one call of the core (D5, since P2.5) |
 | `push/native.rs`, `off.rs`, `mod.rs`, `wake/android.rs` | The push plugin; three JNI functions |
 | `wake/ffi.rs` | `pc_wake_collect` and `pc_wake_free`, which the iPhone's notification extension calls; `src-tauri/include/peoples_chat_wake.h` |
@@ -254,7 +254,7 @@ The lines in domain modules that reach into `commands`, `plugins` or `desktop` t
 | `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | Done in P2.0a: the type is the scope's (`scope/account.rs`), and went to `session/account.rs` with it (P1.9d) |
 | `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier`. Since P2.0b the file hands a missed call to a hook that `launch.rs` sets, one for the process |
 | `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier`. Since P2.0b as `calls/notice.rs` |
-| `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | `Picker`; the file-name rule to `pc-rules` |
+| `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | Done in P2.2i: `DesktopShell` and `Picker`; the file-name rule to `pc-rules` |
 | `media/write/flow.rs` | `plugins::share::PickedFiles` | Done in P2.0a: `stage` takes a lookup from a handle to the copy's path. The state itself becomes part of `Picker` (P2.2) |
 | `runtime/launch.rs` (four lines) | `plugins::lifecycle`, `plugins::background::process`, `plugins::notify` | The file stays in the shell |
 | `push/wake/android.rs` | `plugins::{background, notify}` | The file stays in the shell |

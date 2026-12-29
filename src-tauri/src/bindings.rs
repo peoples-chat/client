@@ -3,7 +3,7 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{commands, desktop, error::CommandError, events, ipc, push, runtime, subscriptions};
+use crate::{commands, error::CommandError, events, ipc, push, runtime, subscriptions};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -28,9 +28,6 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         // The app's own events here; those of the areas, which name no Tauri, come from events.rs.
         .events(
             collect_events![
-                desktop::DesktopNotificationDue,
-                desktop::MenuCommandChosen,
-                desktop::DesktopNotificationOpened,
                 events::AppFocusChanged,
                 events::CallAudioChanged,
                 events::LinkOpened,

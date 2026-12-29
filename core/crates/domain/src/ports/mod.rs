@@ -3,6 +3,7 @@
 //! what to do, never whether. The app implements each over Tauri and the system; a test with a script.
 
 pub mod call_screen;
+pub mod desktop;
 pub mod events;
 pub mod network;
 pub mod notices;
@@ -11,6 +12,7 @@ pub mod picker;
 pub mod platform;
 
 pub use call_screen::{CallScreen, NoCallScreen};
+pub use desktop::{DesktopShell, DesktopSystem};
 pub use events::{CoreEvent, EventSink};
 pub use network::{Network, PageTells};
 pub use notices::{NoNotices, Notices};

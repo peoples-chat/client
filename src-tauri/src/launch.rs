@@ -7,6 +7,8 @@
 
 use std::sync::Arc;
 
+#[cfg(desktop)]
+use pc_domain::notify::desktop_follow;
 use pc_domain::{
     Core, CoreBuilder,
     ports::{CoreEvent, EventSink, Notices, notices::NotificationUpdate},
@@ -38,6 +40,9 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
         .network(Arc::new(crate::plugins::background::Networks))
         .picker(Arc::new(crate::plugins::share::Files(app.clone())))
         .video_shrinker(crate::plugins::share::video_shrinker(app));
+    // A computer's tray, menu bar, notifications and panels. A phone's core has none.
+    #[cfg(desktop)]
+    let builder = builder.desktop_shell(Arc::new(crate::desktop::Computer::new(app)));
     held(app, builder.build())
 }
 
@@ -114,6 +119,9 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::OutgoingMediaChanged(payload) => tell(app, payload),
             CoreEvent::MediaPickChosen(payload) => tell(app, payload),
             CoreEvent::ShareReceived(payload) => tell(app, payload),
+            CoreEvent::DesktopNotificationDue(payload) => tell(app, *payload),
+            CoreEvent::DesktopNotificationOpened(payload) => tell(app, payload),
+            CoreEvent::MenuCommandChosen(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {
@@ -141,7 +149,7 @@ pub(crate) fn focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
 
 /// Where the app shows the core's notices: on a phone through the plugin notify, as MDK's messages are, which shows a
 /// text over the radio also on a locked Android phone while the radio's foreground service keeps the app running; on a
-/// computer through the desktop integration.
+/// computer through the core's desktop integration (`notify::desktop_follow`).
 struct Shown(AppHandle);
 
 impl Notices for Shown {
@@ -152,7 +160,10 @@ impl Notices for Shown {
     fn radio_text(&self, update: NotificationUpdate) {
         let handle = self.0.clone();
         #[cfg(desktop)]
-        tauri::async_runtime::spawn(crate::desktop::radio_text(handle, update));
+        if let Some(core) = handle.try_state::<Core>() {
+            let core = core.inner().clone();
+            tauri::async_runtime::spawn(desktop_follow::radio_text(core, update));
+        }
         #[cfg(not(desktop))]
         tauri::async_runtime::spawn(crate::plugins::notify::radio_text(handle, update));
     }
@@ -162,7 +173,9 @@ async fn missed_call(app: AppHandle, receiver: Receiver, missed: MissedCall) {
     let runtime = app.state::<AppRuntime>().inner().clone();
     let name = calls::notice::known_name(&runtime, &missed.peer_account_id_hex).await;
     #[cfg(desktop)]
-    crate::desktop::missed_call(app, receiver, missed, name).await;
+    if let Some(core) = app.try_state::<Core>() {
+        desktop_follow::missed_call(core.inner().clone(), receiver, missed, name).await;
+    }
     #[cfg(not(desktop))]
     crate::plugins::notify::missed_call(app, receiver, missed, name).await;
 }

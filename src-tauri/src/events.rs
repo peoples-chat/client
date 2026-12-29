@@ -62,6 +62,9 @@ named! {
     accounts::AccountScopeChanged => "account-scope-changed",
     accounts::AccountRemoved => "account-removed",
     mutations::sweep::MessagesExpired => "messages-expired",
+    pc_domain::notify::desktop::DesktopNotificationDue => "desktop-notification-due",
+    pc_domain::notify::desktop::DesktopNotificationOpened => "desktop-notification-opened",
+    pc_domain::session::desktop::MenuCommandChosen => "menu-command-chosen",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -150,6 +153,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 16);
+        assert_eq!(seen, 19);
     }
 }

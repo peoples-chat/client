@@ -98,8 +98,8 @@ Where the badge is written, always in Rust and never for a total that is not kno
 
 | System | Where | What |
 | --- | --- | --- |
-| macOS | `desktop/shell.rs` | The Dock's badge, when it changes |
-| Windows, Linux | `desktop/shell.rs` | The window's title, "(3) peoples.chat" |
+| macOS | `desktop/shell.rs`, when the core says (`session/desktop/attention.rs`) | The Dock's badge, when it changes |
+| Windows, Linux | the same | The window's title, "(3) peoples.chat" |
 | iOS | `plugins/notify/badge.rs`, `setBadgeCount` of the notify plugin | The icon's number: every total as it comes, one write after the other; a refusal (badges off) is no error |
 | Android | nothing | There is no number to set: the launcher marks the icon while the app has notifications, and a read takes them away |
 

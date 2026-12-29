@@ -15,7 +15,7 @@ use serde::Serialize;
 use specta::Type;
 use zeroize::Zeroizing;
 
-use crate::desktop::save::{Staged, sanitized_file_name_if_usable};
+use crate::session::desktop::save::{Staged, sanitized_file_name_if_usable};
 
 /// The folder in the app's caches that holds a copy while the share sheet has it.
 pub(crate) const SHARE_FOLDER: &str = "key-export";
@@ -87,7 +87,6 @@ pub(crate) fn write_chosen(path: &Path, key: &str) -> std::io::Result<PathBuf> {
 
 /// Writes the copy for the share sheet into a folder of its own under `root`. Delete the folder with `forget` once the sheet
 /// answered.
-#[cfg_attr(desktop, allow(dead_code))] // The share sheet is a phone's.
 pub(crate) fn write_for_sharing(root: &Path, name: &str, key: &str) -> std::io::Result<PathBuf> {
     let folder = root.join(SHARE_FOLDER).join(random_folder());
     let mut staged = Staged::new(&folder)?;
@@ -98,7 +97,6 @@ pub(crate) fn write_for_sharing(root: &Path, name: &str, key: &str) -> std::io::
 }
 
 /// Deletes a copy written for the sheet, and its folder.
-#[cfg_attr(desktop, allow(dead_code))]
 pub(crate) fn forget(written: &Path) {
     let _ = fs::remove_file(written);
     if let Some(folder) = written.parent() {
@@ -111,7 +109,6 @@ pub(crate) fn forget_all(root: &Path) {
     let _ = fs::remove_dir_all(root.join(SHARE_FOLDER));
 }
 
-#[cfg_attr(desktop, allow(dead_code))]
 fn random_folder() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();

@@ -972,6 +972,95 @@ impl pc_domain::ports::Platform for Unprotecting {
     }
 }
 
+/// A computer's "Save" (docs/desktop.md): the copy comes from the attachment server, as the web view's does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_saves_an_attachment_where_downloads_go_and_never_over_a_file_there() {
+    use pc_domain::{
+        api::desktop::{SaveOutcome, save_attachment, set_always_ask_where_to_save},
+        ports::desktop::testing::Scripted,
+    };
+
+    let (server, kit) = MediaServer::kit().await;
+    let entries = kit.sent_files(&server).await;
+    let image = entries
+        .iter()
+        .find(|entry| entry["category"] == "image")
+        .expect("the image");
+    let target = target_of(image);
+    let asset = kit.asset(&target).await;
+    let reference = asset["reference"].as_str().expect("a reference");
+    // The same account in a core of a computer, whose panels answer as the test says.
+    let downloads = tempfile::tempdir().expect("folder");
+    let shell = Arc::new(Scripted {
+        downloads: Some(downloads.path().to_owned()),
+        file: Some("as chosen.png".into()),
+        ..Scripted::default()
+    });
+    let core = Core::builder(
+        kit.owner.clone(),
+        crate::commands::app::about(),
+        Arc::new(|_: pc_domain::ports::CoreEvent| {}),
+    )
+    .desktop_shell(shell.clone())
+    .build();
+    let session = core.session();
+    let account = kit.scope.account().clone();
+    let scope = session.activate(session.request(), account).await;
+    let id = scope.expect("activate").id().wire();
+    let url = format!(
+        "attachment://localhost/{}/{}/{}/{}/{}/{reference}/image/png",
+        id.0,
+        kit.group_hex(),
+        target.message_id_hex,
+        target.source_message_id_hex,
+        target.attachment_index
+    );
+    let save = || {
+        save_attachment(
+            &core,
+            url.clone(),
+            "../Holiday.png".to_owned(),
+            "image/png".to_owned(),
+            "Folder".to_owned(),
+        )
+    };
+    let saved = |outcome: Result<SaveOutcome, pc_domain::api::desktop::DesktopError>| match outcome
+        .expect("saved")
+    {
+        SaveOutcome::Saved { file_name } => file_name,
+        SaveOutcome::Cancelled => panic!("cancelled"),
+    };
+
+    // Into the download folder, under the name without its folders; a second time under a name no file there has.
+    assert_eq!(saved(save().await), "Holiday.png");
+    assert_eq!(saved(save().await), "Holiday 2.png");
+    for name in ["Holiday.png", "Holiday 2.png"] {
+        assert!(std::fs::read(downloads.path().join(name)).expect("read") == content());
+    }
+    assert!(shell.take_asked().is_empty(), "no panel");
+
+    // Asked where every download goes: the save panel offers the name there, and what it answers is written, over a
+    // file of that name, which the panel asked about.
+    set_always_ask_where_to_save(&core, true).expect("kept");
+    std::fs::write(downloads.path().join("as chosen.png"), b"older").expect("file");
+    shell.take_asked();
+    assert_eq!(saved(save().await), "as chosen.png");
+    assert_eq!(
+        shell.take_asked(),
+        [format!(
+            "save panel Holiday.png in {}",
+            downloads.path().display()
+        )]
+    );
+    assert!(std::fs::read(downloads.path().join("as chosen.png")).expect("read") == content());
+    assert_eq!(
+        std::fs::read_dir(downloads.path()).expect("list").count(),
+        3,
+        "nothing staged is left"
+    );
+    kit.owner.shut_down().await;
+}
+
 #[cfg(not(windows))] // MDK lends no copies there.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_copy_the_system_cannot_protect_is_taken_back_and_not_lent() {

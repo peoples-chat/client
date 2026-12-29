@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Notifications: what one becomes, which are shown, how a wake's are bounded, and the device's choices. Nothing here
-//! shows a notification: the desktop and the phone plugins do. See docs/notifications.md.
+//! Notifications: what one becomes, which are shown, how a wake's are bounded, and the device's choices. A
+//! computer's are followed and shown from here (`desktop_follow`), through the port `DesktopShell`; a phone's by its
+//! plugins. See docs/notifications.md.
 
 pub mod batch;
 pub mod calls;
 pub mod desktop;
+pub mod desktop_follow;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod fixtures;

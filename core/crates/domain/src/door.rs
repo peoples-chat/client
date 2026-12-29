@@ -38,14 +38,19 @@ use crate::{
     },
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
+    notify::desktop_follow,
     people::{People, PinnedFetcher, pictures},
     ports::{
-        CallScreen, CoreEvent, EventSink, Network, NoCallScreen, NoNotices, NoPicker, NoPlatform,
-        Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard, picker::Incoming,
+        CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoCallScreen, NoNotices, NoPicker,
+        NoPlatform, Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard,
+        picker::Incoming,
     },
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
-    scope::{Around, SessionState},
+    scope::{
+        Around, SessionState,
+        desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
+    },
     search::AppSearches,
     stickers,
     subscriptions::SubscriptionRegistry,
@@ -94,6 +99,8 @@ struct Parts {
     recent_offers: RecentOffers,
     /// What another app shared, until the page takes it.
     incoming_shares: IncomingShares,
+    desktop_shell: Option<Arc<dyn DesktopShell>>,
+    desktop: Desktop,
     device_folder: Option<PathBuf>,
     cache_folder: Option<PathBuf>,
     events: Arc<dyn EventSink>,
@@ -122,6 +129,7 @@ pub struct CoreBuilder {
     picker: Arc<dyn Picker>,
     video_shrinker: Option<Arc<dyn VideoShrinker>>,
     cache_folder: Option<PathBuf>,
+    desktop_shell: Option<Arc<dyn DesktopShell>>,
 }
 
 impl CoreBuilder {
@@ -252,6 +260,14 @@ impl CoreBuilder {
         self
     }
 
+    /// What a computer shows of the app besides its page: notifications, the tray, the menu bar, the badge, the
+    /// panels, the login items. Without it: a phone, whose desktop commands answer `unsupported`.
+    #[must_use]
+    pub fn desktop_shell(mut self, shell: Arc<dyn DesktopShell>) -> Self {
+        self.desktop_shell = Some(shell);
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -275,6 +291,7 @@ impl CoreBuilder {
             picker,
             video_shrinker,
             cache_folder,
+            desktop_shell,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -364,6 +381,8 @@ impl CoreBuilder {
             picked_files: PickedFiles::default(),
             recent_offers: RecentOffers::default(),
             incoming_shares: IncomingShares::default(),
+            desktop_shell,
+            desktop: Desktop::default(),
             device_folder,
             cache_folder,
             runtime,
@@ -401,6 +420,7 @@ impl Core {
             picker: Arc::new(NoPicker),
             video_shrinker: None,
             cache_folder: None,
+            desktop_shell: None,
         }
     }
 
@@ -455,6 +475,11 @@ impl Core {
             }
         }));
         executor::spawn(self.0.updates.0.clone().run_automatic());
+        // A computer's notifications, badge and tray. A phone's core has no shell, and starts neither.
+        if self.0.desktop_shell.is_some() {
+            executor::spawn(desktop_follow::follow(self.clone()));
+            executor::spawn(desktop::attention::follow(self.clone()));
+        }
     }
 
     /// A page is loading, so the one that held the subscriptions is gone. The system can do that to a web view at any
@@ -467,6 +492,8 @@ impl Core {
     /// The app's window got or lost the focus. In front again, the attachment policy is applied if it could not be
     /// before.
     pub fn focus_changed(&self, focused: bool) {
+        // The chat on screen is quiet only while the window has the focus (`notify::desktop`).
+        self.0.desktop.app_active.store(focused, Ordering::SeqCst);
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }
@@ -625,6 +652,26 @@ impl Core {
         self.0
             .events
             .tell(CoreEvent::ShareReceived(ShareReceived {}));
+    }
+
+    /// A computer's shell. None on a phone.
+    pub fn desktop_shell(&self) -> Option<&dyn DesktopShell> {
+        self.0.desktop_shell.as_deref()
+    }
+
+    /// What a computer's integration keeps: the notifications while the app runs, the click that waits, the user's
+    /// choices, the words of the menus.
+    pub fn desktop(&self) -> &Desktop {
+        &self.0.desktop
+    }
+
+    /// The user chose the item `id` of the menu bar. One that is not a command of the page's is not told.
+    pub fn menu_item_chosen(&self, id: &str) {
+        if let Some(command) = MenuCommand::from_id(id) {
+            self.0
+                .events
+                .tell(CoreEvent::MenuCommandChosen(MenuCommandChosen { command }));
+        }
     }
 
     /// Where the app keeps what is this device's alone, when it has such a folder.

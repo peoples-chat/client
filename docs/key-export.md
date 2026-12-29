@@ -16,10 +16,9 @@ from. Checked against the code on 12 December 2026 (#410, #415, #530).
 | `src/features/chats/BackupCard.tsx` | The chat list's card "Back up your profile" |
 | `src/features/settings/account/rules.ts` | The password's minimum, and what a saved file tells the user |
 | `src/features/profile/qrCode.ts` | The QR encoder (byte mode, level M, versions 1 to 9: up to 180 bytes) |
-| `src-tauri/src/key_export/` | The file (`file.rs`), the system's clipboard (`clipboard.rs`), and the work of saving (`mod.rs`) |
-| `src-tauri/src/commands/key_export.rs` | `saveAccountKey` |
-| `core/crates/domain/src/api/key_export.rs` | `copySecretText` |
-| `core/crates/domain/src/identity/key_export/clipboard.rs` | When a copied key is taken off the clipboard again |
+| `core/crates/domain/src/api/key_export.rs` | `saveAccountKey`, `copySecretText` |
+| `core/crates/domain/src/identity/key_export/` | The file (`file.rs`), the work of saving it through the computer's save panel or the phone's share sheet (`mod.rs`), and when a copied key is taken off the clipboard again (`clipboard.rs`) |
+| `src-tauri/src/key_export/` | The system's clipboard of a computer (`clipboard.rs`) |
 | `plugins/phone` | `copySecret`: the phone's clipboard |
 | `core/crates/domain/src/identity/onboarding/protected_key.rs` | `openProtectedKey`: the protected copy opened at sign-in (#1010) |
 
