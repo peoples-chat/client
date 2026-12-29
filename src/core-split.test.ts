@@ -61,7 +61,8 @@ describe("G1: a crate of the core names only what the plan allows", () => {
     domain: below.filter((name) => name !== "pc-domain"),
     tauri: ["pc-wire", "pc-domain"],
     testkit: below,
-    devhost: below,
+    // The test kit too: a world's relay is the tests' relay.
+    devhost: [...below, "pc-testkit"],
   };
   const mdk = ["marmot-app", "marmot-account", "cgka-traits", "storage-sqlite", "transport-nostr-adapter"];
   /** The MDK crates a crate may name besides `marmot`, `domain` and the test crates, which may name all. */

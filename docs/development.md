@@ -125,6 +125,17 @@ before anything starts, and names what holds it: `port 1430 is in use by node (p
 That is two checkouts. Within one, Vite allows one dev server whatever the port: a second one ends with `Found another
 Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the one that runs.
 
+## In a browser with the real back end
+
+`npm run dev:host` is `npm run dev` with the Rust back end in place of the fake one. It builds the dev host
+(`core/crates/devhost`, the back end in a program of its own, without Tauri), starts it on a free port of this computer,
+and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
+Ana on that relay to start a chat with. Nothing leaves the computer. Another tab is another world; loading a page again
+is the same one, by the `world=` in its address. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
+needs to build Rust.
+
+`npm run test:host` runs the browser tests of `tests/host/` against it. `npm run verify` and CI do not run them yet.
+
 ## Without public relays
 
 The app contacts our relays, and an account made in it is published there. A debug build uses one relay on this computer

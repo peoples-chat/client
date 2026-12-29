@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// No White Noise source: White Noise has no dev host.
+//! The dev host over real sockets on this machine, as a page and a test's fixture reach it.
+
+use std::{collections::VecDeque, future::Future, sync::OnceLock};
+
+use pc_domain::chats::people::pictures;
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::TcpStream,
+};
+use tokio_tungstenite::{MaybeTlsStream, connect_async};
+
+use super::*;
+
+/// One runtime for every test of this process: the cores' tasks start on the runtime that was named first
+/// (pc-marmot's executor.rs), so it has to outlive each test.
+fn on_the_runtime(test: impl Future<Output = ()>) {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RUNTIME
+        .get_or_init(|| crate::host::runtime().expect("a runtime"))
+        .block_on(test);
+}
+
+/// A dev host on a free port. Its port.
+async fn host() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listen");
+    let port = listener.local_addr().expect("an address").port();
+    tokio::spawn(serve(listener));
+    port
+}
+
+struct Answer {
+    status: u16,
+    /// The header lines, in lower case.
+    headers: String,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).expect("JSON")
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
+        let name = format!("{name}: ");
+        self.headers
+            .lines()
+            .find_map(|line| line.strip_prefix(&name))
+    }
+}
+
+/// One HTTP request, as a browser on this machine sends it, with more or other headers if given.
+async fn request(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> Answer {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    let mut text = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(name, _)| *name == "Host") {
+        text.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
+    for (name, value) in headers {
+        text.push_str(&format!("{name}: {value}\r\n"));
+    }
+    text.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+    stream.write_all(text.as_bytes()).await.expect("send");
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).await.expect("the answer");
+    let end = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("the end of the headers");
+    let head = String::from_utf8_lossy(&answer[..end]).to_lowercase();
+    let (status, headers) = head.split_once("\r\n").unwrap_or((&head, ""));
+    Answer {
+        status: status
+            .split(' ')
+            .nth(1)
+            .and_then(|status| status.parse().ok())
+            .expect("a status"),
+        headers: headers.replace("\r\n", "\n"),
+        body: answer[end + 4..].to_vec(),
+    }
+}
+
+/// Makes the world of that id with the scenario `new`.
+async fn make_world(port: u16, id: &str) -> Answer {
+    let path = format!("/worlds/{id}");
+    request(port, "PUT", &path, &[], r#"{ "scenario": "new" }"#).await
+}
+
+/// A page's socket.
+struct Page {
+    socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    next: u64,
+    /// Frames that came while another was waited for.
+    kept: VecDeque<Value>,
+}
+
+impl Page {
+    async fn open(port: u16, id: &str) -> Self {
+        let address = format!("ws://127.0.0.1:{port}/worlds/{id}");
+        let (socket, _) = connect_async(address).await.expect("the socket opens");
+        Self {
+            socket,
+            next: 1,
+            kept: VecDeque::new(),
+        }
+    }
+
+    async fn frame(&mut self) -> Value {
+        loop {
+            let message = self.socket.next().await.expect("the socket is open");
+            if let Message::Text(text) = message.expect("a frame") {
+                return serde_json::from_str(text.as_str()).expect("JSON");
+            }
+        }
+    }
+
+    /// The first frame, kept or new, that is the one. The others are kept.
+    async fn until(&mut self, is_it: impl Fn(&Value) -> bool) -> Value {
+        if let Some(at) = self.kept.iter().position(&is_it) {
+            return self.kept.remove(at).expect("it is there");
+        }
+        let waiting = async {
+            loop {
+                let frame = self.frame().await;
+                if is_it(&frame) {
+                    return frame;
+                }
+                self.kept.push_back(frame);
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(120), waiting)
+            .await
+            .expect("the frame in time")
+    }
+
+    /// Calls a command as the front end's `invoke` does. What it resolves with, or what it rejects with.
+    async fn call(&mut self, command: &str, args: Value) -> Result<Value, Value> {
+        let id = self.next;
+        self.next += 1;
+        let frame = json!({ "id": id, "command": command, "args": args });
+        self.socket
+            .send(Message::text(frame.to_string()))
+            .await
+            .expect("send");
+        let mut answer = self.until(|frame| frame["id"] == id).await;
+        match answer.get("error") {
+            Some(_) => Err(answer["error"].take()),
+            None => Ok(answer["ok"].take()),
+        }
+    }
+
+    async fn ask(&mut self, command: &str, args: Value) -> Value {
+        self.call(command, args)
+            .await
+            .unwrap_or_else(|refused| panic!("{command} was refused: {refused}"))
+    }
+}
+
+/// What P3.1 is done with: a page with nothing signs up, starts a chat with the other person and sends.
+#[test]
+fn a_page_signs_up_starts_a_chat_and_sends() {
+    on_the_runtime(async {
+        let port = host().await;
+        let made = make_world(port, "a-world-for-the-first-chat").await;
+        assert_eq!(made.status, 201, "{}", String::from_utf8_lossy(&made.body));
+        let people = made.json()["people"].clone();
+        assert_eq!(people[0]["name"], "Ana", "{people}");
+        let ana = people[0]["npub"].as_str().expect("Ana's npub").to_owned();
+        assert!(ana.starts_with("npub1"), "{ana}");
+
+        let mut page = Page::open(port, "a-world-for-the-first-chat").await;
+        // A new install.
+        let accounts = page.ask("list_accounts", Value::Null).await;
+        assert_eq!(accounts["accounts"], json!([]), "{accounts}");
+
+        // Sign up. The core tells of the account, under the front end's name for the event.
+        let profile = json!({ "name": "Mia", "displayName": "Mia" });
+        let created = page
+            .ask("create_identity", json!({ "profile": profile }))
+            .await;
+        let account = created["account"]["label"].clone();
+        page.until(|frame| frame["event"] == "accountsChanged")
+            .await;
+        let scope = page
+            .ask("activate_account_scope", json!({ "accountRef": account }))
+            .await;
+        let scope = scope["scopeId"].clone();
+
+        // Start a chat with Ana, who is on the world's relay.
+        let start = json!({ "scopeId": scope, "memberRef": ana, "disappearingMessageSecs": 0 });
+        let group = page.ask("start_direct_conversation", start).await;
+        assert!(group.is_string(), "{group}");
+
+        // Open it and send: the window says so, on the channel the page named.
+        let open = json!({
+            "scopeId": scope,
+            "groupIdHex": group,
+            "target": { "type": "latest" },
+            "initialRows": null,
+            "timeoutMs": 0,
+            "channel": "c1",
+        });
+        let opened = page.ask("open_conversation_window", open).await;
+        let send = json!({
+            "scopeId": scope,
+            "groupIdHex": group,
+            "text": "Hello from a browser",
+            "tags": [],
+            "clientToken": "first",
+        });
+        let sent = page.ask("send_text_with_client_token", send).await;
+        assert!(sent["messageIdHex"].is_string(), "{sent}");
+        loop {
+            let update = page.until(|frame| frame["channel"] == "c1").await;
+            assert_eq!(update["message"]["subId"], opened["subId"], "{update}");
+            if update.to_string().contains("Hello from a browser") {
+                break;
+            }
+            // As the page does: the next update comes when this one was handled.
+            let handled = json!({ "subId": opened["subId"] });
+            page.ask("ack_subscription", handled).await;
+        }
+    });
+}
+
+/// A page that loads again asks for its world again and opens a new socket: it is the same world, and what the page
+/// before had open is abandoned, as in the app.
+#[test]
+fn a_page_that_loads_again_has_its_world_and_none_of_its_subscriptions() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-that-is-loaded-twice";
+        assert_eq!(make_world(port, id).await.status, 201);
+        let mut first = Page::open(port, id).await;
+        let created = first
+            .ask("create_identity", json!({ "profile": null }))
+            .await;
+        let label = created["account"]["label"].clone();
+        let opened = first
+            .ask("open_account_attention", json!({ "channel": "c1" }))
+            .await;
+        assert!(opened["subId"].is_string(), "{opened}");
+
+        let again = make_world(port, id).await;
+        assert_eq!(again.status, 200, "the world is there already");
+        // As another scenario it is not: a page is never shown a world that is not what its address asks for.
+        let path = format!("/worlds/{id}");
+        let other = request(port, "PUT", &path, &[], r#"{ "scenario": "default" }"#).await;
+        assert_eq!(other.status, 409);
+        assert_eq!(
+            other.json()["error"],
+            "this world is of the scenario \"new\""
+        );
+        let mut second = Page::open(port, id).await;
+        let accounts = second.ask("list_accounts", Value::Null).await;
+        assert_eq!(accounts["accounts"][0]["label"], label, "{accounts}");
+        // The first page's subscription is nobody's: a frame of it says so, or none comes at all, but its id is
+        // not open for the page that came.
+        let acked = second
+            .call("ack_subscription", json!({ "subId": opened["subId"] }))
+            .await;
+        assert_eq!(acked, Ok(Value::Null));
+        let reopened = second
+            .ask("open_account_attention", json!({ "channel": "c2" }))
+            .await;
+        assert_ne!(reopened["subId"], opened["subId"]);
+    });
+}
+
+/// A page from elsewhere in the developer's browser reaches nothing, nor does a name that only resolves here.
+#[test]
+fn only_pages_of_this_machine_are_answered() {
+    on_the_runtime(async {
+        let port = host().await;
+        let elsewhere = [("Origin", "https://example.com")];
+        let refused = request(port, "GET", "/", &elsewhere, "").await;
+        assert_eq!(refused.status, 403);
+        assert_eq!(refused.header("access-control-allow-origin"), None);
+        let renamed = [("Host", "rebound.example.com")];
+        assert_eq!(request(port, "GET", "/", &renamed, "").await.status, 403);
+        let looks_local = [("Origin", "http://localhost.example.com")];
+        assert_eq!(
+            request(port, "GET", "/", &looks_local, "").await.status,
+            403
+        );
+
+        // Vite's page, on another port of this machine, and a test's fixture, which is no page.
+        for origin in ["http://localhost:1420", "http://127.0.0.1:1421"] {
+            let answered = request(port, "GET", "/", &[("Origin", origin)], "").await;
+            assert_eq!(answered.status, 200);
+            assert_eq!(answered.header("access-control-allow-origin"), Some(origin));
+            assert_eq!(answered.json()["name"], "pc-devhost");
+        }
+        assert_eq!(request(port, "GET", "/", &[], "").await.status, 200);
+        let by_name = [("Host", "localhost:1234")];
+        assert_eq!(request(port, "GET", "/", &by_name, "").await.status, 200);
+
+        // What a browser asks before it sends JSON to another origin.
+        let before = [
+            ("Origin", "http://localhost:1420"),
+            ("Access-Control-Request-Method", "PUT"),
+        ];
+        let allowed = request(port, "OPTIONS", "/worlds/some-world-or-other", &before, "").await;
+        assert_eq!(allowed.status, 204);
+        assert!(
+            allowed
+                .header("access-control-allow-methods")
+                .is_some_and(|methods| methods.contains("put")),
+            "{}",
+            allowed.headers
+        );
+    });
+}
+
+#[test]
+fn what_is_not_there_is_refused() {
+    on_the_runtime(async {
+        let port = host().await;
+        let short = request(port, "PUT", "/worlds/short", &[], "{}").await;
+        assert_eq!(short.status, 400, "an id that can be guessed");
+        let none = "/worlds/no-such-world-anywhere";
+        assert_eq!(request(port, "GET", none, &[], "").await.status, 404);
+        let picture = format!("{none}/avatar/x");
+        assert_eq!(request(port, "GET", &picture, &[], "").await.status, 404);
+        assert_eq!(request(port, "DELETE", none, &[], "").await.status, 404);
+        assert_eq!(
+            request(port, "GET", "/elsewhere", &[], "").await.status,
+            404
+        );
+        let unknown = request(port, "PUT", none, &[], r#"{ "scenario": "atlantis" }"#).await;
+        assert_eq!(unknown.status, 422);
+        assert_eq!(unknown.json()["error"], "there is no scenario \"atlantis\"");
+        // A world that could not be made is not there, and can be asked for again.
+        assert_eq!(request(port, "GET", none, &[], "").await.status, 404);
+        assert_eq!(request(port, "PUT", none, &[], "no JSON").await.status, 400);
+    });
+}
+
+/// What a command of the app refuses, and how, the dev host refuses the same way; its pictures answer what the
+/// schemes answer; and a world that is ended is gone.
+#[test]
+fn a_world_answers_as_the_app_does_until_it_is_ended() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-to-refuse-and-to-end";
+        assert_eq!(make_world(port, id).await.status, 201);
+        let mut page = Page::open(port, id).await;
+
+        let missing = page.call("no_such_command", json!({})).await;
+        assert_eq!(missing, Err(json!("Command no_such_command not found")));
+        let invalid = page.call("activate_account_scope", json!({})).await;
+        let invalid = invalid.expect_err("refused");
+        assert!(
+            invalid
+                .as_str()
+                .is_some_and(|text| text.starts_with("invalid args for command")),
+            "{invalid}"
+        );
+        // The command's own refusal is the front end's `OpenError`.
+        let nobody = json!({ "accountRef": "nobody" });
+        let refused = page.call("activate_account_scope", nobody).await;
+        assert!(refused.expect_err("refused")["code"].is_string());
+
+        // A picture nobody has: the scheme's own "not found".
+        let avatar = format!("/worlds/{id}/avatar/nobody");
+        let from_page = [("Origin", "http://localhost:1420")];
+        let answered = request(port, "GET", &avatar, &from_page, "").await;
+        assert_eq!(answered.status, pictures::not_found().status().as_u16());
+        assert_eq!(
+            answered.header("access-control-allow-origin"),
+            Some("http://localhost:1420")
+        );
+        let unknown = format!("/worlds/{id}/films/x");
+        assert_eq!(request(port, "GET", &unknown, &[], "").await.status, 404);
+
+        let world = format!("/worlds/{id}");
+        assert_eq!(request(port, "DELETE", &world, &[], "").await.status, 204);
+        assert_eq!(request(port, "DELETE", &world, &[], "").await.status, 404);
+        assert_eq!(request(port, "GET", &avatar, &[], "").await.status, 404);
+    });
+}
+
+#[test]
+fn a_name_is_this_machines_with_any_port_and_nothing_else() {
+    for name in [
+        "localhost",
+        "localhost:1420",
+        "127.0.0.1:9",
+        "[::1]:80",
+        "[::1]",
+    ] {
+        assert!(is_this_machine(name), "{name}");
+    }
+    for name in [
+        "",
+        "localhost.example.com",
+        "example.com",
+        "127.0.0.1.example.com:80",
+        "localhost:80@example.com",
+        "10.0.0.1",
+        "localhost:port",
+    ] {
+        assert!(!is_this_machine(name), "{name}");
+    }
+}

@@ -92,7 +92,7 @@ impl World {
 }
 
 fn nobody() -> Outbox {
-    Outbox::new(|_| false)
+    Outbox::new(|_, _| false)
 }
 
 /// A read, a send and a subscription, with nothing but names and JSON: the three shapes of the tables.
@@ -109,13 +109,15 @@ async fn commands_are_called_by_name_with_json() {
 
     // A subscription: its messages come to the outbox of its call.
     let (sent, mut received) = mpsc::unbounded_channel();
-    let outbox = Outbox::new(move |message| sent.send(message).is_ok());
+    let outbox =
+        Outbox::new(move |channel, message| sent.send((channel.to_owned(), message)).is_ok());
     let open = json!({
         "scopeId": world.scope_id,
         "groupIdHex": world.group_id_hex,
         "target": { "type": "latest" },
         "initialRows": null,
         "timeoutMs": 0,
+        "channel": "c7",
     });
     let opened = world
         .call("open_conversation_window", open, &outbox)
@@ -141,7 +143,9 @@ async fn commands_are_called_by_name_with_json() {
     // The window says so.
     let shown = async {
         loop {
-            let message = received.recv().await.expect("a message");
+            let (channel, message) = received.recv().await.expect("a message");
+            // Under the id the call named its channel with.
+            assert_eq!(channel, "c7");
             assert_eq!(message["type"], "update", "{message}");
             assert_eq!(message["subId"], sub_id);
             if message.to_string().contains("Over JSON") {

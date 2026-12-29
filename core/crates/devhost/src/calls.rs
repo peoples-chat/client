@@ -17,25 +17,39 @@ pub type Answer = Result<Value, Value>;
 /// A command that was called. One that does not wait has its answer already.
 pub type Waiting = Pin<Box<dyn Future<Output = Answer> + Send>>;
 
-/// Where the messages of the subscriptions a call opens go, as JSON. False when nobody can receive any more.
+/// Where the messages of the subscriptions a call opens go, as JSON, each with the channel its call named. False when
+/// nobody can receive any more.
 #[derive(Clone)]
-pub struct Outbox(Arc<dyn Fn(Value) -> bool + Send + Sync>);
+pub struct Outbox(Arc<ToChannel>);
+
+/// Takes a channel's id and a message for it.
+type ToChannel = dyn Fn(&str, Value) -> bool + Send + Sync;
+
+/// The argument a command that opens a subscription names its channel with, as the front end's functions call it. In
+/// the app it is Tauri's channel; here it is an id the caller made up.
+const CHANNEL: &str = "channel";
 
 impl Outbox {
-    pub fn new(send: impl Fn(Value) -> bool + Send + Sync + 'static) -> Self {
+    pub fn new(send: impl Fn(&str, Value) -> bool + Send + Sync + 'static) -> Self {
         Self(Arc::new(send))
     }
 
-    fn sink<T: Serialize + Send + 'static>(&self) -> Sink<T> {
-        Box::new(JsonSink(self.clone(), PhantomData))
+    /// The sink of a call with these arguments. A call that names no channel gets the empty id.
+    fn sink<T: Serialize + Send + 'static>(&self, arguments: &Value) -> Sink<T> {
+        let channel = arguments.get(CHANNEL).and_then(Value::as_str);
+        Box::new(JsonSink(
+            self.clone(),
+            channel.unwrap_or_default().to_owned(),
+            PhantomData,
+        ))
     }
 }
 
-struct JsonSink<T>(Outbox, PhantomData<fn(T)>);
+struct JsonSink<T>(Outbox, String, PhantomData<fn(T)>);
 
 impl<T: Serialize + Send + 'static> MessageSink<T> for JsonSink<T> {
     fn send(&self, message: SubscriptionMessage<T>) -> bool {
-        (self.0.0)(to_json(message))
+        (self.0.0)(&self.1, to_json(message))
     }
 }
 
@@ -88,7 +102,7 @@ macro_rules! json_call {
                 $($argument: $type,)*
             }
             let core = $core.clone();
-            $(let $sink = $outbox.sink::<$item>();)?
+            $(let $sink = $outbox.sink::<$item>(&$arguments);)?
             return Some(Box::pin(async move {
                 let Arguments { $($argument,)* } = serde_json::from_value($arguments).map_err(invalid)?;
                 answer::$kind(pc_domain::api::$area::$name(&core, $($argument,)* $($sink,)?).await)
@@ -104,7 +118,7 @@ macro_rules! json_call {
             struct Arguments {
                 $($argument: $type,)*
             }
-            $(let $sink = $outbox.sink::<$item>();)?
+            $(let $sink = $outbox.sink::<$item>(&$arguments);)?
             // Where it is called, as Tauri promises for a command that does not wait.
             let answer = serde_json::from_value($arguments).map_err(invalid).and_then(
                 |Arguments { $($argument,)* }| {

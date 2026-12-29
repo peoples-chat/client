@@ -112,6 +112,18 @@ export function bridgeProblems(program: string): string[] {
   return readFileSync(program).includes(BRIDGE_MARKER) ? [`${basename(program)}: has the end-to-end tests' bridge`] : [];
 }
 
+/**
+ * What the dev host says when it listens (core/crates/devhost/src/host/mod.rs): only a program built with that crate's
+ * feature `host` has it.
+ */
+export const HOST_MARKER = "pc-devhost: listening on ";
+
+/** A package whose program has the dev host in it: the core with MDK's test paths, which no release may have. */
+export function hostProblems(program: string): string[] {
+  if (!existsSync(program)) return [];
+  return readFileSync(program).includes(HOST_MARKER) ? [`${basename(program)}: has the dev host`] : [];
+}
+
 /** What is wrong with the desktop entry, icon and metadata of an unpacked Linux package. */
 export function linuxProblems(root: string): string[] {
   const entries = files(join(root, "usr/share/applications")).filter((name) => name.endsWith(".desktop"));
@@ -252,6 +264,7 @@ export async function checkPackage(file: string, version: string, timeout: numbe
     const problems = kind === "executable" ? [] : treeProblems(root);
     if (kind === "deb" || kind === "rpm" || kind === "appimage") problems.push(...linuxProblems(root));
     problems.push(...bridgeProblems(programOf(kind, root, executable)));
+    problems.push(...hostProblems(programOf(kind, root, executable)));
     problems.push(...(await smoke(executable, version, work, timeout)));
     if (kind === "nsis") spawnSync(join(root, "uninstall.exe"), ["/S"]);
     return problems;

@@ -136,7 +136,7 @@ shell ─────┘        │
 | `pc-marmot` | `pc-wire`, `pc-rules`, every MDK crate | Tauri, the leaf crates, `pc-domain` |
 | `pc-domain` | every crate above | Tauri, any Tauri plugin, `objc2`, `jni`, `arboard`, `notify-rust` |
 | `pc-tauri` | `pc-domain`, `tauri`, `tauri-specta` | MDK crates, the leaf crates directly |
-| `pc-devhost`, `pc-testkit` | `pc-domain` and below | Tauri |
+| `pc-devhost`, `pc-testkit` | `pc-domain` and below; `pc-devhost` also `pc-testkit`, for a world's relay | Tauri |
 | shell | `pc-tauri`, `pc-domain` for its ports, Tauri and its plugins, the system's crates | MDK crates, `meshcore-rs`, `libwebrtc` |
 
 MDK cannot be fenced into one crate without wrapping its whole interface: 31 of the 36 modules name one of its crates, because the app
@@ -411,7 +411,7 @@ and `target/` stay beside the root. `cargo nextest` was not installed where this
 
 | Id | What | Size | Depends on | Done when |
 | --- | --- | --- | --- | --- |
-| P3.1 | `pc-devhost`: the server, worlds, one scenario. `src/backend/host.ts`. `npm run dev:host` | L | P2.4, P0.5 | the app runs in a browser against it: sign up, start a chat, send |
+| P3.1 | `pc-devhost`: the server, worlds, one scenario. `src/backend/host.ts`. `npm run dev:host`. **a**, done: all of that, behind the crate's feature `host` (P1.8, step b), with a world built anew each time; `npm run test:host` runs the tests of `tests/host/` against it at both widths. What [dev-host.md](dev-host.md) has beyond it comes with the package that needs it: a world's platform and the refusal of a relay elsewhere (P3.2), snapshots (P3.3), controls (P3.4) | L | P2.4, P0.5 | the app runs in a browser against it: sign up, start a chat, send |
 | P3.2 | A fake for every port, set by the world's options | L | P3.1 | each address of today's fake that sets a platform has its option ([dev-host.md](dev-host.md#the-platform)) |
 | P3.3 | Scenarios and the other people in them | L | P3.1 | each world of today's fake has a scenario ([dev-host.md](dev-host.md#scenarios)) |
 | P3.4 | The test's controls: `intercept.ts` for holding, refusing and failing a command, and the controls over the other people | M | P3.3 | every control today's tests use has one ([dev-host.md](dev-host.md#controls)) |

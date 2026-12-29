@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! A world: everything one page talks to. The page's own core, the other people of its scenario with a core each,
+//! and the relay they share, which is in this process and the only one any of them knows. Worlds share nothing.
+
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use pc_domain::{
+    Core,
+    api::app::AppInfo,
+    ports::{CoreEvent, EventSink},
+};
+use pc_marmot::runtime::{
+    AppRuntime, MarmotHost, RuntimeOwner,
+    testing::{self, MemorySecretStore},
+};
+use pc_testkit::two_clients::TestRelay;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::sync::mpsc;
+
+use super::{events, scenarios};
+use crate::{Outbox, call};
+
+/// How long making an account may take until its relay lists and first key package are on the world's relay.
+const PUBLISHED_WITHIN: Duration = Duration::from_secs(60);
+
+/// The sockets of a world's page. A page that loads again opens a new one while the old one closes.
+#[derive(Default)]
+pub(crate) struct Sockets {
+    open: Mutex<Vec<(u64, mpsc::UnboundedSender<String>)>>,
+    /// How many sockets there have been: the next one's number.
+    joined: AtomicU64,
+}
+
+impl Sockets {
+    fn open(&self) -> std::sync::MutexGuard<'_, Vec<(u64, mpsc::UnboundedSender<String>)>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Adds a socket. Its number, and whether a socket was there before it: the page was loaded again.
+    pub(crate) fn join(&self, frames: mpsc::UnboundedSender<String>) -> (u64, bool) {
+        let number = self.joined.fetch_add(1, Ordering::SeqCst);
+        self.open().push((number, frames));
+        (number, number > 0)
+    }
+
+    /// Takes a socket away. Whether none is left.
+    pub(crate) fn leave(&self, number: u64) -> bool {
+        let mut open = self.open();
+        open.retain(|(joined, _)| *joined != number);
+        open.is_empty()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.open().is_empty()
+    }
+
+    /// How many sockets there have been.
+    pub(crate) fn joined(&self) -> u64 {
+        self.joined.load(Ordering::SeqCst)
+    }
+
+    /// A frame to every socket.
+    fn tell(&self, frame: &Value) {
+        let text = frame.to_string();
+        self.open()
+            .retain(|(_, frames)| frames.send(text.clone()).is_ok());
+    }
+}
+
+/// What the page's core tells becomes a frame for the page.
+struct ToThePage(Arc<Sockets>);
+
+impl EventSink for ToThePage {
+    fn tell(&self, event: CoreEvent) {
+        let (name, payload) = events::named(event);
+        self.0.tell(&json!({ "event": name, "payload": payload }));
+    }
+}
+
+/// One person's app, without a page: a core over a runtime with its own folder and its own secrets, kept in memory.
+pub(crate) struct Person {
+    pub(crate) name: String,
+    pub(crate) core: Core,
+    owner: AppRuntime,
+    /// The account, once the person has one: what the scenario says of it to the page's test.
+    account: Option<Value>,
+    _folder: TempDir,
+}
+
+impl Person {
+    async fn start(name: &str, relay: &str, events: Arc<dyn EventSink>) -> Result<Self, String> {
+        let folder =
+            tempfile::tempdir().map_err(|error| format!("a folder for {name}: {error}"))?;
+        // Nothing but the world's relay, and never the system's keychain.
+        let config = testing::config(vec![relay.to_owned()], MemorySecretStore::default());
+        let owner = RuntimeOwner::new(MarmotHost::new(Some(folder.path().to_owned()), config));
+        owner
+            .start()
+            .await
+            .map_err(|error| format!("{name}'s runtime did not start: {error:?}"))?;
+        let core = Core::builder(owner.clone(), about(), events).build();
+        core.start();
+        Ok(Self {
+            name: name.to_owned(),
+            core,
+            owner,
+            account: None,
+            _folder: folder,
+        })
+    }
+
+    /// A command of this person's core, as their page would call it.
+    pub(crate) async fn ask(&self, command: &str, arguments: Value) -> Result<Value, String> {
+        let nobody = Outbox::new(|_, _| false);
+        call(&self.core, command, arguments, &nobody)
+            .ok_or_else(|| format!("no command {command}"))?
+            .await
+            .map_err(|refused| format!("{}: {command} was refused: {refused}", self.name))
+    }
+
+    /// Makes the person's account under their name and waits until others can start a chat with them.
+    pub(crate) async fn sign_up(&mut self) -> Result<(), String> {
+        let profile = json!({ "name": self.name, "displayName": self.name });
+        let created = self
+            .ask("create_identity", json!({ "profile": profile }))
+            .await?;
+        let account = created["account"].clone();
+        let reference = json!({ "accountRef": account["label"] });
+        let published = async {
+            loop {
+                let readiness = self
+                    .ask("account_setup_readiness", reference.clone())
+                    .await?;
+                match readiness.as_str() {
+                    Some("networkReady") => return Ok(()),
+                    Some("recoveryRequired") => {
+                        return Err(format!("{}'s account could not be published", self.name));
+                    }
+                    _ => tokio::time::sleep(Duration::from_millis(20)).await,
+                }
+            }
+        };
+        tokio::time::timeout(PUBLISHED_WITHIN, published)
+            .await
+            .map_err(|_| format!("{}'s account was not published in time", self.name))??;
+        self.account = Some(account);
+        Ok(())
+    }
+
+    /// What a test may know of the person: the name, and the account's ids if there is one.
+    fn about(&self) -> Value {
+        let account = self.account.as_ref();
+        json!({
+            "name": self.name,
+            "npub": account.map(|account| account["npub"].clone()),
+            "accountIdHex": account.map(|account| account["accountIdHex"].clone()),
+        })
+    }
+}
+
+fn about() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        mdk_version: "dev host".to_owned(),
+        mdk_commit: "dev host".to_owned(),
+    }
+}
+
+pub(crate) struct World {
+    /// The scenario it was made of.
+    pub(crate) scenario: String,
+    /// The person whose app the page is.
+    pub(crate) page: Person,
+    pub(crate) sockets: Arc<Sockets>,
+    others: Vec<Person>,
+    _relay: TestRelay,
+}
+
+/// A world while its scenario fills it.
+pub(crate) struct Empty {
+    relay: TestRelay,
+    others: Vec<Person>,
+}
+
+impl Empty {
+    /// One more person, with an app and no account yet.
+    pub(crate) async fn person(&mut self, name: &str) -> Result<&mut Person, String> {
+        // Nobody listens to what another person's core tells: they have no page.
+        let nobody: Arc<dyn EventSink> = Arc::new(|_: CoreEvent| {});
+        let person = Person::start(name, self.relay.url(), nobody).await?;
+        self.others.push(person);
+        Ok(self.others.last_mut().expect("just added"))
+    }
+}
+
+impl World {
+    /// A new world of that scenario. Its relay is on this machine, on a port of its own.
+    pub(crate) async fn make(scenario: &str) -> Result<Self, String> {
+        let mut empty = Empty {
+            relay: TestRelay::start().await,
+            others: Vec::new(),
+        };
+        scenarios::fill(scenario, &mut empty).await?;
+        let sockets = Arc::new(Sockets::default());
+        let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
+        let page = Person::start("me", empty.relay.url(), told).await?;
+        Ok(Self {
+            scenario: scenario.to_owned(),
+            page,
+            sockets,
+            others: empty.others,
+            _relay: empty.relay,
+        })
+    }
+
+    /// The other people, for the page's test.
+    pub(crate) fn people(&self) -> Value {
+        self.others.iter().map(Person::about).collect()
+    }
+
+    /// Closes every runtime of the world. Its folders go when it is dropped.
+    pub(crate) async fn end(&self) {
+        for person in std::iter::once(&self.page).chain(&self.others) {
+            person.owner.shut_down().await;
+        }
+    }
+}

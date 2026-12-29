@@ -235,18 +235,29 @@
     },
     "devhost": {
       "dependencies": [
+        "futures-util",
+        "http-body-util",
+        "hyper",
+        "hyper-util",
         "pc-domain",
+        "pc-marmot",
+        "pc-testkit",
         "serde",
-        "serde_json"
+        "serde_json",
+        "tempfile",
+        "tokio",
+        "tokio-tungstenite"
       ],
       "devDependencies": [
         "cgka-traits",
         "hex",
         "marmot-app",
+        "pc-devhost",
         "pc-marmot",
         "pc-testkit",
         "tempfile",
-        "tokio"
+        "tokio",
+        "tokio-tungstenite"
       ]
     }
   },
