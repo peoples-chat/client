@@ -7,12 +7,14 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use tokio::task::JoinHandle;
 
 use crate::{
     calls::CallSlot,
     emoji::installs::EmojiInstalls,
-    ipc::redact,
+    ipc::{U64Text, redact},
     media::{read::ScopeAttachments, write::outbox::OutboxSlot},
     messages::{DraftRevisions, SendOrder},
     radio::scope::RadioSlot,
@@ -63,6 +65,24 @@ pub struct AccountScope {
     owned: Mutex<Owned>,
 }
 redact!(AccountScope);
+
+/// The active account's scope. Subscriptions are opened in it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountScopeInfo {
+    pub scope_id: U64Text,
+    pub account_id_hex: String,
+}
+redact!(AccountScopeInfo);
+
+impl From<&AccountScope> for AccountScopeInfo {
+    fn from(scope: &AccountScope) -> Self {
+        Self {
+            scope_id: scope.id().wire(),
+            account_id_hex: scope.account().account_id_hex.clone(),
+        }
+    }
+}
 
 impl AccountScope {
     pub(super) fn new(account: ScopeAccount, registry: SubscriptionRegistry) -> Self {

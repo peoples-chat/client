@@ -144,7 +144,7 @@ pub(crate) fn follow(runtime: AppRuntime) {
     // White Noise's Android app catches up only when the network returns; its service keeps the runtime running.
     #[cfg(not(target_os = "android"))]
     follow_starts(runtime.clone(), recovery);
-    tauri::async_runtime::spawn(recovery.serve(RuntimeRecovery(runtime)));
+    crate::executor::spawn(recovery.serve(RuntimeRecovery(runtime)));
 }
 
 /// The network came back: wake the outbound queue and catch up. Nothing before `follow`.
@@ -182,7 +182,7 @@ fn started(state: &RuntimeState, seen: &mut Option<u32>) -> bool {
 #[cfg_attr(target_os = "android", allow(dead_code))]
 fn follow_starts(runtime: AppRuntime, recovery: &'static Recovery) {
     let mut states = runtime.subscribe();
-    tauri::async_runtime::spawn(async move {
+    crate::executor::spawn(async move {
         let mut seen = None;
         loop {
             let state = *states.borrow_and_update();

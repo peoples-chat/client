@@ -6,7 +6,7 @@ mod session;
 
 use tauri::{AppHandle, Manager, Runtime};
 
-pub use account::{AccountScope, CancellationId, ScopeAccount};
+pub use account::{AccountScope, AccountScopeInfo, CancellationId, ScopeAccount};
 pub use session::{SessionState, SwitchRequest};
 
 use crate::{runtime::AppRuntime, subscriptions::SubscriptionRegistry};

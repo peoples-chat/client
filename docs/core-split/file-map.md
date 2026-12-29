@@ -138,7 +138,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | From | To | Cut on the way |
 | --- | --- | --- |
 | `scope/account.rs`, `session.rs` | `session/` | `scope/mod.rs` (`launch`, `page_replaced`) becomes `Core::start` and `Core::page_replaced` |
-| `commands/subscriptions.rs`: `AccountScopeInfo` | `session/view.rs` | `accounts/mod.rs`, `accounts/types.rs` and `onboarding/types.rs` name it in `commands` today |
+| `commands/subscriptions.rs`: `AccountScopeInfo` | `session/view.rs` | In `scope/account.rs` since P2.0a, so that `accounts/` and `onboarding/` no longer name `commands` |
 | `accounts/` | `identity/accounts/` | The Tauri events `AccountsChanged`, `AccountScopeChanged`, `AccountRemoved`; `launch` |
 | `onboarding/mod.rs`, `types.rs`, `protected_key.rs` | `identity/onboarding/` | `clipboard.rs` (AppKit, UIKit) goes to the shell behind `Pasteboard` |
 | `nip46/` | `identity/nip46/` | `launch`; the state `RemoteSigners` becomes a field of `Core` |
@@ -158,7 +158,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `link_previews/` | `conversation/link_previews/` | `launch`; `reqwest` behind `Fetch` |
 | `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | `stickers::pictures::serve` (D5) |
 | `media/read/` | `media/read/` | `serve.rs` (D5); `handoff.rs` names Tauri and `objc2_foundation`: the hand-over to the system becomes a method of `Picker`; `AttachmentPermissionChanged`; `policy::launch` |
-| `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | `flow.rs` names `plugins::share::PickedFiles`: the state moves here; `OutgoingMediaChanged` |
+| `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | `flow.rs` named `plugins::share::PickedFiles`; since P2.0a it is given where the picker keeps the copy a handle names, and the state stays beside the share plugin until `Picker` (P2.2); `OutgoingMediaChanged` |
 | `storage/` | `media/storage/` | |
 | `radio/store.rs`, `records.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, and `apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs`, `background.rs`, `fake_state.rs`, with their tests | `radio/` | Done in P1.9a. `fake_state.rs` is behind the feature `test-support`. The app's `install_radio_log` adds the app's modules to the crate's |
 | `radio/scope.rs` | `radio/scope.rs` | It names the scope, the connectivity and `notice.rs`: it moves with the scope |
@@ -246,11 +246,11 @@ The lines in domain modules that reach into `commands`, `plugins` or `desktop` t
 
 | Line | Reaches | Becomes |
 | --- | --- | --- |
-| `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | The type moves to `session/view.rs` |
+| `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | Done in P2.0a: the type is the scope's (`scope/account.rs`), and goes to `session/view.rs` with it |
 | `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier` |
 | `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier` |
 | `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | `Picker`; the file-name rule to `pc-rules` |
-| `media/write/flow.rs` | `plugins::share::PickedFiles` | The state moves to `media/write/` |
+| `media/write/flow.rs` | `plugins::share::PickedFiles` | Done in P2.0a: `stage` takes a lookup from a handle to the copy's path. The state itself becomes part of `Picker` (P2.2) |
 | `runtime/launch.rs` (four lines) | `plugins::lifecycle`, `plugins::background::process`, `plugins::notify` | The file stays in the shell |
 | `push/wake/android.rs` | `plugins::{background, notify}` | The file stays in the shell |
 | `error.rs` (three lines) | `radio::RadioPairingProblem`, `radio::RadioChannelProblem`, `calls::CallProblem` | `pc-wire` |
@@ -263,7 +263,7 @@ Tauri in domain files, by kind:
 | `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs`, `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3) |
 | `pub(crate) fn launch(app: &AppHandle)` and `app.manage(…)` | 25 calls in `lib.rs` | `Core::start` and fields of `Core` (P2.1) |
 | A URI scheme's handler | `people/mod.rs`, `people/pictures.rs`, `stickers/pictures.rs`, `media/read/serve.rs` | D5 (P2.5) |
-| A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs`, `media/write/shrink.rs` | The types are defined in the core; the shell converts |
+| A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs` | The types are defined in the core; the shell converts. `media/write/shrink.rs` was one: since P2.0a the share plugin's encoder is in `plugins/share.rs`, behind the trait `VideoShrinker` |
 | `tauri::ipc::Channel` | `subscriptions/message.rs` | `Sink<T>` (D3) |
 | `tauri::State` and `AppHandle` as parameters | every file of `commands/` | `core` and the ports (P2.4) |
 

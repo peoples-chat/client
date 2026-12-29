@@ -238,7 +238,7 @@ impl<R: PolicyRuntime> Bridge<R> {
     fn schedule(
         self: &Arc<Self>,
         limits: Option<Limits>,
-    ) -> Option<tauri::async_runtime::JoinHandle<Result<(), Stopped>>> {
+    ) -> Option<tokio::task::JoinHandle<Result<(), Stopped>>> {
         let mut control = self.control();
         let client = control.client.clone()?;
         control.revision += 1;
@@ -254,7 +254,7 @@ impl<R: PolicyRuntime> Bridge<R> {
         let revocation_before = control.revocations.replace(revocation);
         let policy_before = control.policies.replace(application);
         let bridge = self.clone();
-        Some(tauri::async_runtime::spawn(async move {
+        Some(crate::executor::spawn(async move {
             over(revocation_before).await;
             let generations = bridge.revoke(&change).await;
             drop::<oneshot::Sender<()>>(revoked);

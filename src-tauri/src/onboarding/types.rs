@@ -8,8 +8,8 @@ use specta::Type;
 
 use crate::{
     accounts::{AccountItem, AccountNext, UserProfile},
-    commands::subscriptions::AccountScopeInfo,
     ipc::{U64Text, redact},
+    scope::AccountScopeInfo,
 };
 
 /// An enum without data that has MDK's variants, and its conversion. A variant MDK adds is a compile error.

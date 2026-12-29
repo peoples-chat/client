@@ -79,44 +79,6 @@ pub(crate) fn encoded_file_name(file_name: Option<&str>) -> Option<String> {
     (!stem.is_empty()).then(|| format!("{stem}.mp4"))
 }
 
-/// The phone's encoder, through the share plugin.
-pub(crate) struct PluginShrinker<R: tauri::Runtime>(pub tauri_plugin_share::Share<R>);
-
-impl<R: tauri::Runtime> VideoShrinker for PluginShrinker<R> {
-    fn shrink<'a>(
-        &'a self,
-        job: &'a str,
-        source: &'a Path,
-        target: &'a Path,
-        progress: Reporter,
-    ) -> BoxFuture<'a, ShrinkOutcome> {
-        use tauri_plugin_share::VideoShrink;
-        Box::pin(async move {
-            let answer = self
-                .0
-                .shrink_video(
-                    job.to_owned(),
-                    source.to_string_lossy().into_owned(),
-                    target.to_string_lossy().into_owned(),
-                    move |fraction| progress(fraction),
-                )
-                .await;
-            match answer {
-                Ok(VideoShrink::Kept) => ShrinkOutcome::Kept,
-                Ok(VideoShrink::Shrunk) => ShrinkOutcome::Shrunk,
-                Ok(VideoShrink::Cancelled) => ShrinkOutcome::Cancelled,
-                Err(_) => ShrinkOutcome::Failed,
-            }
-        })
-    }
-
-    fn cancel<'a>(&'a self, job: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            let _ = self.0.cancel_video_shrink(job.to_owned()).await;
-        })
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use std::sync::{

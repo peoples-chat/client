@@ -5,7 +5,7 @@
 // (stage_message_draft_attachment_file, read_message_draft_attachment)
 //! The way of an attachment: into the draft, to the media servers, and out with the draft.
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use marmot_app::{self as app, AppError, MessageDraftAttachmentFileRequest};
@@ -29,7 +29,6 @@ use crate::{
     error::CommandError,
     ids::group_id_from_hex,
     ipc::{U64Text, redact},
-    plugins::share::PickedFiles,
     runtime::OpenRuntime,
     scope::AccountScope,
     subscriptions::OpenError,
@@ -146,14 +145,14 @@ fn stopped() -> CommandError {
 }
 
 /// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A file comes from
-/// `picked` or `chosen`, by the handle the back end gave (a chosen one is taken back first, whatever comes of it); no other
+/// `picked` (where the picker keeps the copy a handle names) or `chosen`, by the handle the back end gave (a chosen one is taken back first, whatever comes of it); no other
 /// file is read. A video from a file goes through `shrinker` first where there is one (Android, a Mac, an iPhone).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn stage(
     scope: Arc<AccountScope>,
     open: OpenRuntime,
     staging: StagingDirectory,
-    picked: &PickedFiles,
+    picked: &(dyn Fn(&str) -> Option<PathBuf> + Sync),
     chosen: &ChosenFiles,
     shrinker: Option<&dyn VideoShrinker>,
     revision: app::MessageDraftRevision,
@@ -162,7 +161,7 @@ pub(crate) async fn stage(
 ) -> Result<DraftAttachmentStaging, OpenError> {
     let refused = |refusal| Ok(DraftAttachmentStaging::Refused { refusal });
     let picked_path = match &request.source {
-        AttachmentSource::Picked { handle } => match picked.path(handle) {
+        AttachmentSource::Picked { handle } => match picked(handle) {
             Some(path) => Some(path),
             None => return refused(AttachmentRefusal::SourceUnavailable),
         },

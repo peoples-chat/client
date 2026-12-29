@@ -143,11 +143,12 @@ async fn stage_encoding(
     let open = OpenRuntime::clone(&kit.owner.lease().expect("lease"));
     let revision = kit.scope.drafts().get(revision)?;
     let request = serde_json::from_value(request).expect("a request");
+    let picked = |handle: &str| picked.path(handle);
     let staged = flow::stage(
         kit.scope.clone(),
         open,
         StagingDirectory(staging.to_owned()),
-        picked,
+        &picked,
         chosen,
         shrinker,
         revision,

@@ -9,10 +9,8 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use tauri::{
-    Manager, UriSchemeContext, UriSchemeResponder, Wry,
-    http::{Request, Response, StatusCode, header},
-};
+use http::{Request, Response, StatusCode, header};
+use tauri::{Manager, UriSchemeContext, UriSchemeResponder, Wry};
 
 use crate::{
     ipc::{U64Text, redact},

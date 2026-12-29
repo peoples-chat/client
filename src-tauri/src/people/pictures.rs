@@ -14,8 +14,8 @@ use std::{
     time::Duration,
 };
 
+use http::{Response, StatusCode, header};
 use marmot_app::{AvatarAssetRef, AvatarAvailability, MAX_AVATAR_BATCH_BYTES};
-use tauri::http::{Response, StatusCode, header};
 use tokio::{sync::OnceCell, time::Instant};
 
 use super::{

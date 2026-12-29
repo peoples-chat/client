@@ -24,7 +24,6 @@ use zeroize::Zeroizing;
 
 use self::roster::{AccountRoster, Change};
 use crate::{
-    commands::subscriptions::AccountScopeInfo,
     error::CommandError,
     ids::endpoints,
     notify::{PreferencesStore, preferences as notify},
@@ -32,7 +31,7 @@ use crate::{
         AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, deployment,
         storage_root,
     },
-    scope::{AccountScope, ScopeAccount, SessionState, SwitchRequest},
+    scope::{AccountScope, AccountScopeInfo, ScopeAccount, SessionState, SwitchRequest},
     subscriptions::OpenError,
 };
 

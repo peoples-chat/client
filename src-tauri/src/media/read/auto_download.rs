@@ -13,6 +13,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+/// Whether this is a phone's build. What Tauri calls `mobile`, said without Tauri.
+const ON_A_PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MediaAutoDownloadType {
@@ -58,7 +61,7 @@ impl MediaNetwork {
     /// computer's is Wi-Fi, as its cable is on the Mac. A phone's could be any, so it is all of them: what the user
     /// excluded on one of them is not downloaded.
     pub(crate) fn unknown(online: bool) -> BTreeSet<Self> {
-        match (online, cfg!(mobile)) {
+        match (online, ON_A_PHONE) {
             (false, _) => BTreeSet::new(),
             (true, false) => BTreeSet::from([Self::Wifi]),
             (true, true) => BTreeSet::from(Self::ALL),
@@ -384,8 +387,9 @@ mod tests {
     #[test]
     fn a_connection_the_web_view_tells_of() {
         assert!(MediaNetwork::unknown(false).is_empty());
-        #[cfg(desktop)]
-        assert_eq!(MediaNetwork::unknown(true), BTreeSet::from([Wifi]));
+        if !ON_A_PHONE {
+            assert_eq!(MediaNetwork::unknown(true), BTreeSet::from([Wifi]));
+        }
     }
 
     #[test]

@@ -10,9 +10,8 @@ use tauri_specta::Event;
 use zeroize::Zeroizing;
 
 use crate::{
-    commands::subscriptions::AccountScopeInfo,
     ipc::{U64Text, redact},
-    scope::ScopeAccount,
+    scope::{AccountScopeInfo, ScopeAccount},
 };
 
 /// An account on this device, with the name and picture it is shown with.

@@ -8,7 +8,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -23,7 +23,49 @@ use tauri_plugin_share::{
 };
 use tauri_specta::Event;
 
-use crate::{events::ShareReceived, ipc::redact};
+use crate::{
+    events::ShareReceived,
+    ipc::redact,
+    media::write::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker},
+};
+
+/// The phone's encoder, through the share plugin: what `media/write/shrink.rs` asks of one.
+pub(crate) struct PluginShrinker<R: tauri::Runtime>(pub tauri_plugin_share::Share<R>);
+
+impl<R: tauri::Runtime> VideoShrinker for PluginShrinker<R> {
+    fn shrink<'a>(
+        &'a self,
+        job: &'a str,
+        source: &'a Path,
+        target: &'a Path,
+        progress: Reporter,
+    ) -> BoxFuture<'a, ShrinkOutcome> {
+        use tauri_plugin_share::VideoShrink;
+        Box::pin(async move {
+            let answer = self
+                .0
+                .shrink_video(
+                    job.to_owned(),
+                    source.to_string_lossy().into_owned(),
+                    target.to_string_lossy().into_owned(),
+                    move |fraction| progress(fraction),
+                )
+                .await;
+            match answer {
+                Ok(VideoShrink::Kept) => ShrinkOutcome::Kept,
+                Ok(VideoShrink::Shrunk) => ShrinkOutcome::Shrunk,
+                Ok(VideoShrink::Cancelled) => ShrinkOutcome::Cancelled,
+                Err(_) => ShrinkOutcome::Failed,
+            }
+        })
+    }
+
+    fn cancel<'a>(&'a self, job: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let _ = self.0.cancel_video_shrink(job.to_owned()).await;
+        })
+    }
+}
 
 /// A file for the share sheet: an attachment's copy (`openAttachmentHandoff`), kept until the share answers. The page names
 /// it by its lease only; where it is, its name and its type come from the lease the back end holds.

@@ -3,36 +3,16 @@
 //! docs/subscriptions.md.
 
 use marmot_app::account_id_hex_from_ref;
-use serde::{Deserialize, Serialize};
-use specta::Type;
 use tauri::State;
 
 use crate::{
     error::CommandError,
-    ipc::{U64Text, redact},
+    ipc::U64Text,
     radio::{self, scope::RadioPortsState},
     runtime::AppRuntime,
-    scope::{AccountScope, ScopeAccount, SessionState},
+    scope::{AccountScopeInfo, ScopeAccount, SessionState},
     subscriptions::{OpenError, SubscriptionRegistry},
 };
-
-/// The active account's scope. Subscriptions are opened in it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountScopeInfo {
-    pub scope_id: U64Text,
-    pub account_id_hex: String,
-}
-redact!(AccountScopeInfo);
-
-impl From<&AccountScope> for AccountScopeInfo {
-    fn from(scope: &AccountScope) -> Self {
-        Self {
-            scope_id: scope.id().wire(),
-            account_id_hex: scope.account().account_id_hex.clone(),
-        }
-    }
-}
 
 /// Makes an account on this device the active one, after everything the previous one had open is closed. The account
 /// that is active already keeps its scope.

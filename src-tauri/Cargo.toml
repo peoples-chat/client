@@ -64,6 +64,8 @@ cgka-traits = { workspace = true }
 chacha20poly1305 = "0.10"
 getrandom = "0.4"
 hkdf = "0.12"
+# What a scheme answers the web view with. Tauri speaks in this crate's types and links this version already.
+http = "1"
 # The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
 transport-nostr-adapter = { workspace = true }
 hex = "0.4"

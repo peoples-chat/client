@@ -180,7 +180,7 @@ impl Handoffs {
         let (handoffs, runtime) = (self.clone(), runtime.clone());
         scope.add_cancellation(move || {
             for lease in handoffs.end() {
-                tauri::async_runtime::spawn(release_with(runtime.clone(), lease));
+                crate::executor::spawn(release_with(runtime.clone(), lease));
             }
         });
     }
@@ -213,7 +213,7 @@ pub(crate) async fn open(
     let copying = handoffs.start(handoff_id)?;
     let account_ref = scope.account().account_ref.clone();
     drop(scope);
-    let copy = tauri::async_runtime::spawn(async move {
+    let copy = crate::executor::spawn(async move {
         let control = copying.control.clone();
         let copied = open
             .runtime
@@ -252,7 +252,7 @@ pub(crate) async fn release(
     handoffs: Option<Handoffs>,
     lease: String,
 ) -> AttachmentHandoffReleaseOutcome {
-    let released = tauri::async_runtime::spawn(async move {
+    let released = crate::executor::spawn(async move {
         let outcome = release_with(runtime, lease.clone()).await;
         // One that was given up stays with the scope, which tries again when it ends.
         if outcome != AttachmentHandoffReleaseOutcome::Abandoned
