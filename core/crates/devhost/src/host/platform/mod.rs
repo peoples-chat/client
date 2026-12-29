@@ -3,6 +3,8 @@
 //! (docs/core-split/dev-host.md, "The platform"). The page's address says which, in the words the fake back end reads
 //! (src/backend/fake/fromUrl.ts), so that an address means the same world with either.
 
+mod background;
+mod call_screen;
 mod clipboard;
 mod notifications;
 mod picker;
@@ -13,6 +15,7 @@ mod updater;
 
 use std::{path::Path, sync::Arc};
 
+use call_screen::CallScreen;
 use clipboard::Clipboard;
 use notifications::Notifications;
 use pc_domain::{
@@ -405,12 +408,20 @@ pub(crate) fn equip(
     let notifications = Arc::new(Notifications::new(options.notifications));
     let builder = builder
         .secret_clipboard(Some(SecretCopies::System(Arc::new(clipboard))))
+        .phone_call_screen(Arc::new(CallScreen::default()))
         .picker(Arc::new(Picker::of_phone(folder, options.library)))
         .notifier(notifications.clone())
         .push_platform(match system {
             PhoneSystem::Ios => PushPlatform::Apns,
             PhoneSystem::Android => PushPlatform::Fcm,
         });
+    // Only Android has a service that keeps the app connected while it is away.
+    let builder = match system {
+        PhoneSystem::Android => {
+            builder.background(Arc::new(background::Service::new(notifications.clone())))
+        }
+        PhoneSystem::Ios => builder,
+    };
     match options.push {
         // As the app gives its core what its build has (src-tauri/src/push/mod.rs): without push, the system's
         // question about notifications is the core's to ask.

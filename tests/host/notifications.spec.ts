@@ -46,3 +46,39 @@ test("a phone whose owner was never asked offers to allow, and its owner allows 
   await openNotifications(page);
   await expect(page.getByTestId("notification-permission")).toHaveCount(0);
 });
+
+test("an Android phone keeps the app connected in the background until its owner turns that off", async ({ page, makeWorld }) => {
+  const world = await makeWorld({ phone: "android", notifications: "granted" });
+  await page.goto(`/${world.search}`);
+  await signUp(page, "Mia");
+  await openNotifications(page);
+  const keep = page.getByTestId("keep-connected");
+  await expect(keep).toHaveAttribute("aria-checked", "true");
+  await keep.click();
+  await expect(keep).toHaveAttribute("aria-checked", "false");
+  // The phone keeps the choice, not the page.
+  await page.reload();
+  await openNotifications(page);
+  await expect(page.getByTestId("keep-connected")).toHaveAttribute("aria-checked", "false");
+  await page.getByTestId("keep-connected").click();
+  await expect(page.getByTestId("keep-connected")).toHaveAttribute("aria-checked", "true");
+});
+
+test("turning it on needs the owner's leave to notify, and only Android has it", async ({ page, makeWorld }) => {
+  const android = await makeWorld({ phone: "android", notifications: "denied" });
+  await page.goto(`/${android.search}`);
+  await signUp(page, "Mia");
+  await openNotifications(page);
+  const keep = page.getByTestId("keep-connected");
+  await keep.click();
+  await expect(keep).toHaveAttribute("aria-checked", "false");
+  await keep.click();
+  await expect(page.getByTestId("toast").filter({ hasText: "Notification permission needed" })).toBeVisible();
+  await expect(keep).toHaveAttribute("aria-checked", "false");
+
+  const iphone = await makeWorld({ phone: "" });
+  await page.goto(`/${iphone.search}`);
+  await signUp(page, "Mia");
+  await openNotifications(page);
+  await expect(page.getByTestId("keep-connected")).toHaveCount(0);
+});

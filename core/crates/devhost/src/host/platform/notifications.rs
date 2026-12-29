@@ -47,7 +47,7 @@ impl Notifications {
         *lock(&self.permission)
     }
 
-    fn allowed(&self) -> bool {
+    pub(super) fn allowed(&self) -> bool {
         self.now() == Permission::Granted
     }
 

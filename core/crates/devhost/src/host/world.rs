@@ -461,6 +461,98 @@ mod tests {
         });
     }
 
+    /// A phone has a call screen of its own, which is told of the page's calls and takes them. Its loudspeaker is the
+    /// system's: the page asks for it, and the system says where the sound went.
+    #[test]
+    fn a_phone_s_own_call_screen_moves_the_sound_of_a_call_and_says_where_it_went() {
+        crate::host::testing::runtime().block_on(async {
+            let options = Options::read(&json!({ "phone": "" })).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let (me, ana) = (&world.page, &world.others[0]);
+            let (mine, hers, group) = a_chat_with_ana(&world).await;
+            let my_calls = follow_calls(me, &mine).await;
+            let her_calls = follow_calls(ana, &hers).await;
+            let calling = json!({ "scopeId": mine, "groupIdHex": group, "video": false });
+            let placed = me.ask("start_call", calling).await.expect("a call");
+            let rings = |call: &Value| call["state"]["type"] == "ringing";
+            call_that(&her_calls, "it rings at Ana's", rings).await;
+            let taken = json!({ "scopeId": hers, "callId": placed["callId"] });
+            ana.ask("accept_call", taken).await.expect("Ana takes it");
+            let connected = |call: &Value| call["media"] == "connected";
+            call_that(&my_calls, "the page is connected", connected).await;
+
+            // What the page is told, as a socket of its own hears it.
+            let (frames, mut told) = mpsc::unbounded_channel();
+            world.sockets.join(frames);
+            for (speaker, route) in [(true, "speaker"), (false, "earpiece")] {
+                let asking =
+                    json!({ "scopeId": mine, "callId": placed["callId"], "speaker": speaker });
+                me.ask("set_call_speaker", asking).await.expect("asked");
+                let said = async {
+                    loop {
+                        let frame = told.recv().await.expect("a frame");
+                        let frame: Value = serde_json::from_str(&frame).expect("JSON");
+                        if frame["event"] == "callAudioChanged" {
+                            return frame["payload"]["audio"].clone();
+                        }
+                    }
+                };
+                let audio = tokio::time::timeout(Duration::from_secs(30), said)
+                    .await
+                    .expect("the system says where the sound went");
+                assert_eq!(audio["callId"], placed["callId"], "{audio}");
+                assert_eq!(audio["route"], route, "{audio}");
+            }
+            world.end().await;
+        });
+    }
+
+    /// An Android phone has a service that keeps the app connected while it is away. Its choice is on until it is
+    /// turned off, and turning it on needs the owner's leave to notify. No other device has one.
+    #[test]
+    fn an_android_phone_keeps_the_app_connected_unless_its_owner_turns_that_off() {
+        crate::host::testing::runtime().block_on(async {
+            let status = |available: bool, enabled: bool, allowed: bool| {
+                json!({ "available": available, "enabled": enabled, "notificationsAllowed": allowed })
+            };
+            for (asked, allowed) in [
+                (json!({ "phone": "android" }), false),
+                (json!({ "phone": "android", "notifications": "granted" }), true),
+            ] {
+                let options = Options::read(&asked).expect("options");
+                let world = World::make("new", options).await.expect("a world");
+                let me = &world.page;
+                let now = me.ask("background_connection", json!({})).await;
+                assert_eq!(now, Ok(status(true, true, allowed)));
+                let created = me
+                    .ask("create_identity", json!({ "profile": null }))
+                    .await
+                    .expect("an account");
+                let set = |enabled: bool| {
+                    let asking = json!({ "accountRef": created["account"]["label"], "enabled": enabled });
+                    me.ask("set_background_connection_enabled", asking)
+                };
+                assert_eq!(set(false).await, Ok(status(true, false, allowed)));
+                let on = set(true).await;
+                if allowed {
+                    assert_eq!(on, Ok(status(true, true, true)));
+                } else {
+                    // Nobody was asked whether the app may notify, and this does not ask.
+                    let refused = on.expect_err("refused");
+                    assert!(refused.contains("notificationPermissionNeeded"), "{refused}");
+                }
+                world.end().await;
+            }
+            for other in [json!({ "phone": "ios" }), json!({})] {
+                let options = Options::read(&other).expect("options");
+                let world = World::make("new", options).await.expect("a world");
+                let now = world.page.ask("background_connection", json!({})).await;
+                assert_eq!(now, Ok(status(false, false, false)), "{other}");
+                world.end().await;
+            }
+        });
+    }
+
     /// What the page sends with its file, and the same as the page gives it to a command.
     const NOTE: &[u8] = b"A note for Ana, kept by the world.";
     const NOTE_BASE64: &str = "QSBub3RlIGZvciBBbmEsIGtlcHQgYnkgdGhlIHdvcmxkLg==";
