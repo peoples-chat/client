@@ -39,17 +39,29 @@ type Blob = (Option<HeaderValue>, Bytes);
 /// The blobs by their hash, in lower-case hex.
 type Blobs = Arc<Mutex<HashMap<String, Blob>>>;
 
+/// What a media server keeps, as another one can be given it.
+pub(crate) type Kept = HashMap<String, Blob>;
+
 pub(crate) struct MediaServer {
     url: String,
+    kept: Blobs,
     serving: JoinHandle<()>,
 }
 
 impl MediaServer {
     /// Starts one on a free port of this machine's own address.
+    #[cfg(test)]
     pub(crate) async fn start() -> io::Result<Self> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        Self::start_with(0, Kept::new()).await
+    }
+
+    /// The same on that port, or on a free one for 0, keeping those blobs from the start: what another one kept
+    /// ([`MediaServer::kept`]).
+    pub(crate) async fn start_with(port: u16, blobs: Kept) -> io::Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", port)).await?;
         let url = format!("http://{}", listener.local_addr()?);
-        let (base, kept) = (url.clone(), Blobs::default());
+        let blobs = Arc::new(Mutex::new(blobs));
+        let (base, kept) = (url.clone(), blobs.clone());
         let serving = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let (base, kept) = (base.clone(), kept.clone());
@@ -65,7 +77,17 @@ impl MediaServer {
                 });
             }
         });
-        Ok(Self { url, serving })
+        Ok(Self {
+            url,
+            kept: blobs,
+            serving,
+        })
+    }
+
+    /// Everything it keeps now.
+    pub(crate) fn kept(&self) -> Kept {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.clone()
     }
 
     /// Its address, as a core's configuration names a media server.

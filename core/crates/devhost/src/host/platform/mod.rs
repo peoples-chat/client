@@ -93,6 +93,18 @@ impl Default for Options {
     }
 }
 
+impl Options {
+    /// The device a scenario is built on for a snapshot: a Mac whose build has no updater. A build with one checks
+    /// for a newer version when it starts and keeps when it did, so the device of every world from the snapshot would
+    /// have checked already, and would not check at its own start.
+    pub(crate) fn of_a_snapshot_s_builder() -> Self {
+        Self {
+            updater: Err(UpdatesOff::NotInBuild),
+            ..Self::default()
+        }
+    }
+}
+
 impl std::fmt::Display for Options {
     /// As an address says them.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

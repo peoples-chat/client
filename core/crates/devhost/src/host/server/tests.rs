@@ -199,6 +199,91 @@ fn a_page_signs_up_starts_a_chat_and_sends() {
     });
 }
 
+/// A world of the scenario `new` from that slot's snapshot, with those options.
+async fn make_world_of_slot(port: u16, id: &str, slot: Value, options: Value) -> Answer {
+    let path = format!("/worlds/{id}");
+    let asked = json!({ "scenario": "new", "options": options, "slot": slot }).to_string();
+    request(port, "PUT", &path, &[], &asked).await
+}
+
+/// With a slot a world starts from the slot's snapshot of its scenario: the same other people each time, a new
+/// install each time, on the device its address says. A slot has one world at a time, and slots have a snapshot each.
+#[test]
+fn a_slot_s_worlds_start_from_its_snapshot_one_after_the_other() {
+    on_the_runtime(async {
+        let port = host().await;
+        let first =
+            make_world_of_slot(port, "the-first-world-of-a-slot", json!(1), json!({})).await;
+        assert_eq!(
+            first.status,
+            201,
+            "{}",
+            String::from_utf8_lossy(&first.body)
+        );
+        let ana = first.json()["people"][0].clone();
+        assert_eq!(ana["name"], "Ana");
+
+        // Its page signs up and finds Ana, whose account the snapshot's relay has.
+        let mut page = Page::open(port, "the-first-world-of-a-slot").await;
+        let account = new_account(&mut page).await;
+        let scope = page.ask("activate_account_scope", account).await;
+        let start = json!({
+            "scopeId": scope["scopeId"],
+            "memberRef": ana["npub"],
+            "disappearingMessageSecs": 0,
+        });
+        let chat = page.ask("start_direct_conversation", start).await;
+        assert!(chat.is_string(), "{chat}");
+
+        // The page asks for its world again, without a slot as a page does: it is there.
+        let again = make_world(port, "the-first-world-of-a-slot").await;
+        assert_eq!(again.status, 200);
+
+        // The slot's next world: the same Ana, nobody signed up, and a phone, though the snapshot was built on a Mac.
+        let android = json!({ "phone": "android" });
+        let second =
+            make_world_of_slot(port, "the-second-world-of-a-slot", json!(1), android).await;
+        assert_eq!(
+            second.status,
+            201,
+            "{}",
+            String::from_utf8_lossy(&second.body)
+        );
+        assert_eq!(second.json()["people"][0], ana);
+        let mut next = Page::open(port, "the-second-world-of-a-slot").await;
+        let accounts = next.ask("list_accounts", Value::Null).await;
+        assert_eq!(accounts["accounts"], json!([]), "{accounts}");
+        assert_eq!(next.ask("phone_system", Value::Null).await, "android");
+        // The first is ended: the two would have had one relay's port.
+        let avatar = "/worlds/the-first-world-of-a-slot/avatar/nobody";
+        assert_eq!(request(port, "GET", avatar, &[], "").await.status, 404);
+
+        // Another slot has a snapshot of its own, built by people of its own, and its world is beside the other's.
+        let newer = json!({ "update": "0.2.0" });
+        let beside = make_world_of_slot(port, "a-world-of-another-slot", json!(2), newer).await;
+        assert_eq!(
+            beside.status,
+            201,
+            "{}",
+            String::from_utf8_lossy(&beside.body)
+        );
+        assert_eq!(beside.json()["people"][0]["name"], "Ana");
+        assert_ne!(beside.json()["people"][0]["npub"], ana["npub"]);
+        let accounts = next.ask("list_accounts", Value::Null).await;
+        assert_eq!(accounts["accounts"], json!([]), "{accounts}");
+        // Its device checks for a newer version when it starts, as one does that never checked: whoever built the
+        // snapshot left no check behind.
+        let mut third = Page::open(port, "a-world-of-another-slot").await;
+        let found = update_status_past(&mut third, &["idle", "checking"]).await;
+        assert_eq!(found["phase"]["type"], "available", "{found}");
+
+        // A slot is a number.
+        let refused = make_world_of_slot(port, "a-world-of-no-slot", json!("one"), json!({})).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(refused.json()["error"], "a slot is a number");
+    });
+}
+
 /// A page that loads again asks for its world again and opens a new socket: it is the same world, and what the page
 /// before had open is abandoned, as in the app.
 #[test]

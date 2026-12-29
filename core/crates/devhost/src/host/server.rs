@@ -3,7 +3,7 @@
 //!
 //! | Request | What it does |
 //! | --- | --- |
-//! | `PUT /worlds/<id>` with `{ "scenario": …, "options": { … } }` | Makes the world of that id, or answers the one there is, if it was made with the same |
+//! | `PUT /worlds/<id>` with `{ "scenario": …, "options": { … } }` | Makes the world of that id, or answers the one there is, if it was made with the same. With `"slot": <number>` the world starts from the scenario's snapshot of that slot, which is built at its first use and has one world at a time: a slot's next world ends the one before |
 //! | `GET /worlds/<id>` as a WebSocket | The page's socket: its calls, the answers, events and channel messages |
 //! | `GET /worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` | What the three URI schemes answer in the app |
 //! | `DELETE /worlds/<id>` | Ends the world |
@@ -40,7 +40,7 @@ use tokio_tungstenite::{
     tungstenite::{Message, handshake::derive_accept_key, protocol::Role},
 };
 
-use super::{platform::Options, scenarios, world::World};
+use super::{platform::Options, scenarios, snapshot::Snapshot, world::World};
 use crate::{Outbox, call};
 
 /// A page that loads again is back within this; a world whose page is gone for longer is ended.
@@ -51,10 +51,25 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 type Made = Arc<OnceCell<Result<Arc<World>, String>>>;
 
+/// A scenario's snapshot for one of those who ask for worlds side by side: a worker of a test run. Locked while a
+/// world is made from it, so that a slot's worlds are made one after the other.
+#[derive(Default)]
+struct Slot(tokio::sync::Mutex<SlotNow>);
+
+#[derive(Default)]
+struct SlotNow {
+    /// Built when the slot first asks for a world of the scenario.
+    snapshot: Option<Arc<Snapshot>>,
+    /// The id of the world that was last made from it, which may have ended since.
+    world: Option<String>,
+}
+
 /// The worlds by their id. One that is being made is there already, so that it is made once.
 #[derive(Default)]
 struct Host {
     worlds: Mutex<HashMap<String, Made>>,
+    /// By scenario and the slot's number.
+    slots: Mutex<HashMap<(String, u64), Arc<Slot>>>,
 }
 
 impl Host {
@@ -67,19 +82,25 @@ impl Host {
         made.get()?.as_ref().ok().cloned()
     }
 
-    /// The world of that id, made now if there is none. Whether it was made by this call.
+    /// The world of that id, made now if there is none: built by its people, or with a slot from that slot's
+    /// snapshot of the scenario. Whether it was made by this call.
     async fn make(
         &self,
         id: &str,
         scenario: &str,
         options: Options,
+        slot: Option<u64>,
     ) -> Result<(Arc<World>, bool), String> {
         let made = self.worlds().entry(id.to_owned()).or_default().clone();
         let mut new = false;
         let world = made
             .get_or_init(|| async {
                 new = true;
-                World::make(scenario, options).await.map(Arc::new)
+                let world = match slot {
+                    Some(slot) => self.of_slot(id, scenario, options, slot).await,
+                    None => World::make(scenario, options).await,
+                };
+                world.map(Arc::new)
             })
             .await
             .clone();
@@ -88,6 +109,36 @@ impl Host {
             self.worlds().remove(id);
         }
         Ok((world?, new))
+    }
+
+    /// A world from the slot's snapshot of the scenario. The slot's world before it is ended first: the two would
+    /// need the same ports.
+    async fn of_slot(
+        &self,
+        id: &str,
+        scenario: &str,
+        options: Options,
+        slot: u64,
+    ) -> Result<World, String> {
+        let slot = {
+            let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+            let slot = slots.entry((scenario.to_owned(), slot)).or_default();
+            slot.clone()
+        };
+        let mut now = slot.0.lock().await;
+        if let Some(before) = now.world.take() {
+            self.end(&before).await;
+        }
+        let snapshot = match &now.snapshot {
+            Some(snapshot) => snapshot.clone(),
+            None => {
+                let built = Arc::new(World::frozen(scenario).await?);
+                now.snapshot.insert(built).clone()
+            }
+        };
+        let world = World::of(&snapshot, scenario, options).await?;
+        now.world = Some(id.to_owned());
+        Ok(world)
     }
 
     async fn end(&self, id: &str) -> bool {
@@ -300,7 +351,14 @@ async fn make(host: &Host, id: &str, request: Request<Incoming>) -> Answered {
         Ok(options) => options,
         Err(why) => return refused(StatusCode::UNPROCESSABLE_ENTITY, &why),
     };
-    match host.make(id, scenario, options.clone()).await {
+    let slot = match &asked["slot"] {
+        Value::Null => None,
+        slot => match slot.as_u64() {
+            Some(slot) => Some(slot),
+            None => return refused(StatusCode::UNPROCESSABLE_ENTITY, "a slot is a number"),
+        },
+    };
+    match host.make(id, scenario, options.clone(), slot).await {
         // Not answered as if it were what was asked for: the page would show another world than its address says.
         Ok((world, false)) if world.scenario != scenario => refused(
             StatusCode::CONFLICT,

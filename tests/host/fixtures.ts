@@ -25,6 +25,9 @@ export interface World {
  */
 export type MakeWorld = (options?: Record<string, string>, scenario?: string) => Promise<World>;
 
+/** More than the worlds any test makes. */
+const slotsOfAWorker = 16;
+
 export const test = base.extend<{ hostPort: string; makeWorld: MakeWorld; world: World }>({
   /** The port of the run's dev host (tests/host/setup.ts). */
   hostPort: async ({}, use) => {
@@ -32,12 +35,15 @@ export const test = base.extend<{ hostPort: string; makeWorld: MakeWorld; world:
     if (!port) throw new Error("The run's setup started no dev host");
     await use(port);
   },
-  makeWorld: async ({ hostPort }, use) => {
+  makeWorld: async ({ hostPort }, use, testInfo) => {
     const made: string[] = [];
     await use(async (options = {}, scenario = "new") => {
       const id = randomUUID();
       const address = `http://127.0.0.1:${hostPort}/worlds/${id}`;
-      const answer = await fetch(address, { method: "PUT", body: JSON.stringify({ scenario, options }) });
+      // From a snapshot of the scenario, which the dev host builds once for a slot. A slot has one world at a time,
+      // so each worker has slots of its own, one for each world a test of it has at the same time.
+      const slot = testInfo.parallelIndex * slotsOfAWorker + made.length;
+      const answer = await fetch(address, { method: "PUT", body: JSON.stringify({ scenario, options, slot }) });
       if (!answer.ok) throw new Error(`The dev host made no world: ${await answer.text()}`);
       made.push(address);
       const { me, people } = (await answer.json()) as Pick<World, "me" | "people">;

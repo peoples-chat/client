@@ -9,6 +9,7 @@ mod platform;
 mod reach;
 mod scenarios;
 mod server;
+mod snapshot;
 #[cfg(test)]
 pub(crate) mod testing;
 mod world;

@@ -62,7 +62,7 @@ media server, their radios, and the fakes of the platform. Worlds share nothing,
 
 | Step | How |
 | --- | --- |
-| Make | `PUT /worlds/<id>` with `{ scenario }` (and `platform` and `options` from P3.2) answers `{ id, me, people }`, the page's own person and the others, each with a name and, once they have an account, its ids: 201 when it made the world, 200 when the world was there, 409 when it is there as another scenario. Who makes the world chooses its id, 16 to 64 letters, digits and hyphens: the page then knows where its pictures are before the world is. The id is the world's only secret |
+| Make | `PUT /worlds/<id>` with `{ scenario }` (and `options` from P3.2, and `slot` from P3.3b: Snapshots, below) answers `{ id, me, people }`, the page's own person and the others, each with a name and, once they have an account, its ids: 201 when it made the world, 200 when the world was there, 409 when it is there as another scenario. Who makes the world chooses its id, 16 to 64 letters, digits and hyphens: the page then knows where its pictures are before the world is. The id is the world's only secret |
 | Use | `ws://127.0.0.1:<port>/worlds/<id>`, one socket per page. A page that loads again opens a new socket; the dev host then calls `Core::page_replaced`, as the app does when its web view loads a page |
 | Pictures | `http://127.0.0.1:<port>/worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` answer what the three URI schemes answer in the app |
 | End | `DELETE /worlds/<id>`, or 30 s after its last socket closed, or when the program ends. Its folders are removed |
@@ -71,12 +71,25 @@ A test's fixture makes the world and gives the page its address, `/?host=<port>&
 names no world (`npm run dev:host`) chooses an id and puts it in its address, so that loading the page again is the
 same world's page. It is not kept in the web view's storage, which is for looks only (guard G6).
 
-**Snapshots.** Making an account derives keys and writes encrypted databases; making a chat between two people runs
-MLS over the relay. That is too slow to do for each of 819 tests in 4 projects. So a scenario is built once for each
-run of the dev host, then frozen: the data folders of its cores, their development secrets, and the relay's events. A
-new world of that scenario starts from a copy. Spike S2 measures this; its pass mark is a world ready within 300 ms.
-Until the scenarios of P3.3 need it, a world is built anew each time: `new`, with one other person who has an account,
-is ready in about half a second on a developer's Mac.
+**Snapshots** (since P3.3b; `snapshot.rs`). Making an account derives keys and writes encrypted databases; making a
+chat between two people runs MLS over the relay. That is too slow to do for each of 819 tests in 4 projects: `default`
+takes about 15 seconds to build. So a scenario is built once, then frozen: the data and cache folders of its cores,
+their development secrets, the relay's events and what the media server keeps. A world of that scenario starts from a
+copy: `default`, with four cores, in about a third of a second in a debug build on a developer's Mac. Spike S2 measured
+this before; its pass mark is a world ready within 300 ms on a CI runner.
+
+What a core keeps names its relay's address inside what is signed and encrypted (the accounts' relay lists, the groups'
+relays, the key packages), so a world from a snapshot has its relay, and its media server, on the snapshot's ports, and
+a snapshot has one world at a time. Who needs worlds side by side asks with a **slot**, a number: `PUT /worlds/<id>`
+with `{ scenario, options, slot }`. Each scenario has a snapshot for each slot, built when the slot first asks for it.
+A slot's next world ends the one before it. Between its worlds a snapshot holds its ports itself, so that nothing else
+is given them. The tests' fixture has slots for each worker of the run, one for each world a test has at the same time.
+Without a slot a world is built anew, as for a page that names no world (`npm run dev:host`).
+
+A snapshot is built on a Mac whose build has no updater, and the device of the world, with the options of its page's
+address, starts on what that one kept. An updater's check at launch would otherwise be in the snapshot, and no world
+from it would check at its own launch. Whatever else an app keeps from having been started once is in a world from a
+snapshot too: such a world's device is not a new install, even in `new`.
 
 **The same every time.** Each person of a scenario has a fixed key, name and picture, so ids, colours and the order of
 rows are the same in every run and on every machine. Times are not: MDK reads the system's clock (spike S3).

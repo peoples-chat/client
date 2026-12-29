@@ -23,6 +23,13 @@ impl MemorySecretStore {
     fn secrets(&self) -> MutexGuard<'_, HashMap<String, Keys>> {
         self.secrets.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// A store of its own with the secrets this one has now: for a copy of a data folder, which then goes its own way.
+    pub fn copy(&self) -> Self {
+        Self {
+            secrets: Arc::new(Mutex::new(self.secrets().clone())),
+        }
+    }
 }
 
 impl AccountSecretStore for MemorySecretStore {
