@@ -12,15 +12,29 @@ const withTools = join(root, "scripts/with-tools.ts");
 /** What the program says once it listens (core/crates/devhost/src/host/mod.rs), before its address. */
 export const LISTENING = "pc-devhost: listening on http://127.0.0.1:";
 
+/** The profile the dev host is built with: its dependencies optimized (src-tauri/Cargo.toml, `[profile.host]`). */
+export const PROFILE = "host";
+
 /** The dev host is behind the crate's feature `host`: a plain build of the workspace, which a release is, has none. */
-export const buildArguments = ["build", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pc-devhost", "--features", "host"];
+export const buildArguments = [
+  "build",
+  "--manifest-path",
+  "src-tauri/Cargo.toml",
+  "-p",
+  "pc-devhost",
+  "--features",
+  "host",
+  "--profile",
+  PROFILE,
+];
 
 /** Builds the dev host. The path of its program. */
 export function buildHost(): string {
   const { status, error } = spawnSync(process.execPath, [withTools, "cargo", ...buildArguments], { cwd: root, stdio: "inherit" });
   if (error) throw error;
   if (status !== 0) throw new Error("the dev host did not build");
-  return join(root, "src-tauri/target/debug", process.platform === "win32" ? "pc-devhost.exe" : "pc-devhost");
+  // Cargo names a profile's folder after it.
+  return join(root, "src-tauri/target", PROFILE, process.platform === "win32" ? "pc-devhost.exe" : "pc-devhost");
 }
 
 /** The port in the line the dev host prints when it listens, or null for any other line. */

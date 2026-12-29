@@ -48,6 +48,10 @@ Chromium page                         pc-devhost (one process)
 - It ends at Ctrl-C. Started with `--until-input-closes`, as `npm run dev:host` and the tests start it, it also ends
   when its standard input closes, which is when the program that started it goes away. It then leaves no folder.
 - It links MDK with `test-support`, as the Rust tests do: no memory locking and no full sync on each commit.
+- It is built with a profile of its own, `host` (since P3.3d): the workspace's crates as in a debug build, MDK and every
+  other dependency optimized. And its SQLite does not count its memory (`sqlite.rs`), which takes one lock for the whole
+  process at every allocation: the cores of worlds that start at the same time waited for each other there. Both are
+  from spike S2. The app is not changed: it has one core.
 - It never publishes: a world's cores are configured with the world's relay and no other. From P3.2 it also refuses
   a relay that is not on this machine when the page adds one in the settings, as the end-to-end bridge does today.
 - It is not in any release. The program and its server are behind the crate's feature `host`, which a plain build of
@@ -241,7 +245,7 @@ Until P3.7 the two are beside what the fake has: `npm run dev:host` is the app a
 `npm run test:host` runs the tests of `tests/host/`, each in a world of its own. `npm run dev`, `npm run test:browser`,
 `npm run verify` and CI still use the fake and build no Rust for it.
 
-Until phase 5 the dev host is built from `core/` by Cargo, with the debug profile the Rust tests use. A front-end-only
+Until phase 5 the dev host is built from `core/` by Cargo, with its profile `host`. A front-end-only
 pull request then needs a Rust build for its browser tests: CI builds the dev host in one job, with the Rust cache, and
 the four browser shards fetch the program. After phase 5 it is a file of the core's release, fetched by its checksum
 ([README.md](README.md#9-phase-5-the-repository)), and a front-end-only pull request builds no Rust.

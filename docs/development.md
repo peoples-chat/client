@@ -156,6 +156,9 @@ needs to build Rust.
 
 `npm run test:host` runs the browser tests of `tests/host/` against it. `npm run verify` and CI do not run them yet.
 
+Both build the dev host with the profile `host` of `src-tauri/Cargo.toml`, into `src-tauri/target/host/`: its dependencies
+are optimized, which the first build pays for once (two and a half minutes and 5 GB on a Mac with 18 cores).
+
 ## Without public relays
 
 The app contacts our relays, and an account made in it is published there. A debug build uses one relay on this computer

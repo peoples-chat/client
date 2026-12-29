@@ -177,6 +177,18 @@ opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 
+# The dev host as `npm run dev:host` and `npm run test:host` build it (scripts/dev-host.ts): the workspace's own crates
+# as in `dev`, MDK and every other dependency optimized. Spike S2 (docs/core-split/README.md, section 10) measured a
+# world ready in half the time and a message between two of its people across in a quarter. A profile of its own,
+# because with this in `dev` every test program's dependencies are built again: the `rust` check took 49 minutes
+# against 38.
+[profile.host]
+inherits = "dev"
+
+[profile.host.package."*"]
+opt-level = 3
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

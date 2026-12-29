@@ -10,6 +10,7 @@ mod reach;
 mod scenarios;
 mod server;
 mod snapshot;
+pub mod sqlite;
 #[cfg(test)]
 pub(crate) mod testing;
 mod world;
@@ -48,6 +49,8 @@ pub enum Until {
 /// Listens on that port of this machine, or on a free one for 0, says where, and serves until the program is to end.
 /// Then every world is ended, and none of their folders is left in the system's temporary folder (tests/program.rs).
 pub fn run(port: u16, until: Until) -> io::Result<()> {
+    // Before anything opens a database.
+    sqlite::does_not_count_its_memory()?;
     let runtime = runtime()?;
     let served = runtime.block_on(async {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;

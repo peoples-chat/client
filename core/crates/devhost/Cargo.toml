@@ -36,6 +36,11 @@ required-features = ["host"]
 name = "program"
 required-features = ["host"]
 
+# The program's SQLite, in a process of its own: the option it sets is the process's.
+[[test]]
+name = "sqlite"
+required-features = ["host"]
+
 [dependencies]
 # With `host` also its feature `test-support`: the scripted doubles of its ports, which a world's page is given.
 pc-domain = { path = "../domain" }

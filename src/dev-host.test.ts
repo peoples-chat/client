@@ -4,7 +4,7 @@
 // here builds or starts it: `npm run test:host` does.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildArguments, hostArguments, LISTENING, listeningPort } from "../scripts/dev-host";
+import { buildArguments, hostArguments, LISTENING, listeningPort, PROFILE } from "../scripts/dev-host";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const scripts: Record<string, string> = JSON.parse(read("package.json")).scripts;
@@ -16,9 +16,18 @@ describe("the dev host's scripts", () => {
   });
 
   it("build the one crate with the feature the program is behind", () => {
-    expect(buildArguments).toEqual(["build", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pc-devhost", "--features", "host"]);
+    expect(buildArguments.slice(0, 7)).toEqual(["build", "--manifest-path", "src-tauri/Cargo.toml", "-p", "pc-devhost", "--features", "host"]);
     const manifest = read("core/crates/devhost/Cargo.toml");
     expect(manifest).toMatch(/\[\[bin\]\]\nname = "pc-devhost"\nrequired-features = \["host"\]/);
+  });
+
+  it("build it with a profile of its own, whose dependencies are optimized", () => {
+    expect(buildArguments.slice(7)).toEqual(["--profile", PROFILE]);
+    const workspace = read("src-tauri/Cargo.toml");
+    expect(workspace).toContain(`[profile.${PROFILE}]\ninherits = "dev"\n`);
+    expect(workspace).toContain(`[profile.${PROFILE}.package."*"]\nopt-level = 3\n`);
+    // Not in `dev`: every test program's dependencies would be built again.
+    expect(workspace).not.toMatch(/\[profile\.dev\.package\."\*"\]\n(?:[a-z-]+ = .+\n)*opt-level/);
   });
 
   it("start it on a free port, to end when what started it does", () => {
