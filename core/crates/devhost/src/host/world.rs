@@ -271,6 +271,17 @@ impl World {
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
         let page = Person::start("me", &empty.shared, told, options.clone()).await?;
+        // The settings of the page's device that its address names. Previews are off on a new install. Nobody has
+        // answered a new install's question about diagnostics; at first somebody declined on a world's device, as on
+        // the fake's, and `diagnostics=ask` leaves it a new install's.
+        if options.previews {
+            page.ask("set_link_previews_enabled", json!({ "enabled": true }))
+                .await?;
+        }
+        if !options.diagnostics_unanswered {
+            page.ask("set_usage_diagnostics_consent", json!({ "enabled": false }))
+                .await?;
+        }
         Ok(Self {
             scenario: scenario.to_owned(),
             options,

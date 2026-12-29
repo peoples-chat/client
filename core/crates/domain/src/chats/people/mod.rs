@@ -26,8 +26,8 @@ pub use types::{
 
 pub use address::image_url;
 #[cfg(test)]
-pub use fetch::{Attempt, Endpoint, FetchedPage, Resolver, exchange};
-pub use fetch::{FetchError, FetchRequest, PageTransport, PinnedFetcher, Transport};
+pub use fetch::{Attempt, Endpoint, Resolver, exchange};
+pub use fetch::{FetchError, FetchRequest, FetchedPage, PageTransport, PinnedFetcher, Transport};
 pub use refresh::refresh_profile;
 
 use std::sync::Arc;

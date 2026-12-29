@@ -782,6 +782,80 @@ fn a_page_takes_the_link_its_app_was_opened_with_once() {
     });
 }
 
+/// A link has a page to be previewed from when it is one of the dev host's own, and previews are on when the page's
+/// address says so. No page is fetched from anywhere.
+#[test]
+fn a_world_previews_the_pages_the_dev_host_has_when_its_address_turns_previews_on() {
+    on_the_runtime(async {
+        let port = host().await;
+        let bread = json!({ "links": ["https://example.com/recipes/bread"] });
+
+        // Off, as on a new install.
+        let off = "a-world-without-previews";
+        assert_eq!(make_world(port, off).await.status, 201);
+        let mut page = Page::open(port, off).await;
+        let preview = page.ask("link_preview", bread.clone()).await;
+        assert_eq!(preview["type"], "off", "{preview}");
+
+        let on = "a-world-with-its-previews";
+        let made = make_world_as(port, on, json!({ "previews": "" })).await;
+        assert_eq!(made.status, 201);
+        let mut page = Page::open(port, on).await;
+        let preview = page.ask("link_preview", bread).await;
+        assert_eq!(preview["type"], "loaded", "{preview}");
+        assert_eq!(preview["preview"]["title"], "A simple loaf for beginners");
+        assert_eq!(preview["preview"]["imageUrl"], Value::Null);
+        let quiet = json!({ "links": ["https://news.example.com/2026/03/the-quiet-web"] });
+        let preview = page.ask("link_preview", quiet).await;
+        let card = &preview["preview"];
+        assert_eq!(card["host"], "news.example.com", "{preview}");
+        assert!(
+            card["summary"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("Group chats"))
+        );
+        assert_eq!(card["imageUrl"], "https://pictures.example/quiet-web.jpg");
+
+        // The card's picture is the dev host's too, by the scheme the page gets its pictures by; one does not load.
+        let at = |name: &str| {
+            format!("/worlds/{on}/avatar/welcome/picture/https://pictures.example/{name}")
+        };
+        let picture = request(port, "GET", &at("quiet-web.jpg"), &[], "").await;
+        assert_eq!(picture.status, 200);
+        assert_eq!(picture.header("content-type"), Some("image/png"));
+        assert_eq!(
+            request(port, "GET", &at("fail.jpg"), &[], "").await.status,
+            404
+        );
+
+        // Any other page is not there, as without a network.
+        let other = json!({ "links": ["https://example.com/"] });
+        let preview = page.ask("link_preview", other).await;
+        assert_eq!(preview["type"], "failed", "{preview}");
+    });
+}
+
+/// Somebody declined the diagnostics question on a world's device, as on the fake's, unless the page's address says
+/// that nobody answered it, as on a new install.
+#[test]
+fn a_world_s_device_answered_the_diagnostics_question_unless_its_address_says_nobody_did() {
+    on_the_runtime(async {
+        let port = host().await;
+        let answered = "a-world-that-was-asked";
+        assert_eq!(make_world(port, answered).await.status, 201);
+        let mut page = Page::open(port, answered).await;
+        let settings = page.ask("usage_diagnostics_settings", json!({})).await;
+        assert_eq!(settings["decision"], "declined", "{settings}");
+
+        let new = "a-world-nobody-asked";
+        let made = make_world_as(port, new, json!({ "diagnostics": "ask" })).await;
+        assert_eq!(made.status, 201);
+        let mut page = Page::open(port, new).await;
+        let settings = page.ask("usage_diagnostics_settings", json!({})).await;
+        assert_eq!(settings["decision"], "acceptanceRequired", "{settings}");
+    });
+}
+
 #[test]
 fn a_world_offers_calls_unless_its_address_says_its_build_has_no_engine() {
     on_the_runtime(async {

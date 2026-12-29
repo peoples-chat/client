@@ -172,8 +172,8 @@ that is asked for again with other options is refused too.
 | `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase`; without it the build has no push | `PushDevice`, with the phone's one answer about notifications. No push server is in a world: what a phone registers goes to the world's relay and stays there | P3.2c |
 | `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others; a phone never has one | `UpdateSource`. A version is found by every check, the fake's by one: a version that is published stays so. "Restart now" installs nothing, and the page stays where it is | P3.2e |
 | `/?calls=none`; at first the build has an engine | `MediaEngine`: `pc-calls`' scripted one, on a network of the world's own, so that the people of a world reach each other's calls, no microphone is opened and nothing is heard. With `calls=none` it is `NoEngine`. A world's core never has the build's own engine, which is the real one whenever the dev host is built together with the app | P3.2f |
-| `/?previews` | a setting, and `Fetch` answers the pages the tests name | |
-| `/?diagnostics=ask` | a setting | |
+| `/?previews`; at first they are off, as on a new install | the device's setting, turned on when the world is made. A link is previewed from a page the dev host has (`reach.rs`): the four of the fake, with their pictures at `pictures.example`, where one whose name starts with `fail` does not load. Nothing is fetched; any other page fails as without a network, where the fake says there is nothing to show. The fake's Nostr event cards come with a scenario's relay (P3.3) | P3.2h |
+| `/?diagnostics=ask`; at first somebody declined, as on the fake | the device's answer to the diagnostics question: the dev host declines it when the world is made, and with `diagnostics=ask` leaves it as a new install has it | P3.2h |
 | a paired radio, a contact in range | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` | |
 | the lock, Touch ID | `OwnerAuth`: at first the owner is there and confirms | |
 | going offline | `Network`, by the control `host.network.offline()` | |

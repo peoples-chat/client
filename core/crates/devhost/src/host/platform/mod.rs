@@ -49,6 +49,11 @@ pub(crate) struct Options {
     link: Option<String>,
     /// Whether the build has an engine for its calls' sound and pictures.
     calls: bool,
+    /// Whether link previews are on, on this device. They are off on a new install.
+    pub(crate) previews: bool,
+    /// Whether nobody answered the device's question about diagnostics yet, as on a new install. At first somebody
+    /// declined, as the fake has it.
+    pub(crate) diagnostics_unanswered: bool,
 }
 
 impl Default for Options {
@@ -61,6 +66,8 @@ impl Default for Options {
             updater: Ok(Checks::Nothing),
             link: None,
             calls: true,
+            previews: false,
+            diagnostics_unanswered: false,
         }
     }
 }
@@ -110,7 +117,13 @@ impl std::fmt::Display for Options {
         if let Some(link) = &self.link {
             write!(formatter, "&link={link}")?;
         }
-        formatter.write_str(if self.calls { "" } else { "&calls=none" })
+        formatter.write_str(if self.calls { "" } else { "&calls=none" })?;
+        formatter.write_str(if self.previews { "&previews" } else { "" })?;
+        formatter.write_str(if self.diagnostics_unanswered {
+            "&diagnostics=ask"
+        } else {
+            ""
+        })
     }
 }
 
@@ -142,6 +155,8 @@ impl Options {
         let mut off = None;
         let mut link = None;
         let mut calls = true;
+        let mut previews = false;
+        let mut diagnostics_unanswered = false;
         for (name, value) in asked {
             let Some(value) = value.as_str() else {
                 return Err(format!("the option \"{name}\" is not a text"));
@@ -207,6 +222,18 @@ impl Options {
                     }
                     calls = false;
                 }
+                "previews" => {
+                    if !value.is_empty() {
+                        return Err(format!("there is no previews \"{value}\""));
+                    }
+                    previews = true;
+                }
+                "diagnostics" => {
+                    if value != "ask" {
+                        return Err(format!("there is no diagnostics \"{value}\""));
+                    }
+                    diagnostics_unanswered = true;
+                }
                 other => return Err(format!("the dev host has no option \"{other}\"")),
             }
         }
@@ -239,6 +266,8 @@ impl Options {
             updater,
             link,
             calls,
+            previews,
+            diagnostics_unanswered,
         })
     }
 }
@@ -418,6 +447,8 @@ mod tests {
             updater: Err(UpdatesOff::NotInBuild),
             link: None,
             calls: true,
+            previews: false,
+            diagnostics_unanswered: false,
         };
         assert_eq!(
             read(json!({ "phone": "" })),
@@ -554,6 +585,25 @@ mod tests {
         assert_eq!(none.to_string(), "computer=linux&calls=none");
         let refused = Options::read(&json!({ "calls": "" })).expect_err("refused");
         assert_eq!(refused, "there is no calls \"\"");
+    }
+
+    #[test]
+    fn a_world_s_device_has_the_settings_its_address_says() {
+        let read = |asked| Options::read(&asked).expect("read");
+        let plain = read(json!({}));
+        assert!(!plain.previews && !plain.diagnostics_unanswered);
+        let set = read(json!({ "previews": "", "diagnostics": "ask" }));
+        assert!(set.previews && set.diagnostics_unanswered);
+        assert_eq!(set.to_string(), "computer=macos&previews&diagnostics=ask");
+        let refused = |asked| Options::read(&asked).expect_err("refused");
+        assert_eq!(
+            refused(json!({ "previews": "on" })),
+            "there is no previews \"on\""
+        );
+        assert_eq!(
+            refused(json!({ "diagnostics": "" })),
+            "there is no diagnostics \"\""
+        );
     }
 
     #[test]
