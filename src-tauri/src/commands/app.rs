@@ -1,25 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The build and the app itself.
 
-use serde::Serialize;
-use specta::Type;
+pub use pc_domain::api::app::*;
 
-/// What this build is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AppInfo {
-    /// The version of peoples.chat.
-    pub version: String,
-    /// The version of MDK (`marmot-app`) it links.
-    pub mdk_version: String,
-    /// The commit of MDK it links.
-    pub mdk_commit: String,
-}
+pc_domain::app_api!(table_commands $);
 
-/// The versions of the app and of MDK.
-#[tauri::command]
-#[specta::specta]
-pub fn app_info() -> AppInfo {
+/// What this build is. Cargo and the build script say it of the app; the core is a crate of its own.
+pub(crate) fn about() -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         mdk_version: env!("MDK_VERSION").to_owned(),
@@ -27,15 +14,13 @@ pub fn app_info() -> AppInfo {
     }
 }
 
-area_commands!($ app [app_info]);
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn app_info_names_the_app_and_mdk_versions() {
-        let info = app_info();
+        let info = about();
         // Cargo built in the version of Cargo.toml; the release sets the same one in tauri.conf.json (scripts/version.ts).
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).expect("tauri.conf.json");
@@ -46,7 +31,7 @@ mod tests {
 
     #[test]
     fn app_info_is_serialised_in_camel_case() {
-        let json = serde_json::to_value(app_info()).expect("serialise");
+        let json = serde_json::to_value(about()).expect("serialise");
         assert!(json.get("mdkVersion").is_some());
         assert!(json.get("mdkCommit").is_some());
     }

@@ -14,6 +14,7 @@ use std::{
 
 use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
+    api::app::AppInfo,
     calls::{self, CallFollowers, CallService},
     connectivity::Connectivity,
     devices::{
@@ -49,6 +50,7 @@ use crate::{
 pub struct Core(Arc<Parts>);
 
 struct Parts {
+    about: AppInfo,
     runtime: AppRuntime,
     registry: SubscriptionRegistry,
     /// What the scopes of the session reach of this core: its connectivity, its carriers, its calls' followers.
@@ -68,7 +70,7 @@ struct Parts {
 /// What a core is built from. See [`Core::builder`].
 pub struct CoreBuilder {
     runtime: AppRuntime,
-    app_version: String,
+    about: AppInfo,
     events: Arc<dyn EventSink>,
     notices: Arc<dyn Notices>,
     connectivity: Connectivity,
@@ -111,7 +113,7 @@ impl CoreBuilder {
     pub fn build(self) -> Core {
         let Self {
             runtime,
-            app_version,
+            about,
             events,
             notices,
             connectivity,
@@ -160,7 +162,7 @@ impl CoreBuilder {
             let events = events.clone();
             let store = runtime.host().app_data().map(UpdatesStore::in_folder);
             Updates::new(
-                &app_version,
+                &about.version,
                 update_source,
                 store,
                 Box::new(move |status| {
@@ -174,6 +176,7 @@ impl CoreBuilder {
         };
         let offer_relays = OFFER_RELAYS.iter().map(|relay| (*relay).to_owned());
         Core(Arc::new(Parts {
+            about,
             registry,
             around,
             session,
@@ -192,16 +195,12 @@ impl CoreBuilder {
 }
 
 impl Core {
-    /// A core over `runtime`, which whoever runs the core owns and starts. `app_version` is the app's own, for the
-    /// updater. What the core tells goes to `events`.
-    pub fn builder(
-        runtime: AppRuntime,
-        app_version: &str,
-        events: Arc<dyn EventSink>,
-    ) -> CoreBuilder {
+    /// A core over `runtime`, which whoever runs the core owns and starts. `about` is the build of whoever runs it:
+    /// its version is the one the updater compares. What the core tells goes to `events`.
+    pub fn builder(runtime: AppRuntime, about: AppInfo, events: Arc<dyn EventSink>) -> CoreBuilder {
         CoreBuilder {
             runtime,
-            app_version: app_version.to_owned(),
+            about,
             events,
             notices: Arc::new(NoNotices),
             connectivity: Connectivity::default(),
@@ -276,6 +275,11 @@ impl Core {
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }
+    }
+
+    /// The build this core is part of, as its builder was told.
+    pub fn about(&self) -> &AppInfo {
+        &self.0.about
     }
 
     /// The scheme `avatar`: the picture of a person or a group that the path of an address names. Whatever is wrong is
@@ -374,6 +378,14 @@ mod tests {
 
     const VERSION: &str = "9.8.7";
 
+    fn about() -> AppInfo {
+        AppInfo {
+            version: VERSION.to_owned(),
+            mdk_version: "1.2.3".to_owned(),
+            mdk_commit: "0123abc".to_owned(),
+        }
+    }
+
     /// One app in this process: a core over its own runtime, with no relay, and what it told of its accounts.
     struct App {
         core: Core,
@@ -404,7 +416,7 @@ mod tests {
                 heard.lock().expect("told").push(name);
             };
             Self {
-                core: Core::builder(runtime, VERSION, Arc::new(sink)).build(),
+                core: Core::builder(runtime, about(), Arc::new(sink)).build(),
                 told,
                 app_data,
                 secrets,

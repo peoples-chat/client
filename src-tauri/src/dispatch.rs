@@ -249,19 +249,24 @@ mod tests {
         assert_eq!(commands.get("no_such_command"), None);
     }
 
-    /// The source says the same of every command: `async fn` or `fn` after the attribute.
+    /// The source says the same of every command: `async fn` or `fn` after the attribute, or in the core's table.
     #[test]
     fn every_command_is_of_the_kind_its_source_says() {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
+        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut sources = String::new();
-        for entry in std::fs::read_dir(folder).expect("read src/commands") {
-            sources += &std::fs::read_to_string(entry.expect("entry").path()).expect("a source");
+        for folder in ["src/commands", "../core/crates/domain/src/api"] {
+            for entry in std::fs::read_dir(app.join(folder)).expect("read the folder") {
+                sources +=
+                    &std::fs::read_to_string(entry.expect("entry").path()).expect("a source");
+            }
         }
         let all = commands();
         assert!(all.len() > 300, "{} commands", all.len());
         for Command { name, future } in all {
-            let is_async = sources.contains(&format!("\npub async fn {name}("));
-            let is_plain = sources.contains(&format!("\npub fn {name}("));
+            let is_async = sources.contains(&format!("\npub async fn {name}("))
+                || sources.contains(&format!("\n    async fn {name}(core"));
+            let is_plain = sources.contains(&format!("\npub fn {name}("))
+                || sources.contains(&format!("\n    fn {name}(core"));
             assert!(is_async != is_plain, "{name}");
             assert_eq!(future.is_some(), is_async, "{name}");
         }

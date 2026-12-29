@@ -4,11 +4,15 @@
 //! The commands over a real runtime and a relay in this process.
 
 use cgka_traits::{GroupId, TransportEndpoint};
-use marmot_app::AccountSetupRequest;
+use marmot_app::{AccountSetupRequest, ConversationOpenQuery, ConversationWindowSnapshot};
+use pc_domain::{
+    Core,
+    api::conversation::{self as api, OpenWindow, deadline},
+};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tauri::{
-    App, Manager,
+    App, Manager, State,
     ipc::{Channel, InvokeResponseBody},
     test::{MockRuntime, mock_builder, mock_context, noop_assets},
 };
@@ -19,13 +23,18 @@ use super::{
     *,
 };
 use crate::{
+    conversation::{ConversationCommands, ConversationDiff},
+    radio::overlay::Fed,
     radio::{RadioMessage, RadioStore},
+    runtime::AppRuntime,
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
+    scope::SessionState,
     scope::{AccountScope, ScopeAccount},
     subscriptions::{Published, SubscriptionMessage},
+    subscriptions::{SubscriptionChannel, SubscriptionRegistry},
 };
 
 /// The commands for sends, drafts and read state, over the same kit.
@@ -67,6 +76,7 @@ struct Kit {
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
     app: App<MockRuntime>,
+    core: Core,
     scope: Arc<AccountScope>,
     group: GroupId,
 }
@@ -110,8 +120,19 @@ impl Kit {
             .expect("create a group")
             .operation
             .expect("the group");
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let session = SessionState::new(registry.clone());
+        let app = mock_builder()
+            .manage(owner.clone())
+            .manage(crate::plugins::notify::LocalNotifications::default())
+            .build(mock_context(noop_assets()))
+            .expect("build");
+        // The core, and of its state what the commands that are not in a table yet take from Tauri. A test that needs
+        // another part makes its own, as before.
+        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+        let core = Core::builder(owner.clone(), crate::commands::app::about(), told).build();
+        let session = core.session().clone();
+        app.manage(session.clone());
+        app.manage(core.registry().clone());
+        app.manage(core.clone());
         let scope = session
             .activate(
                 session.request(),
@@ -122,19 +143,13 @@ impl Kit {
             )
             .await
             .expect("activate");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session)
-            .manage(registry)
-            .manage(crate::plugins::notify::LocalNotifications::default())
-            .build(mock_context(noop_assets()))
-            .expect("build");
         let kit = Self {
             _app_data: app_data,
             _relay: relay,
             _turn: turn,
             owner,
             app,
+            core,
             scope,
             group,
         };
@@ -162,6 +177,11 @@ impl Kit {
             )
             .await
             .expect("send");
+    }
+
+    /// The core the commands are called with.
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     fn registry(&self) -> State<'_, SubscriptionRegistry> {
@@ -192,16 +212,14 @@ impl Kit {
             Ok(())
         }));
         // Boxed: what MDK opens with is large, and a test opens many.
-        let opened = Box::pin(open_conversation_window(
+        let opened = Box::pin(api::open_conversation_window(
+            self.core(),
             self.scope.id().wire(),
             group,
             serde_json::from_value(target).expect("a target"),
             rows,
             timeout_ms,
-            channel,
-            self.app.state(),
-            self.app.state(),
-            self.registry(),
+            Box::new(channel),
         ))
         .await?;
         Ok((opened, messages))
@@ -259,7 +277,7 @@ impl Kit {
         direction: ConversationPageDirection,
         count: u32,
     ) -> Result<ConversationWindowRevision, CommandError> {
-        page_conversation_window(id, revision, direction, count, 0, self.registry()).await
+        api::page_conversation_window(self.core(), id, revision, direction, count, 0).await
     }
 
     async fn anchor(
@@ -268,7 +286,7 @@ impl Kit {
         revision: ConversationWindowRevision,
         message: &str,
     ) -> Result<ConversationWindowRevision, CommandError> {
-        set_conversation_window_anchor(id, revision, message.to_owned(), 0, self.registry()).await
+        api::set_conversation_window_anchor(self.core(), id, revision, message.to_owned(), 0).await
     }
 
     async fn latest(
@@ -276,7 +294,7 @@ impl Kit {
         id: U64Text,
         revision: ConversationWindowRevision,
     ) -> Result<ConversationWindowRevision, CommandError> {
-        return_conversation_window_to_latest(id, revision, 0, self.registry()).await
+        api::return_conversation_window_to_latest(self.core(), id, revision, 0).await
     }
 
     async fn jump(
@@ -285,7 +303,7 @@ impl Kit {
         revision: ConversationWindowRevision,
         message: &str,
     ) -> Result<ConversationWindowRevision, CommandError> {
-        jump_conversation_window_to_message(id, revision, message.to_owned(), 0, self.registry())
+        api::jump_conversation_window_to_message(self.core(), id, revision, message.to_owned(), 0)
             .await
     }
 }

@@ -194,11 +194,27 @@
         "tokio"
       ],
       "devDependencies": []
+    },
+    "devhost": {
+      "dependencies": [
+        "pc-domain",
+        "serde",
+        "serde_json"
+      ],
+      "devDependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-app",
+        "pc-marmot",
+        "pc-testkit",
+        "tempfile",
+        "tokio"
+      ]
     }
   },
   "shell": {
-    "rustLines": 49600,
-    "filesNamingProtocolCrates": 47
+    "rustLines": 49400,
+    "filesNamingProtocolCrates": 46
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

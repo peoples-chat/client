@@ -71,7 +71,7 @@ fn builder<R: Runtime>(
     let runtime = app.state::<AppRuntime>().inner().clone();
     Core::builder(
         runtime,
-        env!("CARGO_PKG_VERSION"),
+        crate::commands::app::about(),
         Arc::new(Front(app.clone())),
     )
     .connectivity(crate::plugins::background::process::connectivity())

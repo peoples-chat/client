@@ -4,13 +4,12 @@
 //! The chat list: windows, pins, mutes, archive. Every command names the scope or the subscription it is for, so one that
 //! comes after a switch of accounts is refused instead of reaching the next account. See docs/chats.md.
 
-use std::{future::Future, sync::Arc};
+use std::future::Future;
 
 use marmot_app::{
     AppError, ChatListWindowError, ChatListWindowHandle, ChatListWindowSnapshot, MarmotAppRuntime,
 };
 use tauri::State;
-use tokio::sync::oneshot;
 
 use crate::{
     chats::{
@@ -25,7 +24,7 @@ use crate::{
         overlay::{Fed, RadioFed, Replay, RowRadio},
     },
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
-    scope::{AccountScope, SessionState},
+    scope::SessionState,
     subscriptions::{
         OpenError, OpenedSubscription, Opening, SubscriptionChannel, SubscriptionRegistry,
     },
@@ -389,24 +388,7 @@ async fn local_with<T: Send + 'static>(
     Ok(answer?)
 }
 
-/// Opening a window waits for MDK to prepare its rows, which nobody needs once the account was switched.
-pub(super) async fn until_scope_closes<T>(
-    scope: &Arc<AccountScope>,
-    work: impl Future<Output = T>,
-) -> Result<T, OpenError> {
-    let (closed, closing) = oneshot::channel();
-    let cancellation = scope.add_cancellation(move || {
-        // Nobody listens when the work is done already.
-        let _ = closed.send(());
-    });
-    let answer = tokio::select! {
-        biased;
-        _ = closing => return Err(OpenError::SCOPE_CLOSED),
-        answer = work => answer,
-    };
-    scope.release_cancellation(cancellation);
-    Ok(answer)
-}
+pub(super) use pc_domain::api::conversation::until_scope_closes;
 
 /// Runs a window's command and sends the window it answers with over the channel, unless the stream was first.
 async fn run_window_command<F>(

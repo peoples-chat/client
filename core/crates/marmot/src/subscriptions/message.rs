@@ -112,6 +112,12 @@ pub trait MessageSink<T>: Send + 'static {
     fn send(&self, message: SubscriptionMessage<T>) -> bool;
 }
 
+impl<T: 'static> MessageSink<T> for Box<dyn MessageSink<T>> {
+    fn send(&self, message: SubscriptionMessage<T>) -> bool {
+        (**self).send(message)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

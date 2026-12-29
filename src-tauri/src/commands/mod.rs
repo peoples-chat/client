@@ -34,6 +34,74 @@ macro_rules! collect_areas {
 }
 pub(crate) use collect_areas;
 
+/// The commands of one of the core's tables, and the area's list: `pc_domain::app_api!(table_commands $);`, with the
+/// table's types in scope. Each command is the call of the function of its name in `pc_domain::api`, and nothing else.
+/// The names in brackets after the `$` are the area's commands that are not in a table yet.
+macro_rules! table_commands {
+    ([$d:tt $([$($extra:ident),* $(,)?])?] $area:ident;
+        $({$(#[$meta:meta])* $waits:ident $name:ident $arguments:tt $sink:tt $answer:tt})*) => {
+        $($crate::commands::table_command! {
+            $area {$(#[$meta])* $waits $name $arguments $sink $answer}
+        })*
+        area_commands!($d $area [$($name,)* $($($extra,)*)?]);
+    };
+}
+
+/// One command of a table. A sink is a channel to the web view.
+macro_rules! table_command {
+    ($area:ident {$(#[$meta:meta])* async $name:ident [$(($argument:ident : $type:ty))*]
+        [$($sink:ident : $item:ty)?] [$kind:ident $answer:ty]}) => {
+        $(#[$meta])*
+        #[tauri::command]
+        #[specta::specta]
+        #[allow(clippy::too_many_arguments)] // as many as the table says
+        pub async fn $name(
+            core: $crate::commands::Door,
+            $($argument: $type,)*
+            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+        ) -> $answer {
+            pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?).await
+        }
+    };
+    ($area:ident {$(#[$meta:meta])* sync $name:ident [$(($argument:ident : $type:ty))*]
+        [$($sink:ident : $item:ty)?] [$kind:ident $answer:ty]}) => {
+        $(#[$meta])*
+        #[tauri::command]
+        #[specta::specta]
+        #[allow(clippy::too_many_arguments)] // as many as the table says
+        pub fn $name(
+            core: $crate::commands::Door,
+            $($argument: $type,)*
+            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+        ) -> $answer {
+            pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?)
+        }
+    };
+}
+pub(crate) use table_command;
+
+/// The core, as the argument of a command. It is a copy of the handle and borrows nothing, so a command that waits can
+/// answer with something else than a `Result`, which Tauri refuses to one that borrows its state.
+pub struct Door(pub pc_domain::Core);
+
+impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for Door {
+    fn from_command(
+        command: tauri::ipc::CommandItem<'de, R>,
+    ) -> Result<Self, tauri::ipc::InvokeError> {
+        use tauri::Manager;
+        let core = command.message.webview_ref().try_state::<pc_domain::Core>();
+        core.map(|core| Self(core.inner().clone()))
+            .ok_or_else(|| tauri::ipc::InvokeError::from("the app has no core yet"))
+    }
+}
+
+/// No argument of the front end's function.
+impl specta::function::FunctionArg for Door {
+    fn to_datatype(_: &mut specta::Types) -> Option<specta::datatype::DataType> {
+        None
+    }
+}
+
 // The modules are declared one by one, outside any macro: rustfmt finds files through `mod` items only and does not
 // see the ones a macro makes. `every_area_is_declared_for_rustfmt` keeps this list and the one of `areas!` the same.
 pub mod accounts;
@@ -162,5 +230,53 @@ mod tests {
             .filter_map(|line| line.strip_prefix("pub mod ")?.strip_suffix(';'))
             .collect();
         assert_eq!(declared, AREAS.iter().copied().collect());
+    }
+
+    /// A command made from one of the core's tables is the call of the core's function, with the app's core.
+    #[test]
+    fn a_command_of_a_table_calls_the_core() {
+        use serde_json::{Value, json};
+        use tauri::{
+            WebviewWindowBuilder,
+            ipc::{CallbackFn, InvokeBody},
+            test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets},
+            webview::InvokeRequest,
+        };
+
+        use crate::runtime::{
+            AppRuntime, MarmotHost, RuntimeOwner,
+            testing::{self, MemorySecretStore},
+        };
+
+        let app_data = tempfile::tempdir().expect("temporary directory");
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let owner: AppRuntime =
+            RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
+        let app = mock_builder()
+            .manage(owner)
+            .invoke_handler(tauri::generate_handler![super::app::app_info])
+            .build(mock_context(noop_assets()))
+            .expect("build");
+        let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .expect("window");
+        let app_info = || -> Result<Value, Value> {
+            let request = InvokeRequest {
+                cmd: "app_info".to_owned(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().expect("url"),
+                body: InvokeBody::Json(json!({})),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_owned(),
+            };
+            get_ipc_response(&webview, request).map(|body| body.deserialize().expect("JSON"))
+        };
+        assert_eq!(app_info(), Err(json!("the app has no core yet")));
+
+        let core =
+            crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+        let told = serde_json::to_value(pc_domain::api::app::app_info(&core)).expect("JSON");
+        assert_eq!(app_info(), Ok(told));
     }
 }

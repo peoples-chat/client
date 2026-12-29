@@ -201,9 +201,8 @@ impl Core {
 ```
 
 ```rust
-// core/crates/domain/src/api/conversation.rs  (the shape; the macro is the subject of spike S1)
-api! {
-    area conversation;
+// core/crates/domain/src/api/conversation.rs  (the shape; spike S1 made the macro, see section 10)
+api! { $ conversation as conversation_api;
 
     /// Sends text. Answers once the message is stored here.
     async fn send_text(core, scope_id: U64Text, group_id_hex: String, text: String,
@@ -371,7 +370,7 @@ paths too; those are Brian's to change, and each package lists them in its pull 
 | P0.1 | Commit this folder. Add the decisions of section 2 to `docs/designs/DECISIONS.md` | agent | | on `main` |
 | P0.2 | Remove the untracked folder `core/` at the root of the checkout. It holds build output of the proof of concept (`core/fuzz/target/`), nothing tracked | Brian, on each machine | | `git status --ignored` shows no `core/` |
 | P0.3 | Guards G3 to G7 (section 7), each with today's number as its ceiling | agent | P0.1 | the guards pass and fail when a number is raised |
-| P0.4 | Spike S1: the command table (section 10) | agent, reviewed | P0.1 | the spike's questions are answered in its pull request; nothing merged into the app |
+| P0.4 | Spike S1: the command table (section 10). Done: the answers are in section 10, and the spike's branch has the macro, seven commands of three areas made from it, and the dispatcher of `pc-devhost` | agent, reviewed | P0.1 | the spike's questions are answered in its pull request; nothing merged into the app |
 | P0.5 | Spike S2: a world of the dev host in time (section 10) | agent, reviewed | P0.1 | the same |
 | P0.6 | A front-end-only pull request skips the Rust job in CI (section 8). Independent of all else | Brian | | such a pull request runs no Rust job |
 | P0.7 | `docs/wall-plan.md`, section 5, is brought in line with this spec: the wall's back end is built in the core, its commands are entries of the command table, and `src/backend/wall.ts` goes when they are in `bindings.ts` ([inventory.md](inventory.md#the-wall)) | agent | P0.1 | the plan names `core/` and the table, and no file under `src-tauri/src/` |
@@ -402,7 +401,7 @@ and `target/` stay beside the root. `cargo nextest` was not installed where this
 | P2.1 | `Core` and its builder. The 25 `launch` calls of `lib.rs` become `Core::start`, in the same order. The 19 kinds of Tauri state become fields of `Core`; the shell manages one `Core`. One app's state leaves the statics (D7). It is written in `pc-domain`, after P1.9d, and takes over the `launch.rs` files P2.0 left in the app. In steps. **a**, done: `Core` (`door.rs`) holds the state of the areas that `launch.rs` made (the registry, the session, the accounts, people, link previews, the attachment policy, the link requests, the updater, the remote signers) and starts their seven tasks; what they tell goes through `EventSink` as a `CoreEvent` (the first eleven events of P2.3). Each kind of state is a handle, so that the app can put the core's own copy in Tauri's hands for the commands, until they take `core` (P2.4). Where it differs from "in the same order": the state is made where `launch::scope` was, so the link requests, the updater and the remote signers exist a little earlier; the tasks start at the end of the setup, after the shell's own launches, so following the network and the attachment policy start a little later. Each of the tasks follows the runtime whether it is open yet or not, and nothing before `Core::start` waits for one. **b**, done: the statics that were one app's hang on `Core` (D7, G9). The recovery of the connection is a handle, `Connectivity`; on Android the process makes it, because the background service can start before the app, and the core is built with that one. The radio paths that carry the messages (`Carriers`) and what follows the calls (`CallFollowers`) are the core's. A missed call and a text over the radio go to the first port of 4.5, `Notices`; a contact within radio range is a `CoreEvent`. An account's scope reaches all of these through `AccountScope::around`. So `launch::core` is called right after the runtime's launch, before the plugins that ask the core for them. Left as they are, with the reason on G9's list: the radio's log (the `log` crate has one logger in a process), the media engine, the executor, the locks on files. The two search turns are in `commands/search.rs` and become the core's when it moves (P2.4): G9 fails then if they stay statics. The state the shell still makes for an area (`ChosenFiles`, the radio's ports) waits for the ports (P2.2) | L | P1.9 | `lib.rs` builds the ports, the core and the window, and nothing else; the launch tests pass; a test starts two cores in one process, and what one does the other does not see (G9) |
 | P2.2 | The ports of 4.5, each with the shell's implementation and a scripted one in `pc-testkit` | L, in three | P2.1 | `pc-domain` names no Tauri type (G1) |
 | P2.3 | `CoreEvent` and `EventSink`. The eleven events the core's own tasks and the accounts tell are done with P2.1a, and the contact within radio range with P2.1b; the others follow their code into the core (P2.4, P2.6) | M | P2.1 | the 29 events arrive under today's names; `bindings.ts` is the same |
-| P2.4 | The command table and `pc-tauri`, one pull request per group of 4.3. A command's body moves from `commands/<area>.rs` into the area's `api.rs` with `State<…>` replaced by `core`; the command tests call the `api` function | L each | P0.4, P2.2 | `src-tauri/src/commands/` is gone; `bindings.ts` is the same; the core's tests build without Tauri |
+| P2.4 | The command table and `pc-tauri`, one pull request per group of 4.3. A command's body moves from `commands/<area>.rs` into the area's `api.rs` with `State<…>` replaced by `core`; the command tests call the `api` function. In steps. **a**, done: the spike's code as it was (section 10, S1): `api!`, the shell's `table_commands!` and `Door`, `pc-devhost`'s calls by name, and the first seven commands (`app_info`, `send_text_with_client_token`, the five of the conversation window). The functions are in `core/crates/domain/src/api/<area>.rs` beside their table for now, and the app's commands stay in `src-tauri/src/commands/` until all are tables; `pc-tauri` is the last step | L each | P0.4, P2.2 | `src-tauri/src/commands/` is gone; `bindings.ts` is the same; the core's tests build without Tauri |
 | P2.5 | The three URI schemes (D5). Done: `Core::avatar`, `Core::sticker` and `Core::attachment` answer an `http::Response`; the shell's `schemes.rs` registers them and calls the core | M | P2.1 | they answer the same bytes and headers; `media/read/command_tests.rs` passes |
 | P2.6 | The shell's rules move: `plugins/notify/presenter.rs` and `actions.rs`, `plugins/background/supervisor.rs` and `delivery.rs`, the policy in `desktop/notifications.rs`, `push/flow.rs` | L | P2.2 | G3: the shell is under its ceiling and names no MDK crate |
 | P2.7 | The review rule starts: a pull request that changes `core/`, `src-tauri/` or `plugins/` is merged by a person who has read all of it, never by an agent. `CLAUDE.md` says so, so that an agent leaves such a pull request open and says which folders it changed | Brian: `CLAUDE.md` | P2.6 | the rule is in `CLAUDE.md` |
@@ -478,7 +477,7 @@ next thousand and the next hundred, so that work on other things does not fail t
 | --- | --- | --- | --- |
 | G1 | The crates depend on each other only as 4.2 allows, and name only the outside crates it allows | A test over `cargo metadata` for the edges, and over `use` lines for the names. `marmot_app::` in `pc-domain` only in `native.rs` files and in a list of older files that may only shrink | P1.1, a crate at a time |
 | G2 | The wire does not change in phases 1 and 2 | `typescript_bindings_are_in_step` (exists); a pull request of those phases that changes `bindings.ts` is refused in review | now |
-| G3 | The shell is thin | A ceiling on the lines of Rust in `src-tauri/src/` (137,000 at the start, 131,000 after P1.2a, 124,000 after P1.4, 122,000 after P1.5, 115,000 after P1.3, 113,000 after P1.6, 110,000 after P1.7a, 104,000 after P1.7b, 88,000 after P1.9a, 84,000 after P1.9b, 83,000 after P1.9c, 51,000 after P1.9d, of which about 21,500 are in test files, 50,000 after P2.1a, 49,600 after P2.5), and on the files there that name `marmot_app`, `marmot_account`, `cgka_traits`, `meshcore_rs` or `libwebrtc` (165 at the start, 160 after P1.2a, 151 after P1.3, 147 after P1.7a, 134 after P1.7b, 121 after P1.9a, 112 after P1.9b, 111 after P1.9c, 112 after P2.0b, which is one more for one step: `radio/notice.rs` names MDK's notification, which it hands on, and leaves the shell with P1.9d, 48 after P1.9d, 47 after P2.5; none at P2.6) | P0.3, enforced fully at P2.6 |
+| G3 | The shell is thin | A ceiling on the lines of Rust in `src-tauri/src/` (137,000 at the start, 131,000 after P1.2a, 124,000 after P1.4, 122,000 after P1.5, 115,000 after P1.3, 113,000 after P1.6, 110,000 after P1.7a, 104,000 after P1.7b, 88,000 after P1.9a, 84,000 after P1.9b, 83,000 after P1.9c, 51,000 after P1.9d, of which about 21,500 are in test files, 50,000 after P2.1a, 49,600 after P2.5, 49,400 after P2.4a), and on the files there that name `marmot_app`, `marmot_account`, `cgka_traits`, `meshcore_rs` or `libwebrtc` (165 at the start, 160 after P1.2a, 151 after P1.3, 147 after P1.7a, 134 after P1.7b, 121 after P1.9a, 112 after P1.9b, 111 after P1.9c, 112 after P2.0b, which is one more for one step: `radio/notice.rs` names MDK's notification, which it hands on, and leaves the shell with P1.9d, 48 after P1.9d, 47 after P2.5, 46 after P2.4a; none at P2.6) | P0.3, enforced fully at P2.6 |
 | G4 | The front end reads no protocol | In `src/` outside tests, the fake and `src/backend/bindings.ts`: no Nostr kind as a number, no read of `.tags`, `sourceEpoch`, `invalidationStatus` or an error's `details`, no bech32 code, no `setInterval` but in the files listed as moving only the screen. For each, a list of the files that still do (4, 4, 6, 3, 8, 31, and 6 that poll), which may only shrink | P0.3 |
 | G5 | The fake shrinks | A ceiling on the lines in `src/backend/fake/`, tests left out: 12,800 at the start (12,794 counted), 0 at P4.25 | P0.3 |
 | G6 | The web view stores only looks | The files that may use the web view's storage are listed (eight: theme, language, the list's width, the recent and quick emoji, `developer.enabled.*`). The 21 other files that do, and the 24 keys with `wall.enabled`, are lists that may only shrink | P0.3 |
@@ -551,6 +550,45 @@ converted commands? Does `dispatch.rs`, which sizes each command's future, still
 (subscriptions) and `app` (plain reads). If a `macro_rules!` macro cannot do it, try a derive-style procedural macro in
 a crate of its own. Fallback if neither is good: write the Tauri wrappers by hand in `pc-tauri`, generate only the
 dispatcher from a list, and let G8 compare the two lists.
+
+Answered on the branch `core-split/spike-s1-command-table`, with `app_info`, `send_text_with_client_token` and the five
+commands of the conversation window. That code is in the app since P2.4a:
+
+- **One declaration makes both: yes, with `macro_rules!` alone.** No procedural macro, no new dependency. `api!`
+  (`core/crates/domain/src/api/mod.rs`) reads an area's table and makes a macro that hands the table on to whatever
+  macro it is called with. The shell's `table_commands!` makes the Tauri commands from it, the dev host's `json_calls!`
+  the calls by name. `bindings.ts` is the same byte for byte, and regenerating it changes nothing.
+- **`dispatch.rs` gets its list from the table.** `table_commands!` ends in `area_commands!`, with the names of the
+  area's commands that are not in a table yet beside it, so an area can move one command at a time.
+- **Every shape fits.** The 408 commands of today are six shapes: they wait or not, and answer with a `Result` (360),
+  with something else (40) or with nothing (8). The table tells them apart, and a test in `api/mod.rs` holds the text an
+  adapter gets for each. A `Sink<T>` is a `Box<dyn MessageSink<T>>`: the app gives it its channel, the dev host a
+  function that takes JSON.
+- **A real core answers over JSON.** `pc-devhost`'s test opens a conversation window, sends a message and gets the
+  window's update, with names and JSON only and no Tauri.
+
+What P2.4 has to know:
+
+- **The table is the door's header; the function is beside it.** An entry is a signature and the doc comment that goes
+  into `bindings.ts`. The function of the same name in the same module does the work. rustfmt formats no macro's body,
+  so the functions stay outside it. The signature is written twice, and `api!` checks the two against each other when
+  `pc-domain` alone is compiled: whether it waits, its arguments, its answer, and that what waits is `Send`.
+- **`core` is first, a sink is last.** All thirteen subscriptions of today have their channel as the last argument.
+- **An area's `api` module names again every type its table names.** A type in a table is resolved where an adapter
+  expands it, so an adapter says `use pc_domain::api::<area>::*`.
+- **The core is an argument of its own kind in the app.** `Door` copies the handle out of Tauri's state. It borrows
+  nothing, which the 16 commands that wait and answer without a `Result` need: Tauri refuses those a borrowed `State`.
+- **What a table cannot say goes through a port first.** 90 of the 408 commands take an `AppHandle` (50) or a state
+  that is the shell's (the radio's ports, push, notifications, the desktop, picked files). They move after P2.2; the
+  other 318 need no port.
+- **The build's own values are given.** `app_info` reads `CARGO_PKG_VERSION`, `MDK_VERSION` and `MDK_COMMIT`, which
+  are the app's: `Core::builder` takes them as an `AppInfo`, as it took the version for the updater.
+- **The command tests change with their commands.** A test calls `pc_domain::api::<area>::<name>(&core, …)`, and its
+  kit builds a `Core`. A test of something private to a command's file moves into the core with it.
+  `dispatch.rs`'s test that reads the source for `async fn` reads the tables too.
+- **A table's depth is the compiler's.** `api!` takes one step per entry and per argument, and the default limit is
+  128 steps. The largest areas of today need 97 (`onboarding` with 26 commands, `media_read` with 22). An area that outgrows it is split in two
+  tables, or `pc-domain` raises `recursion_limit`.
 
 **S2. A world in time (P0.5, before P3.1).** Questions: How long does a world take to start from a snapshot (a copy of
 a data folder with its development secrets, and of the relay's events)? How much memory does one hold? How long does one

@@ -3,7 +3,7 @@
 // chat_list.rs, and whitenoise-mac/whitenoise-macTests/ChatListTests.swift (windows).
 //! The commands over a real runtime and a relay in this process.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
@@ -21,6 +21,7 @@ use crate::{
         MarmotHost, RuntimeOwner, RuntimePhase,
         testing::{self, MemorySecretStore},
     },
+    scope::AccountScope,
     scope::ScopeAccount,
     subscriptions::SubscriptionMessage,
 };

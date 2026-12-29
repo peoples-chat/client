@@ -1,0 +1,25 @@
+[package]
+name = "pc-devhost"
+version = "0.1.0"
+description = "The core of peoples.chat without the app: its commands by name with JSON, for a front end in a plain browser"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[dependencies]
+pc-domain = { path = "../domain" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+cgka-traits = { workspace = true }
+hex = "0.4"
+marmot-app = { workspace = true }
+# The runtime a test's core is over.
+pc-marmot = { path = "../marmot" }
+# A relay on this machine and a runtime's configuration for a test.
+pc-testkit = { path = "../testkit" }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

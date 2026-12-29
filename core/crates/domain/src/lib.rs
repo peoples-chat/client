@@ -5,6 +5,7 @@
 //! The areas come here one group at a time (P1.9). Until all are here, the app's module of the same name names an
 //! area's items again and keeps what still names Tauri.
 
+pub mod api;
 pub mod calls;
 pub mod chats;
 pub mod conversation;

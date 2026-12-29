@@ -4,9 +4,8 @@
 //! Sends, drafts and read state. Every command names the scope it is for, so one that comes after a switch of accounts is
 //! refused instead of reaching the next account. See docs/messages.md.
 
-use std::sync::Arc;
-
 use marmot_app::AppError;
+pub use pc_domain::api::messages::*;
 use tauri::State;
 
 use crate::{
@@ -28,42 +27,6 @@ use crate::{
     scope::{AccountScope, SessionState},
     subscriptions::OpenError,
 };
-
-/// Sends text. Answers once the message is stored here; MDK publishes it by itself. `clientToken` has 1 to 128 bytes and is
-/// new for each message: the conversation shows the message with it, and the same call with the same token sends nothing
-/// again. MDK makes the tags of the people the text mentions. `tags` are others: at most 64, of 16 KiB together, and no
-/// `imeta`.
-#[tauri::command]
-#[specta::specta]
-pub async fn send_text_with_client_token(
-    scope_id: U64Text,
-    group_id_hex: String,
-    text: String,
-    tags: Vec<Vec<String>>,
-    client_token: String,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-) -> Result<LocalSendAcceptance, OpenError> {
-    let group = group_id_from_hex(&group_id_hex)?;
-    let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let account = &scope.account().account_ref;
-    let newest = newest_second(&lease, account, &group_id_hex).await;
-    let radio_text = tags.is_empty().then(|| text.clone());
-    let before = radio::scope::now_seconds();
-    // MDK finishes what it admitted also when the page that asked for it is gone.
-    let sent = scope.sends().admitted(&group_id_hex, newest, || {
-        lease
-            .runtime
-            .submit_tagged_text(account, &group, text, tags, client_token)
-    });
-    let accepted = sent.await?;
-    if let Some(text) = radio_text {
-        let sent_between = before..=radio::scope::now_seconds();
-        let group = hex::encode(group.as_slice());
-        radio::scope::after_submit(&scope, &group, &accepted.message_id_hex, text, sent_between);
-    }
-    Ok(accepted.into())
-}
 
 /// The same for an answer to a message. MDK makes its `e` and `q` tags and refuses them in `tags`.
 #[tauri::command]
@@ -341,8 +304,7 @@ async fn mdk_last_before(
         .map(|last| last.message_id_hex)
 }
 
-area_commands!($ messages [
-    send_text_with_client_token,
+pc_domain::messages_api!(table_commands $ [
     reply_to_message_with_client_token,
     edit_local_message_with_client_token,
     send_message_draft_with_client_token,
@@ -359,18 +321,6 @@ pub(super) fn message_id(message_id_hex: String) -> Result<String, CommandError>
     optional_message_id_hex(Some(message_id_hex))?.ok_or_else(|| CommandError::InvalidHex {
         details: "message id is required".to_owned(),
     })
-}
-
-/// For what the user asked for, which brings a suspended runtime back. The scope is asked for after that, which can take a
-/// while: the account may have been switched since.
-pub(super) async fn for_user(
-    runtime: &AppRuntime,
-    session: &SessionState,
-    scope_id: U64Text,
-) -> Result<(RuntimeLease<OpenRuntime>, Arc<AccountScope>), OpenError> {
-    let lease = runtime.lease_for_user().await?;
-    let scope = session.scope(scope_id.into())?;
-    Ok((lease, scope))
 }
 
 /// A call of MDK's that reads or writes the database and waits for nothing else. It does not bring a suspended runtime
