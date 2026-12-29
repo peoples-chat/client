@@ -1117,11 +1117,17 @@ pub fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallService> {
         return Arc::clone(service);
     }
     let account = scope.account();
+    // The core's own engine when it was given one, as a test's is; else the build's.
+    let engine = scope
+        .around()
+        .media_engine
+        .clone()
+        .unwrap_or_else(media::default_engine);
     let started = Arc::new(CallService::start_with_media(
         runtime.clone(),
         &account.account_ref,
         &account.account_id_hex,
-        media::default_engine(),
+        engine,
     ));
     match slot.set(Arc::clone(&started)) {
         Ok(()) => {
