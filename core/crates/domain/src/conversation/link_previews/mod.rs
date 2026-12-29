@@ -134,13 +134,14 @@ impl Cache {
     }
 }
 
-/// The area's state.
+/// The area's state. A handle: its copies are the same state.
+#[derive(Clone)]
 pub struct LinkPreviews {
     transport: PageTransport,
     loads: Arc<Semaphore>,
-    cache: Mutex<Cache>,
+    cache: Arc<Mutex<Cache>>,
     /// What the file says, once read.
-    enabled: Mutex<Option<bool>>,
+    enabled: Arc<Mutex<Option<bool>>>,
 }
 
 impl LinkPreviews {
@@ -148,8 +149,8 @@ impl LinkPreviews {
         Self {
             transport,
             loads: Arc::new(Semaphore::new(MAX_CONCURRENT_LOADS)),
-            cache: Mutex::default(),
-            enabled: Mutex::default(),
+            cache: Arc::default(),
+            enabled: Arc::default(),
         }
     }
 

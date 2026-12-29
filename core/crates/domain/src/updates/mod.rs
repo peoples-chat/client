@@ -464,5 +464,6 @@ impl Updates {
     }
 }
 
-/// The updater in Tauri's state.
+/// The updater, as the app holds it.
+#[derive(Clone)]
 pub struct UpdatesState(pub Arc<Updates>);

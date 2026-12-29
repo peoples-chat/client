@@ -9,7 +9,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use marmot_app::{AppError, Nip46Session};
@@ -278,9 +278,11 @@ impl From<marmot_app::Nip46Status> for RemoteSignerAccountStatus {
     }
 }
 
-/// The pairings under way. Once an account has the session, MDK keeps it.
+/// The pairings under way. Once an account has the session, MDK keeps it. A handle: its copies are the same pairings.
+#[derive(Clone)]
 pub struct RemoteSigners {
-    pairings: Mutex<Pairings>,
+    pairings: Arc<Mutex<Pairings>>,
+    /// Never changed.
     offer_relays: Vec<String>,
 }
 
@@ -301,7 +303,7 @@ impl RemoteSigners {
     /// `offer_relays` are those a connection code names.
     pub fn new(offer_relays: Vec<String>) -> Self {
         Self {
-            pairings: Mutex::default(),
+            pairings: Arc::default(),
             offer_relays,
         }
     }

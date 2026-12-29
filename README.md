@@ -133,7 +133,7 @@ src/                    Front end
 src-tauri/              Back end
   src/commands/         One module per area: the contract with the front end
   src/runtime/          The marmot-app runtime's start and end with the app
-  src/launch.rs         What starts with the app, in order
+  src/launch.rs         Builds the core over the runtime, and makes what it tells Tauri events
   src/calls/            The phone's call screen
   src/radio/            The radio's ports on this device
   src/…/                Per area, what still names Tauri, and the tests of its commands
@@ -142,6 +142,7 @@ src-tauri/              Back end
 plugins/                Tauri plugins for phones: phone, background, share, notify, call, radio, push (off)
 core/crates/            The core library (docs/core-split/README.md): wire, rules, meshcore, calls, linking, media, marmot
   domain/               What the app does, area by area: identity, chats, conversation, media, calls, radio, …
+                        Its one handle is Core (src/door.rs); what it asks of the app is in src/ports/
   fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
 tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps

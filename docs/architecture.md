@@ -107,8 +107,9 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
    `Serialize, Deserialize, Type, Event`, emit it with `YourEvent { .. }.emit(&app)`, and add it to `collect_events!` in
    `bindings.rs`.
    An event of an area: the area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`, since an
-   area names no Tauri. Give it its name in the list `named!` of `events.rs`, which also registers it, and send it with
-   `events::tell(&app, YourEvent { .. })` from `src-tauri/src/launch.rs`.
+   area names no Tauri. Add a variant to `CoreEvent` (`core/crates/domain/src/ports/events.rs`) and tell it through the
+   core's `EventSink`. In the app, give it its name in the list `named!` of `events.rs`, which also registers it, and
+   its line in `Front` (`src-tauri/src/launch.rs`), which makes each `CoreEvent` its Tauri event.
 2. `npm run bindings`.
 3. Listen with `backend.listen("yourEvent", handler)`. In tests, `createFakeBackend().emit("yourEvent", payload)`.
 

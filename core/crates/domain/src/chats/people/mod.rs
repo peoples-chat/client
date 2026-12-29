@@ -30,20 +30,23 @@ pub use fetch::{Attempt, Endpoint, FetchedPage, Resolver, exchange};
 pub use fetch::{FetchError, FetchRequest, PageTransport, PinnedFetcher, Transport};
 pub use refresh::refresh_profile;
 
+use std::sync::Arc;
+
 use self::pictures::Pictures;
 use crate::error::CommandError;
 
-/// The people area's state.
+/// The people area's state. A handle: its copies are the same state.
+#[derive(Clone)]
 pub struct People {
     transport: Transport,
-    pictures: Pictures,
+    pictures: Arc<Pictures>,
 }
 
 impl People {
     pub fn new(transport: Transport) -> Self {
         Self {
             transport,
-            pictures: Pictures::default(),
+            pictures: Arc::default(),
         }
     }
 

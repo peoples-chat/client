@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! What the core asks of whoever runs it (docs/core-split/README.md, 4.5). A port has no rule in it: its methods say
+//! what to do, never whether. The app implements each over Tauri and the system; a test with a script.
+
+pub mod events;
+
+pub use events::{CoreEvent, EventSink};

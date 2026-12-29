@@ -46,9 +46,10 @@ pub enum Notice {
 
 type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
 
-/// The accounts area's state.
+/// The accounts area's state. A handle: its copies are the same state.
+#[derive(Clone)]
 pub struct Accounts {
-    roster: AccountRoster,
+    roster: Arc<AccountRoster>,
     attention: AttentionProjection,
     notify: Notify,
 }
@@ -73,7 +74,7 @@ fn destination(active: Option<&str>, accounts: &[AccountItem]) -> AccountNext {
 impl Accounts {
     pub fn new(notify: Notify) -> Self {
         Self {
-            roster: AccountRoster::default(),
+            roster: Arc::default(),
             attention: AttentionProjection::default(),
             notify,
         }

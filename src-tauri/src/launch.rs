@@ -1,51 +1,104 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! What the areas do with Tauri when the app starts: each puts its state in Tauri's hands, starts its tasks, and gives
-//! its events to the front end. lib.rs calls these in its setup, in the order that matters there.
+//! The core's start in the app: `Core` is built over the runtime, its state goes into Tauri's hands too, for the
+//! commands that still take each kind of state from there (docs/core-split/README.md, P2.4), and what it tells becomes
+//! Tauri events. lib.rs calls `core` in its setup, and starts the core when the shell is ready.
 //!
-//! The areas themselves name no Tauri, so that they can be the crate pc-domain's. This file stays in the app until
-//! `Core` holds the state and starts the areas (docs/core-split/README.md, P2.1).
+//! Here too, until they are ports (P2.2): where a missed call and a text over the radio are shown.
 
 use std::sync::Arc;
 
+use pc_domain::{
+    Core,
+    ports::{CoreEvent, EventSink},
+};
 use tauri::{AppHandle, Manager, Runtime};
-use tauri_specta::Event;
 
 use crate::{
-    accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     calls::{self, missed::MissedCall},
-    connectivity,
-    devices::{
-        events::{Told as DeviceTold, told},
-        requests::LinkRequests,
-    },
-    events::{AppFocusChanged, Told, tell},
-    groups::{
-        self,
-        lifecycle::events::{Told as GroupTold, follow_events},
-    },
-    invites,
-    link_previews::LinkPreviews,
-    media::read::{
-        auto_download::{AutoDownload, FILE},
-        policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
-    },
-    mutations::sweep,
-    nip46::{OFFER_RELAYS, RemoteSigners},
+    events::tell,
     notify::radio::Receiver,
-    people::{People, PinnedFetcher},
     radio,
     runtime::AppRuntime,
-    scope::SessionState,
-    subscriptions::SubscriptionRegistry,
-    updates::{
-        self, UpdateSource, UpdateStatusChanged, Updates, UpdatesOff, UpdatesState,
-        store::UpdatesStore,
-    },
+    updates::{UpdateSource, UpdatesOff},
 };
 
-/// Follows the runtime. Call it in the setup, after `runtime::launch::launch`.
-pub(crate) fn connectivity(app: &AppHandle) {
-    connectivity::follow(app.state::<AppRuntime>().inner().clone());
+/// Builds the core over the runtime, and puts it and its state in the app's hands. The runtime has to be there.
+/// Nothing of it runs until `Core::start`.
+pub(crate) fn core(app: &AppHandle) -> Core {
+    core_with(app, update_source(app))
+}
+
+/// The same, with the updater given: a test's app has none.
+pub(crate) fn core_with<R: Runtime>(
+    app: &AppHandle<R>,
+    updates: Result<Arc<dyn UpdateSource>, UpdatesOff>,
+) -> Core {
+    let core = build(app, updates);
+    app.manage(core.registry().clone());
+    app.manage(core.session().clone());
+    app.manage(core.accounts().clone());
+    app.manage(core.people().clone());
+    app.manage(core.link_previews().clone());
+    app.manage(core.attachments().clone());
+    app.manage(core.link_requests().clone());
+    app.manage(core.updates().clone());
+    app.manage(core.remote_signers().clone());
+    app.manage(core.clone());
+    core
+}
+
+/// The core of this app. The version it is given is this crate's, which is the app's: the core's crates have versions
+/// of their own.
+fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    updates: Result<Arc<dyn UpdateSource>, UpdatesOff>,
+) -> Core {
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    Core::builder(
+        runtime,
+        env!("CARGO_PKG_VERSION"),
+        Arc::new(Front(app.clone())),
+    )
+    .device_folder(app.path().app_data_dir().ok())
+    .update_source(updates)
+    .build()
+}
+
+/// Gives each thing the core tells its Tauri event.
+struct Front<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> EventSink for Front<R> {
+    fn tell(&self, event: CoreEvent) {
+        let app = &self.0;
+        match event {
+            CoreEvent::AccountsChanged(payload) => tell(app, payload),
+            CoreEvent::AccountScopeChanged(payload) => tell(app, payload),
+            CoreEvent::AccountRemoved(payload) => tell(app, payload),
+            CoreEvent::DevicesChanged(payload) => tell(app, payload),
+            CoreEvent::DeviceUnlinked(payload) => tell(app, payload),
+            CoreEvent::GroupNoticeRaised(payload) => tell(app, payload),
+            CoreEvent::GroupStateUpdated(payload) => tell(app, payload),
+            CoreEvent::InviteJoined(payload) => tell(app, payload),
+            CoreEvent::MessagesExpired(payload) => tell(app, payload),
+            CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
+            CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
+        }
+    }
+}
+
+/// A page is loading, so the one that held the subscriptions is gone. The system can do that to a web view at any time,
+/// also before the core is there.
+pub(crate) fn page_replaced<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(core) = app.try_state::<Core>() {
+        core.page_replaced();
+    }
+}
+
+/// The app's window got or lost the focus.
+pub(crate) fn focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
+    if let Some(core) = app.try_state::<Core>() {
+        core.focus_changed(focused);
+    }
 }
 
 /// From now on the missed calls of every account are notified. Before any account's calls start.
@@ -86,170 +139,14 @@ pub(crate) fn radio_contacts(app: &AppHandle) {
     radio::notice::on_contact_in_range(move |arrival| tell(&handle, arrival));
 }
 
-/// Puts the registry and the session in the app's hands. The runtime has to be there.
-pub(crate) fn scope(app: &AppHandle) {
-    let registry = SubscriptionRegistry::new(app.state::<AppRuntime>().subscribe());
-    app.manage(SessionState::new(registry.clone()));
-    app.manage(registry);
-}
-
-/// A page is loading, so the one that held the subscriptions is gone. The system can do that to a web view at any time.
-pub(crate) fn page_replaced<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(session) = app.try_state::<SessionState>() {
-        session.abandon();
-    }
-    if let Some(registry) = app.try_state::<SubscriptionRegistry>() {
-        registry.abandon_all();
-    }
-}
-
-/// Puts the accounts in the app's hands.
-pub(crate) fn accounts(app: &AppHandle) {
-    let handle = app.clone();
-    app.manage(Accounts::new(Arc::new(move |notice| match notice {
-        Notice::Accounts(list) => tell(&handle, AccountsChanged { list }),
-        Notice::Scope(scope) => tell(&handle, AccountScopeChanged { scope }),
-        Notice::Removed(removed) => tell(&handle, removed),
-    })));
-}
-
-/// Puts what is known of people in the app's hands.
-pub(crate) fn people(app: &AppHandle) {
-    app.manage(People::new(PinnedFetcher::transport()));
-}
-
-/// Puts the link previews in the app's hands.
-pub(crate) fn link_previews(app: &AppHandle) {
-    app.manage(LinkPreviews::new(PinnedFetcher::page_transport()));
-}
-
-/// Puts the attachment policy in the app's hands, and follows the runtime and the accounts. The runtime has to be there.
-pub(crate) fn attachment_policy(app: &AppHandle) {
-    let file = app.path().app_data_dir().ok().map(|dir| dir.join(FILE));
-    let handle = app.clone();
-    app.manage(AttachmentPolicy::new(AutoDownload::open(file), move || {
-        tell(&handle, AttachmentPermissionChanged {});
-    }));
-    let owner = app.state::<AppRuntime>().inner().clone();
-    let bridge = app.state::<AttachmentPolicy>().bridge.clone();
-    tauri::async_runtime::spawn(policy::follow(owner, bridge));
-    let handle = app.clone();
-    Told::<AccountsChanged>::listen(app, move |_| handle.state::<AttachmentPolicy>().changed());
-    let handle = app.clone();
-    AppFocusChanged::listen(app, move |event| {
-        let policy = handle.state::<AttachmentPolicy>();
-        if event.payload.focused && !policy.bridge.is_reconciled() {
-            policy.changed();
-        }
-    });
-}
-
-/// Starts the sweeps. They end with the app.
-pub(crate) fn sweeps(app: &AppHandle) {
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(sweep::run(runtime, move |expired| {
-        tell(&handle, expired);
-    }));
-}
-
-/// Starts telling of the groups. It ends with the app.
-pub(crate) fn group_notices(app: &AppHandle) {
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(groups::lifecycle::events::follow(
-        runtime,
-        move |told| match told {
-            GroupTold::Notice(raised) => tell(&handle, raised),
-            GroupTold::Updated(updated) => tell(&handle, updated),
-        },
-    ));
-}
-
-/// Starts honouring tokens. It ends with the app.
-pub(crate) fn invites(app: &AppHandle) {
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(invites::follow(runtime, move |joined| {
-        tell(&handle, joined);
-    }));
-}
-
-/// Puts the link requests in the app's hands, and starts telling of the devices. It ends with the app.
-pub(crate) fn devices(app: &AppHandle) {
-    app.manage(LinkRequests::default());
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(follow_events(runtime, move |event| {
-        for told in told(event) {
-            match told {
-                DeviceTold::Changed(changed) => tell(&handle, changed),
-                // Leaving an account can take a while, and holds up no other event.
-                DeviceTold::Unlinked(unlinked) => {
-                    let handle = handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let accounts = handle.state::<Accounts>();
-                        let (runtime, session) =
-                            (handle.state::<AppRuntime>(), handle.state::<SessionState>());
-                        let id = &unlinked.account_id_hex;
-                        accounts.leave_unlinked(&runtime, &session, id).await;
-                        tell(&handle, unlinked);
-                    });
-                }
-            }
-        }
-    }));
-}
-
-/// Starts the updater, after the runtime knows its folder. Where there is none, the phase says why.
-pub(crate) fn updates(app: &AppHandle) {
-    let updates = Arc::new(updater(app, update_source(app)));
-    app.manage(UpdatesState(updates.clone()));
-    tauri::async_runtime::spawn(updates.run_automatic());
-}
-
-/// The updater of this app. The version it says it runs is this crate's, which is the app's: the core's crates have
-/// versions of their own.
-fn updater<R: Runtime>(
-    app: &AppHandle<R>,
-    source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
-) -> Updates {
-    let store = app
-        .state::<AppRuntime>()
-        .host()
-        .app_data()
-        .map(UpdatesStore::in_folder);
-    let handle = app.clone();
-    Updates::new(
-        env!("CARGO_PKG_VERSION"),
-        source,
-        store,
-        Box::new(move |status| {
-            let status = status.clone();
-            tell(&handle, UpdateStatusChanged { status });
-        }),
-        Box::new(updates::now),
-    )
-}
-
 #[cfg(all(feature = "updater", desktop))]
 fn update_source(app: &AppHandle) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
-    updates::plugin::source(app)
+    crate::updates::plugin::source(app)
 }
 
 #[cfg(not(all(feature = "updater", desktop)))]
 fn update_source<R: Runtime>(_app: &AppHandle<R>) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
     Err(UpdatesOff::NotInBuild)
-}
-
-/// Puts the remote signers in the app's hands.
-pub(crate) fn remote_signers(app: &AppHandle) {
-    app.manage(RemoteSigners::new(
-        OFFER_RELAYS
-            .iter()
-            .map(|relay| (*relay).to_owned())
-            .collect(),
-    ));
 }
 
 #[cfg(test)]
@@ -270,11 +167,11 @@ mod tests {
             testing::config(Vec::new(), MemorySecretStore::default()),
         ));
         app.manage(owner);
-        let updates = updater(app.handle(), Err(UpdatesOff::NotInBuild));
+        let core = build(app.handle(), Err(UpdatesOff::NotInBuild));
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
         assert_eq!(
-            Some(updates.status().current_version.as_str()),
+            Some(core.updates().0.status().current_version.as_str()),
             conf["version"].as_str()
         );
     }

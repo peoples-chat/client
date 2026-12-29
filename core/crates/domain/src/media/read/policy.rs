@@ -491,7 +491,8 @@ impl PolicyRuntime for LiveRuntime {
     }
 }
 
-/// The area's state.
+/// The area's state. A handle: its copies are the same state.
+#[derive(Clone)]
 pub struct AttachmentPolicy {
     pub auto_download: Arc<AutoDownload>,
     pub bridge: Arc<Bridge<LiveRuntime>>,

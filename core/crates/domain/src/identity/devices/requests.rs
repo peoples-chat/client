@@ -4,7 +4,7 @@
 //! Requests to be linked, of every signed-in account and not just the active one. A screen switches to the account that
 //! has one: it is compared and answered there.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use marmot_app::{DeviceLinkPromptState, DeviceLinkSnapshot};
 use tokio::sync::Mutex;
@@ -31,9 +31,10 @@ fn pending(snapshot: &DeviceLinkSnapshot) -> Vec<String> {
     open.map(|prompt| prompt.prompt_id.clone()).collect()
 }
 
-/// What was read last, by account: an account that cannot be read keeps its requests.
-#[derive(Default)]
-pub struct LinkRequests(Mutex<BTreeMap<String, Vec<String>>>);
+/// What was read last, by account: an account that cannot be read keeps its requests. A handle: its copies are the
+/// same state.
+#[derive(Clone, Default)]
+pub struct LinkRequests(Arc<Mutex<BTreeMap<String, Vec<String>>>>);
 
 impl LinkRequests {
     /// One read at a time, so that an old one never replaces a newer one.

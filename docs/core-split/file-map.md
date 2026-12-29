@@ -181,7 +181,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | They name no Tauri crate today: what the badge counts, what the menu offers, the trait for login items |
 | `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed |
 | `commands/<area>.rs`, all 39 | `<group>/<area>/api.rs` and `api/` | Phase 2 (P2.4). `commands/mod.rs` and its macros are replaced by the command table |
-| `events.rs` | `ports/events.rs` | The six shell events become variants of `CoreEvent` that the shell's ports raise |
+| `events.rs` | `ports/events.rs` (there since P2.1a, with the first eleven events) | The six shell events become variants of `CoreEvent` that the shell's ports raise |
 
 ## pc-tauri
 
@@ -230,7 +230,7 @@ workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go
 | `plugins/background/mod.rs`, `android.rs`, `process.rs` | The same; `android.rs` has nine JNI functions Kotlin calls by name |
 | `plugins/lifecycle/mod.rs`, `ios.rs` | UIKit's notifications |
 | `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules` |
-| `launch.rs`, `schemes.rs` | Since P2.0b: what starts with the app and the three schemes, until `Core::start` (P2.1) and D5 (P2.5) take them |
+| `launch.rs`, `schemes.rs` | `launch.rs` builds the core over the runtime, puts its state in Tauri's hands until the commands take `core` (P2.4), and makes each `CoreEvent` a Tauri event (since P2.1a; before, since P2.0b, it started each area). `schemes.rs`: Tauri's side of the schemes, until D5 (P2.5) |
 | `push/native.rs`, `off.rs`, `mod.rs`, `wake/android.rs` | The push plugin; three JNI functions |
 | `wake/ffi.rs` | `pc_wake_collect` and `pc_wake_free`, which the iPhone's notification extension calls; `src-tauri/include/peoples_chat_wake.h` |
 | `calls/android.rs`'s JNI function | Kotlin calls it by name; what it does is in `pc-calls` |

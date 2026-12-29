@@ -8,19 +8,23 @@
 pub mod calls;
 pub mod chats;
 pub mod conversation;
+mod door;
 pub mod identity;
 pub mod media;
 pub mod network;
 pub mod notify;
+pub mod ports;
 pub mod radio;
 pub mod session;
 pub mod updates;
+
+pub use door::{Core, CoreBuilder};
 
 // The names these had while the files here were the app's own modules, and each area a folder of its own. The files
 // still say `crate::accounts`, `crate::scope` and so on.
 use chats::{groups, invites, people, safety};
 use conversation::{emoji, link_previews, messages, mutations, stickers};
-use identity::accounts;
+use identity::{accounts, devices, nip46};
 use network::connectivity;
 use pc_marmot::{error, executor, ids, runtime, subscriptions, wire as ipc};
 use session as scope;

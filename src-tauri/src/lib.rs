@@ -121,7 +121,6 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             e2e::keep_awake(app.handle());
             runtime::launch::launch(app.handle(), host);
-            launch::connectivity(app.handle());
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.
@@ -132,24 +131,17 @@ pub fn run() {
             // A text that comes over the radio is notified as a message (#1047), on every platform.
             launch::radio_texts(app.handle());
             plugins::share::launch(app.handle());
-            launch::scope(app.handle());
-            launch::accounts(app.handle());
-            launch::people(app.handle());
-            launch::link_previews(app.handle());
-            launch::attachment_policy(app.handle());
+            // Every area's state, for what follows here and for the commands. Nothing of it runs yet.
+            let core = launch::core(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());
             #[cfg(not(feature = "push"))]
             push::leave_out(app.handle());
-            launch::sweeps(app.handle());
-            launch::group_notices(app.handle());
-            launch::invites(app.handle());
-            launch::devices(app.handle());
             desktop::launch(app.handle());
-            launch::updates(app.handle());
-            launch::remote_signers(app.handle());
             key_export::launch(app.handle());
+            // Last, when the shell can hear it: what follows the runtime and tells of it.
+            core.start();
             Ok(())
         })
         .on_page_load(|webview, payload| {
@@ -161,6 +153,7 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(focused) = event {
                 // The only failure is a window that is closing, which needs no event.
                 let _ = AppFocusChanged { focused: *focused }.emit(window);
+                launch::focus_changed(window.app_handle(), *focused);
             }
         })
         .build(context())

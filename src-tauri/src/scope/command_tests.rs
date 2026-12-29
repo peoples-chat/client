@@ -82,11 +82,8 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     let alice = home.create_account("alice").expect("create");
     home.create_account("bob").expect("create");
 
-    let registry = SubscriptionRegistry::new(owner.subscribe());
     let app = mock_builder()
         .manage(owner.clone())
-        .manage(SessionState::new(registry.clone()))
-        .manage(registry.clone())
         // As on a phone: no ports to pair a radio on.
         .manage(crate::radio::scope::RadioPortsState::default())
         .invoke_handler(tauri::generate_handler![
@@ -98,6 +95,9 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
         ])
         .build(mock_context(noop_assets()))
         .expect("build");
+    // The session and the registry as the app has them: the core's.
+    let core = crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+    let registry = core.registry().clone();
     let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
         .expect("window");

@@ -27,16 +27,18 @@ impl Active {
 #[must_use]
 pub struct SwitchRequest(u64);
 
+/// A handle: its copies are the same session.
+#[derive(Clone)]
 pub struct SessionState {
     registry: SubscriptionRegistry,
-    active: Mutex<Active>,
+    active: Arc<Mutex<Active>>,
 }
 
 impl SessionState {
     pub fn new(registry: SubscriptionRegistry) -> Self {
         Self {
             registry,
-            active: Mutex::default(),
+            active: Arc::default(),
         }
     }
 
