@@ -82,7 +82,6 @@ pub fn run() {
                 .build(),
         )
         .manage(plugins::share::PickedFiles::default())
-        .manage(media::write::chosen::ChosenFiles::default())
         .manage(plugins::share::IncomingShares::default())
         .manage(plugins::share::RecentOffers::default())
         // Before the setup: a link that starts the app can come first.

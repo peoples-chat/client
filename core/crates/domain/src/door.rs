@@ -5,7 +5,7 @@
 
 use http::{Request, Response};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -27,17 +27,20 @@ use crate::{
     invites,
     link_previews::LinkPreviews,
     linking::device::{CodeLinkChanged, CodeLinks},
-    media::read::{
-        auto_download::{AutoDownload, FILE},
-        policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
-        serve,
+    media::{
+        read::{
+            auto_download::{AutoDownload, FILE},
+            policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
+            serve,
+        },
+        write::{chosen::ChosenFiles, shrink::VideoShrinker},
     },
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
     ports::{
-        CallScreen, CoreEvent, EventSink, Network, NoCallScreen, NoNotices, NoPlatform, Notices,
-        OwnerAuth, PageTells, Platform, SystemPasteboard,
+        CallScreen, CoreEvent, EventSink, Network, NoCallScreen, NoNotices, NoPicker, NoPlatform,
+        Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard,
     },
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
@@ -80,6 +83,12 @@ struct Parts {
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
     push_relay: Option<String>,
+    picker: Arc<dyn Picker>,
+    video_shrinker: Option<Arc<dyn VideoShrinker>>,
+    /// What a computer's open panel gave, until it is staged or dropped.
+    chosen_files: ChosenFiles,
+    device_folder: Option<PathBuf>,
+    cache_folder: Option<PathBuf>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -103,6 +112,9 @@ pub struct CoreBuilder {
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
     push_relay: Option<String>,
+    picker: Arc<dyn Picker>,
+    video_shrinker: Option<Arc<dyn VideoShrinker>>,
+    cache_folder: Option<PathBuf>,
 }
 
 impl CoreBuilder {
@@ -211,6 +223,28 @@ impl CoreBuilder {
         self
     }
 
+    /// The files the system hands the app: a phone's picked copies, a computer's open panel. Without it: none.
+    #[must_use]
+    pub fn picker(mut self, picker: Arc<dyn Picker>) -> Self {
+        self.picker = picker;
+        self
+    }
+
+    /// The system's encoder that makes a film smaller before it goes into a draft. Without it: a film goes as it is.
+    #[must_use]
+    pub fn video_shrinker(mut self, shrinker: Option<Arc<dyn VideoShrinker>>) -> Self {
+        self.video_shrinker = shrinker;
+        self
+    }
+
+    /// Where the app keeps what it can make again: copies that wait to be uploaded. Without it: the system's folder
+    /// for temporary files.
+    #[must_use]
+    pub fn cache_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.cache_folder = folder;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -231,6 +265,9 @@ impl CoreBuilder {
             platform,
             network,
             push_relay,
+            picker,
+            video_shrinker,
+            cache_folder,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -247,7 +284,7 @@ impl CoreBuilder {
         let session = SessionState::in_core(registry.clone(), around.clone());
         let attachments = {
             let events = events.clone();
-            let file = device_folder.map(|folder| folder.join(FILE));
+            let file = device_folder.as_ref().map(|folder| folder.join(FILE));
             AttachmentPolicy::new(AutoDownload::open(file), move || {
                 events.tell(CoreEvent::AttachmentPermissionChanged(
                     AttachmentPermissionChanged {},
@@ -314,6 +351,11 @@ impl CoreBuilder {
             platform,
             network,
             push_relay,
+            picker,
+            video_shrinker,
+            chosen_files: ChosenFiles::default(),
+            device_folder,
+            cache_folder,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -346,6 +388,9 @@ impl Core {
             platform: Arc::new(NoPlatform),
             network: Arc::new(PageTells),
             push_relay: None,
+            picker: Arc::new(NoPicker),
+            video_shrinker: None,
+            cache_folder: None,
         }
     }
 
@@ -537,6 +582,34 @@ impl Core {
     /// The relay of the push server the build registers with, when it has one.
     pub fn push_relay(&self) -> Option<&str> {
         self.0.push_relay.as_deref()
+    }
+
+    pub fn picker(&self) -> &dyn Picker {
+        self.0.picker.as_ref()
+    }
+
+    pub fn video_shrinker(&self) -> Option<&dyn VideoShrinker> {
+        self.0.video_shrinker.as_deref()
+    }
+
+    pub fn chosen_files(&self) -> &ChosenFiles {
+        &self.0.chosen_files
+    }
+
+    /// Where the app keeps what is this device's alone, when it has such a folder.
+    pub fn device_folder(&self) -> Option<&Path> {
+        self.0.device_folder.as_deref()
+    }
+
+    /// Where the app keeps what it can make again, when it has such a folder.
+    pub fn cache_folder(&self) -> Option<&Path> {
+        self.0.cache_folder.as_deref()
+    }
+
+    /// Where what the core tells goes. For what outlives a command and is held by the core's own state: it keeps this,
+    /// not the core, which would then hold itself.
+    pub(crate) fn events(&self) -> Arc<dyn EventSink> {
+        Arc::clone(&self.0.events)
     }
 }
 

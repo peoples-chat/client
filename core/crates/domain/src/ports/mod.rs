@@ -7,6 +7,7 @@ pub mod events;
 pub mod network;
 pub mod notices;
 pub mod pasteboard;
+pub mod picker;
 pub mod platform;
 
 pub use call_screen::{CallScreen, NoCallScreen};
@@ -14,4 +15,5 @@ pub use events::{CoreEvent, EventSink};
 pub use network::{Network, PageTells};
 pub use notices::{NoNotices, Notices};
 pub use pasteboard::{Board, ExpiringClipboard, Pasteboard, SystemPasteboard};
+pub use picker::{NoPicker, OpenPanel, Picker};
 pub use platform::{NoPlatform, OwnerAuth, Platform};

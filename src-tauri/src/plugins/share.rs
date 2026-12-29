@@ -10,7 +10,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -28,6 +28,50 @@ use crate::{
     ipc::redact,
     media::write::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker},
 };
+
+/// The files the system hands the app, as the core asks for them: the copies the picker made, and a computer's open
+/// panel.
+pub(crate) struct Files(pub(crate) AppHandle);
+
+#[async_trait::async_trait]
+impl pc_domain::ports::Picker for Files {
+    fn picked_path(&self, handle: &str) -> Option<PathBuf> {
+        self.0.state::<PickedFiles>().path(handle)
+    }
+
+    async fn choose_files(
+        &self,
+        filter_name: String,
+        extensions: Vec<&'static str>,
+    ) -> pc_domain::ports::OpenPanel {
+        use pc_domain::ports::OpenPanel;
+        #[cfg(desktop)]
+        {
+            let chosen = crate::desktop::choose_attachments(&self.0, filter_name, extensions);
+            chosen.await.map_or(OpenPanel::Failed, OpenPanel::Chosen)
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = (filter_name, extensions);
+            OpenPanel::Unsupported
+        }
+    }
+}
+
+/// The system's encoder for a film that goes into a draft: Android's through the share plugin (#1085), and
+/// AVFoundation on a Mac and an iPhone (#1084). On Windows and Linux a video goes as it was picked.
+pub(crate) fn video_shrinker(app: &AppHandle) -> Option<Arc<dyn VideoShrinker>> {
+    let android = cfg!(target_os = "android")
+        .then(|| Arc::new(PluginShrinker(app.share())) as Arc<dyn VideoShrinker>);
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let apple = Some(
+        Arc::new(crate::media::write::shrink_apple::AppleShrinker::default())
+            as Arc<dyn VideoShrinker>,
+    );
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let apple = None;
+    android.or(apple)
+}
 
 /// The phone's encoder, through the share plugin: what `media/write/shrink.rs` asks of one.
 pub(crate) struct PluginShrinker<R: tauri::Runtime>(pub tauri_plugin_share::Share<R>);

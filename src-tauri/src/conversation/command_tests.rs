@@ -79,6 +79,8 @@ struct Kit {
     core: Core,
     /// How often the core said that what may be downloaded automatically changed.
     permission_told: Arc<std::sync::Mutex<usize>>,
+    /// The media messages on their way the core said had changed, by their names.
+    outgoing_told: Arc<std::sync::Mutex<Vec<String>>>,
     scope: Arc<AccountScope>,
     group: GroupId,
 }
@@ -130,16 +132,22 @@ impl Kit {
         // The core, and of its state what the commands that are not in a table yet take from Tauri. A test that needs
         // another part makes its own, as before.
         let permission_told = Arc::new(std::sync::Mutex::new(0));
-        let counted = permission_told.clone();
-        let told = Arc::new(move |event: pc_domain::ports::CoreEvent| {
-            if matches!(
-                event,
-                pc_domain::ports::CoreEvent::AttachmentPermissionChanged(_)
-            ) {
+        let outgoing_told = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (counted, outgoing) = (permission_told.clone(), outgoing_told.clone());
+        let told = Arc::new(move |event: pc_domain::ports::CoreEvent| match event {
+            pc_domain::ports::CoreEvent::AttachmentPermissionChanged(_) => {
                 *counted.lock().expect("lock") += 1;
             }
+            pc_domain::ports::CoreEvent::OutgoingMediaChanged(changed) => {
+                outgoing.lock().expect("lock").push(changed.id);
+            }
+            _ => {}
         });
-        let core = Core::builder(owner.clone(), crate::commands::app::about(), told).build();
+        // The folders are the test's own, as the app's are the app's: an outbox is kept in one.
+        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+            .device_folder(Some(app_data.path().join("data")))
+            .cache_folder(Some(app_data.path().join("cache")))
+            .build();
         let session = core.session().clone();
         app.manage(session.clone());
         app.manage(core.registry().clone());
@@ -162,6 +170,7 @@ impl Kit {
             app,
             core,
             permission_told,
+            outgoing_told,
             scope,
             group,
         };

@@ -35,7 +35,9 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
         .call_screen(Arc::new(crate::plugins::call::Screen(app.clone())))
         .owner_auth(Arc::new(crate::plugins::phone::System(app.clone())))
         .platform(Arc::new(crate::plugins::phone::System(app.clone())))
-        .network(Arc::new(crate::plugins::background::Networks));
+        .network(Arc::new(crate::plugins::background::Networks))
+        .picker(Arc::new(crate::plugins::share::Files(app.clone())))
+        .video_shrinker(crate::plugins::share::video_shrinker(app));
     held(app, builder.build())
 }
 
@@ -86,6 +88,7 @@ fn builder<R: Runtime>(
     )
     .connectivity(crate::plugins::background::process::connectivity())
     .device_folder(app.path().app_data_dir().ok())
+    .cache_folder(app.path().app_cache_dir().ok())
     .update_source(updates)
     .push_relay(crate::push::server_relay_of_build())
 }
@@ -108,6 +111,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
             CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
             CoreEvent::CodeLinkChanged(payload) => tell(app, payload),
+            CoreEvent::OutgoingMediaChanged(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {

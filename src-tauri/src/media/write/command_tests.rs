@@ -518,31 +518,6 @@ async fn files_from_the_open_panel_go_in_by_their_handle_once_and_a_path_is_no_h
     }
 }
 
-#[test]
-fn a_chosen_file_that_is_not_wanted_is_forgotten_and_stays() {
-    let app = tauri::test::mock_builder()
-        .manage(ChosenFiles::default())
-        .build(tauri::test::mock_context(tauri::test::noop_assets()))
-        .expect("app");
-    let folder = tempfile::tempdir().expect("dir");
-    let pdf = folder.path().join("Plan.pdf");
-    std::fs::write(&pdf, b"%PDF").expect("write");
-    let (files, _) = app.state::<ChosenFiles>().keep(vec![pdf.clone()]);
-
-    assert!(!release_chosen_file("chosen-404".into(), app.state()));
-    assert!(!release_chosen_file(
-        pdf.to_string_lossy().into_owned(),
-        app.state()
-    ));
-    assert!(release_chosen_file(files[0].handle.clone(), app.state()));
-    assert!(
-        !release_chosen_file(files[0].handle.clone(), app.state()),
-        "once"
-    );
-    assert!(pdf.exists(), "the user's file stays");
-    assert_eq!(app.state::<ChosenFiles>().take(&files[0].handle), None);
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_is_sent_with_its_uploaded_attachments() {
     let (_server, kit) = MediaServer::kit().await;
@@ -626,6 +601,69 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     release.await.expect("released");
     let gone = send(&kit, revision, &uploaded["uploadId"], "token-1").await;
     assert_eq!(code(gone.expect_err("released")), "InvalidMessageDraft");
+}
+
+/// The commands themselves, with the folders and the events of the core they are given (#1080).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_s_picture_is_staged_and_sent_behind_the_screen_through_the_commands() {
+    let (_server, kit) = MediaServer::kit().await;
+    let (core, id) = (kit.core(), kit.id());
+    let (first, _) = current_draft(&kit).await;
+    let request = serde_json::from_value(picture_request("p1")).expect("a request");
+    let staged = stage_draft_attachment(core, id, first, request, "copy".to_owned());
+    let staged = json(staged.await.expect("staged"));
+    assert_eq!(staged["type"], "staged", "{staged}");
+    let waiting = kit._app_data.path().join("cache").join("MediaUploads");
+    assert_eq!(staged_files(&waiting), 0, "the copy for MDK is gone");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+
+    let ids = || vec!["p1".to_owned()];
+    let long = "t".repeat(129);
+    let refused = send_draft_media(core, id, revision, ids(), "out-1".to_owned(), long).await;
+    assert_eq!(code(refused.map(|_| ()).expect_err("refused")), "Runtime");
+    let token = "token-1".to_owned();
+    let sent = send_draft_media(core, id, revision, ids(), "out-1".to_owned(), token).await;
+    let sent = json(sent.expect("sent"));
+    assert_eq!(sent["outgoing"]["id"], "out-1");
+    assert_eq!(sent["outgoing"]["state"]["type"], "sending");
+    assert_eq!(sent["draft"]["draft"]["mediaAttachments"], json!([]));
+    let account = kit.scope.account().account_id_hex.clone();
+    let outbox = kit._app_data.path().join("data").join("MediaOutbox");
+    assert!(outbox.join(account).is_dir(), "the account's outbox");
+
+    // Its picture is read from the outbox while it is on its way, and the core tells when it was sent.
+    let read = |limit| read_outgoing_media(core, id, "out-1".to_owned(), 0, U64Text(0), limit);
+    assert_eq!(
+        code(read(0).await.expect_err("refused")),
+        "InvalidMessageDraft"
+    );
+    let state = || async {
+        let listed = outgoing_media(core, id, kit.group_hex()).await;
+        let listed = json(listed.expect("listed"));
+        listed[0]["state"]["type"].as_str().map(str::to_owned)
+    };
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while state().await.as_deref() == Some("sending") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("in time");
+    assert_eq!(state().await.as_deref(), Some("sent"));
+    assert!(
+        kit.outgoing_told
+            .lock()
+            .expect("lock")
+            .contains(&"out-1".to_owned())
+    );
+
+    // Nothing failed, so there is nothing to send again or to remove.
+    let again = retry_outgoing_media(core, id, "nothing".to_owned(), "token-2".to_owned());
+    assert!(again.await.expect("an answer").is_none());
+    let removed = discard_outgoing_media(core, id, "nothing".to_owned());
+    assert!(!removed.await.expect("an answer"));
+    kit.owner.shut_down().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
