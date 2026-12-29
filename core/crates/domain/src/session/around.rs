@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use crate::{
-    calls::CallFollowers,
+    calls::{CallFollowers, MediaEngine},
     connectivity::Connectivity,
     notify::notices::{NoNotices, Notices},
     ports::{CoreEvent, EventSink},
@@ -21,6 +21,9 @@ pub struct Around {
     pub carriers: Carriers,
     /// What follows each account's calls from their start.
     pub call_followers: CallFollowers,
+    /// The engine an account's calls run their sound and pictures on. None: the build's own, one per process
+    /// (`calls::media::default_engine`).
+    pub media_engine: Option<Arc<dyn MediaEngine>>,
     /// Where a text over the radio is shown.
     pub notices: Arc<dyn Notices>,
     /// Where a contact within radio range is told.
@@ -34,6 +37,7 @@ impl Default for Around {
             connectivity: Connectivity::default(),
             carriers: Carriers::default(),
             call_followers: CallFollowers::default(),
+            media_engine: None,
             notices: Arc::new(NoNotices),
             events: Arc::new(|_: CoreEvent| {}),
         }

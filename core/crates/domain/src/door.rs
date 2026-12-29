@@ -17,7 +17,7 @@ use tokio::sync::watch;
 use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
-    calls::{self, CallFollowers, CallService, phone::PhoneCalls},
+    calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
     connectivity::Connectivity,
     devices::{
         events::{Told as DeviceTold, told as devices_told},
@@ -154,6 +154,7 @@ pub struct CoreBuilder {
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     phone_call_screen: Option<Arc<dyn PhoneCallScreen>>,
+    media_engine: Option<Arc<dyn MediaEngine>>,
     owner_auth: Arc<dyn OwnerAuth>,
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
@@ -245,6 +246,14 @@ impl CoreBuilder {
     #[must_use]
     pub fn phone_call_screen(mut self, screen: Arc<dyn PhoneCallScreen>) -> Self {
         self.phone_call_screen = Some(screen);
+        self
+    }
+
+    /// The engine the calls of this core's accounts run their sound and pictures on. Without it: the build's own, of
+    /// which a process has one. A test gives each core a scripted one, so that a call connects without a microphone.
+    #[must_use]
+    pub fn media_engine(mut self, engine: Arc<dyn MediaEngine>) -> Self {
+        self.media_engine = Some(engine);
         self
     }
 
@@ -376,6 +385,7 @@ impl CoreBuilder {
             secret_clipboard,
             call_screen,
             phone_call_screen,
+            media_engine,
             owner_auth,
             platform,
             network,
@@ -434,6 +444,7 @@ impl CoreBuilder {
             connectivity,
             carriers: Carriers::default(),
             call_followers: CallFollowers::default(),
+            media_engine,
             notices: Arc::clone(&notices),
             events: Arc::clone(&events),
         };
@@ -578,6 +589,7 @@ impl Core {
             secret_clipboard: None,
             call_screen: Arc::new(NoCallScreen),
             phone_call_screen: None,
+            media_engine: None,
             owner_auth: Arc::new(NoPlatform),
             platform: Arc::new(NoPlatform),
             network: Arc::new(PageTells),
