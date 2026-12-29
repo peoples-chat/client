@@ -104,6 +104,10 @@ describe("G1: a crate of the core names only what the plan allows", () => {
       expect(names.filter((dependency) => mdk.includes(dependency) && !(mdkAllowed[name] ?? []).includes(dependency))).toEqual([]);
     }
     if (name === "wire" || name === "rules") expect(names).not.toContain("tokio");
+    // What an area needs from one system is the shell's, behind a port (4.5).
+    if (name === "domain") {
+      expect(names.filter((dependency) => /^(objc2|jni|arboard|notify-rust)/.test(dependency))).toEqual([]);
+    }
   });
 });
 
