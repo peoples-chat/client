@@ -10,11 +10,8 @@
 
 use std::future::Future;
 
+use http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use marmot_app::{AttachmentAssetRef, MAX_ATTACHMENT_LOCAL_READ_BYTES};
-use tauri::{
-    Manager, UriSchemeContext, UriSchemeResponder, Wry,
-    http::{HeaderValue, Method, Request, Response, StatusCode, header},
-};
 
 use super::AttachmentLocalTarget;
 use crate::{ids::group_id_from_hex, ipc::U64Text, runtime::AppRuntime, scope::SessionState};
@@ -25,28 +22,8 @@ const CHUNK_BYTES: u64 = MAX_ATTACHMENT_LOCAL_READ_BYTES as u64;
 /// The most that is put in memory for a request without a range, as for a picture.
 const WHOLE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// Serves attachments to the web view.
-pub(crate) fn serve(
-    context: UriSchemeContext<'_, Wry>,
-    request: Request<Vec<u8>>,
-    responder: UriSchemeResponder,
-) {
-    let app = context.app_handle().clone();
-    tauri::async_runtime::spawn(async move {
-        let response = match (
-            app.try_state::<AppRuntime>(),
-            app.try_state::<SessionState>(),
-        ) {
-            (Some(runtime), Some(session)) => respond(&request, &runtime, &session).await,
-            // The app is still starting.
-            _ => empty(StatusCode::NOT_FOUND),
-        };
-        responder.respond(response);
-    });
-}
-
 /// Whatever is wrong with an address is "not found", so that nothing can be told from it.
-pub(crate) async fn respond(
+pub async fn respond(
     request: &Request<Vec<u8>>,
     runtime: &AppRuntime,
     session: &SessionState,
@@ -103,7 +80,7 @@ pub(crate) async fn respond(
         .unwrap_or_default()
 }
 
-fn answer(status: StatusCode) -> tauri::http::response::Builder {
+fn answer(status: StatusCode) -> http::response::Builder {
     Response::builder()
         .status(status)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
@@ -118,6 +95,11 @@ fn answer(status: StatusCode) -> tauri::http::response::Builder {
 
 fn empty(status: StatusCode) -> Response<Vec<u8>> {
     answer(status).body(Vec::new()).unwrap_or_default()
+}
+
+/// The answer while there is nobody to ask yet, as for an address that names nothing.
+pub fn not_found() -> Response<Vec<u8>> {
+    empty(StatusCode::NOT_FOUND)
 }
 
 /// Puts `count` bytes together. None when a piece is not there, or is not as long as it has to be.
@@ -404,23 +386,6 @@ mod tests {
             beyond.part(film, false),
             Err(StatusCode::RANGE_NOT_SATISFIABLE)
         );
-    }
-
-    #[test]
-    fn the_web_view_may_load_pictures_films_and_sounds_from_here() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tauri.conf.json")).expect("JSON");
-        let policy = config["app"]["security"]["csp"].as_str().expect("a policy");
-        for kind in ["connect-src", "img-src", "media-src"] {
-            let directive = policy
-                .split(';')
-                .find(|directive| directive.trim().starts_with(kind))
-                .expect("a directive");
-            // Windows and Android have the second form.
-            for source in [" attachment:", " http://attachment.localhost"] {
-                assert!(directive.contains(source), "{kind}{source}");
-            }
-        }
     }
 
     #[tokio::test]

@@ -3,6 +3,7 @@
 //! from the app's start to its end. Whoever runs the core (the app over Tauri, a test) builds one, gives it the ports,
 //! and starts it.
 
+use http::{Request, Response};
 use std::{
     path::PathBuf,
     sync::{
@@ -26,14 +27,16 @@ use crate::{
     media::read::{
         auto_download::{AutoDownload, FILE},
         policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
+        serve,
     },
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
-    people::{People, PinnedFetcher},
+    people::{People, PinnedFetcher, pictures},
     ports::{CoreEvent, EventSink, NoNotices, Notices},
     radio::background::Carriers,
     runtime::AppRuntime,
     scope::{Around, SessionState},
+    stickers,
     subscriptions::SubscriptionRegistry,
     updates::{
         self, UpdateSource, UpdateStatusChanged, Updates, UpdatesOff, UpdatesState,
@@ -275,6 +278,23 @@ impl Core {
         }
     }
 
+    /// The scheme `avatar`: the picture of a person or a group that the path of an address names. Whatever is wrong is
+    /// "not found".
+    pub async fn avatar(&self, path: &str) -> Response<Vec<u8>> {
+        let parts = &self.0;
+        pictures::respond(path, &parts.runtime, &parts.session, &parts.people).await
+    }
+
+    /// The scheme `sticker`: the picture of a sticker or a custom emoji that the account's front end was given.
+    pub fn sticker(&self, path: &str) -> Response<Vec<u8>> {
+        stickers::pictures::respond(path, Some(&self.0.session))
+    }
+
+    /// The scheme `attachment`: the bytes of an attachment, whole or the range the request asks for.
+    pub async fn attachment(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        serve::respond(request, &self.0.runtime, &self.0.session).await
+    }
+
     /// The recovery of the connection: whoever hears that the network came back tells it.
     pub fn connectivity(&self) -> &Connectivity {
         &self.0.around.connectivity
@@ -479,6 +499,31 @@ mod tests {
         for app in [one, other] {
             app.core.runtime().shut_down().await;
         }
+    }
+
+    /// A scheme of the core answers what its area answers: for an address that names nothing, "not found" with the
+    /// area's headers. What each answers for a real address is in the areas' tests.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_scheme_answers_what_its_area_answers() {
+        let _turn = TURN.lock().await;
+        let app = App::new().await;
+        let same = |one: Response<Vec<u8>>, other: Response<Vec<u8>>| {
+            assert_eq!(one.status(), http::StatusCode::NOT_FOUND);
+            assert_eq!(one.status(), other.status());
+            assert_eq!(one.headers(), other.headers());
+            assert_eq!(one.body(), other.body());
+        };
+        let request = Request::builder()
+            .uri("attachment://localhost/7/ab/cd")
+            .body(Vec::new())
+            .expect("a request");
+        same(app.core.attachment(&request).await, serve::not_found());
+        same(app.core.avatar("/nobody").await, pictures::not_found());
+        same(
+            app.core.sticker("/1/nothing"),
+            stickers::pictures::respond("/1/nothing", None),
+        );
+        app.core.runtime().shut_down().await;
     }
 
     /// The parts of a core are one state each: what a command does through Tauri's copy of a part, the core sees.

@@ -7,6 +7,7 @@ pub mod auto_download;
 pub mod handoff;
 pub mod history;
 pub mod policy;
+pub mod serve;
 pub mod transfers;
 
 pub use access::{AttachmentLocalAsset, AttachmentLocalTarget};

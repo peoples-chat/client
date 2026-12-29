@@ -108,7 +108,7 @@ pub fn run() {
         ))
         .register_asynchronous_uri_scheme_protocol("avatar", schemes::avatar)
         .register_asynchronous_uri_scheme_protocol("sticker", schemes::sticker)
-        .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)
+        .register_asynchronous_uri_scheme_protocol("attachment", schemes::attachment)
         .setup(move |app| {
             bindings.mount_events(app);
             // Before anything opens an account's radio path.
