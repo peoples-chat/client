@@ -8,7 +8,7 @@ use marmot_app::AccountSetupRequest;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, core, relay},
+    api::chats::command_tests::{TURN, core, relay},
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},

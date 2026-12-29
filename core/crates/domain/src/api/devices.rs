@@ -474,3 +474,7 @@ pub async fn dismiss_compromise_warning(core: &Core, scope_id: U64Text) -> Resul
         .dismiss_compromise_warning(asked.account());
     Ok(dismissed.await?)
 }
+
+#[cfg(test)]
+#[path = "devices_tests.rs"]
+mod command_tests;

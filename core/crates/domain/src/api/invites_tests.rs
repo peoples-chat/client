@@ -4,13 +4,13 @@
 
 use std::sync::Arc;
 
+use crate::Core;
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
-use pc_domain::Core;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, core, relay},
+    api::chats::command_tests::{TURN, core, relay},
     invites::{InviteErrorCode, InviteState, store::LIFETIME_SECS},
     runtime::{
         MarmotHost, RuntimeOwner,

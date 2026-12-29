@@ -5,8 +5,3 @@
 pub use pc_domain::api::safety::*;
 
 pc_domain::safety_api!(table_commands $);
-
-// Not in this folder: every file here is an area.
-#[cfg(test)]
-#[path = "../safety/command_tests.rs"]
-mod command_tests;

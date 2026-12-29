@@ -5,24 +5,17 @@
 
 use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_app::{AccountSetupRequest, ConversationOpenQuery, ConversationWindowSnapshot};
-use pc_domain::{
-    Core,
-    api::conversation::{self as api, OpenWindow, deadline},
-};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
-use tauri::{
-    App, Manager, State,
-    ipc::{Channel, InvokeResponseBody},
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 use tokio::sync::mpsc;
 
 use super::{
-    super::chats::command_tests::{TURN, relay},
+    super::chats::command_tests::{Sent, TURN, about, relay},
     *,
 };
 use crate::{
+    Core,
+    api::conversation::{self as api, OpenWindow, deadline},
     conversation::{ConversationCommands, ConversationDiff},
     radio::overlay::Fed,
     radio::{RadioMessage, RadioStore},
@@ -31,51 +24,48 @@ use crate::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::SessionState,
     scope::{AccountScope, ScopeAccount},
-    subscriptions::{Published, SubscriptionMessage},
-    subscriptions::{SubscriptionChannel, SubscriptionRegistry},
+    subscriptions::{Published, SubscriptionRegistry},
 };
 
 /// The commands for sends, drafts and read state, over the same kit.
-#[path = "../messages/command_tests.rs"]
+#[path = "messages_tests.rs"]
 mod messages;
 
 /// Those for edits, deletions, reactions, polls and disappearing messages.
-#[path = "../mutations/command_tests.rs"]
+#[path = "mutations_tests.rs"]
 mod mutations;
 
 /// Those for threads.
-#[path = "../conversation/threads_tests.rs"]
+#[path = "threads_tests.rs"]
 mod threads;
 
 /// Those for searching messages.
-#[path = "../search/command_tests.rs"]
+#[path = "search_tests.rs"]
 mod search;
 
 /// Those for reading attachments.
-#[path = "../media/read/command_tests.rs"]
+#[path = "media_read_tests.rs"]
 pub(crate) mod attachments;
 
 /// Those for sending attachments.
-#[path = "../media/write/command_tests.rs"]
+#[path = "media_write_tests.rs"]
 mod uploads;
 
 /// Those for forwarding attachments.
-#[path = "../forward/command_tests.rs"]
+#[path = "forward_tests.rs"]
 mod forward;
 
 /// Those for sticker packs and emoji sets.
-#[path = "../stickers/command_tests.rs"]
+#[path = "stickers_tests.rs"]
 mod stickers;
 
-/// An account with one conversation, and the app's state around it.
+/// An account with one conversation, and the core around it.
 struct Kit {
     _app_data: tempfile::TempDir,
     _relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
     core: Core,
     /// How often the core said that what may be downloaded automatically changed.
     permission_told: Arc<std::sync::Mutex<usize>>,
@@ -124,33 +114,25 @@ impl Kit {
             .expect("create a group")
             .operation
             .expect("the group");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .build(mock_context(noop_assets()))
-            .expect("build");
-        // The core, and of its state what the tests here take from Tauri. A test that needs
-        // another part makes its own, as before.
+        // The core, which counts what it tells.
         let permission_told = Arc::new(std::sync::Mutex::new(0));
         let outgoing_told = Arc::new(std::sync::Mutex::new(Vec::new()));
         let (counted, outgoing) = (permission_told.clone(), outgoing_told.clone());
-        let told = Arc::new(move |event: pc_domain::ports::CoreEvent| match event {
-            pc_domain::ports::CoreEvent::AttachmentPermissionChanged(_) => {
+        let told = Arc::new(move |event: crate::ports::CoreEvent| match event {
+            crate::ports::CoreEvent::AttachmentPermissionChanged(_) => {
                 *counted.lock().expect("lock") += 1;
             }
-            pc_domain::ports::CoreEvent::OutgoingMediaChanged(changed) => {
+            crate::ports::CoreEvent::OutgoingMediaChanged(changed) => {
                 outgoing.lock().expect("lock").push(changed.id);
             }
             _ => {}
         });
         // The folders are the test's own, as the app's are the app's: an outbox is kept in one.
-        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+        let core = Core::builder(owner.clone(), about(), told)
             .device_folder(Some(app_data.path().join("data")))
             .cache_folder(Some(app_data.path().join("cache")))
             .build();
         let session = core.session().clone();
-        app.manage(session.clone());
-        app.manage(core.registry().clone());
-        app.manage(core.clone());
         let scope = session
             .activate(
                 session.request(),
@@ -166,7 +148,6 @@ impl Kit {
             _relay: relay,
             _turn: turn,
             owner,
-            app,
             core,
             permission_told,
             outgoing_told,
@@ -204,8 +185,8 @@ impl Kit {
         &self.core
     }
 
-    fn registry(&self) -> State<'_, SubscriptionRegistry> {
-        self.app.state()
+    fn registry(&self) -> &SubscriptionRegistry {
+        self.core.registry()
     }
 
     /// The scope's id, as commands take it.
@@ -225,12 +206,7 @@ impl Kit {
         timeout_ms: u32,
     ) -> Result<(Opened, Messages), OpenError> {
         let (sender, messages) = mpsc::unbounded_channel();
-        let channel = SubscriptionChannel(Channel::<SubscriptionMessage<_>>::new(move |body| {
-            if let InvokeResponseBody::Json(text) = body {
-                let _ = sender.send(serde_json::from_str(&text).expect("JSON"));
-            }
-            Ok(())
-        }));
+        let channel = Sent(sender);
         // Boxed: what MDK opens with is large, and a test opens many.
         let opened = Box::pin(api::open_conversation_window(
             self.core(),
@@ -628,7 +604,7 @@ async fn a_window_opens_where_it_is_asked_to() {
     let unknown = kit.open_in("abcd".to_owned(), latest(), None, 0).await;
     assert!(unknown.is_err(), "no such conversation");
 
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(code(kit.open(latest(), None).await), "scopeClosed");
     kit.owner.shut_down().await;
 }
@@ -747,7 +723,7 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
         .return_to_latest(&handle.commands().revision(screen.revision()).expect("ours"))
         .await
         .expect("a window");
-    let open = OpenWindow::find(&kit.registry(), id, screen.revision()).expect("open");
+    let open = OpenWindow::find(kit.registry(), id, screen.revision()).expect("open");
     let waiting = open.run(0, |_, _| std::future::pending());
     let (answer, ()) = tokio::join!(waiting, async {
         kit.registry().close(id.into()).await;

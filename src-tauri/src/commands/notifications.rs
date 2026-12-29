@@ -6,7 +6,3 @@
 pub use pc_domain::api::notifications::*;
 
 pc_domain::notifications_api!(table_commands $);
-
-#[cfg(test)]
-#[path = "../notify/command_tests.rs"]
-mod command_tests;

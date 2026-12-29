@@ -636,7 +636,7 @@ Each page reads the account's signals again (a few per call): there is no index 
 
 Tests: `history_tests.rs` (the rules and paging), `tests/calls.rs`
 `the_call_log_reads_every_chats_calls_from_the_stored_signals` (two chats, three installations over a relay),
-`command_tests.rs` (the wire shapes), `src/backend/callLog.test.ts` (the fake), `src/features/calls/log/*.test.ts*`, and
+`core/crates/domain/src/api/calls_tests.rs` (the wire shapes), `src/backend/callLog.test.ts` (the fake), `src/features/calls/log/*.test.ts*`, and
 `tests/browser/call-log.spec.ts` (screenshots in `evidence/999/`).
 
 ## Video (#998)
@@ -711,7 +711,7 @@ the camera goes on sending.
 ### Tests
 
 - `core/crates/calls/src/video.rs`: colours through I420 and back, odd sizes, strides, JPEG in and out, what is refused.
-- `src-tauri/src/calls/command_tests.rs`: the pictures' subscription sends only its call's, as JPEGs, at most 15 a second.
+- `core/crates/domain/src/api/calls_tests.rs`: the pictures' subscription sends only its call's, as JPEGs, at most 15 a second.
 - `src-tauri/tests/call_media.rs`, `the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected` (two
   installations over a relay, fake engine): a picture while it rings goes nowhere, one once connected arrives, Off stops
   them, bad pictures and ended calls are refused.
@@ -803,7 +803,7 @@ otherwise. The invite's `"group": true` tells the window so; a call of two keeps
   joins late (twelve connections), then one removed from the group mid-call, dropped by the others, whose own call ends.
 - `src-tauri/tests/call_media_webrtc.rs`, `a_group_call_of_three_installations_carries_audio_each_to_each`: the same on
   Google's libwebrtc, each hears each of the others' tone.
-- `core/crates/calls/src/line.rs`, `signal.rs`, `command_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
+- `core/crates/calls/src/line.rs`, `signal.rs`, `core/crates/domain/src/api/calls_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
   `src/backend/calls.test.ts`, and `tests/browser/call-group.spec.ts` (the screenshots in `evidence/1013/`).
 
 ### Not done here

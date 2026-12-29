@@ -598,3 +598,7 @@ mod tests {
         assert_eq!(device.asked(), ["ask"]);
     }
 }
+
+#[cfg(test)]
+#[path = "notifications_tests.rs"]
+mod command_tests;

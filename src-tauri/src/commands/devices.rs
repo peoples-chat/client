@@ -5,8 +5,3 @@
 pub use pc_domain::api::devices::*;
 
 pc_domain::devices_api!(table_commands $);
-
-// Not in this folder: every file here is an area.
-#[cfg(test)]
-#[path = "../devices/command_tests.rs"]
-mod command_tests;

@@ -146,7 +146,7 @@ describe("a message notification's actions", () => {
   });
 });
 
-// The rules are tested in src-tauri/src/plugins/notify/process_tests.rs and the Kotlin PostingTest.kt.
+// The rules are tested in core/crates/domain/src/notify/local/process_tests.rs and the Kotlin PostingTest.kt.
 describe("notifications without the page on Android", () => {
   const jni = read("src-tauri/src/plugins/notify/android.rs");
   const service = read("src-tauri/src/plugins/background/android.rs");

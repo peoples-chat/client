@@ -764,7 +764,7 @@ never sees the system's Bluetooth question. Nothing at launch touches Bluetooth:
 
 **Tests** (no Bluetooth: macOS allows it only to an app bundle or a launchd job): `radio::ble_tests::a_mac_pairs_over_bluetooth_and_over_usb`
 (`ComputerPorts` with mock USB ports and the fake Bluetooth stack: each link listed alone, pairing over Bluetooth, a USB
-radio taking its place, its cable pulled and back without a word to Bluetooth, forgetting); `commands::radio::command_tests`
+radio taking its place, its cable pulled and back without a word to Bluetooth, forgetting); `api::radio::command_tests`
 (`radioPorts` by link); `plugins::radio::the_macs_bridge_answers_with_the_plugins_codes` (the real Swift bridge, with calls
 that need no central: a write refused `notConnected`, a channel let go of); the plugin crate's own `macos` tests (the JSON);
 `src/radio-plugin.test.ts` (the package builds the iOS sources; the bridge dispatches the six commands);

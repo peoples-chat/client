@@ -28,7 +28,7 @@ pub use pc_domain::notify::{
     },
     presenter,
 };
-#[cfg_attr(not(any(test, target_os = "android")), allow(unused_imports))]
+#[cfg(target_os = "android")]
 pub(crate) use pc_domain::ports::notifier::ProcessPoster;
 
 /// The JNI signature of Kotlin's `ProcessNotifications.show` (plugins/notify/android, `Posting.kt`): the context, then

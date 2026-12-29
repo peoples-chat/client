@@ -109,3 +109,7 @@ pub async fn send_invite_token(
     .map_err(CommandError::from)?;
     Ok(sent)
 }
+
+#[cfg(test)]
+#[path = "invites_tests.rs"]
+pub(crate) mod command_tests;

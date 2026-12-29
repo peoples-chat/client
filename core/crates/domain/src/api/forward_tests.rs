@@ -8,7 +8,7 @@ use marmot_app::{MediaUploadAttachmentRequest, MediaUploadRequest};
 
 use super::{attachments::MediaServer, *};
 use crate::{
-    commands::{
+    api::{
         forward::forward_attachments,
         media_read::{
             attachment_history_page, attachment_local_assets, attachment_transfer_snapshot,

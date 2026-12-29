@@ -7,7 +7,3 @@
 pub use pc_domain::api::radio::*;
 
 pc_domain::radio_api!(table_commands $);
-
-#[cfg(test)]
-#[path = "../radio/command_tests.rs"]
-mod command_tests;

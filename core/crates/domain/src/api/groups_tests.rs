@@ -8,10 +8,6 @@ use std::{future::Future, time::Duration};
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager, State,
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -20,7 +16,7 @@ use tokio::{
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, relay},
+    api::chats::command_tests::{TURN, about, relay},
     groups::{GroupManagementState, MemberResolutionStatus as Status},
     ids::group_id_from_hex,
     ipc::SelfMembership,
@@ -38,13 +34,13 @@ const STRANGER: &str = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b9
 /// One pixel.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==";
 
-/// Accounts on one relay and in one runtime, and the app's state around them.
+/// Accounts on one relay and in one runtime, and the core around them.
 pub(crate) struct Kit {
     _app_data: tempfile::TempDir,
     pub(crate) relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     pub(crate) owner: AppRuntime,
-    app: App<MockRuntime>,
+    core: crate::Core,
 }
 
 impl Kit {
@@ -55,18 +51,18 @@ impl Kit {
         let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .build(mock_context(noop_assets()))
-            .expect("build");
-        // The session and the rest of the core's state, as the app has them.
-        crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+        // The folders are the test's own, as the app's are the app's.
+        let told = std::sync::Arc::new(|_: crate::ports::CoreEvent| {});
+        let core = crate::Core::builder(owner.clone(), about(), told)
+            .device_folder(Some(app_data.path().join("data")))
+            .cache_folder(Some(app_data.path().join("cache")))
+            .build();
         Self {
             _app_data: app_data,
             relay,
             _turn: turn,
             owner,
-            app,
+            core,
         }
     }
 
@@ -99,12 +95,12 @@ impl Kit {
         scope.expect("activate").id().wire()
     }
 
-    pub(crate) fn core(&self) -> &pc_domain::Core {
-        self.app.state::<pc_domain::Core>().inner()
+    pub(crate) fn core(&self) -> &crate::Core {
+        &self.core
     }
 
-    pub(crate) fn session(&self) -> State<'_, SessionState> {
-        self.app.state()
+    pub(crate) fn session(&self) -> &SessionState {
+        self.core.session()
     }
 
     async fn create(
@@ -376,7 +372,7 @@ async fn a_group_of_the_account_alone_is_made_and_pinned() {
     assert_eq!(created.chat_list_row.group_name, "Note to self");
     assert_eq!(
         created.chat_list_row.conversation_kind,
-        crate::chats::ChatConversationKind::Group
+        crate::chats::list::ChatConversationKind::Group
     );
     let page = |ids: Vec<String>| group_member_ids_page(kit.core(), scope, ids);
     let ids = page(vec![created.group_id_hex.clone()])
@@ -386,7 +382,7 @@ async fn a_group_of_the_account_alone_is_made_and_pinned() {
 
     let core = kit.core();
     let pinned =
-        crate::commands::chats::set_chat_pinned(core, scope, created.group_id_hex.clone(), true);
+        crate::api::chats::set_chat_pinned(core, scope, created.group_id_hex.clone(), true);
     pinned.await.expect("pin");
 }
 

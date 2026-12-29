@@ -5,14 +5,14 @@
 
 use std::sync::Arc;
 
+use crate::Core;
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
-use pc_domain::Core;
 
 use super::*;
 use crate::{
-    chats::EpochMs,
-    commands::chats::command_tests::{TURN, core, relay},
+    api::chats::command_tests::{TURN, core, relay},
+    chats::list::EpochMs,
     notify::{
         self,
         state::{PreferencesErrorCode, PreferencesFailure},
@@ -130,7 +130,7 @@ impl Kit {
         let preferences = notify::state::store(&self.owner).expect("store").snapshot();
         let notifications = self.core.local_notifications();
         tokio::task::block_in_place(|| {
-            let reads = crate::wake::StorageReads::new(&open);
+            let reads = crate::notify::wake::StorageReads::new(&open);
             notifications
                 .presenter()
                 .present(update, &preferences, &reads, now_ms())
@@ -333,7 +333,7 @@ async fn notify_me_about_calls_is_on_until_turned_off_and_holds_back_a_missed_ca
         let preferences = notify::state::store(&kit.owner).expect("store").snapshot();
         let notifications = kit.core.local_notifications();
         tokio::task::block_in_place(|| {
-            let reads = crate::wake::StorageReads::new(&open);
+            let reads = crate::notify::wake::StorageReads::new(&open);
             notifications
                 .presenter()
                 .present_missed_call(

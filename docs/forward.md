@@ -55,7 +55,7 @@ Text goes with `sendTextWithClientToken` ([messages.md](messages.md)).
 
 ## Tests
 
-- Rust: `core/crates/domain/src/conversation/forward/` (limits, captions, nothing logged) and `forward/command_tests.rs`, over a real runtime with a
+- Rust: `core/crates/domain/src/conversation/forward/` (limits, captions, nothing logged) and `core/crates/domain/src/api/forward_tests.rs`, over a real runtime with a
   relay and a media server in the process.
 - Front end: `rules.test.ts`, `model.test.ts`, `ForwardSheet.test.tsx` with the fake (`forwardAttachments` in `src/backend/fake/areas/messages.ts`), and
   `tests/browser/forward.spec.ts` at both widths in light and dark (screenshots in `evidence/915/`).

@@ -7,8 +7,3 @@
 pub use pc_domain::api::linking::*;
 
 pc_domain::linking_api!(table_commands $);
-
-// Not in this folder: every file here is an area.
-#[cfg(test)]
-#[path = "../linking/command_tests.rs"]
-mod command_tests;

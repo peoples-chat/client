@@ -9,7 +9,7 @@ use marmot_app::{MessageDraftAttachment, MessageDraftAttachmentInput as NativeIn
 
 use super::*;
 use crate::{
-    commands::messages::*,
+    api::messages::*,
     conversation::SelectedMessageDraft,
     messages::{LocalSendAcceptance, LocalSendStatus},
     runtime::RuntimePhase,
@@ -26,7 +26,7 @@ impl Kit {
     }
 
     async fn send_text(&self, text: &str, tags: Vec<Vec<String>>, token: &str) -> Sent {
-        pc_domain::api::messages::send_text_with_client_token(
+        crate::api::messages::send_text_with_client_token(
             self.core(),
             self.scope_id(),
             self.group_hex().to_uppercase(),
@@ -755,7 +755,7 @@ async fn messages_sent_at_once_keep_their_order_on_both_sides() {
     // One after the other, without a pause: MDK alone would give most of them the same second.
     let texts = ["one", "two", "three", "four"];
     for text in texts {
-        pc_domain::api::messages::send_text_with_client_token(
+        crate::api::messages::send_text_with_client_token(
             kit.core(),
             kit.scope_id(),
             group_hex.clone(),
@@ -845,7 +845,7 @@ async fn an_answer_at_once_comes_after_what_it_answers_on_both_sides() {
         .send_message(&peer, &group, b"Buy my coins".to_vec());
     sent.await.expect("send");
     until(|| preview_of(&account).as_deref() == Some("Buy my coins")).await;
-    pc_domain::api::messages::send_text_with_client_token(
+    crate::api::messages::send_text_with_client_token(
         kit.core(),
         kit.scope_id(),
         group_hex.clone(),
@@ -919,7 +919,7 @@ async fn nothing_reaches_another_account_and_only_sends_bring_the_runtime_back()
     let revision = saved.expect("saved").revision;
 
     // The next account's front end has another scope; what comes late with this one is refused.
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     for refused in [
         code(kit.send_text("text", vec![], "a").await),
         code(kit.reply(&id, "text", vec![], "b").await),

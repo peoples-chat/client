@@ -18,7 +18,7 @@ use nostr::prelude::{Keys, ToBech32};
 use zeroize::Zeroizing;
 
 use crate::{
-    commands::chats::command_tests::{TURN, relay::TestRelay},
+    api::chats::command_tests::{TURN, relay::TestRelay},
     ipc::U64Text,
     linking::{
         device::{CodeLinkEmoji, CodeLinkEndReason, CodeLinkState, CodeLinks},
@@ -37,7 +37,7 @@ struct Installation {
     _app_data: tempfile::TempDir,
     owner: AppRuntime,
     /// The installation's core: its session, its accounts and its links by code.
-    core: pc_domain::Core,
+    core: crate::Core,
     links: Arc<CodeLinks>,
     told: Arc<Mutex<Vec<CodeLinkState>>>,
     /// Runs on each state as the link tells it, before the link goes on.
@@ -66,8 +66,8 @@ impl Installation {
         let on_state: Hook = Arc::default();
         let hook = on_state.clone();
         // What the core tells of its links, as the app's front end would hear it.
-        let sink = Arc::new(move |event: pc_domain::ports::CoreEvent| {
-            let pc_domain::ports::CoreEvent::CodeLinkChanged(changed) = event else {
+        let sink = Arc::new(move |event: crate::ports::CoreEvent| {
+            let crate::ports::CoreEvent::CodeLinkChanged(changed) = event else {
                 return;
             };
             if let Some(hook) = hook.lock().expect("hook").as_ref() {
@@ -75,8 +75,12 @@ impl Installation {
             }
             telling.lock().expect("told").push(changed.state);
         });
-        let core =
-            pc_domain::Core::builder(owner.clone(), crate::commands::app::about(), sink).build();
+        let core = crate::Core::builder(
+            owner.clone(),
+            crate::api::chats::command_tests::about(),
+            sink,
+        )
+        .build();
         let links = core.code_links().clone();
         Self {
             _app_data: app_data,
@@ -88,7 +92,7 @@ impl Installation {
         }
     }
 
-    fn core(&self) -> &pc_domain::Core {
+    fn core(&self) -> &crate::Core {
         &self.core
     }
 
@@ -131,13 +135,13 @@ impl Installation {
         if let Some(name) = profile {
             let profile = serde_json::json!({ "name": name, "displayName": name });
             let publish = || {
-                crate::commands::people::publish_user_profile(
+                crate::api::people::publish_user_profile(
                     installation.core(),
                     account.account_ref.clone(),
                     serde_json::from_value(profile.clone()).expect("a profile"),
                 )
             };
-            crate::commands::groups::command_tests::settled(publish)
+            crate::api::groups::command_tests::settled(publish)
                 .await
                 .expect("publish the profile");
         }
@@ -147,7 +151,7 @@ impl Installation {
         (installation, scope, account)
     }
 
-    fn handle(&self) -> pc_domain::Core {
+    fn handle(&self) -> crate::Core {
         self.core.clone()
     }
 

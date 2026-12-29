@@ -253,7 +253,7 @@ npm run cargo -- test --manifest-path src-tauri/Cargo.toml chats                
   itself only reads `NEXTEST_TEST_THREADS`. Unset, it is the number of cores.
 - `src-tauri/.config/nextest.toml` runs the two-client and launch tests four at a time, and retries nothing.
 - With plain `cargo test` the tests with a real runtime take turns (`TURN` in `core/crates/domain/src/identity/accounts/mod.rs` and
-  `src-tauri/src/chats/command_tests.rs`, `TURNS` in `core/crates/testkit/src/two_clients/mod.rs`). A lock only holds inside one
+  `core/crates/domain/src/api/chats_tests.rs`, `TURNS` in `core/crates/testkit/src/two_clients/mod.rs`). A lock only holds inside one
   process, so with nextest nobody waits. It protects no state that a test depends on: they passed without it, three times.
   It keeps runtimes in one process from holding each other up, which costs more than it gains: 16 at once kept only 1.1
   cores busy, and used 3.5 times the kernel time of nextest. What they wait for in there was not found.

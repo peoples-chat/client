@@ -5,8 +5,8 @@
 
 use std::{collections::HashMap, sync::Mutex};
 
+use http::{Method, Request, Response};
 use marmot_app::{MediaUploadAttachmentRequest, MediaUploadRequest};
-use tauri::http::{Method, Request, Response};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -16,7 +16,7 @@ use tokio::{
 
 use super::*;
 use crate::{
-    commands::media_read::*,
+    api::media_read::*,
     media::read::{
         AttachmentControl, AttachmentDownloadPolicy, AttachmentLocalTarget, MediaAutoDownloadLevel,
         MediaAutoDownloadType, policy::follow, serve,
@@ -330,8 +330,8 @@ impl Kit {
             request = request.header("range", range);
         }
         let request = request.body(Vec::new()).expect("a request");
-        let session = self.app.state::<SessionState>();
-        serve::respond(&request, &self.owner, &session).await
+        let session = self.core.session();
+        serve::respond(&request, &self.owner, session).await
     }
 
     async fn served(&self, path: &str) -> (u16, Vec<u8>) {
@@ -466,7 +466,7 @@ async fn bytes_are_served_whole_and_in_ranges() {
     assert_eq!(kit.served(&path).await.0, 404);
     let old_scope = kit.address(&other, pages, "image/png");
     assert_eq!(kit.served(&old_scope).await.0, 200);
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(kit.served(&old_scope).await.0, 404);
     kit.owner.shut_down().await;
 }
@@ -477,12 +477,7 @@ async fn a_removed_attachment_is_downloaded_again_and_its_transfer_is_followed()
     let entries = kit.sent_files(&server).await;
     let target = target_of(&entries[0]);
     let (sender, mut messages) = mpsc::unbounded_channel();
-    let channel = SubscriptionChannel(Channel::<SubscriptionMessage<_>>::new(move |body| {
-        if let InvokeResponseBody::Json(text) = body {
-            let _ = sender.send(serde_json::from_str::<Value>(&text).expect("JSON"));
-        }
-        Ok(())
-    }));
+    let channel = Sent(sender);
     let opened = open_attachment_transfers(
         kit.core(),
         kit.id(),
@@ -933,7 +928,7 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
     let left = kit.handoff(target.clone(), "b").await.expect("opened");
     let left = lent(left["handoff"]["lease"].as_str().expect("a lease"));
     assert!(left.exists());
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     until(|| async { !left.exists() }).await;
     assert_eq!(code(kit.handoff(target, "c").await), "scopeClosed");
     kit.owner.shut_down().await;
@@ -944,17 +939,17 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
 struct Unprotecting(Mutex<Option<std::path::PathBuf>>);
 
 #[async_trait::async_trait]
-impl pc_domain::ports::Platform for Unprotecting {
-    fn phone_system(&self) -> Option<pc_domain::ports::platform::PhoneSystem> {
-        Some(pc_domain::ports::platform::PhoneSystem::Ios)
+impl crate::ports::Platform for Unprotecting {
+    fn phone_system(&self) -> Option<crate::ports::platform::PhoneSystem> {
+        Some(crate::ports::platform::PhoneSystem::Ios)
     }
 
-    async fn set_appearance(&self, _: pc_domain::ports::platform::Appearance) -> bool {
+    async fn set_appearance(&self, _: crate::ports::platform::Appearance) -> bool {
         false
     }
 
-    async fn camera_access(&self) -> pc_domain::ports::platform::CameraAccess {
-        pc_domain::ports::platform::CameraAccess::NotDetermined
+    async fn camera_access(&self) -> crate::ports::platform::CameraAccess {
+        crate::ports::platform::CameraAccess::NotDetermined
     }
 
     async fn open_app_settings(&self) -> bool {
@@ -975,7 +970,7 @@ impl pc_domain::ports::Platform for Unprotecting {
 /// A computer's "Save" (docs/desktop.md): the copy comes from the attachment server, as the web view's does.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_computer_saves_an_attachment_where_downloads_go_and_never_over_a_file_there() {
-    use pc_domain::{
+    use crate::{
         api::desktop::{SaveOutcome, save_attachment, set_always_ask_where_to_save},
         ports::desktop::testing::Scripted,
     };
@@ -998,8 +993,8 @@ async fn a_computer_saves_an_attachment_where_downloads_go_and_never_over_a_file
     });
     let core = Core::builder(
         kit.owner.clone(),
-        crate::commands::app::about(),
-        Arc::new(|_: pc_domain::ports::CoreEvent| {}),
+        crate::api::chats::command_tests::about(),
+        Arc::new(|_: crate::ports::CoreEvent| {}),
     )
     .desktop_shell(shell.clone())
     .build();
@@ -1024,7 +1019,7 @@ async fn a_computer_saves_an_attachment_where_downloads_go_and_never_over_a_file
             "Folder".to_owned(),
         )
     };
-    let saved = |outcome: Result<SaveOutcome, pc_domain::api::desktop::DesktopError>| match outcome
+    let saved = |outcome: Result<SaveOutcome, crate::api::desktop::DesktopError>| match outcome
         .expect("saved")
     {
         SaveOutcome::Saved { file_name } => file_name,
@@ -1071,8 +1066,8 @@ async fn a_copy_the_system_cannot_protect_is_taken_back_and_not_lent() {
     let system = Arc::new(Unprotecting::default());
     let core = Core::builder(
         kit.owner.clone(),
-        crate::commands::app::about(),
-        Arc::new(|_: pc_domain::ports::CoreEvent| {}),
+        crate::api::chats::command_tests::about(),
+        Arc::new(|_: crate::ports::CoreEvent| {}),
     )
     .platform(system.clone())
     .build();
@@ -1125,7 +1120,7 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
     assert_eq!(code(bad_group.await), "InvalidHex");
 
     kit.start_policy();
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     let page = attachment_history_page(kit.core(), kit.id(), kit.group_hex(), 1, None);
     let version = attachment_history_version(kit.core(), kit.id(), kit.group_hex(), None);
     for refused in [

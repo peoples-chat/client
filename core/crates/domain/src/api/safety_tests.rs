@@ -9,17 +9,12 @@ use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_app::{AccountSetupReadiness, AccountSetupRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager, State,
-    ipc::{Channel, InvokeResponseBody},
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
-    commands::{
-        chats::command_tests::{TURN, relay},
+    api::{
+        chats::command_tests::{Sent, TURN, about, relay},
         network::*,
         storage::*,
     },
@@ -29,7 +24,7 @@ use crate::{
     },
     scope::{ScopeAccount, SessionState},
     storage::{AttachmentKeepMedia, ChatStorageCursor, RetainedAttachmentsCursor},
-    subscriptions::{SubscriptionChannel, SubscriptionMessage, SubscriptionRegistry},
+    subscriptions::SubscriptionRegistry,
 };
 
 /// A key that has published nothing.
@@ -37,13 +32,13 @@ const STRANGER: &str = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b9
 
 type Messages = mpsc::UnboundedReceiver<Value>;
 
-/// Accounts on one relay and in one runtime, and the app's state around them.
+/// Accounts on one relay and in one runtime, and the core around them.
 struct Kit {
     _app_data: tempfile::TempDir,
     relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
+    core: crate::Core,
 }
 
 impl Kit {
@@ -57,18 +52,18 @@ impl Kit {
         config.deployment.moderation_label_namespace = Some("chat.peoples.test".to_owned());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .build(mock_context(noop_assets()))
-            .expect("build");
-        // The core, and its state in the app's hands for the commands that still take it from there.
-        crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+        // The folders are the test's own, as the app's are the app's.
+        let told = std::sync::Arc::new(|_: crate::ports::CoreEvent| {});
+        let core = crate::Core::builder(owner.clone(), about(), told)
+            .device_folder(Some(app_data.path().join("data")))
+            .cache_folder(Some(app_data.path().join("cache")))
+            .build();
         Self {
             _app_data: app_data,
             relay,
             _turn: turn,
             owner,
-            app,
+            core,
         }
     }
 
@@ -101,7 +96,7 @@ impl Kit {
 
     /// Makes an account the active one.
     async fn activate(&self, account: &ScopeAccount) -> U64Text {
-        let session: State<'_, SessionState> = self.app.state();
+        let session = self.session();
         let scope = session.activate(session.request(), account.clone()).await;
         scope.expect("activate").id().wire()
     }
@@ -114,20 +109,20 @@ impl Kit {
         (kit, account, scope)
     }
 
-    fn core(&self) -> &pc_domain::Core {
-        self.app.state::<pc_domain::Core>().inner()
+    fn core(&self) -> &crate::Core {
+        &self.core
     }
 
-    fn runtime(&self) -> State<'_, AppRuntime> {
-        self.app.state()
+    fn runtime(&self) -> &AppRuntime {
+        &self.owner
     }
 
-    fn session(&self) -> State<'_, SessionState> {
-        self.app.state()
+    fn session(&self) -> &SessionState {
+        self.core.session()
     }
 
-    fn registry(&self) -> State<'_, SubscriptionRegistry> {
-        self.app.state()
+    fn registry(&self) -> &SubscriptionRegistry {
+        self.core.registry()
     }
 
     async fn block(&self, scope: U64Text, person: &str) -> Result<(), OpenError> {
@@ -244,14 +239,9 @@ async fn until_async<F: Future<Output = bool>>(done: impl Fn() -> F) {
     .expect("in time");
 }
 
-fn channel<T>() -> (SubscriptionChannel<T>, Messages) {
+fn channel() -> (Sent, Messages) {
     let (sender, messages) = mpsc::unbounded_channel();
-    let channel = SubscriptionChannel(Channel::<SubscriptionMessage<T>>::new(move |body| {
-        if let InvokeResponseBody::Json(text) = body {
-            let _ = sender.send(serde_json::from_str(&text).expect("JSON"));
-        }
-        Ok(())
-    }));
+    let channel = Sent(sender);
     (channel, messages)
 }
 

@@ -360,3 +360,7 @@ pub async fn stop_call_screen(
 pub fn calls_available(_core: &Core) -> bool {
     calls::media::available()
 }
+
+#[cfg(test)]
+#[path = "calls_tests.rs"]
+mod command_tests;

@@ -259,3 +259,7 @@ pub async fn until_scope_closes<T>(
     scope.release_cancellation(cancellation);
     Ok(answer)
 }
+
+#[cfg(test)]
+#[path = "conversation_tests.rs"]
+pub(crate) mod command_tests;

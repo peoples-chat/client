@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A development build's secrets in files, under the whole back end. The files and the move out of the keychain are
-//! tested in the crate pc-marmot (`runtime/development_secrets_tests.rs`); this is the one test that needs the app's
+//! tested in the crate pc-marmot (`runtime/development_secrets_tests.rs`); this is the one test that needs the
 //! accounts. Nothing here opens the platform keychain.
 
 use std::sync::{

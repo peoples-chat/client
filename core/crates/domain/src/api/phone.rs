@@ -271,3 +271,7 @@ mod tests {
         assert_eq!(take_opened_link(&core), None);
     }
 }
+
+#[cfg(test)]
+#[path = "phone_tests.rs"]
+mod command_tests;

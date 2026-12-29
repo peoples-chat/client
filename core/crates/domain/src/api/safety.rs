@@ -401,3 +401,7 @@ async fn device<T: Send + 'static>(
     drop(lease);
     Ok(answer?)
 }
+
+#[cfg(test)]
+#[path = "safety_tests.rs"]
+mod command_tests;

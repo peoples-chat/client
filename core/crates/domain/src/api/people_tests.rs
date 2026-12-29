@@ -4,23 +4,21 @@
 
 use std::{sync::Arc, time::Duration};
 
+use crate::Core;
 use cgka_traits::TransportEndpoint;
 use marmot_app::{AccountRelayListBootstrap, AccountSetupRequest, GroupMemberResult};
-use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, core, relay},
+    api::chats::command_tests::{Sent, TURN, about, core, relay},
     people::{self, testing},
     runtime::{
         AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self as runtime_testing, MemorySecretStore},
     },
     scope::{AccountScope, ScopeAccount},
-    subscriptions::{SubscriptionChannel, SubscriptionMessage},
 };
 
 const STRANGER: &str = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
@@ -45,8 +43,8 @@ impl Kit {
         let relay = relay::TestRelay::start().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
         let owner = open(app_data.path(), relay.url()).await;
-        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+        let told = Arc::new(|_: crate::ports::CoreEvent| {});
+        let core = Core::builder(owner.clone(), about(), told)
             .people(testing::people(transport))
             .build();
         let account = create(&owner, relay.url()).await;
@@ -83,7 +81,7 @@ impl Kit {
             .expect("publish")
     }
 
-    async fn picture(&self, path: &str) -> tauri::http::Response<Vec<u8>> {
+    async fn picture(&self, path: &str) -> http::Response<Vec<u8>> {
         let set = percent_encoding::NON_ALPHANUMERIC;
         let path = percent_encoding::utf8_percent_encode(path, set);
         let path = format!("/{path}");
@@ -101,12 +99,7 @@ impl Kit {
         OpenError,
     > {
         let (sender, messages) = mpsc::unbounded_channel();
-        let channel = SubscriptionChannel(Channel::<SubscriptionMessage<_>>::new(move |body| {
-            if let InvokeResponseBody::Json(text) = body {
-                let _ = sender.send(serde_json::from_str(&text).expect("JSON"));
-            }
-            Ok(())
-        }));
+        let channel = Sent(sender);
         let opened = open_user_search(
             self.core(),
             self.scope(),
@@ -611,7 +604,7 @@ async fn avatars_are_asked_for_16_at_a_time() {
     assert_eq!(assets[0].target, target);
     assert_eq!(
         assets[0].availability,
-        crate::chats::AvatarAvailability::Missing
+        crate::chats::list::AvatarAvailability::Missing
     );
     if let Some(reference) = &assets[0].reference {
         let path = format!("{}/asset/0/{reference}", kit.scope());
@@ -636,7 +629,7 @@ async fn a_picture_that_is_not_base64_is_not_uploaded() {
 #[test]
 fn both_outcomes_cross_as_the_front_end_expects_them() {
     let account = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
-    let core = crate::commands::chats::command_tests::unopened_core();
+    let core = crate::api::chats::command_tests::unopened_core();
     let member = normalize_member_ref(&core, account.into()).expect("member");
     assert_eq!(
         serde_json::to_value(member).expect("serialise"),

@@ -5,7 +5,7 @@ column is where it is at the end of phase 2. Phase 1 makes the moves; phase 2 em
 
 Rules for every move:
 
-- A file's tests move with it: `x_tests.rs` beside `x.rs`, `command_tests.rs` beside the area it tests.
+- A file's tests move with it: `x_tests.rs` beside `x.rs`, `command_tests.rs` beside the commands it tests (in the core: `api/<area>_tests.rs`).
 - A file keeps its header: the SPDX line and the line that names its White Noise source.
 - A file that names Tauri and has rules is split: the rules go to the crate named here, the Tauri part stays in the
   shell or goes to `pc-tauri`. The table says "split" and how.
@@ -149,7 +149,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `key_export/mod.rs`, `file.rs` | `identity/key_export/` | Done with `DesktopShell` (P2.2i): the save panel is the port's, the share sheet `Picker`'s. `clipboard.rs` (`arboard`) stays in the shell behind `Pasteboard` |
 | `devices/` | `identity/devices/` | Done in P1.9d; the events of `events.rs` and `launch` were cut in P2.0b |
 | `linking/device.rs` | `identity/linking/device.rs` | `CodeLinkChanged`; 32 Tauri lines, the most of any domain file |
-| `chats/` | `chats/list/` | Done in P1.9a. `command_tests.rs` stays with the commands. The conversion of a `StickerRef` to MDK's, which was in `stickers/mod.rs`, is beside the type |
+| `chats/` | `chats/list/` | Done in P1.9a. `command_tests.rs` stayed with the commands and is `api/chats_tests.rs` since P2.4h. The conversion of a `StickerRef` to MDK's, which was in `stickers/mod.rs`, is beside the type |
 | `groups/`, `groups/lifecycle/` | `chats/groups/` | Done in P1.9d; the events of `lifecycle/events.rs` and `launch` were cut in P2.0b |
 | `invites/` | `chats/invites/` | Done in P1.9d; `InviteJoined` and `launch` were cut in P2.0b |
 | `people/` | `chats/people/` | Done in P1.9d. `serve_avatar` is the app's `schemes.rs` since P2.0b (D5); `reqwest` moved with it and goes behind the port `Fetch` (P2.2). The answers its tests fetch are `people::testing`, behind `test-support` |
@@ -158,7 +158,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `messages/` | `conversation/messages/` | Done in P1.9d |
 | `mutations/` | `conversation/mutations/` | Done in P1.9d; `MessagesExpired` and `sweep::launch` were cut in P2.0b |
 | `polls/`, `forward/` | `conversation/polls/`, `forward/` | Done in P1.9d |
-| `search/` | `conversation/search/` | Done in P1.9c. `command_tests.rs` stays with the commands |
+| `search/` | `conversation/search/` | Done in P1.9c. `command_tests.rs` stayed with the commands and is `api/search_tests.rs` since P2.4h |
 | `link_previews/` | `conversation/link_previews/` | Done in P1.9d; `launch` was cut in P2.0b. `reqwest` moved with it and goes behind `Fetch` (P2.2) |
 | `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | Done in P1.9d. `stickers::pictures::serve` is the app's `schemes.rs` since P2.0b (D5) |
 | `media/read/` | `media/read/` | Done in P1.9d. `serve.rs` followed in P2.5 (D5), without Tauri's side of the scheme, which is the shell's `schemes.rs`; its test of the page's content policy reads `tauri.conf.json` and is there too. `handoff.rs` named `objc2_foundation` for the protection of a copy on a locked iPhone: `handoff::open` is given it, and it is the shell's `media/read/protection.rs`, later a method of `Picker`. The events and `policy::launch` went in P2.0b |
@@ -169,7 +169,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `radio/notice.rs` | `radio/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::radio_text` (since P2.2i the core's `notify::desktop_follow::radio_text`) or `plugins::notify::radio_text`. Since P2.2l the core chooses (`notify/notices.rs`), and the phone's is `notify::local::radio_text` |
 | `calls/mod.rs`, `history.rs` | `calls/` | Done in P1.9d. `system.rs` and `android.rs` stay in the shell. The engine's feature `calls-media` is chosen by the app, whose manifest names `pc-calls` for that |
 | `calls/notice.rs` | `calls/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::missed_call` (since P2.2i the core's `notify::desktop_follow::missed_call`) or `plugins::notify::missed_call`. Since P2.2l the core chooses (`notify/notices.rs`), and the phone's is `notify::local::missed_call` |
-| `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
+| `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stayed with the commands and is `api/notifications_tests.rs` since P2.4h |
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `off.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | Since P2.2j; `wake/` since P2.6c, with its tests. `flow.rs`, `off.rs` and `types.rs` used the push and notify plugins' types: they are defined in `ports/push.rs`, and the shell converts. The push server's key is read at compile time (`scripts/build.ts`) by the shell (`push/mod.rs`), which gives it to `config.rs` |
 | `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Done in P2.6b. They used `tauri_plugin_notify`'s types: defined in `ports/notifier.rs`, and the shell converts (`plugins/notify/convert.rs`) |
@@ -209,7 +209,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `radio/mock.rs`, `calls/fake_media.rs` | They stay in `pc-meshcore` and `pc-calls`: the mock is written against the radio's own checks, which are not public, and `pc-calls`' unit tests use the fake engine. The kit names them `radio` and `calls` (P1.8) |
 | `radio/fake_state.rs` | In `pc-domain`'s `radio/` since P1.9a, behind `test-support` |
 | `src-tauri/examples/relay.rs` | `examples/relay.rs`. Done in P1.8; `scripts/test-e2e.ts` builds it with `-p pc-testkit`, and the dev host starts it |
-| The `Kit` each `command_tests.rs` builds | `kit.rs`, once the tests call `api` functions (P2.4) |
+| The `Kit` each `command_tests.rs` builds | Not here. The tests of the commands are unit tests of `pc-domain` since P2.4h (`api/<area>_tests.rs`), and their kits build a `Core`: they stay beside the tests. What they share (the relay's name, the turn, a quiet core, the sink of a window's messages) is in `api/chats_tests.rs` |
 
 Tests of two clients (`src-tauri/tests/two_clients.rs`, `invites.rs`, `calls.rs`, `call_mesh.rs`, `radio_records.rs`,
 `radio_sending.rs`, `radio_transport/`, `notification_actions.rs`, `wake.rs`) go to `core/crates/domain/tests/`.

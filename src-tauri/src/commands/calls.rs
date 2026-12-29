@@ -6,7 +6,3 @@
 pub use pc_domain::api::calls::*;
 
 pc_domain::calls_api!(table_commands $);
-
-#[cfg(test)]
-#[path = "../calls/command_tests.rs"]
-mod command_tests;

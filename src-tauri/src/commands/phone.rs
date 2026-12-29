@@ -8,8 +8,3 @@
 pub use pc_domain::api::phone::*;
 
 pc_domain::phone_api!(table_commands $);
-
-// Not in this folder: every file here is an area.
-#[cfg(test)]
-#[path = "../plugins/phone_tests.rs"]
-mod tests;

@@ -165,11 +165,16 @@
         "zeroize"
       ],
       "devDependencies": [
+        "image",
         "meshcore-rs",
         "nostr-sdk",
         "pc-linking",
         "pc-marmot",
+        "pc-media",
+        "pc-testkit",
         "peoples-chat-fake-radio",
+        "rusqlite",
+        "sonar-stickers",
         "storage-sqlite",
         "tempfile",
         "tokio"
@@ -217,8 +222,8 @@
     }
   },
   "shell": {
-    "rustLines": 23100,
-    "filesNamingProtocolCrates": 21
+    "rustLines": 9400,
+    "filesNamingProtocolCrates": 3
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

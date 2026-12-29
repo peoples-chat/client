@@ -394,3 +394,7 @@ pub async fn open_protected_key(
         .await
         .unwrap_or(ProtectedKeyOutcome::NotAKey)
 }
+
+#[cfg(test)]
+#[path = "onboarding_tests.rs"]
+mod command_tests;

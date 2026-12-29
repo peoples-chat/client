@@ -4,7 +4,7 @@
 //! Thread messages over a real runtime and a relay in this process, never a public one.
 
 use super::*;
-use crate::{commands::threads::*, messages::SendSummary};
+use crate::{api::threads::*, messages::SendSummary};
 
 type Sent = Result<SendSummary, OpenError>;
 
@@ -124,7 +124,7 @@ async fn a_closed_scope_sends_nothing_in_a_thread() {
     let kit = Kit::new(1).await;
     let (_, _messages, screen) = kit.open_live(latest(), 50).await;
     let root = screen.order().last().expect("a message").clone();
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(
         code(kit.thread(&root, "text", Vec::new()).await),
         "scopeClosed"

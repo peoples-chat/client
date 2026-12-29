@@ -64,6 +64,9 @@ url = "2.5"
 zeroize = "1"
 
 [dev-dependencies]
+# The tests of sending attachments make their own pictures (api/media_write_tests.rs). The version and codecs pc-media
+# has.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 # A relay in the test's own process, for the tests of accounts, signers and people. MDK builds the same crate with the
 # same feature.
 nostr-sdk = { workspace = true, features = ["local-relay"] }
@@ -74,7 +77,17 @@ meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"]
 # The fake relay of the linking flows' tests, for the tests of identity/linking/device.rs.
 pc-linking = { path = "../linking", features = ["test-support"] }
 pc-marmot = { path = "../marmot", features = ["test-support"] }
+# The small films the tests of attachments make (media::write names the crate's items again).
+pc-media = { path = "../media", features = ["test-support"] }
+# The relay the tests of the commands run over (api/*_tests.rs): the one of the two-client tests, which can be made to
+# refuse, to stall and to go offline. The kit names nothing of this crate, so there is no circle.
+pc-testkit = { path = "../testkit" }
 peoples-chat-fake-radio = { path = "../fake-radio" }
+# To open an account's database in the two-device test of #466 and take a chat's media secrets away, as on a device that
+# never kept them (api/devices_tests.rs). MDK links the same version (SQLCipher through its patched libsqlite3-sys).
+rusqlite = { version = "0.41.1", default-features = false }
+# The sticker packs' format, as MDK links it, to publish packs in tests (api/stickers_tests.rs).
+sonar-stickers = "0.1"
 # The search's tests read a real store of MDK's, in memory.
 storage-sqlite = { workspace = true, features = ["test-support"] }
 tempfile = "3.27.0"

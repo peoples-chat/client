@@ -2,8 +2,6 @@
 //! The one `marmot-app` runtime in the app. How it is configured, opened, started, suspended and closed is the crate
 //! pc-marmot's (`runtime` there, named again here); what needs Tauri is here: the launch. See docs/runtime.md.
 
-#[cfg(test)]
-mod keychain_tests;
 pub(crate) mod launch;
 
 pub use pc_marmot::runtime::*;

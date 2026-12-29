@@ -5,8 +5,3 @@
 pub use pc_domain::api::group_lifecycle::*;
 
 pc_domain::group_lifecycle_api!(table_commands $);
-
-// Not in this folder: every file here is an area.
-#[cfg(test)]
-#[path = "../groups/lifecycle/command_tests.rs"]
-mod command_tests;

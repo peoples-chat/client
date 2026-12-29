@@ -175,7 +175,7 @@ machine), `src/notify-plugin.test.ts` (what the native halves promise, read as t
 `core/crates/domain/src/api/local_notifications.rs` (the commands and the flows over a scripted phone: the order at the
 start, a tap, a read, a refusal, an action that fails, and a missed call and a text over the radio),
 `src-tauri/src/plugins/notify/convert.rs` (what the native halves read and write, field for field),
-`src-tauri/src/plugins/notify/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
+`core/crates/domain/src/notify/local/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
 process's poster, the rules, one follower per process), `android/src/test/…/PostingTest.kt` (the waiting ones, and the
 JNI signature both sides hold to), `LocalNotifications.test.tsx` (the page,
 with the fake back end: `fakePhone({ notificationRoutes })` holds taps, `notificationFocus` what the page said). The native

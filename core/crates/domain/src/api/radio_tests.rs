@@ -7,17 +7,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::Core;
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
-use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, relay},
+    api::chats::command_tests::{Sent, TURN, about, relay},
     error::CommandError,
     radio::{
         self, MockMesh, MockPorts, RadioPairingProblem, scope::RadioPortsState, view::ChatReachView,
@@ -27,7 +26,6 @@ use crate::{
         testing::{self, MemorySecretStore},
     },
     scope::ScopeAccount,
-    subscriptions::SubscriptionChannel,
 };
 
 type Messages = mpsc::UnboundedReceiver<Value>;
@@ -63,8 +61,8 @@ impl Kit {
         let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+        let told = Arc::new(|_: crate::ports::CoreEvent| {});
+        let core = Core::builder(owner.clone(), about(), told)
             .radio_ports(state)
             .build();
         Self {
@@ -174,12 +172,7 @@ impl Kit {
         scope: U64Text,
     ) -> (Result<OpenedSubscription<RadioChange>, OpenError>, Messages) {
         let (sender, messages) = mpsc::unbounded_channel();
-        let channel = SubscriptionChannel(Channel::new(move |body| {
-            if let InvokeResponseBody::Json(text) = body {
-                let _ = sender.send(serde_json::from_str(&text).expect("JSON"));
-            }
-            Ok(())
-        }));
+        let channel = Sent(sender);
         let opened = open_radio_changes(self.core(), scope, Box::new(channel)).await;
         (opened, messages)
     }

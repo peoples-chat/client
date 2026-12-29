@@ -530,3 +530,7 @@ impl Asked {
         Ok(GroupMutationResult::new(summary, after))
     }
 }
+
+#[cfg(test)]
+#[path = "groups_tests.rs"]
+pub(crate) mod command_tests;

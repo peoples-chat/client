@@ -7,38 +7,57 @@ use std::{sync::Arc, time::Duration};
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::{AccountSetupRequest, AppError};
-use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
+    Core,
+    api::app::AppInfo,
     ids::group_id_from_hex,
     runtime::{
         AppRuntime, MarmotHost, RuntimeOwner, RuntimePhase,
         testing::{self, MemorySecretStore},
     },
     scope::{AccountScope, ScopeAccount, SessionState},
-    subscriptions::{SubscriptionChannel, SubscriptionMessage, SubscriptionRegistry},
+    subscriptions::{MessageSink, SubscriptionMessage, SubscriptionRegistry},
 };
 
 /// The relay of the two-client tests, under the name the command tests have for it.
-pub(in crate::commands) mod relay {
+pub(in crate::api) mod relay {
     pub use pc_testkit::two_clients::TestRelay;
 }
 
 /// As `accounts::testing::TURN`: for plain `cargo test`. Nobody waits when each test is its own process.
-pub(in crate::commands) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(in crate::api) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// A core over a runtime that tells nobody what happens, for the command tests that need nothing of Tauri.
-pub(in crate::commands) fn core(owner: &AppRuntime) -> Core {
-    let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-    Core::builder(owner.clone(), crate::commands::app::about(), told).build()
+/// What a test's core says its build is.
+pub(in crate::api) fn about() -> AppInfo {
+    AppInfo {
+        version: "0.0.0".to_owned(),
+        mdk_version: "0.0.0".to_owned(),
+        mdk_commit: "test".to_owned(),
+    }
+}
+
+/// A core over a runtime that tells nobody what happens.
+pub(in crate::api) fn core(owner: &AppRuntime) -> Core {
+    let told = Arc::new(|_: crate::ports::CoreEvent| {});
+    Core::builder(owner.clone(), about(), told).build()
+}
+
+/// Where a test's subscription sends: every message as the JSON the page gets.
+pub(in crate::api) struct Sent(pub(in crate::api) mpsc::UnboundedSender<Value>);
+
+impl<T: serde::Serialize + Send + 'static> MessageSink<T> for Sent {
+    fn send(&self, message: SubscriptionMessage<T>) -> bool {
+        let _ = self.0.send(serde_json::to_value(message).expect("JSON"));
+        true
+    }
 }
 
 /// A core over a runtime that was never opened, for the commands that ask nothing of it.
-pub(in crate::commands) fn unopened_core() -> Core {
+pub(in crate::api) fn unopened_core() -> Core {
     let config = testing::config(Vec::new(), MemorySecretStore::default());
     core(&RuntimeOwner::new(MarmotHost::new(None, config)))
 }
@@ -114,12 +133,7 @@ impl Kit {
         rows: Option<u32>,
     ) -> Result<(OpenedSubscription<ChatListWindowUpdate>, Messages), OpenError> {
         let (sender, messages) = mpsc::unbounded_channel();
-        let channel = SubscriptionChannel(Channel::<SubscriptionMessage<_>>::new(move |body| {
-            if let InvokeResponseBody::Json(text) = body {
-                let _ = sender.send(serde_json::from_str(&text).expect("JSON"));
-            }
-            Ok(())
-        }));
+        let channel = Sent(sender);
         let opened = open_chat_list_window(
             self.core(),
             self.scope(),

@@ -333,3 +333,7 @@ mod tests {
         assert_eq!(system.prompts.load(Ordering::SeqCst), 0);
     }
 }
+
+#[cfg(test)]
+#[path = "linking_tests.rs"]
+mod command_tests;

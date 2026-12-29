@@ -12,9 +12,7 @@ use tokio::net::TcpListener;
 
 use super::{attachments::MediaServer, *};
 use crate::{
-    commands::{
-        media_read::attachment_history_page, media_write::*, messages::selected_message_draft,
-    },
+    api::{media_read::attachment_history_page, media_write::*, messages::selected_message_draft},
     media::write::{
         DraftAttachmentRequest,
         chosen::ChosenFiles,
@@ -25,7 +23,7 @@ use crate::{
     },
     runtime::OpenRuntime,
 };
-use pc_domain::{media::share::PickedFiles, ports::picker::Picked};
+use crate::{media::share::PickedFiles, ports::picker::Picked};
 
 const PRIVATE: &[u8] = b"PRIVATE-EXIF-NOTE";
 
@@ -727,7 +725,7 @@ async fn a_sent_video_carries_its_size() {
 /// whole, and the send goes out with one video.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
-    use crate::commands::messages::save_message_draft_inputs_if_revision;
+    use crate::api::messages::save_message_draft_inputs_if_revision;
     use crate::media::write::video_dim::sample::{UPRIGHT, video};
     use crate::messages::MessageDraftAttachmentInput;
     let (_server, kit) = MediaServer::kit().await;
@@ -739,43 +737,13 @@ async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
     std::fs::write(&source, &body).expect("write");
     let mut handles = Vec::new();
     for folder in ["A", "B"] {
-        // On a Mac, the picker's own copies (PhotosPicker.swift), as two picks of the same video make them.
-        #[cfg(target_os = "macos")]
-        let handle = {
-            let _ = folder;
-            let mut told = None;
-            let paths = [source.to_string_lossy().into_owned()];
-            let media = tauri_plugin_share::copy_as_picked(&paths, |kinds| told = Some(kinds))
-                .await
-                .expect("copied");
-            assert_eq!(
-                told,
-                Some(vec![tauri_plugin_share::PickingKind::Video]),
-                "told before the copy"
-            );
-            assert_eq!(media.failed, 0);
-            assert_eq!(media.files.len(), 1, "one pick, one file");
-            let file = &media.files[0];
-            assert_eq!(
-                (
-                    file.file_name.as_str(),
-                    file.media_type.as_str(),
-                    file.byte_count
-                ),
-                ("IMG_0003.mov", "video/quicktime", body.len() as u64)
-            );
-            let files = crate::plugins::share::picked_media(media).files;
-            copies.keep(files).remove(0).handle
-        };
-        // Elsewhere, what the picker writes: a folder of its own with the same name and bytes.
-        #[cfg(not(target_os = "macos"))]
-        let handle = {
-            let dir = picked.path().join(folder);
-            std::fs::create_dir_all(&dir).expect("dir");
-            let path = dir.join("IMG_0003.MOV");
-            std::fs::write(&path, &body).expect("write");
-            pick(&copies, &path)
-        };
+        // What a picker writes: a folder of its own with the same name and bytes. (A Mac's own copies are tested where
+        // its picker is, in the app: media/write/draft_tests.rs.)
+        let dir = picked.path().join(folder);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("IMG_0003.MOV");
+        std::fs::write(&path, &body).expect("write");
+        let handle = pick(&copies, &path);
         let path = copies.path(&handle).expect("kept");
         assert_eq!(std::fs::read(&path).expect("the copy"), body);
         handles.push((handle, path));
@@ -992,7 +960,7 @@ async fn an_upload_can_be_followed_and_cancelled() {
 #[test]
 fn the_limits_are_given_as_white_noise_has_them() {
     let limits = json(media_upload_limits(
-        &crate::commands::chats::command_tests::unopened_core(),
+        &crate::api::chats::command_tests::unopened_core(),
     ));
     assert_eq!(limits["maxAttachmentCount"], 10);
     assert_eq!(limits["maxImageSourceBytes"], 50 * 1024 * 1024);
@@ -1228,7 +1196,7 @@ async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
 #[test]
 fn a_video_may_be_picked_larger_where_it_is_shrunk() {
     let limits = json(media_upload_limits(
-        &crate::commands::chats::command_tests::unopened_core(),
+        &crate::api::chats::command_tests::unopened_core(),
     ));
     assert_eq!(limits["maxVideoSendBytes"], 100 * 1024 * 1024);
     let expected: u64 = if cfg!(any(target_os = "macos", target_os = "ios")) {
@@ -1237,85 +1205,4 @@ fn a_video_may_be_picked_larger_where_it_is_shrunk() {
         100 * 1024 * 1024
     };
     assert_eq!(limits["maxVideoSourceBytes"], expected);
-}
-
-/// #1084: a real 1080p video, picked on a Mac (the Photos picker's copy) or chosen in its open panel, goes into the draft
-/// made 720p by AVFoundation, as MP4 under its own name with `.mp4`, smaller than it was, with the size it is shown at.
-#[cfg(target_os = "macos")]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_1080p_video_goes_into_the_draft_made_720p_on_a_mac() {
-    use crate::media::write::shrink_apple::AppleShrinker;
-    use tauri_plugin_share::shrink::sample::{Sample, write_sample_video};
-    let (_server, kit) = MediaServer::kit().await;
-    let (staging, folder) = (
-        tempfile::tempdir().expect("dir"),
-        tempfile::tempdir().expect("dir"),
-    );
-    let mut paths = Vec::new();
-    for name in ["IMG_0004.MOV", "From-Files.mov"] {
-        let path = folder.path().join(name);
-        let sample = Sample {
-            path: path.to_string_lossy().into_owned(),
-            width: 1920,
-            height: 1080,
-            seconds: 2.0,
-            frame_rate: 30,
-            bit_rate: 9_000_000,
-            codec: "hevc".to_owned(),
-            location: Some("+55.67594+012.56553+010.000/".to_owned()),
-            upright: false,
-        };
-        assert!(write_sample_video(&sample).await, "the sample was written");
-        paths.push(path);
-    }
-    let source = std::fs::metadata(&paths[0]).expect("source").len();
-    let copies = PickedFiles::default();
-    let chosen = ChosenFiles::default();
-    let (files, _) = chosen.keep(vec![paths[1].clone()]);
-    let requests = [
-        json!({
-            "attachmentId": "v1",
-            "source": { "type": "picked", "handle": pick(&copies, &paths[0]) },
-            "fileName": "IMG_0004.MOV",
-            "mediaType": "video/quicktime",
-            "durationSeconds": null,
-        }),
-        json!({
-            "attachmentId": "v2",
-            "source": { "type": "chosen", "handle": files[0].handle },
-            "fileName": "From-Files.mov",
-            "mediaType": "video/quicktime",
-            "durationSeconds": null,
-        }),
-    ];
-    let shrinker = AppleShrinker::default();
-    let mut staged = Value::Null;
-    for (request, transfer) in requests.into_iter().zip(["shrink-1", "shrink-2"]) {
-        let (current, _) = current_draft(&kit).await;
-        staged = stage_encoding(
-            &kit,
-            staging.path(),
-            (&copies, &chosen),
-            Some(&shrinker),
-            current,
-            request,
-            transfer,
-        )
-        .await
-        .expect("staged");
-        assert_eq!(staged["type"], "staged", "{staged}");
-    }
-    let attachments = staged["draft"]["draft"]["mediaAttachments"]
-        .as_array()
-        .expect("attachments");
-    assert_eq!(attachments.len(), 2);
-    for (attachment, name) in attachments.iter().zip(["IMG_0004.mp4", "From-Files.mp4"]) {
-        assert_eq!(attachment["mediaType"], "video/mp4", "{attachment}");
-        assert_eq!(attachment["fileName"], name);
-        assert_eq!(attachment["dim"], "1280x720");
-        let size = attachment["plaintextSize"].as_u64().expect("size");
-        assert!(size * 2 < source, "{size} of {source}");
-    }
-    // Nothing of ours is left once MDK has its copies.
-    assert_eq!(staged_files(staging.path()), 0);
 }

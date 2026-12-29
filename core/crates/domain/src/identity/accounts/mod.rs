@@ -728,5 +728,8 @@ pub mod testing {
     pub static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 }
 
+/// A development build's secrets in files, under the accounts.
+#[cfg(test)]
+mod keychain_tests;
 #[cfg(test)]
 mod tests;

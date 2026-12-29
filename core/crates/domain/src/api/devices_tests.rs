@@ -12,16 +12,12 @@ use cgka_traits::TransportEndpoint;
 use marmot_app::{AccountSetupRequest, AppError, MediaUploadAttachmentRequest, MediaUploadRequest};
 use nostr::prelude::{Keys, ToBech32};
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager, State,
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 use zeroize::Zeroizing;
 
 use super::*;
 use crate::{
     accounts::{Accounts, Notice},
-    commands::{
+    api::{
         chats::command_tests::{TURN, relay::TestRelay},
         conversation::command_tests::attachments::MediaServer,
         groups::command_tests::{Kit, code, settled, wire},
@@ -61,9 +57,7 @@ fn slot(byte: &str) -> String {
 struct Device {
     _app_data: tempfile::TempDir,
     owner: AppRuntime,
-    /// For the commands that still take Tauri's state: the runtime and the core's session.
-    app: App<MockRuntime>,
-    core: pc_domain::Core,
+    core: crate::Core,
     scope: U64Text,
     account: ScopeAccount,
     told: Arc<Mutex<Vec<Told>>>,
@@ -109,15 +103,10 @@ impl Device {
             account_ref: account.label,
             account_id_hex: account.account_id_hex,
         };
-        let core = crate::commands::chats::command_tests::core(&owner);
+        let core = crate::api::chats::command_tests::core(&owner);
         let session = core.session();
         let scope = session.activate(session.request(), account.clone()).await;
         let scope = scope.expect("activate").id().wire();
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session.clone())
-            .build(mock_context(noop_assets()))
-            .expect("build");
         let noticed: Arc<Mutex<Vec<Notice>>> = Arc::default();
         let noticing = noticed.clone();
         let accounts = Accounts::new(Arc::new(move |notice| {
@@ -126,7 +115,6 @@ impl Device {
         Self {
             _app_data: app_data,
             owner,
-            app,
             core,
             scope,
             account,
@@ -136,16 +124,16 @@ impl Device {
         }
     }
 
-    fn core(&self) -> &pc_domain::Core {
+    fn core(&self) -> &crate::Core {
         &self.core
     }
 
-    fn runtime(&self) -> State<'_, AppRuntime> {
-        self.app.state()
+    fn runtime(&self) -> &AppRuntime {
+        &self.owner
     }
 
-    fn session(&self) -> State<'_, SessionState> {
-        self.app.state()
+    fn session(&self) -> &SessionState {
+        self.core.session()
     }
 
     async fn snapshot(&self) -> Value {
@@ -348,7 +336,7 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     assert!(second.session().active_scope().is_some());
     second
         .accounts
-        .leave_unlinked(&second.runtime(), &second.session(), &account)
+        .leave_unlinked(second.runtime(), second.session(), &account)
         .await;
     assert!(second.session().active_scope().is_none());
     assert_eq!(second.requests().await, json!([]));

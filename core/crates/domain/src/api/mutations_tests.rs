@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::{
-    commands::{mutations::*, polls::*},
+    api::{mutations::*, polls::*},
     conversation::PollType,
     messages::SendSummary,
     mutations::{RetentionSweepReport, sweep},
@@ -216,7 +216,7 @@ impl Kit {
 
     /// The account the commands are for from here on.
     async fn switch_to(&mut self, account: &str) {
-        let session = self.app.state::<SessionState>();
+        let session = self.core.session();
         let account = ScopeAccount {
             account_ref: account.to_owned(),
             account_id_hex: account.to_owned(),
@@ -500,7 +500,7 @@ async fn messages_disappear_by_the_groups_timer() {
     assert_eq!(early["groups"][0]["prunedMessages"], 0);
     tokio::time::sleep(Duration::from_millis(8_500)).await;
     // The pass the app makes by itself. MDK does not tell the open window, so it says which groups to open again.
-    let runtime = kit.app.state::<AppRuntime>().inner().clone();
+    let runtime = kit.owner.clone();
     let expired = sweep::sweep_accounts(&runtime).await;
     assert_eq!(expired.len(), 1);
     assert_eq!(
@@ -828,7 +828,7 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
         assert_eq!(kit.owner.state().phase, RuntimePhase::Running, "{user}");
     }
 
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     let single = PollType::SingleChoice;
     for refused in [
         code(kit.edit_sent(&id, "text").await),

@@ -364,3 +364,7 @@ pub async fn retry_hydrate_quarantined_group(
         .retry_hydrate_quarantined_group(asked.account(), &group_id);
     Ok(recovered.await?)
 }
+
+#[cfg(test)]
+#[path = "group_lifecycle_tests.rs"]
+mod command_tests;

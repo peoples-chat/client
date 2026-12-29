@@ -85,7 +85,7 @@ describe("the backups plan", () => {
   });
 
   it("names files of this repository that exist", () => {
-    const named = [...plan.matchAll(/`((?:src-tauri|plugins|scripts|src\/features)\/[\w./-]+\.\w+)(?::[\d-]+)?`/g)].map((match) => match[1] ?? "");
+    const named = [...plan.matchAll(/`((?:src-tauri|core|plugins|scripts|src\/features)\/[\w./-]+\.\w+)(?::[\d-]+)?`/g)].map((match) => match[1] ?? "");
     expect(named.length).toBeGreaterThan(5);
     expect(named.filter((path) => !existsSync(path))).toEqual([]);
     const linked = [...plan.matchAll(/\]\(([\w-]+\.md)(?:#[\w-]+)?\)/g)].map((match) => `docs/${match[1] ?? ""}`);

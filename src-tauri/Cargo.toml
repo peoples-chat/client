@@ -63,9 +63,6 @@ http = "1"
 # The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
 transport-nostr-adapter = { workspace = true }
 hex = "0.4"
-# Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
-# Tauri already link: no new crate.
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 # What the radio's modules note (src/radio/), as pc-meshcore and meshcore-rs themselves do. The version Tauri and
 # meshcore-rs link.
 log = "0.4"
@@ -217,24 +214,14 @@ nostr-sdk = { workspace = true, features = ["local-relay"] }
 # The relays the two spikes build for themselves (tests/handle_spike.rs, nickname_spike.rs). The crate and version the
 # two-client tests' relay in pc-testkit has, as MDK's own tests.
 nostr-relay-builder = "0.44"
-# The sticker packs' format, as MDK links it, to publish packs in tests.
-sonar-stickers = "0.1"
 specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
-# To open an account's database in the two-device test of #466 and take a chat's media secrets away, as on a device that
-# never kept them. MDK links the same version (SQLCipher through its patched libsqlite3-sys): no new crate in the lockfile.
-rusqlite = { version = "0.41.1", default-features = false }
 # Fake MeshCore companion radios over TCP (../core/crates/fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
-# A test of linked devices opens an account's database with the key MDK derives for it (src/devices/command_tests.rs).
-# The version pc-domain and pc-linking link.
-hkdf = "0.12"
-# The small films the tests of attachments make (pc_domain's media::write names the crate's items again).
-pc-media = { path = "../core/crates/media", features = ["test-support"] }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
 # subscriptions read from a scripted one (subscriptions::testing).
 pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }

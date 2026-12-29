@@ -502,3 +502,7 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+/// In a process without the page, over a real runtime and a relay in this process.
+#[cfg(test)]
+mod process_tests;

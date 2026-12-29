@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::{
-    commands::search::{conversation_search_matches, search_messages},
+    api::search::{conversation_search_matches, search_messages},
     search::{ConversationSearchMatch, MessageSearchHit},
 };
 
@@ -85,7 +85,7 @@ async fn messages_are_searched_where_they_are_stored() {
             "InvalidHex"
         );
     }
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(
         code(
             kit.search_all(std::slice::from_ref(&group), &["lunch"])

@@ -416,3 +416,7 @@ where
     handle.publish(Fed::Native(snapshot));
     Ok(sequence)
 }
+
+#[cfg(test)]
+#[path = "chats_tests.rs"]
+pub(crate) mod command_tests;

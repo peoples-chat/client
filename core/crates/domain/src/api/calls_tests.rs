@@ -264,14 +264,15 @@ async fn in_a_group_call_each_camera_reaches_the_web_view_in_turn() {
     assert!(quiet.is_err());
 }
 
-/// The app offers calls where the build has a media engine (#997): every build with `calls-media`, Android's too once
-/// the activity started the engine (#1050; `android.rs`, not run on the host).
+/// The app offers calls where the build has a media engine (#997), Android's too once the activity started the engine
+/// (#1050; `android.rs`, not run on the host). Which builds have one is the app's to say, and tested there
+/// (src-tauri/src/calls/mod.rs).
 #[test]
 fn calls_are_offered_where_the_build_has_an_engine() {
-    assert!(crate::calls::media::HAS_ENGINE == cfg!(feature = "calls-media"));
-    let core = crate::commands::chats::command_tests::unopened_core();
+    let core = crate::api::chats::command_tests::unopened_core();
     #[cfg(not(target_os = "android"))]
-    assert_eq!(super::calls_available(&core), cfg!(feature = "calls-media"));
-    #[cfg(all(feature = "calls-media", target_os = "macos"))]
-    assert!(super::calls_available(&core), "a Mac build makes calls");
+    assert_eq!(
+        super::calls_available(&core),
+        crate::calls::media::HAS_ENGINE
+    );
 }

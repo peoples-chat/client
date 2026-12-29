@@ -16,8 +16,8 @@ use tokio::{
 
 use super::*;
 use crate::{
-    chats::StickerRef,
-    commands::{emoji::*, stickers::*},
+    api::{emoji::*, stickers::*},
+    chats::list::StickerRef,
     runtime::RuntimePhase,
     stickers::pictures,
 };
@@ -185,8 +185,8 @@ impl Kit {
     /// What the web view gets at the picture's address.
     fn shown(&self, scope: U64Text, picture: &Value) -> (u16, Vec<u8>) {
         let picture = picture.as_str().expect("a picture");
-        let session = self.app.state::<SessionState>();
-        let response = pictures::respond(&format!("/{scope}/{picture}"), Some(&session));
+        let session = self.core.session();
+        let response = pictures::respond(&format!("/{scope}/{picture}"), Some(session));
         (response.status().as_u16(), response.body().clone())
     }
 }
@@ -330,7 +330,7 @@ async fn an_install_says_how_far_it_is_and_is_cancelled() {
         while server.asked() == before {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        kit.app.state::<SessionState>().deactivate().await;
+        kit.core.session().deactivate().await;
     });
     assert_eq!(code(answer), "EmojiSetInstallCancelled");
     server.release.notify_waiters();
@@ -473,7 +473,7 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     let picture = json!(hash);
     assert_eq!(kit.shown(U64Text(99), &picture).0, 404);
     assert_eq!(kit.shown(scope, &json!("00".repeat(32))).0, 404);
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(kit.shown(scope, &picture).0, 404);
     kit.owner.shut_down().await;
 }
@@ -495,7 +495,7 @@ async fn nothing_of_packs_reaches_another_account_and_reads_do_not_bring_the_run
     synced.await.expect("synced");
     assert_eq!(kit.owner.state().phase, RuntimePhase::Running);
 
-    kit.app.state::<SessionState>().deactivate().await;
+    kit.core.session().deactivate().await;
     let sticker = StickerRef {
         pack_coordinate: String::new(),
         shortcode: String::new(),
