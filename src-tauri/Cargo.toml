@@ -179,8 +179,6 @@ libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "0f1a
 
 [profile.dev.package."*"]
 debug = false
-# Spike S2 only, for one measure on a CI runner (docs/core-split/README.md, section 10): not for `main`.
-opt-level = 3
 
 # As in MDK: SQLCipher's C code is slow at -O0.
 [profile.dev.package.libsqlite3-sys]

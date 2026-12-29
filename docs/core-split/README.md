@@ -627,9 +627,25 @@ in the `rust` check), without optimization but for SQLCipher's C code, as `cargo
 | Then a message crosses from the other person to the page's window | 2.5 s | 2.4 s |
 | Memory a world | 13 MiB | 5 MiB |
 
-**The pass mark of 300 ms is missed there by 61 ms**, built without optimization. On the Mac, optimization halves a
-world's start and quarters a message's crossing. What a runner does with the core's dependencies optimized is measured
-by this branch's next run (`opt-level = 3` for `[profile.dev.package."*"]`, for the measure only).
+The pass mark of 300 ms is missed there by 61 ms, built without optimization. The same runner with the core's
+dependencies optimized (`opt-level = 3` for `[profile.dev.package."*"]`: MDK and every other crate that is not the
+workspace's own; the workspace's crates as before), in one run for the measure:
+
+| | SQLite counts its memory | SQLite does not |
+| --- | --- | --- |
+| Building a snapshot | 8.8 s | 6.9 s |
+| A world ready, one at a time (median, 95th percentile) | 138 ms, 395 ms | 75 ms, 152 ms |
+| A world ready, two at the same time | 285 ms, 320 ms | 95 ms, 214 ms |
+| Then a message crosses from the other person to the page's window (median, 95th percentile) | 0.46 s, 1.18 s | 0.40 s, 0.56 s |
+| Memory a world | 6 MiB | 8 MiB |
+
+**The pass mark is met with the dependencies optimized and SQLite's count of its memory off: 152 ms, and 214 ms for
+two worlds at the same time.** With the count on it is missed by one slow start in twenty (395 ms, against a median
+of 138 ms). Each number is from twenty worlds, so a 95th percentile is the slowest of them. The dev host that CI's
+browser jobs run is therefore built with its dependencies optimized, which a message's crossing asks for too, and
+turns SQLite's count off. The profile is not for `cargo test`: with it the `rust` check took 49 minutes, against 38
+to 39 without, because every test binary's dependencies are built again. It is taken out of this branch after the
+measure, and P3.1 gives the dev host's build a profile of its own.
 
 A snapshot is 213 events on the relay and 11 MiB of data folders. Copying it takes 1 to 4 ms and the relay has its
 events in under 1 ms: nearly all of a world's start is its two runtimes opening their databases.
