@@ -1,7 +1,7 @@
 # Notifications: what they say, which are shown, and the wake collector
 
-`src-tauri/src/notify/` decides what a notification of MDK becomes and whether it is shown. `src-tauri/src/wake/` is the
-wake collector the iOS notification extension calls. Nothing here shows a notification: the desktop (task 50), the
+`core/crates/domain/src/notify/` decides what a notification of MDK becomes and whether it is shown. `core/crates/domain/src/notify/wake/` is the
+wake collector the iOS notification extension calls, through the C functions of `src-tauri/src/wake/ffi.rs`. Nothing here shows a notification: the desktop (task 50), the
 phone plugin [notify](../plugins/notify/README.md) and the notification extension (task 54) do, with what this gives
 them. Translated from White Noise iOS's `Shared/` folder.
 
@@ -83,7 +83,7 @@ Tokio runtime (`executor::install`, then a spawned task), whose threads have the
 from one of Apple's threads, with 512 KiB, where MDK's start would overflow (review finding F6; the test
 `plain_launch::the_wake_collector_runs_from_a_thread_of_apples_size` overflows without it).
 
-Rust callers use `wake::collect(WakeOptions)`. Tests: `src-tauri/src/wake/tests.rs` (decisions over fake reads, a real
+Rust callers use `wake::collect(WakeOptions)`. Tests: `core/crates/domain/src/notify/wake/tests.rs` (decisions over fake reads, a real
 runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
 relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).
 

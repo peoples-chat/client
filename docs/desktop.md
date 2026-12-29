@@ -7,7 +7,7 @@ it, the title's count).
 
 | File | What it holds | White Noise source |
 | --- | --- | --- |
-| `desktop/notifications.rs` | Which of MDK's notifications are shown while the app runs, batched, and where a click goes | `mac/Core/WorkspaceState+Notifications.swift`, with `src-tauri/src/notify` (iOS `Shared/`) |
+| `desktop/notifications.rs` | Which of MDK's notifications are shown while the app runs, batched, and where a click goes | `mac/Core/WorkspaceState+Notifications.swift`, with `core/crates/domain/src/notify` (iOS `Shared/`) |
 | `desktop/badge.rs` | The unread total: the Dock's badge, the window's title elsewhere, the tray's tooltip | `mac/Core/Notifications/DockBadgeController.swift`, `ApplicationBadgeCountProjection.swift`; `lin/main.odin`, `lin/shell.odin` (`tray_tick`) |
 | `desktop/menu.rs` | The menu bar's commands, what they need, their words | `mac/Features/Conversation/MessengerCommands.swift` |
 | `desktop/links.rs` | Links in a launch's arguments | `lin/main.odin`, `mac/Core/MarmotProfileLink.swift` |

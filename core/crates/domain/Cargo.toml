@@ -23,8 +23,12 @@ hkdf = "0.12"
 log = "0.4"
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
+# A call that was missed, for its notification.
+pc-calls = { path = "../calls" }
 pc-marmot = { path = "../marmot" }
 pc-meshcore = { path = "../meshcore" }
+# The text and the content of a notification (text.rs, content.rs).
+pc-rules = { path = "../rules" }
 # The problem enums the radio's errors carry (problems.rs).
 pc-wire = { path = "../wire" }
 serde = { workspace = true }
@@ -41,6 +45,10 @@ base64 = "0.22"
 # The radio's tests speak to fake MeshCore radios over TCP, and one of them to meshcore-rs itself. The version and
 # feature pc-meshcore and the app's tests have.
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
+# A person's key as text, in a test of a notification's title.
+nostr = { workspace = true }
+# Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do.
+pc-marmot = { path = "../marmot", features = ["test-support"] }
 peoples-chat-fake-radio = { path = "../fake-radio" }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }

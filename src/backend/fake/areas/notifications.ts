@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift; the notification
-// choices as src-tauri/src/notify/state.rs and preferences.rs answer them.
+// choices as core/crates/domain/src/notify/state.rs and preferences.rs answer them.
 import type {
   Commands,
   ChatNotifyMode,
@@ -214,7 +214,7 @@ export const notifications = (({ accounts, subscriptions, runtime, phone, emit }
       preferences.mentionsBreakThroughMute = enabled;
       return ok({ ...preferences });
     },
-    // "Notify me about calls", per account and on until turned off, as src-tauri/src/notify/preferences.rs keeps it.
+    // "Notify me about calls", per account and on until turned off, as core/crates/domain/src/notify/preferences.rs keeps it.
     callNotifications: async (scopeId: string) => {
       const accountIdHex = subscriptions.accountOf(scopeId);
       if (accountIdHex === undefined) return refused({ code: "scopeClosed" });

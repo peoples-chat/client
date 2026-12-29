@@ -72,7 +72,7 @@ describe("the invite protocol note", () => {
     expect(token).toContain("`invites.json`");
     expect(token).toContain("RFC 3986");
     expect(token).toContain("must not read `location.hash`");
-    expect(existsSync("src-tauri/src/notify/preferences.rs")).toBe(true);
+    expect(existsSync("core/crates/domain/src/notify/preferences.rs")).toBe(true);
   });
 
   it("sends the token as a message of kind 9910, which nothing in Marmot or MDK claims", () => {

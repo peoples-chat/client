@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Notifications: what one becomes, which are shown, how a wake's are bounded, and the device's choices. Nothing here
+//! shows a notification: the desktop and the phone plugins do. See docs/notifications.md.
+
+pub mod batch;
+pub mod calls;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod fixtures;
+pub mod mode;
+pub mod policy;
+pub mod preferences;
+pub mod projection;
+pub mod radio;
+pub use pc_rules::text as sanitize;
+pub mod service;
+pub use pc_rules::content as shared;
+pub mod state;
+pub mod text;
+pub mod wake;
+
+pub use batch::{ForegroundNotificationBatch, NotificationPlan};
+pub use mode::{ChatNotifyMode, NotificationPreviewMode};
+pub use policy::{NotificationFocus, ServiceDecision};
+pub use preferences::{NotificationPreferences, PreferencesStore};
+pub use projection::{NotificationPresentation, NotificationRoute};
+pub use text::NotificationText;

@@ -136,7 +136,7 @@ describe("the notice of a call that rings while the window is behind others", ()
       title: "peoples.chat",
       body: "Incoming call",
     });
-    // The missed-call notification of the same call replaces it (src-tauri/src/notify/calls.rs).
+    // The missed-call notification of the same call replaces it (core/crates/domain/src/notify/calls.rs).
     expect(incomingIdentifier("me", "c1")).toBe("call:me:c1");
   });
 

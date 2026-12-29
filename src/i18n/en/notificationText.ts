@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Shared/Localizable.xcstrings (the keys LocalNotificationProjection.swift,
 // NotificationPresentationPolicy.swift and ForegroundNotificationBatch.swift use). The same sentences are in
-// src-tauri/src/notify/text.rs for the wake collector, which has no translation.
+// core/crates/domain/src/notify/text.rs for the wake collector, which has no translation.
 export const notificationText = {
   "new-encrypted-message": "New encrypted message",
   "group-invite": "Group invite",

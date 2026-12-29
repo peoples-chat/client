@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Notifications.swift
 // (handleNotificationUpdate, notificationChatVerdict, rememberDeliveredNotificationKey) with the projection, policy and
-// batching of whitenoise-ios/Shared (src-tauri/src/notify), and Session/NotificationResponseRouter.swift (one held click)
+// batching of whitenoise-ios/Shared (core/crates/domain/src/notify), and Session/NotificationResponseRouter.swift (one held click)
 //! Which of MDK's notifications the computer shows while the app runs, and where a click on one goes.
 
 use std::collections::{HashMap, HashSet, VecDeque};

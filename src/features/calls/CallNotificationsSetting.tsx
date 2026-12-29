@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no calls. Board 1.8.8 (m-notifications): "Calls / Notify me about calls"; design audit P3.
 // The account's "Notify me about calls", on until turned off, kept by the back end beside the device's notification
-// choices (src-tauri/src/notify/preferences.rs). Off, a phone's system call screen does not ring and no missed call is
+// choices (core/crates/domain/src/notify/preferences.rs). Off, a phone's system call screen does not ring and no missed call is
 // notified; the app still rings. Shown only in a build that can make calls, as the call buttons are.
 import { useEffect, useState } from "react";
 import { useActiveScopeId } from "../../app/context";

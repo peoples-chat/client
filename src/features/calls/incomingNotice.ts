@@ -21,7 +21,7 @@ export interface CallAccount {
 
 /**
  * The notification's id: the same as the back end gives the missed-call notification of the call
- * (src-tauri/src/notify/calls.rs), which replaces this one where the system can.
+ * (core/crates/domain/src/notify/calls.rs), which replaces this one where the system can.
  */
 export const incomingIdentifier = (accountRef: string, callId: string) => `call:${accountRef}:${callId}`;
 

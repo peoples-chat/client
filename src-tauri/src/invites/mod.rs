@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no invitation tokens: this area follows docs/invite-protocol.md. Its file is kept as
-// src-tauri/src/notify/preferences.rs keeps its own, and MDK's events are followed as groups/lifecycle/events.rs does.
+// core/crates/domain/src/notify/preferences.rs keeps its own, and MDK's events are followed as groups/lifecycle/events.rs does.
 //! One-time invite links (`https://on.peoples.chat/<npub>#<token>`): made, listed and turned off by the inviter, carried
 //! by the joiner's app as a hidden message of kind 9910, and honoured by the inviter's app, which accepts the request by
 //! itself. The commands are in commands/invites.rs. Nothing here logs a token or a full link.

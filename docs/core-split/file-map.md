@@ -164,8 +164,8 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `radio/notice.rs` | `radio/notice.rs` | `desktop::radio_text` and `plugins::notify::radio_text` become `Notifier`; `RadioContactInRange` |
 | `calls/mod.rs`, `history.rs` | `calls/` | |
 | `calls/notice.rs` | `calls/notice.rs` | `desktop::missed_call` and `plugins::notify::missed_call` become `Notifier` |
-| `notify/` without what went to `pc-rules` | `notify/` | |
-| `wake/mod.rs` | `notify/wake.rs` | `wake/ffi.rs` stays in the shell |
+| `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
+| `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
 | `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
 | `desktop/notifications.rs` | `notify/desktop.rs` | P2.6: which notifications a computer shows and where a click goes |
@@ -200,7 +200,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | --- | --- |
 | `src-tauri/tests/support/` (`client.rs`, `relay.rs`, `mod.rs`) | `two_clients/`. Done in P1.8 |
 | `runtime/testing.rs`, `subscriptions/testing.rs` | They stay in `pc-marmot` behind `test-support`: its own unit tests use them. The kit names them `runtime` and `subscriptions` (P1.8) |
-| `notify/fixtures.rs` | `notify.rs`, with its group in P1.9: it names the notifications' types |
+| `notify/fixtures.rs` | In `pc-domain`'s `notify/` since P1.9b, behind `test-support`: its own unit tests use it |
 | `radio/mock.rs`, `calls/fake_media.rs` | They stay in `pc-meshcore` and `pc-calls`: the mock is written against the radio's own checks, which are not public, and `pc-calls`' unit tests use the fake engine. The kit names them `radio` and `calls` (P1.8) |
 | `radio/fake_state.rs` | In `pc-domain`'s `radio/` since P1.9a, behind `test-support` |
 | `src-tauri/examples/relay.rs` | `examples/relay.rs`. Done in P1.8; `scripts/test-e2e.ts` builds it with `-p pc-testkit`, and the dev host starts it |

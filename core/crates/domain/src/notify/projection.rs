@@ -16,7 +16,7 @@ use super::{
     shared::{Shared, shared},
     text::{NotificationName, NotificationPreview, NotificationText},
 };
-use crate::chats::EpochMs;
+use crate::chats::list::EpochMs;
 
 /// The longest preview a notification shows.
 pub const MAX_PREVIEW_LENGTH: usize = 240;

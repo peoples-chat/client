@@ -139,8 +139,10 @@
         "log",
         "marmot-account",
         "marmot-app",
+        "pc-calls",
         "pc-marmot",
         "pc-meshcore",
+        "pc-rules",
         "pc-wire",
         "serde",
         "serde_json",
@@ -153,6 +155,8 @@
       "devDependencies": [
         "base64",
         "meshcore-rs",
+        "nostr",
+        "pc-marmot",
         "peoples-chat-fake-radio",
         "tempfile",
         "tokio"
@@ -184,8 +188,8 @@
     }
   },
   "shell": {
-    "rustLines": 88000,
-    "filesNamingProtocolCrates": 121
+    "rustLines": 84000,
+    "filesNamingProtocolCrates": 112
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

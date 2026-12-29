@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no invitation tokens (docs/invite-protocol.md). The file is kept as
-// src-tauri/src/notify/preferences.rs keeps its own.
+// core/crates/domain/src/notify/preferences.rs keeps its own.
 //! The account's one-time invites on this device, in `invites.json` beside MDK's folder (docs/invite-protocol.md,
 //! section 4). Each invite keeps its token whole, so that an open link can be shared again. "Expired" is not stored: it
 //! is 7 days after "made". Nothing here logs a token.

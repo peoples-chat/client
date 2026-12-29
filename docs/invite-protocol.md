@@ -105,7 +105,7 @@ this app over a local relay.
 - **Made** from 16 bytes of the operating system's random source (`getrandom`, already a dependency), so 128 bits. Written
   as unpadded base64url (RFC 4648 §5): 22 characters, short enough for the QR code to stay easy to scan.
 - **Kept** only on the inviter's device that made it, per account, in `invites.json` in the app's data folder, beside
-  MDK's folder, as `notification-preferences.json` is (`src-tauri/src/notify/preferences.rs`). Not in MDK, not on a
+  MDK's folder, as `notification-preferences.json` is (`core/crates/domain/src/notify/preferences.rs`). Not in MDK, not on a
   relay, not in a backup. Each record: the token, the account, when it was made (Unix seconds), whom it is for (the
   inviter's own note, optional), and its state: `open`, `used` (by which account, in which chat, when) or `off` (when).
   "Expired" is not stored: it is 7 days after "made".
@@ -176,7 +176,7 @@ turned off: it is spent.
 | Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1308-1331`) | The same, by MDK |
 | Unread count | The same, by MDK | The same, by MDK; the test asserts it |
 | Search | Only kind 9 is searched (`src-tauri/src/search/mod.rs`) | The same |
-| Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `src-tauri/src/notify/` if one does |
+| Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `core/crates/domain/src/notify/` if one does |
 | Call history | `calls/history.rs` reads only kind 10 | Not concerned |
 
 The request itself may still have notified the inviter ("wants to chat") before the token was read: the welcome comes
@@ -267,7 +267,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
-| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
+| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
 
 ## 11. Group links (#418)

@@ -11,7 +11,9 @@ use super::{
     mode::ChatNotifyMode,
     preferences::{MdkMute, PreferencesStore, effective_mode},
 };
-use crate::{chats::EpochMs, error::CommandError, runtime::AppRuntime, subscriptions::OpenError};
+use crate::{
+    chats::list::EpochMs, error::CommandError, runtime::AppRuntime, subscriptions::OpenError,
+};
 
 /// One chat's mode, as its settings show it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

@@ -6,7 +6,8 @@
 //! area's items again and keeps what still names Tauri.
 
 pub mod chats;
+pub mod notify;
 pub mod radio;
 
 // The names these had while the files here were the app's own modules.
-use pc_marmot::{error, subscriptions, wire as ipc};
+use pc_marmot::{error, runtime, subscriptions, wire as ipc};

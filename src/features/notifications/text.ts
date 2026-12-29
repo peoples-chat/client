@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Shared/LocalNotificationProjection.swift (contentText,
 // reactionContentText) and NotificationPresentationPolicy.swift (summaryPresentation): the words for what
-// src-tauri/src/notify/ decides. The desktop and the phone plugins show them.
+// core/crates/domain/src/notify/ decides. The desktop and the phone plugins show them.
 import { answeredError, type NotificationName, type NotificationPreview, type NotificationText, type PreferencesErrorCode } from "../../backend/backend";
 import { type MessageKey, type Translate, t as current, userFacingError } from "../../i18n";
 

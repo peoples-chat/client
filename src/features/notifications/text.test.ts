@@ -9,7 +9,7 @@ const hi = { kind: "text", text: "hi" } as const;
 
 describe("notificationText", () => {
   it("has the same English sentences as the Rust side's wake collector", () => {
-    // The pairs of src-tauri/src/notify/text.rs's test.
+    // The pairs of core/crates/domain/src/notify/text.rs's test.
     const cases: [NotificationText, string][] = [
       [{ key: "appName" }, "peoples.chat"],
       [{ key: "newEncryptedMessage" }, "New encrypted message"],

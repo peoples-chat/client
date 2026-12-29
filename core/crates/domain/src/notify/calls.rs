@@ -14,7 +14,9 @@ use super::{
     sanitize::person_name,
     text::{NotificationName, NotificationText},
 };
-use crate::{calls::missed::MissedCall, chats::EpochMs};
+use pc_calls::missed::MissedCall;
+
+use crate::chats::list::EpochMs;
 
 /// What decides about a missed call's notification, besides the chat on screen.
 #[derive(Clone, Copy, Debug)]
