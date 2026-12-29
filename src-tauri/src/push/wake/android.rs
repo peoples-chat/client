@@ -26,7 +26,7 @@ use super::{
     work, work_request,
 };
 use crate::{
-    plugins::{background, notify::LocalNotifications},
+    plugins::{background, notify},
     runtime::{AppRuntime, RuntimePhase},
 };
 
@@ -268,7 +268,7 @@ pub extern "system" fn Java_chat_peoples_push_PushWakeNative_work<'local>(
 async fn try_once_async(runtime: AppRuntime, store: &WakeStore) -> Result<bool, attempt::Failed> {
     let recovery = ProcessRecovery {
         runtime,
-        handled: LocalNotifications::process().handled(),
+        handled: notify::process().handled(),
     };
     attempt::run(store, &recovery, now_ms).await
 }

@@ -125,16 +125,9 @@ impl Kit {
     }
 
     pub(super) async fn mark_read(&self, group: String, id: &str) -> Result<Value, OpenError> {
-        mark_timeline_message_read(
-            self.scope_id(),
-            group,
-            id.to_owned(),
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .map(|row| serde_json::to_value(row).expect("serialise"))
+        mark_timeline_message_read(self.core(), self.scope_id(), group, id.to_owned())
+            .await
+            .map(|row| serde_json::to_value(row).expect("serialise"))
     }
 
     /// Another account of this runtime, and a group it invited the first one to.

@@ -8,18 +8,17 @@ use std::sync::Arc;
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
 use pc_domain::Core;
-use tauri::{
-    App, Manager,
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 
 use super::*;
 use crate::{
     chats::EpochMs,
     commands::chats::command_tests::{TURN, core, relay},
-    notify::state::{PreferencesErrorCode, PreferencesFailure},
+    notify::{
+        self,
+        state::{PreferencesErrorCode, PreferencesFailure},
+    },
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
     scope::{AccountScope, ScopeAccount},
@@ -31,7 +30,6 @@ struct Kit {
     _relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
     core: Core,
     scope: Arc<AccountScope>,
     group: String,
@@ -68,9 +66,8 @@ impl Kit {
             .create_group(&account.account_id_hex, "Climbers", &[], None)
             .await
             .expect("group");
-        // The core, and of its state what the commands that are not in a table yet take from Tauri.
         let core = core(&owner);
-        let (session, registry) = (core.session().clone(), core.registry().clone());
+        let session = core.session();
         let scope = session
             .activate(
                 session.request(),
@@ -81,19 +78,11 @@ impl Kit {
             )
             .await
             .expect("activate");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session)
-            .manage(registry)
-            .manage(LocalNotifications::default())
-            .build(mock_context(noop_assets()))
-            .expect("build");
         Self {
             app_data,
             _relay: relay,
             _turn: turn,
             owner,
-            app,
             core,
             scope,
             group: hex::encode(group.operation.expect("a group").as_slice()),
@@ -133,13 +122,13 @@ impl Kit {
         update
     }
 
-    /// What the running app's notifications show for `update`: the same reads as `plugins::notify::present`, the
+    /// What the running app's notifications show for `update`: the same reads as `notify::local::deliver`, the
     /// preferences file the commands write and MDK's storage.
     fn present(&self, update: &marmot_app::NotificationUpdate) -> Option<(String, String)> {
         let lease = self.owner.lease().expect("lease");
         let open = crate::runtime::OpenRuntime::clone(&lease);
         let preferences = notify::state::store(&self.owner).expect("store").snapshot();
-        let notifications = self.app.state::<LocalNotifications>();
+        let notifications = self.core.local_notifications();
         tokio::task::block_in_place(|| {
             let reads = crate::wake::StorageReads::new(&open);
             notifications
@@ -232,13 +221,9 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
             mentions_break_through_mute: true
         }
     );
-    let changed = set_notification_preview_mode(
-        NotificationPreviewMode::SenderOnly,
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await
-    .expect("write");
+    let changed = set_notification_preview_mode(kit.core(), NotificationPreviewMode::SenderOnly)
+        .await
+        .expect("write");
     assert_eq!(changed.preview_mode, NotificationPreviewMode::SenderOnly);
     let changed = set_mentions_break_through_mute(kit.core(), false)
         .await
@@ -264,24 +249,16 @@ async fn the_preview_mode_and_the_mentions_switch_reach_the_notifications() {
 
     // The new mode is what the next notification says. The one that waited, worded in the old mode, is taken away, so
     // the next starts again rather than counting "2 new messages".
-    set_notification_preview_mode(
-        NotificationPreviewMode::SenderAndMessage,
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await
-    .expect("write");
+    set_notification_preview_mode(kit.core(), NotificationPreviewMode::SenderAndMessage)
+        .await
+        .expect("write");
     assert_eq!(
         kit.present(&kit.message("m2", false)),
         Some(("Climbers".into(), "Alice: see you at the wall".into()))
     );
-    set_notification_preview_mode(
-        NotificationPreviewMode::SenderOnly,
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await
-    .expect("write");
+    set_notification_preview_mode(kit.core(), NotificationPreviewMode::SenderOnly)
+        .await
+        .expect("write");
     assert_eq!(
         kit.present(&kit.message("m3", false)),
         Some(("Climbers".into(), "Alice sent a message".into()))
@@ -349,12 +326,12 @@ async fn notify_me_about_calls_is_on_until_turned_off_and_holds_back_a_missed_ca
         account_ref: kit.scope.account().account_ref.clone(),
         account_id_hex: kit.scope.account().account_id_hex.clone(),
     };
-    // What the running app's notifications show for it: the same reads as `plugins::notify::missed_call`.
+    // What the running app's notifications show for it: the same reads as `notify::local::missed_call`.
     let present = || {
         let lease = kit.owner.lease().expect("lease");
         let open = crate::runtime::OpenRuntime::clone(&lease);
         let preferences = notify::state::store(&kit.owner).expect("store").snapshot();
-        let notifications = kit.app.state::<LocalNotifications>();
+        let notifications = kit.core.local_notifications();
         tokio::task::block_in_place(|| {
             let reads = crate::wake::StorageReads::new(&open);
             notifications

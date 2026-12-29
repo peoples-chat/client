@@ -32,8 +32,6 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
                 events::CallAudioChanged,
                 events::LinkOpened,
                 events::ScenePhaseChanged,
-                crate::plugins::notify::NotificationOpened,
-                crate::plugins::notify::NotificationProblem,
                 runtime::RuntimeStateChanged,
             ]
             .merge(events::told()),

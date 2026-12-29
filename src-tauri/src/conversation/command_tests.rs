@@ -126,10 +126,9 @@ impl Kit {
             .expect("the group");
         let app = mock_builder()
             .manage(owner.clone())
-            .manage(crate::plugins::notify::LocalNotifications::default())
             .build(mock_context(noop_assets()))
             .expect("build");
-        // The core, and of its state what the commands that are not in a table yet take from Tauri. A test that needs
+        // The core, and of its state what the tests here take from Tauri. A test that needs
         // another part makes its own, as before.
         let permission_told = Arc::new(std::sync::Mutex::new(0));
         let outgoing_told = Arc::new(std::sync::Mutex::new(Vec::new()));

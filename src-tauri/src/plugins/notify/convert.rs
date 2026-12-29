@@ -3,7 +3,7 @@
 //! and every case is named, so that a new one in either does not compile until it has a place in the other.
 
 use pc_domain::ports::notifier::{
-    ActionContext, ActionKind, ActionTitles, Delivered, LocalNotification, Route,
+    ActionContext, ActionKind, ActionTitles, Delivered, LocalNotification, NotifierEvent, Route,
 };
 
 /// What the core made, as the native side takes it.
@@ -124,6 +124,30 @@ pub(crate) fn context(context: tauri_plugin_notify::ActionContext) -> ActionCont
         tauri_plugin_notify::ActionContext::ColdBackgroundLaunch => {
             ActionContext::ColdBackgroundLaunch
         }
+    }
+}
+
+/// What the native side tells, as the core hears it.
+pub(crate) fn event(event: tauri_plugin_notify::NativeEvent) -> NotifierEvent {
+    match event {
+        tauri_plugin_notify::NativeEvent::Tapped { route: tapped } => NotifierEvent::Tapped {
+            route: route(tapped),
+        },
+        tauri_plugin_notify::NativeEvent::Action {
+            id,
+            kind: chosen,
+            route: acted_on,
+            text,
+            context: place,
+            background_time_remaining,
+        } => NotifierEvent::Action {
+            id,
+            kind: kind(chosen),
+            route: route(acted_on),
+            text,
+            context: context(place),
+            background_time_remaining,
+        },
     }
 }
 

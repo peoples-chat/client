@@ -86,7 +86,7 @@ pub fn run() {
         // Before the setup too: a tap can start the app. The process's: on Android the background connection may have
         // shown notifications with it before there was a page.
         .plugin(tauri_plugin_notify::init())
-        .manage(plugins::notify::LocalNotifications::process());
+        .manage(plugins::notify::process());
     // MeshCore radios over Bluetooth on phones and Macs (docs/radio.md): Android (#1043), iOS (#1044) and macOS (#1045).
     #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_radio::init());
@@ -121,7 +121,6 @@ pub fn run() {
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.
             plugins::call::launch(app.handle());
-            plugins::notify::launch(app.handle());
             plugins::share::launch(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]

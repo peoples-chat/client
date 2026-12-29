@@ -859,12 +859,12 @@ radio; the notification is its notification of a message in a direct chat ([noti
 **The way.** `RadioPath::receive` hands each text that passes the inbox, and whose relay copy MDK doesn't have yet, to its
 `on_text_received` hook (`TextReceived`). The account's scope (`radio/scope.rs`) builds the `NotificationUpdate` MDK would
 make for the message (`notify::radio::radio_update`: a direct chat, MDK's message id, the sender as MDK knows their name
-by `display_name_for_account_id`, the text, the sender's time) and hands it to the core's notices (`ports::Notices`), which
-in the app is the same code as MDK's notifications:
+by `display_name_for_account_id`, the text, the sender's time) and hands it to the core's notices (`notify::notices`), which
+is the same code as MDK's notifications:
 
 | Where | Code | Shown by |
 | --- | --- | --- |
-| A phone (Android now; iOS once it can pair a radio) | `plugins::notify::radio_text` → `Presenter::present_by_radio` | The plugin notify, as MDK's messages |
+| A phone (Android now; iOS once it can pair a radio) | `notify::local::radio_text` (the core) → `Presenter::present_by_radio` | The plugin notify, as MDK's messages |
 | A computer | `notify::desktop_follow::radio_text` (the core) → `Deliveries::admit_by_radio` | The page's `desktopNotificationDue`, as MDK's messages |
 
 - **The same gates**: the account's local notifications, an archived chat, MDK's mute and the chat's mode on this device
@@ -890,7 +890,7 @@ picture, and the user's nickname for the sender (the page's, as for MDK's notifi
 
 **Tests.** `radio::path` (`a_radio_text_is_handed_on_to_be_notified_once`, also when the same packet comes again;
 `a_radio_text_whose_relay_copy_came_first_is_not_handed_on`); `notify::radio` (the update, the mark in each preview mode,
-the relay copy by id in any case, the bound); `plugins::notify::presenter` and `desktop::notifications`
+the relay copy by id in any case, the bound); `notify::presenter` and `notify::desktop`
 (`a_radio_text_is_shown_once_…`, `the_relay_copy_of_a_radio_text_is_not_shown_again`,
 `a_radio_text_in_a_muted_chat_is_not_shown_nor_its_relay_copy`, and on a phone the preview modes and the chat on screen);
 `notify::text` and `src/features/notifications/text.test.ts` (the words).

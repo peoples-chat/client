@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no calls. Design audit P3 (boards 1.8.8, 1.7.2, 2.1.6): "Missed call from {name}" on every platform.
 //! The notification of a missed call: each account's calls are followed from their start ([`super::missed`] says which
-//! were missed), and each missed one is handed to the core's notices (`ports::Notices`), as a text that came over the
-//! radio is: in the app on a phone through the plugin notify, on a computer through the desktop integration
-//! (launch.rs). The gates and the words are `notify::calls`.
+//! were missed), and each missed one is handed to the core's notices (`notify::notices`), as a text that came over the
+//! radio is: on a phone through its notifications, on a computer through the desktop integration. The gates and the
+//! words are `notify::calls`.
 
 use std::sync::Arc;
 
 use super::{CallService, missed::MissedCalls};
 use crate::{
-    notify::radio::Receiver,
+    notify::{notices::Notices, radio::Receiver},
     people::{directory::blocking, types::cached_identities},
-    ports::Notices,
     runtime::AppRuntime,
 };
 

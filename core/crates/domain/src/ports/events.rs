@@ -16,6 +16,7 @@ use crate::{
     notify::{
         background::BackgroundConnectionChanged,
         desktop::{DesktopNotificationDue, DesktopNotificationOpened},
+        local::{NotificationOpened, NotificationProblem},
         push::{PushRegistrationFailed, PushStatusChanged},
     },
     radio::notice::RadioContactInRange,
@@ -50,6 +51,8 @@ pub enum CoreEvent {
     PushStatusChanged(PushStatusChanged),
     PushRegistrationFailed(PushRegistrationFailed),
     BackgroundConnectionChanged(BackgroundConnectionChanged),
+    NotificationOpened(NotificationOpened),
+    NotificationProblem(NotificationProblem),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

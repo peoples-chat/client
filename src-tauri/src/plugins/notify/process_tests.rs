@@ -4,9 +4,12 @@
 // notifications from its own state. Over a real runtime and a relay in this process.
 //! Notifications in a process without the page.
 
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
-use tauri_plugin_notify::LocalNotification;
+use pc_domain::ports::notifier::LocalNotification;
 
 use super::*;
 use crate::{
@@ -71,24 +74,8 @@ fn without_the_page(poster: &Arc<FakePoster>) -> LocalNotifications {
 }
 
 #[test]
-fn the_page_is_preferred_and_without_either_nothing_is_shown() {
-    assert_eq!(Sink::choose(true, true), Sink::Page);
-    assert_eq!(Sink::choose(true, false), Sink::Page);
-    assert_eq!(Sink::choose(false, true), Sink::Process);
-    assert_eq!(Sink::choose(false, false), Sink::Nowhere);
-    let notifications = LocalNotifications::default();
-    assert_eq!(notifications.sink(), Sink::Nowhere);
-    assert!(notifications.attach_process_poster(Arc::new(FakePoster::default())));
-    assert_eq!(notifications.sink(), Sink::Process);
-    assert!(
-        !notifications.attach_process_poster(Arc::new(FakePoster::default())),
-        "the first poster stays"
-    );
-}
-
-#[test]
 fn the_page_and_the_background_connection_share_the_process_state() {
-    let (service, page) = (LocalNotifications::process(), LocalNotifications::process());
+    let (service, page) = (process(), process());
     service
         .presenter()
         .tapped(crate::notify::NotificationRoute {
@@ -100,15 +87,6 @@ fn the_page_and_the_background_connection_share_the_process_state() {
     assert_eq!(page.take_routes().len(), 1);
 }
 
-#[test]
-fn notifications_are_followed_once_per_process() {
-    let service = LocalNotifications::default();
-    let page = service.clone();
-    assert!(service.claim_following());
-    assert!(!page.claim_following(), "the page finds them followed");
-    assert!(!service.claim_following());
-}
-
 /// The lab's proof, without the phones: the service's follower, with no page, shows an invitation and then a message
 /// that come over the relay.
 #[tokio::test(flavor = "multi_thread")]
@@ -116,8 +94,9 @@ async fn without_the_page_an_invitation_and_a_message_are_shown() {
     let kit = Kit::new().await;
     let poster = Arc::new(FakePoster::default());
     let notifications = without_the_page(&poster);
-    assert!(notifications.claim_following());
-    let follower = tokio::spawn(follow(kit.owner.clone(), notifications.clone()));
+    // As the service does. A page in this process later finds them followed.
+    assert!(notifications.follow_once(kit.owner.clone()));
+    assert!(!notifications.follow_once(kit.owner.clone()));
 
     let (me, bo) = (kit.account().await, kit.account().await);
     let scope = kit.activate(&me).await;
@@ -163,7 +142,6 @@ async fn without_the_page_an_invitation_and_a_message_are_shown() {
             .all(|shown| shown.route.account_ref != me.account_ref || !shown.is_message),
         "not one's own message"
     );
-    follower.abort();
 }
 
 /// An account and a chat of it, and one of MDK's notifications of a message in it from Alice.
@@ -175,7 +153,11 @@ async fn message_in_a_chat(kit: &Kit) -> marmot_app::NotificationUpdate {
         .await
         .expect("group");
     let group = hex::encode(group.operation.expect("a group").as_slice());
-    let mut update = fixtures::update(&group, "m1", now_ms());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970");
+    let now = i64::try_from(now.as_millis()).expect("milliseconds");
+    let mut update = fixtures::update(&group, "m1", now);
     update.account_ref = me.account_ref;
     update.account_id_hex = me.account_id_hex;
     update

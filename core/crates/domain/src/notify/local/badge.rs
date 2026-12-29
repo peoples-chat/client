@@ -3,13 +3,13 @@
 // one write after the other, a failure is no error and the next total writes again) and
 // whitenoise-mac/whitenoise-mac/Core/Notifications/DockBadgeController.swift (a total that is not known leaves the badge)
 //! The app icon's badge on a phone: the unread total of every signed-in account, written whenever MDK's totals move.
-//! A desktop system's badge is the desktop integration's (pc-domain's session/desktop/badge.rs).
+//! A desktop system's badge is the desktop integration's (session/desktop/badge.rs).
 
-use tauri::{AppHandle, Manager};
-use tauri_plugin_notify::NotifyExt;
+use std::sync::Arc;
 
 use crate::{
     accounts::{AccountAttention, Accounts},
+    ports::notifier::Notifier,
     runtime::AppRuntime,
     subscriptions::{Received, SubscriptionSource},
 };
@@ -40,13 +40,17 @@ where
 }
 
 /// Follows the unread totals while the runtime runs, and again whenever it is opened again.
-pub(super) async fn follow(app: AppHandle) {
-    let runtime = app.state::<AppRuntime>().inner().clone();
+pub(super) async fn follow(runtime: AppRuntime, accounts: Accounts, notifier: Arc<dyn Notifier>) {
     let mut states = runtime.subscribe();
-    let notify = app.notify();
     let mut writer = BadgeWriter::new(move |count| {
-        let notify = notify.clone();
-        async move { notify.set_badge_count(count).await }
+        let notifier = Arc::clone(&notifier);
+        async move {
+            if notifier.set_badge_count(count).await {
+                Ok(())
+            } else {
+                Err(())
+            }
+        }
     });
     loop {
         states.borrow_and_update();
@@ -58,10 +62,7 @@ pub(super) async fn follow(app: AppHandle) {
         if let Some(mut source) = source {
             let mut next = Some(source.snapshot.clone());
             while let Some(snapshot) = next.take() {
-                // The accounts are managed during the setup; this runs after it.
-                if let Some(accounts) = app.try_state::<Accounts>() {
-                    writer.show(&accounts.attention().project(snapshot)).await;
-                }
+                writer.show(&accounts.attention().project(snapshot)).await;
                 next = loop {
                     match SubscriptionSource::recv(&mut source).await {
                         Received::Item(snapshot) => break Some(snapshot),

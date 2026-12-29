@@ -99,7 +99,7 @@ pub(crate) fn prepare_process(
     // The notifications, without the page: shown from the process's own state, as White Noise's service has its
     // presenter started (`ensureNotificationRuntimeStarted`). A page in this process later takes them over.
     crate::plugins::notify::android::attach(env, context);
-    crate::plugins::notify::LocalNotifications::process().follow_once(owner.clone());
+    crate::plugins::notify::process().follow_once(owner.clone());
     Some(owner)
 }
 

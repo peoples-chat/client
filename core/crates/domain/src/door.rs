@@ -7,7 +7,7 @@ use http::{Request, Response};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, OnceLock, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -41,6 +41,8 @@ use crate::{
     notify::{
         background::{BackgroundConnectionChanged, BackgroundConnectionStop},
         desktop_follow,
+        local::LocalNotifications,
+        notices::{self, Notices},
         push::{
             AppPush, PushPlatform, PushRegistrationFailed, PushServerConfig, PushStatusChanged,
             calls::MarmotCalls,
@@ -52,9 +54,10 @@ use crate::{
     people::{People, PinnedFetcher, pictures},
     ports::{
         Background, CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoBackground,
-        NoCallScreen, NoNotices, NoPicker, NoPlatform, Notices, OwnerAuth, PageTells,
-        PermissionAsker, Picker, Platform, PushDevice, SystemPasteboard,
+        NoCallScreen, NoPicker, NoPlatform, Notifier, OwnerAuth, PageTells, PermissionAsker,
+        Picker, Platform, PushDevice, SystemPasteboard,
         picker::Incoming,
+        platform::PhoneSystem,
         push::{DeviceEvent, NobodyAsks},
     },
     radio::{background::Carriers, scope::RadioPortsState},
@@ -115,6 +118,10 @@ struct Parts {
     desktop: Desktop,
     push: AppPush,
     background: Arc<dyn Background>,
+    /// A phone's notifications while the app runs.
+    local_notifications: LocalNotifications,
+    /// The phone that shows them. None on a computer.
+    notifier: Option<Arc<dyn Notifier>>,
     /// Whether the push flow follows the runtime and the accounts: on a phone with a push device.
     push_follows: bool,
     device_folder: Option<PathBuf>,
@@ -128,7 +135,6 @@ pub struct CoreBuilder {
     runtime: AppRuntime,
     about: AppInfo,
     events: Arc<dyn EventSink>,
-    notices: Arc<dyn Notices>,
     connectivity: Connectivity,
     device_folder: Option<PathBuf>,
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
@@ -150,16 +156,11 @@ pub struct CoreBuilder {
     push_device: Option<(Arc<dyn PushDevice>, Option<PushServerConfig>)>,
     permission_asker: Arc<dyn PermissionAsker>,
     background: Arc<dyn Background>,
+    local_notifications: LocalNotifications,
+    notifier: Option<Arc<dyn Notifier>>,
 }
 
 impl CoreBuilder {
-    /// Where a missed call and a text over the radio are shown. Without it: nowhere.
-    #[must_use]
-    pub fn notices(mut self, notices: Arc<dyn Notices>) -> Self {
-        self.notices = notices;
-        self
-    }
-
     /// The recovery of the connection, when whoever runs the core made it before the core: on Android the background
     /// service can start the runtime, and follow the network for it, before there is an app. Without it: the core's own.
     #[must_use]
@@ -324,13 +325,29 @@ impl CoreBuilder {
         self
     }
 
+    /// What a phone's notifications keep while the app runs, when whoever runs the core made it before the core: on
+    /// Android the background service can show notifications, and follow MDK's for them, before there is an app.
+    /// Without it: the core's own.
+    #[must_use]
+    pub fn local_notifications(mut self, notifications: LocalNotifications) -> Self {
+        self.local_notifications = notifications;
+        self
+    }
+
+    /// The phone that shows the notifications, takes them away and tells of a tap. Without it: a computer, whose
+    /// notifications are the desktop shell's, or nothing that shows any.
+    #[must_use]
+    pub fn notifier(mut self, notifier: Arc<dyn Notifier>) -> Self {
+        self.notifier = Some(notifier);
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
             runtime,
             about,
             events,
-            notices,
             connectivity,
             device_folder,
             update_source,
@@ -352,7 +369,12 @@ impl CoreBuilder {
             push_device,
             permission_asker,
             background,
+            local_notifications,
+            notifier,
         } = self;
+        // A missed call and a text over the radio are shown by the core, which is not made yet.
+        let late = WeakCore::default();
+        let notices: Arc<dyn Notices> = Arc::new(notices::Shown(late.clone()));
         // Push follows the runtime and the accounts on a phone only: a desktop system has no push service.
         let phone = platform.phone_system().is_some();
         let push = match push_device {
@@ -452,7 +474,7 @@ impl CoreBuilder {
                 events.tell(CoreEvent::CodeLinkChanged(CodeLinkChanged { state }));
             })))
         };
-        Core(Arc::new(Parts {
+        let core = Core(Arc::new(Parts {
             about,
             registry,
             around,
@@ -485,12 +507,26 @@ impl CoreBuilder {
             push,
             push_follows,
             background,
+            local_notifications,
+            notifier,
             device_folder,
             cache_folder,
             runtime,
             events,
             started: AtomicBool::new(false),
-        }))
+        }));
+        let _ = late.0.set(Arc::downgrade(&core.0));
+        core
+    }
+}
+
+/// A core, for what is made before it or must not keep it: nothing until the core is built, and after it is gone.
+#[derive(Clone, Default)]
+pub(crate) struct WeakCore(Arc<OnceLock<Weak<Parts>>>);
+
+impl WeakCore {
+    pub(crate) fn get(&self) -> Option<Core> {
+        self.0.get()?.upgrade().map(Core)
     }
 }
 
@@ -502,7 +538,6 @@ impl Core {
             runtime,
             about,
             events,
-            notices: Arc::new(NoNotices),
             connectivity: Connectivity::default(),
             device_folder: None,
             update_source: Err(UpdatesOff::NotInBuild),
@@ -527,6 +562,8 @@ impl Core {
             push_device: None,
             permission_asker: Arc::new(NobodyAsks),
             background: Arc::new(NoBackground),
+            local_notifications: LocalNotifications::default(),
+            notifier: None,
         }
     }
 
@@ -599,6 +636,16 @@ impl Core {
                     phase = states.borrow_and_update().phase;
                 }
             });
+        }
+        // A phone's notifications, and the badge of the app's icon. A computer's core has no such phone.
+        if let Some(notifier) = self.0.notifier.clone() {
+            self.0.local_notifications.launch(
+                runtime.clone(),
+                self.0.accounts.clone(),
+                notifier,
+                Arc::clone(&self.0.events),
+                self.0.platform.phone_system() == Some(PhoneSystem::Ios),
+            );
         }
         // A computer's notifications, badge and tray. A phone's core has no shell, and starts neither.
         if self.0.desktop_shell.is_some() {
@@ -801,6 +848,16 @@ impl Core {
         self.0
             .events
             .tell(CoreEvent::BackgroundConnectionChanged(changed));
+    }
+
+    /// A phone's notifications while the app runs: what waits, what was opened, which chat is on screen.
+    pub fn local_notifications(&self) -> &LocalNotifications {
+        &self.0.local_notifications
+    }
+
+    /// The phone that shows the notifications. None on a computer.
+    pub fn notifier(&self) -> Option<&dyn Notifier> {
+        self.0.notifier.as_deref()
     }
 
     /// A computer's shell. None on a phone.

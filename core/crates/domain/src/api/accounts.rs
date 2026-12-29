@@ -12,8 +12,8 @@ use crate::{
 };
 pub use crate::{
     accounts::{
-        AccountAttention, AccountList, AccountSetupReadiness, CreatedIdentity, SecretText,
-        SignedInAccount, UserProfile,
+        AccountAttention, AccountList, AccountNext, AccountSetupReadiness, CreatedIdentity,
+        RemovedAccount, SecretText, SignedInAccount, SignedOutAccount, UserProfile,
     },
     api::Sink,
     subscriptions::{OpenError, OpenedSubscription},
@@ -36,6 +36,20 @@ crate::api! { $ accounts as accounts_api;
     /// The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays.
     async fn login_recovering_incomplete_setup(core, nsec: String, acknowledge_possible_key_package_orphan: bool)
         -> Result<SignedInAccount, OpenError>;
+
+    /// Signs an account out, and keeps its data here.
+    async fn sign_out(core, account_ref: String) -> Result<SignedOutAccount, OpenError>;
+
+    /// Removes an account and all its data from this device. Can take a minute.
+    async fn remove_account(core, account_ref: String) -> Result<RemovedAccount, OpenError>;
+
+    /// Removes an account and all its data from this device without the network: no group is left and no key package
+    /// deleted. For an unfinished sign-up, or an account whose groups its other devices keep.
+    async fn remove_account_locally(core, account_ref: String) -> Result<RemovedAccount, OpenError>;
+
+    /// Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
+    /// runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+    async fn erase_app_data(core) -> Result<AccountNext, OpenError>;
 
     /// The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good.
     async fn reveal_nsec(core, account_ref: String) -> Result<SecretText, OpenError>;
@@ -89,6 +103,77 @@ pub async fn login_recovering_incomplete_setup(
         acknowledge_possible_key_package_orphan,
     ))
     .await
+}
+
+pub async fn sign_out(core: &Core, account_ref: String) -> Result<SignedOutAccount, OpenError> {
+    account_left(core, &account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
+    let left = Box::pin(
+        core.accounts()
+            .sign_out(core.runtime(), core.session(), &account_ref),
+    )
+    .await;
+    exit.finish(left.is_err()).await;
+    left
+}
+
+pub async fn remove_account(core: &Core, account_ref: String) -> Result<RemovedAccount, OpenError> {
+    account_left(core, &account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
+    let left = core
+        .accounts()
+        .remove(core.runtime(), core.session(), &account_ref)
+        .await;
+    let stayed = left.as_ref().map_or(true, |left| !left.removed);
+    exit.finish(stayed).await;
+    left
+}
+
+pub async fn remove_account_locally(
+    core: &Core,
+    account_ref: String,
+) -> Result<RemovedAccount, OpenError> {
+    account_left(core, &account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
+    let left = core
+        .accounts()
+        .remove_locally(core.runtime(), core.session(), &account_ref)
+        .await;
+    exit.finish(left.is_err()).await;
+    left
+}
+
+pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
+    let labels = match core.runtime().lease() {
+        Ok(lease) => accounts::all(&lease).await.unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let mut exits = Vec::with_capacity(labels.len());
+    for label in &labels {
+        core.local_notifications().account_left(label);
+        exits.push(core.push().begin_exit(label).await);
+    }
+    let erased = core.accounts().erase(core.runtime(), core.session()).await;
+    for exit in exits {
+        exit.finish(erased.is_err()).await;
+    }
+    // The pages it kept, and its choice of previews, which the files went with (LinkPreviewLoader.clearCache).
+    core.link_previews().clear();
+    erased
+}
+
+/// An account leaves: its waiting notifications go. They are kept by the account's own label, as MDK names it in a
+/// notification, while the page may name the account by its hex id or `npub` (White Noise cancels with the account's
+/// own ref). An account that cannot be found has none.
+async fn account_left(core: &Core, account_ref: &str) {
+    let notifications = core.local_notifications();
+    let Ok(lease) = core.runtime().lease_for_user().await else {
+        return notifications.account_left(account_ref);
+    };
+    match accounts::resolve(&lease, account_ref).await {
+        Ok(account) => notifications.account_left(&account.label),
+        Err(_) => notifications.account_left(account_ref),
+    }
 }
 
 pub async fn reveal_nsec(core: &Core, account_ref: String) -> Result<SecretText, OpenError> {

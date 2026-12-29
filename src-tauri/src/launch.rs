@@ -2,23 +2,17 @@
 //! The core's start in the app: `Core` is built over the runtime, its state goes into Tauri's hands too, for the
 //! commands that still take each kind of state from there (docs/core-split/README.md, P2.4), and what it tells becomes
 //! Tauri events. lib.rs calls `core` in its setup, and starts the core when the shell is ready.
-//!
-//! Here too: where a missed call and a text over the radio are shown (`ports::Notices`).
 
 use std::sync::Arc;
 
-#[cfg(desktop)]
-use pc_domain::notify::desktop_follow;
 use pc_domain::{
     Core, CoreBuilder,
-    ports::{CoreEvent, EventSink, Notices, notices::NotificationUpdate},
+    ports::{CoreEvent, EventSink},
 };
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::{
-    calls::{self, missed::MissedCall},
     events::tell,
-    notify::radio::Receiver,
     radio::scope::RadioPortsState,
     runtime::AppRuntime,
     updates::{UpdateSource, UpdatesOff},
@@ -27,10 +21,10 @@ use crate::{
 /// Builds the core over the runtime, and puts it and its state in the app's hands. The runtime has to be there.
 /// Nothing of it runs until `Core::start`.
 pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
-    let notices = Arc::new(Shown(app.clone()));
     // The system's clipboard is the app's alone: a test's core has none, so that no test empties the user's.
     let builder = builder(app, update_source(app))
-        .notices(notices)
+        // The process's: on Android the background connection may have shown notifications with them already.
+        .local_notifications(crate::plugins::notify::process())
         .radio_ports(radio_ports)
         .pasteboard(crate::onboarding::clipboard::system())
         .secret_clipboard(crate::key_export::clipboard::system(app))
@@ -43,6 +37,13 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     // A computer's tray, menu bar, notifications and panels. A phone's core has none.
     #[cfg(desktop)]
     let builder = builder.desktop_shell(Arc::new(crate::desktop::Computer::new(app)));
+    // A phone's notifications, through the plugin. A computer's are its shell's.
+    let builder = if cfg!(mobile) {
+        use tauri_plugin_notify::NotifyExt;
+        builder.notifier(Arc::new(crate::plugins::notify::Phone(app.notify())))
+    } else {
+        builder
+    };
     // Android's service that keeps the runtime connected while the app is away. No other system has one.
     #[cfg(target_os = "android")]
     let builder = builder.background(Arc::new(crate::plugins::background::PluginDevice(
@@ -130,6 +131,8 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::PushStatusChanged(payload) => tell(app, payload),
             CoreEvent::PushRegistrationFailed(payload) => tell(app, payload),
             CoreEvent::BackgroundConnectionChanged(payload) => tell(app, payload),
+            CoreEvent::NotificationOpened(payload) => tell(app, payload),
+            CoreEvent::NotificationProblem(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {
@@ -153,39 +156,6 @@ pub(crate) fn focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
     if let Some(core) = app.try_state::<Core>() {
         core.focus_changed(focused);
     }
-}
-
-/// Where the app shows the core's notices: on a phone through the plugin notify, as MDK's messages are, which shows a
-/// text over the radio also on a locked Android phone while the radio's foreground service keeps the app running; on a
-/// computer through the core's desktop integration (`notify::desktop_follow`).
-struct Shown(AppHandle);
-
-impl Notices for Shown {
-    fn missed_call(&self, receiver: Receiver, missed: MissedCall) {
-        tauri::async_runtime::spawn(missed_call(self.0.clone(), receiver, missed));
-    }
-
-    fn radio_text(&self, update: NotificationUpdate) {
-        let handle = self.0.clone();
-        #[cfg(desktop)]
-        if let Some(core) = handle.try_state::<Core>() {
-            let core = core.inner().clone();
-            tauri::async_runtime::spawn(desktop_follow::radio_text(core, update));
-        }
-        #[cfg(not(desktop))]
-        tauri::async_runtime::spawn(crate::plugins::notify::radio_text(handle, update));
-    }
-}
-
-async fn missed_call(app: AppHandle, receiver: Receiver, missed: MissedCall) {
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    let name = calls::notice::known_name(&runtime, &missed.peer_account_id_hex).await;
-    #[cfg(desktop)]
-    if let Some(core) = app.try_state::<Core>() {
-        desktop_follow::missed_call(core.inner().clone(), receiver, missed, name).await;
-    }
-    #[cfg(not(desktop))]
-    crate::plugins::notify::missed_call(app, receiver, missed, name).await;
 }
 
 #[cfg(all(feature = "updater", desktop))]

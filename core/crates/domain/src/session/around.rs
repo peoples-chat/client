@@ -7,7 +7,8 @@ use std::sync::Arc;
 use crate::{
     calls::CallFollowers,
     connectivity::Connectivity,
-    ports::{CoreEvent, EventSink, NoNotices, Notices},
+    notify::notices::{NoNotices, Notices},
+    ports::{CoreEvent, EventSink},
     radio::background::Carriers,
 };
 

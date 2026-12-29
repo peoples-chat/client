@@ -63,7 +63,7 @@ belongs to its `WhiteNoiseApplication`:
 
 A process the service started alone, after a restart of the phone or an update, shows notifications as White Noise's
 service does with `ensureNotificationRuntimeStarted`: from the process's own state. `startRuntime` gives the process's
-notifications (`plugins::notify::LocalNotifications::process`) a poster, Kotlin's `ProcessNotifications` found through
+notifications (`plugins::notify::process`) a poster, Kotlin's `ProcessNotifications` found through
 the application's class loader, and starts following MDK's notifications once for the process. The rules are the same
 as with the page ([notify](../notify/README.md)); the chat on screen is none, so every chat whose rules allow it shows.
 When an activity opens in that process, Tauri manages the same notifications, finds them followed, and from then on

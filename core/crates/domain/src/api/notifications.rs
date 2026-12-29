@@ -16,7 +16,7 @@ use crate::{
 pub use crate::{
     ipc::U64Text,
     notify::{
-        ChatNotifyMode, NotificationPreferences,
+        ChatNotifyMode, NotificationPreferences, NotificationPreviewMode,
         push::{NotificationSettings, PushError, PushRegistration, PushStatus},
         state::{ChatNotifyState, NotifyError},
     },
@@ -32,6 +32,9 @@ crate::api! { $ notifications as notifications_api;
 
     /// The device's preview mode and whether mentions get through a mute. For every account.
     async fn notification_preferences(core) -> Result<NotificationPreferences, NotifyError>;
+
+    async fn set_notification_preview_mode(core, mode: NotificationPreviewMode)
+        -> Result<NotificationPreferences, NotifyError>;
 
     async fn set_mentions_break_through_mute(core, enabled: bool) -> Result<NotificationPreferences, NotifyError>;
 
@@ -177,6 +180,22 @@ pub async fn set_chat_notify_mode(
 pub async fn notification_preferences(core: &Core) -> Result<NotificationPreferences, NotifyError> {
     let store = notify::state::store(core.runtime())?;
     off_thread(move || Ok(store.preferences())).await
+}
+
+pub async fn set_notification_preview_mode(
+    core: &Core,
+    mode: NotificationPreviewMode,
+) -> Result<NotificationPreferences, NotifyError> {
+    let store = notify::state::store(core.runtime())?;
+    let saved = off_thread(move || {
+        store
+            .set_preview_mode(mode)
+            .map_err(|_| NotifyError::UNWRITABLE)
+    })
+    .await?;
+    // What waits was worded in the mode left behind (White Noise: `cancelForegroundBatches` after `setPreviewMode`).
+    core.local_notifications().preview_changed();
+    Ok(saved)
 }
 
 pub async fn set_mentions_break_through_mute(

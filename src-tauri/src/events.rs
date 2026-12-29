@@ -68,6 +68,8 @@ named! {
     pc_domain::notify::push::PushStatusChanged => "push-status-changed",
     pc_domain::notify::push::PushRegistrationFailed => "push-registration-failed",
     pc_domain::notify::background::BackgroundConnectionChanged => "background-connection-changed",
+    pc_domain::notify::local::NotificationOpened => "notification-opened",
+    pc_domain::notify::local::NotificationProblem => "notification-problem",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -156,6 +158,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 22);
+        assert_eq!(seen, 24);
     }
 }

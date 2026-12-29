@@ -6,16 +6,21 @@ use std::sync::Arc;
 use marmot_account::AccountHome;
 use serde_json::{Value, json};
 use tauri::{
-    Manager, WebviewWindow, WebviewWindowBuilder,
+    WebviewWindow, WebviewWindowBuilder,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
 };
 
+use pc_domain::Core;
+
 use super::*;
-use crate::runtime::{
-    MarmotHost, RuntimeOwner,
-    testing::{self, MemorySecretStore},
+use crate::{
+    plugins::notify::LocalNotifications,
+    runtime::{
+        AppRuntime, MarmotHost, RuntimeOwner,
+        testing::{self, MemorySecretStore},
+    },
 };
 
 fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
@@ -88,32 +93,25 @@ fn accounts_are_driven_by_commands() {
     let alice = home.create_account("alice").expect("create").account_id_hex;
     let bob = home.create_account("bob").expect("create").account_id_hex;
 
-    let notifications = LocalNotifications::default();
-    // The core, and of its state what the commands that are not in a table yet take from Tauri. It tells nobody what
-    // happens: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
+    // The core. It tells nobody what happens: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
     // device has no push service.
     let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
     let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
         .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
         .build();
+    let notifications = core.local_notifications().clone();
     let registry = core.registry();
     let app = mock_builder()
-        .manage(owner.clone())
         .manage(core.clone())
-        .manage(core.session().clone())
-        .manage(registry.clone())
-        .manage(core.accounts().clone())
-        .manage(core.link_previews().clone())
-        .manage(notifications.clone())
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::table::activate_account_scope,
             table::list_accounts,
             table::account_setup_readiness,
             table::resume_account_setup,
-            sign_out,
-            remove_account,
-            remove_account_locally,
-            erase_app_data,
+            table::sign_out,
+            table::remove_account,
+            table::remove_account_locally,
+            table::erase_app_data,
             table::reveal_nsec,
             table::export_encrypted_secret_key,
             table::open_account_attention,
@@ -219,7 +217,7 @@ fn accounts_are_driven_by_commands() {
     home.create_account("carol").expect("create");
     std::fs::write(root.join("left-behind"), "x").expect("write");
     // Link previews were turned on: erasing turns them off again (White Noise: `LinkPreviewPreference.reset`).
-    let previews = webview.state::<crate::link_previews::LinkPreviews>();
+    let previews = core.link_previews();
     previews
         .set_enabled(app_data.path(), true)
         .expect("turn on");
