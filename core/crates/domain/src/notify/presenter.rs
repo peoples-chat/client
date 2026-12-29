@@ -10,10 +10,10 @@
 use std::collections::{HashMap, HashSet};
 
 use marmot_app::{NotificationTrigger, NotificationUpdate};
-use tauri_plugin_notify::{Delivered, LocalNotification, Route};
 
 use crate::calls::missed::MissedCall;
 use crate::{
+    notify::wake::WakeReads,
     notify::{
         ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
         NotificationRoute,
@@ -23,7 +23,7 @@ use crate::{
         projection::{NotificationCategory, generic_content_text, make_presentation},
         radio::{RadioNotified, Receiver, mark_by_radio},
     },
-    wake::WakeReads,
+    ports::notifier::{Delivered, LocalNotification, Route},
 };
 
 /// How long the archived chats of an account are trusted: a catch-up brings many updates at once, and each read is of
@@ -260,8 +260,8 @@ impl Presenter {
         ended
     }
 
-    #[cfg(test)]
-    pub(crate) fn focus(&self) -> &NotificationFocus {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn focus(&self) -> &NotificationFocus {
         &self.focus
     }
 

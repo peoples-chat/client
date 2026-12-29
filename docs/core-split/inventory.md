@@ -58,7 +58,7 @@ Five things were checked again by hand, because the plan leans on them:
 | C-29 | `voice/model.ts`: `createVoice`, `sendsOnFinish`, `voiceFileName`; `media/quality.ts`: `voiceBitrate` | When a recording is sent; its name; the bit rate | `media/write/quality.rs` has the bit rate again | `add_voice_note(bytes, send_now)`; the quality is a setting in Rust |
 | C-30 | `emoji/customEmoji.ts`: `emojiTag`, `resolveEmoji`, `emojiTokens` | Reads NIP-30 tags and finds the picture of a shortcode | `conversation/timeline.rs` filters the tags and resolves nothing | Custom emoji as runs in the tree, each with its picture |
 | C-31 | `conversation/composer/availability.ts`: `availabilityOf`, `inactiveMessage`; `conversation/attach/options.ts`: `supportsMedia` | Whether one can write in a chat, from membership, lifecycle and epoch; whether it takes media | Raw flags | `composer: { state, reason, mediaEnabled }` in the chat's header |
-| C-32 | `conversation/composer/sizeLimit.ts`: `maxMessageLength`, `isSizeRejection` | 8000, defined twice here; a rejection is recognised by the error's text | 8000 again in `plugins/notify/actions.rs` | One limit (C6); a typed error |
+| C-32 | `conversation/composer/sizeLimit.ts`: `maxMessageLength`, `isSizeRejection` | 8000, defined twice here; a rejection is recognised by the error's text | 8000 again in `notify/actions.rs` (the core's) | One limit (C6); a typed error |
 | C-33 | `conversation/timeline/conversationWindow.ts`: `createConversationWindow`; `timeline/intent.ts`: `runCommand`, `createPageAdmission` | The client of the window: revisions, three retries of a stale command, opening again, a call before the first open, falling back when the anchor is gone | `conversation/window.rs` owns the window | Rust takes `open(at)`, `page(direction)`, `jump(id)`, `follow_latest` and does the rest |
 | C-34 | `conversation/actions/reactions.ts`: `detailsContent`, `emojiGroups`, `canRemoveAlone`; `polls/votes.ts`: `createPollVotes`, `voteGroups` | Groups and orders who reacted and who voted | | `reaction_details(message)`, `poll_votes`, grouped and kept current |
 | C-35 | `media/documents.ts`: `parseDocument`, `parseContact` | Reads a vCard or a text file someone sent | | `document_preview(target)` |
@@ -231,7 +231,7 @@ it today, so the slice adds the check.
 
 | Number | In TypeScript | In Rust |
 | --- | --- | --- |
-| A message's length, 8000 | `conversation/composer/sizeLimit.ts`, `conversation/messages/sanitize.ts` | `plugins/notify/actions.rs` |
+| A message's length, 8000 | `conversation/composer/sizeLimit.ts`, `conversation/messages/sanitize.ts` | `notify/actions.rs` (the core's) |
 | A radio text, 96 bytes | `radio/rules.ts`; the fake | `radio/format.rs` |
 | People in a call, 4 | `calls/machine.ts`; the fake | `calls/machine.rs` |
 | Relays, 16 | `onboarding/relays/address.ts`, `settings/system/rules.ts` | `people/refresh.rs` |

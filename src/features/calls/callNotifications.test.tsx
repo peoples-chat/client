@@ -3,7 +3,7 @@
 // back end: the switch on the Notifications page, the notice of a call that rings while the computer's window is behind
 // others, the app's own ringing when the switch is off on a phone, and the words of a missed call. Which calls are
 // missed, the gates and the phone's call screen are tested in Rust (core/crates/calls/src/missed.rs, notify/calls.rs,
-// calls/system_tests.rs, plugins/notify/presenter_tests.rs). White Noise has no calls.
+// calls/system_tests.rs, notify/presenter_tests.rs). White Noise has no calls.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";

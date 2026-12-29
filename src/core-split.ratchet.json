@@ -160,6 +160,7 @@
         "thiserror",
         "tokio",
         "unicode-normalization",
+        "unicode-segmentation",
         "url",
         "zeroize"
       ],
@@ -216,8 +217,8 @@
     }
   },
   "shell": {
-    "rustLines": 30100,
-    "filesNamingProtocolCrates": 26
+    "rustLines": 28300,
+    "filesNamingProtocolCrates": 24
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

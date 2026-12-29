@@ -57,6 +57,9 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
 unicode-normalization = "0.1.26"
+# A reply from a notification is counted in characters as the reader counts them (notify/actions.rs), as pc-rules
+# counts a message's. The version the app and pc-rules have.
+unicode-segmentation = "1.13"
 url = "2.5"
 zeroize = "1"
 

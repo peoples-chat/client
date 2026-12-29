@@ -5,11 +5,10 @@
 //! The plugin `notify` while the app runs on a phone: MDK's notifications become the phone's, a read takes them away,
 //! and a tap opens its chat. See plugins/notify/README.md.
 
-pub mod actions;
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 pub(crate) mod badge;
-pub mod presenter;
+pub(crate) mod convert;
 
 use std::{
     collections::HashSet,
@@ -23,6 +22,9 @@ use specta::Type;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notify::{ActionContext, LocalNotification, NativeEvent, NotifyExt};
 use tauri_specta::Event;
+
+/// The rules are the core's: which update becomes which notification, and what an action of one does.
+pub use pc_domain::notify::{actions, presenter};
 
 use crate::{
     ids::{group_id_from_hex, optional_message_id_hex},
@@ -219,6 +221,7 @@ impl LocalNotifications {
             let Ok(delivered) = notify.delivered().await else {
                 return;
             };
+            let delivered: Vec<_> = delivered.into_iter().map(convert::delivered).collect();
             let ids = delivered_after_read(
                 &delivered,
                 &account_ref,
@@ -282,7 +285,7 @@ pub(crate) fn launch(app: &AppHandle) {
                 NativeEvent::Tapped { route } => {
                     taps.state::<LocalNotifications>()
                         .presenter()
-                        .tapped(route_of(route));
+                        .tapped(route_of(convert::route(route)));
                     // The only failure is a window that is closing, which needs no event.
                     let _ = NotificationOpened {}.emit(&taps);
                 }
@@ -294,7 +297,8 @@ pub(crate) fn launch(app: &AppHandle) {
                     context,
                     background_time_remaining,
                 } => {
-                    let operation = operation(kind, text.as_deref(), route);
+                    let operation =
+                        operation(convert::kind(kind), text.as_deref(), convert::route(route));
                     tauri::async_runtime::spawn(act(
                         taps.clone(),
                         id,
@@ -308,7 +312,7 @@ pub(crate) fn launch(app: &AppHandle) {
         // Before the first notification, so that it offers them. Without them a notification has no actions.
         let _ = handle
             .notify()
-            .register_actions(actions::action_titles())
+            .register_actions(convert::titles_to_native(actions::action_titles()))
             .await;
         // Without it a tap opens the app but not the chat.
         let _ = handle.notify().listen(on_event).await;
@@ -417,6 +421,7 @@ pub(crate) async fn missed_call(
     let Ok(Some(notification)) = decided else {
         return;
     };
+    let notification = convert::to_native(notification);
     if app.notify().show(notification).await.is_err() {
         let _ = NotificationProblem {
             kind: NotificationProblemKind::Failed,
@@ -460,6 +465,7 @@ pub(crate) async fn deliver(
     let Ok(Some(notification)) = decided else {
         return Delivery::HeldBack;
     };
+    let notification = convert::to_native(notification);
     let shown = match (
         sink,
         notifications.app.get(),
@@ -505,6 +511,7 @@ async fn act(
         let suspended = !owner.is_wanted();
         #[cfg(not(target_os = "ios"))]
         let suspended = false;
+        let context = convert::context(context);
         let deadline = effective_deadline(ACTION_DEADLINE, background_time_remaining, context);
         let performed = match deadline {
             Some(deadline) => run_action(&owner, suspended, &operation, deadline).await,
@@ -633,7 +640,10 @@ async fn finish_action(
     let now = u64::try_from(now_ms()).unwrap_or(0);
     let shown = match surface {
         FailureSurface::Toast => false,
-        FailureSurface::Notification => notify.show(failure.notification(route, now)).await.is_ok(),
+        FailureSurface::Notification => {
+            let notice = convert::to_native(failure.notification(route, now));
+            notify.show(notice).await.is_ok()
+        }
     };
     if !shown {
         let _ = problem.emit(app);

@@ -8,6 +8,7 @@ pub mod desktop;
 pub mod events;
 pub mod network;
 pub mod notices;
+pub mod notifier;
 pub mod pasteboard;
 pub mod picker;
 pub mod platform;

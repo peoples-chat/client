@@ -10,7 +10,9 @@ channels from its `LocalNotificationPresenter*`.
 | --- | --- |
 | `plugins/notify/src/lib.rs` | `Notify`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/notify/ios`, `plugins/notify/android` | Show (now or after a delay), replace, take away pending and delivered ones, list the delivered ones, taps |
-| `src-tauri/src/plugins/notify/presenter.rs` | The rules: which update becomes which notification, what a read takes away, the taps that wait |
+| `core/crates/domain/src/notify/presenter.rs` | The rules: which update becomes which notification, what a read takes away, the taps that wait |
+| `core/crates/domain/src/ports/notifier.rs` | What a notification is made of and what the phone says about one, as the rules are written |
+| `src-tauri/src/plugins/notify/convert.rs` | The plugin's types and the core's, each way |
 | `src-tauri/src/plugins/notify/mod.rs` | The subscription to MDK's notifications, and carrying the rules out |
 | `src-tauri/src/commands/local_notifications.rs` | The commands |
 | `src/features/notifications/LocalNotifications.tsx` | Opens a tapped notification's chat, tells the back end which chat is on screen, the toasts |
@@ -88,14 +90,14 @@ page's translation.
 A message's notification offers **Reply** (a text field: "Message", button "Send") and **Mark as read**, neither of which
 opens the app. Translated from White Noise iOS's `Core/AppState+NotificationActions.swift`, `Core/NotificationActionRouting.swift`,
 `Shared/NotificationActionCategory.swift` and `Core/AppNotifications.swift`, with Android's `notifications/NotificationAction.kt`
-and `NotificationActionReceiver.kt` for its native half. The rules are in `src-tauri/src/plugins/notify/actions.rs`; `mod.rs`
-carries them out.
+and `NotificationActionReceiver.kt` for its native half. The rules are in `core/crates/domain/src/notify/actions.rs`;
+`src-tauri/src/plugins/notify/mod.rs` carries them out.
 
 | Where | What it holds |
 | --- | --- |
 | `plugins/notify/ios` | The category `dm_message_actions` with `dm_action_reply` (a `UNTextInputNotificationAction`) and `dm_action_mark_read`, both without `.foreground`; a response holds a background task until the back end is done |
 | `plugins/notify/android` | Both actions on a message's notification, sent to `NotifyActionReceiver` (not exported); the reply's text through `RemoteInput`; the receiver's `goAsync` for at most eight seconds |
-| `src-tauri/src/plugins/notify/actions.rs` | Which response is which operation, the time budget, what is done with MDK, the failure notices |
+| `core/crates/domain/src/notify/actions.rs` | Which response is which operation, the time budget, what is done with MDK, the failure notices |
 
 ### Rules (as White Noise's)
 
@@ -164,10 +166,11 @@ markRead, openChatToTryAgain })`; the event `{ type: "action", id, kind: "reply"
 
 ## Tests
 
-`src-tauri/src/plugins/notify/actions_tests.rs` (the actions' rules, MDK scripted), `src-tauri/tests/notification_actions.rs`
+`core/crates/domain/src/notify/actions_tests.rs` (the actions' rules, MDK scripted), `src-tauri/tests/notification_actions.rs`
 (a reply on a frozen runtime while the app's is suspended, and Mark as read on the running one, over a relay on this
 machine), `src/notify-plugin.test.ts` (what the native halves promise, read as text),
-`src-tauri/src/plugins/notify/presenter_tests.rs` (the rules, without a phone),
+`core/crates/domain/src/notify/presenter_tests.rs` (the rules, without a phone),
+`src-tauri/src/plugins/notify/convert.rs` (what the native halves read and write, field for field),
 `src-tauri/src/plugins/notify/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
 process's poster, the rules, one follower per process), `android/src/test/…/PostingTest.kt` (the waiting ones, and the
 JNI signature both sides hold to), `LocalNotifications.test.tsx` (the page,

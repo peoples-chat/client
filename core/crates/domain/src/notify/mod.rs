@@ -3,6 +3,7 @@
 //! computer's are followed and shown from here (`desktop_follow`), through the port `DesktopShell`; a phone's by its
 //! plugins. See docs/notifications.md.
 
+pub mod actions;
 pub mod background;
 pub mod batch;
 pub mod calls;
@@ -14,6 +15,7 @@ pub mod fixtures;
 pub mod mode;
 pub mod policy;
 pub mod preferences;
+pub mod presenter;
 pub mod projection;
 pub mod push;
 pub mod radio;

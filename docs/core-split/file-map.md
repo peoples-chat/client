@@ -172,7 +172,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `off.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | Since P2.2j, but for `wake/`. `flow.rs`, `off.rs` and `types.rs` used the push and notify plugins' types: they are defined in `ports/push.rs`, and the shell converts. The push server's key is read at compile time (`scripts/build.ts`) by the shell (`push/mod.rs`), which gives it to `config.rs` |
-| `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
+| `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Done in P2.6b. They used `tauri_plugin_notify`'s types: defined in `ports/notifier.rs`, and the shell converts (`plugins/notify/convert.rs`) |
 | `desktop/notifications.rs` | `notify/desktop.rs` | Done in P2.6a: which notifications a computer shows and where a click goes |
 | `plugins/background/supervisor.rs`, `delivery.rs`, `network.rs` | `notify/background/` | Done in P2.2k. `Device` in `delivery.rs` is the port `Background`; `LocalNotifications` is the core's push (`AppPush`) |
 | `network/` | `network/` | Done in P1.9d |

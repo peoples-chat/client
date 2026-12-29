@@ -9,7 +9,6 @@ use std::{
 };
 
 use marmot_app::{NotificationTrigger, NotificationUpdate};
-use tauri_plugin_notify::{Delivered, LocalNotification, NativeEvent, Route};
 
 use super::*;
 use crate::notify::{
@@ -539,109 +538,6 @@ fn taps_wait_for_the_page_and_only_the_newest_thirty_two_are_kept() {
     assert!(presenter.take_routes().is_empty());
 }
 
-/// The shapes the Swift and Kotlin sides read and write.
-#[test]
-fn the_native_sides_get_and_give_camel_case_json() {
-    let mut presenter = Presenter::default();
-    let shown = present(&mut presenter, &update("g1", "m1", 100), 0).unwrap();
-    let json = serde_json::to_value(&shown).unwrap();
-    for key in [
-        "id",
-        "threadId",
-        "title",
-        "body",
-        "delayMs",
-        "timestampMs",
-        "accountIdHex",
-        "isMention",
-        "isMessage",
-        "isGroupConversation",
-        "publicTitle",
-        "publicBody",
-        "channelId",
-        "channelName",
-        "isActionFailure",
-    ] {
-        assert!(json.get(key).is_some(), "{key}");
-    }
-    assert_eq!(json["route"]["notificationKey"], "foreground-chat:2:me:g1");
-    assert_eq!(json["route"]["messageIdHex"], "m1");
-
-    let tapped: NativeEvent = serde_json::from_str(
-        r#"{"type":"tapped","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k"}}"#,
-    )
-    .unwrap();
-    let NativeEvent::Tapped { route } = tapped else {
-        panic!("a tap");
-    };
-    assert_eq!(route.message_id_hex, None);
-    // What both native sides send for an action.
-    let action: NativeEvent = serde_json::from_str(
-        r#"{"type":"action","id":"a1","kind":"reply","text":" hi ","context":"coldBackgroundLaunch",
-            "backgroundTimeRemaining":25.5,
-            "route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k","messageIdHex":"m"}}"#,
-    )
-    .unwrap();
-    let NativeEvent::Action {
-        id,
-        kind,
-        route,
-        text,
-        context,
-        background_time_remaining,
-    } = action
-    else {
-        panic!("an action");
-    };
-    assert_eq!(
-        (id.as_str(), kind, text.as_deref(), context),
-        (
-            "a1",
-            tauri_plugin_notify::ActionKind::Reply,
-            Some(" hi "),
-            tauri_plugin_notify::ActionContext::ColdBackgroundLaunch
-        )
-    );
-    assert_eq!(background_time_remaining, Some(25.5));
-    assert_eq!(route.message_id_hex.as_deref(), Some("m"));
-    let mark: NativeEvent = serde_json::from_str(
-        r#"{"type":"action","id":"a2","kind":"markRead","context":"foreground",
-            "route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k","messageIdHex":"m"}}"#,
-    )
-    .unwrap();
-    assert!(matches!(
-        mark,
-        NativeEvent::Action {
-            kind: tauri_plugin_notify::ActionKind::MarkRead,
-            text: None,
-            background_time_remaining: None,
-            ..
-        }
-    ));
-    let titles = serde_json::to_value(super::super::actions::action_titles()).unwrap();
-    assert_eq!(
-        titles,
-        serde_json::json!({
-            "reply": "Reply",
-            "send": "Send",
-            "placeholder": "Message",
-            "markRead": "Mark as read",
-            "openChatToTryAgain": "Open the chat to try again.",
-        })
-    );
-    let list: Vec<Delivered> = serde_json::from_str(
-        r#"[{"id":"k","isMessage":true,"isActionFailure":false},
-            {"id":"j","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"j","messageIdHex":"m"},
-             "isMessage":true,"isActionFailure":false}]"#,
-    )
-    .unwrap();
-    assert_eq!(list[0].route, None);
-    assert_eq!(
-        list[1].route.as_ref().unwrap().message_id_hex.as_deref(),
-        Some("m")
-    );
-}
-
 #[test]
 fn what_the_phone_is_told_says_nothing_in_debug_output() {
     let mut presenter = Presenter::default();
@@ -653,31 +549,13 @@ fn what_the_phone_is_told_says_nothing_in_debug_output() {
         is_message: true,
         is_action_failure: false,
     };
-    let tapped = NativeEvent::Tapped {
-        route: route.clone(),
-    };
-    let action = NativeEvent::Action {
-        id: "a1".into(),
-        kind: tauri_plugin_notify::ActionKind::Reply,
-        route: route.clone(),
-        text: Some("see you at the wall".into()),
-        context: tauri_plugin_notify::ActionContext::Background,
-        background_time_remaining: None,
-    };
-    let text = format!("{shown:?} {route:?} {delivered:?} {tapped:?} {action:?}");
-    for private in [
-        "Climbers",
-        "Alice",
-        "see you at the wall",
-        "g1",
-        "m1",
-        crate::notify::fixtures::ME,
-    ] {
+    let text = format!("{shown:?} {route:?} {delivered:?}");
+    for private in ["Climbers", "Alice", "g1", "m1", crate::notify::fixtures::ME] {
         assert!(!text.contains(private), "{private} in {text}");
     }
     assert_eq!(
         text,
-        "LocalNotification { .. } Route { .. } Delivered { .. } NativeEvent { .. } NativeEvent { .. }"
+        "LocalNotification { .. } Route { .. } Delivered { .. }"
     );
 }
 

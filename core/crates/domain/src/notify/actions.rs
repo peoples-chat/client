@@ -18,11 +18,14 @@ use std::{
     time::Duration,
 };
 
-use tauri_plugin_notify::{ActionContext, ActionKind, ActionTitles, LocalNotification, Route};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::presenter::NotificationChannel;
-use crate::{ipc::redact, notify::projection::generic_content_text};
+use crate::{
+    ipc::redact,
+    notify::projection::generic_content_text,
+    ports::notifier::{ActionContext, ActionKind, ActionTitles, LocalNotification, Route},
+};
 
 /// Characters as the reader counts them. A longer reply is refused, never shortened (White Noise's
 /// `ContentSanitizer.maxMessageLength`, as the composer's `src/features/conversation/composer/sizeLimit.ts`).
