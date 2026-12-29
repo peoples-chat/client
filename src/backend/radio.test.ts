@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The radio path over the fake, and what the real commands send. The rules are those of src-tauri/src/radio/ (#1029,
+// The radio path over the fake, and what the real commands send. The rules are those of core/crates/domain/src/radio/ (#1029,
 // #1031).
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";

@@ -160,7 +160,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::chats::presented_row;
+    use crate::chats::list::presented_row;
 
     fn snapshot(sequence: u64, rows: Vec<app::PresentedChatRow>) -> app::ChatListWindowSnapshot {
         app::ChatListWindowSnapshot {

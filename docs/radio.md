@@ -95,7 +95,7 @@ chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending
 
 The crate `pc-meshcore` (`core/crates/meshcore/src/`), carried over from the earlier client
 (`core/src/radio/{mod,meshcore,mock,ports}.rs`) with its behaviour unchanged. It is the radio without an account: the
-transports, the packet format, the keys, the record, reach, the settings and the log. `src-tauri/src/radio/` joins it to an
+transports, the packet format, the keys, the record, reach, the settings and the log. `core/crates/domain/src/radio/` joins it to an
 account's chats (the store, the records in a chat's state, the path a message takes) and names everything of the crate
 as `radio::…` too. No command, event or screen uses it yet: pairing (#1031) and sending (#1029) will.
 
@@ -218,7 +218,7 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
 
 ## Packets, the radio store and the inbox (#1027)
 
-`core/crates/meshcore/src/{format,keys}.rs` and `src-tauri/src/radio/{inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
+`core/crates/meshcore/src/{format,keys}.rs` and `core/crates/domain/src/radio/{inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
 `core/src/radio_store.rs`, `core/src/vault.rs`, `core/fuzz/`, `scripts/radio_vectors.py`). The format, its rules and its test
 vectors are unchanged: [radio-format-v0.md](radio-format-v0.md). No command, event or screen uses them yet: the records
 (P15) fill the keys, sending (P16) takes counters, and the window (P17) shows the messages.
@@ -278,7 +278,7 @@ text message. The fuzz target is in `core/crates/meshcore/fuzz` ([radio-format-v
 
 ## The records in the chat's state (#1028)
 
-`core/crates/meshcore/src/record.rs`, `src-tauri/src/radio/records.rs` and the record parts of `store.rs`, carried over from the earlier client
+`core/crates/meshcore/src/record.rs`, `core/crates/domain/src/radio/records.rs` and the record parts of `store.rs`, carried over from the earlier client
 (`core/src/radio/address.rs`, the records in `core/src/app/radio.rs`, `core/src/app/radio_contacts.rs`, and their tests
 `core/tests/issue_128_radio_records.rs`, `issue_163_exposed_radio_keys.rs`, `issue_35_radio_contacts.rs`). The record is
 version 1 of [the design carried over](#the-design-carried-over), unchanged. No command, event or screen uses it yet:
@@ -342,7 +342,7 @@ direct chat by Bob's other app; and the switch off and on.
 
 ## Reach, path and confirmation (#1029)
 
-`core/crates/meshcore/src/{reach,airtime}.rs`, `src-tauri/src/radio/{path,scope,view}.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+`core/crates/meshcore/src/{reach,airtime}.rs`, `core/crates/domain/src/radio/{path,view}.rs`, `src-tauri/src/radio/scope.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
 earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
 receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
 `core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
@@ -431,7 +431,7 @@ a radio a text waits.
 
 ## Radio messages in the timeline (#1030)
 
-`src-tauri/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `commands/conversation.rs`), the
+`core/crates/domain/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `commands/conversation.rs`), the
 chat list (`chats/window.rs`, `chats/row.rs`, `commands/chats.rs`) and `markTimelineMessageRead` (`commands/messages.rs`),
 carried over from the earlier client (`core/src/app.rs`: `message_view`, `radio_view`; `core/src/app/radio.rs`:
 `receive_by_radio`; its test `core/tests/radio_chat.rs`). This is [the overlay](#the-overlay), built.
@@ -471,7 +471,7 @@ and once the relay copy comes Bob's MDK row replaces the radio row under the sam
 
 ## Pairing over USB (#1031)
 
-`src-tauri/src/radio/pairing.rs` (a part of the path), the pairing and last-heard parts of `store.rs`, `radioPorts`,
+`core/crates/domain/src/radio/pairing.rs` (a part of the path), the pairing and last-heard parts of `store.rs`, `radioPorts`,
 `pairRadio`, `forgetRadio` and `radioContacts` in `commands/radio.rs`, and the screens in `src/features/radio/`, carried
 over from the earlier client (`core/src/app/pairing.rs`, `radio_status` and `hear` of `core/src/app/radio.rs`, its test
 `core/tests/radio_pairing.rs`, and `src/screens/RadioSettings.tsx` and `PairRadio.tsx`). Nothing on the radio changes but
@@ -542,7 +542,7 @@ Mesh etiquette: a MeshCore mesh is shared airtime, so the app puts nothing on th
 as the direct result of something the user did. The radio firmware's own adverts and its confirmations of texts it
 receives are not the app's, and are not counted.
 
-**Every place the app writes to a radio** (`src-tauri/src/radio/`), with the MeshCore companion command
+**Every place the app writes to a radio** (`core/crates/domain/src/radio/`), with the MeshCore companion command
 (meshcore-rs 0.2.0, `commands/base.rs`, from the firmware) and whether the radio transmits for it:
 
 | Where | Triggered by | Command | On the air |

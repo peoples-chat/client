@@ -100,6 +100,8 @@ pc-rules = { path = "../core/crates/rules", features = ["markdown"] }
 # What the app is to MDK, and nothing of an area (../core/crates/marmot): errors, ids, what several areas put on the
 # wire.
 pc-marmot = { path = "../core/crates/marmot" }
+# What the app does, area by area. The areas come there one group at a time (docs/core-split/README.md, P1.9).
+pc-domain = { path = "../core/crates/domain" }
 percent-encoding = "2.3"
 # The client and TLS that MDK builds with, for fetches from addresses that were checked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
@@ -263,6 +265,8 @@ pc-media = { path = "../core/crates/media", features = ["test-support"] }
 pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
 # The relay and the clients of the two-client tests (tests/, examples/verify_radio).
 pc-testkit = { path = "../core/crates/testkit" }
+# A chat row as MDK gives it, for the tests of the areas that are still here.
+pc-domain = { path = "../core/crates/domain", features = ["test-support"] }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 # The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
 # pc-meshcore links.

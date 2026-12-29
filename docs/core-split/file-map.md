@@ -56,10 +56,10 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `radio/meshcore.rs`, `ble.rs`, `cable.rs`, `ports.rs` | the same names | The links. `BleCentral`, `UsbHost`, `RadioPorts` are implemented by the shell |
 | `radio/format.rs` | `format.rs` | Names `cgka_traits::app_event` for the event id a packet rebuilds: allowed |
 | `radio/airtime.rs`, `keys.rs`, `reach.rs`, `record.rs`, `radio_log.rs`, `settings.rs` | the same names | No module of ours named. `radio_log::install` is given the app's module names, whose `log` calls it bridges besides the crate's own |
-| `radio/background.rs` | `pc-domain`'s `radio/` | It names `RadioPath` and `Carrying` of `path.rs`: it goes with `path.rs` (P1.9) |
-| `radio/apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs` | `pc-domain/radio/` | Each names the store or the records of an account: `path.rs` holds `RadioRecords`, the three files beside it are its children, and `inbox.rs` reads the store. They stayed in the app's `radio` module at P1.2 and move with it in P1.9. Cutting them with a trait, as `records.rs` has `ChatState`, is a change of design and not a move |
+| `radio/background.rs` | `pc-domain`'s `radio/` | Done in P1.9a, with `path.rs`, whose `Carrying` it names. Its one static is the app's until `Core` has it (D7) |
+| `radio/apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs` | `pc-domain/radio/`, done in P1.9a | Each names the store or the records of an account: `path.rs` holds `RadioRecords`, the three files beside it are its children, and `inbox.rs` reads the store. They stayed in the app's `radio` module at P1.2 and move with it in P1.9. Cutting them with a trait, as `records.rs` has `ChatState`, is a change of design and not a move |
 | `radio/mock.rs` | stays | The kit names it `radio` (see pc-testkit) |
-| `radio/fake_state.rs` | `pc-domain`'s `radio/` | It implements `ChatState` of `path.rs` (P1.9) |
+| `radio/fake_state.rs` | `pc-domain`'s `radio/` | Done in P1.9a. It implements `ChatState` of `records.rs` |
 | `src/features/radio/presets.json` (the front end's tree) | `presets.json` | `radio/settings.rs` reads it with `include_str!("../../../src/features/radio/presets.json")` today. The front end gets the countries from a command (inventory S-24) |
 | `core/crates/meshcore/fuzz/` | `fuzz/` | The target `radio_packet` and its seeds. `radio/format.rs` names the seeds' folder in a test |
 | `fake-radio/` | `core/crates/fake-radio/` | Done in P1.2b. The package keeps its name |
@@ -145,7 +145,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `key_export/mod.rs`, `file.rs` | `identity/key_export/` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save::Staged` become the port `Picker`; `clipboard.rs` (`arboard`) goes to the shell behind `Pasteboard` |
 | `devices/` | `identity/devices/` | The events of `events.rs`; `launch` |
 | `linking/device.rs` | `identity/linking/device.rs` | `CodeLinkChanged`; 32 Tauri lines, the most of any domain file |
-| `chats/` | `chats/list/` | |
+| `chats/` | `chats/list/` | Done in P1.9a. `command_tests.rs` stays with the commands. The conversion of a `StickerRef` to MDK's, which was in `stickers/mod.rs`, is beside the type |
 | `groups/`, `groups/lifecycle/` | `chats/groups/` | The events of `lifecycle/events.rs`; `launch` |
 | `invites/` | `chats/invites/` | `InviteJoined`; `launch` |
 | `people/` | `chats/people/` | `serve_avatar` (D5); `launch`; `reqwest` behind the port `Fetch` |
@@ -159,7 +159,8 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `media/read/` | `media/read/` | `serve.rs` (D5); `handoff.rs` names Tauri and `objc2_foundation`: the hand-over to the system becomes a method of `Picker`; `AttachmentPermissionChanged`; `policy::launch` |
 | `media/write/chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.rs`, `limits.rs`; `media/giphy.rs` | `media/write/`, `media/giphy.rs` | `flow.rs` names `plugins::share::PickedFiles`: the state moves here; `OutgoingMediaChanged` |
 | `storage/` | `media/storage/` | |
-| `radio/store.rs`, `records.rs`, `scope.rs`, `overlay.rs`, `view.rs`, `settings_view.rs` | `radio/` | |
+| `radio/store.rs`, `records.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, and `apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs`, `background.rs`, `fake_state.rs`, with their tests | `radio/` | Done in P1.9a. `fake_state.rs` is behind the feature `test-support`. The app's `install_radio_log` adds the app's modules to the crate's |
+| `radio/scope.rs` | `radio/scope.rs` | It names the scope, the connectivity and `notice.rs`: it moves with the scope |
 | `radio/notice.rs` | `radio/notice.rs` | `desktop::radio_text` and `plugins::notify::radio_text` become `Notifier`; `RadioContactInRange` |
 | `calls/mod.rs`, `history.rs` | `calls/` | |
 | `calls/notice.rs` | `calls/notice.rs` | `desktop::missed_call` and `plugins::notify::missed_call` become `Notifier` |
@@ -201,7 +202,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `runtime/testing.rs`, `subscriptions/testing.rs` | They stay in `pc-marmot` behind `test-support`: its own unit tests use them. The kit names them `runtime` and `subscriptions` (P1.8) |
 | `notify/fixtures.rs` | `notify.rs`, with its group in P1.9: it names the notifications' types |
 | `radio/mock.rs`, `calls/fake_media.rs` | They stay in `pc-meshcore` and `pc-calls`: the mock is written against the radio's own checks, which are not public, and `pc-calls`' unit tests use the fake engine. The kit names them `radio` and `calls` (P1.8) |
-| `radio/fake_state.rs` | With the radio's group in P1.9: it implements `ChatState` of `path.rs` |
+| `radio/fake_state.rs` | In `pc-domain`'s `radio/` since P1.9a, behind `test-support` |
 | `src-tauri/examples/relay.rs` | `examples/relay.rs`. Done in P1.8; `scripts/test-e2e.ts` builds it with `-p pc-testkit`, and the dev host starts it |
 | The `Kit` each `command_tests.rs` builds | `kit.rs`, once the tests call `api` functions (P2.4) |
 

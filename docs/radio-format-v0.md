@@ -283,7 +283,7 @@ with the same key bytes, to test the hint and the counter's low bits.
 
 ## In the app
 
-`src-tauri/src/radio/` (this app's #1027, P14). The store and the inbox are described in [radio.md](radio.md#packets-the-radio-store-and-the-inbox-1027);
+`core/crates/domain/src/radio/` (this app's #1027, P14). The store and the inbox are described in [radio.md](radio.md#packets-the-radio-store-and-the-inbox-1027);
 what sends and receives through them comes in P15 to P17.
 
 - **`format.rs`** implements the format as pure functions: `seal_text`, `open_text`, `Header::parse`, `full_counter`;

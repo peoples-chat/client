@@ -13,24 +13,24 @@ use super::{ChatState, ChatStateError, Members};
 
 /// One chat's state as every member's MDK has it.
 #[derive(Default)]
-pub(crate) struct Chat {
-    pub(crate) members: Members,
+pub struct Chat {
+    pub members: Members,
     /// A named group, not a direct chat.
-    pub(crate) group: bool,
-    pub(crate) components: BTreeMap<u16, Vec<u8>>,
+    pub group: bool,
+    pub components: BTreeMap<u16, Vec<u8>>,
     /// A change waits for the relays.
-    pub(crate) pending: bool,
+    pub pending: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct World {
-    pub(crate) chats: BTreeMap<String, Chat>,
+pub struct World {
+    pub chats: BTreeMap<String, Chat>,
 }
 
-pub(crate) type SharedWorld = Arc<Mutex<World>>;
+pub type SharedWorld = Arc<Mutex<World>>;
 
 /// A direct chat of `one` and `other`, one device each.
-pub(crate) fn direct(one: &str, other: &str) -> Chat {
+pub fn direct(one: &str, other: &str) -> Chat {
     Chat {
         members: vec![(one.to_owned(), 1), (other.to_owned(), 1)],
         ..Chat::default()
@@ -38,21 +38,21 @@ pub(crate) fn direct(one: &str, other: &str) -> Chat {
 }
 
 /// One account's view of the shared state.
-pub(crate) struct FakeState {
-    pub(crate) account: String,
-    pub(crate) world: SharedWorld,
-    pub(crate) refuse_writes: AtomicBool,
+pub struct FakeState {
+    pub account: String,
+    pub world: SharedWorld,
+    pub refuse_writes: AtomicBool,
     /// Writes are taken and applied later, by [`Self::apply_queued`], as MDK queues a change for a later epoch
     /// (`AcceptedPending`).
-    pub(crate) queue_writes: AtomicBool,
+    pub queue_writes: AtomicBool,
     /// The writes taken and not applied yet: chat, component and bytes.
-    pub(crate) queued: Mutex<Vec<(String, u16, Vec<u8>)>>,
+    pub queued: Mutex<Vec<(String, u16, Vec<u8>)>>,
     /// How many writes were taken, applied or queued.
-    pub(crate) writes: AtomicUsize,
+    pub writes: AtomicUsize,
 }
 
 impl FakeState {
-    pub(crate) fn new(account: &str, world: &SharedWorld) -> Self {
+    pub fn new(account: &str, world: &SharedWorld) -> Self {
         Self {
             account: account.to_owned(),
             world: Arc::clone(world),
@@ -63,12 +63,12 @@ impl FakeState {
         }
     }
 
-    pub(crate) fn world(&self) -> MutexGuard<'_, World> {
+    pub fn world(&self) -> MutexGuard<'_, World> {
         self.world.lock().unwrap()
     }
 
     /// The epoch that applies the queued writes.
-    pub(crate) fn apply_queued(&self) {
+    pub fn apply_queued(&self) {
         let queued = std::mem::take(&mut *self.queued.lock().unwrap());
         let mut world = self.world();
         for (chat_id, id, data) in queued {

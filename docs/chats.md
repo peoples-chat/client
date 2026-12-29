@@ -1,6 +1,6 @@
 # The chat list
 
-`src-tauri/src/chats/` has the chat list's types and the differences between two states of a window;
+`core/crates/domain/src/chats/list/` has the chat list's types and the differences between two states of a window;
 `src-tauri/src/commands/chats.rs` the commands. They are a layer over `marmot-app`'s chat list windows: MDK selects the
 title, the picture, the preview, the badge, the order and what a row's menu offers.
 

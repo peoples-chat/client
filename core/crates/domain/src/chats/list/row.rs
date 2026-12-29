@@ -130,6 +130,18 @@ pub struct StickerRef {
 }
 redact!(StickerRef);
 
+/// For the sticker commands, which send one. It is here, beside the type, since only the crate of one of the two types
+/// may write it.
+impl From<StickerRef> for app::AppStickerRef {
+    fn from(value: StickerRef) -> Self {
+        Self {
+            pack_coordinate: value.pack_coordinate,
+            shortcode: value.shortcode,
+            plaintext_sha256: value.plaintext_sha256,
+        }
+    }
+}
+
 /// The sticker a row presents. A deleted row keeps its tags, so that a withdrawal can be undone, and shows none of them.
 fn presented_sticker_ref(kind: u64, tags: &[Vec<String>], deleted: bool) -> Option<StickerRef> {
     if deleted {
@@ -700,17 +712,14 @@ impl From<app::ChatNotificationSettings> for ChatNotificationSettings {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use serde_json::{Value, json};
+/// A chat as MDK gives it, for tests: this crate's, and with the feature `test-support` the app's.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod testing {
+    use marmot_app as app;
 
-    use super::*;
-
-    fn wire(value: impl Serialize) -> Value {
-        serde_json::to_value(value).expect("serialise")
-    }
-
-    fn row(group_id_hex: &str) -> app::ChatListRow {
+    /// A row of the list as MDK gives it.
+    pub fn row(group_id_hex: &str) -> app::ChatListRow {
         app::ChatListRow {
             group_id_hex: group_id_hex.to_owned(),
             pinned: false,
@@ -746,7 +755,7 @@ pub(crate) mod tests {
     }
 
     /// A chat as MDK gives it.
-    pub(crate) fn presented_row(group_id_hex: &str) -> app::PresentedChatRow {
+    pub fn presented_row(group_id_hex: &str) -> app::PresentedChatRow {
         app::PresentedChatRow {
             draft_version: None,
             preview: app::SelectedChatPreview::Empty,
@@ -765,6 +774,20 @@ pub(crate) mod tests {
                 resolution: app::PresentationResolution::Cached,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{
+        testing::{presented_row, row},
+        *,
+    };
+
+    fn wire(value: impl Serialize) -> Value {
+        serde_json::to_value(value).expect("serialise")
     }
 
     fn preview(kind: u64, deleted: bool) -> app::ChatListMessagePreview {

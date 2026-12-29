@@ -18,7 +18,7 @@ struct Inner {
 
 /// The paths that carry the messages.
 #[derive(Clone)]
-pub(crate) struct Carriers(Arc<Inner>);
+pub struct Carriers(Arc<Inner>);
 
 impl Default for Carriers {
     fn default() -> Self {
@@ -31,7 +31,7 @@ impl Default for Carriers {
 
 impl Carriers {
     /// The hook a path tells.
-    pub(crate) fn hook(&self) -> Carrying {
+    pub fn hook(&self) -> Carrying {
         let inner = Arc::clone(&self.0);
         Arc::new(move |carries| {
             let mut count = inner.count.lock().unwrap_or_else(PoisonError::into_inner);
@@ -50,7 +50,7 @@ impl Carriers {
 
     /// Follows whether any path carries the messages. Only an iPhone's lifecycle asks.
     #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
-    pub(crate) fn any(&self) -> watch::Receiver<bool> {
+    pub fn any(&self) -> watch::Receiver<bool> {
         self.0.any.subscribe()
     }
 }
@@ -58,7 +58,7 @@ impl Carriers {
 static APP: LazyLock<Carriers> = LazyLock::new(Carriers::default);
 
 /// The app's own: every account's radio path tells it (`radio::scope`).
-pub(crate) fn carriers() -> &'static Carriers {
+pub fn carriers() -> &'static Carriers {
     &APP
 }
 

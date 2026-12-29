@@ -180,7 +180,7 @@ Each is also in the `flags` of the countries it concerns.
    29.15 dBm EIRP. The community's figure is not used in any case.
 4. **MeshCore coding rate.** The app's EU/UK (Narrow) preset is CR 4/8; the firmware default is `869.618,62.5,8,5`,
    CR 4/5. The list follows the app and the community sites (CR 4/8), as `EXPECTED_PRESET` in
-   `src-tauri/src/radio/view.rs` does.
+   `core/crates/domain/src/radio/view.rs` does.
 5. **The Netherlands has two settings in use:** SF 7, CR 4/5 (the app's "Netherlands" preset, recorded) and SF 8,
    CR 4/8 (older community pages, and the app's "Netherlands (Limburg)"). Same frequency and bandwidth, so the legal
    check is the same.

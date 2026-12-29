@@ -15,7 +15,7 @@ use super::{
     PortLink, RadioChannel, RadioIssue, RadioMessage, RadioUpdate, Reach, RecordedRadio,
     StatusRadio, Transmission, TransmissionReason,
 };
-use crate::chats::EpochMs;
+use crate::chats::list::EpochMs;
 use crate::ipc::{redact, saturating_u32};
 
 /// MeshCore's EU/UK (Narrow) preset, which the app expects: 869.618 MHz, 62.5 kHz, spreading factor 8, coding rate 4/8.

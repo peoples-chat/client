@@ -13,7 +13,7 @@ a test, `src-tauri/tests/nickname_spike.rs`.
   devices and already carries "small state" (read, pin, mute, archive) between them. Its message kinds are a closed list
   inside MDK, and the app never sees the group.
 - **The card's gap is smaller than it says.** `AccountHome::load_signing_keys` is public. It gives the app the account
-  key without the insecure mark that `reveal_nsec` sets, and the app already calls it (`src-tauri/src/radio/store.rs:85`).
+  key without the insecure mark that `reveal_nsec` sets, and the app already calls it (`core/crates/domain/src/radio/store.rs:85`).
   So the app can sign a NIP-78 event (kind 30078) itself, with the nicknames NIP-44 encrypted to the account. The proof
   shows that another device reads it and a stranger cannot. It works only for accounts whose key is on the device, not
   for remote-signer accounts, and the app would own a merge rule, a size limit and a format no other Marmot app reads.

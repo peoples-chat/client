@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of src-tauri/src/radio/ (docs/radio.md: "Reach, path and confirmation" and "Pairing over USB").
+// The rules are those of core/crates/domain/src/radio/ (docs/radio.md: "Reach, path and confirmation" and "Pairing over USB").
 // White Noise has no radio.
 // A computer with two USB devices: a MeshCore radio on the EU/UK (Narrow) preset, and a serial adapter that is not a
 // radio. Pairing the radio's port pairs it. A phone, Android (#1043) or iPhone (#1044), finds two MeshCore radios over
@@ -41,9 +41,9 @@ import type { FakePhone } from "./phone";
 export const HOURLY_AIRTIME_MS = 36_000;
 /** As `RadioChanges::IN_FLIGHT` in src-tauri/src/radio/scope.rs. */
 const CHANGES_IN_FLIGHT = 16;
-/** As `HEARD_RECENTLY_MS` in src-tauri/src/radio/pairing.rs. */
+/** As `HEARD_RECENTLY_MS` in core/crates/domain/src/radio/pairing.rs. */
 const HEARD_RECENTLY_MS = 24 * 60 * 60 * 1000;
-/** As `OUT_OF_RANGE_AFTER_MS` in src-tauri/src/radio/pairing.rs. */
+/** As `OUT_OF_RANGE_AFTER_MS` in core/crates/domain/src/radio/pairing.rs. */
 export const OUT_OF_RANGE_AFTER_MS = 12 * 60 * 60 * 1000;
 
 export const FAKE_RADIO_PORT = "/dev/cu.usbmodem1101";
@@ -143,7 +143,7 @@ export interface FakeRadioControl {
   receiveOnChannel(index: number, sender: string | null, text: string): void;
 }
 
-/** As `CHANNEL_HISTORY` in src-tauri/src/radio/store.rs (#509). */
+/** As `CHANNEL_HISTORY` in core/crates/domain/src/radio/store.rs (#509). */
 export const RADIO_CHANNEL_HISTORY = 500;
 /** As `MAX_TEXT_BYTES` in core/crates/meshcore/src/meshcore.rs: a channel message holds `Name: ` and its text in these. */
 const RADIO_MESSAGE_BYTES = 160;
@@ -292,7 +292,7 @@ export function createFakeRadio(
   }
 
   /**
-   * A message MDK took while no relay is reachable, as `RadioPath::route` in src-tauri/src/radio/path.rs: a text that fits,
+   * A message MDK took while no relay is reachable, as `RadioPath::route` in core/crates/domain/src/radio/path.rs: a text that fits,
    * without a reply or mentions, goes by radio in a chat reachable by radio; it is published once a relay is back.
    */
   function sentOffline(accountIdHex: string, groupIdHex: string, messageIdHex: string, publish: () => void) {
@@ -317,7 +317,7 @@ export function createFakeRadio(
       );
   }
 
-  /** As `MessageRadio::from` in src-tauri/src/radio/view.rs: a received one, kept now, that came as `how` tells (#1081). */
+  /** As `MessageRadio::from` in core/crates/domain/src/radio/view.rs: a received one, kept now, that came as `how` tells (#1081). */
   function received(groupIdHex: string, messageIdHex: string, how: FakeArrival = {}) {
     const accountIdHex = subscriptions.active()?.accountIdHex ?? "";
     const conversation = conversations.of(accountIdHex, groupIdHex);
@@ -429,7 +429,7 @@ export function createFakeRadio(
       // Tests may set an earlier time, to make a contact not heard lately.
       heard.set(contact, at);
       changed();
-      // As `RadioPath::hear` in src-tauri/src/radio/pairing.rs: once per arrival, only while no relay is reachable.
+      // As `RadioPath::hear` in core/crates/domain/src/radio/pairing.rs: once per arrival, only while no relay is reachable.
       const account = subscriptions.active()?.accountIdHex;
       const arrived = before === undefined || at - before >= OUT_OF_RANGE_AFTER_MS;
       if (!account || !paired || !arrived || internet || !switchesOf(account).inRangeNotices) return;

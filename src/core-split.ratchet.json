@@ -128,6 +128,36 @@
         "tokio"
       ]
     },
+    "domain": {
+      "dependencies": [
+        "async-trait",
+        "cgka-traits",
+        "chacha20poly1305",
+        "getrandom",
+        "hex",
+        "hkdf",
+        "log",
+        "marmot-account",
+        "marmot-app",
+        "pc-marmot",
+        "pc-meshcore",
+        "pc-wire",
+        "serde",
+        "serde_json",
+        "sha2",
+        "specta",
+        "thiserror",
+        "tokio",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "base64",
+        "meshcore-rs",
+        "peoples-chat-fake-radio",
+        "tempfile",
+        "tokio"
+      ]
+    },
     "testkit": {
       "dependencies": [
         "cgka-traits",
@@ -154,8 +184,8 @@
     }
   },
   "shell": {
-    "rustLines": 104000,
-    "filesNamingProtocolCrates": 134
+    "rustLines": 88000,
+    "filesNamingProtocolCrates": 121
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

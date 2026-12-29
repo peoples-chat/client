@@ -9,17 +9,7 @@ use marmot_app as app;
 use serde::Serialize;
 use specta::Type;
 
-use crate::{chats::StickerRef, ipc::redact};
-
-impl From<StickerRef> for app::AppStickerRef {
-    fn from(value: StickerRef) -> Self {
-        Self {
-            pack_coordinate: value.pack_coordinate,
-            shortcode: value.shortcode,
-            plaintext_sha256: value.plaintext_sha256,
-        }
-    }
-}
+use crate::ipc::redact;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

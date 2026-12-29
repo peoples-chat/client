@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The two radio switches of the settings (#1046, design audit P22: boards 1.8.8 and 1.8.9) and the notice that a contact
 // came within radio range, over the fake back end's radio. The rules themselves are tested in Rust
-// (src-tauri/src/radio/path_tests.rs); the fake follows them. White Noise has no radio.
+// (core/crates/domain/src/radio/path_tests.rs); the fake follows them. White Noise has no radio.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

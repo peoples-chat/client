@@ -208,7 +208,7 @@ impl RowRadio {
 }
 
 /// What the account's radio overlay shares, whichever radio path is open: the store and the changes.
-pub(crate) struct RadioShared {
+pub struct RadioShared {
     store: Mutex<Option<Arc<RadioStore>>>,
     updates: broadcast::Sender<RadioUpdate>,
     /// Each radio row's neighbors in the last window that showed it, with its chat.
@@ -227,12 +227,12 @@ impl Default for RadioShared {
 
 impl RadioShared {
     /// The store, once opened.
-    pub(crate) fn store(&self) -> Option<Arc<RadioStore>> {
+    pub fn store(&self) -> Option<Arc<RadioStore>> {
         lock(&self.store).clone()
     }
 
     /// The store, opened with `open` if it isn't yet. One store per account, so nothing one writes is lost to another.
-    pub(crate) fn store_or_open<E>(
+    pub fn store_or_open<E>(
         &self,
         open: impl FnOnce() -> Result<RadioStore, E>,
     ) -> Result<Arc<RadioStore>, E> {
@@ -245,7 +245,7 @@ impl RadioShared {
         Ok(opened)
     }
 
-    pub(crate) fn updates(&self) -> &broadcast::Sender<RadioUpdate> {
+    pub fn updates(&self) -> &broadcast::Sender<RadioUpdate> {
         &self.updates
     }
 }
@@ -262,7 +262,7 @@ pub struct RadioOverlay {
 }
 
 impl RadioOverlay {
-    pub(crate) fn new(shared: Arc<RadioShared>, known: KnownMessage) -> Self {
+    pub fn new(shared: Arc<RadioShared>, known: KnownMessage) -> Self {
         Self { shared, known }
     }
 

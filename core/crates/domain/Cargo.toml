@@ -1,0 +1,46 @@
+[package]
+name = "pc-domain"
+version = "0.1.0"
+description = "What peoples.chat does, area by area, over MDK and the crates of the radio, the calls, the linking and the media"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[features]
+# What the tests of the app take from here: the fake chat state of the radio's tests and a chat row as MDK gives it.
+# Nothing of it is in the app.
+test-support = []
+
+[dependencies]
+async-trait = "0.1"
+cgka-traits = { workspace = true }
+chacha20poly1305 = "0.10"
+getrandom = "0.4"
+hex = "0.4"
+hkdf = "0.12"
+log = "0.4"
+marmot-account = { workspace = true }
+marmot-app = { workspace = true }
+pc-marmot = { path = "../marmot" }
+pc-meshcore = { path = "../meshcore" }
+# The problem enums the radio's errors carry (problems.rs).
+pc-wire = { path = "../wire" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+specta = { workspace = true }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+zeroize = "1"
+
+[dev-dependencies]
+# A key as a person might paste it, in the tests of pairing over Bluetooth.
+base64 = "0.22"
+# The radio's tests speak to fake MeshCore radios over TCP, and one of them to meshcore-rs itself. The version and
+# feature pc-meshcore and the app's tests have.
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
+peoples-chat-fake-radio = { path = "../fake-radio" }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
