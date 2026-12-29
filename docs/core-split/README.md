@@ -606,7 +606,7 @@ the projected suite is within 1.5 times today's. Fallback if it fails: the brows
 Answered on the branch `core-split/spike-s2-world`, with `core/crates/devhost/examples/world_timing.rs`. Its scenario is
 a chat of two people with 200 messages and five more chats. Its world is two real cores (the page's and the other
 person's) and a relay, started from a copy of a snapshot. A world is ready when its account is activated and its chat
-list is open with its six rows. Measured on a Mac with 18 cores; the numbers of a CI runner are in the pull request.
+list is open with its six rows. Measured on a Mac with 18 cores:
 
 | | Without optimization | With optimization |
 | --- | --- | --- |
@@ -615,6 +615,21 @@ list is open with its six rows. Measured on a Mac with 18 cores; the numbers of 
 | A world ready, four at the same time | 145 ms, 150 ms | 51 ms, 72 ms |
 | Then a message crosses from the other person to the page's window | 842 ms | 210 ms |
 | Memory a world | 23 to 39 MiB | 25 to 36 MiB |
+
+And on a CI runner (`ubuntu-24.04`, by `core/crates/devhost/tests/world_timing.rs` and `world_timing_quiet_sqlite.rs`
+in the `rust` check), without optimization but for SQLCipher's C code, as `cargo test` builds:
+
+| | SQLite counts its memory | SQLite does not |
+| --- | --- | --- |
+| Building a snapshot | 33.8 s | 29.0 s |
+| A world ready, one at a time (median, 95th percentile) | 364 ms, 433 ms | 301 ms, 361 ms |
+| A world ready, two at the same time | 671 ms, 751 ms | 402 ms, 509 ms |
+| Then a message crosses from the other person to the page's window | 2.5 s | 2.4 s |
+| Memory a world | 13 MiB | 5 MiB |
+
+**The pass mark of 300 ms is missed there by 61 ms**, built without optimization. On the Mac, optimization halves a
+world's start and quarters a message's crossing. What a runner does with the core's dependencies optimized is measured
+by this branch's next run (`opt-level = 3` for `[profile.dev.package."*"]`, for the measure only).
 
 A snapshot is 213 events on the relay and 11 MiB of data folders. Copying it takes 1 to 4 ms and the relay has its
 events in under 1 ms: nearly all of a world's start is its two runtimes opening their databases.
