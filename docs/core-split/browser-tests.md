@@ -112,6 +112,18 @@ The other five wait:
 | `first-run` | 1 of 2 | a sign-up that logs no error. A new profile's picture cannot be uploaded in a world ([dev-host.md](dev-host.md#the-platform)), which the page logs as it does on a device, and the test allows no error in the console |
 | `note-to-self` | 2 of 4 | the same |
 
+P3.5b tried the ten files that load the app in some tests and a page of their own in others, and call nothing of the
+fake. Eight pass against both: `back-up-profile`, `calls-off`, `camera-capture`, `sent-word`, `settings`, `shell`,
+`viewer-actions` and `words-on-the-way-in`. Of their 46 tests, ten load the app and so run against the real core:
+among them the shell's loading, failed and ready with the runtime's own commands held and refused. The other tests of
+these files load a page of their own, which makes its own fake whichever run it is: they run in both, and move when
+their folder does.
+
+| File | Tests that fail | What it waits for |
+| --- | --- | --- |
+| `mdk-upgrade` | 1 of 2 | About names the MDK the app links, "0.24.0". The dev host says "dev host": it does not know which MDK it was built with, as the app's build script does |
+| `wall` | 3 of 5 | the profile wall, which has no back end but the fake's (`/?wall` is no option of a world) |
+
 ## What this changes in the plan
 
 - **P3.3** owes these states beside `default`, `new` and the calls: `profiles` (how many is an option), Weekend trip's

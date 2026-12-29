@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Calls off by default (#508): until "Calls (experimental)" in Developer tools is on, no call buttons in a chat's header
 // or details, and the Calls section says why in place of the log, with a button to Developer tools. On, as before.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 test.use({ timezoneId: "Europe/Copenhagen", locale: "en-GB" });
 

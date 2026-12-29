@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The file fields Android's CameraChromeClient reads (#1094): "Take photo" and the chat's camera ask for the camera with
 // `capture` and photos in `accept`; "Choose a photo" has no `capture`, and gets the picker. On the fake, at both widths.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
