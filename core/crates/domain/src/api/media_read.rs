@@ -12,7 +12,10 @@ use crate::{
     ids::group_id_from_hex,
     media::{
         giphy,
-        read::{access::within_limit, handoff, policy::Limits, transfers::TransferSource},
+        read::{
+            access::within_limit, auto_download::MediaNetwork, handoff, policy::Limits,
+            transfers::TransferSource,
+        },
     },
     subscriptions::Opening,
 };
@@ -23,7 +26,7 @@ pub use crate::{
     media::{
         giphy::RemoteGifLoad,
         read::{
-            AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry,
+            AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry, AttachmentHandoffOpening,
             AttachmentHandoffProgress, AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion,
             AttachmentLocalAsset, AttachmentLocalTarget, AttachmentPageRead,
             AttachmentTransferSnapshot, AutomaticAttachmentRequest, MediaAutoDownloadLevel,
@@ -80,6 +83,11 @@ crate::api! { $ media_read as media_read_api;
     async fn reaction_attachment(core, scope_id: U64Text, group_id_hex: String, reaction_message_id_hex: String)
         -> Result<Option<AttachmentEntry>, OpenError>;
 
+    /// Makes a plaintext copy of an attachment that is kept here, for something outside the app. `handoffId` is a name of its
+    /// own, to cancel it. Release the lease when the copy is no longer needed.
+    async fn open_attachment_handoff(core, scope_id: U64Text, group_id_hex: String, target: AttachmentLocalTarget,
+        handoff_id: String) -> Result<AttachmentHandoffOpening, OpenError>;
+
     /// How much is copied. Null when no such copy is being made.
     async fn attachment_handoff_progress(core, scope_id: U64Text, handoff_id: String)
         -> Result<Option<AttachmentHandoffProgress>, OpenError>;
@@ -114,6 +122,9 @@ crate::api! { $ media_read as media_read_api;
 
     /// Back to the defaults.
     async fn reset_media_auto_download(core, scope_id: U64Text) -> Result<MediaAutoDownloadLevels, OpenError>;
+
+    /// The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically.
+    async fn set_media_connectivity(core, online: bool) -> Result<(), OpenError>;
 
     /// A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
     /// media/giphy.rs. Needs no key of GIPHY's.
@@ -309,6 +320,33 @@ pub async fn reaction_attachment(
     Ok(entry.await?.map(Into::into))
 }
 
+pub async fn open_attachment_handoff(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+    handoff_id: String,
+) -> Result<AttachmentHandoffOpening, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let open = crate::runtime::OpenRuntime::clone(&lease);
+    // A copy can take long, and MDK ends it by itself when the runtime closes: it does not keep suspension waiting.
+    drop(lease);
+    let system = core.clone();
+    let protect = move |path: &std::path::Path| system.platform().protect_file(path);
+    let runtime = core.runtime().clone();
+    handoff::open(
+        scope,
+        runtime,
+        open,
+        group,
+        target.into(),
+        handoff_id,
+        protect,
+    )
+    .await
+}
+
 pub async fn attachment_handoff_progress(
     core: &Core,
     scope_id: U64Text,
@@ -415,6 +453,82 @@ pub async fn reset_media_auto_download(
     Ok(levels)
 }
 
+pub async fn set_media_connectivity(core: &Core, online: bool) -> Result<(), OpenError> {
+    // A system that says which network it is, is believed instead: Android (src-tauri/src/plugins/background).
+    if core.network().told_by_system() {
+        return Ok(());
+    }
+    let attachments = core.attachments();
+    if attachments
+        .auto_download
+        .set_networks(MediaNetwork::unknown(online))
+    {
+        attachments.changed();
+    }
+    Ok(())
+}
+
 pub async fn remote_gif(core: &Core, url: String) -> Result<RemoteGifLoad, CommandError> {
     Ok(giphy::load(core.people().transport(), &url).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::{
+        api::app::AppInfo,
+        ports::{CoreEvent, Network},
+        runtime::{
+            MarmotHost, RuntimeOwner,
+            testing::{self, MemorySecretStore},
+        },
+    };
+
+    /// Android once its callbacks run.
+    struct SystemTells;
+
+    impl Network for SystemTells {
+        fn told_by_system(&self) -> bool {
+            true
+        }
+    }
+
+    /// A core that asks nothing of its runtime.
+    fn builder() -> crate::CoreBuilder {
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let about = AppInfo {
+            version: "1.0.0".to_owned(),
+            mdk_version: "1.0.0".to_owned(),
+            mdk_commit: "0000000".to_owned(),
+        };
+        Core::builder(
+            RuntimeOwner::new(MarmotHost::new(None, config)),
+            about,
+            Arc::new(|_: CoreEvent| {}),
+        )
+    }
+
+    fn pictures_come(core: &Core) -> bool {
+        let downloads = &core.attachments().auto_download;
+        downloads.allows_now(&"aa".repeat(32), MediaAutoDownloadType::Image)
+    }
+
+    #[tokio::test]
+    async fn the_pages_word_about_the_connection_counts_where_the_system_says_nothing() {
+        let core = builder().build();
+        assert!(!pictures_come(&core), "nothing is known yet");
+        set_media_connectivity(&core, true).await.expect("told");
+        assert!(pictures_come(&core));
+        set_media_connectivity(&core, false).await.expect("told");
+        assert!(!pictures_come(&core));
+    }
+
+    #[tokio::test]
+    async fn a_system_that_tells_of_its_networks_is_believed_instead_of_the_page() {
+        let core = builder().network(Arc::new(SystemTells)).build();
+        set_media_connectivity(&core, true).await.expect("told");
+        assert!(!pictures_come(&core), "the system has said nothing yet");
+    }
 }

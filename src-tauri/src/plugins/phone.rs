@@ -203,6 +203,10 @@ impl Platform for System {
     fn take_opened_link(&self) -> Option<String> {
         self.0.state::<OpenedLink>().take()
     }
+
+    fn protect_file(&self, path: &std::path::Path) -> bool {
+        crate::media::read::protection::protect(path)
+    }
 }
 
 #[cfg(test)]

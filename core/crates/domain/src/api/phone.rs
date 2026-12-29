@@ -187,6 +187,10 @@ mod tests {
         fn take_opened_link(&self) -> Option<String> {
             self.link.lock().expect("link").take()
         }
+
+        fn protect_file(&self, _: &std::path::Path) -> bool {
+            true
+        }
     }
 
     /// A core that asks nothing of its runtime.

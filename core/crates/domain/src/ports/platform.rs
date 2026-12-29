@@ -3,10 +3,13 @@
 // and Profile/QRScannerFailure.swift (camera authorisation), as the core asks for them
 //! The system the app runs on, as far as the app asks it: whether it can prove its owner and the prompt for it, what
 //! it keeps from sight (`OwnerAuth`); which system it is, the app's theme on what the system draws, the camera's
-//! permission, the system's settings of the app, and the link the system opened the app with (`Platform`).
+//! permission, the system's settings of the app, the link the system opened the app with, and a file kept unreadable
+//! while the device is locked (`Platform`).
 //!
 //! The types here are what the page sends and gets. A phone's native side has types of the same shape
 //! (plugins/phone), and the app converts between the two.
+
+use std::path::Path;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -114,6 +117,10 @@ pub trait Platform: Send + Sync {
 
     /// The link the system opened the app with, once.
     fn take_opened_link(&self) -> Option<String>;
+
+    /// Makes a file unreadable while the device is locked, and says whether it is so now. True where files are never
+    /// readable then, and where the system has no such lock.
+    fn protect_file(&self, path: &Path) -> bool;
 }
 
 /// A system that says nothing and does nothing: a test's.
@@ -156,5 +163,9 @@ impl Platform for NoPlatform {
 
     fn take_opened_link(&self) -> Option<String> {
         None
+    }
+
+    fn protect_file(&self, _: &Path) -> bool {
+        true
     }
 }

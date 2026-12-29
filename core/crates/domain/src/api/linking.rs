@@ -249,6 +249,10 @@ mod tests {
         fn take_opened_link(&self) -> Option<String> {
             None
         }
+
+        fn protect_file(&self, _: &std::path::Path) -> bool {
+            true
+        }
     }
 
     /// Whether the owner counts as proven on such a system, and how often the system asked.

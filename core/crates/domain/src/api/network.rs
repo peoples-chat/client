@@ -27,12 +27,16 @@ pub use crate::{
     ipc::U64Text,
     network::{
         AccountKeyPackage, AccountKeyPackageRelayEvent, AccountRelayLists, DefaultRelayLists,
-        RelayEndpointClassification, RelayHealth, RelayLiveness,
+        OtherServers, PushServer, RelayEndpointClassification, RelayHealth, RelayLiveness,
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ network as network_api;
+    /// The web view says the network came back: what was sent offline goes now, and the accounts are caught up. Where the
+    /// system tells of the network itself (Android), this does nothing. See docs/network.md.
+    fn connectivity_restored(core);
+
     /// Hosts that are never contacted.
     fn retired_relay_hosts(core) -> Vec<String>;
 
@@ -45,6 +49,9 @@ crate::api! { $ network as network_api;
 
     /// What a new account's lists have.
     async fn default_relay_lists(core) -> Result<DefaultRelayLists, OpenError>;
+
+    /// The media servers and the push server of this build (Relays and servers, "Other servers"). They cannot be changed.
+    fn other_servers(core) -> OtherServers;
 
     /// Publishes the list of where the account's profile and lists are. An empty one is refused.
     async fn set_account_nip65_relays(core, scope_id: U64Text, relays: Vec<String>)
@@ -86,6 +93,21 @@ crate::api! { $ network as network_api;
     /// Asks relays to delete a published key package. `relays` are those it was found on.
     async fn delete_account_key_package(core, scope_id: U64Text, event_id_hex: String, relays: Vec<String>)
         -> Result<u32, OpenError>;
+}
+
+pub fn connectivity_restored(core: &Core) {
+    if !core.network().told_by_system() {
+        core.connectivity().network_returned();
+    }
+}
+
+pub fn other_servers(core: &Core) -> OtherServers {
+    OtherServers {
+        media: deployment::media_servers(),
+        push: core.push_relay().map(|relay| PushServer {
+            relay: relay.to_owned(),
+        }),
+    }
 }
 
 pub fn retired_relay_hosts(_core: &Core) -> Vec<String> {
@@ -314,9 +336,70 @@ fn named(relays: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use marmot_app::AccountRelayListState;
 
     use super::*;
+    use crate::{
+        api::app::AppInfo,
+        ports::{CoreEvent, Network},
+        runtime::{
+            MarmotHost, RuntimeOwner,
+            testing::{self, MemorySecretStore},
+        },
+    };
+
+    /// Android once its callbacks run.
+    struct SystemTells;
+
+    impl Network for SystemTells {
+        fn told_by_system(&self) -> bool {
+            true
+        }
+    }
+
+    /// A core that asks nothing of its runtime.
+    fn builder() -> crate::CoreBuilder {
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let about = AppInfo {
+            version: "1.0.0".to_owned(),
+            mdk_version: "1.0.0".to_owned(),
+            mdk_commit: "0000000".to_owned(),
+        };
+        Core::builder(
+            RuntimeOwner::new(MarmotHost::new(None, config)),
+            about,
+            Arc::new(|_: CoreEvent| {}),
+        )
+    }
+
+    /// How many recoveries a core that follows the network is asked for when the page says the network is back.
+    fn asked_when_the_page_says_so(core: &Core) -> u64 {
+        core.connectivity().follow(core.runtime().clone());
+        let before = core.connectivity().requested();
+        connectivity_restored(core);
+        core.connectivity().requested() - before
+    }
+
+    #[tokio::test]
+    async fn the_pages_word_that_the_network_is_back_counts_where_the_system_says_nothing() {
+        assert_eq!(asked_when_the_page_says_so(&builder().build()), 1);
+        let android = builder().network(Arc::new(SystemTells)).build();
+        assert_eq!(asked_when_the_page_says_so(&android), 0);
+    }
+
+    #[tokio::test]
+    async fn the_other_servers_are_the_deployments_media_servers_and_the_builds_push_server() {
+        let servers = other_servers(&builder().build());
+        assert_eq!(servers.media, deployment::media_servers());
+        // No build names a push server yet (docs/push.md).
+        assert_eq!(servers.push, None);
+
+        let relay = "wss://push.example".to_owned();
+        let with_push = builder().push_relay(Some(relay.clone())).build();
+        assert_eq!(other_servers(&with_push).push, Some(PushServer { relay }));
+    }
 
     fn names(text: &str) -> Vec<String> {
         text.split(',').map(str::to_owned).collect()

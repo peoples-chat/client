@@ -36,8 +36,8 @@ use crate::{
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
     ports::{
-        CallScreen, CoreEvent, EventSink, NoCallScreen, NoNotices, NoPlatform, Notices, OwnerAuth,
-        Platform, SystemPasteboard,
+        CallScreen, CoreEvent, EventSink, Network, NoCallScreen, NoNotices, NoPlatform, Notices,
+        OwnerAuth, PageTells, Platform, SystemPasteboard,
     },
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
@@ -78,6 +78,8 @@ struct Parts {
     call_screen: Arc<dyn CallScreen>,
     owner_auth: Arc<dyn OwnerAuth>,
     platform: Arc<dyn Platform>,
+    network: Arc<dyn Network>,
+    push_relay: Option<String>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -99,6 +101,8 @@ pub struct CoreBuilder {
     call_screen: Arc<dyn CallScreen>,
     owner_auth: Arc<dyn OwnerAuth>,
     platform: Arc<dyn Platform>,
+    network: Arc<dyn Network>,
+    push_relay: Option<String>,
 }
 
 impl CoreBuilder {
@@ -193,6 +197,20 @@ impl CoreBuilder {
         self
     }
 
+    /// Where the app learns of the network. Without it: from the page alone.
+    #[must_use]
+    pub fn network(mut self, network: Arc<dyn Network>) -> Self {
+        self.network = network;
+        self
+    }
+
+    /// The relay of the push server the build registers with. Without it: the build has no push server.
+    #[must_use]
+    pub fn push_relay(mut self, relay: Option<String>) -> Self {
+        self.push_relay = relay;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -211,6 +229,8 @@ impl CoreBuilder {
             call_screen,
             owner_auth,
             platform,
+            network,
+            push_relay,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -292,6 +312,8 @@ impl CoreBuilder {
             call_screen,
             owner_auth,
             platform,
+            network,
+            push_relay,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -322,6 +344,8 @@ impl Core {
             call_screen: Arc::new(NoCallScreen),
             owner_auth: Arc::new(NoPlatform),
             platform: Arc::new(NoPlatform),
+            network: Arc::new(PageTells),
+            push_relay: None,
         }
     }
 
@@ -504,6 +528,15 @@ impl Core {
 
     pub fn platform(&self) -> &dyn Platform {
         self.0.platform.as_ref()
+    }
+
+    pub fn network(&self) -> &dyn Network {
+        self.0.network.as_ref()
+    }
+
+    /// The relay of the push server the build registers with, when it has one.
+    pub fn push_relay(&self) -> Option<&str> {
+        self.0.push_relay.as_deref()
     }
 }
 

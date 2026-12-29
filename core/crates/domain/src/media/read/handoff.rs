@@ -210,7 +210,7 @@ pub async fn open(
     group: GroupId,
     target: app::AttachmentLocalTarget,
     handoff_id: String,
-    protect: fn(&Path) -> bool,
+    protect: impl Fn(&Path) -> bool + Send + 'static,
 ) -> Result<AttachmentHandoffOpening, OpenError> {
     let handoffs = scope.attachments().handoffs.clone();
     handoffs.bind(&scope, &runtime);

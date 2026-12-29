@@ -34,7 +34,8 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
         .secret_clipboard(crate::key_export::clipboard::system(app))
         .call_screen(Arc::new(crate::plugins::call::Screen(app.clone())))
         .owner_auth(Arc::new(crate::plugins::phone::System(app.clone())))
-        .platform(Arc::new(crate::plugins::phone::System(app.clone())));
+        .platform(Arc::new(crate::plugins::phone::System(app.clone())))
+        .network(Arc::new(crate::plugins::background::Networks));
     held(app, builder.build())
 }
 
@@ -86,6 +87,7 @@ fn builder<R: Runtime>(
     .connectivity(crate::plugins::background::process::connectivity())
     .device_folder(app.path().app_data_dir().ok())
     .update_source(updates)
+    .push_relay(crate::push::server_relay_of_build())
 }
 
 struct Front<R: Runtime>(AppHandle<R>);

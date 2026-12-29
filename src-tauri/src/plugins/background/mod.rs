@@ -131,9 +131,14 @@ fn follow_networks_for_attachments(app: &AppHandle) {
     });
 }
 
-/// Whether the web view's online flag is all the app knows about the network. Not on Android once its callbacks run.
-pub(crate) fn web_view_tells_the_network() -> bool {
-    !process::networks_known()
+/// What the app knows of the network besides the web view's online flag: on Android what the system says, once its
+/// callbacks run.
+pub(crate) struct Networks;
+
+impl pc_domain::ports::Network for Networks {
+    fn told_by_system(&self) -> bool {
+        process::networks_known()
+    }
 }
 
 /// The account's local notifications were turned off: the background connection goes with them, as in White Noise.

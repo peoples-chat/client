@@ -19,9 +19,7 @@ use crate::{
     commands::media_read::*,
     media::read::{
         AttachmentControl, AttachmentDownloadPolicy, AttachmentLocalTarget, MediaAutoDownloadLevel,
-        MediaAutoDownloadType,
-        policy::{AttachmentPolicy, follow},
-        serve,
+        MediaAutoDownloadType, policy::follow, serve,
     },
     runtime::RuntimePhase,
 };
@@ -297,12 +295,11 @@ impl Kit {
 
     async fn handoff(&self, target: AttachmentLocalTarget, name: &str) -> Result<Value, OpenError> {
         open_attachment_handoff(
+            self.core(),
             self.id(),
             self.group_hex(),
             target,
             name.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
         .map(|opening| serde_json::to_value(opening).expect("serialise"))
@@ -347,8 +344,6 @@ impl Kit {
     fn start_policy(&self) -> Arc<Mutex<usize>> {
         let policy = self.core.attachments().clone();
         tokio::spawn(follow(self.owner.clone(), policy.bridge.clone()));
-        // For `set_media_connectivity`, which is the shell's.
-        self.app.manage(policy);
         self.permission_told.clone()
     }
 
@@ -614,11 +609,11 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     );
     assert_eq!(wire(levels.await)["video"], "never");
     let before = *applied.lock().expect("lock");
-    set_media_connectivity(true, kit.app.state())
+    set_media_connectivity(kit.core(), true)
         .await
         .expect("told");
     until(|| async { *applied.lock().expect("lock") > before }).await;
-    let policy = kit.app.state::<AttachmentPolicy>();
+    let policy = kit.core().attachments().clone();
     until(|| async { policy.bridge.is_reconciled() }).await;
 
     let asked = kit.automatic(image.clone()).await.expect("an answer");
@@ -662,7 +657,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     .await;
 
     // The connection goes, and with it the permission.
-    set_media_connectivity(false, kit.app.state())
+    set_media_connectivity(kit.core(), false)
         .await
         .expect("told");
     until(|| async { policy.bridge.is_reconciled() }).await;
@@ -941,6 +936,67 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
     kit.app.state::<SessionState>().deactivate().await;
     until(|| async { !left.exists() }).await;
     assert_eq!(code(kit.handoff(target, "c").await), "scopeClosed");
+    kit.owner.shut_down().await;
+}
+
+/// A phone that could not make a file unreadable while it is locked, and the file it was asked about.
+#[derive(Default)]
+struct Unprotecting(Mutex<Option<std::path::PathBuf>>);
+
+#[async_trait::async_trait]
+impl pc_domain::ports::Platform for Unprotecting {
+    fn phone_system(&self) -> Option<pc_domain::ports::platform::PhoneSystem> {
+        Some(pc_domain::ports::platform::PhoneSystem::Ios)
+    }
+
+    async fn set_appearance(&self, _: pc_domain::ports::platform::Appearance) -> bool {
+        false
+    }
+
+    async fn camera_access(&self) -> pc_domain::ports::platform::CameraAccess {
+        pc_domain::ports::platform::CameraAccess::NotDetermined
+    }
+
+    async fn open_app_settings(&self) -> bool {
+        false
+    }
+
+    fn take_opened_link(&self) -> Option<String> {
+        None
+    }
+
+    fn protect_file(&self, path: &std::path::Path) -> bool {
+        assert!(path.exists(), "the copy is there when the system is asked");
+        *self.0.lock().expect("lock") = Some(path.to_owned());
+        false
+    }
+}
+
+#[cfg(not(windows))] // MDK lends no copies there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_the_system_cannot_protect_is_taken_back_and_not_lent() {
+    let (server, kit) = MediaServer::kit().await;
+    let entries = kit.sent_files(&server).await;
+    let target = target_of(&entries[0]);
+    // The same account in a core whose system protects nothing.
+    let system = Arc::new(Unprotecting::default());
+    let core = Core::builder(
+        kit.owner.clone(),
+        crate::commands::app::about(),
+        Arc::new(|_: pc_domain::ports::CoreEvent| {}),
+    )
+    .platform(system.clone())
+    .build();
+    let session = core.session();
+    let account = kit.scope.account().clone();
+    let scope = session.activate(session.request(), account).await;
+    let scope = scope.expect("activate");
+    let id = scope.id().wire();
+
+    let opening = open_attachment_handoff(&core, id, kit.group_hex(), target, "a".to_owned());
+    assert_eq!(code(opening.await), "Io");
+    let copy = system.0.lock().expect("lock").clone().expect("asked");
+    assert!(!copy.exists(), "{}", copy.display());
     kit.owner.shut_down().await;
 }
 
