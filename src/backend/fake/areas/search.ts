@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of src-tauri/src/search/mod.rs, after whitenoise-mac/whitenoise-mac/Core/
+// The rules are those of core/crates/domain/src/conversation/search/mod.rs, after whitenoise-mac/whitenoise-mac/Core/
 // WorkspaceState+GlobalMessageSearch.swift: every word in order, chat messages that stand, the newest 50 of all chats.
 import type { ConversationSearchMatch, MessageSearchHit, TimelineMessageRecord } from "../../backend";
 import { isSearchableRecord, matchesSearchable, searchableText } from "../../../features/search/text";

@@ -42,7 +42,7 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `push/config.rs`: `normalized_relay`; `people/refresh.rs`: `MAX_RELAYS` | `relays.rs` | Phase 4 adds the front end's relay rules |
 | `conversation/markdown.rs` | `markdown.rs` | Done in P1.6, behind the feature `markdown`. It parses and bounds; it names `marmot-markdown` only. `markdown_content_tokens` stays with the conversation: it asks `cgka-traits` what a chat message is |
 | `desktop/save.rs`: `sanitized_file_name_if_usable` | `files.rs` | `key_export/file.rs` uses it |
-| `search/mod.rs`: `fold`, `matches` | `search.rs` | the folding a query and a text share |
+| `search/mod.rs` (in `pc-domain` since P1.9c): `fold`, `matches` | `search.rs` | the folding a query and a text share |
 | `ids.rs`: `endpoints`, and the parsing of hex that needs no MDK type | `ids.rs` | `normalize_member_ref` names `nostr` for NIP-19, which this crate may |
 | new | `limits.rs` | Every number the front end also needs, in one value ([README.md](README.md#46-what-the-front-end-sees), C6) |
 
@@ -153,7 +153,8 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `conversation/window.rs`, `timeline.rs`, `cache.rs`, `media.rs`, `mod.rs` | `conversation/window/` | `markdown.rs` goes to `pc-rules` |
 | `messages/` | `conversation/messages/` | |
 | `mutations/` | `conversation/mutations/` | `MessagesExpired`; `sweep::launch` |
-| `polls/`, `forward/`, `search/` | `conversation/polls/`, `forward/`, `search/` | |
+| `polls/`, `forward/` | `conversation/polls/`, `forward/` | |
+| `search/` | `conversation/search/` | Done in P1.9c. `command_tests.rs` stays with the commands |
 | `link_previews/` | `conversation/link_previews/` | `launch`; `reqwest` behind `Fetch` |
 | `stickers/`, `emoji/` | `conversation/stickers/`, `emoji/` | `stickers::pictures::serve` (D5) |
 | `media/read/` | `media/read/` | `serve.rs` (D5); `handoff.rs` names Tauri and `objc2_foundation`: the hand-over to the system becomes a method of `Picker`; `AttachmentPermissionChanged`; `policy::launch` |

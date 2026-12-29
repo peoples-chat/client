@@ -6,6 +6,7 @@
 //! area's items again and keeps what still names Tauri.
 
 pub mod chats;
+pub mod conversation;
 pub mod notify;
 pub mod radio;
 

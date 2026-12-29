@@ -150,6 +150,7 @@
         "specta",
         "thiserror",
         "tokio",
+        "unicode-normalization",
         "zeroize"
       ],
       "devDependencies": [
@@ -158,6 +159,7 @@
         "nostr",
         "pc-marmot",
         "peoples-chat-fake-radio",
+        "storage-sqlite",
         "tempfile",
         "tokio"
       ]
@@ -188,8 +190,8 @@
     }
   },
   "shell": {
-    "rustLines": 84000,
-    "filesNamingProtocolCrates": 112
+    "rustLines": 83000,
+    "filesNamingProtocolCrates": 111
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

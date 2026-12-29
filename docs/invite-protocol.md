@@ -175,7 +175,7 @@ turned off: it is spent.
 | Conversation | `calls::is_call_signal` keeps them out of the window (`src-tauri/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
 | Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1308-1331`) | The same, by MDK |
 | Unread count | The same, by MDK | The same, by MDK; the test asserts it |
-| Search | Only kind 9 is searched (`src-tauri/src/search/mod.rs`) | The same |
+| Search | Only kind 9 is searched (`core/crates/domain/src/conversation/search/mod.rs`) | The same |
 | Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `core/crates/domain/src/notify/` if one does |
 | Call history | `calls/history.rs` reads only kind 10 | Not concerned |
 
@@ -267,7 +267,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
-| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
+| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `src-tauri/src/conversation/window.rs`, `core/crates/domain/src/conversation/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
 
 ## 11. Group links (#418)

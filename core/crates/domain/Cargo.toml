@@ -37,6 +37,8 @@ sha2 = "0.10"
 specta = { workspace = true }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
+unicode-normalization = "0.1.26"
 zeroize = "1"
 
 [dev-dependencies]
@@ -50,5 +52,7 @@ nostr = { workspace = true }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do.
 pc-marmot = { path = "../marmot", features = ["test-support"] }
 peoples-chat-fake-radio = { path = "../fake-radio" }
+# The search's tests read a real store of MDK's, in memory.
+storage-sqlite = { workspace = true, features = ["test-support"] }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }

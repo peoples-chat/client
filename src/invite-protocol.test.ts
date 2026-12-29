@@ -123,7 +123,7 @@ describe("the invite protocol note", () => {
     }
     expect(hidden).toContain("`calls::is_call_signal`");
     expect(readFileSync("src-tauri/src/conversation/window.rs", "utf8")).toContain("crate::calls::is_call_signal(");
-    expect(readFileSync("src-tauri/src/search/mod.rs", "utf8")).toContain("record.kind == CHAT_MESSAGE_KIND");
+    expect(readFileSync("core/crates/domain/src/conversation/search/mod.rs", "utf8")).toContain("record.kind == CHAT_MESSAGE_KIND");
   });
 
   it("answers each of the four limits, or asks Brian", () => {

@@ -5469,9 +5469,11 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "specta",
+ "storage-sqlite",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "unicode-normalization",
  "zeroize",
 ]
 
@@ -5675,7 +5677,6 @@ dependencies = [
  "tokio-serial",
  "toml 0.9.12+spec-1.1.0",
  "transport-nostr-adapter",
- "unicode-normalization",
  "unicode-segmentation",
  "url",
  "windows",
