@@ -2,10 +2,12 @@
 //! What the core asks of whoever runs it (docs/core-split/README.md, 4.5). A port has no rule in it: its methods say
 //! what to do, never whether. The app implements each over Tauri and the system; a test with a script.
 
+pub mod call_screen;
 pub mod events;
 pub mod notices;
 pub mod pasteboard;
 
+pub use call_screen::{CallScreen, NoCallScreen};
 pub use events::{CoreEvent, EventSink};
 pub use notices::{NoNotices, Notices};
 pub use pasteboard::{Board, ExpiringClipboard, Pasteboard, SystemPasteboard};

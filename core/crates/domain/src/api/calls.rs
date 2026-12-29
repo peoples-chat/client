@@ -5,7 +5,8 @@
 
 use crate::{
     Core,
-    calls::{self, CallChanges, CallLogChanges, CallPictures},
+    calls::{self, CallChanges, CallLogChanges, CallPictures, CallProblem},
+    error::CommandError,
     runtime::AppRuntime,
     scope::SessionState,
     subscriptions::Opening,
@@ -13,7 +14,7 @@ use crate::{
 pub use crate::{
     api::Sink,
     calls::{
-        CallList, CallLogRevision, CallPicture, CallSignal,
+        Call, CallList, CallLogRevision, CallPicture, CallSignal,
         history::{CallLogPage, CallLogQuery},
         screen::{ScreenShare, ScreenSource},
     },
@@ -25,6 +26,15 @@ crate::api! { $ calls as calls_api;
     /// Whether this build can make calls: false where it has no media engine (a build without the feature `calls-media`,
     /// or Android before the activity started the engine), so that the app shows no call buttons there (#997, #1050).
     fn calls_available(core) -> bool;
+
+    /// Rings the other person of a direct chat: `Call` with `problem` `busy` while another call is live, `notOneToOne` in a
+    /// chat of more or fewer than two people, `noMicrophone` when the user refused the microphone. Answers with the call,
+    /// `offering`, once the invite was published.
+    async fn start_call(core, scope_id: U64Text, group_id_hex: String, video: bool) -> Result<Call, OpenError>;
+
+    /// Takes a call that rings here (`wrongState` otherwise; `noMicrophone` when the user refused the microphone, and the
+    /// call keeps ringing). It is `connecting` once the accept was published.
+    async fn accept_call(core, scope_id: U64Text, call_id: String) -> Result<(), OpenError>;
 
     /// Declines a call that rings here: it ends at once, and the caller hears `declined`.
     async fn decline_call(core, scope_id: U64Text, call_id: String) -> Result<(), OpenError>;
@@ -44,6 +54,11 @@ crate::api! { $ calls as calls_api;
     /// Turns the microphone of a live call off (the other side hears silence) or on again: `Call` with `notFound` for a call
     /// that is over.
     async fn set_call_muted(core, scope_id: U64Text, call_id: String, muted: bool) -> Result<(), OpenError>;
+
+    /// Puts the sound of a live call on the loudspeaker, or back to the earpiece (or the headset, when one is connected):
+    /// `Call` with `notFound` for a call that is over. A phone's call screen answers with `callAudioChanged`; a computer's
+    /// sound goes where its settings say, so nothing changes there.
+    async fn set_call_speaker(core, scope_id: U64Text, call_id: String, speaker: bool) -> Result<(), OpenError>;
 
     /// Turns the camera of a live call on (the pictures `sendCallPicture` sends go to the other side) or off (nothing goes);
     /// every call starts with it off. No new offer and answer are needed. `Call` with `notFound` for a call that is over.
@@ -91,6 +106,10 @@ crate::api! { $ calls as calls_api;
     /// Stops sharing the screen in a live call; the camera's pictures go again if it is on. `Call` with `notFound` for a call
     /// that is over.
     async fn stop_call_screen(core, scope_id: U64Text, call_id: String) -> Result<(), OpenError>;
+
+    /// Opens the system's settings where the app is allowed to record the screen: on macOS, Privacy & Security, Screen &
+    /// System Audio Recording. Whether it opened; false where there is no such page.
+    fn open_screen_access_settings(core) -> bool;
 }
 
 /// The calls of the account of the scope, started on first use.
@@ -101,6 +120,56 @@ pub fn service(
 ) -> Result<std::sync::Arc<calls::CallService>, OpenError> {
     let scope = session.scope(scope_id.into())?;
     Ok(calls::service(&scope, runtime))
+}
+
+/// Whether a call may be placed or taken after the microphone was asked for: not when the user refused it. A system that
+/// asks by itself, or a phone whose answer did not come (both none), leaves it to the call's audio, which fails the
+/// call as it connects when the microphone is still missing (pc-calls' engine_start.rs).
+pub fn microphone_allows(answer: Option<bool>) -> Result<(), OpenError> {
+    match answer {
+        Some(false) => Err(OpenError::Command(CommandError::Call {
+            problem: CallProblem::NoMicrophone,
+        })),
+        Some(true) | None => Ok(()),
+    }
+}
+
+pub async fn start_call(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    video: bool,
+) -> Result<Call, OpenError> {
+    let calls = service(scope_id, core.runtime(), core.session())?;
+    // Asked at a call, on Android the first time with the system's dialog (#1050).
+    microphone_allows(core.call_screen().ask_microphone().await)?;
+    calls.start_call(&group_id_hex, video).await
+}
+
+pub async fn accept_call(core: &Core, scope_id: U64Text, call_id: String) -> Result<(), OpenError> {
+    let calls = service(scope_id, core.runtime(), core.session())?;
+    microphone_allows(core.call_screen().ask_microphone().await)?;
+    calls.accept_call(&call_id).await
+}
+
+pub async fn set_call_speaker(
+    core: &Core,
+    scope_id: U64Text,
+    call_id: String,
+    speaker: bool,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, core.runtime(), core.session())?;
+    if !calls.is_live(&call_id) {
+        return Err(OpenError::Command(CommandError::Call {
+            problem: CallProblem::NotFound,
+        }));
+    }
+    core.call_screen().set_speaker(&call_id, speaker);
+    Ok(())
+}
+
+pub fn open_screen_access_settings(core: &Core) -> bool {
+    core.call_screen().open_screen_access_settings()
 }
 
 pub async fn decline_call(

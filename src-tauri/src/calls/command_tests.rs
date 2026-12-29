@@ -46,16 +46,13 @@ fn a_media_signal_comes_from_the_front_end_tagged_by_type() {
 
 #[test]
 fn a_refused_microphone_refuses_the_call_and_a_system_that_asks_itself_lets_it_go_on() {
-    use tauri_plugin_phone::Error;
-
     use super::microphone_allows;
     use crate::subscriptions::OpenError;
 
-    assert!(microphone_allows(Ok(true)).is_ok());
+    assert!(microphone_allows(Some(true)).is_ok());
     // A computer and iOS ask when the call opens the microphone; a phone that did not answer leaves it to the call.
-    assert!(microphone_allows(Err(Error::Unsupported)).is_ok());
-    assert!(microphone_allows(Err(Error::Native)).is_ok());
-    let Err(OpenError::Command(refused)) = microphone_allows(Ok(false)) else {
+    assert!(microphone_allows(None).is_ok());
+    let Err(OpenError::Command(refused)) = microphone_allows(Some(false)) else {
         panic!("the call goes on without a microphone");
     };
     assert_eq!(

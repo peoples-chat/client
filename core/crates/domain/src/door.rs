@@ -34,7 +34,7 @@ use crate::{
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
-    ports::{CoreEvent, EventSink, NoNotices, Notices, SystemPasteboard},
+    ports::{CallScreen, CoreEvent, EventSink, NoCallScreen, NoNotices, Notices, SystemPasteboard},
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
     scope::{Around, SessionState},
@@ -69,6 +69,7 @@ struct Parts {
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
+    call_screen: Arc<dyn CallScreen>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -87,6 +88,7 @@ pub struct CoreBuilder {
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
+    call_screen: Arc<dyn CallScreen>,
 }
 
 impl CoreBuilder {
@@ -158,6 +160,14 @@ impl CoreBuilder {
         self
     }
 
+    /// The system's side of a call: its microphone, its loudspeaker, its settings for recording the screen. Without
+    /// it: a system that asks for the microphone by itself and has none of the others.
+    #[must_use]
+    pub fn call_screen(mut self, call_screen: Arc<dyn CallScreen>) -> Self {
+        self.call_screen = call_screen;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -173,6 +183,7 @@ impl CoreBuilder {
             radio_ports,
             pasteboard,
             secret_clipboard,
+            call_screen,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -244,6 +255,7 @@ impl CoreBuilder {
             radio_ports,
             pasteboard,
             secret_clipboard,
+            call_screen,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -271,6 +283,7 @@ impl Core {
             radio_ports: RadioPortsState::default(),
             pasteboard: None,
             secret_clipboard: None,
+            call_screen: Arc::new(NoCallScreen),
         }
     }
 
@@ -437,6 +450,10 @@ impl Core {
 
     pub fn secret_clipboard(&self) -> Option<&SecretCopies> {
         self.0.secret_clipboard.as_ref()
+    }
+
+    pub fn call_screen(&self) -> &dyn CallScreen {
+        self.0.call_screen.as_ref()
     }
 }
 

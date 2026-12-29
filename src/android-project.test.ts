@@ -481,12 +481,17 @@ describe("calls (#1050)", () => {
     );
     expect(phone).toContain('requestPermissionForAlias(MICROPHONE, invoke, "microphoneAnswered")');
     expect(phone).toMatch(/@PermissionCallback\s+fun microphoneAnswered\(invoke: Invoke\)/);
-    const commands = read("src-tauri/src/commands/calls.rs");
+    // The core's commands ask its port, which in the app is the phone plugin.
+    const commands = read("core/crates/domain/src/api/calls.rs");
+    const asks = "microphone_allows(core.call_screen().ask_microphone().await)?";
     for (const command of ["start_call", "accept_call"]) {
       const body = commands.slice(commands.indexOf(`pub async fn ${command}(`));
-      expect(body.indexOf("ask_microphone(&app).await?")).toBeGreaterThan(0);
-      expect(body.indexOf("ask_microphone(&app).await?")).toBeLessThan(body.indexOf(`calls.${command}(`));
+      expect(body.indexOf(asks)).toBeGreaterThan(0);
+      expect(body.indexOf(asks)).toBeLessThan(body.indexOf(`calls.${command}(`));
     }
+    const screen = read("src-tauri/src/plugins/call.rs");
+    expect(screen).toContain("self.0.phone().ask_microphone().await.ok()");
+    expect(read("src-tauri/src/launch.rs")).toContain(".call_screen(Arc::new(crate::plugins::call::Screen(app.clone())))");
   });
 
   it("keeps the classes native code reaches by name out of R8's reach in release builds", () => {

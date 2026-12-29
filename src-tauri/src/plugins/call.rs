@@ -246,9 +246,38 @@ pub(crate) fn launch(app: &AppHandle) {
     });
 }
 
-/// What the page's Speaker asks of the system. Nothing on a computer: its sound goes where its settings say.
-pub(crate) fn set_speaker(app: &AppHandle, call_id: &str, speaker: bool) {
-    if let Some(bridge) = app.try_state::<Arc<SystemCallBridge>>() {
-        bridge.set_speaker(call_id, speaker);
+/// The system's side of a call for the core's commands (`ports::CallScreen`).
+pub(crate) struct Screen(pub(crate) AppHandle);
+
+/// System Settings, Privacy & Security, Screen & System Audio Recording.
+#[cfg(target_os = "macos")]
+const SCREEN_ACCESS_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
+#[async_trait::async_trait]
+impl pc_domain::ports::CallScreen for Screen {
+    /// Android asks with its own dialog, once. iOS and a computer ask by themselves when the call opens the microphone:
+    /// the plugin answers `Unsupported` there, which is none here, as when the phone did not answer.
+    async fn ask_microphone(&self) -> Option<bool> {
+        use tauri_plugin_phone::PhoneExt;
+        self.0.phone().ask_microphone().await.ok()
+    }
+
+    /// What the page's Speaker asks of the system. Nothing on a computer: its sound goes where its settings say.
+    fn set_speaker(&self, call_id: &str, speaker: bool) {
+        if let Some(bridge) = self.0.try_state::<Arc<SystemCallBridge>>() {
+            bridge.set_speaker(call_id, speaker);
+        }
+    }
+
+    fn open_screen_access_settings(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            tauri_plugin_opener::open_url(SCREEN_ACCESS_SETTINGS, None::<&str>).is_ok()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
     }
 }

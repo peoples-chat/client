@@ -657,3 +657,137 @@ async fn the_call_log_reads_every_chats_calls_from_the_stored_signals() {
     })
     .await;
 }
+
+/// The system's side of a call, scripted: what its microphone answers, and what it was asked and told.
+#[derive(Default)]
+struct Screen {
+    microphone: std::sync::Mutex<Option<bool>>,
+    asked: std::sync::atomic::AtomicUsize,
+    speaker: std::sync::Mutex<Vec<(String, bool)>>,
+}
+
+#[async_trait::async_trait]
+impl pc_domain::ports::CallScreen for Screen {
+    async fn ask_microphone(&self) -> Option<bool> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self.microphone.lock().expect("microphone")
+    }
+
+    fn set_speaker(&self, call_id: &str, speaker: bool) {
+        self.speaker
+            .lock()
+            .expect("speaker")
+            .push((call_id.to_owned(), speaker));
+    }
+
+    fn open_screen_access_settings(&self) -> bool {
+        true
+    }
+}
+
+/// The commands, with the system's side of a call scripted: a refused microphone places and takes no call, and the
+/// loudspeaker is the system's for a call that is live.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commands_ask_the_system_for_the_microphone_and_give_it_the_loudspeaker() {
+    use std::sync::{Arc, atomic::Ordering};
+
+    use pc_domain::{
+        Core,
+        api::{app::AppInfo, calls as commands, subscriptions::activate_account_scope},
+        ports::CoreEvent,
+    };
+
+    /// A client's core with a scripted system, its account active.
+    async fn core_of(
+        client: &Client,
+        screen: &Arc<Screen>,
+    ) -> (Core, pc_domain::api::calls::U64Text) {
+        let about = AppInfo {
+            version: "1.0.0".into(),
+            mdk_version: "1.0.0".into(),
+            mdk_commit: "0000000".into(),
+        };
+        let core = Core::builder(client.owner().clone(), about, Arc::new(|_: CoreEvent| {}))
+            .call_screen(screen.clone())
+            .build();
+        let scope = activate_account_scope(&core, client.account().to_owned())
+            .await
+            .expect("the account's scope");
+        (core, scope.scope_id)
+    }
+
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = hex(&group_of_two(&alice, &bob).await);
+        let (alice_screen, bob_screen) = (Arc::new(Screen::default()), Arc::new(Screen::default()));
+        let (alice_core, alice_scope) = core_of(&alice, &alice_screen).await;
+        let (bob_core, bob_scope) = core_of(&bob, &bob_screen).await;
+        let calls_of = |core: &Core, scope| {
+            commands::service(scope, core.runtime(), core.session()).expect("the account's calls")
+        };
+        let (alice_calls, bob_calls) = (
+            calls_of(&alice_core, alice_scope),
+            calls_of(&bob_core, bob_scope),
+        );
+        assert!(commands::open_screen_access_settings(&alice_core));
+
+        // Alice refused the microphone: no call is placed.
+        *alice_screen.microphone.lock().expect("microphone") = Some(false);
+        assert_eq!(
+            refusal(commands::start_call(&alice_core, alice_scope, group.clone(), false).await),
+            CallProblem::NoMicrophone
+        );
+        assert!(alice_calls.calls().calls.is_empty());
+
+        // She allows it: the call is placed, and rings at Bob.
+        *alice_screen.microphone.lock().expect("microphone") = Some(true);
+        let call = commands::start_call(&alice_core, alice_scope, group.clone(), false)
+            .await
+            .expect("start the call");
+        assert_eq!(call.state, CallState::Offering);
+        assert_eq!(alice_screen.asked.load(Ordering::SeqCst), 2);
+        let incoming = ringing(&bob_calls).await;
+
+        // Bob refused the microphone: the call is not taken, and keeps ringing.
+        *bob_screen.microphone.lock().expect("microphone") = Some(false);
+        assert_eq!(
+            refusal(commands::accept_call(&bob_core, bob_scope, incoming.call_id.clone()).await),
+            CallProblem::NoMicrophone
+        );
+        assert_eq!(
+            wait_for(&bob_calls, &call.call_id, CallState::Ringing)
+                .await
+                .call_id,
+            call.call_id
+        );
+        // A system that asks by itself: the call is taken.
+        *bob_screen.microphone.lock().expect("microphone") = None;
+        commands::accept_call(&bob_core, bob_scope, incoming.call_id.clone())
+            .await
+            .expect("take the call");
+        wait_for(&alice_calls, &call.call_id, CallState::Connecting).await;
+
+        // The loudspeaker of the live call is the system's.
+        commands::set_call_speaker(&alice_core, alice_scope, call.call_id.clone(), true)
+            .await
+            .expect("the loudspeaker");
+        let told = || alice_screen.speaker.lock().expect("speaker").clone();
+        assert_eq!(told(), [(call.call_id.clone(), true)]);
+
+        // Of a call that is over the system hears nothing.
+        commands::end_call(&alice_core, alice_scope, call.call_id.clone())
+            .await
+            .expect("hang up");
+        assert_eq!(
+            refusal(
+                commands::set_call_speaker(&alice_core, alice_scope, call.call_id.clone(), false)
+                    .await
+            ),
+            CallProblem::NotFound
+        );
+        assert_eq!(told().len(), 1);
+    })
+    .await;
+}
