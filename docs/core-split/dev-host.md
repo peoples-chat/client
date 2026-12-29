@@ -58,7 +58,7 @@ Chromium page                         pc-devhost (one process)
 ## Worlds
 
 A world is everything one page talks to: one person's core with its accounts, the other people, their relay, their
-radios, and the fakes of the platform. Worlds share nothing, so tests run side by side.
+media server, their radios, and the fakes of the platform. Worlds share nothing, so tests run side by side.
 
 | Step | How |
 | --- | --- |
@@ -165,7 +165,8 @@ that is asked for again with other options is refused too.
 | `/?phone`, `/?phone=android` | `Platform`, `OwnerAuth`; no `DesktopShell` | P3.2a |
 | `/?computer=linux`, `windows`; a Mac at first | `Platform`, `OwnerAuth`, `DesktopShell`, with the user's Downloads and Documents in the world's folder | P3.2a |
 | `/?phone&notifications=denied`, `granted`; at first nobody was asked, and the owner allows when they are | `Notifier`, `PermissionAsker`: one double, since a phone has one answer. It keeps what it is given to show, with what waits for its delay apart from what is in the list | P3.2b |
-| every world | no internet: what the core fetches from addresses other people chose (who a Nostr address names, profile pictures, GIFs, the pages that links are previewed from) fails as on a machine without a network, and a remote signer is offered the world's relay | P3.2d |
+| every world | no internet: what the core fetches from addresses other people chose (who a Nostr address names, GIFs, the pages that links are previewed from) fails as on a machine without a network, and a remote signer is offered the world's relay. Not what MDK fetches itself: the picture a profile names (below) | P3.2d |
+| every world | a media server (`media_server.rs`): the part of Blossom that MDK uses, in the dev host's process on a port of its own, keeping what it is given in memory. What is sent in a chat goes there encrypted, and the other people of the world get it from there. It answers no page, and only by this machine's own name | P3.2g |
 | `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `Picker` | |
 | `/?dialog`, `/?dialog=long-video` | `Picker` | |
 | `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase`; without it the build has no push | `PushDevice`, with the phone's one answer about notifications. No push server is in a world: what a phone registers goes to the world's relay and stays there | P3.2c |
@@ -176,6 +177,16 @@ that is asked for again with other options is refused too.
 | a paired radio, a contact in range | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` | |
 | the lock, Touch ID | `OwnerAuth`: at first the owner is there and confirms | |
 | going offline | `Network`, by the control `host.network.offline()` | |
+
+**Pictures of people and groups are not in a world.** MDK uploads a group's picture, and fetches a profile's, only
+over HTTPS at a public address, whatever its configuration says about this machine's own addresses; and the core takes
+a profile picture's address only if it is such a one. Nothing on this machine is. So a world names no server for them:
+setting a group's picture or one's own fails, as where the deployment names no server, and a new account goes on
+without the picture of its key, as the app does when that upload fails. A scenario cannot give its people pictures
+either (P3.3). And a profile on the world's relay that does name a picture, which only a test's own command can put
+there, makes MDK fetch it from that address: the one thing a world's core gets from the internet without its user
+naming a relay. Until MDK lets a host allow this machine's addresses for them too, as it does for what is sent in a
+chat, the browser tests of these pictures cannot run against the dev host: an open question for P3.5.
 
 The doubles are in `core/crates/devhost/src/host/platform/`. Where `pc-domain` has a scripted double of a port for its
 own tests (`ports::<port>::testing::Scripted`, behind its feature `test-support`), the dev host gives the core that

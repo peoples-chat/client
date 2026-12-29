@@ -131,8 +131,11 @@ Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the 
 (`core/crates/devhost`, the back end in a program of its own, without Tauri), starts it on a free port of this computer,
 and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
 Ana on that relay to start a chat with. Nothing leaves the computer: the back end knows that relay alone, and what it
-would fetch from the internet (who a Nostr address names, a profile's picture, a GIF, a link's preview) fails as without a
-network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Another tab is another world; loading a page again
+would fetch from the internet (who a Nostr address names, a GIF, a link's preview) fails as without a
+network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Photos and files
+you send go to a media server of the world, on this computer. Nobody has a picture there, and a group has none: the back
+end takes those only from a public server over HTTPS, so setting one fails (a picture's address that a test's own command
+puts into a profile is fetched from where it says). Another tab is another world; loading a page again
 is the same one, by the `world=` in its address. The address says which device it is, in the fake's words: a Mac at
 first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
 `granted`, and `&pushBuild` for a build with push; on a computer `?update=0.2.0` for a newer version to find, and

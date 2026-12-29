@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A world: everything one page talks to. The page's own core, the other people of its scenario with a core each,
-//! and the relay they share, which is in this process and the only one any of them knows. Worlds share nothing.
+//! and the relay and the media server they share, which are in this process and the only ones any of them knows.
+//! Worlds share nothing.
 
 use std::{
     sync::{
@@ -27,6 +28,7 @@ use tokio::sync::mpsc;
 
 use super::{
     events,
+    media_server::MediaServer,
     platform::{self, Options, Wires},
     reach, scenarios,
 };
@@ -89,6 +91,27 @@ impl EventSink for ToThePage {
     }
 }
 
+/// What the people of a world share, and nobody else has.
+pub(crate) struct Shared {
+    relay: TestRelay,
+    /// Where what they send with a file goes.
+    media_server: MediaServer,
+    /// What carries their calls to each other: nothing is heard, and no microphone is opened.
+    calls: FakeMedia,
+}
+
+impl Shared {
+    async fn start() -> Result<Self, String> {
+        Ok(Self {
+            relay: TestRelay::start().await,
+            media_server: MediaServer::start()
+                .await
+                .map_err(|error| format!("the world's media server did not start: {error}"))?,
+            calls: FakeMedia::network(),
+        })
+    }
+}
+
 /// One person's app: a core over a runtime with its own folder and its own secrets, kept in memory. The page's own, or
 /// somebody else's, which has no page.
 pub(crate) struct Person {
@@ -104,11 +127,11 @@ pub(crate) struct Person {
 impl Person {
     async fn start(
         name: &str,
-        relay: &str,
+        shared: &Shared,
         events: Arc<dyn EventSink>,
         options: Options,
-        media: &FakeMedia,
     ) -> Result<Self, String> {
+        let relay = shared.relay.url();
         let folder =
             tempfile::tempdir().map_err(|error| format!("a folder for {name}: {error}"))?;
         // What the app has from its system: a folder for its data, one for what it can make again, and its user's.
@@ -121,7 +144,11 @@ impl Person {
             std::fs::create_dir(&made).map_err(|error| format!("a folder for {name}: {error}"))?;
         }
         // Nothing but the world's relay, and never the system's keychain.
-        let config = testing::config(vec![relay.to_owned()], MemorySecretStore::default());
+        let mut config = testing::config(vec![relay.to_owned()], MemorySecretStore::default());
+        // The world's media server, for what is sent in a chat. A group's picture and a profile's have none: MDK
+        // uploads and fetches those only over HTTPS at a public address, which nothing on this machine has. So a world
+        // names no server for them, and the page is told that such a picture could not be set.
+        config.deployment.new_group_media_endpoints = vec![shared.media_server.url().to_owned()];
         let owner = RuntimeOwner::new(MarmotHost::new(Some(data.clone()), config));
         owner
             .start()
@@ -133,7 +160,8 @@ impl Person {
             .device_folder(Some(data))
             .cache_folder(Some(cache));
         let builder = reach::within(builder, relay);
-        let (core, wires) = platform::equip(builder, options, folder.path(), relay, media).build();
+        let (core, wires) =
+            platform::equip(builder, options, folder.path(), relay, &shared.calls).build();
         core.start();
         Ok(Self {
             name: name.to_owned(),
@@ -211,14 +239,12 @@ pub(crate) struct World {
     pub(crate) page: Person,
     pub(crate) sockets: Arc<Sockets>,
     others: Vec<Person>,
-    _relay: TestRelay,
+    _shared: Shared,
 }
 
 /// A world while its scenario fills it.
 pub(crate) struct Empty {
-    relay: TestRelay,
-    /// What carries the calls of the world's people to each other: nothing is heard, and no microphone is opened.
-    media: FakeMedia,
+    shared: Shared,
     others: Vec<Person>,
 }
 
@@ -228,39 +254,30 @@ impl Empty {
         // Nobody listens to what another person's core tells: they have no page.
         let nobody: Arc<dyn EventSink> = Arc::new(|_: CoreEvent| {});
         // On a Mac, as a world's page is unless it says otherwise.
-        let person = Person::start(
-            name,
-            self.relay.url(),
-            nobody,
-            Options::default(),
-            &self.media,
-        )
-        .await?;
+        let person = Person::start(name, &self.shared, nobody, Options::default()).await?;
         self.others.push(person);
         Ok(self.others.last_mut().expect("just added"))
     }
 }
 
 impl World {
-    /// A new world of that scenario. Its relay is on this machine, on a port of its own.
+    /// A new world of that scenario. Its relay and its media server are on this machine, each on a port of its own.
     pub(crate) async fn make(scenario: &str, options: Options) -> Result<Self, String> {
         let mut empty = Empty {
-            relay: TestRelay::start().await,
-            media: FakeMedia::network(),
+            shared: Shared::start().await?,
             others: Vec::new(),
         };
         scenarios::fill(scenario, &mut empty).await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page =
-            Person::start("me", empty.relay.url(), told, options.clone(), &empty.media).await?;
+        let page = Person::start("me", &empty.shared, told, options.clone()).await?;
         Ok(Self {
             scenario: scenario.to_owned(),
             options,
             page,
             sockets,
             others: empty.others,
-            _relay: empty.relay,
+            _shared: empty.shared,
         })
     }
 
@@ -340,20 +357,69 @@ mod tests {
             .unwrap_or_else(|_| panic!("{what}: {:?}", sent.lock().expect("sent").last()))
     }
 
-    /// The account's scope, and its calls as they change.
-    async fn follow_calls(person: &Person, account: &Value) -> (Value, Sent) {
-        let scope = person
-            .ask("activate_account_scope", json!({ "accountRef": account }))
-            .await
-            .expect("a scope")["scopeId"]
-            .clone();
+    /// The calls of a person's scope as they change.
+    async fn follow_calls(person: &Person, scope: &Value) -> Sent {
         let (outbox, sent) = collecting(&person.core);
         let asked = json!({ "scopeId": scope, "channel": "calls" });
         call(&person.core, "open_call_changes", asked, &outbox)
             .expect("the command")
             .await
             .expect("the calls");
-        (scope, sent)
+        sent
+    }
+
+    async fn scope_of(person: &Person, account: &Value) -> Value {
+        person
+            .ask("activate_account_scope", json!({ "accountRef": account }))
+            .await
+            .expect("a scope")["scopeId"]
+            .clone()
+    }
+
+    /// What `asks` answers, once it answers something.
+    async fn until<T, Asked>(what: &str, asks: impl Fn() -> Asked) -> T
+    where
+        Asked: Future<Output = Option<T>>,
+    {
+        let found = async {
+            loop {
+                if let Some(found) = asks().await {
+                    return found;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), found)
+            .await
+            .unwrap_or_else(|_| panic!("{what}"))
+    }
+
+    /// The page signs up and starts a chat with Ana, who accepts it. The page's scope, Ana's, and the chat.
+    async fn a_chat_with_ana(world: &World) -> (Value, Value, Value) {
+        let (me, ana) = (&world.page, &world.others[0]);
+        let ana_s = ana.account.clone().expect("Ana's account");
+        let created = me
+            .ask("create_identity", json!({ "profile": null }))
+            .await
+            .expect("an account");
+        let mine = scope_of(me, &created["account"]["label"]).await;
+        let start = json!({
+            "scopeId": mine,
+            "memberRef": ana_s["npub"],
+            "disappearingMessageSecs": 0,
+        });
+        let group = me
+            .ask("start_direct_conversation", start)
+            .await
+            .expect("a chat");
+        let hers = scope_of(ana, &ana_s["label"]).await;
+        let invited = json!({ "scopeId": hers, "groupIdHex": group });
+        until("Ana accepts the chat", || async {
+            let accepted = ana.ask("accept_group_invite", invited.clone()).await;
+            accepted.ok()
+        })
+        .await;
+        (mine, hers, group)
     }
 
     /// The people of a world reach each other's calls: every core has an engine on the world's own network, where no
@@ -365,37 +431,9 @@ mod tests {
                 .await
                 .expect("a world");
             let (me, ana) = (&world.page, &world.others[0]);
-            let ana_s = ana.account.clone().expect("Ana's account");
-
-            // The page signs up and starts a chat with Ana, who accepts it.
-            let created = me
-                .ask("create_identity", json!({ "profile": null }))
-                .await
-                .expect("an account");
-            let (mine, my_calls) = follow_calls(me, &created["account"]["label"]).await;
-            let start = json!({
-                "scopeId": mine,
-                "memberRef": ana_s["npub"],
-                "disappearingMessageSecs": 0,
-            });
-            let group = me
-                .ask("start_direct_conversation", start)
-                .await
-                .expect("a chat");
-            let (hers, her_calls) = follow_calls(ana, &ana_s["label"]).await;
-            let invited = json!({ "scopeId": hers, "groupIdHex": group });
-            let accepted = async {
-                while ana
-                    .ask("accept_group_invite", invited.clone())
-                    .await
-                    .is_err()
-                {
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            };
-            tokio::time::timeout(Duration::from_secs(60), accepted)
-                .await
-                .expect("Ana accepts the chat");
+            let (mine, hers, group) = a_chat_with_ana(&world).await;
+            let my_calls = follow_calls(me, &mine).await;
+            let her_calls = follow_calls(ana, &hers).await;
 
             // The page calls, it rings at Ana's, she takes it, and both are connected.
             let calling = json!({ "scopeId": mine, "groupIdHex": group, "video": false });
@@ -408,6 +446,156 @@ mod tests {
             let connected = |call: &Value| call["media"] == "connected";
             call_that(&my_calls, "the page is connected", connected).await;
             call_that(&her_calls, "Ana is connected", connected).await;
+            world.end().await;
+        });
+    }
+
+    /// What the page sends with its file, and the same as the page gives it to a command.
+    const NOTE: &[u8] = b"A note for Ana, kept by the world.";
+    const NOTE_BASE64: &str = "QSBub3RlIGZvciBBbmEsIGtlcHQgYnkgdGhlIHdvcmxkLg==";
+
+    /// A file goes from the page to the world's media server, encrypted, and from there to Ana, who reads what the
+    /// page sent: the people of a world have a media server, on this machine and theirs alone.
+    #[test]
+    fn a_file_the_page_sends_reaches_another_person_through_the_world_s_media_server() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let (me, ana) = (&world.page, &world.others[0]);
+            let (mine, hers, group) = a_chat_with_ana(&world).await;
+
+            // The page adds the file to its draft, uploads it and sends the draft, as its composer does.
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            let draft = me
+                .ask("selected_message_draft", chat)
+                .await
+                .expect("a draft");
+            let file = json!({
+                "attachmentId": "note",
+                "source": { "type": "bytes", "base64": NOTE_BASE64 },
+                "fileName": "note.txt",
+                "mediaType": "text/plain",
+            });
+            let adding = json!({
+                "scopeId": mine, "revision": draft["revision"], "request": file, "transferId": "copy",
+            });
+            let staged = me
+                .ask("stage_draft_attachment", adding)
+                .await
+                .expect("staged");
+            assert_eq!(staged["type"], "staged", "{staged}");
+            let revision = &staged["draft"]["revision"];
+            let uploading = json!({
+                "scopeId": mine, "revision": revision, "attachmentIds": ["note"], "transferId": "up",
+            });
+            let uploaded = me
+                .ask("upload_draft_attachments", uploading)
+                .await
+                .expect("uploaded");
+            assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
+            let sending = json!({
+                "scopeId": mine, "revision": revision, "uploadId": uploaded["uploadId"], "clientToken": "token",
+            });
+            me.ask("send_message_draft_with_uploads", sending)
+                .await
+                .expect("sent");
+
+            // It comes to Ana, who gets the file from the media server and reads it.
+            let hers_here = json!({ "scopeId": hers, "groupIdHex": group });
+            let asked = |more: Value| {
+                let mut asked = hers_here.clone();
+                let all = asked.as_object_mut().expect("an object");
+                all.extend(more.as_object().expect("an object").clone());
+                asked
+            };
+            let entry = until("the file comes to Ana", || async {
+                let page = asked(json!({ "limit": 10, "cursor": null }));
+                let page = ana.ask("attachment_history_page", page).await.ok()?;
+                page["entries"].get(0).cloned()
+            })
+            .await;
+            let target = json!({
+                "messageIdHex": entry["messageIdHex"],
+                "sourceMessageIdHex": entry["sourceMessageIdHex"],
+                "attachmentIndex": entry["attachment"]["attachmentIndex"],
+            });
+            ana.ask("request_explicit_attachment", asked(json!({ "target": target })))
+                .await
+                .expect("asked for");
+            let asset = until("Ana has the file", || async {
+                let targets = asked(json!({ "targets": [target] }));
+                let assets = ana.ask("attachment_local_assets", targets).await.ok()?;
+                Some(assets[0].clone()).filter(|asset| asset["reference"].is_string())
+            })
+            .await;
+            let address = format!(
+                "attachment://localhost/{}/{}/{}/{}/{}/{}/text/plain",
+                hers.as_str().expect("a scope"),
+                group.as_str().expect("a chat"),
+                target["messageIdHex"].as_str().expect("an id"),
+                target["sourceMessageIdHex"].as_str().expect("an id"),
+                target["attachmentIndex"],
+                asset["reference"].as_str().expect("a reference"),
+            );
+            let request = hyper::Request::get(address)
+                .body(Vec::new())
+                .expect("a request");
+            let read = ana.core.attachment(&request).await;
+            assert_eq!(read.status(), 200, "{asset}");
+            assert!(read.body() == NOTE);
+            world.end().await;
+        });
+    }
+
+    /// The smallest picture: one pixel, as a PNG.
+    const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    /// A world's media server is for what is sent in a chat. MDK takes a group's picture and a profile's only over
+    /// HTTPS at a public address, so a world names no server for them, and the page is told that setting one failed.
+    #[test]
+    fn the_pictures_of_groups_and_profiles_have_no_server_in_a_world() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let label = &created["account"]["label"];
+            let mine = scope_of(me, label).await;
+            let making =
+                json!({ "scopeId": mine, "name": "Trip", "memberRefs": [], "options": {} });
+            let group = me.ask("create_group", making).await.expect("a group");
+            let group = &group["created"]["groupIdHex"];
+            assert!(group.is_string(), "{group}");
+
+            let picture = json!({ "data": PIXEL, "mediaType": "image/png" });
+            let with = |more: Value| {
+                let mut all = picture.clone();
+                let asked = all.as_object_mut().expect("an object");
+                asked.extend(more.as_object().expect("an object").clone());
+                all
+            };
+            let asked = with(json!({ "scopeId": mine, "groupIdHex": group }));
+            let refused = me
+                .ask("update_group_image", asked)
+                .await
+                .expect_err("no server for it");
+            assert!(
+                refused.contains("update_group_image was refused"),
+                "{refused}"
+            );
+            let refused = me
+                .ask("upload_profile_image", with(json!({ "accountRef": label })))
+                .await
+                .expect_err("no server for it");
+            assert!(
+                refused.contains("upload_profile_image was refused"),
+                "{refused}"
+            );
             world.end().await;
         });
     }

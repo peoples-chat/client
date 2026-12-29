@@ -4,6 +4,7 @@
 //! relay. Nothing of it is in the app.
 
 mod events;
+mod media_server;
 mod platform;
 mod reach;
 mod scenarios;

@@ -165,7 +165,7 @@ fn refused(status: StatusCode, why: &str) -> Answered {
 }
 
 /// Whether the name is this machine's own, with any port: `localhost`, `127.0.0.1` or `[::1]`.
-fn is_this_machine(host: &str) -> bool {
+pub(super) fn is_this_machine(host: &str) -> bool {
     let name = match host.strip_prefix('[') {
         Some(rest) => rest.split_once(']').map_or(host, |(name, _)| name),
         None => host.rsplit_once(':').map_or(host, |(name, port)| {

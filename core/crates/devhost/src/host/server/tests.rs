@@ -5,13 +5,11 @@
 use std::{cell::RefCell, collections::VecDeque, future::Future};
 
 use pc_domain::chats::people::pictures;
-use tokio::{
-    io::{AsyncReadExt as _, AsyncWriteExt as _},
-    net::TcpStream,
-};
+use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, connect_async};
 
 use super::*;
+use crate::host::testing::{Answer, request};
 
 /// On the one runtime of this process's tests (host/mod.rs). The test's dev hosts are ended before the test is, and
 /// with them their worlds, as the program ends its own.
@@ -46,65 +44,6 @@ async fn host() -> u16 {
     }));
     HOSTS.with_borrow_mut(|hosts| hosts.push((end, served)));
     port
-}
-
-struct Answer {
-    status: u16,
-    /// The header lines, in lower case.
-    headers: String,
-    body: Vec<u8>,
-}
-
-impl Answer {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).expect("JSON")
-    }
-
-    fn header(&self, name: &str) -> Option<&str> {
-        let name = format!("{name}: ");
-        self.headers
-            .lines()
-            .find_map(|line| line.strip_prefix(&name))
-    }
-}
-
-/// One HTTP request, as a browser on this machine sends it, with more or other headers if given.
-async fn request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: &str,
-) -> Answer {
-    let mut stream = TcpStream::connect(("127.0.0.1", port))
-        .await
-        .expect("connect");
-    let mut text = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
-    if !headers.iter().any(|(name, _)| *name == "Host") {
-        text.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
-    }
-    for (name, value) in headers {
-        text.push_str(&format!("{name}: {value}\r\n"));
-    }
-    text.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
-    stream.write_all(text.as_bytes()).await.expect("send");
-    let mut answer = Vec::new();
-    stream.read_to_end(&mut answer).await.expect("the answer");
-    let end = answer
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .expect("the end of the headers");
-    let head = String::from_utf8_lossy(&answer[..end]).to_lowercase();
-    let (status, headers) = head.split_once("\r\n").unwrap_or((&head, ""));
-    Answer {
-        status: status
-            .split(' ')
-            .nth(1)
-            .and_then(|status| status.parse().ok())
-            .expect("a status"),
-        headers: headers.replace("\r\n", "\n"),
-        body: answer[end + 4..].to_vec(),
-    }
 }
 
 /// Makes the world of that id with the scenario `new`.
