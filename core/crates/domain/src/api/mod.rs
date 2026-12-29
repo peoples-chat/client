@@ -8,9 +8,11 @@
 //!
 //! An area's module names again every type its table names, so `use pc_domain::api::<area>::*` is all an adapter needs.
 
+pub mod accounts;
 pub mod app;
 pub mod chats;
 pub mod conversation;
+pub mod devices;
 pub mod emoji;
 pub mod forward;
 pub mod group_lifecycle;
@@ -19,6 +21,8 @@ pub mod invites;
 pub mod link_previews;
 pub mod messages;
 pub mod mutations;
+pub mod nip46;
+pub mod onboarding;
 pub mod people;
 pub mod polls;
 pub mod safety;
@@ -146,9 +150,11 @@ macro_rules! api {
 #[macro_export]
 macro_rules! api_tables {
     ($callback:ident $($extra:tt)*) => {
+        $crate::accounts_api!($callback $($extra)*);
         $crate::app_api!($callback $($extra)*);
         $crate::chats_api!($callback $($extra)*);
         $crate::conversation_api!($callback $($extra)*);
+        $crate::devices_api!($callback $($extra)*);
         $crate::emoji_api!($callback $($extra)*);
         $crate::forward_api!($callback $($extra)*);
         $crate::group_lifecycle_api!($callback $($extra)*);
@@ -157,13 +163,15 @@ macro_rules! api_tables {
         $crate::link_previews_api!($callback $($extra)*);
         $crate::messages_api!($callback $($extra)*);
         $crate::mutations_api!($callback $($extra)*);
+        $crate::nip46_api!($callback $($extra)*);
+        $crate::onboarding_api!($callback $($extra)*);
         $crate::people_api!($callback $($extra)*);
         $crate::polls_api!($callback $($extra)*);
         $crate::safety_api!($callback $($extra)*);
         $crate::search_api!($callback $($extra)*);
         $crate::stickers_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
-        $callback! { areas app chats conversation emoji forward group_lifecycle groups invites link_previews messages mutations people polls safety search stickers threads }
+        $callback! { areas accounts app chats conversation devices emoji forward group_lifecycle groups invites link_previews messages mutations nip46 onboarding people polls safety search stickers threads }
     };
 }
 

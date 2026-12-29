@@ -5,7 +5,7 @@
 // v0.19.0's crates/marmot-uniffi/src/nip46.rs (Nip46SessionFfi and the nip46_* calls)
 //! Remote signers (NIP-46): pairing one, signing in with it or pairing an account again, and the session of an account
 //! that signs with one. MDK owns the sessions, their transport and their secrets; this keeps the handles of pairings
-//! under way. The commands are in commands/nip46.rs. See docs/remote-signer.md.
+//! under way. The commands are in api/nip46.rs. See docs/remote-signer.md.
 
 use std::{
     collections::HashMap,

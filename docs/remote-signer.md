@@ -1,7 +1,7 @@
 # Remote signer (NIP-46)
 
 An account can sign with a remote signer: an app or service that holds the key and signs on request, over relays. MDK
-owns all of it: the session, its transport, its credentials and the grants it asks for. `src-tauri/src/commands/nip46.rs`
+owns all of it: the session, its transport, its credentials and the grants it asks for. `core/crates/domain/src/api/nip46.rs`
 has the commands, `core/crates/domain/src/identity/nip46/` their types and the pairings under way.
 
 | File | What it holds |

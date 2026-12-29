@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The commands as the front end calls them, with a real runtime and a relay that is a closed port of this machine.
 
-use std::sync::Arc;
-
 use nostr::prelude::{Keys, ToBech32};
 use serde_json::{Value, json};
 use tauri::{
@@ -14,7 +12,7 @@ use tauri::{
 
 use super::*;
 use crate::runtime::{
-    MarmotHost, RuntimeOwner,
+    AppRuntime, MarmotHost, RuntimeOwner,
     testing::{self, MemorySecretStore},
 };
 
@@ -46,36 +44,33 @@ fn a_setup_is_driven_by_commands() {
         ),
     ));
     tauri::async_runtime::block_on(owner.start()).expect("start");
-    let registry = SubscriptionRegistry::new(owner.subscribe());
+    let core = crate::commands::chats::command_tests::core(&owner);
     let app = mock_builder()
-        .manage(owner.clone())
-        .manage(SessionState::new(registry.clone()))
-        .manage(registry.clone())
-        .manage(Accounts::new(Arc::new(|_| {})))
+        .manage(core.clone())
         .invoke_handler(tauri::generate_handler![
-            list_onboarding,
-            begin_onboarding,
-            onboarding_snapshot,
-            onboarding_recovery_required,
-            open_onboarding,
-            advance_onboarding,
-            run_onboarding,
-            retry_onboarding_step,
-            continue_onboarding_without,
-            set_onboarding_discovery_relays,
-            search_onboarding_default_relays,
-            propose_onboarding_recommended_relays,
-            propose_onboarding_relays,
-            propose_onboarding_relay_repair,
-            propose_onboarding_profile,
-            propose_onboarding_follows,
-            use_onboarding_recommended_relays,
-            save_onboarding_profile,
-            approve_onboarding_repair,
-            cancel_onboarding_repair,
-            acknowledge_onboarding_single_device,
-            cancel_onboarding,
-            recover_onboarding,
+            table::list_onboarding,
+            table::begin_onboarding,
+            table::onboarding_snapshot,
+            table::onboarding_recovery_required,
+            table::open_onboarding,
+            table::advance_onboarding,
+            table::run_onboarding,
+            table::retry_onboarding_step,
+            table::continue_onboarding_without,
+            table::set_onboarding_discovery_relays,
+            table::search_onboarding_default_relays,
+            table::propose_onboarding_recommended_relays,
+            table::propose_onboarding_relays,
+            table::propose_onboarding_relay_repair,
+            table::propose_onboarding_profile,
+            table::propose_onboarding_follows,
+            table::use_onboarding_recommended_relays,
+            table::save_onboarding_profile,
+            table::approve_onboarding_repair,
+            table::cancel_onboarding_repair,
+            table::acknowledge_onboarding_single_device,
+            table::cancel_onboarding,
+            table::recover_onboarding,
         ])
         .build(mock_context(noop_assets()))
         .expect("build");
@@ -195,7 +190,7 @@ fn a_setup_is_driven_by_commands() {
 
     let cancelled = call("cancel_onboarding", account.clone()).expect("cancel");
     assert_eq!(cancelled, json!({ "next": { "type": "onboarding" } }));
-    assert_eq!(registry.count(), 0);
+    assert_eq!(core.registry().count(), 0);
     assert_eq!(
         call("onboarding_snapshot", account.clone()),
         Ok(Value::Null)

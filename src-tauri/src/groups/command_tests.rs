@@ -103,10 +103,6 @@ impl Kit {
         self.app.state::<pc_domain::Core>().inner()
     }
 
-    pub(crate) fn runtime(&self) -> State<'_, AppRuntime> {
-        self.app.state()
-    }
-
     pub(crate) fn session(&self) -> State<'_, SessionState> {
         self.app.state()
     }

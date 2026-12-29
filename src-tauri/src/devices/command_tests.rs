@@ -9,11 +9,11 @@ use std::{
 };
 
 use cgka_traits::TransportEndpoint;
-use marmot_app::{AccountSetupRequest, MediaUploadAttachmentRequest, MediaUploadRequest};
+use marmot_app::{AccountSetupRequest, AppError, MediaUploadAttachmentRequest, MediaUploadRequest};
 use nostr::prelude::{Keys, ToBech32};
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager,
+    App, Manager, State,
     test::{MockRuntime, mock_builder, mock_context, noop_assets},
 };
 use zeroize::Zeroizing;
@@ -34,11 +34,10 @@ use crate::{
     groups::lifecycle::events::follow_events,
     media::read::AttachmentLocalTarget,
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::ScopeAccount,
-    subscriptions::SubscriptionRegistry,
+    scope::{ScopeAccount, SessionState},
 };
 
 async fn eventually<T, F: Future<Output = Option<T>>>(what: &str, read: impl Fn() -> F) -> T {
@@ -62,7 +61,9 @@ fn slot(byte: &str) -> String {
 struct Device {
     _app_data: tempfile::TempDir,
     owner: AppRuntime,
+    /// For the commands that still take Tauri's state: the runtime and the core's session.
     app: App<MockRuntime>,
+    core: pc_domain::Core,
     scope: U64Text,
     account: ScopeAccount,
     told: Arc<Mutex<Vec<Told>>>,
@@ -108,13 +109,13 @@ impl Device {
             account_ref: account.label,
             account_id_hex: account.account_id_hex,
         };
-        let session = SessionState::new(SubscriptionRegistry::new(owner.subscribe()));
+        let core = crate::commands::chats::command_tests::core(&owner);
+        let session = core.session();
         let scope = session.activate(session.request(), account.clone()).await;
         let scope = scope.expect("activate").id().wire();
         let app = mock_builder()
             .manage(owner.clone())
-            .manage(session)
-            .manage(LinkRequests::default())
+            .manage(session.clone())
             .build(mock_context(noop_assets()))
             .expect("build");
         let noticed: Arc<Mutex<Vec<Notice>>> = Arc::default();
@@ -126,12 +127,17 @@ impl Device {
             _app_data: app_data,
             owner,
             app,
+            core,
             scope,
             account,
             told: told_here,
             noticed,
             accounts,
         }
+    }
+
+    fn core(&self) -> &pc_domain::Core {
+        &self.core
     }
 
     fn runtime(&self) -> State<'_, AppRuntime> {
@@ -143,7 +149,7 @@ impl Device {
     }
 
     async fn snapshot(&self) -> Value {
-        let read = || device_link_snapshot(self.scope, self.runtime(), self.session());
+        let read = || device_link_snapshot(self.core(), self.scope);
         wire(settled(read).await.expect("read the snapshot"))
     }
 
@@ -167,12 +173,12 @@ impl Device {
     }
 
     async fn devices(&self) -> Value {
-        let read = || linked_devices(self.scope, self.runtime(), self.session());
+        let read = || linked_devices(self.core(), self.scope);
         wire(settled(read).await.expect("read the devices"))
     }
 
     async fn requests(&self) -> Value {
-        let read = device_link_requests(self.runtime(), self.app.state());
+        let read = device_link_requests(self.core());
         wire(read.await.expect("read the requests"))
     }
 
@@ -217,18 +223,18 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     let second = Device::sign_in(&relay, &nsec).await;
     assert_eq!(first.account.account_id_hex, second.account.account_id_hex);
     let account = first.account.account_id_hex.clone();
-    let (scope, runtime, session) = (first.scope, || first.runtime(), || first.session());
+    let (scope, core) = (first.scope, || first.core());
 
     // Each finds the other's sign-in: the second one was there after, the first one before.
     let listed = eventually("the new sign-in", || async {
-        let check = || check_sign_ins(scope, runtime(), session());
+        let check = || check_sign_ins(core(), scope);
         let listed = wire(settled(check).await.expect("check"));
         (listed != json!([])).then_some(listed)
     })
     .await;
     assert_eq!(listed[0]["state"], "prompt");
     let before = eventually("the earlier sign-in", || async {
-        let check = || check_sign_ins(second.scope, second.runtime(), second.session());
+        let check = || check_sign_ins(second.core(), second.scope);
         let listed = wire(settled(check).await.expect("check"));
         (listed != json!([])).then_some(listed)
     })
@@ -237,7 +243,7 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     assert_eq!(before[0]["signedIn"], true);
 
     // The request arrives, and both show the same seven emoji.
-    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    let start = || start_device_link(second.core(), second.scope);
     let started = wire(settled(start).await.expect("start"));
     assert_eq!(started["newDevice"]["type"], "waitingForAnswer");
     let prompt = first.prompt("comparing").await;
@@ -253,38 +259,14 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     assert!(first.was_told(&json!({ "accountIdHex": account, "part": "link" })));
 
     // A bad name is refused, and a good one links once both users agreed.
-    let unnamed = || {
-        link_device(
-            scope,
-            prompt_id.clone(),
-            choices("  "),
-            runtime(),
-            session(),
-        )
-    };
+    let unnamed = || link_device(core(), scope, prompt_id.clone(), choices("  "));
     assert_eq!(refusal(settled(unnamed).await), "label_invalid");
     let long = "x".repeat(65);
-    let named = || {
-        link_device(
-            scope,
-            prompt_id.clone(),
-            choices(&long),
-            runtime(),
-            session(),
-        )
-    };
+    let named = || link_device(core(), scope, prompt_id.clone(), choices(&long));
     assert_eq!(refusal(settled(named).await), "label_invalid");
-    let linking = || {
-        link_device(
-            scope,
-            prompt_id.clone(),
-            choices(" Phone "),
-            runtime(),
-            session(),
-        )
-    };
+    let linking = || link_device(core(), scope, prompt_id.clone(), choices(" Phone "));
     settled(linking).await.expect("link");
-    let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
+    let confirm = || confirm_device_link_match(second.core(), second.scope);
     settled(confirm).await.expect("confirm");
     second.link("linked").await;
     first.prompt("linked").await;
@@ -311,7 +293,7 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
         eventually("the device group is quiet", || async {
             let rename = || {
                 let label = label.to_owned();
-                rename_linked_device(scope, phone.clone(), label, runtime(), session())
+                rename_linked_device(core(), scope, phone.clone(), label)
             };
             match settled(rename).await {
                 Err(error)
@@ -335,8 +317,7 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     eventually("the name on the other device", named).await;
     eventually("the settings", || async {
         let change = settings(json!({ "bringHistory": true, "keepWhileInactive": true }));
-        let update =
-            || update_linked_device_settings(scope, phone.clone(), change, runtime(), session());
+        let update = || update_linked_device_settings(core(), scope, phone.clone(), change);
         settled(update).await.ok()
     })
     .await;
@@ -347,13 +328,13 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
         (set && device["addToAllChats"] == true).then_some(())
     })
     .await;
-    let unknown = || remove_linked_device(scope, slot("ab"), runtime(), session());
+    let unknown = || remove_linked_device(core(), scope, slot("ab"));
     assert_eq!(refusal(settled(unknown).await), "unknown_device");
-    let this = || remove_linked_device(scope, own.clone(), runtime(), session());
+    let this = || remove_linked_device(core(), scope, own.clone());
     assert_eq!(refusal(settled(this).await), "this_device");
 
     // The other device hears that it was removed, and leaves the account.
-    let remove = || remove_linked_device(scope, phone.clone(), runtime(), session());
+    let remove = || remove_linked_device(core(), scope, phone.clone());
     settled(remove).await.expect("remove");
     eventually("the removal", || async {
         (first.devices().await.as_array().expect("devices").len() == 1).then_some(())
@@ -378,12 +359,12 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
                 if list.accounts[0].unlinked && list.accounts[0].signed_out)
         );
     }
-    let closed = device_link_snapshot(second.scope, second.runtime(), second.session()).await;
+    let closed = device_link_snapshot(second.core(), second.scope).await;
     assert_eq!(code(closed), "scopeClosed");
 
     // A reset discards what this device knew of the others, and nothing else.
     eventually("the reset", || async {
-        let reset = || reset_device_group_for_repair(scope, runtime(), session());
+        let reset = || reset_device_group_for_repair(core(), scope);
         settled(reset).await.ok()
     })
     .await;
@@ -402,14 +383,14 @@ async fn a_link_is_declined_cancelled_and_a_sign_in_rejected() {
     let first = Device::sign_in(&relay, &nsec).await;
     let second = Device::sign_in(&relay, &nsec).await;
     let account = first.account.account_id_hex.clone();
-    let (scope, runtime, session) = (first.scope, || first.runtime(), || first.session());
-    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    let (scope, core) = (first.scope, || first.core());
+    let start = || start_device_link(second.core(), second.scope);
 
     // Not now ends it on both sides.
     settled(start).await.expect("start");
     let prompt = first.prompt("comparing").await;
     let prompt_id = prompt["promptId"].as_str().expect("an id").to_owned();
-    let decline = || decline_device_link(scope, prompt_id.clone(), runtime(), session());
+    let decline = || decline_device_link(core(), scope, prompt_id.clone());
     settled(decline).await.expect("decline");
     let ended = second.link("ended").await;
     assert_eq!(ended["reason"], "cancelledElsewhere");
@@ -418,9 +399,9 @@ async fn a_link_is_declined_cancelled_and_a_sign_in_rejected() {
 
     // So does the new device's cancel.
     settled(start).await.expect("start again");
-    let again = || start_device_link(second.scope, second.runtime(), second.session());
+    let again = || start_device_link(second.core(), second.scope);
     assert_eq!(refusal(settled(again).await), "pairing_in_progress");
-    let cancel = || cancel_device_link(second.scope, second.runtime(), second.session());
+    let cancel = || cancel_device_link(second.core(), second.scope);
     let cancelled = wire(settled(cancel).await.expect("cancel"));
     assert_eq!(
         cancelled["newDevice"],
@@ -429,26 +410,18 @@ async fn a_link_is_declined_cancelled_and_a_sign_in_rejected() {
 
     // "That was not me" raises the warning, which is dismissed.
     let listed = eventually("the sign-in", || async {
-        let check = || check_sign_ins(scope, runtime(), session());
+        let check = || check_sign_ins(core(), scope);
         let listed = wire(settled(check).await.expect("check"));
         (listed != json!([])).then_some(listed)
     })
     .await;
     let sign_in = listed[0]["slotIdHex"].as_str().expect("a slot").to_owned();
-    let reject = || {
-        answer_sign_in(
-            scope,
-            sign_in.clone(),
-            SignInResponse::Reject,
-            runtime(),
-            session(),
-        )
-    };
+    let reject = || answer_sign_in(core(), scope, sign_in.clone(), SignInResponse::Reject);
     settled(reject).await.expect("reject");
-    let read = || unrecognized_sign_ins(scope, runtime(), session());
+    let read = || unrecognized_sign_ins(core(), scope);
     assert_eq!(wire(settled(read).await.expect("read")), json!([]));
     let warning = async || {
-        let read = || compromise_warning(scope, runtime(), session());
+        let read = || compromise_warning(core(), scope);
         wire(settled(read).await.expect("read"))
     };
     let items = warning().await;
@@ -459,19 +432,19 @@ async fn a_link_is_declined_cancelled_and_a_sign_in_rejected() {
         (part("signIns") && part("compromise")).then_some(())
     })
     .await;
-    let dismiss = || dismiss_compromise_warning(scope, runtime(), session());
+    let dismiss = || dismiss_compromise_warning(core(), scope);
     settled(dismiss).await.expect("dismiss");
     assert_eq!(warning().await, json!([]));
 
     // The other device goes on without it.
     eventually("the first check", || async {
-        let fresh = || start_fresh(second.scope, second.runtime(), second.session());
+        let fresh = || start_fresh(second.core(), second.scope);
         settled(fresh).await.ok()
     })
     .await;
-    let started = || started_fresh(second.scope, second.runtime(), second.session());
+    let started = || started_fresh(second.core(), second.scope);
     assert!(settled(started).await.expect("read"));
-    let read = || unrecognized_sign_ins(second.scope, second.runtime(), second.session());
+    let read = || unrecognized_sign_ins(second.core(), second.scope);
     let earlier = wire(settled(read).await.expect("read"));
     for sign_in in earlier.as_array().expect("sign-ins") {
         assert_eq!(sign_in["state"], "notNow");
@@ -485,9 +458,9 @@ async fn an_account_with_one_device_has_nothing_to_show_and_says_why_it_refuses(
     let kit = Kit::new().await;
     let me = kit.account().await;
     let scope = kit.activate(&me).await;
-    let (runtime, session) = (|| kit.runtime(), || kit.session());
+    let core = || kit.core();
 
-    let snapshot = device_link_snapshot(scope, runtime(), session()).await;
+    let snapshot = device_link_snapshot(core(), scope).await;
     assert_eq!(
         wire(snapshot.expect("read")),
         json!({
@@ -498,55 +471,55 @@ async fn an_account_with_one_device_has_nothing_to_show_and_says_why_it_refuses(
             "chatProgress": [],
         })
     );
-    let devices = linked_devices(scope, runtime(), session()).await;
+    let devices = linked_devices(core(), scope).await;
     assert_eq!(wire(devices.expect("read")), json!([]));
-    let overdue = key_package_refresh_overdue(scope, runtime(), session()).await;
+    let overdue = key_package_refresh_overdue(core(), scope).await;
     assert!(!overdue.expect("read"));
-    let leftover = removed_device_leftover_chats(scope, runtime(), session()).await;
+    let leftover = removed_device_leftover_chats(core(), scope).await;
     assert_eq!(leftover.expect("read"), 0);
-    let closed = chats_closed_to_linked_devices(scope, runtime(), session()).await;
+    let closed = chats_closed_to_linked_devices(core(), scope).await;
     assert_eq!(closed.expect("read"), 0);
     let nothing = json!({ "devices": 0, "chats": [], "arrived": 0, "waiting": 0, "closed": 0 });
-    let chats = linked_device_chats(scope, runtime(), session()).await;
+    let chats = linked_device_chats(core(), scope).await;
     assert_eq!(wire(chats.expect("read")), nothing);
-    let check = || check_linked_device_chats(scope, runtime(), session());
+    let check = || check_linked_device_chats(core(), scope);
     assert_eq!(wire(settled(check).await.expect("check")), nothing);
-    let unknown = account_devices_activation(scope, "ab".repeat(16), runtime(), session()).await;
+    let unknown = account_devices_activation(core(), scope, "ab".repeat(16)).await;
     assert_eq!(code(unknown), "UnknownGroup");
-    let bad = account_devices_activation(scope, "not hex".into(), runtime(), session()).await;
+    let bad = account_devices_activation(core(), scope, "not hex".into()).await;
     assert_eq!(code(bad), "InvalidHex");
-    let fresh = started_fresh(scope, runtime(), session()).await;
+    let fresh = started_fresh(core(), scope).await;
     assert!(!fresh.expect("read"));
-    let imports = chat_history_imports(scope, runtime(), session()).await;
+    let imports = chat_history_imports(core(), scope).await;
     assert!(imports.expect("read").is_empty());
-    let warning = compromise_warning(scope, runtime(), session()).await;
+    let warning = compromise_warning(core(), scope).await;
     assert!(warning.expect("read").is_empty());
 
-    let confirm = || confirm_device_link_match(scope, runtime(), session());
+    let confirm = || confirm_device_link_match(core(), scope);
     assert_eq!(refusal(settled(confirm).await), "no_link_in_progress");
-    let cancel = || cancel_device_link(scope, runtime(), session());
+    let cancel = || cancel_device_link(core(), scope);
     assert_eq!(refusal(settled(cancel).await), "no_link_in_progress");
-    let unknown = || link_device(scope, "none".into(), choices("Phone"), runtime(), session());
+    let unknown = || link_device(core(), scope, "none".into(), choices("Phone"));
     assert_eq!(refusal(settled(unknown).await), "unknown_prompt");
-    let decline = || decline_device_link(scope, "none".into(), runtime(), session());
+    let decline = || decline_device_link(core(), scope, "none".into());
     assert_eq!(refusal(settled(decline).await), "unknown_prompt");
-    let rename = || rename_linked_device(scope, slot("ab"), "Phone".into(), runtime(), session());
+    let rename = || rename_linked_device(core(), scope, slot("ab"), "Phone".into());
     assert_eq!(refusal(settled(rename).await), "no_device_group");
     let change = settings(json!({ "bringHistory": true }));
-    let update = || update_linked_device_settings(scope, slot("ab"), change, runtime(), session());
+    let update = || update_linked_device_settings(core(), scope, slot("ab"), change);
     assert_eq!(refusal(settled(update).await), "no_device_group");
-    let remove = || remove_linked_device(scope, slot("ab"), runtime(), session());
+    let remove = || remove_linked_device(core(), scope, slot("ab"));
     assert_eq!(refusal(settled(remove).await), "no_device_group");
-    let reset = || reset_device_group_for_repair(scope, runtime(), session());
+    let reset = || reset_device_group_for_repair(core(), scope);
     assert_eq!(refusal(settled(reset).await), "no_device_group");
     let answer = || {
         let response = SignInResponse::NotNow;
-        answer_sign_in(scope, slot("ab"), response, runtime(), session())
+        answer_sign_in(core(), scope, slot("ab"), response)
     };
     assert_eq!(refusal(settled(answer).await), "sign_in_unknown");
     let dismiss = || {
         let (none, slot) = ("none".into(), slot("ab"));
-        dismiss_device_group_move_sibling(scope, none, slot, runtime(), session())
+        dismiss_device_group_move_sibling(core(), scope, none, slot)
     };
     assert_eq!(refusal(settled(dismiss).await), "unknown_move");
 }
@@ -603,14 +576,14 @@ async fn chats_made_before_a_link_are_counted_as_closed_or_reach_the_new_device(
 
     // The link.
     let second = Device::sign_in(&relay, &nsec).await;
-    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    let start = || start_device_link(second.core(), second.scope);
     settled(start).await.expect("start");
     let prompt = first.prompt("comparing").await;
     let prompt_id = prompt["promptId"].as_str().expect("an id").to_owned();
-    let (scope, at, session) = (first.scope, || first.runtime(), || first.session());
-    let linking = || link_device(scope, prompt_id.clone(), choices("Phone"), at(), session());
+    let (scope, core) = (first.scope, || first.core());
+    let linking = || link_device(core(), scope, prompt_id.clone(), choices("Phone"));
     settled(linking).await.expect("link");
-    let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
+    let confirm = || confirm_device_link_match(second.core(), second.scope);
     settled(confirm).await.expect("confirm");
     second.link("linked").await;
 
@@ -622,13 +595,13 @@ async fn chats_made_before_a_link_are_counted_as_closed_or_reach_the_new_device(
         both.then_some(2)
     })
     .await;
-    let closed = || chats_closed_to_linked_devices(scope, at(), session());
+    let closed = || chats_closed_to_linked_devices(core(), scope);
     let closed = settled(closed).await.expect("count");
     assert_eq!((closed, reached), (0, 2));
 
     // Chat by chat (#423): on the device that linked, both chats hold both devices, and the counts say so.
     let arrived = eventually("both devices in both chats", || async {
-        let read = || linked_device_chats(scope, at(), session());
+        let read = || linked_device_chats(core(), scope);
         let chats = wire(settled(read).await.expect("read the chats"));
         (chats["arrived"] == 2).then_some(chats)
     })
@@ -649,11 +622,11 @@ async fn chats_made_before_a_link_are_counted_as_closed_or_reach_the_new_device(
         );
     }
     // Checking again asks the relays and answers the same.
-    let check = || check_linked_device_chats(scope, at(), session());
+    let check = || check_linked_device_chats(core(), scope);
     assert_eq!(wire(settled(check).await.expect("check")), arrived);
     // Both chats were founded with linked devices on, so MDK's readiness says so, for the admin and the member alike.
     for group in [&mine_hex, &theirs_hex] {
-        let read = || account_devices_activation(scope, group.clone(), at(), session());
+        let read = || account_devices_activation(core(), scope, group.clone());
         assert_eq!(
             wire(settled(read).await.expect("readiness")),
             json!({ "activation": "alreadyEnabled", "ownAccount": null, "blockingAccounts": [] })
@@ -883,7 +856,7 @@ async fn pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_
 
     // The link, with the history, as the app asks for it.
     let second = Device::sign_in(&relay, &nsec).await;
-    let start = || start_device_link(second.scope, second.runtime(), second.session());
+    let start = || start_device_link(second.core(), second.scope);
     settled(start).await.expect("start");
     let prompt = first.prompt("comparing").await;
     let prompt_id = prompt["promptId"].as_str().expect("an id").to_owned();
@@ -893,15 +866,14 @@ async fn pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_
     .expect("choices");
     let linking = || {
         link_device(
+            first.core(),
             first.scope,
             prompt_id.clone(),
             choices.clone(),
-            first.runtime(),
-            first.session(),
         )
     };
     settled(linking).await.expect("link");
-    let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
+    let confirm = || confirm_device_link_match(second.core(), second.scope);
     settled(confirm).await.expect("confirm");
     second.link("linked").await;
 
@@ -966,17 +938,17 @@ async fn commands_are_for_the_account_that_asked_and_only_requests_bring_the_run
     let (me, bo) = (kit.account().await, kit.account().await);
     let old = kit.activate(&me).await;
     let scope = kit.activate(&bo).await;
-    let (runtime, session) = (|| kit.runtime(), || kit.session());
-    let read = linked_devices(old, runtime(), session()).await;
+    let core = || kit.core();
+    let read = linked_devices(core(), old).await;
     assert_eq!(code(read), "scopeClosed");
-    let start = start_device_link(old, runtime(), session()).await;
+    let start = start_device_link(core(), old).await;
     assert_eq!(code(start), "scopeClosed");
-    let reset = reset_device_group_for_repair(old, runtime(), session()).await;
+    let reset = reset_device_group_for_repair(core(), old).await;
     assert_eq!(code(reset), "scopeClosed");
 
     kit.owner.suspend().await;
-    let read = device_link_snapshot(scope, runtime(), session()).await;
+    let read = device_link_snapshot(core(), scope).await;
     assert_eq!(code(read), "runtimeUnavailable");
-    let dismiss = || dismiss_compromise_warning(scope, runtime(), session());
+    let dismiss = || dismiss_compromise_warning(core(), scope);
     settled(dismiss).await.expect("dismiss");
 }

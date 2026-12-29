@@ -88,32 +88,34 @@ fn accounts_are_driven_by_commands() {
     let alice = home.create_account("alice").expect("create").account_id_hex;
     let bob = home.create_account("bob").expect("create").account_id_hex;
 
-    let registry = SubscriptionRegistry::new(owner.subscribe());
     let notifications = LocalNotifications::default();
+    // The core, and of its state what the commands that are not in a table yet take from Tauri. It tells nobody what
+    // happens: this app has no events.
+    let core = crate::commands::chats::command_tests::core(&owner);
+    let registry = core.registry();
     let app = mock_builder()
         .manage(owner.clone())
-        .manage(SessionState::new(registry.clone()))
+        .manage(core.clone())
+        .manage(core.session().clone())
         .manage(registry.clone())
-        .manage(Accounts::new(Arc::new(|_| {})))
+        .manage(core.accounts().clone())
+        .manage(core.link_previews().clone())
         // As on a phone: no ports to pair a radio on.
         .manage(crate::radio::scope::RadioPortsState::default())
         .manage(crate::push::without_device(owner.clone()))
         .manage(notifications.clone())
-        .manage(crate::link_previews::LinkPreviews::new(
-            crate::people::PinnedFetcher::page_transport(),
-        ))
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
-            list_accounts,
-            account_setup_readiness,
-            resume_account_setup,
+            table::list_accounts,
+            table::account_setup_readiness,
+            table::resume_account_setup,
             sign_out,
             remove_account,
             remove_account_locally,
             erase_app_data,
-            reveal_nsec,
-            export_encrypted_secret_key,
-            open_account_attention,
+            table::reveal_nsec,
+            table::export_encrypted_secret_key,
+            table::open_account_attention,
         ])
         .build(mock_context(noop_assets()))
         .expect("build");

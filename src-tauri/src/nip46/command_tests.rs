@@ -13,12 +13,9 @@ use tauri::{
 };
 
 use super::*;
-use crate::{
-    runtime::{
-        MarmotHost, RuntimeOwner,
-        testing::{self, MemorySecretStore},
-    },
-    subscriptions::SubscriptionRegistry,
+use crate::runtime::{
+    AppRuntime, MarmotHost, RuntimeOwner,
+    testing::{self, MemorySecretStore},
 };
 
 fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
@@ -51,23 +48,22 @@ fn remote_signers_are_driven_by_commands() {
         AccountHome::open_with_secret_store(app_data.path().join("Marmot"), Arc::new(secrets));
     let local = home.create_account("alice").expect("create").account_id_hex;
 
-    let registry = SubscriptionRegistry::new(owner.subscribe());
+    let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+    let core = pc_domain::Core::builder(owner.clone(), crate::commands::app::about(), told)
+        .signer_relays(vec!["ws://127.0.0.1:9".to_owned()])
+        .build();
     let app = mock_builder()
-        .manage(owner.clone())
-        .manage(SessionState::new(registry.clone()))
-        .manage(registry)
-        .manage(Accounts::new(Arc::new(|_| {})))
-        .manage(RemoteSigners::new(vec!["ws://127.0.0.1:9".to_owned()]))
+        .manage(core)
         .invoke_handler(tauri::generate_handler![
-            start_remote_signer_pairing,
-            approve_remote_signer_pairing,
-            remote_signer_pairing_status,
-            complete_remote_signer_pairing_approval,
-            cancel_remote_signer_pairing,
-            sign_in_with_remote_signer,
-            remote_signer_status,
-            reconnect_remote_signer,
-            remove_remote_signer,
+            table::start_remote_signer_pairing,
+            table::approve_remote_signer_pairing,
+            table::remote_signer_pairing_status,
+            table::complete_remote_signer_pairing_approval,
+            table::cancel_remote_signer_pairing,
+            table::sign_in_with_remote_signer,
+            table::remote_signer_status,
+            table::reconnect_remote_signer,
+            table::remove_remote_signer,
         ])
         .build(mock_context(noop_assets()))
         .expect("build");

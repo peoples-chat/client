@@ -3,15 +3,28 @@
 //! `all` joins the lists, so a new command touches its area's module only.
 
 /// The list of an area's commands: `area_commands!($ people [normalize_member_ref]);`. The `$` is part of the call.
-/// It becomes the macro `list`, which adds the area's commands to those collected so far. The names after `table` are
-/// the commands in the area's module `table`.
+/// It becomes the macro `list`, which adds the area's commands to those collected so far, in the order they are named:
+/// `bindings.ts` has them in that order.
 macro_rules! area_commands {
-    ($d:tt $area:ident [$($command:ident),* $(,)?] $(table [$($tabled:ident),* $(,)?])?) => {
+    ($d:tt $area:ident [$($command:ident),* $(,)?]) => {
+        area_commands!(@list $d $area [$({$command $command})*]);
+    };
+    // In an order that names both kinds: `table name` is a command of the area's module `table`.
+    (@order $d:tt $area:ident [$($done:tt)*] table $name:ident $(, $($rest:tt)*)?) => {
+        area_commands!(@order $d $area [$($done)* {table::$name $name}] $($($rest)*)?);
+    };
+    (@order $d:tt $area:ident [$($done:tt)*] $name:ident $(, $($rest:tt)*)?) => {
+        area_commands!(@order $d $area [$($done)* {$name $name}] $($($rest)*)?);
+    };
+    (@order $d:tt $area:ident [$($done:tt)*]) => {
+        area_commands!(@list $d $area [$($done)*]);
+    };
+    // Each command as its path in the area and its name.
+    (@list $d:tt $area:ident [$({$($path:ident)::+ $name:ident})*]) => {
         macro_rules! list {
             ([$d($d rest:ident)*] [$d($d done:tt)*]) => {
                 $crate::commands::collect_areas!(
-                    [$d($d rest)*]
-                    [$d($d done)* $($(commands::$area::table::$tabled,)*)? $(commands::$area::$command,)*]
+                    [$d($d rest)*] [$d($d done)* $(commands::$area::$($path)::+,)*]
                 )
             };
         }
@@ -21,16 +34,10 @@ macro_rules! area_commands {
         pub(crate) fn commands() -> Vec<$crate::dispatch::Command> {
             #[allow(unused_imports)] // an area can have commands of one kind only
             use $crate::dispatch::{WithFuture, WithoutFuture, answer};
-            vec![
-                $($($crate::dispatch::Command {
-                    name: stringify!($tabled),
-                    future: (&answer(&table::$tabled)).future(),
-                },)*)?
-                $($crate::dispatch::Command {
-                    name: stringify!($command),
-                    future: (&answer(&$command)).future(),
-                },)*
-            ]
+            vec![$($crate::dispatch::Command {
+                name: stringify!($name),
+                future: (&answer(&$($path)::+)).future(),
+            }),*]
         }
     };
 }
@@ -45,9 +52,18 @@ pub(crate) use collect_areas;
 /// The commands of one of the core's tables, and the area's list: `pc_domain::app_api!(table_commands $);`, with the
 /// table's types in scope. Each command is the call of the function of its name in `pc_domain::api`, and nothing else.
 /// They are in the area's module `table`: the area's own names are the core's functions, as `pc_domain::api::<area>`
-/// has them. The names in brackets after the `$` are the area's commands that are not in a table yet.
+/// has them.
+///
+/// An area with commands that are not in a table yet names all its commands in brackets after the `$`, in the order
+/// `bindings.ts` has them, each of the table's as `table name`:
+/// `pc_domain::messages_api!(table_commands $ [table send_text, mark_read]);`.
 macro_rules! table_commands {
-    ([$d:tt $([$($extra:ident),* $(,)?])?] $area:ident;
+    ([$d:tt] $area:ident; $({$(#[$meta:meta])* $waits:ident $name:ident $arguments:tt $sink:tt $answer:tt})*) => {
+        $crate::commands::table_commands! {
+            [$d [$(table $name),*]] $area; $({$(#[$meta])* $waits $name $arguments $sink $answer})*
+        }
+    };
+    ([$d:tt [$($order:tt)*]] $area:ident;
         $({$(#[$meta:meta])* $waits:ident $name:ident $arguments:tt $sink:tt $answer:tt})*) => {
         /// The table's commands, as Tauri's.
         pub mod table {
@@ -58,9 +74,10 @@ macro_rules! table_commands {
                 $area {$(#[$meta])* $waits $name $arguments $sink $answer}
             })*
         }
-        area_commands!($d $area [$($($extra,)*)?] table [$($name,)*]);
+        area_commands!(@order $d $area [] $($order)*);
     };
 }
+pub(crate) use table_commands;
 
 /// One command of a table. A sink is a channel to the web view. A command that answers with nothing is written without
 /// an answer: to specta `-> ()` is `null` in `bindings.ts`, and no answer is `void`.

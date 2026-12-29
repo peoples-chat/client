@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/device_link.rs, linked_device.rs,
 // sign_in.rs, history_import.rs and compromise_warning.rs
-//! The account's devices on the wire. The commands are in commands/devices.rs. See docs/devices.md.
+//! The account's devices on the wire. The commands are in api/devices.rs. See docs/devices.md.
 
 pub mod chats;
 pub mod events;

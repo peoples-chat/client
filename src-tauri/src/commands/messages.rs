@@ -95,4 +95,15 @@ async fn mdk_last_before(
         .map(|last| last.message_id_hex)
 }
 
-pc_domain::messages_api!(table_commands $ [mark_timeline_message_read]);
+pc_domain::messages_api!(table_commands $ [
+    table send_text_with_client_token,
+    table reply_to_message_with_client_token,
+    table edit_local_message_with_client_token,
+    table send_message_draft_with_client_token,
+    table local_send_status,
+    table discard_failed_send,
+    table selected_message_draft,
+    table save_message_draft_inputs_if_revision,
+    table clear_message_draft_if_revision,
+    mark_timeline_message_read,
+]);

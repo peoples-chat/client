@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The remote-signer (NIP-46) area of the fake, which answers as src-tauri/src/commands/nip46.rs does.
+// The remote-signer (NIP-46) area of the fake, which answers as core/crates/domain/src/api/nip46.rs does.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { Nip46Error, Nip46Status, RemoteSignerAccountStatus, RemoteSignerHealth } from "./backend";

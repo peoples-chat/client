@@ -79,6 +79,7 @@ pub struct CoreBuilder {
     device_folder: Option<PathBuf>,
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
     people: Option<People>,
+    signer_relays: Vec<String>,
 }
 
 impl CoreBuilder {
@@ -121,6 +122,13 @@ impl CoreBuilder {
         self
     }
 
+    /// The relays a connection code asks a remote signer to answer on. Without it: `nip46::OFFER_RELAYS`.
+    #[must_use]
+    pub fn signer_relays(mut self, relays: Vec<String>) -> Self {
+        self.signer_relays = relays;
+        self
+    }
+
     pub fn build(self) -> Core {
         let Self {
             runtime,
@@ -131,6 +139,7 @@ impl CoreBuilder {
             device_folder,
             update_source,
             people,
+            signer_relays,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -186,7 +195,6 @@ impl CoreBuilder {
                 Box::new(updates::now),
             )
         };
-        let offer_relays = OFFER_RELAYS.iter().map(|relay| (*relay).to_owned());
         Core(Arc::new(Parts {
             about,
             registry,
@@ -198,7 +206,7 @@ impl CoreBuilder {
             attachments,
             link_requests: LinkRequests::default(),
             updates: UpdatesState(Arc::new(updates)),
-            remote_signers: RemoteSigners::new(offer_relays.collect()),
+            remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
             runtime,
             events,
@@ -220,6 +228,10 @@ impl Core {
             device_folder: None,
             update_source: Err(UpdatesOff::NotInBuild),
             people: None,
+            signer_relays: OFFER_RELAYS
+                .iter()
+                .map(|relay| (*relay).to_owned())
+                .collect(),
         }
     }
 
