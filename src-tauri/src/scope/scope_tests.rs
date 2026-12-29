@@ -8,7 +8,7 @@ use std::sync::{
 
 use super::*;
 use crate::subscriptions::{
-    OpenError,
+    OpenError, SubscriptionRegistry,
     testing::{open, running, settle},
 };
 

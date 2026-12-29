@@ -171,7 +171,7 @@ pub(crate) fn launch(app: &AppHandle) {
         shell::launch(app);
         // A contact within radio range is told to the page, which shows it as a notification (#1046). Only a computer
         // can pair a radio.
-        crate::radio::notice::launch(app);
+        crate::launch::radio_contacts(app);
     }
 }
 

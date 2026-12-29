@@ -14,8 +14,6 @@ use std::{
 use marmot_app::RetentionSweepReport;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tokio::time::MissedTickBehavior;
 
 use crate::{
@@ -26,7 +24,7 @@ use crate::{
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Messages of these groups expired and are gone. MDK does not tell open windows: open those over the groups again.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MessagesExpired {
     pub account_id_hex: String,
@@ -34,22 +32,17 @@ pub struct MessagesExpired {
 }
 redact!(MessagesExpired);
 
-/// Starts the sweeps. They end with the app.
-pub(crate) fn launch(app: &AppHandle) {
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let runtime = handle.state::<AppRuntime>().inner().clone();
-        keep_sweeping(&runtime, |maintenance| {
-            let handle = handle.clone();
-            async move {
-                for expired in sweep(&maintenance).await {
-                    // The only failure is an app that is closing.
-                    let _ = expired.emit(&handle);
-                }
+/// Sweeps as long as the app runs, and gives `tell` what expired.
+pub(crate) async fn run(runtime: AppRuntime, tell: impl Fn(MessagesExpired) + Clone) {
+    keep_sweeping(&runtime, |maintenance| {
+        let tell = tell.clone();
+        async move {
+            for expired in sweep(&maintenance).await {
+                tell(expired);
             }
-        })
-        .await;
-    });
+        }
+    })
+    .await;
 }
 
 /// Runs `pass` at once each time the runtime starts running, then every 30 seconds while it runs. A pass is handed the

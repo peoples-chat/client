@@ -2,12 +2,10 @@
 // White Noise has no calls. Design audit P3 (boards 1.8.8, 1.7.2, 2.1.6): "Missed call from {name}" on every platform.
 //! The notification of a missed call: each account's calls are followed from their start ([`super::missed`] says which
 //! were missed), and each missed one is handed to the notifications, as a text that came over the radio is
-//! (radio/notice.rs): on a phone through the plugin notify, on a computer through the desktop integration. The gates and
-//! the words are `notify::calls`.
+//! (radio/notice.rs): on a phone through the plugin notify, on a computer through the desktop integration, as the start
+//! of the app says (launch.rs). The gates and the words are `notify::calls`.
 
 use std::sync::{Arc, OnceLock};
-
-use tauri::{AppHandle, Manager};
 
 use super::{
     CallService,
@@ -19,11 +17,16 @@ use crate::{
     runtime::AppRuntime,
 };
 
-static APP: OnceLock<AppHandle> = OnceLock::new();
+/// What is done with a missed call: one for the process, until the notices are a port (docs/core-split/README.md,
+/// P2.2).
+type Hook = Box<dyn Fn(Receiver, MissedCall) + Send + Sync>;
 
-/// From now on the missed calls of every account are notified. Before any account's calls start.
-pub(crate) fn launch(app: &AppHandle) {
-    if APP.set(app.clone()).is_ok() {
+static MISSED: OnceLock<Hook> = OnceLock::new();
+
+/// From now on `notify` is given the missed calls of every account. Before any account's calls start. The first call
+/// decides.
+pub(crate) fn on_missed_call(notify: impl Fn(Receiver, MissedCall) + Send + Sync + 'static) {
+    if MISSED.set(Box::new(notify)).is_ok() {
         super::on_service_started(follow);
     }
 }
@@ -36,13 +39,13 @@ fn follow(service: &Arc<CallService>) -> Box<dyn FnOnce() + Send> {
         account_id_hex,
     };
     let mut changes = service.changes();
-    let task = tauri::async_runtime::spawn(async move {
+    let task = crate::executor::spawn(async move {
         let mut missed = MissedCalls::default();
         loop {
             let list = changes.borrow_and_update().clone();
             for call in missed.follow(&list) {
-                if let Some(app) = APP.get() {
-                    tauri::async_runtime::spawn(missed_call(app.clone(), receiver.clone(), call));
+                if let Some(notify) = MISSED.get() {
+                    notify(receiver.clone(), call);
                 }
             }
             if changes.changed().await.is_err() {
@@ -53,17 +56,9 @@ fn follow(service: &Arc<CallService>) -> Box<dyn FnOnce() + Send> {
     Box::new(move || task.abort())
 }
 
-async fn missed_call(app: AppHandle, receiver: Receiver, missed: MissedCall) {
-    let name = known_name(&app, &missed.peer_account_id_hex).await;
-    #[cfg(desktop)]
-    crate::desktop::missed_call(app, receiver, missed, name).await;
-    #[cfg(not(desktop))]
-    crate::plugins::notify::missed_call(app, receiver, missed, name).await;
-}
-
 /// The name this device knows for `peer`, without the network.
-pub(crate) async fn known_name(app: &AppHandle, peer: &str) -> Option<String> {
-    let lease = app.state::<AppRuntime>().lease().ok()?;
+pub(crate) async fn known_name(runtime: &AppRuntime, peer: &str) -> Option<String> {
+    let lease = runtime.lease().ok()?;
     let native = lease.app.clone();
     let ids = vec![peer.to_owned()];
     let found = blocking(move || cached_identities(&native, &ids))

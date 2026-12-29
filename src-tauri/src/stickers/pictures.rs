@@ -9,8 +9,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use http::{Request, Response, StatusCode, header};
-use tauri::{Manager, UriSchemeContext, UriSchemeResponder, Wry};
+use http::{Response, StatusCode, header};
 
 use crate::{
     ipc::{U64Text, redact},
@@ -74,16 +73,6 @@ impl HeldPictures {
         held.order.push_back(id.to_owned());
         Some(picture)
     }
-}
-
-/// Serves pictures to the web view.
-pub(crate) fn serve(
-    context: UriSchemeContext<'_, Wry>,
-    request: Request<Vec<u8>>,
-    responder: UriSchemeResponder,
-) {
-    let session = context.app_handle().try_state::<SessionState>();
-    responder.respond(respond(request.uri().path(), session.as_deref()));
 }
 
 /// Whatever is wrong is "not found", so that nothing can be told from it.

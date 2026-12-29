@@ -18,7 +18,7 @@ use tokio::{
 };
 
 use super::*;
-use crate::people::{Attempt, Endpoint, FetchedPage, Resolver, exchange};
+use crate::people::{Attempt, Endpoint, FetchedPage, PinnedFetcher, Resolver, exchange};
 
 /// What the server was asked: the path and the headers, names in lower case.
 type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;

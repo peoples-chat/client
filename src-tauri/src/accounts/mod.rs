@@ -18,8 +18,6 @@ pub use types::*;
 use std::{fs, future::Future, io, path::Path, sync::Arc};
 
 use marmot_app::{AccountSetupRequest, SignOutOptions};
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use zeroize::Zeroizing;
 
 use self::roster::{AccountRoster, Change};
@@ -53,19 +51,6 @@ pub struct Accounts {
     roster: AccountRoster,
     attention: AttentionProjection,
     notify: Notify,
-}
-
-/// Puts the area's state in the app's hands.
-pub(crate) fn launch(app: &AppHandle) {
-    let handle = app.clone();
-    app.manage(Accounts::new(Arc::new(move |notice| {
-        // The only failure is a window that is closing, which needs no event.
-        let _ = match notice {
-            Notice::Accounts(list) => AccountsChanged { list }.emit(&handle),
-            Notice::Scope(scope) => AccountScopeChanged { scope }.emit(&handle),
-            Notice::Removed(removed) => removed.emit(&handle),
-        };
-    })));
 }
 
 /// `active` is the active account's id. Which account comes next is the front end's to decide (the session in

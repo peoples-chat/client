@@ -19,7 +19,6 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
 use crate::runtime::{AppRuntime, RuntimePhase, RuntimeState};
@@ -194,11 +193,6 @@ fn follow_starts(runtime: AppRuntime, recovery: &'static Recovery) {
             }
         }
     });
-}
-
-/// Follows the runtime. Call it in the setup, after `runtime::launch::launch`.
-pub(crate) fn launch(app: &AppHandle) {
-    follow(app.state::<AppRuntime>().inner().clone());
 }
 
 #[cfg(test)]

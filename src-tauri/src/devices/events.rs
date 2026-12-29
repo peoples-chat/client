@@ -7,13 +7,8 @@
 use marmot_app::MarmotAppEvent;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
-use crate::{
-    accounts::Accounts, groups::lifecycle::events::follow_events, ipc::redact, runtime::AppRuntime,
-    scope::SessionState,
-};
+use crate::ipc::redact;
 
 /// What has to be read again, whole: no event says which device it is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -36,7 +31,7 @@ pub enum DevicesPart {
 }
 
 /// Of any signed-in account. It may come without a visible change.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DevicesChanged {
     pub account_id_hex: String,
@@ -46,7 +41,7 @@ redact!(DevicesChanged);
 
 /// Another device of the account removed this one. MDK has signed the account out here, for good, and the app has left
 /// it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceUnlinked {
     pub account_id_hex: String,
@@ -97,35 +92,6 @@ pub(crate) fn told(event: MarmotAppEvent) -> Vec<Told> {
         _ => return Vec::new(),
     };
     vec![changed(&account_id_hex, part)]
-}
-
-/// Starts telling. It ends with the app.
-pub(crate) fn launch(app: &AppHandle) {
-    app.manage(super::requests::LinkRequests::default());
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(follow_events(runtime, move |event| {
-        for told in told(event) {
-            match told {
-                // An emit fails only in an app that is closing.
-                Told::Changed(changed) => {
-                    let _ = changed.emit(&handle);
-                }
-                // Leaving an account can take a while, and holds up no other event.
-                Told::Unlinked(unlinked) => {
-                    let handle = handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let accounts = handle.state::<Accounts>();
-                        let (runtime, session) =
-                            (handle.state::<AppRuntime>(), handle.state::<SessionState>());
-                        let id = &unlinked.account_id_hex;
-                        accounts.leave_unlinked(&runtime, &session, id).await;
-                        let _ = unlinked.emit(&handle);
-                    });
-                }
-            }
-        }
-    }));
 }
 
 #[cfg(test)]

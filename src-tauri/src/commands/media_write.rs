@@ -13,7 +13,6 @@ use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_share::ShareExt;
-use tauri_specta::Event;
 
 use super::messages::for_user;
 use crate::{
@@ -217,12 +216,12 @@ fn outbox_of(
     let account_id_hex = scope.account().account_id_hex.clone();
     let (emitter, account) = (app.clone(), account_id_hex.clone());
     let notify = Arc::new(move |shown: OutgoingMedia| {
-        let _ = OutgoingMediaChanged {
+        let changed = OutgoingMediaChanged {
             account_id_hex: account.clone(),
             group_id_hex: shown.group_id_hex,
             id: shown.id,
-        }
-        .emit(&emitter);
+        };
+        crate::events::tell(&emitter, changed);
     });
     scope.outbox().get(
         scope,

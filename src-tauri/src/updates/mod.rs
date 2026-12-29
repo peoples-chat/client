@@ -10,7 +10,7 @@
 
 pub mod key;
 #[cfg(all(feature = "updater", desktop))]
-mod plugin;
+pub(crate) mod plugin;
 pub mod schedule;
 pub mod store;
 #[cfg(test)]
@@ -24,8 +24,6 @@ use std::{
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tokio::sync::Notify;
 
 use self::store::{StoredUpdates, UpdatesStore};
@@ -107,7 +105,7 @@ pub struct UpdateStatus {
 }
 
 /// The updater moved on: a check, a download's progress, a choice.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatusChanged {
     pub status: UpdateStatus,
@@ -190,7 +188,7 @@ pub struct Updates {
     clock: Clock,
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
@@ -469,37 +467,3 @@ impl Updates {
 
 /// The updater in Tauri's state.
 pub struct UpdatesState(pub Arc<Updates>);
-
-/// Starts the updater, after the runtime knows its folder. Where there is none, the phase says why.
-pub(crate) fn launch(app: &AppHandle) {
-    let store = app
-        .state::<crate::runtime::AppRuntime>()
-        .host()
-        .app_data()
-        .map(UpdatesStore::in_folder);
-    let handle = app.clone();
-    let updates = Arc::new(Updates::new(
-        source(app),
-        store,
-        Box::new(move |status| {
-            // The only failure is an app that is ending, which needs no event.
-            let _ = UpdateStatusChanged {
-                status: status.clone(),
-            }
-            .emit(&handle);
-        }),
-        Box::new(now),
-    ));
-    app.manage(UpdatesState(updates.clone()));
-    tauri::async_runtime::spawn(updates.run_automatic());
-}
-
-#[cfg(all(feature = "updater", desktop))]
-fn source(app: &AppHandle) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
-    plugin::source(app)
-}
-
-#[cfg(not(all(feature = "updater", desktop)))]
-fn source<R: tauri::Runtime>(_app: &AppHandle<R>) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
-    Err(UpdatesOff::NotInBuild)
-}

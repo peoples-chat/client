@@ -37,7 +37,7 @@ fn proxy_setting() -> ProxySetting {
 }
 
 /// The updater, or why there is none here.
-pub(super) fn source(app: &AppHandle) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
+pub(crate) fn source(app: &AppHandle) -> Result<Arc<dyn UpdateSource>, UpdatesOff> {
     let Some(config) = app.config().plugins.0.get("updater") else {
         // Built with the feature but without the updater's configuration: `npm run dev`, a test build.
         return Err(UpdatesOff::NotInBuild);

@@ -8,8 +8,6 @@ use cgka_traits::engine::{GroupEvent, GroupHydrationQuarantineReason};
 use marmot_app::MarmotAppEvent;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
 use crate::{error::OversizedArtifact, ipc::redact, runtime::AppRuntime};
 
@@ -48,7 +46,7 @@ pub enum GroupNotice {
 }
 redact!(GroupNotice);
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupNoticeRaised {
     pub account_id_hex: String,
@@ -58,7 +56,7 @@ pub struct GroupNoticeRaised {
 redact!(GroupNoticeRaised);
 
 /// Read the recovery status and the group again. Also sent when syncing stopped or goes on, which no window shows.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupStateUpdated {
     pub account_id_hex: String,
@@ -146,19 +144,6 @@ pub(crate) fn told(event: MarmotAppEvent) -> Option<Told> {
         }
         _ => None,
     }
-}
-
-/// Starts telling. It ends with the app.
-pub(crate) fn launch(app: &AppHandle) {
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(follow(runtime, move |told| {
-        // The only failure is an app that is closing.
-        let _ = match told {
-            Told::Notice(raised) => raised.emit(&handle),
-            Told::Updated(updated) => updated.emit(&handle),
-        };
-    }));
 }
 
 /// Follows every runtime the app opens, one after the other.

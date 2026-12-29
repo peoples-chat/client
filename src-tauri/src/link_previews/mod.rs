@@ -21,7 +21,6 @@ use std::{
 
 use serde::Serialize;
 use specta::Type;
-use tauri::{AppHandle, Manager};
 use tokio::sync::{OnceCell, Semaphore};
 use url::Url;
 
@@ -32,7 +31,7 @@ pub use settings::LinkPreviewSettings;
 use self::metadata::{MAX_SCANNED_BYTES, PageMetadata};
 use crate::{
     ipc::redact,
-    people::{FetchError, FetchRequest, PageTransport, PinnedFetcher, image_url},
+    people::{FetchError, FetchRequest, PageTransport, image_url},
 };
 
 /// `ContentSanitizer.maxImageURLLength`: no longer address is fetched or kept.
@@ -262,11 +261,6 @@ async fn fetch(transport: &PageTransport, url: Url) -> Outcome {
         Err(FetchError::UnsupportedMediaType | FetchError::InvalidRequest) => Outcome::Loaded(None),
         Err(_) => Outcome::Failed,
     }
-}
-
-/// Puts the area's state in the app's hands.
-pub(crate) fn launch(app: &AppHandle) {
-    app.manage(LinkPreviews::new(PinnedFetcher::page_transport()));
 }
 
 #[cfg(test)]

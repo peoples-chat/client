@@ -12,8 +12,6 @@ pub mod token;
 use nostr::prelude::{PublicKey, ToBech32};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
 pub use accept::{Checked, check_all, check_chat, send_token};
 pub use store::{InviteRecord, InviteStore, LIFETIME_SECS, RecordState, Refusal};
@@ -98,7 +96,7 @@ pub(crate) fn npub(account_id_hex: &str) -> String {
 
 /// Somebody joined with one of the account's invite links: the app accepted their request, and `groupIdHex` is now a
 /// chat on both sides.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct InviteJoined {
     pub account_id_hex: String,
@@ -164,16 +162,6 @@ pub fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
-}
-
-/// Starts honouring tokens. It ends with the app.
-pub(crate) fn launch(app: &AppHandle) {
-    let handle = app.clone();
-    let runtime = app.state::<AppRuntime>().inner().clone();
-    tauri::async_runtime::spawn(follow(runtime, move |joined| {
-        // The only failure is an app that is closing.
-        let _ = joined.emit(&handle);
-    }));
 }
 
 /// Follows every runtime the app opens, one after the other: each time one opens, every request of every account is

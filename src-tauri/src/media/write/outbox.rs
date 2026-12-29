@@ -79,7 +79,7 @@ pub struct OutgoingMedia {
 redact!(OutgoingMedia);
 
 /// A media message on its way changed: it was sent, failed, or is sent again. `outgoingMedia` has it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct OutgoingMediaChanged {
     pub account_id_hex: String,

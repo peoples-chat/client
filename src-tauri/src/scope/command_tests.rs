@@ -146,7 +146,7 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     assert_eq!(open(&first), closed);
     open(&second).expect("open");
 
-    crate::scope::page_replaced(app.handle());
+    crate::launch::page_replaced(app.handle());
     assert_eq!(registry.count(), 0, "the page that had it is gone");
     assert_eq!(open(&second), closed);
 

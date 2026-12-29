@@ -6,7 +6,6 @@
 use marmot_app::{UserProfileMetadata, WipeOutcome as NativeWipe};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::Event;
 use zeroize::Zeroizing;
 
 use crate::{
@@ -66,7 +65,7 @@ impl AccountList {
 }
 
 /// The accounts changed: one was added, removed, signed in or signed out.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountsChanged {
     pub list: AccountList,
@@ -74,7 +73,7 @@ pub struct AccountsChanged {
 redact!(AccountsChanged);
 
 /// A command of this area, or an unlink, changed the active account.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountScopeChanged {
     /// None when no account is active.
@@ -84,7 +83,7 @@ redact!(AccountScopeChanged);
 
 /// An account and its data left this device, by any path: deleted, removed here only, wiped after an unlink, or
 /// erased with everything else. What the front end keeps of it goes too. Comes before the `accountsChanged` without it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRemoved {
     /// What it was known by in commands, and so in the front end's own keys.

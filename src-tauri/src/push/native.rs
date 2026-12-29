@@ -19,6 +19,7 @@ use super::{
 use crate::{
     accounts::AccountsChanged,
     error::CommandError,
+    events::Told,
     runtime::{AppRuntime, OpenRuntime, RuntimeLease, RuntimePhase},
 };
 
@@ -204,7 +205,7 @@ pub(crate) fn launch(app: &AppHandle) {
 #[cfg_attr(not(feature = "push"), allow(dead_code))]
 fn follow(app: &AppHandle, push: NativePush) {
     let accounts = push.clone();
-    AccountsChanged::listen(app, move |_| {
+    Told::<AccountsChanged>::listen(app, move |_| {
         let push = accounts.clone();
         tauri::async_runtime::spawn(async move { push.accounts_changed().await });
     });

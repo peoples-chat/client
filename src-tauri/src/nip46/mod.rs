@@ -16,7 +16,6 @@ use marmot_app::{AppError, Nip46Session};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
-use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -289,16 +288,6 @@ pub struct RemoteSigners {
 struct Pairings {
     next: u32,
     sessions: HashMap<u32, Nip46Session>,
-}
-
-/// Puts the area's state in the app's hands.
-pub(crate) fn launch(app: &AppHandle) {
-    app.manage(RemoteSigners::new(
-        OFFER_RELAYS
-            .iter()
-            .map(|relay| (*relay).to_owned())
-            .collect(),
-    ));
 }
 
 const UNKNOWN_PAIRING: CommandError = refused(Nip46Error::Cancelled);

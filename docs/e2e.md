@@ -36,7 +36,7 @@ Chromium page (Playwright)          hub (Node, per app)              the app (de
 - **The host page** (`tests/e2e/bridge/host.ts`) calls `__TAURI_INTERNALS__.invoke` for each call of the front end, as
   the front end would in the app. A `Channel` or an event listener of the front end gets a callback of the host page that
   forwards each message. When a new front end page loads, the host page loads again too, so Rust closes what the old page
-  had open (`scope::page_replaced`), as with a reload in the app.
+  had open (`launch::page_replaced`), as with a reload in the app.
 - **The front end** is `dist/`, built as for a release. `tests/e2e/bridge/client.ts` runs before it and gives it a
   `__TAURI_INTERNALS__` that sends each call to the hub, so `isTauri()` is true and the front end uses the real back end.
 - **The hub** (`tests/e2e/harness/hub.ts`) is plain HTTP and server-sent events on 127.0.0.1, a free port per app. It

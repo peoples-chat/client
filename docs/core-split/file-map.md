@@ -247,8 +247,8 @@ The lines in domain modules that reach into `commands`, `plugins` or `desktop` t
 | Line | Reaches | Becomes |
 | --- | --- | --- |
 | `accounts/types.rs`, `accounts/mod.rs`, `onboarding/types.rs` | `commands::subscriptions::AccountScopeInfo` | Done in P2.0a: the type is the scope's (`scope/account.rs`), and goes to `session/view.rs` with it |
-| `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier` |
-| `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier` |
+| `calls/notice.rs` (two lines) | `desktop::missed_call`, `plugins::notify::missed_call` | `Notifier`. Since P2.0b the file hands a missed call to a hook that `launch.rs` sets, one for the process |
+| `radio/notice.rs` (two lines) | `desktop::radio_text`, `plugins::notify::radio_text` | `Notifier`. Since P2.0b as `calls/notice.rs` |
 | `key_export/mod.rs` (two lines), `key_export/file.rs` | `desktop::choose_file`, `plugins::share::outbound`, `desktop::save` | `Picker`; the file-name rule to `pc-rules` |
 | `media/write/flow.rs` | `plugins::share::PickedFiles` | Done in P2.0a: `stage` takes a lookup from a handle to the copy's path. The state itself becomes part of `Picker` (P2.2) |
 | `runtime/launch.rs` (four lines) | `plugins::lifecycle`, `plugins::background::process`, `plugins::notify` | The file stays in the shell |
@@ -260,9 +260,9 @@ Tauri in domain files, by kind:
 
 | Kind | Where | Becomes |
 | --- | --- | --- |
-| `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs`, `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3) |
-| `pub(crate) fn launch(app: &AppHandle)` and `app.manage(…)` | 25 calls in `lib.rs` | `Core::start` and fields of `Core` (P2.1) |
-| A URI scheme's handler | `people/mod.rs`, `people/pictures.rs`, `stickers/pictures.rs`, `media/read/serve.rs` | D5 (P2.5) |
+| `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs`, `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3). Since P2.0b the 13 of them that the areas of P1.9d define are plain types, and `events.rs` gives each its Tauri event (`Told<T>`, `named!`). The other three files stay in the shell for now |
+| `pub(crate) fn launch(app: &AppHandle)` and `app.manage(…)` | 25 calls in `lib.rs` | `Core::start` and fields of `Core` (P2.1). Since P2.0b the 16 of the areas of P1.9d are in one file of the shell, `launch.rs` |
+| A URI scheme's handler | `people/mod.rs`, `people/pictures.rs`, `stickers/pictures.rs`, `media/read/serve.rs` | D5 (P2.5). Since P2.0 `avatar` and `sticker` are done: the areas answer an `http::Response`, and `schemes.rs` in the shell is Tauri's side. `media/read/serve.rs` is left |
 | A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs` | The types are defined in the core; the shell converts. `media/write/shrink.rs` was one: since P2.0a the share plugin's encoder is in `plugins/share.rs`, behind the trait `VideoShrinker` |
 | `tauri::ipc::Channel` | `subscriptions/message.rs` | `Sink<T>` (D3) |
 | `tauri::State` and `AppHandle` as parameters | every file of `commands/` | `core` and the ports (P2.4) |

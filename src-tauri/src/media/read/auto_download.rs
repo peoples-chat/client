@@ -216,7 +216,7 @@ impl From<Permission> for marmot_app::AttachmentAutomaticPermission {
 }
 
 /// In the app's own data directory, beside MDK's folder.
-pub(super) const FILE: &str = "media-auto-download.json";
+pub(crate) const FILE: &str = "media-auto-download.json";
 
 /// Every account's choices, and what the connection is now.
 pub(crate) struct AutoDownload {

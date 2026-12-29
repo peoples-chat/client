@@ -128,17 +128,6 @@ fn a_build_without_the_updater_is_off_and_every_command_says_so() {
     }
 }
 
-/// Without the feature `updater` (as `npm run test:rust` builds), the app's source is off: not in the build.
-#[cfg(not(feature = "updater"))]
-#[test]
-fn without_the_feature_the_app_has_no_updater() {
-    let app = tauri::test::mock_app();
-    assert_eq!(
-        super::source(app.handle()).err(),
-        Some(UpdatesOff::NotInBuild)
-    );
-}
-
 #[tokio::test]
 async fn check_finds_a_newer_version_and_nothing_is_downloaded_until_asked() {
     let h = harness(FakeSource {

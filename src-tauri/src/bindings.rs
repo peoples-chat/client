@@ -3,10 +3,7 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{
-    accounts, commands, desktop, devices, error::CommandError, events, groups, ipc, media,
-    mutations, push, radio, runtime, subscriptions,
-};
+use crate::{commands, desktop, error::CommandError, events, ipc, push, runtime, subscriptions};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -28,37 +25,28 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Result)
         .typed_error_impl(TYPED_ERROR)
         .commands(commands::all())
-        .events(collect_events![
-            accounts::AccountsChanged,
-            accounts::AccountScopeChanged,
-            accounts::AccountRemoved,
-            desktop::DesktopNotificationDue,
-            desktop::MenuCommandChosen,
-            desktop::DesktopNotificationOpened,
-            devices::events::DevicesChanged,
-            devices::events::DeviceUnlinked,
-            events::AppFocusChanged,
-            events::CallAudioChanged,
-            events::LinkOpened,
-            events::MediaPickChosen,
-            events::ScenePhaseChanged,
-            events::ShareReceived,
-            crate::linking::device::CodeLinkChanged,
-            media::read::AttachmentPermissionChanged,
-            media::write::outbox::OutgoingMediaChanged,
-            groups::lifecycle::events::GroupNoticeRaised,
-            groups::lifecycle::events::GroupStateUpdated,
-            crate::invites::InviteJoined,
-            mutations::sweep::MessagesExpired,
-            crate::plugins::background::BackgroundConnectionChanged,
-            crate::plugins::notify::NotificationOpened,
-            crate::plugins::notify::NotificationProblem,
-            push::PushRegistrationFailed,
-            push::PushStatusChanged,
-            radio::notice::RadioContactInRange,
-            runtime::RuntimeStateChanged,
-            crate::updates::UpdateStatusChanged,
-        ])
+        // The app's own events here; those of the areas, which name no Tauri, come from events.rs.
+        .events(
+            collect_events![
+                desktop::DesktopNotificationDue,
+                desktop::MenuCommandChosen,
+                desktop::DesktopNotificationOpened,
+                events::AppFocusChanged,
+                events::CallAudioChanged,
+                events::LinkOpened,
+                events::MediaPickChosen,
+                events::ScenePhaseChanged,
+                events::ShareReceived,
+                crate::linking::device::CodeLinkChanged,
+                crate::plugins::background::BackgroundConnectionChanged,
+                crate::plugins::notify::NotificationOpened,
+                crate::plugins::notify::NotificationProblem,
+                push::PushRegistrationFailed,
+                push::PushStatusChanged,
+                runtime::RuntimeStateChanged,
+            ]
+            .merge(events::told()),
+        )
         // What the next areas need on both sides, before a command uses it.
         .typ::<ipc::SelfMembership>()
         .typ::<ipc::MessageTag>()

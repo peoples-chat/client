@@ -105,7 +105,7 @@ impl SessionState {
     }
 
     /// Leaves no account active without waiting for the subscriptions to close.
-    pub(super) fn abandon(&self) {
+    pub(crate) fn abandon(&self) {
         let previous = self.active().clear();
         if let Some(previous) = previous {
             previous.abandon();

@@ -12,15 +12,11 @@ use std::{
 use marmot_app as app;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 use tokio::sync::oneshot;
 
-use super::auto_download::{AutoDownload, FILE, Permission};
+use super::auto_download::{AutoDownload, Permission};
 use crate::{
-    accounts::AccountsChanged,
     error::CommandError,
-    events::AppFocusChanged,
     runtime::{
         AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase,
     },
@@ -63,7 +59,7 @@ impl From<AttachmentDownloadPolicy> for app::AttachmentDownloadPolicy {
 }
 
 /// What may be downloaded automatically changed: ask again for what is on the screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct AttachmentPermissionChanged {}
 
 #[derive(Clone, PartialEq, Eq)]
@@ -518,28 +514,6 @@ impl AttachmentPolicy {
     pub(crate) fn changed(&self) {
         drop(self.bridge.synchronize(None));
     }
-}
-
-/// Puts the area's state in the app's hands, and follows the runtime and the accounts. The runtime has to be there.
-pub(crate) fn launch(app: &AppHandle) {
-    let file = app.path().app_data_dir().ok().map(|dir| dir.join(FILE));
-    let handle = app.clone();
-    app.manage(AttachmentPolicy::new(AutoDownload::open(file), move || {
-        // The only failure is a window that is closing, which needs no event.
-        let _ = AttachmentPermissionChanged {}.emit(&handle);
-    }));
-    let owner = app.state::<AppRuntime>().inner().clone();
-    let bridge = app.state::<AttachmentPolicy>().bridge.clone();
-    tauri::async_runtime::spawn(follow(owner, bridge));
-    let handle = app.clone();
-    AccountsChanged::listen(app, move |_| handle.state::<AttachmentPolicy>().changed());
-    let handle = app.clone();
-    AppFocusChanged::listen(app, move |event| {
-        let policy = handle.state::<AttachmentPolicy>();
-        if event.payload.focused && !policy.bridge.is_reconciled() {
-            policy.changed();
-        }
-    });
 }
 
 /// Attaches the bridge while the runtime runs.

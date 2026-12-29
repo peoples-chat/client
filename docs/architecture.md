@@ -103,9 +103,13 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding an event
 
-1. Add a struct to `src-tauri/src/events.rs` deriving `Serialize, Deserialize, Type, Event`, and emit it with
-   `YourEvent { .. }.emit(&app)`.
-2. Add it to `collect_events!` in `bindings.rs`, then `npm run bindings`.
+1. An event of the app itself (the window, a plugin): add a struct to `src-tauri/src/events.rs` deriving
+   `Serialize, Deserialize, Type, Event`, emit it with `YourEvent { .. }.emit(&app)`, and add it to `collect_events!` in
+   `bindings.rs`.
+   An event of an area: the area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`, since an
+   area names no Tauri. Give it its name in the list `named!` of `events.rs`, which also registers it, and send it with
+   `events::tell(&app, YourEvent { .. })` from `src-tauri/src/launch.rs`.
+2. `npm run bindings`.
 3. Listen with `backend.listen("yourEvent", handler)`. In tests, `createFakeBackend().emit("yourEvent", payload)`.
 
 ## Adding a screen

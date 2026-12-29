@@ -28,6 +28,7 @@ pub use pc_marmot::ids;
 pub mod invites;
 pub use pc_marmot::wire as ipc;
 pub mod key_export;
+mod launch;
 pub mod link_previews;
 pub mod linking;
 pub mod media;
@@ -45,6 +46,7 @@ pub mod push;
 pub mod radio;
 pub mod runtime;
 pub mod safety;
+mod schemes;
 pub mod scope;
 pub mod search;
 #[cfg(desktop)]
@@ -104,8 +106,8 @@ pub fn run() {
             commands::all_commands(),
             bindings.invoke_handler(),
         ))
-        .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
-        .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
+        .register_asynchronous_uri_scheme_protocol("avatar", schemes::avatar)
+        .register_asynchronous_uri_scheme_protocol("sticker", schemes::sticker)
         .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)
         .setup(move |app| {
             bindings.mount_events(app);
@@ -119,40 +121,40 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             e2e::keep_awake(app.handle());
             runtime::launch::launch(app.handle(), host);
-            connectivity::launch(app.handle());
+            launch::connectivity(app.handle());
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.
             plugins::call::launch(app.handle());
             // So is the notification of a missed call (design audit P3), on every platform.
-            calls::notice::launch(app.handle());
+            launch::missed_calls(app.handle());
             plugins::notify::launch(app.handle());
             // A text that comes over the radio is notified as a message (#1047), on every platform.
-            radio::notice::launch_texts(app.handle());
+            launch::radio_texts(app.handle());
             plugins::share::launch(app.handle());
-            scope::launch(app.handle());
-            accounts::launch(app.handle());
-            people::launch(app.handle());
-            link_previews::launch(app.handle());
-            media::read::policy::launch(app.handle());
+            launch::scope(app.handle());
+            launch::accounts(app.handle());
+            launch::people(app.handle());
+            launch::link_previews(app.handle());
+            launch::attachment_policy(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());
             #[cfg(not(feature = "push"))]
             push::leave_out(app.handle());
-            mutations::sweep::launch(app.handle());
-            groups::lifecycle::events::launch(app.handle());
-            invites::launch(app.handle());
-            devices::events::launch(app.handle());
+            launch::sweeps(app.handle());
+            launch::group_notices(app.handle());
+            launch::invites(app.handle());
+            launch::devices(app.handle());
             desktop::launch(app.handle());
-            updates::launch(app.handle());
-            nip46::launch(app.handle());
+            launch::updates(app.handle());
+            launch::remote_signers(app.handle());
             key_export::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {
             if let tauri::webview::PageLoadEvent::Started = payload.event() {
-                scope::page_replaced(webview.app_handle());
+                launch::page_replaced(webview.app_handle());
             }
         })
         .on_window_event(|window, event| {
