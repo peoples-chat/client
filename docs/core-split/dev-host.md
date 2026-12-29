@@ -149,9 +149,10 @@ Today's tests steer the fake through `window.fake`. The count is about how often
 
 | Today | Uses | Tomorrow | Where it is done |
 | --- | --- | --- | --- |
-| `fake.calls` (which commands were called, with what) | 78 | `host.calls` | `intercept.ts`, in the page |
+| `fake.calls` (which commands were called, with what) | 78 | `host.calls` (since P3.4a) | `intercept.ts`, in the page |
 | `fake.commands.<name>(…)` | 19 | `host.commands.<name>(…)` | the same commands |
-| `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names | `intercept.ts` |
+| `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names (since P3.4a) | `intercept.ts` |
+| `fake.commands.<name> = …`: a test puts its own function in a command's place | 7 files | `host.answer(name, what)`: the next calls answer what the test gives, or what its function makes of the call and of the core's own command (since P3.4a) | `intercept.ts` |
 | `fake.receiveEvent`, `fake.emit` | 21, 6 | `host.emit` for a platform's event; for the rest, the cause instead | a fake port raises it |
 | `fake.receiveMessage`, `removeMessage`, `receivePollVote`, `receiveReport`, `expireMessages` | 8, 4, 3, 1, 1 | `host.as("ana").send(…)`, `.delete(…)`, `.vote(…)`, `.report(…)` | the other person's core |
 | `fake.setMemberStatus`, `setGroupLifecycle`, `setGroupAdmins`, `commitLeave` | 6, 3, 2, 1 | `host.as("ana").leave(…)`, `.promote(…)`, `.endGroup(…)` | the other person's core |
@@ -161,7 +162,10 @@ Today's tests steer the fake through `window.fake`. The count is about how often
 | `fake.updates`, `photosPicker` | 2, 2 | `host.platform.updater`, `.picker` | the fakes of those ports |
 
 `src/backend/testing/intercept.ts` wraps any `Backend`: it records each call, and can hold, refuse or fail a command by
-name before it leaves the page. It knows nothing of any area, and works over the dev host and the stub alike.
+name, or answer it with what the test gives, before it leaves the page. It knows nothing of any area, and works over the
+dev host and the stub alike. Over the dev host it is `window.host` in the page, as the fake is `window.fake`
+(`create.ts`). `hold`, `refuse` and `fail` in a page's address are the page's own: the dev host is not sent them, so a
+page that is loaded again with another of them is the same world's page.
 
 Where a control set a state directly that a real peer cannot cause on demand ("the runtime is busy now"), the test
 either holds or fails the command with `intercept.ts`, which is what the screen reacts to, or moves to a Rust test.

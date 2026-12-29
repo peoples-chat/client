@@ -5,6 +5,7 @@
 import type { Backend, EventName, EventPayload, SubscriptionMessage } from "./backend";
 import { commands } from "./bindings";
 import { remoteGif } from "./tauri";
+import { interceptParameters } from "./testing/intercept";
 
 /** Where the dev host listens, the page's world, and what to make the world of when there is none yet. */
 export interface HostAddress {
@@ -55,7 +56,8 @@ export function hostAddress(search: string, builtIn: string | undefined, newWorl
   const scenario = asked.get(scenarioParameter) ?? "new";
   const named = asked.get(worldParameter);
   const world = named || newWorld();
-  const own = [hostParameter, worldParameter, scenarioParameter];
+  // Not the world's either: what a test holds, refuses and fails in the page (testing/intercept.ts).
+  const own = [hostParameter, worldParameter, scenarioParameter, ...interceptParameters];
   const options = Object.fromEntries([...asked].filter(([name]) => !own.includes(name)));
   if (!named) asked.set(worldParameter, world);
   return { host: { origin: `http://127.0.0.1:${port}`, world, scenario, options }, search: named ? null : `?${asked}` };

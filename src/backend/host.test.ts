@@ -100,6 +100,13 @@ describe("what a page's world is made with", () => {
     expect(first?.search).toBe("?computer=linux&world=chosen");
     expect(hostAddress(first?.search ?? "", "4200")?.host.options).toEqual({ computer: "linux" });
   });
+
+  it("is not what a test holds, refuses and fails in the page: the dev host is not sent those", () => {
+    const found = hostAddress("?host=4100&world=a-world&phone&hold=appInfo&hold=runtimeState&refuse=appInfo&fail=signOut:StorageBusy", undefined);
+    expect(found?.host.options).toEqual({ phone: "" });
+    // The address keeps them: the page reads them itself (testing/intercept.ts).
+    expect(hostAddress("?hold=appInfo", "4200", () => "chosen")?.search).toBe("?hold=appInfo&world=chosen");
+  });
 });
 
 describe("the dev host as the back end", () => {
