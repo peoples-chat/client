@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/relay.rs and conversions/account.rs (key
 // packages).
-//! What relays and key packages are on the wire. The commands are in commands/network.rs. See docs/network.md.
+//! What relays and key packages are on the wire. The commands are in api/network.rs. See docs/network.md.
 
 pub mod connectivity;
 

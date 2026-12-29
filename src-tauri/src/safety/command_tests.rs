@@ -188,24 +188,24 @@ impl Kit {
     }
 
     async fn lists(&self, scope: U64Text) -> Value {
-        let lists = account_relay_lists(scope, self.runtime(), self.session()).await;
+        let lists = account_relay_lists(self.core(), scope).await;
         wire(lists.expect("the lists"))
     }
 
     async fn nip65(&self, scope: U64Text, relays: &[&str]) -> Result<Value, OpenError> {
-        set_account_nip65_relays(scope, owned(relays), self.runtime(), self.session())
+        set_account_nip65_relays(self.core(), scope, owned(relays))
             .await
             .map(wire)
     }
 
     async fn inbox(&self, scope: U64Text, relays: &[&str]) -> Result<Value, OpenError> {
-        set_account_inbox_relays(scope, owned(relays), self.runtime(), self.session())
+        set_account_inbox_relays(self.core(), scope, owned(relays))
             .await
             .map(wire)
     }
 
     async fn key_packages(&self, scope: U64Text) -> Vec<Value> {
-        let packages = local_account_key_packages(scope, self.runtime(), self.session()).await;
+        let packages = local_account_key_packages(self.core(), scope).await;
         packages
             .expect("key packages")
             .into_iter()
@@ -612,7 +612,7 @@ async fn relay_lists_are_read_changed_and_never_emptied() {
     assert_eq!(lists["nip65"]["kind"], 10002);
     assert_eq!(lists["inbox"]["kind"], 10050);
 
-    let defaults = default_relay_lists(kit.runtime()).await;
+    let defaults = default_relay_lists(kit.core()).await;
     assert_eq!(
         wire(defaults.expect("read")),
         json!({ "nip65": [url], "inbox": [url] })
@@ -648,26 +648,26 @@ async fn relays_are_classified_and_their_connections_shown() {
         "not a relay",
         "wss://relay.example/",
     ]);
-    let classified = classify_relay_endpoints(asked.clone(), kit.runtime()).await;
+    let classified = classify_relay_endpoints(kit.core(), asked.clone()).await;
     let classified = classified.expect("classify");
     let order: Vec<&str> = classified.iter().map(|one| one.endpoint.as_str()).collect();
     assert_eq!(order, asked, "in the order asked, repeats too");
     assert_eq!(wire(&classified[0])["policy"], "allowed");
     assert_eq!(wire(&classified[1])["policy"], "invalid");
-    for host in retired_relay_hosts() {
+    for host in retired_relay_hosts(kit.core()) {
         let asked = vec![format!("wss://{host}")];
-        let answer = classify_relay_endpoints(asked, kit.runtime()).await;
+        let answer = classify_relay_endpoints(kit.core(), asked).await;
         assert_eq!(wire(&answer.expect("classify")[0])["policy"], "retired");
     }
 
-    let health = wire(relay_health(kit.runtime()).await.expect("read"));
+    let health = wire(relay_health(kit.core()).await.expect("read"));
     assert!(health["totalRelays"].is_u64());
-    let rows = account_relay_liveness(scope, kit.runtime(), kit.session()).await;
+    let rows = account_relay_liveness(kit.core(), scope).await;
     let rows = rows.expect("read");
     assert!(!rows.is_empty());
 
     let (sink, mut messages) = channel();
-    let opened = open_relay_liveness(scope, sink, kit.runtime(), kit.session(), kit.registry());
+    let opened = open_relay_liveness(kit.core(), scope, Box::new(sink));
     let opened = opened.await.expect("open");
     assert_eq!(opened.snapshot.len(), rows.len());
 
@@ -690,8 +690,7 @@ async fn relays_are_classified_and_their_connections_shown() {
     };
     assert!(row["status"].is_string(), "{row}");
 
-    let reconnect =
-        |url: &str| reconnect_relay(scope, url.to_owned(), kit.runtime(), kit.session());
+    let reconnect = |url: &str| reconnect_relay(kit.core(), scope, url.to_owned());
     // Only what the lists name: nothing else is ever contacted.
     assert_eq!(code(reconnect("wss://relay.example").await), "Runtime");
     let row = wire(reconnect(&url).await.expect("reconnect"));
@@ -732,29 +731,28 @@ async fn key_packages_are_listed_replaced_and_deleted() {
         assert_eq!(pkg["local"], true);
     }
 
-    let rotated = rotate_key_package(scope, kit.runtime(), kit.session()).await;
+    let rotated = rotate_key_package(kit.core(), scope).await;
     assert!(rotated.expect("rotate") > 0);
     let second = current(&kit.key_packages(scope).await);
     assert_ne!(refs(&second), refs(&first));
 
-    let refreshed = refresh_account_key_packages(scope, kit.runtime(), kit.session()).await;
+    let refreshed = refresh_account_key_packages(kit.core(), scope).await;
     let refreshed: Vec<Value> = refreshed.expect("refresh").into_iter().map(wire).collect();
     let on_relay = current(&refreshed);
     assert_eq!(refs(&on_relay), refs(&second));
     assert!(on_relay.iter().all(|pkg| pkg["relay"] == true));
 
-    let events = account_key_package_relay_events(scope, kit.runtime(), kit.session()).await;
+    let events = account_key_package_relay_events(kit.core(), scope).await;
     let events = events.expect("read");
     let current_events: Vec<_> = events.iter().filter(|event| event.is_current).collect();
     assert!(!current_events.is_empty(), "at least one current event");
-    let delete = |id: String, relays: Vec<String>| {
-        delete_account_key_package(scope, id, relays, kit.runtime(), kit.session())
-    };
+    let delete =
+        |id: String, relays: Vec<String>| delete_account_key_package(kit.core(), scope, id, relays);
     let bad = delete("ab".to_owned(), Vec::new()).await;
     assert_eq!(code(bad), "InvalidKeyPackageEvent");
     let bad = delete("xx".to_owned(), Vec::new()).await;
     assert_eq!(code(bad), "InvalidHex");
-    let published = republish_key_package(scope, kit.runtime(), kit.session()).await;
+    let published = republish_key_package(kit.core(), scope).await;
     assert!(published.expect("publish") > 0);
     let same = current(&kit.key_packages(scope).await);
     assert_eq!(refs(&same), refs(&second));
@@ -781,7 +779,7 @@ async fn key_packages_are_listed_replaced_and_deleted() {
     }
 
     // What was deleted is gone, and publishing the same event again is refused. A new one is not.
-    let left = account_key_package_relay_events(scope, kit.runtime(), kit.session()).await;
+    let left = account_key_package_relay_events(kit.core(), scope).await;
     let left = left.expect("read");
     for event in &current_events {
         assert!(
@@ -789,9 +787,9 @@ async fn key_packages_are_listed_replaced_and_deleted() {
                 .all(|one| one.key_package_event_id != event.key_package_event_id)
         );
     }
-    let again = republish_key_package(scope, kit.runtime(), kit.session()).await;
+    let again = republish_key_package(kit.core(), scope).await;
     assert_eq!(code(again), "Runtime");
-    let rotated = rotate_key_package(scope, kit.runtime(), kit.session()).await;
+    let rotated = rotate_key_package(kit.core(), scope).await;
     assert!(rotated.expect("rotate") > 0);
     let third = current(&kit.key_packages(scope).await);
     assert_ne!(refs(&third), refs(&second));
@@ -801,7 +799,7 @@ async fn key_packages_are_listed_replaced_and_deleted() {
 async fn an_account_without_attachments_takes_no_space_for_them() {
     let (kit, _account, scope) = Kit::with_account().await;
     let group = || "ab".repeat(16);
-    let usage = attachment_storage_usage(scope, kit.runtime(), kit.session()).await;
+    let usage = attachment_storage_usage(kit.core(), scope).await;
     let usage = usage.expect("read");
     assert_eq!(
         (
@@ -813,9 +811,7 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
     );
     assert!(usage.database_bytes > 0);
 
-    let by_chat = |limit, cursor| {
-        attachment_storage_by_chat(scope, limit, cursor, kit.runtime(), kit.session())
-    };
+    let by_chat = |limit, cursor| attachment_storage_by_chat(kit.core(), scope, limit, cursor);
     let page = by_chat(8, None).await.expect("read");
     assert!(page.chats.is_empty() && page.next_cursor.is_none());
     assert_eq!(code(by_chat(0, None).await), "Runtime");
@@ -832,7 +828,7 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
     );
 
     let largest = |group: Option<String>, limit, cursor| {
-        largest_retained_attachments(scope, group, limit, cursor, kit.runtime(), kit.session())
+        largest_retained_attachments(kit.core(), scope, group, limit, cursor)
     };
     let page = largest(Some(group()), 8, None).await.expect("read");
     assert!(page.attachments.is_empty() && page.next_cursor.is_none());
@@ -848,13 +844,11 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
     let page = largest(None, 8, Some(cursor)).await.expect("read");
     assert!(page.attachments.is_empty());
 
-    let remove =
-        |group: String| remove_chat_attachments(scope, group, kit.runtime(), kit.session());
+    let remove = |group: String| remove_chat_attachments(kit.core(), scope, group);
     assert_eq!(remove(group()).await.expect("remove"), 0);
     assert_eq!(code(remove("not-hex".to_owned()).await), "InvalidHex");
-    let older = |group: Option<String>| {
-        remove_attachments_older_than(scope, u32::MAX, group, kit.runtime(), kit.session())
-    };
+    let older =
+        |group: Option<String>| remove_attachments_older_than(kit.core(), scope, u32::MAX, group);
     assert_eq!(older(None).await.expect("remove"), 0);
     assert_eq!(older(Some(group())).await.expect("remove"), 0);
 }
@@ -862,7 +856,7 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
 #[tokio::test(flavor = "multi_thread")]
 async fn how_long_attachments_stay_is_kept_for_the_account() {
     let (kit, _account, scope) = Kit::with_account().await;
-    let read = |scope| attachment_keep_media(scope, kit.runtime(), kit.session());
+    let read = |scope| attachment_keep_media(kit.core(), scope);
     assert_eq!(
         read(scope).await.expect("read"),
         AttachmentKeepMedia::Forever
@@ -874,7 +868,7 @@ async fn how_long_attachments_stay_is_kept_for_the_account() {
         AttachmentKeepMedia::Forever,
         AttachmentKeepMedia::ThirtyDays,
     ] {
-        let removed = set_attachment_keep_media(scope, keep, kit.runtime(), kit.session()).await;
+        let removed = set_attachment_keep_media(kit.core(), scope, keep).await;
         assert_eq!(removed.expect("set"), 0);
         assert_eq!(read(scope).await.expect("read"), keep);
     }
@@ -885,8 +879,7 @@ async fn how_long_attachments_stay_is_kept_for_the_account() {
     );
     assert_eq!(code(read(scope).await), "scopeClosed");
 
-    let removals =
-        |cursor, limit| attachment_removals(other, cursor, limit, kit.runtime(), kit.session());
+    let removals = |cursor, limit| attachment_removals(kit.core(), other, cursor, limit);
     // The first page only says where to go on from.
     let first = removals(None, 8).await.expect("read");
     assert!(first.reset_required && first.removals.is_empty());
@@ -902,16 +895,16 @@ async fn nothing_is_answered_while_the_runtime_is_not_open() {
     kit.owner.shut_down().await;
     let unavailable = "runtimeUnavailable";
     let core = || kit.core();
-    let runtime = || kit.runtime();
-    let session = || kit.session();
+    let _runtime = || kit.runtime();
+    let _session = || kit.session();
     assert_eq!(code(kit.block(scope, STRANGER).await), unavailable);
     assert_eq!(code(kit.is_blocked(scope, STRANGER).await), unavailable);
     let answer = history_notices(core(), scope).await;
     assert_eq!(code(answer), unavailable);
     assert_eq!(code(usage_diagnostics_settings(core()).await), unavailable);
-    assert_eq!(code(relay_health(runtime()).await), unavailable);
-    let answer = account_relay_lists(scope, runtime(), session()).await;
+    assert_eq!(code(relay_health(core()).await), unavailable);
+    let answer = account_relay_lists(core(), scope).await;
     assert_eq!(code(answer), unavailable);
-    let answer = attachment_storage_usage(scope, runtime(), session()).await;
+    let answer = attachment_storage_usage(core(), scope).await;
     assert_eq!(code(answer), unavailable);
 }

@@ -18,9 +18,13 @@ pub mod forward;
 pub mod group_lifecycle;
 pub mod groups;
 pub mod invites;
+pub mod lifecycle;
 pub mod link_previews;
+pub mod media_read;
+pub mod media_write;
 pub mod messages;
 pub mod mutations;
+pub mod network;
 pub mod nip46;
 pub mod onboarding;
 pub mod people;
@@ -28,6 +32,7 @@ pub mod polls;
 pub mod safety;
 pub mod search;
 pub mod stickers;
+pub mod storage;
 pub mod threads;
 
 pub use crate::subscriptions::{MessageSink, SubscriptionMessage};
@@ -160,9 +165,13 @@ macro_rules! api_tables {
         $crate::group_lifecycle_api!($callback $($extra)*);
         $crate::groups_api!($callback $($extra)*);
         $crate::invites_api!($callback $($extra)*);
+        $crate::lifecycle_api!($callback $($extra)*);
         $crate::link_previews_api!($callback $($extra)*);
+        $crate::media_read_api!($callback $($extra)*);
+        $crate::media_write_api!($callback $($extra)*);
         $crate::messages_api!($callback $($extra)*);
         $crate::mutations_api!($callback $($extra)*);
+        $crate::network_api!($callback $($extra)*);
         $crate::nip46_api!($callback $($extra)*);
         $crate::onboarding_api!($callback $($extra)*);
         $crate::people_api!($callback $($extra)*);
@@ -170,8 +179,9 @@ macro_rules! api_tables {
         $crate::safety_api!($callback $($extra)*);
         $crate::search_api!($callback $($extra)*);
         $crate::stickers_api!($callback $($extra)*);
+        $crate::storage_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
-        $callback! { areas accounts app chats conversation devices emoji forward group_lifecycle groups invites link_previews messages mutations nip46 onboarding people polls safety search stickers threads }
+        $callback! { areas accounts app chats conversation devices emoji forward group_lifecycle groups invites lifecycle link_previews media_read media_write messages mutations network nip46 onboarding people polls safety search stickers storage threads }
     };
 }
 

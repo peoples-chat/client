@@ -636,10 +636,7 @@ async fn a_picture_that_is_not_base64_is_not_uploaded() {
 #[test]
 fn both_outcomes_cross_as_the_front_end_expects_them() {
     let account = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
-    let core = core(&RuntimeOwner::new(MarmotHost::new(
-        None,
-        runtime_testing::config(Vec::new(), MemorySecretStore::default()),
-    )));
+    let core = crate::commands::chats::command_tests::unopened_core();
     let member = normalize_member_ref(&core, account.into()).expect("member");
     assert_eq!(
         serde_json::to_value(member).expect("serialise"),

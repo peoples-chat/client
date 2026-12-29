@@ -756,14 +756,7 @@ impl Device {
     /// The chat's only picture, once it is here.
     async fn picture(&self, group: &str) -> AttachmentLocalTarget {
         eventually("the picture on this device", || async {
-            let page = attachment_history_page(
-                self.scope,
-                group.to_owned(),
-                10,
-                None,
-                self.runtime(),
-                self.session(),
-            );
+            let page = attachment_history_page(self.core(), self.scope, group.to_owned(), 10, None);
             let page = wire(page.await.expect("a page"));
             let entry = page["entries"].as_array()?.first()?.clone();
             let target = json!({
@@ -778,24 +771,18 @@ impl Device {
 
     async fn transfer(&self, group: &str, target: &AttachmentLocalTarget) -> Value {
         let read = attachment_transfer_snapshot(
+            self.core(),
             self.scope,
             group.to_owned(),
             vec![target.clone()],
-            self.runtime(),
-            self.session(),
         );
         wire(read.await.expect("a snapshot"))["items"][0].clone()
     }
 
     /// Asks for the picture as a tap does, and waits until its download is in one of these states.
     async fn tap(&self, group: &str, target: &AttachmentLocalTarget, states: &[&str]) -> Value {
-        let tap = request_explicit_attachment(
-            self.scope,
-            group.to_owned(),
-            target.clone(),
-            self.runtime(),
-            self.session(),
-        );
+        let tap =
+            request_explicit_attachment(self.core(), self.scope, group.to_owned(), target.clone());
         assert!(tap.await.expect("asked").is_some());
         eventually(&format!("one of {states:?}"), || async {
             let status = self.transfer(group, target).await;
@@ -905,13 +892,7 @@ async fn pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_
     let status = second.tap(&kept, &target, &["ready", "failed"]).await;
     assert_eq!(status["state"], "ready", "{status}");
     assert_eq!(status["keyUnavailable"], false);
-    let assets = attachment_local_assets(
-        second.scope,
-        kept.clone(),
-        vec![target],
-        second.runtime(),
-        second.session(),
-    );
+    let assets = attachment_local_assets(second.core(), second.scope, kept.clone(), vec![target]);
     let assets = wire(assets.await.expect("assets"));
     assert_eq!(assets[0]["byteCount"], picture("Kept").plaintext.len());
 

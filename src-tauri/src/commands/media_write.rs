@@ -6,44 +6,26 @@
 //! makes it; the draft's attachments are uploaded when the user sends, and the draft is sent with them. Every command names
 //! the scope it is for. See docs/uploads.md.
 
-use std::sync::Arc;
-
-use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::Serialize;
-use specta::Type;
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_share::ShareExt;
-
 use super::messages::for_user;
 use crate::{
-    conversation::SelectedMessageDraft,
     error::CommandError,
-    ipc::{U64Text, redact},
     media::write::{
-        DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits,
-        TransferProgress,
+        DraftAttachmentRequest, DraftAttachmentStaging,
         chosen::{ChooseOutcome, ChooserKind, ChosenFiles, allowed_extensions},
-        flow, limits,
+        flow,
         outbox::{MdkCourier, Outbox, OutgoingMedia, OutgoingMediaChanged, send_draft},
         prepare::StagingDirectory,
         shrink::VideoShrinker,
     },
-    messages::LocalSendAcceptance,
     plugins::share::{PickedFiles, PluginShrinker},
     runtime::{AppRuntime, OpenRuntime},
     scope::{AccountScope, SessionState},
-    subscriptions::OpenError,
 };
-
-/// Where prepared copies wait for MDK, as White Noise's `WhiteNoiseMediaUploads`.
-const STAGING_DIRECTORY: &str = "MediaUploads";
-
-/// What the screens refuse before reading a file: sizes and counts.
-#[tauri::command]
-#[specta::specta]
-pub fn media_upload_limits() -> MediaUploadLimits {
-    limits::LIMITS
-}
+use base64::{Engine, engine::general_purpose::STANDARD};
+pub use pc_domain::api::media_write::*;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_share::ShareExt;
 
 /// Prepares an attachment and adds it to the draft with this revision, after its others. A file comes by the handle the
 /// picker or the open panel gave (`pickMedia`, `takeIncomingShare`, `chooseAttachmentFiles`), never by a path. A picture is
@@ -101,150 +83,6 @@ pub async fn stage_draft_attachment(
     )
     .await
 }
-
-/// Uploads the draft's attachments `attachmentIds` names, in that order, when the user sends. The answer names the upload:
-/// send it with `sendMessageDraftWithUploads` and the same revision. `transferId` follows and cancels it.
-#[tauri::command]
-#[specta::specta]
-pub async fn upload_draft_attachments(
-    scope_id: U64Text,
-    revision: U64Text,
-    attachment_ids: Vec<String>,
-    transfer_id: String,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-) -> Result<DraftAttachmentUpload, OpenError> {
-    let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let revision = scope.drafts().get(revision)?;
-    let open = OpenRuntime::clone(&lease);
-    drop(lease);
-    flow::upload(scope, open, revision, attachment_ids, transfer_id).await
-}
-
-/// Sends the draft with its uploaded attachments and clears it, as `sendMessageDraftWithClientToken` does without them.
-#[tauri::command]
-#[specta::specta]
-pub async fn send_message_draft_with_uploads(
-    scope_id: U64Text,
-    revision: U64Text,
-    upload_id: U64Text,
-    client_token: String,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-) -> Result<LocalSendAcceptance, OpenError> {
-    let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let revision = scope.drafts().get(revision)?;
-    flow::send(
-        scope,
-        OpenRuntime::clone(&lease),
-        revision,
-        upload_id,
-        client_token,
-    )
-    .await
-}
-
-/// Forgets an upload that will not be sent, as when the draft changed. One that is not known is no error.
-#[tauri::command]
-#[specta::specta]
-pub async fn release_draft_upload(
-    scope_id: U64Text,
-    upload_id: U64Text,
-    session: State<'_, SessionState>,
-) -> Result<(), OpenError> {
-    let scope = session.scope(scope_id.into())?;
-    scope.attachments().uploads.forget(upload_id.0);
-    Ok(())
-}
-
-/// How far a copy or an upload is. Null when none of that name is under way.
-#[tauri::command]
-#[specta::specta]
-pub async fn draft_transfer_progress(
-    scope_id: U64Text,
-    transfer_id: String,
-    session: State<'_, SessionState>,
-) -> Result<Option<TransferProgress>, OpenError> {
-    let scope = session.scope(scope_id.into())?;
-    Ok(scope.attachments().uploads.progress(&transfer_id))
-}
-
-/// Cancels a copy or an upload: it answers `cancelled`. One that is not under way is no error. Once MDK stores the message,
-/// a send can no longer be cancelled.
-#[tauri::command]
-#[specta::specta]
-pub async fn cancel_draft_transfer(
-    scope_id: U64Text,
-    transfer_id: String,
-    session: State<'_, SessionState>,
-) -> Result<(), OpenError> {
-    let scope = session.scope(scope_id.into())?;
-    scope.attachments().uploads.cancel(&transfer_id);
-    Ok(())
-}
-
-/// Up to `limit` bytes (1 MiB at most) of an attachment of the draft, from `offset`, as base64: for its preview in the
-/// composer. Null when the draft has no such attachment; empty at the end. A changed draft is a conflict.
-#[tauri::command]
-#[specta::specta]
-pub async fn read_draft_attachment(
-    scope_id: U64Text,
-    revision: U64Text,
-    attachment_id: String,
-    offset: U64Text,
-    limit: u32,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-) -> Result<Option<String>, OpenError> {
-    let scope = session.scope(scope_id.into())?;
-    let revision = scope.drafts().get(revision)?;
-    let lease = runtime.lease()?;
-    let open = OpenRuntime::clone(&lease);
-    drop(lease);
-    flow::read(&scope, open, revision, attachment_id, offset.0, limit).await
-}
-
-/// Where messages on their way keep their attachments, by account, until they are sent or discarded.
-const OUTBOX_DIRECTORY: &str = "MediaOutbox";
-
-/// The account's outbox, opened at its first use with what an earlier run of the app left there.
-fn outbox_of(
-    app: &AppHandle,
-    scope: &Arc<AccountScope>,
-    open: &OpenRuntime,
-) -> Arc<Outbox<MdkCourier>> {
-    let account_id_hex = scope.account().account_id_hex.clone();
-    let (emitter, account) = (app.clone(), account_id_hex.clone());
-    let notify = Arc::new(move |shown: OutgoingMedia| {
-        let changed = OutgoingMediaChanged {
-            account_id_hex: account.clone(),
-            group_id_hex: shown.group_id_hex,
-            id: shown.id,
-        };
-        crate::events::tell(&emitter, changed);
-    });
-    scope.outbox().get(
-        scope,
-        open,
-        || {
-            app.path()
-                .app_data_dir()
-                .map(|dir| dir.join(OUTBOX_DIRECTORY))
-                .unwrap_or_else(|_| std::env::temp_dir().join(OUTBOX_DIRECTORY))
-                .join(&account_id_hex)
-        },
-        notify,
-    )
-}
-
-/// What `sendDraftMedia` did: the message on its way, and the draft without it.
-#[derive(Clone, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct SentDraftMedia {
-    pub outgoing: OutgoingMedia,
-    pub draft: SelectedMessageDraft,
-}
-redact!(SentDraftMedia);
 
 /// Sends the draft's attachments `attachmentIds` names with its text and answer, behind the screen (#1080): they are
 /// copied out of the draft into the account's outbox, the draft lets go of them, its text and its answer, and the message
@@ -421,17 +259,53 @@ pub fn release_chosen_file(handle: String, chosen: State<'_, ChosenFiles>) -> bo
     chosen.release(&handle)
 }
 
-area_commands!($ media_write [
-    media_upload_limits,
+/// Where prepared copies wait for MDK, as White Noise's `WhiteNoiseMediaUploads`.
+const STAGING_DIRECTORY: &str = "MediaUploads";
+
+/// Where messages on their way keep their attachments, by account, until they are sent or discarded.
+const OUTBOX_DIRECTORY: &str = "MediaOutbox";
+
+/// The account's outbox, opened at its first use with what an earlier run of the app left there.
+fn outbox_of(
+    app: &AppHandle,
+    scope: &Arc<AccountScope>,
+    open: &OpenRuntime,
+) -> Arc<Outbox<MdkCourier>> {
+    let account_id_hex = scope.account().account_id_hex.clone();
+    let (emitter, account) = (app.clone(), account_id_hex.clone());
+    let notify = Arc::new(move |shown: OutgoingMedia| {
+        let changed = OutgoingMediaChanged {
+            account_id_hex: account.clone(),
+            group_id_hex: shown.group_id_hex,
+            id: shown.id,
+        };
+        crate::events::tell(&emitter, changed);
+    });
+    scope.outbox().get(
+        scope,
+        open,
+        || {
+            app.path()
+                .app_data_dir()
+                .map(|dir| dir.join(OUTBOX_DIRECTORY))
+                .unwrap_or_else(|_| std::env::temp_dir().join(OUTBOX_DIRECTORY))
+                .join(&account_id_hex)
+        },
+        notify,
+    )
+}
+
+pc_domain::media_write_api!(table_commands $ [
+    table media_upload_limits,
     choose_attachment_files,
     release_chosen_file,
     stage_draft_attachment,
-    upload_draft_attachments,
-    send_message_draft_with_uploads,
-    release_draft_upload,
-    draft_transfer_progress,
-    cancel_draft_transfer,
-    read_draft_attachment,
+    table upload_draft_attachments,
+    table send_message_draft_with_uploads,
+    table release_draft_upload,
+    table draft_transfer_progress,
+    table cancel_draft_transfer,
+    table read_draft_attachment,
     send_draft_media,
     outgoing_media,
     retry_outgoing_media,

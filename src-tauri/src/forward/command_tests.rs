@@ -91,14 +91,7 @@ impl Kit {
     async fn entry_in(&self, group: String, message: &str) -> AttachmentLocalTarget {
         tokio::time::timeout(Duration::from_secs(60), async {
             loop {
-                let page = attachment_history_page(
-                    self.id(),
-                    group.clone(),
-                    20,
-                    None,
-                    self.app.state(),
-                    self.app.state(),
-                );
+                let page = attachment_history_page(self.core(), self.id(), group.clone(), 20, None);
                 let page = serde_json::to_value(page.await.expect("a page")).expect("JSON");
                 let entries = page["entries"].as_array().cloned().unwrap_or_default();
                 if let Some(entry) = entries
@@ -120,13 +113,7 @@ impl Kit {
     }
 
     async fn kept_in(&self, group: String, target: &AttachmentLocalTarget) -> Value {
-        let assets = attachment_local_assets(
-            self.id(),
-            group,
-            vec![target.clone()],
-            self.app.state(),
-            self.app.state(),
-        );
+        let assets = attachment_local_assets(self.core(), self.id(), group, vec![target.clone()]);
         serde_json::to_value(assets.await.expect("assets")).expect("JSON")[0].clone()
     }
 
@@ -136,11 +123,10 @@ impl Kit {
         tokio::time::timeout(Duration::from_secs(60), async {
             loop {
                 let snapshot = attachment_transfer_snapshot(
+                    self.core(),
                     self.id(),
                     group.clone(),
                     vec![target.clone()],
-                    self.app.state(),
-                    self.app.state(),
                 );
                 let state = serde_json::to_value(snapshot.await.expect("a snapshot"))
                     .expect("JSON")["items"][0]["state"]

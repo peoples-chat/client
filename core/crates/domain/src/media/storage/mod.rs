@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/attachment_storage.rs. The cursors are ours:
 // its objects stay in the host's hands, here they are data.
-//! What the space attachments take is on the wire. The commands are in commands/storage.rs. See docs/storage.md.
+//! What the space attachments take is on the wire. The commands are in api/storage.rs. See docs/storage.md.
 
 use marmot_app as app;
 use serde::{Deserialize, Serialize};

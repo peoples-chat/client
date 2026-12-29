@@ -195,17 +195,9 @@ async fn upload(
     transfer: &str,
 ) -> Result<Value, OpenError> {
     let ids = ids.iter().map(|id| (*id).to_owned()).collect();
-    let (runtime, session) = (kit.app.state(), kit.app.state());
-    upload_draft_attachments(
-        kit.id(),
-        revision,
-        ids,
-        transfer.to_owned(),
-        runtime,
-        session,
-    )
-    .await
-    .map(json)
+    upload_draft_attachments(kit.core(), kit.id(), revision, ids, transfer.to_owned())
+        .await
+        .map(json)
 }
 
 async fn send(
@@ -215,17 +207,9 @@ async fn send(
     token: &str,
 ) -> Result<Value, OpenError> {
     let upload_id = serde_json::from_value(upload_id.clone()).expect("an id");
-    let (runtime, session) = (kit.app.state(), kit.app.state());
-    send_message_draft_with_uploads(
-        kit.id(),
-        revision,
-        upload_id,
-        token.to_owned(),
-        runtime,
-        session,
-    )
-    .await
-    .map(json)
+    send_message_draft_with_uploads(kit.core(), kit.id(), revision, upload_id, token.to_owned())
+        .await
+        .map(json)
 }
 
 fn code(error: OpenError) -> String {
@@ -259,13 +243,12 @@ async fn a_picture_goes_into_the_draft_without_its_metadata() {
     let revision: U64Text =
         serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
     let read = read_draft_attachment(
+        kit.core(),
         kit.id(),
         revision,
         "p1".to_owned(),
         U64Text(0),
         1024 * 1024,
-        kit.app.state(),
-        kit.app.state(),
     )
     .await
     .expect("read")
@@ -282,13 +265,12 @@ async fn a_picture_goes_into_the_draft_without_its_metadata() {
         "the whole picture in one piece"
     );
     let missing = read_draft_attachment(
+        kit.core(),
         kit.id(),
         revision,
         "nope".to_owned(),
         U64Text(0),
         1024,
-        kit.app.state(),
-        kit.app.state(),
     );
     assert_eq!(missing.await.expect("read"), None);
 
@@ -590,7 +572,7 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
         !text.contains("nonce") && !text.contains("locators"),
         "no key leaves Rust: {text}"
     );
-    let progress = draft_transfer_progress(kit.id(), "up-1".to_owned(), kit.app.state());
+    let progress = draft_transfer_progress(kit.core(), kit.id(), "up-1".to_owned());
     assert_eq!(progress.await.expect("progress"), None, "it ended");
 
     // An upload of another chat, or one that is not known, is refused.
@@ -616,14 +598,7 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     // The message is in the chat with its attachment once MDK has published it.
     let entries = async {
         loop {
-            let page = attachment_history_page(
-                kit.id(),
-                kit.group_hex(),
-                10,
-                None,
-                kit.app.state(),
-                kit.app.state(),
-            );
+            let page = attachment_history_page(kit.core(), kit.id(), kit.group_hex(), 10, None);
             let page = json(page.await.expect("history"));
             if let Some(entries) = page["entries"]
                 .as_array()
@@ -644,9 +619,9 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     assert_eq!(reference["thumbhash"], attachment["thumbhash"]);
 
     let release = release_draft_upload(
+        kit.core(),
         kit.id(),
         serde_json::from_value(uploaded["uploadId"].clone()).expect("id"),
-        kit.app.state(),
     );
     release.await.expect("released");
     let gone = send(&kit, revision, &uploaded["uploadId"], "token-1").await;
@@ -691,14 +666,7 @@ async fn a_sent_video_carries_its_size() {
     // What the chat holds, and what the other members receive, has the size.
     let entries = async {
         loop {
-            let page = attachment_history_page(
-                kit.id(),
-                kit.group_hex(),
-                10,
-                None,
-                kit.app.state(),
-                kit.app.state(),
-            );
+            let page = attachment_history_page(kit.core(), kit.id(), kit.group_hex(), 10, None);
             let page = json(page.await.expect("history"));
             if let Some(entries) = page["entries"]
                 .as_array()
@@ -935,18 +903,16 @@ async fn an_upload_can_be_followed_and_cancelled() {
         serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
 
     let scope = kit.id();
-    let (runtime, session) = (kit.app.state(), kit.app.state());
     let running = upload_draft_attachments(
+        kit.core(),
         scope,
         revision,
         vec!["p1".to_owned()],
         "up".to_owned(),
-        runtime,
-        session,
     );
     let watch = async {
         let progress = loop {
-            if let Some(progress) = draft_transfer_progress(scope, "up".to_owned(), kit.app.state())
+            if let Some(progress) = draft_transfer_progress(kit.core(), scope, "up".to_owned())
                 .await
                 .expect("progress")
                 && progress.processed_bytes > 0
@@ -961,7 +927,7 @@ async fn an_upload_can_be_followed_and_cancelled() {
         // A second transfer may not take its name.
         let taken = upload(&kit, revision, &["p1"], "up").await;
         assert_eq!(code(taken.expect_err("taken")), "Runtime");
-        cancel_draft_transfer(scope, "up".to_owned(), kit.app.state())
+        cancel_draft_transfer(kit.core(), scope, "up".to_owned())
             .await
             .expect("cancel");
     };
@@ -974,7 +940,7 @@ async fn an_upload_can_be_followed_and_cancelled() {
         json(answer.expect("an answer")),
         json!({ "type": "cancelled" })
     );
-    let progress = draft_transfer_progress(scope, "up".to_owned(), kit.app.state());
+    let progress = draft_transfer_progress(kit.core(), scope, "up".to_owned());
     assert_eq!(progress.await.expect("progress"), None);
     // Nothing was sent, and the draft keeps its attachment.
     let (_, draft) = current_draft(&kit).await;
@@ -987,7 +953,9 @@ async fn an_upload_can_be_followed_and_cancelled() {
 
 #[test]
 fn the_limits_are_given_as_white_noise_has_them() {
-    let limits = json(media_upload_limits());
+    let limits = json(media_upload_limits(
+        &crate::commands::chats::command_tests::unopened_core(),
+    ));
     assert_eq!(limits["maxAttachmentCount"], 10);
     assert_eq!(limits["maxImageSourceBytes"], 50 * 1024 * 1024);
     assert_eq!(limits["maxAttachmentBytes"], 512 * 1024 * 1024 - 16);
@@ -1188,7 +1156,7 @@ async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
     let watch = async {
         let fraction = loop {
             if let Some(progress) =
-                draft_transfer_progress(scope, "copy-video".to_owned(), kit.app.state())
+                draft_transfer_progress(kit.core(), scope, "copy-video".to_owned())
                     .await
                     .expect("progress")
                 && let Some(fraction) = progress.fraction
@@ -1200,7 +1168,7 @@ async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
         };
         // Half encoded is 90 % of half the ring; the copy takes the rest.
         assert!((fraction - 0.45).abs() < 1e-9, "{fraction}");
-        cancel_draft_transfer(scope, "copy-video".to_owned(), kit.app.state())
+        cancel_draft_transfer(kit.core(), scope, "copy-video".to_owned())
             .await
             .expect("cancel");
     };
@@ -1221,7 +1189,9 @@ async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
 
 #[test]
 fn a_video_may_be_picked_larger_where_it_is_shrunk() {
-    let limits = json(media_upload_limits());
+    let limits = json(media_upload_limits(
+        &crate::commands::chats::command_tests::unopened_core(),
+    ));
     assert_eq!(limits["maxVideoSendBytes"], 100 * 1024 * 1024);
     let expected: u64 = if cfg!(any(target_os = "macos", target_os = "ios")) {
         512 * 1024 * 1024 - 16

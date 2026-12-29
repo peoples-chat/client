@@ -20,7 +20,6 @@ use crate::{
     media::read::{
         AttachmentControl, AttachmentDownloadPolicy, AttachmentLocalTarget, MediaAutoDownloadLevel,
         MediaAutoDownloadType,
-        auto_download::AutoDownload,
         policy::{AttachmentPolicy, follow},
         serve,
     },
@@ -235,36 +234,22 @@ impl Kit {
     }
 
     async fn history_in(&self, group: String, limit: u32, cursor: Option<U64Text>) -> Value {
-        let page = attachment_history_page(
-            self.id(),
-            group,
-            limit,
-            cursor,
-            self.app.state(),
-            self.app.state(),
-        );
+        let page = attachment_history_page(self.core(), self.id(), group, limit, cursor);
         wire(page.await)
     }
 
     async fn change_since(&self, version: &Value) -> Value {
         let since = serde_json::from_value(version.clone()).expect("a version");
-        let version = attachment_history_version(
-            self.id(),
-            self.group_hex(),
-            since,
-            self.app.state(),
-            self.app.state(),
-        );
+        let version = attachment_history_version(self.core(), self.id(), self.group_hex(), since);
         wire(version.await)
     }
 
     async fn assets(&self, targets: Vec<AttachmentLocalTarget>) -> Result<Value, OpenError> {
         attachment_local_assets(
+            self.core(),
             self.id(),
             self.group_hex().to_uppercase(),
             targets,
-            self.app.state(),
-            self.app.state(),
         )
         .await
         .map(|assets| serde_json::to_value(assets).expect("serialise"))
@@ -276,11 +261,10 @@ impl Kit {
 
     async fn transfer(&self, target: &AttachmentLocalTarget) -> Value {
         let snapshot = attachment_transfer_snapshot(
+            self.core(),
             self.id(),
             self.group_hex(),
             vec![target.clone()],
-            self.app.state(),
-            self.app.state(),
         );
         wire(snapshot.await)["items"][0].clone()
     }
@@ -294,48 +278,21 @@ impl Kit {
         reference: &str,
         control: AttachmentControl,
     ) -> Result<bool, OpenError> {
-        control_attachment(
-            self.id(),
-            reference.to_owned(),
-            control,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        control_attachment(self.core(), self.id(), reference.to_owned(), control).await
     }
 
     async fn explicit(&self, target: AttachmentLocalTarget) -> Result<Option<String>, OpenError> {
-        request_explicit_attachment(
-            self.id(),
-            self.group_hex(),
-            target,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        request_explicit_attachment(self.core(), self.id(), self.group_hex(), target).await
     }
 
     async fn again(&self, target: AttachmentLocalTarget) -> Result<Option<String>, OpenError> {
-        download_attachment_again(
-            self.id(),
-            self.group_hex(),
-            target,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        download_attachment_again(self.core(), self.id(), self.group_hex(), target).await
     }
 
     async fn automatic(&self, target: AttachmentLocalTarget) -> Result<Value, OpenError> {
-        request_automatic_attachment(
-            self.id(),
-            self.group_hex(),
-            target,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .map(|request| serde_json::to_value(request).expect("serialise"))
+        request_automatic_attachment(self.core(), self.id(), self.group_hex(), target)
+            .await
+            .map(|request| serde_json::to_value(request).expect("serialise"))
     }
 
     async fn handoff(&self, target: AttachmentLocalTarget, name: &str) -> Result<Value, OpenError> {
@@ -352,8 +309,7 @@ impl Kit {
     }
 
     async fn release(&self, lease: &str) -> Value {
-        let released =
-            release_attachment_handoff(lease.to_owned(), self.app.state(), self.app.state());
+        let released = release_attachment_handoff(self.core(), lease.to_owned());
         wire(released.await)
     }
 
@@ -386,16 +342,14 @@ impl Kit {
         (response.status().as_u16(), response.body().clone())
     }
 
-    /// The bridge that grants automatic downloads, as the app starts it. The test keeps the events.
+    /// The core's bridge that grants automatic downloads, as `Core::start` starts it. Answers with how often the core
+    /// said that the permission changed.
     fn start_policy(&self) -> Arc<Mutex<usize>> {
-        let applied = Arc::new(Mutex::new(0));
-        let counted = applied.clone();
-        let policy = AttachmentPolicy::new(AutoDownload::open(None), move || {
-            *counted.lock().expect("lock") += 1;
-        });
+        let policy = self.core.attachments().clone();
         tokio::spawn(follow(self.owner.clone(), policy.bridge.clone()));
+        // For `set_media_connectivity`, which is the shell's.
         self.app.manage(policy);
-        applied
+        self.permission_told.clone()
     }
 
     /// One attachment of each kind that was sent and is kept here, the newest first.
@@ -535,13 +489,11 @@ async fn a_removed_attachment_is_downloaded_again_and_its_transfer_is_followed()
         Ok(())
     }));
     let opened = open_attachment_transfers(
+        kit.core(),
         kit.id(),
         kit.group_hex(),
         vec![target.clone(), nothing(), target.clone()],
-        channel,
-        kit.app.state(),
-        kit.app.state(),
-        kit.registry(),
+        Box::new(channel),
     )
     .await
     .expect("open");
@@ -655,11 +607,10 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     assert_eq!(server.downloads(), 0);
 
     let levels = set_media_auto_download(
+        kit.core(),
         kit.id(),
         MediaAutoDownloadType::Video,
         MediaAutoDownloadLevel::Never,
-        kit.app.state(),
-        kit.app.state(),
     );
     assert_eq!(wire(levels.await)["video"], "never");
     let before = *applied.lock().expect("lock");
@@ -675,7 +626,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     kit.until_state(&image, "ready").await;
     let refused = kit.automatic(video.clone()).await.expect("an answer");
     assert_eq!(refused["newlyQueued"], false, "the user chose never");
-    let now = |kind| media_auto_downloads_now(kit.id(), kind, kit.app.state(), kit.app.state());
+    let now = |kind| media_auto_downloads_now(kit.core(), kit.id(), kind);
     assert!(now(MediaAutoDownloadType::Image).await.expect("an answer"));
     assert!(!now(MediaAutoDownloadType::Video).await.expect("an answer"));
     let reference = kit.asset(&image).await["reference"].clone();
@@ -719,9 +670,9 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
         !now(MediaAutoDownloadType::Image).await.expect("an answer"),
         "no connection"
     );
-    let levels = reset_media_auto_download(kit.id(), kit.app.state(), kit.app.state());
+    let levels = reset_media_auto_download(kit.core(), kit.id());
     assert_eq!(wire(levels.await)["video"], "wifiOnly");
-    let levels = media_auto_download(kit.id(), kit.app.state(), kit.app.state());
+    let levels = media_auto_download(kit.core(), kit.id());
     assert_eq!(wire(levels.await)["video"], "wifiOnly");
     kit.owner.shut_down().await;
 }
@@ -731,15 +682,9 @@ async fn the_limits_are_read_and_saved_with_the_permission() {
     let kit = Kit::new(0).await;
     let applied = kit.start_policy();
     until(|| async { *applied.lock().expect("lock") > 0 }).await;
-    let policy = || attachment_download_policy(kit.id(), kit.app.state(), kit.app.state());
+    let policy = || attachment_download_policy(kit.core(), kit.id());
     let set = |policy: AttachmentDownloadPolicy| {
-        set_attachment_download_policy(
-            kit.id(),
-            policy,
-            kit.app.state(),
-            kit.app.state(),
-            kit.app.state(),
-        )
+        set_attachment_download_policy(kit.core(), kit.id(), policy)
     };
     let mut limits = policy().await.expect("the limits");
     assert!(limits.automatic);
@@ -864,15 +809,8 @@ async fn the_history_is_paged_and_says_what_changed() {
         kit.attachments(1, Some(cursor)).await["type"],
         "cursorMismatch"
     );
-    let reaction = |id: &str| {
-        reaction_attachment(
-            kit.id(),
-            kit.group_hex(),
-            id.to_owned(),
-            kit.app.state(),
-            kit.app.state(),
-        )
-    };
+    let reaction =
+        |id: &str| reaction_attachment(kit.core(), kit.id(), kit.group_hex(), id.to_owned());
     assert!(
         reaction(&"aa".repeat(32))
             .await
@@ -936,11 +874,10 @@ async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
         .expect("sent");
     drop(lease);
     let picture = reaction_attachment(
+        kit.core(),
         kit.id(),
         kit.group_hex(),
         reacted.message_ids[0].to_uppercase(),
-        kit.app.state(),
-        kit.app.state(),
     );
     let picture = wire(picture.await);
     assert_eq!(picture["role"], "inlineEmoji");
@@ -984,9 +921,9 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
     let path = lent(lease);
     let copied = std::fs::metadata(&path).expect("the copy").len();
     assert_eq!(copied, held_bytes);
-    let progress = attachment_handoff_progress(kit.id(), "a".to_owned(), kit.app.state());
+    let progress = attachment_handoff_progress(kit.core(), kit.id(), "a".to_owned());
     assert_eq!(wire(progress.await), Value::Null, "it is made");
-    let cancel = |name: &str| cancel_attachment_handoff(kit.id(), name.to_owned(), kit.app.state());
+    let cancel = |name: &str| cancel_attachment_handoff(kit.core(), kit.id(), name.to_owned());
     cancel("a").await.expect("no error");
 
     // The runtime that gave the lease need not be the one that takes it.
@@ -1039,33 +976,13 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
     assert!(!retried.expect("an answer"), "out of date");
     let unavailable = kit.automatic(nothing()).await.expect("an answer");
     assert_eq!(unavailable["status"]["state"], "unavailable");
-    let bad_group = attachment_history_page(
-        kit.id(),
-        String::new(),
-        1,
-        None,
-        kit.app.state(),
-        kit.app.state(),
-    );
+    let bad_group = attachment_history_page(kit.core(), kit.id(), String::new(), 1, None);
     assert_eq!(code(bad_group.await), "InvalidHex");
 
     kit.start_policy();
     kit.app.state::<SessionState>().deactivate().await;
-    let page = attachment_history_page(
-        kit.id(),
-        kit.group_hex(),
-        1,
-        None,
-        kit.app.state(),
-        kit.app.state(),
-    );
-    let version = attachment_history_version(
-        kit.id(),
-        kit.group_hex(),
-        None,
-        kit.app.state(),
-        kit.app.state(),
-    );
+    let page = attachment_history_page(kit.core(), kit.id(), kit.group_hex(), 1, None);
+    let version = attachment_history_version(kit.core(), kit.id(), kit.group_hex(), None);
     for refused in [
         code(kit.assets(vec![]).await),
         code(kit.explicit(nothing()).await),
@@ -1074,18 +991,10 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
         code(kit.control(&absent, AttachmentControl::Remove).await),
         code(page.await),
         code(version.await),
-        code(media_auto_download(kit.id(), kit.app.state(), kit.app.state()).await),
-        code(
-            media_auto_downloads_now(
-                kit.id(),
-                MediaAutoDownloadType::Image,
-                kit.app.state(),
-                kit.app.state(),
-            )
-            .await,
-        ),
-        code(attachment_download_policy(kit.id(), kit.app.state(), kit.app.state()).await),
-        code(attachment_handoff_progress(kit.id(), "a".into(), kit.app.state()).await),
+        code(media_auto_download(kit.core(), kit.id()).await),
+        code(media_auto_downloads_now(kit.core(), kit.id(), MediaAutoDownloadType::Image).await),
+        code(attachment_download_policy(kit.core(), kit.id()).await),
+        code(attachment_handoff_progress(kit.core(), kit.id(), "a".into()).await),
     ] {
         assert_eq!(refused, "scopeClosed");
     }

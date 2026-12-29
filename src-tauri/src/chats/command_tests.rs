@@ -37,6 +37,12 @@ pub(in crate::commands) fn core(owner: &AppRuntime) -> Core {
     Core::builder(owner.clone(), crate::commands::app::about(), told).build()
 }
 
+/// A core over a runtime that was never opened, for the commands that ask nothing of it.
+pub(in crate::commands) fn unopened_core() -> Core {
+    let config = testing::config(Vec::new(), MemorySecretStore::default());
+    core(&RuntimeOwner::new(MarmotHost::new(None, config)))
+}
+
 /// An account with local groups, and the core around it.
 struct Kit {
     _app_data: tempfile::TempDir,

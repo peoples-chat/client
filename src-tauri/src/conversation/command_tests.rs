@@ -77,6 +77,8 @@ struct Kit {
     owner: AppRuntime,
     app: App<MockRuntime>,
     core: Core,
+    /// How often the core said that what may be downloaded automatically changed.
+    permission_told: Arc<std::sync::Mutex<usize>>,
     scope: Arc<AccountScope>,
     group: GroupId,
 }
@@ -127,7 +129,16 @@ impl Kit {
             .expect("build");
         // The core, and of its state what the commands that are not in a table yet take from Tauri. A test that needs
         // another part makes its own, as before.
-        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+        let permission_told = Arc::new(std::sync::Mutex::new(0));
+        let counted = permission_told.clone();
+        let told = Arc::new(move |event: pc_domain::ports::CoreEvent| {
+            if matches!(
+                event,
+                pc_domain::ports::CoreEvent::AttachmentPermissionChanged(_)
+            ) {
+                *counted.lock().expect("lock") += 1;
+            }
+        });
         let core = Core::builder(owner.clone(), crate::commands::app::about(), told).build();
         let session = core.session().clone();
         app.manage(session.clone());
@@ -150,6 +161,7 @@ impl Kit {
             owner,
             app,
             core,
+            permission_told,
             scope,
             group,
         };

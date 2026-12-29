@@ -213,8 +213,8 @@
     }
   },
   "shell": {
-    "rustLines": 44200,
-    "filesNamingProtocolCrates": 39
+    "rustLines": 42900,
+    "filesNamingProtocolCrates": 36
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

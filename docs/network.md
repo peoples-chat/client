@@ -1,6 +1,7 @@
 # Relays and key packages
 
-`src-tauri/src/commands/network.rs` has the commands, `core/crates/domain/src/network/` their types. Every command about an account
+`core/crates/domain/src/api/network.rs` has the commands (those that need the shell are in
+`src-tauri/src/commands/network.rs`), `core/crates/domain/src/network/` their types. Every command about an account
 takes the scope's id and fails with an `OpenError`.
 
 ## Relays
