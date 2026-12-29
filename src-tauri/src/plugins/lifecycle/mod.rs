@@ -48,7 +48,7 @@ mod tests {
     use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsExcludedFromBackupKey};
     use pc_domain::session::lifecycle::app_group;
 
-    use crate::runtime::{
+    use pc_marmot::runtime::{
         MarmotHost, RuntimeHost,
         testing::{self, MemorySecretStore},
     };

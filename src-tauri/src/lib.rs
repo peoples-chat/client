@@ -1,54 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The back end of peoples.chat: a thin, typed layer over `marmot-app`. See docs/architecture.md.
 
-pub mod accounts;
 // Calls: signals in the chat, no server (docs/calls.md).
 pub mod calls;
 #[cfg(test)]
 mod capability_tests;
-pub mod chats;
-mod connectivity;
-pub mod conversation;
 pub mod desktop;
-pub mod devices;
 // The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
 #[cfg(any(feature = "e2e", test))]
 #[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 mod e2e;
-pub mod emoji;
-pub use pc_marmot::error;
 pub mod executor;
-pub mod forward;
-pub mod groups;
-pub use pc_marmot::ids;
-pub mod invites;
-pub use pc_marmot::wire as ipc;
 pub mod key_export;
 mod launch;
-pub mod link_previews;
-pub mod linking;
 pub mod media;
-pub mod messages;
-pub mod mutations;
-pub mod network;
-pub mod nip46;
-pub mod notify;
 pub mod onboarding;
-pub mod people;
 pub mod plugins;
-pub mod polls;
 pub mod push;
 // The radio fallback (docs/radio.md).
 pub mod radio;
 pub mod runtime;
-pub mod safety;
-pub mod scope;
-pub mod search;
 #[cfg(desktop)]
 mod smoke;
-pub mod stickers;
-pub mod storage;
-pub mod subscriptions;
 // The updater of the direct downloads (docs/updates.md).
 pub mod updates;
 pub mod wake;

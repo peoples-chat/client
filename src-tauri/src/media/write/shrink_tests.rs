@@ -9,7 +9,7 @@ use serde_json::Value;
 use tauri_plugin_share::shrink::sample::{Sample, probe_video, write_sample_video};
 
 use super::*;
-use crate::media::write::{
+use pc_domain::media::write::{
     limits::ENCODE_SHARE,
     shrink::run,
     uploads::{Phase, Uploads},
@@ -182,7 +182,7 @@ async fn an_upright_video_stays_upright() {
         (shown["width"].as_u64(), shown["height"].as_u64()),
         (Some(720), Some(1280))
     );
-    let header = crate::media::write::video_dim::dimensions(&mut std::io::BufReader::new(
+    let header = pc_domain::media::write::video_dim::dimensions(&mut std::io::BufReader::new(
         std::fs::File::open(&target).expect("open"),
     ));
     assert_eq!(header.as_deref(), Some("720x1280"));

@@ -224,7 +224,8 @@ the app's test dependencies name nothing of MDK.
 
 ## What stays in the shell
 
-`src-tauri/src/` at the end of phase 2. Guard G3 holds its size.
+`src-tauri/src/` at the end of phase 2. Guard G3 holds its size, and that no module here exports the core's names
+again (P2.1c): what is under `crate::` is the app's own.
 
 | File | Why it is the shell's |
 | --- | --- |

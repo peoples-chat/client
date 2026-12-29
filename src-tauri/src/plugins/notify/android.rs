@@ -12,9 +12,9 @@ use jni::{
     JNIEnv, JavaVM,
     objects::{GlobalRef, JClass, JObject, JValue},
 };
-use pc_domain::ports::notifier::LocalNotification;
+use pc_domain::ports::notifier::{LocalNotification, ProcessPoster};
 
-use super::{PROCESS_SHOW_SIGNATURE as SHOW_SIGNATURE, ProcessPoster};
+use super::PROCESS_SHOW_SIGNATURE as SHOW_SIGNATURE;
 
 const CLASS: &str = "chat.peoples.notify.ProcessNotifications";
 

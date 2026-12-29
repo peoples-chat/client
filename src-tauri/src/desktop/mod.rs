@@ -8,10 +8,6 @@ pub mod owner;
 #[cfg(desktop)]
 mod shell;
 
-pub use pc_domain::{
-    notify::desktop as notifications,
-    session::desktop::{badge, launch_at_login, links, menu},
-};
 use tauri::{AppHandle, Runtime};
 
 /// The plugins of a computer. Before anything else: a second launch must not get as far as opening the runtime.

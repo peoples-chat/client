@@ -16,13 +16,14 @@ use jni::{
     objects::{GlobalRef, JClass, JLongArray, JObject, JString},
     sys::{jboolean, jint, jlong},
 };
-
-use super::{
+use pc_domain::notify::background::{
     network::{Capabilities, NetworkEvent},
-    process::{self, ContextStep},
     supervisor::{self, RetryPolicy},
 };
-use crate::runtime::{RuntimeOwner, RuntimePhase, launch};
+use pc_marmot::runtime::{RuntimeOwner, RuntimePhase};
+
+use super::process::{self, ContextStep};
+use crate::runtime::launch;
 
 /// What the start answers when it could not even try.
 const NOT_TRIED: jint = -1;
@@ -87,7 +88,7 @@ pub(crate) fn prepare_process(
     env: &mut JNIEnv<'_>,
     context: &JObject<'_>,
     data_dir: &JString<'_>,
-) -> Option<crate::runtime::AppRuntime> {
+) -> Option<pc_marmot::runtime::AppRuntime> {
     if !give_context(env, context) {
         return None;
     }

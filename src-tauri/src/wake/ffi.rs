@@ -9,8 +9,11 @@ use std::{
     time::Duration,
 };
 
-use super::{WakeOptions, WakeReport, WakeSource, collect};
-use crate::{notify::service::WakeOutcome, runtime::RuntimeConfig};
+use pc_domain::notify::{
+    service::WakeOutcome,
+    wake::{WakeOptions, WakeReport, WakeSource, collect},
+};
+use pc_marmot::runtime::RuntimeConfig;
 
 /// Collects after a push and answers a `WakeReport` as JSON (UTF-8, ending in NUL). Free it with `pc_wake_free`.
 ///

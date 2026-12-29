@@ -16,11 +16,20 @@ use std::{
 };
 
 use async_trait::async_trait;
+// The window's title carries the unread total off macOS only; a Mac's Dock does.
+#[cfg(not(target_os = "macos"))]
+use pc_domain::session::desktop::badge;
 use pc_domain::{
     Core,
+    notify::desktop::ShownNotification,
     ports::{
         desktop::{DesktopShell, DesktopSystem, NotShown, OnClicked, Tray},
         platform::{SceneChange, ScenePhase},
+    },
+    session::desktop::{
+        launch_at_login::{Failed, LaunchAtLoginService},
+        links,
+        menu::{DesktopLabels, MenuCommand, MenuState, TRAY_QUIT, TRAY_SHOW},
     },
 };
 use tauri::{
@@ -31,16 +40,6 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
-
-// The window's title carries the unread total off macOS only; a Mac's Dock does.
-#[cfg(not(target_os = "macos"))]
-use super::badge;
-use super::{
-    launch_at_login::{Failed, LaunchAtLoginService},
-    links,
-    menu::{DesktopLabels, MenuCommand, MenuState, TRAY_QUIT, TRAY_SHOW},
-    notifications::ShownNotification,
-};
 
 const MAIN_WINDOW: &str = "main";
 const TRAY_ID: &str = "main";
@@ -421,7 +420,7 @@ impl DesktopShell for Computer {
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             let mut ids = lock(&self.shown.server_ids);
-            if ids.len() >= super::notifications::ROUTE_LIMIT {
+            if ids.len() >= pc_domain::notify::desktop::ROUTE_LIMIT {
                 ids.clear();
             }
             ids.insert(shown.identifier.clone(), handle.id());

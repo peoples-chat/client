@@ -5,14 +5,14 @@
 
 use std::sync::Arc;
 
-use pc_domain::{Core, CoreBuilder, api::app::AppInfo};
-use tauri::{AppHandle, Manager, Runtime};
-
-use crate::{
+use pc_domain::{
+    Core, CoreBuilder,
+    api::app::AppInfo,
     radio::scope::RadioPortsState,
-    runtime::AppRuntime,
     updates::{UpdateSource, UpdatesOff},
 };
+use pc_marmot::runtime::AppRuntime;
+use tauri::{AppHandle, Manager, Runtime};
 
 /// Builds the core over the runtime, and puts it and its state in the app's hands. The runtime has to be there.
 /// Nothing of it runs until `Core::start`.
@@ -92,11 +92,12 @@ fn update_source<R: Runtime>(_app: &AppHandle<R>) -> Result<Arc<dyn UpdateSource
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::runtime::{
+    use pc_marmot::runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     };
+
+    use super::*;
 
     #[test]
     fn app_info_names_the_app_and_mdk_versions() {

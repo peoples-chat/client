@@ -146,7 +146,7 @@ describe("Kotlin and Rust", () => {
     expect(usb).toContain('event.put("type", "closed")');
     expect(usb).toContain("UsbManager.ACTION_USB_DEVICE_DETACHED");
     // An Android phone pairs by both, an iPhone by Bluetooth alone.
-    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+let ports = RadioPortsState\(Some\(Arc::new\(crate::radio::ComputerPorts::new\(\n\s+Arc::new\(crate::radio::cable::CablePorts::new\(/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+let ports = RadioPortsState\(Some\(Arc::new\(pc_domain::radio::ComputerPorts::new\(\n\s+Arc::new\(pc_domain::radio::cable::CablePorts::new\(/);
     expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+let ports = RadioPortsState\(Some\(bluetooth\)\);/);
   });
 
@@ -161,7 +161,7 @@ describe("Kotlin and Rust", () => {
     }
     expect(rust).toMatch(/Step \{ step: String \}/);
     expect(glue).toContain('LinkMessage::Step { step } => log::info!("{step}")');
-    expect(glue).toContain("crate::radio::radio_log::set_mirror(");
+    expect(glue).toContain("pc_domain::radio::radio_log::set_mirror(");
   });
 
   it("bond before connecting, so that the system shows its PIN dialog", () => {

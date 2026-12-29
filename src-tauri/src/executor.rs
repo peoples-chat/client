@@ -8,7 +8,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-pub use pc_marmot::executor::{STACK_SIZE, spawn, spawn_blocking, with_stack_size};
+use pc_marmot::executor::{STACK_SIZE, with_stack_size};
 use tokio::runtime::Runtime;
 
 /// Gives Tauri the runtime. Call it before anything else of Tauri, which otherwise makes its own.

@@ -10,10 +10,12 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use pc_domain::{
+    network::connectivity::Connectivity,
+    notify::background::network::{NetworkEvent, NetworkState, NetworkTracker},
+};
+use pc_marmot::runtime::AppRuntime;
 use tokio::sync::watch;
-
-use super::network::{NetworkEvent, NetworkState, NetworkTracker};
-use crate::{connectivity::Connectivity, runtime::AppRuntime};
 
 static OWNER: OnceLock<AppRuntime> = OnceLock::new();
 

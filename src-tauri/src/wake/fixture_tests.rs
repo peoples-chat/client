@@ -5,10 +5,8 @@
 
 use std::fs;
 
-use crate::{
-    notify::{
-        NotificationPreviewMode, ServiceDecision, fixtures::update, projection::make_presentation,
-    },
+use pc_domain::notify::{
+    NotificationPreviewMode, ServiceDecision, fixtures::update, projection::make_presentation,
     wake::WakeReport,
 };
 

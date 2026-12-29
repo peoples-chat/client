@@ -10,9 +10,10 @@ use std::{
     process::{Command, Output},
 };
 
+use pc_marmot::executor::{STACK_SIZE, with_stack_size};
 use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 use peoples_chat_lib::{
-    executor::{self, STACK_SIZE},
+    executor,
     wake::ffi::{pc_wake_collect, pc_wake_free},
 };
 
@@ -62,8 +63,7 @@ fn child_launches_and_uses_the_app() {
     let path = async { Box::pin(launch_and_use()).await };
     match env::var(STACK) {
         Ok(bytes) => {
-            let runtime =
-                executor::with_stack_size(bytes.parse().expect("bytes")).expect("a runtime");
+            let runtime = with_stack_size(bytes.parse().expect("bytes")).expect("a runtime");
             runtime.block_on(runtime.spawn(path)).expect("the launch");
         }
         Err(_) => {

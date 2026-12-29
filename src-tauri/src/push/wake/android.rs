@@ -17,6 +17,7 @@ use jni::{
     objects::{JClass, JObject, JString, JValue},
     sys::{JNI_FALSE, JNI_TRUE, jboolean, jint},
 };
+use pc_marmot::runtime::{AppRuntime, RuntimePhase};
 
 use super::{
     Dispatch, Priority, WorkResult,
@@ -25,10 +26,7 @@ use super::{
     store::WakeStore,
     work, work_request,
 };
-use crate::{
-    plugins::{background, notify},
-    runtime::{AppRuntime, RuntimePhase},
-};
+use crate::plugins::{background, notify};
 
 /// The Kotlin object the decisions call back.
 const PUSH_WAKE: &str = "chat/peoples/push/PushWake";

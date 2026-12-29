@@ -12,19 +12,19 @@ use std::{
 use pc_domain::{
     Core,
     api::{messages::selected_message_draft, subscriptions::activate_account_scope},
-    media::share::PickedFiles,
+    media::{
+        share::PickedFiles,
+        write::{chosen::ChosenFiles, flow, prepare::StagingDirectory, shrink::VideoShrinker},
+    },
     ports::{CoreEvent, picker::Picked},
+    session::AccountScope,
 };
+use pc_marmot::runtime::OpenRuntime;
 use pc_testkit::two_clients::{Client, TestRelay};
 use serde_json::{Value, json};
 use tauri_plugin_share::shrink::sample::{Sample, write_sample_video};
 
 use super::shrink_apple::AppleShrinker;
-use crate::{
-    media::write::{chosen::ChosenFiles, flow, prepare::StagingDirectory, shrink::VideoShrinker},
-    runtime::OpenRuntime,
-    scope::AccountScope,
-};
 
 /// An account with a chat of its own, and the core around it.
 struct Kit {

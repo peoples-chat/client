@@ -11,6 +11,7 @@ pub(crate) mod convert;
 use std::sync::OnceLock;
 
 use async_trait::async_trait;
+use pc_domain::notify::local::LocalNotifications;
 use pc_domain::ports::{
     Notifier,
     notifier::{ActionTitles, Delivered, Heard, LocalNotification},
@@ -18,18 +19,6 @@ use pc_domain::ports::{
 };
 use tauri::Wry;
 use tauri_plugin_notify::{NativeEvent, Notify};
-
-/// The rules and what carries them out are the core's.
-pub use pc_domain::notify::{
-    actions,
-    local::{
-        ActionLease, ActionRun, Delivery, LocalNotifications, Mdk, Sink, deliver, lease_for_action,
-        run_action,
-    },
-    presenter,
-};
-#[cfg(target_os = "android")]
-pub(crate) use pc_domain::ports::notifier::ProcessPoster;
 
 /// The JNI signature of Kotlin's `ProcessNotifications.show` (plugins/notify/android, `Posting.kt`): the context, then
 /// `LocalNotification`'s fields in its order. `PostingTest.theSignatureRustCallsIsTheMethods` holds Kotlin to it.

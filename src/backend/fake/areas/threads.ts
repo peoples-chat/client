@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules are those of MDK v0.19.0: crates/marmot-uniffi/src/commands/message.rs (send_thread_message) and the NIP-22
-// placement of crates/marmot-app/src/messages, as src-tauri/src/conversation/threads_tests.rs pins them.
+// placement of crates/marmot-app/src/messages, as core/crates/domain/src/api/threads_tests.rs pins them.
 import type { SendSummary } from "../../backend";
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, ok } from "../context";

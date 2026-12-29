@@ -20,7 +20,7 @@ use std::{
 
 use tauri_plugin_share::shrink::{ShrinkOutcome as Native, ShrinkRequest, shrink_video};
 
-use super::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker};
+use pc_domain::media::write::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker};
 
 /// At most this many pixels on the long side: 720p.
 pub const MAX_EDGE: u32 = 1280;

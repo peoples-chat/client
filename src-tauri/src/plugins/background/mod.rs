@@ -10,11 +10,8 @@
 pub(crate) mod android;
 pub(crate) mod process;
 
-/// The rules are the core's: when the connection is turned on, how the service starts the runtime, and what Android's
-/// callbacks say about the network.
-pub(crate) use pc_domain::notify::background::network;
-#[cfg(target_os = "android")]
-pub(crate) use pc_domain::notify::background::supervisor;
+// The rules are the core's (`pc_domain::notify::background`): when the connection is turned on, how the service starts
+// the runtime, and what Android's callbacks say about the network.
 use pc_domain::notify::background::{
     BackgroundConnection, BackgroundConnectionStop, BackgroundError, BackgroundErrorCode,
 };
@@ -53,7 +50,10 @@ impl pc_domain::ports::Background for PluginDevice {
 /// Follows the service and the network. Call it in the setup, after `launch::core`.
 #[cfg(target_os = "android")]
 pub(crate) fn launch(app: &AppHandle) {
-    let runtime = app.state::<crate::runtime::AppRuntime>().inner().clone();
+    let runtime = app
+        .state::<pc_marmot::runtime::AppRuntime>()
+        .inner()
+        .clone();
     process::follow_network(runtime);
     follow_networks_for_attachments(app);
     follow_service(app);

@@ -164,6 +164,13 @@ describe("G3: the shell is thin", () => {
       "more files in src-tauri/src/ name MDK, meshcore-rs or libwebrtc. At the end of phase 2 none does.",
     ).toBeLessThanOrEqual(ratchet.shell.filesNamingProtocolCrates);
   });
+
+  // A module of the app that hands on the core's names hides where the code is: the reader of `crate::radio::Store`
+  // looks for it in the app. The app names the core where it uses it.
+  it("gives none of the core's names a second one", () => {
+    const again = rust.filter((path) => /^\s*pub(\([a-z]+\))?\s+use\s+pc_/m.test(readFileSync(path, "utf8")));
+    expect(again, "these files of src-tauri/src/ export a name of a core crate again (`pub use pc_…`)").toEqual([]);
+  });
 });
 
 describe("G4: the front end reads no protocol", () => {

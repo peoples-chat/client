@@ -22,7 +22,7 @@ use pc_domain::{
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_share::ShareExt;
 
-use crate::media::write::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker};
+use pc_domain::media::write::shrink::{BoxFuture, Reporter, ShrinkOutcome, VideoShrinker};
 
 /// The files the system hands the app and takes from it, as the core asks for them.
 pub(crate) struct Files<R: Runtime>(pub(crate) AppHandle<R>);
@@ -376,7 +376,7 @@ mod tests {
 
     /// A core that asks nothing of its runtime, with the share plugin of a test's app as its picker.
     fn core_over(app: &tauri::App<tauri::test::MockRuntime>) -> pc_domain::Core {
-        use crate::runtime::{
+        use pc_marmot::runtime::{
             MarmotHost, RuntimeOwner,
             testing::{self, MemorySecretStore},
         };

@@ -21,7 +21,7 @@ use tauri::{
 };
 use url::{Host, Url};
 
-use crate::runtime::MarmotHost;
+use pc_marmot::runtime::MarmotHost;
 
 /// The hub. Its name is also what `packaging/package.ts` looks for in a release build.
 const VARIABLE: &str = "PEOPLES_CHAT_E2E";

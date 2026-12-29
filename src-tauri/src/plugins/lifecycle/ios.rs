@@ -23,7 +23,7 @@ use super::{
     background_task::{BackgroundTasks, ExpirationHandler},
     scene::{Lifecycle, ScenePhase},
 };
-use crate::runtime::{AppRuntime, MarmotHost};
+use pc_marmot::runtime::{AppRuntime, MarmotHost};
 
 /// The App Group of this build: the `AppGroupIdentifier` key of its Info.plist.
 pub(super) fn app_group_identifier() -> Option<String> {

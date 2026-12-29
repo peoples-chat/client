@@ -9,14 +9,15 @@ use std::{
 };
 
 use async_trait::async_trait;
+use pc_domain::updates::{
+    Found, SourceFailed, UpdateSource, UpdatesOff,
+    schedule::{self, ProxySetting},
+};
 use tauri::AppHandle;
 use tauri_plugin_updater::{Update, UpdaterExt};
 use transport_nostr_adapter::network_proxy;
 
-use super::{
-    Found, SourceFailed, UpdateSource, UpdatesOff, key,
-    schedule::{self, ProxySetting},
-};
+use super::key;
 
 /// How long a request for the manifest may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);

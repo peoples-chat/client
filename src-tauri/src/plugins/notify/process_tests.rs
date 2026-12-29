@@ -12,7 +12,7 @@ fn the_page_and_the_background_connection_share_the_process_state() {
     let (service, page) = (process(), process());
     service
         .presenter()
-        .tapped(crate::notify::NotificationRoute {
+        .tapped(pc_domain::notify::NotificationRoute {
             account_ref: "me".into(),
             group_id_hex: "g1".into(),
             notification_key: "k".into(),

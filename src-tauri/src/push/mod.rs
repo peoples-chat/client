@@ -18,7 +18,7 @@ use pc_domain::{
 };
 use tauri::{AppHandle, Wry};
 
-use crate::error::CommandError;
+use pc_marmot::error::CommandError;
 use tauri_plugin_notify::Notify;
 
 const PLATFORM: PushPlatform = if cfg!(target_os = "android") {

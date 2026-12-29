@@ -4,10 +4,10 @@
 //! The radio fallback. See docs/radio.md.
 //!
 //! The radio of an account (the store, the records in a chat's state, the path a message takes, what the screens show)
-//! is the crate pc-domain's `radio`, and the radio without an account pc-meshcore; this module names both again. Here is
+//! is the crate pc-domain's `radio`, and the radio without an account pc-meshcore. Here is
 //! what names the app itself: the modules whose lines the radio log keeps.
 
-pub use pc_domain::radio::*;
+use pc_domain::radio::{RADIO_LOG_MODULE, radio_log};
 
 /// Has the `log` calls of the radio write the radio log ([`radio_log::install`]): pc-meshcore's, pc-domain's, this
 /// module's and those of the bridge to the phone's Bluetooth (`plugins::radio`). The app does it as it starts; tests
