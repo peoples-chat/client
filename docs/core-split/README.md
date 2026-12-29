@@ -578,8 +578,9 @@ What P2.4 has to know:
   expands it, so an adapter says `use pc_domain::api::<area>::*`.
 - **The core is an argument of its own kind in the app.** `Door` copies the handle out of Tauri's state. It borrows
   nothing, which the 16 commands that wait and answer without a `Result` need: Tauri refuses those a borrowed `State`.
-- **What a table cannot say goes through a port first.** 50 commands take an `AppHandle`, and 53 arguments are a
-  state that is the shell's (the radio's ports, push, notifications, the desktop, picked files). They move after P2.2.
+- **What a table cannot say goes through a port first.** 90 of the 408 commands take an `AppHandle` (50) or a state
+  that is the shell's (the radio's ports, push, notifications, the desktop, picked files). They move after P2.2; the
+  other 318 need no port.
 - **The build's own values are given.** `app_info` reads `CARGO_PKG_VERSION`, `MDK_VERSION` and `MDK_COMMIT`, which
   are the app's: `Core::builder` takes them as an `AppInfo`, as it took the version for the updater.
 - **The command tests change with their commands.** A test calls `pc_domain::api::<area>::<name>(&core, …)`, and its
