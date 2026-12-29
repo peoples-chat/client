@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 
 use super::{
     events,
-    platform::{self, Device, Options},
+    platform::{self, Options},
     scenarios,
 };
 use crate::{Outbox, call};
@@ -104,7 +104,7 @@ impl Person {
         name: &str,
         relay: &str,
         events: Arc<dyn EventSink>,
-        device: Device,
+        options: Options,
     ) -> Result<Self, String> {
         let folder =
             tempfile::tempdir().map_err(|error| format!("a folder for {name}: {error}"))?;
@@ -128,7 +128,7 @@ impl Person {
         let builder = Core::builder(owner.clone(), about(), events)
             .device_folder(Some(data))
             .cache_folder(Some(cache));
-        let core = platform::equip(builder, device, folder.path()).build();
+        let core = platform::equip(builder, options, folder.path()).build();
         // A computer's shell is there: its user's choices are read, and the tray and the menu bar are drawn.
         pc_domain::session::desktop::open(&core);
         core.start();
@@ -222,8 +222,7 @@ impl Empty {
         // Nobody listens to what another person's core tells: they have no page.
         let nobody: Arc<dyn EventSink> = Arc::new(|_: CoreEvent| {});
         // On a Mac, as a world's page is unless it says otherwise.
-        let device = Options::default().device;
-        let person = Person::start(name, self.relay.url(), nobody, device).await?;
+        let person = Person::start(name, self.relay.url(), nobody, Options::default()).await?;
         self.others.push(person);
         Ok(self.others.last_mut().expect("just added"))
     }
@@ -239,7 +238,7 @@ impl World {
         scenarios::fill(scenario, &mut empty).await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page = Person::start("me", empty.relay.url(), told, options.device).await?;
+        let page = Person::start("me", empty.relay.url(), told, options).await?;
         Ok(Self {
             scenario: scenario.to_owned(),
             options,

@@ -164,7 +164,7 @@ that is asked for again with other options is refused too.
 | --- | --- | --- |
 | `/?phone`, `/?phone=android` | `Platform`, `OwnerAuth`; no `DesktopShell` | P3.2a |
 | `/?computer=linux`, `windows`; a Mac at first | `Platform`, `OwnerAuth`, `DesktopShell`, with the user's Downloads and Documents in the world's folder | P3.2a |
-| `/?phone&notifications=denied`, `granted` | `Notifier`, `PermissionAsker` | |
+| `/?phone&notifications=denied`, `granted`; at first nobody was asked, and the owner allows when they are | `Notifier`, `PermissionAsker`: one double, since a phone has one answer. It keeps what it is given to show, with what waits for its delay apart from what is in the list | P3.2b |
 | `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `Picker` | |
 | `/?dialog`, `/?dialog=long-video` | `Picker` | |
 | `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase` | `PushDevice` | |

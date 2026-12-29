@@ -3,19 +3,22 @@
 //! (docs/core-split/dev-host.md, "The platform"). The page's address says which, in the words the fake back end reads
 //! (src/backend/fake/fromUrl.ts), so that an address means the same world with either.
 
+mod notifications;
 mod system;
 
 use std::{path::Path, sync::Arc};
 
+use notifications::Notifications;
 use pc_domain::{
     CoreBuilder,
+    notify::push::PushPlatform,
     ports::{
         desktop::{DesktopSystem, testing::Scripted},
         platform::PhoneSystem,
+        push::Permission,
     },
 };
 use serde_json::Value;
-
 use system::System;
 
 /// The device of a world's page.
@@ -25,31 +28,39 @@ pub(crate) enum Device {
     Phone(PhoneSystem),
 }
 
-impl std::fmt::Display for Device {
-    /// In the address's own words.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Computer(DesktopSystem::Macos) => "computer=macos",
-            Self::Computer(DesktopSystem::Windows) => "computer=windows",
-            Self::Computer(DesktopSystem::Linux) => "computer=linux",
-            Self::Phone(PhoneSystem::Ios) => "phone=ios",
-            Self::Phone(PhoneSystem::Android) => "phone=android",
-        })
-    }
-}
-
 /// What a world is made with besides its scenario.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     pub(crate) device: Device,
+    /// Whether a phone's owner lets the app notify. A computer is not asked.
+    notifications: Permission,
 }
 
 impl Default for Options {
-    /// A Mac, as the fake is at first.
+    /// A Mac, as the fake is at first. On a phone nobody was asked about notifications yet.
     fn default() -> Self {
         Self {
             device: Device::Computer(DesktopSystem::Macos),
+            notifications: Permission::NotDetermined,
         }
+    }
+}
+
+impl std::fmt::Display for Options {
+    /// As an address says them.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self.device {
+            Device::Computer(DesktopSystem::Macos) => "computer=macos",
+            Device::Computer(DesktopSystem::Windows) => "computer=windows",
+            Device::Computer(DesktopSystem::Linux) => "computer=linux",
+            Device::Phone(PhoneSystem::Ios) => "phone=ios",
+            Device::Phone(PhoneSystem::Android) => "phone=android",
+        })?;
+        formatter.write_str(match self.notifications {
+            Permission::NotDetermined => "",
+            Permission::Denied => "&notifications=denied",
+            Permission::Granted => "&notifications=granted",
+        })
     }
 }
 
@@ -65,6 +76,7 @@ impl Options {
         };
         let mut phone = None;
         let mut computer = DesktopSystem::Macos;
+        let mut notifications = Permission::NotDetermined;
         for (name, value) in asked {
             let Some(value) = value.as_str() else {
                 return Err(format!("the option \"{name}\" is not a text"));
@@ -85,23 +97,40 @@ impl Options {
                         other => return Err(format!("there is no computer \"{other}\"")),
                     };
                 }
+                "notifications" => {
+                    notifications = match value {
+                        "notDetermined" => Permission::NotDetermined,
+                        "denied" => Permission::Denied,
+                        "granted" => Permission::Granted,
+                        other => return Err(format!("there is no permission \"{other}\"")),
+                    };
+                }
                 other => return Err(format!("the dev host has no option \"{other}\"")),
             }
         }
         // As the fake has it: with `phone` it is a phone, whatever is said of a computer.
         let device = phone.map_or(Device::Computer(computer), Device::Phone);
-        Ok(Self { device })
+        // And a computer has nobody to ask: the option says nothing there.
+        let notifications = match device {
+            Device::Phone(_) => notifications,
+            Device::Computer(_) => Permission::NotDetermined,
+        };
+        Ok(Self {
+            device,
+            notifications,
+        })
     }
 }
 
 /// The folders a computer's user has, under the person's own folder.
 pub(crate) const USER_FOLDERS: [&str; 2] = ["Downloads", "Documents"];
 
-/// Gives the core what the device has: the system itself and, on a computer, its shell. `folder` is the person's own.
-pub(crate) fn equip(builder: CoreBuilder, device: Device, folder: &Path) -> CoreBuilder {
-    let system = Arc::new(System::of(device));
+/// Gives the core what the device has: the system itself; on a computer its shell, and on a phone its notifications.
+/// `folder` is the person's own.
+pub(crate) fn equip(builder: CoreBuilder, options: Options, folder: &Path) -> CoreBuilder {
+    let system = Arc::new(System::of(options.device));
     let builder = builder.owner_auth(system.clone()).platform(system);
-    match device {
+    match options.device {
         Device::Computer(system) => {
             let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
             builder.desktop_shell(Arc::new(Scripted {
@@ -111,8 +140,18 @@ pub(crate) fn equip(builder: CoreBuilder, device: Device, folder: &Path) -> Core
                 ..Scripted::default()
             }))
         }
-        // A phone's core is given no shell.
-        Device::Phone(_) => builder,
+        // A phone's core is given no shell. Its build has no push (the fake's has none at first), so the system's
+        // question about notifications is the core's to ask.
+        Device::Phone(system) => {
+            let notifications = Arc::new(Notifications::new(options.notifications));
+            builder
+                .notifier(notifications.clone())
+                .permission_asker(notifications)
+                .push_platform(match system {
+                    PhoneSystem::Ios => PushPlatform::Apns,
+                    PhoneSystem::Android => PushPlatform::Fcm,
+                })
+        }
     }
 }
 
@@ -160,6 +199,44 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_s_owner_was_not_asked_about_notifications_unless_the_address_says_what_they_answered()
+     {
+        let read = |asked| Options::read(&asked).expect("read");
+        let phone = |notifications| Options {
+            device: Device::Phone(PhoneSystem::Ios),
+            notifications,
+        };
+        assert_eq!(
+            read(json!({ "phone": "" })),
+            phone(Permission::NotDetermined)
+        );
+        assert_eq!(
+            read(json!({ "phone": "", "notifications": "notDetermined" })),
+            phone(Permission::NotDetermined)
+        );
+        assert_eq!(
+            read(json!({ "phone": "", "notifications": "denied" })),
+            phone(Permission::Denied)
+        );
+        assert_eq!(
+            read(json!({ "phone": "", "notifications": "granted" })),
+            phone(Permission::Granted)
+        );
+        // A computer is not asked: the same world with or without it.
+        assert_eq!(
+            read(json!({ "notifications": "denied" })),
+            Options::default()
+        );
+        // And the words for it, when a world is asked for again as another.
+        let android = json!({ "phone": "android", "notifications": "denied" });
+        assert_eq!(
+            read(android).to_string(),
+            "phone=android&notifications=denied"
+        );
+        assert_eq!(Options::default().to_string(), "computer=macos");
+    }
+
+    #[test]
     fn what_the_dev_host_does_not_have_is_refused_by_name() {
         let refused = |asked| device(asked).expect_err("refused");
         assert_eq!(
@@ -171,8 +248,12 @@ mod tests {
             "there is no computer \"amiga\""
         );
         assert_eq!(
-            refused(json!({ "phone": "", "notifications": "denied" })),
-            "the dev host has no option \"notifications\""
+            refused(json!({ "phone": "", "notifications": "maybe" })),
+            "there is no permission \"maybe\""
+        );
+        assert_eq!(
+            refused(json!({ "phone": "", "pushBuild": "" })),
+            "the dev host has no option \"pushBuild\""
         );
         assert_eq!(
             refused(json!({ "phone": true })),

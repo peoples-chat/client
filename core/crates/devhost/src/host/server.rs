@@ -308,7 +308,7 @@ async fn make(host: &Host, id: &str, request: Request<Incoming>) -> Answered {
         ),
         Ok((world, false)) if world.options != options => refused(
             StatusCode::CONFLICT,
-            &format!("this world was made with {}", world.options.device),
+            &format!("this world was made with {}", world.options),
         ),
         Ok((world, new)) => {
             let status = if new {

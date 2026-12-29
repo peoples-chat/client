@@ -132,8 +132,8 @@ Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the 
 and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
 Ana on that relay to start a chat with. Nothing leaves the computer. Another tab is another world; loading a page again
 is the same one, by the `world=` in its address. The address says which device it is, in the fake's words: a Mac at
-first, `?computer=linux` or `windows`, `?phone` or `?phone=android`. What the dev host does not have yet, it refuses by
-name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
+first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
+`granted`. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 
 `npm run test:host` runs the browser tests of `tests/host/` against it. `npm run verify` and CI do not run them yet.

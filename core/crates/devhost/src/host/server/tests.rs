@@ -475,6 +475,63 @@ fn a_world_is_the_device_its_address_says() {
 }
 
 #[test]
+fn a_phone_s_notifications_are_as_its_address_says_and_its_owner_allows_when_asked() {
+    on_the_runtime(async {
+        let port = host().await;
+        let phones = [
+            // Nobody was asked yet: the owner allows when they are.
+            (json!({ "phone": "" }), "notDetermined", "apns", true),
+            (
+                json!({ "phone": "android", "notifications": "denied" }),
+                "denied",
+                "fcm",
+                false,
+            ),
+            (
+                json!({ "phone": "", "notifications": "granted" }),
+                "granted",
+                "apns",
+                true,
+            ),
+        ];
+        for (number, (options, at_first, platform, allowed)) in phones.into_iter().enumerate() {
+            let id = format!("a-world-on-a-phone-{number}");
+            assert_eq!(make_world_as(port, &id, options.clone()).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let permission = page.ask("notification_permission", Value::Null).await;
+            assert_eq!(permission, at_first, "{options}");
+            // The build has no push, as the fake's has none at first; the permission is the phone's one answer.
+            let push = page.ask("push_status", Value::Null).await;
+            assert_eq!(push["platform"], platform, "{push}");
+            assert_eq!(push["unavailable"], "notConfigured", "{push}");
+            assert_eq!(push["permission"], at_first, "{push}");
+
+            // A new account's question: asked once, and its notifications follow the answer.
+            let created = page
+                .ask("create_identity", json!({ "profile": null }))
+                .await;
+            let account = json!({ "accountRef": created["account"]["label"] });
+            page.ask("ask_to_notify", account.clone()).await;
+            let now = if allowed { "granted" } else { "denied" };
+            let permission = page.ask("notification_permission", Value::Null).await;
+            assert_eq!(permission, now, "{options}");
+            let settings = page.ask("notification_settings", account).await;
+            assert_eq!(settings["localNotificationsEnabled"], allowed, "{settings}");
+        }
+
+        // A computer has nobody to ask, whatever its address says of it.
+        let id = "a-world-on-a-computer-that-is-not-asked";
+        let options = json!({ "computer": "linux", "notifications": "denied" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let permission = page.ask("notification_permission", Value::Null).await;
+        assert_eq!(permission, Value::Null);
+        let push = page.ask("push_status", Value::Null).await;
+        assert_eq!(push["unavailable"], "unsupported", "{push}");
+    });
+}
+
+#[test]
 fn an_option_the_dev_host_does_not_have_makes_no_world() {
     on_the_runtime(async {
         let port = host().await;
