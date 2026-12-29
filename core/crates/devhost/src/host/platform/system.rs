@@ -3,7 +3,10 @@
 //! system's settings. It answers as the fake back end's phone and computers do at first
 //! (src/backend/fake/areas/phone.ts): the owner is there and confirms, nobody was asked about the camera yet.
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use async_trait::async_trait;
 use pc_domain::ports::{
@@ -19,10 +22,12 @@ use super::Device;
 pub(super) struct System {
     phone: Option<PhoneSystem>,
     capability: LockCapability,
+    /// The link the system opened the app with, until the page takes it.
+    link: Mutex<Option<String>>,
 }
 
 impl System {
-    pub(super) fn of(device: Device) -> Self {
+    pub(super) fn of(device: Device, link: Option<String>) -> Self {
         // A phone with a passcode; an iPhone with Face ID, and Android does not say what it has. A computer's own
         // prompt: Touch ID or the password on a Mac, Windows Hello, none on Linux (src-tauri/src/desktop/owner.rs).
         let (available, biometry) = match device {
@@ -42,6 +47,7 @@ impl System {
                 available,
                 biometry,
             },
+            link: Mutex::new(link),
         }
     }
 }
@@ -86,7 +92,10 @@ impl Platform for System {
     }
 
     fn take_opened_link(&self) -> Option<String> {
-        None
+        self.link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     fn protect_file(&self, _: &Path) -> bool {

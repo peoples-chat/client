@@ -240,7 +240,7 @@ impl World {
         scenarios::fill(scenario, &mut empty).await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page = Person::start("me", empty.relay.url(), told, options).await?;
+        let page = Person::start("me", empty.relay.url(), told, options.clone()).await?;
         Ok(Self {
             scenario: scenario.to_owned(),
             options,

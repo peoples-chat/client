@@ -6,6 +6,7 @@
 mod notifications;
 mod push;
 mod system;
+mod updater;
 
 use std::{path::Path, sync::Arc};
 
@@ -18,11 +19,13 @@ use pc_domain::{
         platform::PhoneSystem,
         push::{DeviceEvent, Permission, Unavailable},
     },
+    updates::{UpdateSource, UpdatesOff},
 };
 use push::{PushBuild, PushService, Token};
 use serde_json::Value;
 use system::System;
 use tokio::{sync::mpsc, task::JoinHandle};
+use updater::{Checks, Updater};
 
 /// The device of a world's page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,13 +35,17 @@ pub(crate) enum Device {
 }
 
 /// What a world is made with besides its scenario.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     pub(crate) device: Device,
     /// Whether a phone's owner lets the app notify. A computer is not asked.
     notifications: Permission,
     /// A phone's build with push; none, as every build until there is a push server, has no push.
     push: Option<PushBuild>,
+    /// What the checks of a computer's updater find, or why its build has none. A phone's never has one.
+    updater: Result<Checks, UpdatesOff>,
+    /// The link the system opened the app with, which the page takes once.
+    link: Option<String>,
 }
 
 impl Default for Options {
@@ -48,6 +55,8 @@ impl Default for Options {
             device: Device::Computer(DesktopSystem::Macos),
             notifications: Permission::NotDetermined,
             push: None,
+            updater: Ok(Checks::Nothing),
+            link: None,
         }
     }
 }
@@ -86,7 +95,28 @@ impl std::fmt::Display for Options {
                 token: Token::Fails,
                 ..
             }) => "&pushBuild=token-fails",
-        })
+        })?;
+        match (&self.updater, self.device) {
+            (Ok(Checks::Find(version)), _) => write!(formatter, "&update={version}")?,
+            (Ok(Checks::FailOnce), _) => formatter.write_str("&update=fail")?,
+            (Err(off), Device::Computer(_)) => write!(formatter, "&updater={}", word(*off))?,
+            // A phone has none whatever is said, and a computer's that finds nothing newer is not said.
+            (Err(_), Device::Phone(_)) | (Ok(Checks::Nothing), _) => {}
+        }
+        match &self.link {
+            Some(link) => write!(formatter, "&link={link}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Why a build has no updater, in the front end's word, which is an address's.
+fn word(off: UpdatesOff) -> &'static str {
+    match off {
+        UpdatesOff::NotInBuild => "notInBuild",
+        UpdatesOff::NoKey => "noKey",
+        UpdatesOff::PackageManaged => "packageManaged",
+        UpdatesOff::Proxy => "proxy",
     }
 }
 
@@ -104,6 +134,9 @@ impl Options {
         let mut computer = DesktopSystem::Macos;
         let mut notifications = Permission::NotDetermined;
         let mut push = None;
+        let mut checks = Checks::Nothing;
+        let mut off = None;
+        let mut link = None;
         for (name, value) in asked {
             let Some(value) = value.as_str() else {
                 return Err(format!("the option \"{name}\" is not a text"));
@@ -143,6 +176,26 @@ impl Options {
                     };
                     push = Some(PushBuild { token, lacks });
                 }
+                "update" => {
+                    checks = match value {
+                        "" => return Err("there is no update \"\"".to_owned()),
+                        "fail" => Checks::FailOnce,
+                        version => Checks::Find(version.to_owned()),
+                    };
+                }
+                "updater" => {
+                    let reasons = [
+                        UpdatesOff::NotInBuild,
+                        UpdatesOff::NoKey,
+                        UpdatesOff::PackageManaged,
+                        UpdatesOff::Proxy,
+                    ];
+                    let Some(reason) = reasons.into_iter().find(|off| word(*off) == value) else {
+                        return Err(format!("there is no updater \"{value}\""));
+                    };
+                    off = Some(reason);
+                }
+                "link" => link = Some(value.to_owned()),
                 other => return Err(format!("the dev host has no option \"{other}\"")),
             }
         }
@@ -161,10 +214,19 @@ impl Options {
             ),
             Device::Computer(_) => (Permission::NotDetermined, None),
         };
+        // Only the direct downloads for computers have an updater (docs/updates.md), and one that is off checks
+        // nothing.
+        let updater = match (device, off) {
+            (Device::Phone(_), _) => Err(UpdatesOff::NotInBuild),
+            (Device::Computer(_), Some(off)) => Err(off),
+            (Device::Computer(_), None) => Ok(checks),
+        };
         Ok(Self {
             device,
             notifications,
             push,
+            updater,
+            link,
         })
     }
 }
@@ -184,16 +246,23 @@ pub(crate) struct Equipped {
     said: Option<mpsc::UnboundedReceiver<DeviceEvent>>,
 }
 
-/// Gives the core what the device has: the system itself; on a computer its shell, and on a phone its notifications
-/// and, in a build with push, its push service. `folder` is the person's own, `relay` the world's.
+/// Gives the core what the device has: the system itself and the build's updater; on a computer its shell, and on a
+/// phone its notifications and, in a build with push, its push service. `folder` is the person's own, `relay` the world's.
 pub(crate) fn equip(
     builder: CoreBuilder,
     options: Options,
     folder: &Path,
     relay: &str,
 ) -> Equipped {
-    let system = Arc::new(System::of(options.device));
-    let builder = builder.owner_auth(system.clone()).platform(system);
+    let system = Arc::new(System::of(options.device, options.link));
+    let updater = options.updater.map(|checks| {
+        let updater: Arc<dyn UpdateSource> = Arc::new(Updater::new(checks));
+        updater
+    });
+    let builder = builder
+        .owner_auth(system.clone())
+        .platform(system)
+        .update_source(updater);
     let system = match options.device {
         Device::Computer(system) => {
             let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
@@ -274,6 +343,7 @@ impl Drop for Wires {
 
 #[cfg(test)]
 mod tests {
+    use pc_domain::ports::Platform as _;
     use serde_json::json;
 
     use super::*;
@@ -323,6 +393,8 @@ mod tests {
             device: Device::Phone(PhoneSystem::Ios),
             notifications,
             push: None,
+            updater: Err(UpdatesOff::NotInBuild),
+            link: None,
         };
         assert_eq!(
             read(json!({ "phone": "" })),
@@ -391,6 +463,65 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_s_updater_finds_nothing_newer_unless_the_address_says_what_it_finds_or_that_there_is_none()
+     {
+        let read = |asked| Options::read(&asked).expect("read");
+        let updater = |asked| read(asked).updater;
+        assert_eq!(updater(json!({})), Ok(Checks::Nothing));
+        assert_eq!(
+            updater(json!({ "update": "0.2.0" })),
+            Ok(Checks::Find("0.2.0".to_owned()))
+        );
+        assert_eq!(updater(json!({ "update": "fail" })), Ok(Checks::FailOnce));
+        for (says, off) in [
+            ("notInBuild", UpdatesOff::NotInBuild),
+            ("noKey", UpdatesOff::NoKey),
+            ("packageManaged", UpdatesOff::PackageManaged),
+            ("proxy", UpdatesOff::Proxy),
+        ] {
+            let linux = read(json!({ "computer": "linux", "updater": says }));
+            assert_eq!(linux.updater, Err(off));
+            assert_eq!(linux.to_string(), format!("computer=linux&updater={says}"));
+            // One that is off checks nothing: the same world whatever its checks would find.
+            let both = json!({ "computer": "linux", "updater": says, "update": "0.2.0" });
+            assert_eq!(read(both), linux);
+        }
+        // A phone's store updates it, whatever the address says.
+        let iphone = read(json!({ "phone": "" }));
+        assert_eq!(iphone.updater, Err(UpdatesOff::NotInBuild));
+        let told = json!({ "phone": "", "update": "0.2.0", "updater": "noKey" });
+        assert_eq!(read(told), iphone);
+        assert_eq!(iphone.to_string(), "phone=ios");
+        assert_eq!(
+            read(json!({ "update": "0.2.0" })).to_string(),
+            "computer=macos&update=0.2.0"
+        );
+        assert_eq!(
+            read(json!({ "update": "fail" })).to_string(),
+            "computer=macos&update=fail"
+        );
+    }
+
+    #[test]
+    fn a_world_s_app_was_opened_with_the_link_its_address_names() {
+        let read = |asked| Options::read(&asked).expect("read");
+        assert_eq!(read(json!({})).link, None);
+        let link = "https://on.peoples.chat/npub1abc#AAAA";
+        for device in [
+            json!({ "link": link }),
+            json!({ "phone": "", "link": link }),
+        ] {
+            let options = read(device);
+            assert_eq!(options.link.as_deref(), Some(link));
+            assert!(options.to_string().ends_with(&format!("&link={link}")));
+            // The page takes it once.
+            let system = System::of(options.device, options.link);
+            assert_eq!(system.take_opened_link().as_deref(), Some(link));
+            assert_eq!(system.take_opened_link(), None);
+        }
+    }
+
+    #[test]
     fn what_the_dev_host_does_not_have_is_refused_by_name() {
         let refused = |asked| device(asked).expect_err("refused");
         assert_eq!(
@@ -412,6 +543,11 @@ mod tests {
         assert_eq!(
             refused(json!({ "phone": "", "photos": "limited" })),
             "the dev host has no option \"photos\""
+        );
+        assert_eq!(refused(json!({ "update": "" })), "there is no update \"\"");
+        assert_eq!(
+            refused(json!({ "updater": "broken" })),
+            "there is no updater \"broken\""
         );
         assert_eq!(
             refused(json!({ "phone": true })),

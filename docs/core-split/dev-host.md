@@ -109,7 +109,7 @@ own commands to fill it. A scenario replaces a state of the fake that a page's a
 | `/` | `default` | One account with the chats, groups and people the fake starts with (Ana, Ben and the others) |
 | `/?new` | `new` | A new install: no account, and no chats in those that are made. Ana has an account on the world's relay, to start a chat with |
 | `/?call=incoming`, `answered`, `failed` | `call-<state>` | Ana calls, or a call to Ana is answered or fails, with the fake media engine |
-| `/?link=<link>` | an option of any scenario | The app was opened with that link; with `new`, before there is a profile |
+| `/?link=<link>` | an option of any scenario (since P3.2e) | The app was opened with that link, which the page takes once (`Platform`); with `new`, before there is a profile |
 | `/?wall` | an option, once the wall has a back end | The wall is on |
 
 Those are all the worlds the fake's address can ask for (`src/backend/fake/fromUrl.ts`); its other parameters set the
@@ -169,7 +169,7 @@ that is asked for again with other options is refused too.
 | `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `Picker` | |
 | `/?dialog`, `/?dialog=long-video` | `Picker` | |
 | `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase`; without it the build has no push | `PushDevice`, with the phone's one answer about notifications. No push server is in a world: what a phone registers goes to the world's relay and stays there | P3.2c |
-| `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others | `Updater` | |
+| `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others; a phone never has one | `UpdateSource`. A version is found by every check, the fake's by one: a version that is published stays so. "Restart now" installs nothing, and the page stays where it is | P3.2e |
 | `/?calls=none` | no media engine | |
 | `/?previews` | a setting, and `Fetch` answers the pages the tests name | |
 | `/?diagnostics=ask` | a setting | |

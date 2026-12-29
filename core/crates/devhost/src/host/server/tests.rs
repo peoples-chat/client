@@ -714,6 +714,135 @@ fn a_world_s_core_reaches_nothing_beyond_its_machine() {
     });
 }
 
+/// The updater's status once it is none of `not`, which the automatic check at launch passes through.
+async fn update_status_past(page: &mut Page, not: &[&str]) -> Value {
+    let settled = async {
+        loop {
+            let status = page.ask("update_status", Value::Null).await;
+            let phase = status["phase"]["type"].as_str().expect("a phase");
+            if !not.contains(&phase) {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), settled)
+        .await
+        .expect("the updater in time")
+}
+
+#[test]
+fn a_computer_s_updater_finds_and_downloads_what_its_address_says() {
+    on_the_runtime(async {
+        let port = host().await;
+
+        // Nothing newer, unless the address says so.
+        let id = "a-world-with-nothing-newer";
+        assert_eq!(make_world(port, id).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let status = page.ask("check_for_update", Value::Null).await;
+        assert_eq!(status["phase"]["type"], "idle", "{status}");
+        assert!(status["lastCheckedAt"].is_number(), "{status}");
+
+        // A newer version is found by the check at launch, and again when the user asks.
+        let id = "a-world-with-an-update";
+        let options = json!({ "update": "0.2.0" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let found = update_status_past(&mut page, &["idle", "checking"]).await;
+        assert_eq!(found["phase"]["type"], "available", "{found}");
+        assert_eq!(found["phase"]["version"], "0.2.0", "{found}");
+        let again = page.ask("check_for_update", Value::Null).await;
+        assert_eq!(again["phase"], found["phase"], "{again}");
+
+        // It is downloaded when the user asks, and the page hears how far it is.
+        let started = page.ask("download_update", Value::Null).await;
+        assert_eq!(started["phase"]["type"], "downloading", "{started}");
+        let phase_is = |frame: &Value, phase: &str| {
+            frame["event"] == "updateStatusChanged"
+                && frame["payload"]["status"]["phase"]["type"] == phase
+        };
+        let partly = page
+            .until(|frame| {
+                phase_is(frame, "downloading")
+                    && frame["payload"]["status"]["phase"]["downloaded"] != 0
+            })
+            .await;
+        let phase = &partly["payload"]["status"]["phase"];
+        assert_eq!(phase["total"], 48_000_000, "{partly}");
+        let ready = page.until(|frame| phase_is(frame, "ready")).await;
+        assert_eq!(ready["payload"]["status"]["phase"]["version"], "0.2.0");
+        // "Restart now" ends the app. A world has none to start again: its page stays where it is.
+        let after = page.ask("restart_to_update", Value::Null).await;
+        assert_eq!(after["phase"]["type"], "ready", "{after}");
+
+        // A check that fails is the first alone: the user's own finds nothing newer.
+        let id = "a-world-whose-first-check-fails";
+        let options = json!({ "computer": "windows", "update": "fail" });
+        assert_eq!(make_world_as(port, id, options).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let failed = update_status_past(&mut page, &["idle", "checking"]).await;
+        assert_eq!(failed["phase"]["type"], "failed", "{failed}");
+        assert_eq!(failed["phase"]["stage"], "check", "{failed}");
+        let again = page.ask("check_for_update", Value::Null).await;
+        assert_eq!(again["phase"]["type"], "idle", "{again}");
+    });
+}
+
+#[test]
+fn a_build_without_the_updater_says_why_and_a_phone_never_has_one() {
+    on_the_runtime(async {
+        let port = host().await;
+        let builds = [
+            (
+                json!({ "computer": "linux", "updater": "packageManaged" }),
+                "packageManaged",
+            ),
+            (json!({ "updater": "noKey" }), "noKey"),
+            // Its store updates it, whatever its address says.
+            (json!({ "phone": "", "update": "0.2.0" }), "notInBuild"),
+        ];
+        for (number, (options, reason)) in builds.into_iter().enumerate() {
+            let id = format!("a-world-without-an-updater-{number}");
+            assert_eq!(make_world_as(port, &id, options).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let status = page.ask("check_for_update", Value::Null).await;
+            assert_eq!(status["phase"]["type"], "off", "{status}");
+            assert_eq!(status["phase"]["reason"], reason, "{status}");
+            let refused = page
+                .call("download_update", Value::Null)
+                .await
+                .expect_err("there is no updater");
+            assert_eq!(refused["code"], "off", "{refused}");
+        }
+    });
+}
+
+#[test]
+fn a_page_takes_the_link_its_app_was_opened_with_once() {
+    on_the_runtime(async {
+        let port = host().await;
+        let link = "https://on.peoples.chat/npub1abc#AAAAAAAAAAAAAAAAAAAAAA";
+        for (number, device) in ["computer", "phone"].into_iter().enumerate() {
+            let id = format!("a-world-opened-with-a-link-{number}");
+            let options = json!({ device: "", "link": link });
+            assert_eq!(make_world_as(port, &id, options).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let taken = page.ask("take_opened_link", Value::Null).await;
+            assert_eq!(taken, link);
+            // Also for a page that is loaded again: the system gave the link once.
+            let mut again = Page::open(port, &id).await;
+            let taken = again.ask("take_opened_link", Value::Null).await;
+            assert_eq!(taken, Value::Null);
+        }
+        let id = "a-world-opened-without-a-link";
+        assert_eq!(make_world(port, id).await.status, 201);
+        let mut page = Page::open(port, id).await;
+        let taken = page.ask("take_opened_link", Value::Null).await;
+        assert_eq!(taken, Value::Null);
+    });
+}
+
 #[test]
 fn an_option_the_dev_host_does_not_have_makes_no_world() {
     on_the_runtime(async {

@@ -300,7 +300,7 @@ async fn make(host: &Host, id: &str, request: Request<Incoming>) -> Answered {
         Ok(options) => options,
         Err(why) => return refused(StatusCode::UNPROCESSABLE_ENTITY, &why),
     };
-    match host.make(id, scenario, options).await {
+    match host.make(id, scenario, options.clone()).await {
         // Not answered as if it were what was asked for: the page would show another world than its address says.
         Ok((world, false)) if world.scenario != scenario => refused(
             StatusCode::CONFLICT,

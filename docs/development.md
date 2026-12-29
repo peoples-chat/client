@@ -135,7 +135,8 @@ would fetch from the internet (who a Nostr address names, a profile's picture, a
 network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Another tab is another world; loading a page again
 is the same one, by the `world=` in its address. The address says which device it is, in the fake's words: a Mac at
 first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
-`granted`, and `&pushBuild` for a build with push. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
+`granted`, and `&pushBuild` for a build with push; on a computer `?update=0.2.0` for a newer version to find, and
+`?link=` for the link the app was opened with. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 
 `npm run test:host` runs the browser tests of `tests/host/` against it. `npm run verify` and CI do not run them yet.
