@@ -7,7 +7,16 @@
 //! `cargo run --manifest-path src-tauri/Cargo.toml -p pc-devhost --example world_timing [--release]`. It prints what
 //! it measured. `WORLDS`, `MESSAGES` and `SIDE_BY_SIDE` change the counts; `SQLITE_MEMSTATUS=off` turns off SQLite's
 //! count of its memory, whose lock is what worlds that start at the same time wait for. `ONLY_SIDE_BY_SIDE` skips
-//! the worlds one at a time. tests/world_timing.rs runs the same on a CI runner.
+//! the worlds one at a time. tests/world_timing.rs and tests/world_timing_quiet_sqlite.rs run the same on a CI runner.
+
+/// Prints, also from a test that passes: the test harness keeps what `println!` says, and shows it only of a test that
+/// fails. A write to the standard output itself is not kept.
+macro_rules! say {
+    ($($text:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($text)*);
+    }};
+}
 
 use std::{
     path::Path,
@@ -320,7 +329,7 @@ fn percentile(sorted: &[f64], share: f64) -> f64 {
 
 fn line(name: &str, mut values: Vec<f64>) {
     values.sort_by(f64::total_cmp);
-    println!(
+    say!(
         "{name:<28} median {:>7.1} ms   p95 {:>7.1} ms   max {:>7.1} ms   (n = {})",
         percentile(&values, 0.5),
         percentile(&values, 0.95),
@@ -330,7 +339,7 @@ fn line(name: &str, mut values: Vec<f64>) {
 }
 
 fn report(title: &str, took: &[Took]) {
-    println!("\n{title}");
+    say!("\n{title}");
     let of = |pick: fn(&Took) -> Duration| took.iter().map(|one| ms(pick(one))).collect::<Vec<_>>();
     line("  the relay with its events", of(|one| one.relay));
     line("  the two folders copied", of(|one| one.copies));
@@ -340,7 +349,7 @@ fn report(title: &str, took: &[Took]) {
 }
 
 async fn measure(worlds: usize, messages: usize, side_by_side: usize) {
-    println!(
+    say!(
         "A world: two cores and a relay. The scenario: a chat of two with {messages} messages, five more chats.\n\
          Built {}.",
         if cfg!(debug_assertions) {
@@ -354,20 +363,20 @@ async fn measure(worlds: usize, messages: usize, side_by_side: usize) {
     // names, so two worlds of one snapshot cannot run side by side.
     let building = Instant::now();
     let mut snapshots = vec![Arc::new(build(0, messages).await)];
-    println!(
+    say!(
         "A snapshot built in {:.1} s",
         building.elapsed().as_secs_f64()
     );
     let building = Instant::now();
     let more = (1..side_by_side).map(|_| build(0, messages));
     snapshots.extend(futures_join(more).await.into_iter().map(Arc::new));
-    println!(
+    say!(
         "{} more built at the same time in {:.1} s",
         side_by_side - 1,
         building.elapsed().as_secs_f64()
     );
     let first = snapshots[0].clone();
-    println!(
+    say!(
         "A snapshot: {} events on the relay, {:.1} MiB and {:.1} MiB of data folders",
         first.events.len(),
         folder_bytes(first.alice.folder.path()) as f64 / 1_048_576.0,
@@ -410,7 +419,7 @@ async fn measure(worlds: usize, messages: usize, side_by_side: usize) {
         &format!("{side_by_side} worlds started at the same time"),
         &took,
     );
-    println!(
+    say!(
         "\nMemory: {resting:.0} MiB before, {:.0} MiB more with {side_by_side} worlds open: {:.0} MiB a world",
         held[0],
         held[0] / side_by_side as f64
@@ -446,7 +455,7 @@ fn sqlite_without_memory_statistics() {
     // SAFETY: before anything opened a database, as SQLite asks; the option takes one int.
     let answer = unsafe { sqlite3_config(MEMORY_STATISTICS, 0) };
     assert_eq!(answer, 0, "SQLite refused the option");
-    println!("SQLite does not count its memory.");
+    say!("SQLite does not count its memory.");
 }
 
 /// Measures and prints. `count_memory` is SQLite as MDK leaves it.

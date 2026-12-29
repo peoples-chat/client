@@ -24,9 +24,7 @@ filter = 'test(/shrink_apple::tests::/) | test(/a_1080p_video_goes_into_the_draf
 test-group = 'avfoundation'
 priority = 40
 
-# Spike S2 (docs/core-split/README.md, section 10): they measure time, so each runs alone, and what they print is the
-# result, so it is shown though they pass.
+# Spike S2 (docs/core-split/README.md, section 10): they measure time, so each runs alone.
 [[profile.default.overrides]]
-filter = 'binary(world_timing)'
+filter = 'binary(world_timing) | binary(world_timing_quiet_sqlite)'
 threads-required = 'num-cpus'
-success-output = 'final'
