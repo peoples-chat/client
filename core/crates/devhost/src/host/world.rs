@@ -124,6 +124,8 @@ pub(crate) struct Person {
     owner: AppRuntime,
     /// The account, once the person has one: what the scenario says of it to the page's test.
     account: Option<Value>,
+    /// The account's scope, while a scenario acts for the person.
+    scope: Option<Value>,
     _wires: Wires,
     _folder: TempDir,
 }
@@ -179,6 +181,7 @@ impl Person {
             core,
             owner,
             account: None,
+            scope: None,
             _wires: wires,
             _folder: folder,
         })
@@ -218,8 +221,24 @@ impl Person {
         tokio::time::timeout(PUBLISHED_WITHIN, published)
             .await
             .map_err(|_| format!("{}'s account was not published in time", self.name))??;
+        let scope = self.ask("activate_account_scope", reference).await?;
+        self.scope = Some(scope["scopeId"].clone());
         self.account = Some(account);
         Ok(())
+    }
+
+    /// The person's account, as `create_identity` answered it.
+    pub(crate) fn account(&self) -> Result<&Value, String> {
+        self.account
+            .as_ref()
+            .ok_or_else(|| format!("{} has no account", self.name))
+    }
+
+    /// The scope of the person's account that a scenario acts in.
+    pub(crate) fn scope(&self) -> Result<&Value, String> {
+        self.scope
+            .as_ref()
+            .ok_or_else(|| format!("{} has no account", self.name))
     }
 
     /// What a test may know of the person: the name, and the account's ids if there is one.
@@ -256,6 +275,8 @@ pub(crate) struct World {
 /// A world while its scenario fills it.
 pub(crate) struct Empty {
     shared: Shared,
+    /// The person whose app the page is. A scenario that leaves them alone has a new install.
+    pub(crate) page: Person,
     others: Vec<Person>,
 }
 
@@ -269,19 +290,34 @@ impl Empty {
         self.others.push(person);
         Ok(self.others.last_mut().expect("just added"))
     }
+
+    /// The person whose app the page is, and the others in the order they were added.
+    pub(crate) fn everybody(&self) -> (&Person, &[Person]) {
+        (&self.page, &self.others)
+    }
 }
 
 impl World {
     /// A new world of that scenario. Its relay and its media server are on this machine, each on a port of its own.
     pub(crate) async fn make(scenario: &str, options: Options) -> Result<Self, String> {
+        let shared = Shared::start().await?;
+        let sockets = Arc::new(Sockets::default());
+        let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
+        let page = Person::start("me", &shared, told, options.clone()).await?;
         let mut empty = Empty {
-            shared: Shared::start().await?,
+            shared,
+            page,
             others: Vec::new(),
         };
         scenarios::fill(scenario, &mut empty).await?;
-        let sockets = Arc::new(Sockets::default());
-        let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page = Person::start("me", &empty.shared, told, options.clone()).await?;
+        let Empty {
+            shared,
+            mut page,
+            others,
+        } = empty;
+        // What the scenario had open as the page's person is nobody's, as when the app's web view loads a page.
+        page.scope = None;
+        page.core.page_replaced();
         // The settings of the page's device that its address names. Previews are off on a new install. Nobody has
         // answered a new install's question about diagnostics; at first somebody declined on a world's device, as on
         // the fake's, and `diagnostics=ask` leaves it a new install's.
@@ -298,14 +334,19 @@ impl World {
             options,
             page,
             sockets,
-            others: empty.others,
-            _shared: empty.shared,
+            others,
+            _shared: shared,
         })
     }
 
     /// The other people, for the page's test.
     pub(crate) fn people(&self) -> Value {
         self.others.iter().map(Person::about).collect()
+    }
+
+    /// The page's own person, for the page's test: without an account's ids in a new install.
+    pub(crate) fn me(&self) -> Value {
+        self.page.about()
     }
 
     /// Closes every runtime of the world. Its folders go when it is dropped.
@@ -442,6 +483,155 @@ mod tests {
         })
         .await;
         (mine, hers, group)
+    }
+
+    /// The chats of one of the page's views, in the list's order: what each is called, and all of it.
+    async fn listed_chats(me: &Person, scope: &Value, view: &str) -> Vec<(String, Value)> {
+        let query = json!({ "view": view, "filter": [] });
+        let ids = me
+            .ask("chat_list_ids", json!({ "scopeId": scope, "query": query }))
+            .await
+            .expect("the chats");
+        let mut chats = Vec::new();
+        for id in ids.as_array().expect("ids") {
+            let asked = json!({ "scopeId": scope, "groupIdHex": id });
+            let chat = me
+                .ask("presented_chat_list_row", asked)
+                .await
+                .expect("a chat");
+            let title = chat["presentation"]["title"]["text"].as_str();
+            chats.push((title.expect("a title").to_owned(), chat));
+        }
+        chats
+    }
+
+    /// The scenario `default` is the fake's first state, made by people: the page's person has an account, and each of
+    /// her chats is in the state the fake's chat of that name starts in.
+    #[test]
+    fn the_default_scenario_has_the_chats_the_fake_starts_with() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("default", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            // The account is there for the page to open: the scenario's own scope of it is closed.
+            assert!(me.scope().is_err());
+            let accounts = me.ask("list_accounts", json!({})).await.expect("accounts");
+            let accounts = accounts["accounts"].as_array().expect("accounts");
+            assert_eq!(accounts.len(), 1, "{accounts:?}");
+            assert_eq!(accounts[0]["displayName"], "Ava");
+            assert_eq!(world.me()["npub"], accounts[0]["npub"]);
+            let others = world.people();
+            let names: Vec<_> = others.as_array().expect("people").iter().collect();
+            assert_eq!(
+                names.iter().map(|one| &one["name"]).collect::<Vec<_>>(),
+                ["Ana", "Ben", "Carla"]
+            );
+            let mine = scope_of(me, &accounts[0]["label"]).await;
+
+            // The chat list, in the fake's order: the pinned one, then the latest first.
+            let chats = listed_chats(me, &mine, "chats").await;
+            let titles: Vec<_> = chats.iter().map(|(title, _)| title.as_str()).collect();
+            assert_eq!(
+                titles,
+                [
+                    "Weekend trip",
+                    "Ana",
+                    "Book club",
+                    "Ben",
+                    "Neighbours",
+                    "Choir"
+                ]
+            );
+            let chat = |title: &str| {
+                let found = chats.iter().find(|(known, _)| known == title);
+                &found.unwrap_or_else(|| panic!("no chat {title}")).1
+            };
+            let last = |title: &str| chat(title)["row"]["lastMessage"]["plaintext"].clone();
+            let unread = |title: &str| {
+                let row = &chat(title)["row"];
+                (
+                    row["unreadCount"].as_u64().expect("a count"),
+                    row["unreadMentionCount"].as_u64().expect("a count"),
+                )
+            };
+            assert_eq!(chat("Weekend trip")["row"]["pinned"], true);
+            assert_eq!(last("Weekend trip"), "Who brings the tent?");
+            assert_eq!(unread("Weekend trip"), (0, 0));
+            assert_eq!(last("Ana"), "See you at eight");
+            assert_eq!(unread("Ana"), (2, 0));
+            assert_eq!(chat("Ana")["row"]["conversationKind"], "direct");
+            assert_eq!(last("Book club"), "The next one is on Friday");
+            assert_eq!(unread("Book club"), (3, 1));
+            assert_eq!(last("Ben"), "On my way");
+            assert_eq!(unread("Ben"), (0, 0));
+            assert_eq!(
+                chat("Ben")["preview"],
+                json!({
+                    "type": "draft",
+                    "draft": {
+                        "text": "I will be a bit",
+                        "textTruncated": false,
+                        "attachmentCount": 0,
+                        "attachmentKind": null,
+                    },
+                })
+            );
+            assert_eq!(last("Neighbours"), "The lift works again");
+            assert_eq!(chat("Neighbours")["row"]["muted"], true);
+            assert_eq!(chat("Neighbours")["row"]["mutedUntilMs"], Value::Null);
+            assert_eq!(unread("Neighbours"), (0, 0));
+            assert_eq!(chat("Choir")["row"]["pendingConfirmation"], true);
+            assert_eq!(chat("Choir")["preview"], json!({ "type": "invitation" }));
+            // An invitation is not counted as unread, nor is a group she has left.
+            let unread_ones = listed_chats(me, &mine, "unread").await;
+            let titles: Vec<_> = unread_ones
+                .iter()
+                .map(|(title, _)| title.as_str())
+                .collect();
+            assert_eq!(titles, ["Ana", "Book club"]);
+
+            let archived = listed_chats(me, &mine, "archived").await;
+            assert_eq!(archived.len(), 1);
+            assert_eq!(archived[0].0, "Old flat");
+            assert_eq!(archived[0].1["row"]["archived"], true);
+            assert_eq!(
+                archived[0].1["row"]["lastMessage"]["plaintext"],
+                "Thanks for everything"
+            );
+            let left = listed_chats(me, &mine, "left").await;
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].0, "Running group");
+            assert_eq!(left[0].1["row"]["selfMembership"], "left");
+            // Her leaving is the last that happened there, and before the invitation: a page that lists the group she
+            // left among her chats has it last.
+            let sorted_at = |chat: &Value| chat["row"]["activitySortAt"].as_u64().expect("a time");
+            assert!(sorted_at(&left[0].1) < sorted_at(chat("Choir")));
+
+            // Who manages what, as in the fake: she alone "Weekend trip", she and Ana "Neighbours", Ana "Book club".
+            let ana = &others[0]["accountIdHex"];
+            let her = &accounts[0]["accountIdHex"];
+            for (title, admins) in [
+                ("Weekend trip", vec![her]),
+                ("Neighbours", vec![her, ana]),
+                ("Book club", vec![ana]),
+            ] {
+                let asked = json!({
+                    "scopeId": mine,
+                    "groupIdHex": chat(title)["row"]["groupIdHex"],
+                });
+                let roster = me.ask("group_roster", asked).await.expect("a roster");
+                let members = roster["members"].as_array().expect("members");
+                assert_eq!(members.len(), 4, "{title}");
+                let managing: Vec<_> = members
+                    .iter()
+                    .filter(|member| member["isAdmin"] == true)
+                    .map(|member| &member["memberIdHex"])
+                    .collect();
+                assert_eq!(managing, admins, "{title}");
+            }
+            world.end().await;
+        });
     }
 
     /// The people of a world reach each other's calls: every core has an engine on the world's own network, where no

@@ -140,6 +140,9 @@ fn a_page_signs_up_starts_a_chat_and_sends() {
         assert_eq!(people[0]["name"], "Ana", "{people}");
         let ana = people[0]["npub"].as_str().expect("Ana's npub").to_owned();
         assert!(ana.starts_with("npub1"), "{ana}");
+        // The page's own person has no account in a new install.
+        let me = json!({ "name": "me", "npub": null, "accountIdHex": null });
+        assert_eq!(made.json()["me"], me);
 
         let mut page = Page::open(port, "a-world-for-the-first-chat").await;
         // A new install.

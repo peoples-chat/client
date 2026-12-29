@@ -130,7 +130,9 @@ Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the 
 `npm run dev:host` is `npm run dev` with the Rust back end in place of the fake one. It builds the dev host
 (`core/crates/devhost`, the back end in a program of its own, without Tauri), starts it on a free port of this computer,
 and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
-Ana on that relay to start a chat with. Nothing leaves the computer: the back end knows that relay alone, and what it
+Ana on that relay to start a chat with. With `?scenario=default` it is Ava's app after a while of use: her account, and
+chats with Ana, Ben and Carla (unread, pinned, muted, archived, left, an invitation, a draft). Their apps make all of that
+when the world is made, which takes about a quarter of a minute. Nothing leaves the computer: the back end knows that relay alone, and what it
 would fetch from the internet (who a Nostr address names, a GIF, a link's preview) fails as without a
 network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Photos and files
 you send go to a media server of the world, on this computer. Nobody has a picture there, and a group has none: the back

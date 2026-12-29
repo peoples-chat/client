@@ -62,7 +62,7 @@ media server, their radios, and the fakes of the platform. Worlds share nothing,
 
 | Step | How |
 | --- | --- |
-| Make | `PUT /worlds/<id>` with `{ scenario }` (and `platform` and `options` from P3.2) answers `{ id, people }`: 201 when it made the world, 200 when the world was there, 409 when it is there as another scenario. Who makes the world chooses its id, 16 to 64 letters, digits and hyphens: the page then knows where its pictures are before the world is. The id is the world's only secret |
+| Make | `PUT /worlds/<id>` with `{ scenario }` (and `platform` and `options` from P3.2) answers `{ id, me, people }`, the page's own person and the others, each with a name and, once they have an account, its ids: 201 when it made the world, 200 when the world was there, 409 when it is there as another scenario. Who makes the world chooses its id, 16 to 64 letters, digits and hyphens: the page then knows where its pictures are before the world is. The id is the world's only secret |
 | Use | `ws://127.0.0.1:<port>/worlds/<id>`, one socket per page. A page that loads again opens a new socket; the dev host then calls `Core::page_replaced`, as the app does when its web view loads a page |
 | Pictures | `http://127.0.0.1:<port>/worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` answer what the three URI schemes answer in the app |
 | End | `DELETE /worlds/<id>`, or 30 s after its last socket closed, or when the program ends. Its folders are removed |
@@ -106,7 +106,7 @@ own commands to fill it. A scenario replaces a state of the fake that a page's a
 
 | Address today | Scenario | What it has |
 | --- | --- | --- |
-| `/` | `default` | One account with the chats, groups and people the fake starts with (Ana, Ben and the others) |
+| `/` | `default` (since P3.3a) | Ava's account, with the chats the fake starts with, each brought to its state by her and by Ana, Ben and Carla: "Weekend trip" pinned, Ana with two unread, "Book club" with three unread and one that names her, Ben with a draft, "Neighbours" muted, an invitation to "Choir", "Old flat" archived, "Running group" left. The fake has five accounts with those chats each; a test that needs a second account gets a scenario with one |
 | `/?new` | `new` | A new install: no account, and no chats in those that are made. Ana has an account on the world's relay, to start a chat with |
 | `/?call=incoming`, `answered`, `failed` | `call-<state>` | Ana calls, or a call to Ana is answered or fails, with the fake media engine |
 | `/?link=<link>` | an option of any scenario (since P3.2e) | The app was opened with that link, which the page takes once (`Platform`); with `new`, before there is a profile |

@@ -14,11 +14,16 @@ export interface OtherPerson {
 export interface World {
   /** What the page's address needs to be this world's page: `page.goto("/" + world.search)`. */
   search: string;
+  /** The page's own person. In a new install nobody yet: the ids are null. */
+  me: { name: string; npub: string | null };
   people: OtherPerson[];
 }
 
-/** Makes a world of the scenario `new`. Its options are the parameters of its page's address: `{ phone: "android" }`. */
-export type MakeWorld = (options?: Record<string, string>) => Promise<World>;
+/**
+ * Makes a world of a scenario: `new`, a new install, unless it says another. Its options are the parameters of its
+ * page's address: `{ phone: "android" }`.
+ */
+export type MakeWorld = (options?: Record<string, string>, scenario?: string) => Promise<World>;
 
 export const test = base.extend<{ hostPort: string; makeWorld: MakeWorld; world: World }>({
   /** The port of the run's dev host (tests/host/setup.ts). */
@@ -29,15 +34,15 @@ export const test = base.extend<{ hostPort: string; makeWorld: MakeWorld; world:
   },
   makeWorld: async ({ hostPort }, use) => {
     const made: string[] = [];
-    await use(async (options = {}) => {
+    await use(async (options = {}, scenario = "new") => {
       const id = randomUUID();
       const address = `http://127.0.0.1:${hostPort}/worlds/${id}`;
-      const answer = await fetch(address, { method: "PUT", body: JSON.stringify({ scenario: "new", options }) });
+      const answer = await fetch(address, { method: "PUT", body: JSON.stringify({ scenario, options }) });
       if (!answer.ok) throw new Error(`The dev host made no world: ${await answer.text()}`);
       made.push(address);
-      const { people } = (await answer.json()) as { people: OtherPerson[] };
+      const { me, people } = (await answer.json()) as Pick<World, "me" | "people">;
       // The page asks for its world with what its address says, so the address says the same as the test.
-      return { search: `?${new URLSearchParams({ ...options, host: hostPort, world: id })}`, people };
+      return { search: `?${new URLSearchParams({ ...options, host: hostPort, world: id, scenario })}`, me, people };
     });
     for (const address of made) await fetch(address, { method: "DELETE" });
   },

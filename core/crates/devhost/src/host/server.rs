@@ -316,7 +316,8 @@ async fn make(host: &Host, id: &str, request: Request<Incoming>) -> Answered {
             } else {
                 StatusCode::OK
             };
-            json_answer(status, &json!({ "id": id, "people": world.people() }))
+            let made = json!({ "id": id, "me": world.me(), "people": world.people() });
+            json_answer(status, &made)
         }
         Err(why) => refused(StatusCode::UNPROCESSABLE_ENTITY, &why),
     }
