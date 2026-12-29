@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The page above the on-screen keyboard (#929). A browser has no on-screen keyboard: the test sets what keyboard.ts sets
 // when iOS shows one (keyboard.test.ts proves that part), and measures where the app, its composer and its sheets end.
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 /** As keyboard.ts leaves the root while a keyboard of `height` is up. */
 async function keyboard(page: Page, height: number) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // On a computer a chat opens with the cursor in its text (U16, #417), as on White Noise's Mac; never on a phone, where it
 // would raise the keyboard, nor away from a dialog or a search.
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/417/${name}-${project.name}.png`, animations: "disabled" });

@@ -94,6 +94,24 @@ page's clock only. Read against that:
 No browser test needs the core's clock moved. Spike S3 is answered by this table; what it leaves is the first row's
 "says when its state was made".
 
+## The first files
+
+P3.5a tried the fourteen files that load the whole app and call nothing of the fake against the dev host, each with the
+address it loads as the world it asks for (`tests/browser/either.ts`). Nine pass against both back ends, 31 tests:
+`composer-focus`, `computer-welcome`, `danish`, `desktop-look`, `keyboard`, `languages`, `location`, `sign-out-sheet`
+and `typing`. One line of them changed: `languages` found "Loading…" by its role and text, which the page beside the
+version says too for the moment the real core takes to answer.
+
+The other five wait:
+
+| File | Tests that fail | What it waits for |
+| --- | --- | --- |
+| `backend-states` | 1 of 1 | "Switch profile": a world with more than one profile (`profiles`) |
+| `chat-details` | 1 of 6 | Ana's checked Nostr address. A world has no internet, so nobody's address is checked: an answer of the dev host's own for who an address names, as it has pages for link previews |
+| `contact-share` | 2 of 2 | the fake's people by name (Cleo Hart, Dani Roe, Bo Marsh). `default` has Ana, Ben and Carla |
+| `first-run` | 1 of 2 | a sign-up that logs no error. A new profile's picture cannot be uploaded in a world ([dev-host.md](dev-host.md#the-platform)), which the page logs as it does on a device, and the test allows no error in the console |
+| `note-to-self` | 2 of 4 | the same |
+
 ## What this changes in the plan
 
 - **P3.3** owes these states beside `default`, `new` and the calls: `profiles` (how many is an option), Weekend trip's

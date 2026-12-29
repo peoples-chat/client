@@ -262,6 +262,16 @@ Until P3.7 the two are beside what the fake has: `npm run dev:host` is the app a
 `npm run test:host` runs the tests of `tests/host/`, each in a world of its own. `npm run dev`, `npm run test:browser`,
 `npm run verify` and CI still use the fake and build no Rust for it.
 
+**A file of `tests/browser/` that runs against both** (since P3.5a) takes its `test` from `tests/browser/either.ts`
+and is listed in `tests/host/both.ts`. `npm run test:browser` runs it against the fake, as before. `npm run test:host`
+runs it against the dev host: there `page.goto` of the app's own address loads the app in a world, which the address
+chooses as it chooses the fake's state. `/` is a world of `default` and `/?new` one of `new`; the other parameters are
+the world's options, and `hold`, `refuse` and `fail` stay in the address for the page (Controls, above). Loading the
+same address again is the same world. An address of a test's own page (`/tests/browser/…`) is loaded as it is. A file
+is added to the list when it passes against both; [browser-tests.md](browser-tests.md#the-first-files) has what the
+first ones that did not are waiting for. The run against the dev host writes the same pictures to `evidence/` as the
+run against the fake, of the world's people: take the ones for a pull request from `npm run test:browser`.
+
 Until phase 5 the dev host is built from `core/` by Cargo, with its profile `host`. A front-end-only
 pull request then needs a Rust build for its browser tests: CI builds the dev host in one job, with the Rust cache, and
 the four browser shards fetch the program. After phase 5 it is a file of the core's release, fetched by its checksum

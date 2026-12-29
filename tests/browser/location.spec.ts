@@ -2,7 +2,8 @@
 // Sharing a location (#1008, board 1.5.4): on a phone Location is in the attach sheet, finds the position, and sends it after "Send
 // this location"; a message that is a location is a card that opens maps. A computer has no Location, and shows the card.
 // The whole app over the fake, at both widths, light and dark.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/1008/${name}-${project.name}.png` });

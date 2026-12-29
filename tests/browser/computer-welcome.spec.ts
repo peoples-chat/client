@@ -3,7 +3,8 @@
 // a profile" opens the code to link it (#413, UI spec U11, board 7.1.11), with "I am new here" and "Use my profile key" as the
 // quiet ways.
 // A computer is a desktop build at any window width, so both widths show both.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/413/${name}-${project.name}.png`, animations: "disabled" });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What lies where on a computer in the linocut look: the invite as a letter, the menu of the + button, and the emoji card.
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./either";
 
 const box = async (page: Page, selector: string) => {
   const found = await page.locator(selector).first().boundingBox();
