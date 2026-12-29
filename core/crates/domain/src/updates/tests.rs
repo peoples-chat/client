@@ -13,6 +13,8 @@ use tokio::sync::Semaphore;
 use super::*;
 
 const NOW: u64 = 1_800_000_000;
+/// The app's version, as the app would say it.
+const VERSION: &str = "9.8.7";
 
 #[derive(Default)]
 struct FakeSource {
@@ -74,6 +76,7 @@ fn harness(source: FakeSource) -> Harness {
     let told = Arc::new(Mutex::new(Vec::new()));
     let clock = Arc::new(AtomicU64::new(NOW));
     let updates = Arc::new(Updates::new(
+        VERSION,
         Ok(source.clone() as Arc<dyn UpdateSource>),
         Some(UpdatesStore::in_folder(&path)),
         {
@@ -111,10 +114,16 @@ fn a_build_without_the_updater_is_off_and_every_command_says_so() {
         UpdatesOff::PackageManaged,
         UpdatesOff::Proxy,
     ] {
-        let updates = Updates::new(Err(reason), None, Box::new(|_| {}), Box::new(|| NOW));
+        let updates = Updates::new(
+            VERSION,
+            Err(reason),
+            None,
+            Box::new(|_| {}),
+            Box::new(|| NOW),
+        );
         let status = updates.status();
         assert_eq!(status.phase, UpdatePhase::Off { reason });
-        assert_eq!(status.current_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(status.current_version, VERSION);
         assert!(status.automatic_checks);
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
@@ -344,6 +353,7 @@ async fn check_now_during_a_check_waits_for_it_instead_of_asking_twice() {
 #[test]
 fn a_choice_that_cannot_be_written_changes_nothing() {
     let updates = Updates::new(
+        VERSION,
         Err(UpdatesOff::NotInBuild),
         None,
         Box::new(|_| {}),
@@ -358,6 +368,7 @@ fn a_choice_that_cannot_be_written_changes_nothing() {
     let blocked = folder.path().join("file");
     std::fs::write(&blocked, b"").expect("write");
     let updates = Updates::new(
+        VERSION,
         Err(UpdatesOff::Proxy),
         Some(UpdatesStore::in_folder(&blocked)),
         Box::new(|_| {}),

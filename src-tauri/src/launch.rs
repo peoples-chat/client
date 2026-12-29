@@ -203,23 +203,33 @@ pub(crate) fn devices(app: &AppHandle) {
 
 /// Starts the updater, after the runtime knows its folder. Where there is none, the phase says why.
 pub(crate) fn updates(app: &AppHandle) {
+    let updates = Arc::new(updater(app, update_source(app)));
+    app.manage(UpdatesState(updates.clone()));
+    tauri::async_runtime::spawn(updates.run_automatic());
+}
+
+/// The updater of this app. The version it says it runs is this crate's, which is the app's: the core's crates have
+/// versions of their own.
+fn updater<R: Runtime>(
+    app: &AppHandle<R>,
+    source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
+) -> Updates {
     let store = app
         .state::<AppRuntime>()
         .host()
         .app_data()
         .map(UpdatesStore::in_folder);
     let handle = app.clone();
-    let updates = Arc::new(Updates::new(
-        update_source(app),
+    Updates::new(
+        env!("CARGO_PKG_VERSION"),
+        source,
         store,
         Box::new(move |status| {
             let status = status.clone();
             tell(&handle, UpdateStatusChanged { status });
         }),
         Box::new(updates::now),
-    ));
-    app.manage(UpdatesState(updates.clone()));
-    tauri::async_runtime::spawn(updates.run_automatic());
+    )
 }
 
 #[cfg(all(feature = "updater", desktop))]
@@ -242,11 +252,35 @@ pub(crate) fn remote_signers(app: &AppHandle) {
     ));
 }
 
-#[cfg(all(test, not(feature = "updater")))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::{
+        MarmotHost, RuntimeOwner,
+        testing::{self, MemorySecretStore},
+    };
+
+    /// The updater compares what it finds with the app's version (the one of Cargo.toml and tauri.conf.json, as
+    /// `commands::app`'s test holds), not with the version of the crate its code is in.
+    #[test]
+    fn the_updater_says_the_apps_version() {
+        let app = tauri::test::mock_app();
+        let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
+            None,
+            testing::config(Vec::new(), MemorySecretStore::default()),
+        ));
+        app.manage(owner);
+        let updates = updater(app.handle(), Err(UpdatesOff::NotInBuild));
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(
+            Some(updates.status().current_version.as_str()),
+            conf["version"].as_str()
+        );
+    }
 
     /// Without the feature `updater` (as `npm run test:rust` builds), the app's source is off: not in the build.
+    #[cfg(not(feature = "updater"))]
     #[test]
     fn without_the_feature_the_app_has_no_updater() {
         let app = tauri::test::mock_app();

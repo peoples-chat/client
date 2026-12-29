@@ -200,7 +200,9 @@ pub fn progress_worth_telling(told: u64, downloaded: u64, total: Option<u64>) ->
 }
 
 impl Updates {
+    /// `current_version` is the app's own, which the app says: here it would be this crate's.
     pub fn new(
+        current_version: &str,
         source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
         store: Option<UpdatesStore>,
         emit: Emit,
@@ -212,7 +214,7 @@ impl Updates {
             Err(reason) => UpdatePhase::Off { reason: *reason },
         };
         Self {
-            current_version: env!("CARGO_PKG_VERSION").to_owned(),
+            current_version: current_version.to_owned(),
             source,
             store,
             inner: Mutex::new(Inner {
