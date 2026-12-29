@@ -906,7 +906,7 @@ The path tells its `on_carrying` hook when that changes (on each report of the r
 link, and every `REACH_REFRESH`), and `false` when it ends; the account's scope points the hook at
 the core's `Carriers` (`radio::background`), which counts the paths that carry them and publishes whether any does.
 
-**The lifecycle** (`plugins/lifecycle/scene.rs`, `SceneRuntimeAction::KeepForRadio`):
+**The lifecycle** (`session/lifecycle/scene.rs` in the core, `SceneRuntimeAction::KeepForRadio`):
 
 | When | What happens |
 | --- | --- |
@@ -930,7 +930,7 @@ wakes the app. Hearing the radio while the app is suspended needs the link to ou
 runtime opened for each event of the radio (as the notification extension does for a push). Nothing here was tried on an
 iPhone with a radio: the simulator has no Bluetooth.
 
-**Tests.** `plugins::lifecycle::tests::radio` (the rule; kept with a task; what the page opens stays open; a relay back
+**Tests.** `session::lifecycle::tests::radio` (the rule; kept with a task; what the page opens stays open; a relay back
 or the link gone suspends before the task ends; the time over suspends, and nothing opens after it; no time; coming back
 keeps the same runtime; a radio that starts after the suspension opens nothing; leaving again keeps again; and over the
 real runtime, the App Group root is locked while kept and free before the task ends); `radio::path`

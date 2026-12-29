@@ -2,7 +2,7 @@
 // White Noise has no radio; this is the app's own (#1069, design audit P14).
 //! Whether a radio carries the messages anywhere in the app: some account's radio path has its paired radio's link up
 //! while no relay is reachable ([`RadioPath::carries_messages`](super::RadioPath::carries_messages)). On an iPhone the
-//! runtime stays open in the background while it does (`plugins/lifecycle`). The core has one: every account's radio
+//! runtime stays open in the background while it does (`session::lifecycle`). The core has one: every account's radio
 //! path tells it (`radio::scope`). See docs/radio.md.
 
 use std::sync::{Arc, Mutex, PoisonError};

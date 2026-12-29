@@ -36,7 +36,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/` | The back end: a library (`lib.rs`) and a thin binary (`main.rs`) |
 | `core/crates/marmot/src/runtime/` | The owner of the `marmot-app` runtime and our deployment, see [runtime.md](runtime.md) |
 | `core/crates/marmot/src/subscriptions/`, `core/crates/domain/src/session/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
-| `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: see [runtime.md](runtime.md) |
+| `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: UIKit's side of the app's life on iOS, whose rules are `core/crates/domain/src/session/lifecycle/`, see [runtime.md](runtime.md) |
 | `core/crates/domain/src/identity/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
 | `plugins/call/`, `src-tauri/src/plugins/call.rs`, `core/crates/domain/src/calls/system.rs` and `phone.rs` | The phone's own call screen and call audio: CallKit on iOS, a self-managed ConnectionService on Android, Speaker and headsets, see [call](../plugins/call/README.md) |

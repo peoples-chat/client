@@ -5,10 +5,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// What iOS calls when the time is over.
-pub(super) type ExpirationHandler = Box<dyn Fn() + Send + Sync>;
+pub type ExpirationHandler = Box<dyn Fn() + Send + Sync>;
 
 /// UIKit's background tasks. `ios.rs` has the real ones; tests script theirs.
-pub(super) trait BackgroundTasks: Send + Sync + 'static {
+pub trait BackgroundTasks: Send + Sync + 'static {
     /// Called on the main thread. `None` when iOS gives no time.
     fn begin(&self, name: &'static str, expired: ExpirationHandler) -> Option<usize>;
     fn end(&self, id: usize);
@@ -36,7 +36,7 @@ impl<B> Inner<B> {
 
 /// One background task, ended exactly once: when the work is done or when iOS says the time is over, whichever is first.
 /// A task that is not ended makes iOS kill the app.
-pub(super) struct BackgroundTask<B: BackgroundTasks> {
+pub struct BackgroundTask<B: BackgroundTasks> {
     inner: Arc<Inner<B>>,
 }
 
@@ -49,13 +49,13 @@ impl<B: BackgroundTasks> Clone for BackgroundTask<B> {
 }
 
 impl<B: BackgroundTasks> BackgroundTask<B> {
-    pub(super) fn begin(system: Arc<B>, name: &'static str) -> Self {
+    pub fn begin(system: Arc<B>, name: &'static str) -> Self {
         Self::begin_then(system, name, || {})
     }
 
     /// As [`begin`](Self::begin), and when iOS says the time is over, `expired` runs on the main thread before the task
     /// ends: what it begins holds the app before this lets go.
-    pub(super) fn begin_then(
+    pub fn begin_then(
         system: Arc<B>,
         name: &'static str,
         expired: impl Fn() + Send + Sync + 'static,
@@ -97,11 +97,11 @@ impl<B: BackgroundTasks> BackgroundTask<B> {
     }
 
     /// Begun with an id, and not ended yet.
-    pub(super) fn is_active(&self) -> bool {
+    pub fn is_active(&self) -> bool {
         matches!(*self.inner.hold(), Hold::Held(_))
     }
 
-    pub(super) fn end_if_needed(&self) {
+    pub fn end_if_needed(&self) {
         let before = std::mem::replace(&mut *self.inner.hold(), Hold::Ended);
         if let Hold::Held(id) = before {
             self.inner.system.end(id);

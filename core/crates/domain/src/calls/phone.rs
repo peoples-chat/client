@@ -58,8 +58,8 @@ impl PhoneCalls {
         }))
     }
 
-    /// Follows whether the system holds a call. On iOS the runtime stays open in the background while it does (the
-    /// app's `plugins/lifecycle`).
+    /// Follows whether the system holds a call. On iOS the runtime stays open in the background while it does
+    /// (`session::lifecycle`).
     pub fn held(&self) -> watch::Receiver<bool> {
         self.0.held.subscribe()
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The cases of whitenoise-ios/whitenoise-iosTests/BackgroundRuntimeSuspensionTaskTests.swift and
 // AppContainerConfigTests.swift, and the suspension rules of RuntimeLifecycle.swift.
-//! The plugin's rules over a scripted system, and over the real runtime without relays.
+//! The lifecycle's rules over a scripted system, and over the real runtime without relays.
 
 use std::{
     path::{Path, PathBuf},
@@ -1169,35 +1169,6 @@ mod the_app_group {
         );
         assert_eq!(owner.state().phase, RuntimePhase::Suspended);
         owner.shut_down().await;
-    }
-
-    /// In the container, as in the data directory, the root carries the flag that keeps it out of iCloud and device
-    /// backups.
-    #[cfg(target_os = "macos")]
-    #[tokio::test(flavor = "multi_thread")]
-    async fn its_root_is_kept_out_of_backups() {
-        use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsExcludedFromBackupKey};
-        let container = tempfile::tempdir().expect("temporary directory");
-        let app_data = base(Some("group"), Some(container.path()));
-        let config = testing::config(Vec::new(), MemorySecretStore::default());
-        let host = MarmotHost::new(app_data, config);
-        let open = host.open().await.expect("open");
-        let root = container.path().join("peoples.chat/Marmot");
-        let url = NSURL::fileURLWithPath(&NSString::from_str(root.to_str().expect("utf-8")));
-        let mut value = None;
-        // SAFETY: the key is a constant of Foundation, and the value is read as the type it documents.
-        unsafe {
-            url.getResourceValue_forKey_error(&mut value, NSURLIsExcludedFromBackupKey)
-                .expect("read the backup flag");
-        }
-        let excluded = value.expect("a value");
-        assert!(
-            excluded
-                .downcast_ref::<NSNumber>()
-                .expect("a number")
-                .as_bool()
-        );
-        host.close(open).await;
     }
 
     /// Waits until what `values` holds is `ready`, looking again each time it changes: a count that passes the awaited

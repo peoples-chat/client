@@ -20,7 +20,7 @@ const CALL_TASK_NAME: &str = "Keep Marmot runtime for a call";
 const RADIO_TASK_NAME: &str = "Keep Marmot runtime for the radio";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ScenePhase {
+pub enum ScenePhase {
     Active,
     /// On the screen but not in use: Face ID, the app switcher, Control Center.
     Inactive,
@@ -28,7 +28,7 @@ pub(super) enum ScenePhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SceneRuntimeAction {
+pub enum SceneRuntimeAction {
     Activate,
     RemainInactive,
     Suspend,
@@ -44,7 +44,7 @@ pub(super) enum SceneRuntimeAction {
 impl SceneRuntimeAction {
     /// `call_held`: the system holds a call (`calls::system::Taken`). `radio_holds`: the radio carries the messages. A
     /// call comes first: its audio session keeps the app running for as long as it lasts, the radio's time is limited.
-    pub(super) fn resolve(phase: ScenePhase, call_held: bool, radio_holds: bool) -> Self {
+    pub fn resolve(phase: ScenePhase, call_held: bool, radio_holds: bool) -> Self {
         match phase {
             ScenePhase::Active => Self::Activate,
             ScenePhase::Inactive => Self::RemainInactive,
@@ -76,7 +76,7 @@ struct Inner<H: RuntimeHost, B: BackgroundTasks> {
 }
 
 /// Clones share one.
-pub(super) struct Lifecycle<H: RuntimeHost, B: BackgroundTasks> {
+pub struct Lifecycle<H: RuntimeHost, B: BackgroundTasks> {
     inner: Arc<Inner<H, B>>,
 }
 
@@ -89,7 +89,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Clone for Lifecycle<H, B> {
 }
 
 impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
-    pub(super) fn new(
+    pub fn new(
         owner: RuntimeOwner<H>,
         system: B,
         calls: watch::Receiver<bool>,
@@ -125,7 +125,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
     }
 
     /// Call it on the main thread, in the order the phases come.
-    pub(super) fn handle(&self, phase: ScenePhase) {
+    pub fn handle(&self, phase: ScenePhase) {
         match SceneRuntimeAction::resolve(phase, self.call_held(), self.radio_holds()) {
             SceneRuntimeAction::Activate => {
                 self.inner.in_background.store(false, Ordering::SeqCst);

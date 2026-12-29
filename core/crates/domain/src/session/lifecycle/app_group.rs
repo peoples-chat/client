@@ -9,7 +9,7 @@ use std::path::PathBuf;
 const PRODUCT_DIRECTORY: &str = "peoples.chat";
 
 /// `identifier` is the App Group of the build's Info.plist, `container` asks the system for its container.
-pub(super) fn app_data(
+pub fn app_data(
     identifier: Option<String>,
     container: impl FnOnce(&str) -> Option<PathBuf>,
 ) -> Option<PathBuf> {

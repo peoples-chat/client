@@ -115,7 +115,7 @@ something else.
 | Restore progress | Nothing | A subscription on `watch_backup_restore` as an event, closed with the page, as our other watches |
 | Conditions | Nothing tells MDK; so no pass ever runs | Each platform says Wi-Fi and charging (card 2) |
 | Daily on a closed Android | The "Keep connected" service runs the runtime in a process without the page (`plugins/background/README.md`); WorkManager is already a dependency of the push plugin (`plugins/push/android/build.gradle.kts:36`) | A periodic job as White Noise's. It needs the runtime started in a process without the page, as the push wake does (`plugins/push/android/src/main/java/chat/peoples/push/PushWakeWorker.kt`) |
-| Daily on a closed iPhone | The app closes its store in the background (`src-tauri/src/plugins/lifecycle/`) | A `BGProcessingTask` that opens the runtime, runs the pass and closes; not White Noise's (decision 3) |
+| Daily on a closed iPhone | The app closes its store in the background (`core/crates/domain/src/session/lifecycle/`) | A `BGProcessingTask` that opens the runtime, runs the pass and closes; not White Noise's (decision 3) |
 | Screen privacy | `setScreenPrivacy` exists (`plugins/phone/README.md`: Android's `FLAG_SECURE`, iOS's cover) | The words page asks for it while the words are on screen |
 | Copy | `copySecretText` copies a key to the clipboard and clears it after two minutes ([key-export.md](key-export.md)) | The words use the same |
 | Fake back end | Has no backups | The same commands with words, refusals and a restore that runs, so every screen runs in the browser |

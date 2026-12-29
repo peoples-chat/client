@@ -325,7 +325,7 @@ impl SystemCalls {
 
 /// The calls the system took, over every account: from an `Incoming` or `Outgoing` report it accepted until the call's
 /// `Ended`. While there is one the call rings on the system's screen or goes on, and on iOS the runtime stays open in the
-/// background (the app's `plugins/lifecycle/scene.rs`). A call the system refused (Do Not Disturb, a blocked caller) is not one:
+/// background (`session/lifecycle/scene.rs`). A call the system refused (Do Not Disturb, a blocked caller) is not one:
 /// no audio session keeps the app running then.
 #[derive(Debug, Default)]
 pub struct Taken {

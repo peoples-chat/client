@@ -71,7 +71,7 @@ the account's calls start, so this works while the page is away:
   package cannot import them, so they are reached through the Objective-C runtime. When the system refuses a call, the
   engine runs its audio by itself. Calls are left out of the Phone app's Recents (`includesCallsInRecents`), so they
   are not in iCloud's call history either. The `audio` background mode keeps a call's sound going in the background.
-  While CallKit holds a call the runtime is not suspended in the background (#1065, `plugins/lifecycle/scene.rs`), so a
+  While CallKit holds a call the runtime is not suspended in the background (#1065, `session/lifecycle/scene.rs` in the core), so a
   call goes on when the app is left, and one that rings on a locked phone can be answered there.
 - **iOS queues:** `CallCenter` is `@MainActor`. The provider's delegate runs on main (`setDelegate(self, queue: nil)`),
   but `CXCallController` calls its completions on a private queue, and `reportNewIncomingCall` promises none. Each of

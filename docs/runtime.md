@@ -123,14 +123,15 @@ Tauri's handler alone needed 1,314 KiB in a debug build and 3,765 KiB in a relea
 ## iOS
 
 iOS kills an app it suspends while it holds a file lock in the App Group container (`0xdead10cc`).
-`src-tauri/src/plugins/lifecycle/` keeps that from happening. It has no commands: the front end sees the phases above.
+`core/crates/domain/src/session/lifecycle/` keeps that from happening, told of the phases by UIKit
+(`src-tauri/src/plugins/lifecycle/ios.rs`). It has no commands: the front end sees the phases above.
 
 | File | What it holds |
 | --- | --- |
 | `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing; a call the system holds keeps the runtime in the background until it ends; while a radio carries the messages the background keeps the runtime, for as long as iOS gives time ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)) |
 | `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over; a task can do something first when the time is over |
 | `app_group.rs` | Where the files are: `peoples.chat/Marmot` in the container of the App Group the Info.plist names |
-| `ios.rs` | UIKit and Foundation. The only file that needs iOS; the others are tested on every system |
+| `ios.rs` (in the app) | UIKit and Foundation. The only file that needs iOS; the others are the core's and are tested on every system |
 
 - Without an App Group container nothing opens (`storageRootUnavailable`). There is no other place: the notification
   extension and the app must share one store.

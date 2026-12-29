@@ -179,7 +179,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `connectivity/mod.rs`, `recovery.rs` | `network/connectivity/` | Done in P1.9d. `mod.rs` names no Tauri since P2.0b and moved too; who tells it that the network returned is the shell, later behind `Connectivity` |
 | `updates/mod.rs`, `schedule.rs`, `store.rs` | `updates/` | Done in P1.9d; `UpdateStatusChanged` was cut in P2.0b. `plugin.rs` and `key.rs` stay in the shell |
 | `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | Done in P2.6a, and with them what writes a saved file (`save.rs`). They name no Tauri crate: what the badge counts, what the menu offers, the trait for login items |
-| `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed |
+| `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed. Done in P2.6e, with their tests |
 | `commands/<area>.rs`, all 39 | `<group>/<area>/api.rs` and `api/` | Phase 2 (P2.4). `commands/mod.rs` and its macros are replaced by the command table |
 | `events.rs` | `ports/events.rs` (there since P2.1a, with the first eleven events) | The six shell events become variants of `CoreEvent` that the shell's ports raise |
 
