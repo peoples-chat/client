@@ -236,9 +236,13 @@ same folders for its data and its cache, and the same calls after it is built.
 
 A component that only shows a view model needs no back end, only the view model.
 
-- `src/backend/testing/stub.ts`: `stubBackend({ commands, snapshots })` is a `Backend` whose commands answer what the
-  test gives and reject every other with "not stubbed: <name>". `push(channel, update)` sends a subscription's update.
-  It has no behaviour of its own and no knowledge of any area. About 200 lines.
+- `src/backend/testing/stub.ts` (since P3.6a): `stubBackend({ commands, snapshots })` is a `Backend` whose commands
+  answer what the test gives, a value or what a function makes of the call's arguments, and reject every other with
+  "not stubbed: <name>". `snapshots` has what each subscription shows at first, by the command that opens it;
+  `push(command, update)` sends an update to the open ones, `subscriptions(command)` has each of them to update, fail
+  or end, and `emit(event, payload)` sends an event. What the test gives is typed as the core's answer: a field that
+  the core renamed is a type error in the test. It has no behaviour of its own and no knowledge of any area, about 150
+  lines. `intercepted(stubBackend(…))` adds the calls made and holding, refusing and failing (Controls, above).
 - `src/backend/testing/fixtures/`: view models as JSON, written by the dev host from its scenarios
   (`pc-devhost --fixtures <folder>`): `default.chatList.json`, `default.conversation.ana.json`, and so on. A Rust test
   fails when a committed fixture is not what the core produces, as `typescript_bindings_are_in_step` does for the

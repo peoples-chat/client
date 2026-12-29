@@ -2,20 +2,21 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Unlisten } from "./backend";
+import type { Backend, Unlisten } from "./backend";
 import { BackendProvider } from "./context";
-import { createFakeBackend, type FakeBackend } from "./fake";
 import { useBackendEvent, useLoad } from "./hooks";
+import { intercepted } from "./testing/intercept";
+import { stubBackend } from "./testing/stub";
 
 afterEach(cleanup);
 
 const around =
-  (backend: FakeBackend) =>
+  (backend: Backend) =>
   ({ children }: { children: ReactNode }) => <BackendProvider backend={backend}>{children}</BackendProvider>;
 
 describe("useLoad", () => {
   it("loads, fails, and loads again on request", async () => {
-    const backend = createFakeBackend();
+    const backend = intercepted(stubBackend({ commands: { appInfo: { version: "0.1.0", mdkVersion: "0.24.0", mdkCommit: "abc" } } }));
     backend.refuse("appInfo");
     const { result } = renderHook(() => useLoad(backend.commands.appInfo));
     expect(result.current.state).toEqual({ status: "loading" });
@@ -63,7 +64,7 @@ describe("useLoad", () => {
 
 describe("useBackendEvent", () => {
   it("runs the latest handler while the component is shown", async () => {
-    const backend = createFakeBackend();
+    const backend = stubBackend();
     const seen: string[] = [];
     const { rerender, unmount } = renderHook(
       ({ name }) => useBackendEvent("appFocusChanged", ({ focused }) => seen.push(`${name} ${focused}`)),
@@ -78,7 +79,7 @@ describe("useBackendEvent", () => {
   });
 
   it("stops listening when the component is gone before the listening began", async () => {
-    const backend = createFakeBackend();
+    const backend = stubBackend();
     const stop = vi.fn();
     let begin: (stop: Unlisten) => void = () => {};
     backend.listen = () =>
@@ -94,7 +95,7 @@ describe("useBackendEvent", () => {
 
   it("says so when it cannot listen, without the reason", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
-    const backend = createFakeBackend();
+    const backend = stubBackend();
     backend.listen = () => Promise.reject(new Error("nsec1secret"));
     renderHook(() => useBackendEvent("appFocusChanged", () => {}), { wrapper: around(backend) });
     await waitFor(() => expect(said.mock.calls).toEqual([["Could not listen to appFocusChanged"]]));
