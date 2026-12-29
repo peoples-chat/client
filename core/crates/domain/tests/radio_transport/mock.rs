@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use peoples_chat_lib::radio::{
+use pc_domain::radio::{
     ContactKind, MAX_TEXT_BYTES, MOCK_SETTINGS, Mesh, MockMesh, MockPorts, Radio, RadioError,
     RadioEvent, RadioPorts, RadioSettings,
 };

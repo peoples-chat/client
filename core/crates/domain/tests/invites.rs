@@ -10,12 +10,14 @@ use marmot_app::{
     AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget, DirectConversationOptions,
     NotificationTrigger, NotificationUpdate,
 };
-use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until_true};
-use peoples_chat_lib::{
+use pc_domain::{
+    chats::invites::{
+        self, Checked, InviteJoined, InviteStore, RecordState, Refusal, token::Token,
+    },
     conversation::ConversationDiff,
-    invites::{self, Checked, InviteJoined, InviteStore, RecordState, Refusal, token::Token},
-    subscriptions::{Received, SubscriptionSource},
 };
+use pc_marmot::subscriptions::{Received, SubscriptionSource};
+use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until_true};
 use tokio::{sync::mpsc, task::JoinHandle};
 
 fn hex(group: &GroupId) -> String {

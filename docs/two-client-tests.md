@@ -8,12 +8,12 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 | `core/crates/testkit/src/two_clients/relay.rs` | `TestRelay`: an in-memory Nostr relay on a free port |
 | `core/crates/testkit/src/two_clients/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
 | `core/crates/testkit/src/two_clients/mod.rs` | `scenario`, `Wake`, `until`, `until_true`, `wait_until`, `group_of_two` |
-| `src-tauri/tests/two_clients.rs` | The tests |
-| `src-tauri/tests/invites.rs` | One-time invite links: the joiner's token, the inviter's app accepting, the token kept out of sight ([invite-protocol.md](invite-protocol.md)) |
-| `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
-| `src-tauri/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
-| `src-tauri/tests/call_media.rs` | A voice call that connects by itself, on the fake media engine ([calls.md](calls.md#media-996)) |
-| `src-tauri/tests/call_media_webrtc.rs` | The same on Google's libwebrtc (feature `calls-media`, on by default), audio both ways; `npm run test:calls-media` runs only the call tests ([calls.md](calls.md#media-996)) |
+| `core/crates/domain/tests/two_clients.rs` | The tests |
+| `core/crates/domain/tests/invites.rs` | One-time invite links: the joiner's token, the inviter's app accepting, the token kept out of sight ([invite-protocol.md](invite-protocol.md)) |
+| `core/crates/domain/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
+| `core/crates/domain/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
+| `core/crates/domain/tests/call_media.rs` | A voice call that connects by itself, on the fake media engine ([calls.md](calls.md#media-996)) |
+| `core/crates/domain/tests/call_media_webrtc.rs` | The same on Google's libwebrtc (feature `calls-media`, on by default), audio both ways; `npm run test:calls-media` runs only the call tests ([calls.md](calls.md#media-996)) |
 
 `TestRelay::set_offline(true)` cuts every relay connection and refuses new ones, as when the internet is gone; the relay
 keeps what it stored. Its information document stays readable: refused, MDK held the group's input for over a minute
@@ -21,13 +21,12 @@ after the outage in about half the runs ([radio.md](radio.md#the-spike-on-mdk-v0
 call `notify_connectivity_restored` and `catch_up_accounts` on each client, as the app does on the network's return: MDK
 does not publish or fetch again by itself within a test's deadline.
 
-To run them alone: `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test two_clients`.
+To run them alone: `npm run cargo -- test --manifest-path src-tauri/Cargo.toml -p pc-domain --test two_clients`.
 
 ## Writing one
 
 ```rust
-mod support;
-use support::{Client, TestRelay, group_of_two, scenario};
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_arrives() {

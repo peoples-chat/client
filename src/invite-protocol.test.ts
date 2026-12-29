@@ -97,8 +97,8 @@ describe("the invite protocol note", () => {
     expect(mdk).toContain("`marmot-app/src/messages/intents.rs:729-758`");
     expect(mdk).toContain("`storage-sqlite/src/app/chat_list.rs:1308-1331`");
     const test = "a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted";
-    expect(mdk).toContain(`\`${test}\` in \`src-tauri/tests/two_clients.rs\``);
-    expect(readFileSync("src-tauri/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
+    expect(mdk).toContain(`\`${test}\` in \`core/crates/domain/tests/two_clients.rs\``);
+    expect(readFileSync("core/crates/domain/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
     // The pinned MDK is the one cited.
     expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.24.0#17ed8861");
   });

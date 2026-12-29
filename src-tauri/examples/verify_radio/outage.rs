@@ -192,7 +192,7 @@ pub async fn scenario(
 
     // 4. The relay is back.
     // MDK first finishes its offline attempts: an edge that comes while a send is still queued is spent on the dead
-    // connection, and that send then waits for a backed-off retry (tests/radio_sending.rs).
+    // connection, and that send then waits for a backed-off retry (core/crates/domain/tests/radio_sending.rs).
     for (side, token) in [
         (ada, FIRST),
         (ada, SECOND),

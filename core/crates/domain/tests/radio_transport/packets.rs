@@ -9,12 +9,12 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use marmot_account::AccountHome;
-use peoples_chat_fake_radio::{Config, pair};
-use peoples_chat_lib::radio::format::{self, MAX_RADIO_TEXT_BYTES};
-use peoples_chat_lib::radio::{
+use pc_domain::radio::format::{self, MAX_RADIO_TEXT_BYTES};
+use pc_domain::radio::{
     Arrival, ContactKey, MAX_TEXT_BYTES, Mesh, MeshCoreRadio, MockMesh, Radio, RadioError,
     RadioEvent, RadioInbox, RadioStore, ReceiveError, Refusal, receive_text_message,
 };
+use peoples_chat_fake_radio::{Config, pair};
 use tempfile::TempDir;
 
 use crate::next_event;

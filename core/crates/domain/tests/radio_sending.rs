@@ -2,7 +2,7 @@
 // Adapted from the earlier peoples.chat client (origin/main): core/tests/radio_chat.rs, core/tests/radio_reach.rs and
 // core/tests/radio_confirmation.rs. Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
 //! Reach, the route of a send and its confirmation (#1029, docs/radio.md), over MDK and a relay on this machine: two
-//! clients ([two-client-tests.md](../../docs/two-client-tests.md)), each with its radio path following MDK's events and
+//! clients ([two-client-tests.md](../../../../docs/two-client-tests.md)), each with its radio path following MDK's events and
 //! relay liveness as the app does, and a fake MeshCore companion radio over TCP. No hardware.
 
 use std::sync::Arc;
@@ -14,17 +14,17 @@ use marmot_app::{
     AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget, DirectConversationOptions,
     LocalSendStatus, RelayLivenessStatus, RuntimeRelayLivenessSubscription,
 };
-use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until};
-use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
-use peoples_chat_lib::chats::{
+use pc_domain::chats::list::{
     ChatListDiff, ChatListViewQuery, ChatListWindowUpdate, PresentedChatRow,
 };
-use peoples_chat_lib::conversation::{ConversationDiff, ConversationWindowUpdate};
-use peoples_chat_lib::radio::{
+use pc_domain::conversation::{ConversationDiff, ConversationWindowUpdate};
+use pc_domain::radio::{
     ChatReach, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, Radio, RadioIssue, RadioPath,
     RadioRecords, RadioStore, Reach, SendPath, TransmissionReason, follow, follow_relays,
     overlay::RadioOverlay,
 };
+use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until};
+use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -78,7 +78,7 @@ impl Side {
                 .await
                 .expect("follow the relays"),
         );
-        // As the app's connectivity recovery does when the path tells that a relay came back (../core/crates/domain/src/radio/scope.rs, #1042):
+        // As the app's connectivity recovery does when the path tells that a relay came back (src/radio/scope.rs, #1042):
         // MDK is told, as on the network's return, then the account catches up.
         let relays_back = Arc::new(AtomicUsize::new(0));
         let (runtime, count) = (lease.runtime.clone(), Arc::clone(&relays_back));

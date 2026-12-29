@@ -2,7 +2,7 @@
 
 Can a short, memorable handle stand in a link in place of the key, as in `https://on.peoples.chat/emil-k7qm`, looked
 up on the relays, with no store of our own? Brian asked on 9 December 2026. Parent #389, card 12. No app code ships
-from this card; the proof is a test, `src-tauri/tests/handle_spike.rs`.
+from this card; the proof is a test, `core/crates/domain/tests/handle_spike.rs`.
 
 **In short**
 
@@ -30,7 +30,7 @@ from this card; the proof is a test, `src-tauri/tests/handle_spike.rs`.
 | How MDK publishes a profile | MDK v0.19.0, `crates/marmot-app/src/profile_publication.rs:70-77`: kind 0 with no tags |
 | A NIP-32 label on an event of another kind | MDK v0.19.0, `crates/marmot-app/src/moderation_reports.rs`: reports (kind 1984) carry an `l` label with the deployment's namespace |
 | The app's relays | `core/crates/marmot/src/runtime/deployment.rs`: White Noise's account and inbox relays with `wss://relay.peoples.chat` added |
-| The proof | `src-tauri/tests/handle_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml --test handle_spike --no-capture` |
+| The proof | `core/crates/domain/tests/handle_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml -p pc-domain --test handle_spike --no-capture` |
 
 The NIP texts themselves are not among the reference checkouts here. What this document says about NIP-01 (one-letter
 tags are indexed, kinds 10000 to 19999 are replaceable) and NIP-50 is the common reading of them, not quoted from a
@@ -71,7 +71,7 @@ pinned copy.
 
 ## What the proof shows
 
-`src-tauri/tests/handle_spike.rs`, against rust-nostr's relay (`nostr-relay-builder`, the relay of our two-client tests)
+`core/crates/domain/tests/handle_spike.rs`, against rust-nostr's relay (`nostr-relay-builder`, the relay of our two-client tests)
 in the test's process. Nothing was published to a public relay. Output of one run on 9 December 2026:
 
 | Test | What it shows |

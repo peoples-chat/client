@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use cgka_traits::GroupId;
-use pc_testkit::two_clients::{Client, TestRelay, scenario, wait_until};
-use peoples_chat_lib::calls::{
+use pc_domain::calls::{
     Call, CallService, CallState, MediaEngine, MediaState, fake_media::FakeMedia,
 };
+use pc_testkit::two_clients::{Client, TestRelay, scenario, wait_until};
 
 const CALL_KIND: u64 = 10;
 
@@ -106,7 +106,7 @@ fn signal_types(client: &Client, group: &GroupId) -> Vec<&'static str> {
         .messages_with_query(client.account(), query)
         .expect("read the messages")
         .iter()
-        .filter_map(|message| peoples_chat_lib::calls::signal::Signal::parse(&message.plaintext))
+        .filter_map(|message| pc_domain::calls::signal::Signal::parse(&message.plaintext))
         .map(|signal| signal.body.message_type())
         .collect()
 }
@@ -260,9 +260,9 @@ async fn a_fifth_person_cannot_join_a_call_of_four() {
         assert!(
             matches!(
                 refused,
-                Err(peoples_chat_lib::subscriptions::OpenError::Command(
-                    peoples_chat_lib::error::CommandError::Call {
-                        problem: peoples_chat_lib::calls::CallProblem::Full
+                Err(pc_marmot::subscriptions::OpenError::Command(
+                    pc_marmot::error::CommandError::Call {
+                        problem: pc_domain::calls::CallProblem::Full
                     }
                 ))
             ),

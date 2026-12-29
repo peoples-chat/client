@@ -13,6 +13,10 @@ workspace = "../../../src-tauri"
 # what the tests of an area's commands start from (the turn of a runtime, a fake encoder, people's fetches answered).
 # Nothing of it is in the app.
 test-support = []
+# The call media engine, Google's libwebrtc: pc-calls' feature of the same name, which the app's turns on in every
+# build (#1048). It is a feature here too for this crate's tests alone: build.rs gives them the link argument the
+# engine needs on a Mac, and tests/call_media_webrtc.rs is built only with it. No code of the crate asks for it.
+calls-media = ["pc-calls/calls-media"]
 
 [dependencies]
 async-trait = "0.1"
@@ -70,6 +74,9 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 # A relay in the test's own process, for the tests of accounts, signers and people. MDK builds the same crate with the
 # same feature.
 nostr-sdk = { workspace = true, features = ["local-relay"] }
+# The relays the two spikes build for themselves (tests/handle_spike.rs, nickname_spike.rs). The crate and version the
+# two-client tests' relay in pc-testkit has, as MDK's own tests.
+nostr-relay-builder = "0.44"
 # The radio's tests speak to fake MeshCore radios over TCP, and one of them to meshcore-rs itself. The version and
 # feature pc-meshcore and the app's tests have.
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
@@ -77,6 +84,9 @@ meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"]
 # The fake relay of the linking flows' tests, for the tests of identity/linking/device.rs.
 pc-linking = { path = "../linking", features = ["test-support"] }
 pc-marmot = { path = "../marmot", features = ["test-support"] }
+# This crate itself, for the tests in tests/: they are programs of their own that link the crate as the app does, and
+# take the scripted ports and the fake states from it. Cargo allows a crate to name itself here for a feature.
+pc-domain = { path = ".", features = ["test-support"] }
 # The small films the tests of attachments make (media::write names the crate's items again).
 pc-media = { path = "../media", features = ["test-support"] }
 # The relay the tests of the commands run over (api/*_tests.rs): the one of the two-client tests, which can be made to

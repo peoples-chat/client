@@ -5,11 +5,11 @@
 
 use std::time::Duration;
 
-use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
-use peoples_chat_lib::{
+use pc_domain::{
+    notify::wake::{WakeOptions, WakeSource, collect},
     notify::{NotificationPreviewMode, PreferencesStore, service::WakeOutcome},
-    wake::{WakeOptions, WakeSource, collect},
 };
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wake_shows_a_message_that_came_while_the_app_was_closed_and_the_app_still_gets_it() {
@@ -80,13 +80,13 @@ async fn a_wake_shows_a_message_that_came_while_the_app_was_closed_and_the_app_s
 /// Then, for each file it finds: `send-<n>` sends its text and writes `sent-<n>`; `offline` and `online` cut and restore
 /// every connection to the relay; `stop` ends it.
 ///
-/// `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test wake simulator_peer -- --ignored --nocapture`
+/// `npm run cargo -- test --manifest-path src-tauri/Cargo.toml -p pc-domain --test wake simulator_peer -- --ignored --nocapture`
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "the peer of a proof on a simulator, run by hand"]
 async fn simulator_peer() {
     use std::{fs, path::Path, time::Instant};
 
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.factory/wake-proof");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.factory/wake-proof");
     fs::create_dir_all(&folder).expect("the proof's folder");
     let file = |name: &str| folder.join(name);
     let take = |name: &str| {

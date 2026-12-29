@@ -167,7 +167,9 @@
       "devDependencies": [
         "image",
         "meshcore-rs",
+        "nostr-relay-builder",
         "nostr-sdk",
+        "pc-domain",
         "pc-linking",
         "pc-marmot",
         "pc-media",

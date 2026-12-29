@@ -168,7 +168,7 @@ markRead, openChatToTryAgain })`; the event `{ type: "action", id, kind: "reply"
 
 ## Tests
 
-`core/crates/domain/src/notify/actions_tests.rs` (the actions' rules, MDK scripted), `src-tauri/tests/notification_actions.rs`
+`core/crates/domain/src/notify/actions_tests.rs` (the actions' rules, MDK scripted), `core/crates/domain/tests/notification_actions.rs`
 (a reply on a frozen runtime while the app's is suspended, and Mark as read on the running one, over a relay on this
 machine), `src/notify-plugin.test.ts` (what the native halves promise, read as text),
 `core/crates/domain/src/notify/presenter_tests.rs` (the rules, without a phone),

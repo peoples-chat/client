@@ -83,7 +83,7 @@ Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_accoun
 | `calls/webrtc.rs`, `screen.rs`, `screen_mac.rs`, `android.rs` | the same names | libwebrtc. `webrtc.rs` and `screen_mac.rs` start threads with the app's stack size: `STACK_SIZE` in `lib.rs` is the same number as `executor::STACK_SIZE`, held by a test in the app, until the core's builder passes it in (P2.1). `android.rs` has a JNI function: see "What stays in the shell" |
 | `calls/system.rs` | `system.rs` | Not in P1.3: it used the types of `tauri_plugin_call` (`AudioRoute`, `EndReason`, `Report`, `SystemEvent`). Since P2.6d they are defined in the core (`ports/call_screen.rs`) and the shell converts. What carried the rules out (`plugins/call.rs`) is `phone.rs` beside it, over the port `PhoneCallScreen` |
 | `calls/fake_media.rs` | stays | `pc-calls`' own unit tests use it. The kit names it `calls` (see pc-testkit) |
-| `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs` | `pc-domain`'s `tests/` (P1.9) | They run two clients over a relay, which needs MDK: not this crate's. `scripts/test-calls-media.ts` names them |
+| `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs` | `pc-domain`'s `tests/` (P1.9) | They run two clients over a relay, which needs MDK: not this crate's. `scripts/test-calls-media.ts` names them. Done in P1.9e. For `call_media_webrtc.rs`, and for every test of the crate that makes the real engine, `pc-domain` has a feature `calls-media` of its own, which the app's turns on, and a `build.rs` that gives its tests `-ObjC` on a Mac, as `pc-calls` has for its own |
 | `src-tauri/tests/ssl_symbols.rs` | stays | It checks the app's link; `src-tauri/build.rs` gives it the engine's path |
 
 Stays out, in `pc-domain/calls/`: `mod.rs` (signals over MDK), `history.rs` (MDK), `notice.rs`.
@@ -212,11 +212,14 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `src-tauri/examples/relay.rs` | `examples/relay.rs`. Done in P1.8; `scripts/test-e2e.ts` builds it with `-p pc-testkit`, and the dev host starts it |
 | The `Kit` each `command_tests.rs` builds | Not here. The tests of the commands are unit tests of `pc-domain` since P2.4h (`api/<area>_tests.rs`), and their kits build a `Core`: they stay beside the tests. What they share (the relay's name, the turn, a quiet core, the sink of a window's messages) is in `api/chats_tests.rs` |
 
-Tests of two clients (`src-tauri/tests/two_clients.rs`, `invites.rs`, `calls.rs`, `call_mesh.rs`, `radio_records.rs`,
-`radio_sending.rs`, `radio_transport/`, `notification_actions.rs`, `wake.rs`) go to `core/crates/domain/tests/`.
-`src-tauri/.config/nextest.toml` names their programs in its groups: the names stay, the file stays beside the
-workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go with them. `plain_launch.rs` and
-`dispatch_stack.rs` test the app's start and stay with the shell and `pc-tauri`.
+Tests of two clients (`src-tauri/tests/two_clients.rs`, `invites.rs`, `calls.rs`, `call_mesh.rs`, `call_media.rs`,
+`call_media_webrtc.rs`, `radio_records.rs`, `radio_sending.rs`, `radio_transport/`, `notification_actions.rs`, `wake.rs`) are in
+`core/crates/domain/tests/` since P1.9e, with `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs`. They are
+programs of their own that link `pc-domain` as the app does, so the crate names itself among its test dependencies for
+the feature `test-support`. `src-tauri/.config/nextest.toml` names their programs in its groups: the names stay, the
+file stays beside the workspace's root. `plain_launch.rs` and `ssl_symbols.rs` test the app's start and link and stay
+with the shell, and `dispatch_stack.rs` is `pc-tauri`'s.
+The examples (`src-tauri/examples/verify_radio/`, `search_timing.rs`) still name MDK from the app's test dependencies.
 
 ## What stays in the shell
 

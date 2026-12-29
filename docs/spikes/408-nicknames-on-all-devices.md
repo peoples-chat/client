@@ -2,7 +2,7 @@
 
 Can a nickname set on one device reach the account's other devices without anyone else seeing it? UI spec U37 and E3;
 part of the epic "UI spec P1 to P3". No app code ships from this card. The proof of the one route that works today is
-a test, `src-tauri/tests/nickname_spike.rs`.
+a test, `core/crates/domain/tests/nickname_spike.rs`.
 
 **In short**
 
@@ -35,7 +35,7 @@ a test, `src-tauri/tests/nickname_spike.rs`.
 | The private block list | `crates/marmot-app/src/user_blocks.rs:283-293` (NIP-44 to the account's own key, through MDK's own signer) |
 | App events in a chat | `crates/marmot-app/src/runtime/mod.rs:3699-3719` (`send_custom_event`) |
 | MDK main | `~/factory/repos/marmot-protocol/mdk` at `37f31a67` (9 December 2026), `0.23.0-dev`. The one change since v0.22.0 near this topic is recovery key v2 (`changelog.d/3975-recovery-key-v2.md`), which changes how the pointer is addressed and encrypted, not who may write it |
-| The proof | `src-tauri/tests/nickname_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml --test nickname_spike --no-capture` |
+| The proof | `core/crates/domain/tests/nickname_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml -p pc-domain --test nickname_spike --no-capture` |
 
 MDK paths are in its v0.22.0 checkout (tag `v0.22.0`, `6ef5a34`). The NIP texts are not among the reference checkouts;
 what this note says about NIP-78 and NIP-44 is the common reading of them, and the size limits are measured below, not
@@ -108,7 +108,7 @@ the account fetch it from the account relays, decrypt it, and merge it.
 }
 ```
 
-What the proof shows (`src-tauri/tests/nickname_spike.rs`, against rust-nostr's relay in the test's process; nothing was
+What the proof shows (`core/crates/domain/tests/nickname_spike.rs`, against rust-nostr's relay in the test's process; nothing was
 published to a public relay; run on 10 December 2026):
 
 | Test | What it shows |

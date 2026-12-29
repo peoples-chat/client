@@ -3,7 +3,7 @@
 // core/tests/issue_163_exposed_radio_keys.rs and core/tests/issue_35_radio_contacts.rs. Brian allowed taking the radio code
 // from main (2026-12-03). White Noise has no radio.
 //! The radio records in a direct chat's state (#1028, docs/radio.md), over MDK and a relay on this machine: two or three
-//! clients ([two-client-tests.md](../../docs/two-client-tests.md)), each with its radio store, its records and a fake
+//! clients ([two-client-tests.md](../../../../docs/two-client-tests.md)), each with its radio store, its records and a fake
 //! MeshCore companion radio over TCP. No hardware.
 
 use std::sync::Arc;
@@ -11,15 +11,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::GroupId;
 use marmot_app::{DirectConversationOptions, MemberResolutionPolicy};
-use pc_testkit::two_clients::{
-    Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until,
-};
-use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
-use peoples_chat_lib::radio::{
+use pc_domain::radio::{
     Arrival, MdkChatState, Mesh, MeshCoreRadio, Radio, RadioEvent, RadioInbox, RadioRecords,
     RadioStore, decode_component, encode_component, follow, format, radio_component_id,
     receive_text_message,
 };
+use pc_testkit::two_clients::{
+    Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until,
+};
+use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;

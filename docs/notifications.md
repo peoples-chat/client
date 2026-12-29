@@ -84,7 +84,7 @@ from one of Apple's threads, with 512 KiB, where MDK's start would overflow (rev
 `plain_launch::the_wake_collector_runs_from_a_thread_of_apples_size` overflows without it).
 
 Rust callers use `wake::collect(WakeOptions)`. Tests: `core/crates/domain/src/notify/wake/tests.rs` (decisions over fake reads, a real
-runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
+runtime on an empty folder, a held folder, an exhausted budget) and `core/crates/domain/tests/wake.rs` (two clients over a local
 relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).
 
 ## The notification extension (#1092)
@@ -127,7 +127,7 @@ which `wake::tests::the_extensions_swift_test_decodes_what_the_collector_answers
 person at the simulator, after `npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json`:
 
 1. Start the other side, which runs a relay on this Mac and is Alice:
-   `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test wake simulator_peer -- --ignored --nocapture`.
+   `npm run cargo -- test --manifest-path src-tauri/Cargo.toml -p pc-domain --test wake simulator_peer -- --ignored --nocapture`.
    It prints the relay's address and writes it to `.factory/wake-proof/relay`.
 2. Give the extension the relay too, which it reads from its environment in a debug build:
    `xcrun simctl spawn <udid> launchctl setenv PEOPLES_CHAT_RELAY <relay>`.

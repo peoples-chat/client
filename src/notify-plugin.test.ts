@@ -58,7 +58,7 @@ describe("the app icon's badge", () => {
   });
 });
 
-// The rules of the actions are tested in core/crates/domain/src/notify/actions_tests.rs and src-tauri/tests/
+// The rules of the actions are tested in core/crates/domain/src/notify/actions_tests.rs and core/crates/domain/tests/
 // notification_actions.rs; these check what the native halves promise.
 describe("a message notification's actions", () => {
   const manifest = read("plugins/notify/android/src/main/AndroidManifest.xml");

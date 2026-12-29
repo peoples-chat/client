@@ -10,7 +10,7 @@ the records and the screens follow in their own tasks (P13 to P20 of the design 
 
 ## The spike on MDK v0.19.0 (#1025)
 
-`src-tauri/tests/radio_spike.rs`: two clients and a relay on this machine ([two-client-tests.md](two-client-tests.md)), and
+`core/crates/domain/tests/radio_spike.rs`: two clients and a relay on this machine ([two-client-tests.md](two-client-tests.md)), and
 a fake radio in memory that carries what a v0 packet carries (the send time and the text) from one app to the other. No
 hardware. The relay can go offline (`TestRelay::set_offline`): it cuts every connection, refuses new ones and keeps what it
 stored; its information document stays readable (below).
@@ -203,7 +203,7 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
 
 ### Tests
 
-`src-tauri/tests/radio_transport/` (no hardware):
+`core/crates/domain/tests/radio_transport/` (no hardware):
 
 - `mock.rs`: mock radios exchange text and confirm it, lose it out of range, hear adverts, refuse what doesn't fit, and
   stop when disconnected; Meshtastic mock radios and other presets; mock ports list, open, time out and unplug.
@@ -272,7 +272,7 @@ radio's confirmation came. All of them reach the front end in `MessageRadio`.
 **Tests** (no hardware): `radio::format` against the vectors, refusals, the counter table, 20,000 random inputs and the
 fuzz seeds; `radio::inbox` for each rule and the restored windows; `radio::store` for keys and counters across restarts,
 the contact's keys, messages, the sealed file, a damaged file, and the account's folder; and
-`src-tauri/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
+`core/crates/domain/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
 radios, with replays, forgeries, reflections, strangers, relay copies and a restart refused, and the longest text in one
 text message. The fuzz target is in `core/crates/meshcore/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
 
@@ -335,7 +335,7 @@ retired key refused wherever it comes back, the switch, the radio's contacts and
 `radio::records` over a chat state in memory shared by two or three accounts, or two or three devices of one, and radios
 with a contact list (every row of the table, a group, an entry the radio held already, a full radio, the events that
 read the records again; #167: `adding_a_device_retires_the_records_at_that_commit_and_those_who_share_write_new_ones`,
-`a_removed_device_s_record_goes`); and `src-tauri/tests/radio_records.rs`
+`a_removed_device_s_record_goes`); and `core/crates/domain/tests/radio_records.rs`
 over MDK and a relay with fake MeshCore radios over TCP: the records travel both ways by the epoch alone, each radio holds
 the other's, and a packet sealed with one record's key opens with the key the other took; a new radio; Carol added to the
 direct chat by Bob's other app; and the switch off and on.
@@ -424,7 +424,7 @@ formula and the cap), `radio::store` (confirmation, retry, time-out, restart, th
 chat state in memory and mock radios (reach by internet, radio and why not; the route; a retry that gets through; a
 message that times out after one retry and nothing more; no retry without airtime, once a relay is back, or without a
 radio; after a restart; a duplicate refused), `radio::view` (the wire), `commands::radio` over a runtime and a relay (the
-commands, a scope that ended, the `reach` change when the relay goes), and `src-tauri/tests/radio_sending.rs` over MDK, a
+commands, a scope that ended, the `reach` change when the relay goes), and `core/crates/domain/tests/radio_sending.rs` over MDK, a
 relay and fake MeshCore radios: MDK's liveness makes the chat reachable by radio, a text MDK takes offline goes by radio,
 Bob's app keeps it under MDK's id, his radio confirms it, a mention waits, and the relay copy has the same id; and without
 a radio a text waits.
@@ -465,7 +465,7 @@ then); and the screens (#1032). The fake back end has no radio: `radio` is alway
 page, the neighbors, the chat list row, reading, the relay copy, commands); `commands::conversation` (a radio row in a
 live window over a runtime: its place, fields, unread count, anchoring on it, and reading it re-sends the window);
 `commands::chats` (the preview, the mark, the unread count in the live list and `presentedChatListRow`, and after reading);
-and `src-tauri/tests/radio_sending.rs` over MDK, a relay and fake MeshCore radios: Bob's window and list show Alice's text
+and `core/crates/domain/tests/radio_sending.rs` over MDK, a relay and fake MeshCore radios: Bob's window and list show Alice's text
 received by radio as a row of its own, the preview and one more unread, Alice's shows her own row with the radio's fields,
 and once the relay copy comes Bob's MDK row replaces the radio row under the same id and keeps the mark.
 
@@ -627,7 +627,7 @@ which has no such watch.
 **Tests.** `radio::path` (`a_relay_that_comes_back_after_counting_as_gone_is_told_once`: told once, not for a short
 drop, a relay that keeps failing, or a new relay); `commands::radio`
 (`a_relay_back_after_an_outage_asks_the_connectivity_recovery`: the account's path over a runtime and a relay asks the
-app's recovery once, after the relay is back, and not during the outage); and `src-tauri/tests/radio_sending.rs`
+app's recovery once, after the relay is back, and not during the outage); and `core/crates/domain/tests/radio_sending.rs`
 (`a_relay_back_while_the_network_stayed_up_sends_what_waited_within_seconds`): two apps and a relay on this machine
 (`TestRelay`), the relay first goes quiet (`set_stalled`) on a text sent by the internet, then offline; a text each way
 goes by radio and a mention waits; the relay comes back, nobody calls the network-return path, and the relay copies of
@@ -1010,7 +1010,7 @@ defaulted and never raised, no suggestion outside the limits over every country,
 an incomplete list); `radio::settings_view` (the wire); `radio::path` over mock radios and a chat state shared by two or
 three accounts (`the_settings_are_checked_against_the_law_and_the_contacts_records_and_nothing_is_applied`,
 `applying_sets_the_radio_reads_it_back_and_updates_the_records_and_the_pairing`,
-`a_failed_apply_says_so_and_leaves_the_record_as_it_was`); `tests/radio_transport/meshcore.rs` against the fake
+`a_failed_apply_says_so_and_leaves_the_record_as_it_was`); `core/crates/domain/tests/radio_transport/meshcore.rs` against the fake
 companion radio over TCP (the two frames and the read-back; a refusal at once, too much power, a radio that keeps its
 own); and `src/backend/radio.test.ts` (the fake back end, which knows Denmark only, and the real commands' wire).
 

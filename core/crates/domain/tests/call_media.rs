@@ -9,18 +9,15 @@ use std::sync::Arc;
 
 use cgka_traits::GroupId;
 use marmot_app::AppMessageQuery;
-use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
-use peoples_chat_lib::{
-    calls::{
-        Call, CallProblem, CallService, CallState, MediaEngine, MediaState,
-        fake_media::FakeMedia,
-        screen::{FakeScreen, ScreenSourceKind},
-        signal::Signal,
-        video::I420,
-    },
-    error::CommandError,
-    subscriptions::OpenError,
+use pc_domain::calls::{
+    Call, CallProblem, CallService, CallState, MediaEngine, MediaState,
+    fake_media::FakeMedia,
+    screen::{FakeScreen, ScreenSourceKind},
+    signal::Signal,
+    video::I420,
 };
+use pc_marmot::{error::CommandError, subscriptions::OpenError};
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 
 fn calls_on(client: &Client, engine: Arc<dyn MediaEngine>) -> CallService {
     CallService::start_with_media(

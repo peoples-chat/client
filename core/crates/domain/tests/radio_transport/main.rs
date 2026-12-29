@@ -13,7 +13,7 @@ mod packets;
 
 use std::time::Duration;
 
-use peoples_chat_lib::radio::RadioEvent;
+use pc_domain::radio::RadioEvent;
 use tokio::sync::broadcast;
 
 /// Long enough for a slow machine; only a failure waits this long.

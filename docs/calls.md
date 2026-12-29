@@ -134,7 +134,8 @@ of 2026-12-05):
 4. **iOS: the Objective-C categories.** libwebrtc's Objective-C categories (`NSString+StdString`,
    `RTCAudioSession+Configuration`, 12 objects) define no symbol anything refers to, so a linker loads them only with
    `-ObjC`; without them the factory stops at `+[NSString stringForStdString:]: unrecognized selector` (seen in the
-   simulator). On macOS the app's `build.rs` passes `-ObjC`. On iOS that cannot work: Xcode does the last link, of the
+   simulator). On macOS the app's `build.rs` passes `-ObjC`, and so do those of `pc-calls` and `pc-domain` for their own
+   tests, since a build script's link argument reaches only its own crate's programs. On iOS that cannot work: Xcode does the last link, of the
    Rust library, and `-ObjC` there (as in rustc's own links for iOS) also loads every Tauri plugin's copy of Tauri's
    Swift code, which fails on 246 duplicate symbols. So for iOS targets the step moves the category objects out of the
    archive and joins them (`ld -r`) with a small object that defines `PC_WEBRTC_OBJC_CATEGORIES`, and
@@ -163,7 +164,7 @@ Tests:
 - `src/webrtc-engine.test.ts`: which engine and folder a build gets per target, how objects and symbols are chosen
   (libyuv's `convert.o` kept), and a real rename of a small archive built from three C files; for Windows, the unpack
   command, `webrtc.lib`, members named by path, and a rename of a small COFF library that lld-link then links.
-- `src-tauri/tests/call_media_webrtc.rs`, `a_voice_call_between_two_installations_carries_audio`: two installations,
+- `core/crates/domain/tests/call_media_webrtc.rs`, `a_voice_call_between_two_installations_carries_audio`: two installations,
   each with its database, call each other over a relay with the engine linked: audio both ways.
 
 ## Chosen crate: LiveKit's `libwebrtc` over `webrtc-sys`
@@ -555,11 +556,11 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 - `core/crates/calls/src/media_tests.rs`: `connect` between two fake peer connections: one signal each way, a forged
   certificate refused on the side that checks it, late candidates added, a call that ends or a signal that cannot be
   sent stops it. `sdp.rs`: the fingerprint parser.
-- `src-tauri/tests/call_media.rs` (two clients and a relay on this machine, fake engine, in `npm run verify`): a voice call
+- `core/crates/domain/tests/call_media.rs` (two clients and a relay on this machine, fake engine, in `npm run verify`): a voice call
   connects by itself with one offer and one answer, Mute reaches the other side as silence and back, hang-up closes both
   connections; a call muted while ringing starts muted; a forged certificate fails the call; no microphone, or a lost
   connection, fails it.
-- `src-tauri/tests/call_media_webrtc.rs`, on Google's libwebrtc with a tone instead of the microphone, in
+- `core/crates/domain/tests/call_media_webrtc.rs`, on Google's libwebrtc with a tone instead of the microphone, in
   `npm run verify` since #1048; `npm run test:calls-media` runs only the call tests.
   - Two of the app's peer connections set up by `media::connect`, the signals passed between two call lists: one offer
     and one answer, the certificate checked on both sides, audio both ways at about -13 dBFS (the tone is -10), Mute
@@ -575,7 +576,7 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
     on macOS the npm scripts set `RUST_MIN_STACK` (`with-tools.ts`), which `simctl spawn` does not pass on, so run
     `xcrun simctl spawn <device> launchctl setenv RUST_MIN_STACK 16777216` first (the app's own debug size,
     `executor.rs`). With the default 2 MiB, any test with two installations ends in a bus error (a stack overflow), the
-    call tests without libwebrtc (`tests/calls.rs`) too.
+    call tests without libwebrtc (`core/crates/domain/tests/calls.rs`) too.
 - `src-tauri/tests/ssl_symbols.rs`: no symbol in common between the engine and OpenSSL (above).
 - `src/features/calls/useCall.test.tsx`, `sounds.test.tsx`, and `tests/browser/call-media.spec.ts`: the screens follow
   `media`, Mute reaches the back end, the ringtone and the ringback play and stop.
@@ -634,7 +635,7 @@ Each page reads the account's signals again (a few per call): there is no index 
   its first accept to its last end (`history.rs`). The row type's outcome is `CallLogOutcome`, beside the chat line's
   `CallOutcome` (#997).
 
-Tests: `history_tests.rs` (the rules and paging), `tests/calls.rs`
+Tests: `history_tests.rs` (the rules and paging), `core/crates/domain/tests/calls.rs`
 `the_call_log_reads_every_chats_calls_from_the_stored_signals` (two chats, three installations over a relay),
 `core/crates/domain/src/api/calls_tests.rs` (the wire shapes), `src/backend/callLog.test.ts` (the fake), `src/features/calls/log/*.test.ts*`, and
 `tests/browser/call-log.spec.ts` (screenshots in `evidence/999/`).
@@ -712,10 +713,10 @@ the camera goes on sending.
 
 - `core/crates/calls/src/video.rs`: colours through I420 and back, odd sizes, strides, JPEG in and out, what is refused.
 - `core/crates/domain/src/api/calls_tests.rs`: the pictures' subscription sends only its call's, as JPEGs, at most 15 a second.
-- `src-tauri/tests/call_media.rs`, `the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected` (two
+- `core/crates/domain/tests/call_media.rs`, `the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected` (two
   installations over a relay, fake engine): a picture while it rings goes nowhere, one once connected arrives, Off stops
   them, bad pictures and ended calls are refused.
-- `src-tauri/tests/call_media_webrtc.rs`, `the_camera_s_pictures_go_both_ways_on_the_video_track_without_a_new_offer`
+- `core/crates/domain/tests/call_media_webrtc.rs`, `the_camera_s_pictures_go_both_ways_on_the_video_track_without_a_new_offer`
   (libwebrtc): with the cameras off nothing arrives; on, a red picture arrives red and a blue one blue, each way, with the
   first offer and answer only; off again, nothing more arrives.
 - `src/features/calls/useCallVideo.test.tsx` and `tests/browser/call-video.spec.ts` (the browser's fake camera, two of
@@ -797,11 +798,11 @@ otherwise. The invite's `"group": true` tells the window so; a call of two keeps
   media signals for their member only, a late joiner after it rang out, the fifth refused, two joining at once with the
   later one out, leaving, declining and joining again, everyone declining, a caller left alone, a removed member, a
   ringing call whose caller stopped, a joiner whose clock is behind.
-- `src-tauri/tests/call_mesh.rs` (three and four installations over a relay on this machine, fake engine, no public
+- `core/crates/domain/tests/call_mesh.rs` (three and four installations over a relay on this machine, fake engine, no public
   relays): three connect each to each with three offers and three answers and no late candidates, hear each other, one
   mutes, the caller leaves and the other two go on, the last leaving ends it for everyone; four with one who declines and
   joins late (twelve connections), then one removed from the group mid-call, dropped by the others, whose own call ends.
-- `src-tauri/tests/call_media_webrtc.rs`, `a_group_call_of_three_installations_carries_audio_each_to_each`: the same on
+- `core/crates/domain/tests/call_media_webrtc.rs`, `a_group_call_of_three_installations_carries_audio_each_to_each`: the same on
   Google's libwebrtc, each hears each of the others' tone.
 - `core/crates/calls/src/line.rs`, `signal.rs`, `core/crates/domain/src/api/calls_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
   `src/backend/calls.test.ts`, and `tests/browser/call-group.spec.ts` (the screenshots in `evidence/1013/`).
@@ -850,7 +851,7 @@ Noise has no calls; the members, who may add more, and Add members are White Noi
 Tests: `core/crates/calls/src/ring_again_tests.rs` (machines passing each other's signals: one who declined and one who
 rang out ring again and join; a caller alone keeps the call; a member added mid-call rings, joins and connects with
 each; one who lets it ring out can join through the banner; refusals; duplicates and a busy member),
-`src-tauri/tests/call_mesh.rs` `ring_again_rings_one_who_declined_and_a_member_added_mid_call` (four installations over
+`core/crates/domain/tests/call_mesh.rs` `ring_again_rings_one_who_declined_and_a_member_added_mid_call` (four installations over
 a relay on this machine: Dave, added mid-call, rings on the ring again and connects with Alice and Bob; Carol, who
 declined, joins too), `signal.rs` (the wire shape), `src/features/calls/useCall.test.tsx`, `AddPeopleSheet.test.ts`,
 `machine.test.ts`, and `tests/browser/call-add-people.spec.ts` (screenshots in `evidence/1067/`).
@@ -912,7 +913,7 @@ trait, the sources, a fake), `screen_mac.rs` (macOS), `mod.rs` (`share_screen`, 
 - `core/crates/calls/src/screen.rs`: no screen sharing where there is none, a stopped capture sends nothing, a refusal.
 - `core/crates/calls/src/screen_mac.rs`: on a Mac that allows the app to record the screen, the first display is offered
   and a picture arrives. Without that permission the test returns without asking (on the factory's Mac it returns).
-- `src-tauri/tests/call_media.rs`, `a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it_stops` (two
+- `core/crates/domain/tests/call_media.rs`, `a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it_stops` (two
   installations over a relay, fake engine and fake screen): nothing while it rings; the camera's green, then the
   screen's colours at 1152×720 on the other side; camera pictures and Off ignored while sharing; a window in place of
   the screen; Stop leaves the camera as its switch says; a closed window, a missing source, a refusal, and the end of the

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/messages.rs, on this app's radio
-// path over MDK (src/radio/, wired as tests/radio_sending.rs and ../core/crates/domain/src/radio/scope.rs wire it). Brian allowed taking the
+// path over MDK (src/radio/, wired as core/crates/domain/tests/radio_sending.rs and ../core/crates/domain/src/radio/scope.rs wire it). Brian allowed taking the
 // radio code from main (2026-12-03). White Noise has no radio.
 //! The over-the-air tests: two apps, each with its own MDK runtime and radio path, on the lab's first two USB radios or
 //! the pair the command line chose, one of which may be the Bluetooth radio through the Mac's bridge.

@@ -13,11 +13,11 @@ use meshcore_rs::MeshCore;
 use meshcore_rs::commands::CommandHandler;
 use meshcore_rs::events::{Contact, EventDispatcher};
 use meshcore_rs::reader::MessageReader;
-use peoples_chat_fake_radio::{Config, FakeRadio, Settings, SettingsAnswer, pair, put_in_range};
-use peoples_chat_lib::radio::{
+use pc_domain::radio::{
     ContactKind, MAX_TEXT_BYTES, Mesh, MeshCoreRadio, Radio, RadioContact, RadioError, RadioEvent,
     RadioSettings, Sent,
 };
+use peoples_chat_fake_radio::{Config, FakeRadio, Settings, SettingsAnswer, pair, put_in_range};
 use tokio::sync::mpsc;
 
 use crate::next_event;
@@ -765,7 +765,7 @@ async fn a_radio_that_refuses_settings_is_reported_at_once_and_keeps_its_own() {
 /// The radio log (#498): each settings command the app sends, and the radio's answer, OK or ERROR.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_radio_log_tells_each_settings_command_and_its_answer() {
-    use peoples_chat_lib::radio::radio_log;
+    use pc_domain::radio::radio_log;
 
     if !crate::alone("meshcore::the_radio_log_tells_each_settings_command_and_its_answer").await {
         return;

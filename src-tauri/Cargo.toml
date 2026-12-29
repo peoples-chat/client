@@ -43,7 +43,7 @@ default = ["calls-media"]
 # The call media engine, Google's libwebrtc (pc-calls' src/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
 # call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does
 # not collide with SQLCipher's OpenSSL: scripts/webrtc-engine.ts prepares it, build.rs checks it (docs/calls.md).
-calls-media = ["pc-calls/calls-media"]
+calls-media = ["pc-calls/calls-media", "pc-domain/calls-media"]
 # The updater of the direct downloads (docs/updates.md): only the jobs that build the .dmg, the Windows installer and the
 # AppImage may pass it, never the Mac App Store's or a phone's. Off by default, so a forgotten flag leaves it out. A release
 # build with it does not compile while tauri.updater.conf.json has the placeholder key (build.rs, #511).
@@ -57,7 +57,6 @@ toml = "0.9"
 # The radio transport's trait is held as `dyn Radio`, of one mesh or another (src/radio/). MDK and Tauri link the version.
 async-trait = "0.1"
 base64 = "0.22"
-cgka-traits = { workspace = true }
 # What a scheme answers the web view with. Tauri speaks in this crate's types and links this version already.
 http = "1"
 # The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
@@ -66,10 +65,6 @@ hex = "0.4"
 # What the radio's modules note (src/radio/), as pc-meshcore and meshcore-rs themselves do. The version Tauri and
 # meshcore-rs link.
 log = "0.4"
-marmot-account = { workspace = true }
-marmot-app = { workspace = true }
-# The fork and revision MDK uses: marmot-account's secret store trait names its key type.
-nostr = { workspace = true }
 # Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
 # pc-domain's calls/ sends and hears the signals for an account; the feature of the engine is chosen here.
 pc-calls = { path = "../core/crates/calls" }
@@ -80,13 +75,8 @@ pc-marmot = { path = "../core/crates/marmot" }
 pc-domain = { path = "../core/crates/domain" }
 # The core as Tauri has it: the commands, the channels, the events and the schemes (../core/crates/tauri).
 pc-tauri = { path = "../core/crates/tauri" }
-percent-encoding = "2.3"
 serde = { workspace = true }
 serde_json = { workspace = true }
-# The ids MDK gives secrets that are not an account's own key. MDK links it too.
-sha2 = "0.10"
-# Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
-storage-sqlite = { workspace = true }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # "Open link": the system's browser, on every platform. Tauri's own plugin; its scope allows http and https only
 # (capabilities/main.json).
@@ -104,8 +94,6 @@ tauri-plugin-share = { path = "../plugins/share" }
 # The phone's own call screen and call audio (CallKit, Android's ConnectionService): see plugins/call/README.md.
 tauri-plugin-call = { path = "../plugins/call" }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-# A notification's reply is cut between characters as the user sees them. Tauri links the same version already.
-unicode-segmentation = "1.13"
 url = "2.5"
 zeroize = "1"
 
@@ -205,15 +193,13 @@ split-debuginfo = "packed"
 strip = "symbols"
 
 [dev-dependencies]
+# What the examples here name of MDK (examples/verify_radio, search_timing.rs), until they are the core's too. The app itself names none of them: it has the core for that.
+cgka-traits = { workspace = true }
+marmot-app = { workspace = true, features = ["test-support"] }
+nostr = { workspace = true }
 # MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full
 # fsync per commit, which made up most of the test time here. Nothing happens in the app: it never calls it.
 storage-sqlite = { workspace = true, features = ["test-support"] }
-marmot-app = { workspace = true, features = ["test-support"] }
-# A relay in the test's own process. MDK builds the same crate with the same feature.
-nostr-sdk = { workspace = true, features = ["local-relay"] }
-# The relays the two spikes build for themselves (tests/handle_spike.rs, nickname_spike.rs). The crate and version the
-# two-client tests' relay in pc-testkit has, as MDK's own tests.
-nostr-relay-builder = "0.44"
 tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
@@ -224,7 +210,7 @@ peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
 # subscriptions read from a scripted one (subscriptions::testing).
 pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
-# The relay and the clients of the two-client tests (tests/, examples/verify_radio).
+# The relay and the clients of the two-client tests (examples/verify_radio, media/write/draft_tests.rs).
 pc-testkit = { path = "../core/crates/testkit" }
 # A chat row as MDK gives it, for the tests of the areas that are still here.
 pc-domain = { path = "../core/crates/domain", features = ["test-support"] }

@@ -2,28 +2,28 @@
 // This app's own (docs/calls.md, "Media"), from the calls spike's calls (calls-spike/tests/spike.rs). Pika carries call
 // media over MoQ, and White Noise has no calls.
 //! The app's media engine on Google's libwebrtc. Each side sends a tone instead of its microphone (factory machines have
-//! none) and measures what arrives. With the feature `calls-media`, on by default: `npm run verify` runs them, and
+//! none) and measures what arrives. With the feature `calls-media`, which the app turns on: `npm run verify` runs them, and
 //! `npm run test:calls-media` runs only the call tests (docs/calls.md, "How a build gets the engine").
 //!
 //! - Two peer connections set up by `media::connect`, their signals passed between two call lists as the chat would
 //!   pass them: one offer, one answer, the certificate checked, audio both ways, Mute.
 //! - Two such calls in a row on one engine, as the app's one engine per process makes them: each carries audio.
 //! - The same call between two installations over a relay, through MDK, audio both ways. It needs libwebrtc's BoringSSL
-//!   renamed apart from SQLCipher's OpenSSL (docs/calls.md; tests/ssl_symbols.rs).
+//!   renamed apart from SQLCipher's OpenSSL (docs/calls.md; the app's tests/ssl_symbols.rs).
 #![cfg(feature = "calls-media")]
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cgka_traits::GroupId;
-use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
-use peoples_chat_lib::calls::{
+use pc_domain::calls::{
     Call, CallDirection, CallList, CallService, CallSignal, CallState, MediaEngine, MediaSession,
     MediaState, Participant, RemoteMedia,
     media::connect,
     video::I420,
     webrtc::{AudioInput, Engine, Options},
 };
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 use tokio::sync::watch;
 
 /// The engine of this process, as the app has one: no STUN, as one machine needs none. Both sides of a call in one

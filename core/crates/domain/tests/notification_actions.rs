@@ -6,12 +6,12 @@
 
 use std::time::Duration;
 
+use pc_domain::notify::{
+    actions::{Operation, ReadDone},
+    local::run_action,
+};
 use pc_domain::ports::notifier::Route;
 use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
-use peoples_chat_lib::plugins::notify::{
-    actions::{Operation, ReadDone},
-    run_action,
-};
 
 const DEADLINE: Duration = Duration::from_secs(40);
 
