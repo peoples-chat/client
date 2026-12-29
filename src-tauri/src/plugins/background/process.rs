@@ -13,9 +13,17 @@ use std::sync::{
 use tokio::sync::watch;
 
 use super::network::{NetworkEvent, NetworkState, NetworkTracker};
-use crate::{connectivity, runtime::AppRuntime};
+use crate::{connectivity::Connectivity, runtime::AppRuntime};
 
 static OWNER: OnceLock<AppRuntime> = OnceLock::new();
+
+/// The process's recovery of the connection, which the service can start before there is a core.
+static CONNECTIVITY: LazyLock<Connectivity> = LazyLock::new(Connectivity::default);
+
+/// The process's recovery of the connection: the core is built with it, and `follow_network` tells it.
+pub(crate) fn connectivity() -> Connectivity {
+    CONNECTIVITY.clone()
+}
 
 /// The process's runtime owner: the one made first, by the service or by Tauri's setup. It outlives the activity:
 /// `runtime::launch::RuntimeKeeper` keeps the process, and the runtime running, when the activity goes.
@@ -142,14 +150,15 @@ pub(crate) fn follow_network(runtime: AppRuntime) {
     if STARTED.set(()).is_err() {
         return;
     }
-    connectivity::follow(runtime);
+    let connectivity = connectivity();
+    connectivity.follow(runtime);
     let mut states = networks();
     tauri::async_runtime::spawn(async move {
         let mut seen = 0;
         loop {
             let restored = states.borrow_and_update().restored;
             if returned(restored, &mut seen) {
-                connectivity::network_returned();
+                connectivity.network_returned();
             }
             if states.changed().await.is_err() {
                 return;

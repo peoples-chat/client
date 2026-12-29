@@ -601,7 +601,7 @@ the relay was gone) were left to MDK alone.
 **How the app notices.** By the signal that took the chat to radio: MDK's relay liveness (`subscribe_relay_liveness`),
 which the radio path follows ([reach](#reach-path-and-confirmation-1029)). A relay counts as gone after `DOWN_AFTER`
 (10 s) unconnected; when one that had counted as gone is `connected` again, the path (`RadioPath::on_relays_back`) tells
-the app, which runs the same recovery as for the network's return (`connectivity::relays_returned`): one at a time, a
+the app, which runs the same recovery as for the network's return (`Connectivity::relays_returned`): one at a time, a
 newer request starting afresh, retried up to four times. A short drop, a relay that keeps failing, or a relay added to the
 account asks nothing.
 
@@ -857,10 +857,10 @@ A text that comes over the radio is notified as any message is, with "· by radi
 radio; the notification is its notification of a message in a direct chat ([notifications.md](notifications.md)).
 
 **The way.** `RadioPath::receive` hands each text that passes the inbox, and whose relay copy MDK doesn't have yet, to its
-`on_text_received` hook (`TextReceived`). The account's scope (`radio/scope.rs`) points it at `radio::notice::text_received`,
-with the sender's name as MDK knows it (`display_name_for_account_id`). That builds the `NotificationUpdate` MDK would make
-for the message (`notify::radio::radio_update`: a direct chat, MDK's message id, the sender, the text, the sender's time)
-and hands it to the same code as MDK's notifications:
+`on_text_received` hook (`TextReceived`). The account's scope (`radio/scope.rs`) builds the `NotificationUpdate` MDK would
+make for the message (`notify::radio::radio_update`: a direct chat, MDK's message id, the sender as MDK knows their name
+by `display_name_for_account_id`, the text, the sender's time) and hands it to the core's notices (`ports::Notices`), which
+in the app is the same code as MDK's notifications:
 
 | Where | Code | Shown by |
 | --- | --- | --- |
@@ -904,7 +904,7 @@ Design audit P14, boards 1.5.2 and 1.8.8. White Noise has no radio; the rule is 
 radio's link is up, and no relay is reachable (the internet as reach counts it, [above](#reach-path-and-confirmation-1029)).
 The path tells its `on_carrying` hook when that changes (on each report of the relays, each change of the radio or its
 link, and every `REACH_REFRESH`), and `false` when it ends; the account's scope points the hook at
-`radio::background::carriers()`, which counts the paths that carry them and publishes whether any does.
+the core's `Carriers` (`radio::background`), which counts the paths that carry them and publishes whether any does.
 
 **The lifecycle** (`plugins/lifecycle/scene.rs`, `SceneRuntimeAction::KeepForRadio`):
 

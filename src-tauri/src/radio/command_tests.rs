@@ -108,6 +108,13 @@ impl Kit {
         scope.expect("activate").id().wire()
     }
 
+    /// The recovery of the connection that the scope's radio path asks.
+    fn connectivity(&self, scope: U64Text) -> crate::connectivity::Connectivity {
+        let session = self.app.state::<SessionState>();
+        let scope = session.scope(scope.into()).expect("the scope");
+        scope.around().connectivity.clone()
+    }
+
     async fn state(&self, scope: U64Text) -> Result<RadioState, OpenError> {
         radio_state(scope, self.app.state(), self.app.state(), self.app.state()).await
     }
@@ -295,7 +302,8 @@ async fn a_relay_back_after_an_outage_asks_the_connectivity_recovery() {
     let kit = Kit::new().await;
     let account = kit.account().await;
     let scope = kit.activate(&account).await;
-    crate::connectivity::follow(kit.owner.clone());
+    let connectivity = kit.connectivity(scope);
+    connectivity.follow(kit.owner.clone());
     let group = "ab".repeat(32);
     let reach_until = async |expected: &str| {
         let deadline = Instant::now() + Duration::from_secs(60);
@@ -313,21 +321,21 @@ async fn a_relay_back_after_an_outage_asks_the_connectivity_recovery() {
     kit.relay.set_offline(true);
     reach_until("unreachable").await;
     // The start of the runtime may have asked already; the outage asks nothing.
-    let before = crate::connectivity::requested();
+    let before = connectivity.requested();
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(crate::connectivity::requested(), before);
+    assert_eq!(connectivity.requested(), before);
 
     kit.relay.set_offline(false);
     let back = Instant::now();
     reach_until("internet").await;
-    while crate::connectivity::requested() == before {
+    while connectivity.requested() == before {
         assert!(
             back.elapsed() < Duration::from_secs(15),
             "the recovery was not asked for"
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(crate::connectivity::requested(), before + 1);
+    assert_eq!(connectivity.requested(), before + 1);
 }
 
 /// A phone suspends the app: MDK's runtime stops, the scope lets go of the radio path and all it held of that runtime, and

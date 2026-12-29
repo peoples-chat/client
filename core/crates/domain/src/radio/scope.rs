@@ -23,7 +23,9 @@ use super::{
     overlay::{RadioOverlay, RadioShared},
 };
 use crate::error::CommandError;
-use crate::notify::radio::Receiver;
+use crate::notify::radio::{Receiver, radio_update};
+use crate::ports::CoreEvent;
+use crate::radio::notice::RadioContactInRange;
 use crate::runtime::OpenRuntime;
 use crate::scope::AccountScope;
 use crate::subscriptions::{Received, SubscriptionSource};
@@ -164,25 +166,30 @@ async fn open_path(
         shared.updates().clone(),
     );
     // A relay that comes back while the network stayed up wakes what waited and catches up, as the network's return does.
-    path.on_relays_back(Arc::new(crate::connectivity::relays_returned));
+    let around = scope.around().clone();
+    let connectivity = around.connectivity.clone();
+    path.on_relays_back(Arc::new(move || connectivity.relays_returned()));
     // A contact that comes within radio range while the internet is down, for those who asked (#1046).
-    let owner = account.clone();
+    let (owner, events) = (account.clone(), Arc::clone(&around.events));
     path.on_contact_in_range(Arc::new(move |arrival| {
-        super::notice::contact_in_range(&owner, arrival);
+        events.tell(CoreEvent::RadioContactInRange(RadioContactInRange::new(
+            &owner, arrival,
+        )));
     }));
     // A text that came over the radio is notified as a message, once; its relay copy is not (#1047).
     let receiver = Receiver {
         account_ref: scope.account().account_ref.clone(),
         account_id_hex: account.clone(),
     };
-    let names = open.runtime.clone();
+    let (names, notices) = (open.runtime.clone(), Arc::clone(&around.notices));
     path.on_text_received(Arc::new(move |received| {
         let sender_name = names.display_name_for_account_id(&received.sender);
-        super::notice::text_received(&receiver, received, sender_name);
+        // Marked "by radio", as a message of the direct chat.
+        notices.radio_text(radio_update(&receiver, received, sender_name));
     }));
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
     // While the radio carries the messages, an iPhone keeps the runtime and this path open in the background (#1069).
-    path.on_carrying(super::background::carriers().hook());
+    path.on_carrying(around.carriers.hook());
     let liveness = Arc::new(liveness);
     scope.own(tokio::spawn(follow(
         Arc::downgrade(&records),

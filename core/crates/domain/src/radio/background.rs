@@ -2,9 +2,10 @@
 // White Noise has no radio; this is the app's own (#1069, design audit P14).
 //! Whether a radio carries the messages anywhere in the app: some account's radio path has its paired radio's link up
 //! while no relay is reachable ([`RadioPath::carries_messages`](super::RadioPath::carries_messages)). On an iPhone the
-//! runtime stays open in the background while it does (`plugins/lifecycle`). See docs/radio.md.
+//! runtime stays open in the background while it does (`plugins/lifecycle`). The core has one: every account's radio
+//! path tells it (`radio::scope`). See docs/radio.md.
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
@@ -53,13 +54,6 @@ impl Carriers {
     pub fn any(&self) -> watch::Receiver<bool> {
         self.0.any.subscribe()
     }
-}
-
-static APP: LazyLock<Carriers> = LazyLock::new(Carriers::default);
-
-/// The app's own: every account's radio path tells it (`radio::scope`).
-pub fn carriers() -> &'static Carriers {
-    &APP
 }
 
 #[cfg(test)]

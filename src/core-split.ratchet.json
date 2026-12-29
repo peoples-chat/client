@@ -504,5 +504,48 @@
       "src/features/devices/presentation.ts",
       "maxLabelBytes"
     ]
-  ]
+  ],
+  "coreStatics": {
+    "core/crates/calls/src/android.rs": {
+      "JAVA": "The Java VM and the application context of the process, for the media engine.",
+      "START": "The start of the media engine, which the process has one of."
+    },
+    "core/crates/calls/src/media.rs": {
+      "ENGINE": "The media engine: libwebrtc has one factory, one microphone and one loudspeaker in a process."
+    },
+    "core/crates/calls/src/webrtc.rs": {
+      "PC_WEBRTC_OBJC_CATEGORIES": "A symbol of the linked libwebrtc, not state."
+    },
+    "core/crates/domain/src/chats/invites/store.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/chats/people/fetch.rs": {
+      "LOOKUPS": "How many name lookups run at a time in the process, whichever core asks."
+    },
+    "core/crates/domain/src/conversation/link_previews/settings.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/identity/accounts/mod.rs": {
+      "TURN": "For tests only (feature test-support): tests that open a runtime take turns."
+    },
+    "core/crates/domain/src/notify/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/updates/store.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/marmot/src/executor.rs": {
+      "HANDLE": "The runtime that tasks are started on. A process has one.",
+      "OWN": "The same for a test, which names none."
+    },
+    "core/crates/meshcore/src/radio_log.rs": {
+      "ALSO": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "BRIDGE": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "CURRENT": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "MIRROR": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only."
+    },
+    "core/crates/meshcore/src/settings.rs": {
+      "BUNDLED": "The radio presets that come with the build, read once. They never change."
+    }
+  }
 }

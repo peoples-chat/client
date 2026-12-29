@@ -1,38 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no calls. Design audit P3 (boards 1.8.8, 1.7.2, 2.1.6): "Missed call from {name}" on every platform.
 //! The notification of a missed call: each account's calls are followed from their start ([`super::missed`] says which
-//! were missed), and each missed one is handed to the notifications, as a text that came over the radio is
-//! (radio/notice.rs): on a phone through the plugin notify, on a computer through the desktop integration, as the start
-//! of the app says (launch.rs). The gates and the words are `notify::calls`.
+//! were missed), and each missed one is handed to the core's notices (`ports::Notices`), as a text that came over the
+//! radio is: in the app on a phone through the plugin notify, on a computer through the desktop integration
+//! (launch.rs). The gates and the words are `notify::calls`.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
-use super::{
-    CallService,
-    missed::{MissedCall, MissedCalls},
-};
+use super::{CallService, missed::MissedCalls};
 use crate::{
     notify::radio::Receiver,
     people::{directory::blocking, types::cached_identities},
+    ports::Notices,
     runtime::AppRuntime,
 };
 
-/// What is done with a missed call: one for the process, until the notices are a port (docs/core-split/README.md,
-/// P2.2).
-type Hook = Box<dyn Fn(Receiver, MissedCall) + Send + Sync>;
-
-static MISSED: OnceLock<Hook> = OnceLock::new();
-
-/// From now on `notify` is given the missed calls of every account. Before any account's calls start. The first call
-/// decides.
-pub fn on_missed_call(notify: impl Fn(Receiver, MissedCall) + Send + Sync + 'static) {
-    if MISSED.set(Box::new(notify)).is_ok() {
-        super::on_service_started(follow);
-    }
+/// What follows an account's calls for `notices`, which is given each missed one: for a core's
+/// [`CallFollowers`](super::CallFollowers), before any account's calls start.
+pub fn missed_calls(
+    notices: Arc<dyn Notices>,
+) -> impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static {
+    move |service| follow(service, Arc::clone(&notices))
 }
 
 /// Follows `service` until the scope ends.
-fn follow(service: &Arc<CallService>) -> Box<dyn FnOnce() + Send> {
+fn follow(service: &Arc<CallService>, notices: Arc<dyn Notices>) -> Box<dyn FnOnce() + Send> {
     let (account_ref, account_id_hex) = service.account();
     let receiver = Receiver {
         account_ref,
@@ -44,9 +36,7 @@ fn follow(service: &Arc<CallService>) -> Box<dyn FnOnce() + Send> {
         loop {
             let list = changes.borrow_and_update().clone();
             for call in missed.follow(&list) {
-                if let Some(notify) = MISSED.get() {
-                    notify(receiver.clone(), call);
-                }
+                notices.missed_call(receiver.clone(), call);
             }
             if changes.changed().await.is_err() {
                 return;

@@ -133,7 +133,7 @@ src/                    Front end
 src-tauri/              Back end
   src/commands/         One module per area: the contract with the front end
   src/runtime/          The marmot-app runtime's start and end with the app
-  src/launch.rs         Builds the core over the runtime, and makes what it tells Tauri events
+  src/launch.rs         Builds the core over the runtime, makes what it tells Tauri events, and shows its notices
   src/calls/            The phone's call screen
   src/radio/            The radio's ports on this device
   src/…/                Per area, what still names Tauri, and the tests of its commands

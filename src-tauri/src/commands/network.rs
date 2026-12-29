@@ -33,9 +33,9 @@ use crate::{
 /// system tells of the network itself (Android), this does nothing. See docs/network.md.
 #[tauri::command]
 #[specta::specta]
-pub fn connectivity_restored() {
+pub fn connectivity_restored(core: State<'_, pc_domain::Core>) {
     if crate::plugins::background::web_view_tells_the_network() {
-        crate::connectivity::network_returned();
+        core.connectivity().network_returned();
     }
 }
 

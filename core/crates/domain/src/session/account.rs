@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::JoinHandle;
 
+use super::Around;
 use crate::{
     calls::CallSlot,
     emoji::installs::EmojiInstalls,
@@ -51,6 +52,8 @@ pub struct AccountScope {
     id: ScopeId,
     account: ScopeAccount,
     registry: SubscriptionRegistry,
+    /// What the scope reaches of its core.
+    around: Around,
     drafts: DraftRevisions,
     sends: SendOrder,
     pictures: HeldPictures,
@@ -85,11 +88,16 @@ impl From<&AccountScope> for AccountScopeInfo {
 }
 
 impl AccountScope {
-    pub(super) fn new(account: ScopeAccount, registry: SubscriptionRegistry) -> Self {
+    pub(super) fn new(
+        account: ScopeAccount,
+        registry: SubscriptionRegistry,
+        around: Around,
+    ) -> Self {
         Self {
             id: registry.open_scope(),
             account,
             registry,
+            around,
             drafts: DraftRevisions::default(),
             sends: SendOrder::default(),
             pictures: HeldPictures::default(),
@@ -100,6 +108,11 @@ impl AccountScope {
             calls: CallSlot::default(),
             owned: Mutex::default(),
         }
+    }
+
+    /// What the scope reaches of the core it is in.
+    pub fn around(&self) -> &Around {
+        &self.around
     }
 
     /// The account's calls: started by commands/calls.rs, and ended with the scope.

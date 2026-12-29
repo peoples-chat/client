@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     calls::{
-        self, CallService, CallState,
+        CallService, CallState,
         system::{Action, SystemCalls, Taken, named},
     },
     events::CallAudioChanged,
@@ -203,7 +203,8 @@ pub(crate) fn launch(app: &AppHandle) {
     });
     app.manage(Arc::clone(&bridge));
     let attaching = Arc::clone(&bridge);
-    calls::on_service_started(move |service| attaching.attach(service));
+    app.state::<pc_domain::Core>()
+        .on_call_service_started(move |service| attaching.attach(service));
 
     let (plugin, handle, hearing) = (app.system_call(), app.clone(), Arc::clone(&bridge));
     tauri::async_runtime::spawn(async move {

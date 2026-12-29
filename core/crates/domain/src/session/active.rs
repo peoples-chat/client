@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{AccountScope, ScopeAccount};
+use super::{AccountScope, Around, ScopeAccount};
 use crate::subscriptions::{OpenError, ScopeId, SubscriptionRegistry};
 
 #[derive(Default)]
@@ -31,13 +31,21 @@ pub struct SwitchRequest(u64);
 #[derive(Clone)]
 pub struct SessionState {
     registry: SubscriptionRegistry,
+    around: Around,
     active: Arc<Mutex<Active>>,
 }
 
 impl SessionState {
+    /// A session of its own, in no core: what its scopes reach of a core is theirs alone, and tells nothing.
     pub fn new(registry: SubscriptionRegistry) -> Self {
+        Self::in_core(registry, Around::default())
+    }
+
+    /// The session of a core, whose scopes reach `around` of it.
+    pub fn in_core(registry: SubscriptionRegistry, around: Around) -> Self {
         Self {
             registry,
+            around,
             active: Arc::default(),
         }
     }
@@ -75,7 +83,11 @@ impl SessionState {
         if active.ticket != ticket {
             return Err(OpenError::SCOPE_CLOSED);
         }
-        let scope = Arc::new(AccountScope::new(account, self.registry.clone()));
+        let scope = Arc::new(AccountScope::new(
+            account,
+            self.registry.clone(),
+            self.around.clone(),
+        ));
         active.scope = Some(scope.clone());
         Ok(scope)
     }

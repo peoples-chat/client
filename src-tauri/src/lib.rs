@@ -121,18 +121,16 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             e2e::keep_awake(app.handle());
             runtime::launch::launch(app.handle(), host);
+            // Every area's state, for what follows here and for the commands. Nothing of it runs yet. With it, on every
+            // platform: a missed call is notified (design audit P3), and so is a text that comes over the radio, as a
+            // message (#1047).
+            let core = launch::core(app.handle());
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.
             plugins::call::launch(app.handle());
-            // So is the notification of a missed call (design audit P3), on every platform.
-            launch::missed_calls(app.handle());
             plugins::notify::launch(app.handle());
-            // A text that comes over the radio is notified as a message (#1047), on every platform.
-            launch::radio_texts(app.handle());
             plugins::share::launch(app.handle());
-            // Every area's state, for what follows here and for the commands. Nothing of it runs yet.
-            let core = launch::core(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());

@@ -13,7 +13,7 @@ pub mod recovery;
 use std::{
     future::Future,
     sync::{
-        OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
@@ -103,7 +103,7 @@ impl Recovery {
     }
 }
 
-/// Recovers over the process's runtime.
+/// Recovers over the app's runtime.
 struct RuntimeRecovery(AppRuntime);
 
 impl Recover for RuntimeRecovery {
@@ -126,45 +126,51 @@ impl Recover for RuntimeRecovery {
     }
 }
 
-/// The process's coordinator. On Android the background service can make it before Tauri starts.
-static RECOVERY: OnceLock<Recovery> = OnceLock::new();
+/// One app's coordinator, and whether it runs yet. A handle: its copies are the same one. The core has one; on Android
+/// the background service can make it and start it before Tauri starts, and the core is then given that one.
+#[derive(Clone, Default)]
+pub struct Connectivity(Arc<Following>);
 
-/// Runs recoveries over the runtime from now on, as long as the process lives. Once per process; later calls do
-/// nothing.
-pub fn follow(runtime: AppRuntime) {
-    let mut first = false;
-    let recovery = RECOVERY.get_or_init(|| {
-        first = true;
-        Recovery::default()
-    });
-    if !first {
-        return;
+#[derive(Default)]
+struct Following {
+    recovery: Recovery,
+    started: OnceLock<()>,
+}
+
+impl Connectivity {
+    /// Runs recoveries over the runtime from now on, as long as the process lives. Once; later calls do nothing.
+    pub fn follow(&self, runtime: AppRuntime) {
+        if self.0.started.set(()).is_err() {
+            return;
+        }
+        // White Noise's Android app catches up only when the network returns; its service keeps the runtime running.
+        #[cfg(not(target_os = "android"))]
+        follow_starts(runtime.clone(), self.clone());
+        let following = Arc::clone(&self.0);
+        crate::executor::spawn(async move {
+            following.recovery.serve(RuntimeRecovery(runtime)).await;
+        });
     }
-    // White Noise's Android app catches up only when the network returns; its service keeps the runtime running.
-    #[cfg(not(target_os = "android"))]
-    follow_starts(runtime.clone(), recovery);
-    crate::executor::spawn(recovery.serve(RuntimeRecovery(runtime)));
-}
 
-/// The network came back: wake the outbound queue and catch up. Nothing before `follow`.
-pub fn network_returned() {
-    if let Some(recovery) = RECOVERY.get() {
-        recovery.ask(true);
+    /// The network came back: wake the outbound queue and catch up. Nothing before `follow`.
+    pub fn network_returned(&self) {
+        if self.0.started.get().is_some() {
+            self.0.recovery.ask(true);
+        }
     }
-}
 
-/// A relay that had gone is connected again while the network stayed up (the radio path sees it in MDK's relay liveness,
-/// #1042): the same recovery as for the network's return, as the system reports no change. Nothing before `follow`.
-pub fn relays_returned() {
-    network_returned();
-}
+    /// A relay that had gone is connected again while the network stayed up (the radio path sees it in MDK's relay
+    /// liveness, #1042): the same recovery as for the network's return, as the system reports no change. Nothing before
+    /// `follow`.
+    pub fn relays_returned(&self) {
+        self.network_returned();
+    }
 
-/// How many recoveries the process's coordinator was asked for: for tests of what asks.
-#[cfg(any(test, feature = "test-support"))]
-pub fn requested() -> u64 {
-    RECOVERY
-        .get()
-        .map_or(0, |recovery| recovery.generations.requested())
+    /// How many recoveries the coordinator was asked for: for tests of what asks.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn requested(&self) -> u64 {
+        self.0.recovery.generations.requested()
+    }
 }
 
 /// Whether the state is a start of the runtime not seen yet. Each generation that reaches `running` is one.
@@ -179,14 +185,14 @@ fn started(state: &RuntimeState, seen: &mut Option<u32>) -> bool {
 
 /// A catch-up after each start of the runtime, as iOS does after each return to the foreground.
 #[cfg_attr(target_os = "android", allow(dead_code))]
-fn follow_starts(runtime: AppRuntime, recovery: &'static Recovery) {
+fn follow_starts(runtime: AppRuntime, connectivity: Connectivity) {
     let mut states = runtime.subscribe();
     crate::executor::spawn(async move {
         let mut seen = None;
         loop {
             let state = *states.borrow_and_update();
             if started(&state, &mut seen) {
-                recovery.ask(false);
+                connectivity.0.recovery.ask(false);
             }
             if states.changed().await.is_err() {
                 return;

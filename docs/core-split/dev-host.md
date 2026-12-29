@@ -155,7 +155,7 @@ phone or a computer.
 | `/?diagnostics=ask` | `diagnostics` | a setting |
 | a paired radio, a contact in range | `radio` | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` |
 | the lock, Touch ID | `owner` | `OwnerAuth` |
-| going offline | `host.network.offline()` | `Connectivity` |
+| going offline | `host.network.offline()` | `Network` |
 
 The fakes are in `core/crates/devhost/src/platform/`, one file for each port. They are the scripted implementations of
 `pc-testkit`, with options.

@@ -3,5 +3,7 @@
 //! what to do, never whether. The app implements each over Tauri and the system; a test with a script.
 
 pub mod events;
+pub mod notices;
 
 pub use events::{CoreEvent, EventSink};
+pub use notices::{NoNotices, Notices};

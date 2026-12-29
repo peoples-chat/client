@@ -111,6 +111,39 @@ describe("G1: a crate of the core names only what the plan allows", () => {
   });
 });
 
+describe("G9: one app's state is not in a static", () => {
+  /** The core's own code: not its tests, not what only tests link. */
+  const core = walk("core/crates").filter(
+    (path) =>
+      path.endsWith(".rs") &&
+      !/^core\/crates\/(testkit|fake-radio)\//.test(path) &&
+      !/(^|\/)(tests|mock)\//.test(path) &&
+      !/(tests|testing)\.rs$/.test(path),
+  );
+
+  it("has every static of the core on the list, with why every core may share it", () => {
+    const found: Record<string, string[]> = {};
+    for (const path of core) {
+      const names = [...readFileSync(path, "utf8").matchAll(/^\s*(?:pub(?:\([a-z]+\))? )?static (?:mut )?([A-Z][A-Z0-9_]*)\s*:/gm)].map(
+        (match) => match[1] ?? "",
+      );
+      if (names.length > 0) found[path] = names.sort();
+    }
+    const listed = Object.fromEntries(
+      Object.entries(ratchet.coreStatics as Record<string, Record<string, string>>).map(([path, names]) => [path, Object.keys(names).sort()]),
+    );
+    expect(
+      found,
+      "A static in a core crate holds only what every core in a process may share (docs/core-split/README.md, D7): " +
+        "the development host runs several cores in one process. What is one app's hangs on Core. " +
+        "If every core may share it, add it to coreStatics in core-split.ratchet.json with the reason.",
+    ).toEqual(listed);
+    for (const names of Object.values(ratchet.coreStatics as Record<string, Record<string, string>>)) {
+      for (const reason of Object.values(names)) expect(reason.length).toBeGreaterThan(20);
+    }
+  });
+});
+
 describe("G3: the shell is thin", () => {
   const rust = walk("src-tauri/src").filter((path) => path.endsWith(".rs"));
 

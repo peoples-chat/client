@@ -13,7 +13,8 @@ use std::{
 
 use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
-    connectivity,
+    calls::{self, CallFollowers, CallService},
+    connectivity::Connectivity,
     devices::{
         events::{Told as DeviceTold, told as devices_told},
         requests::LinkRequests,
@@ -29,9 +30,10 @@ use crate::{
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher},
-    ports::{CoreEvent, EventSink},
+    ports::{CoreEvent, EventSink, NoNotices, Notices},
+    radio::background::Carriers,
     runtime::AppRuntime,
-    scope::SessionState,
+    scope::{Around, SessionState},
     subscriptions::SubscriptionRegistry,
     updates::{
         self, UpdateSource, UpdateStatusChanged, Updates, UpdatesOff, UpdatesState,
@@ -46,6 +48,8 @@ pub struct Core(Arc<Parts>);
 struct Parts {
     runtime: AppRuntime,
     registry: SubscriptionRegistry,
+    /// What the scopes of the session reach of this core: its connectivity, its carriers, its calls' followers.
+    around: Around,
     session: SessionState,
     accounts: Accounts,
     people: People,
@@ -63,11 +67,28 @@ pub struct CoreBuilder {
     runtime: AppRuntime,
     app_version: String,
     events: Arc<dyn EventSink>,
+    notices: Arc<dyn Notices>,
+    connectivity: Connectivity,
     device_folder: Option<PathBuf>,
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
 }
 
 impl CoreBuilder {
+    /// Where a missed call and a text over the radio are shown. Without it: nowhere.
+    #[must_use]
+    pub fn notices(mut self, notices: Arc<dyn Notices>) -> Self {
+        self.notices = notices;
+        self
+    }
+
+    /// The recovery of the connection, when whoever runs the core made it before the core: on Android the background
+    /// service can start the runtime, and follow the network for it, before there is an app. Without it: the core's own.
+    #[must_use]
+    pub fn connectivity(mut self, connectivity: Connectivity) -> Self {
+        self.connectivity = connectivity;
+        self
+    }
+
     /// Where this device keeps what is no account's and not MDK's: which attachments are downloaded by themselves.
     /// Without one the choice lasts as long as the app runs.
     #[must_use]
@@ -89,11 +110,24 @@ impl CoreBuilder {
             runtime,
             app_version,
             events,
+            notices,
+            connectivity,
             device_folder,
             update_source,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
-        let session = SessionState::new(registry.clone());
+        let around = Around {
+            connectivity,
+            carriers: Carriers::default(),
+            call_followers: CallFollowers::default(),
+            notices: Arc::clone(&notices),
+            events: Arc::clone(&events),
+        };
+        // Before any account's calls start: each missed one is a notice.
+        around
+            .call_followers
+            .add(calls::notice::missed_calls(notices));
+        let session = SessionState::in_core(registry.clone(), around.clone());
         let attachments = {
             let events = events.clone();
             let file = device_folder.map(|folder| folder.join(FILE));
@@ -138,6 +172,7 @@ impl CoreBuilder {
         let offer_relays = OFFER_RELAYS.iter().map(|relay| (*relay).to_owned());
         Core(Arc::new(Parts {
             registry,
+            around,
             session,
             accounts,
             people: People::new(PinnedFetcher::transport()),
@@ -165,6 +200,8 @@ impl Core {
             runtime,
             app_version: app_version.to_owned(),
             events,
+            notices: Arc::new(NoNotices),
+            connectivity: Connectivity::default(),
             device_folder: None,
             update_source: Err(UpdatesOff::NotInBuild),
         }
@@ -179,7 +216,7 @@ impl Core {
             return;
         }
         let runtime = &self.0.runtime;
-        connectivity::follow(runtime.clone());
+        self.0.around.connectivity.follow(runtime.clone());
         executor::spawn(policy::follow(
             runtime.clone(),
             self.0.attachments.bridge.clone(),
@@ -236,6 +273,25 @@ impl Core {
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }
+    }
+
+    /// The recovery of the connection: whoever hears that the network came back tells it.
+    pub fn connectivity(&self) -> &Connectivity {
+        &self.0.around.connectivity
+    }
+
+    /// The radio paths that carry the messages: an iPhone keeps the runtime open in the background while any does.
+    pub fn carriers(&self) -> &Carriers {
+        &self.0.around.carriers
+    }
+
+    /// From now on, `attach` follows the calls of every account as they start; what it answers runs when the scope
+    /// ends. Before any account's calls start. A phone's own call screen asks.
+    pub fn on_call_service_started(
+        &self,
+        attach: impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static,
+    ) {
+        self.0.around.call_followers.add(attach);
     }
 
     pub fn runtime(&self) -> &AppRuntime {
@@ -365,6 +421,61 @@ mod tests {
         drop(lease);
         assert_eq!(one.told(), ["accounts changed"]);
         assert!(other.told().is_empty());
+        for app in [one, other] {
+            app.core.runtime().shut_down().await;
+        }
+    }
+
+    /// Two apps in one process share nothing of what is one app's (docs/core-split/README.md, D7 and G9): the recovery
+    /// of the connection, the radio paths that carry the messages, and what follows the calls. An account's scope
+    /// reaches those of its own core.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_is_one_apps_is_not_the_other_cores() {
+        let _turn = TURN.lock().await;
+        let (one, other) = (App::new().await, App::new().await);
+        for app in [&one, &other] {
+            app.core.start();
+        }
+        // Each catches up once after its runtime's start.
+        let caught_up = async {
+            while [&one, &other]
+                .iter()
+                .any(|app| app.core.connectivity().requested() < 1)
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), caught_up)
+            .await
+            .expect("a catch-up after each start");
+
+        one.core.connectivity().network_returned();
+        assert_eq!(one.core.connectivity().requested(), 2);
+        assert_eq!(other.core.connectivity().requested(), 1);
+
+        let carries = one.core.carriers().hook();
+        carries(true);
+        assert!(*one.core.carriers().any().borrow());
+        assert!(!*other.core.carriers().any().borrow());
+
+        // The notices of missed calls follow in both; one more follows in the first.
+        one.core.on_call_service_started(|_| Box::new(|| {}));
+        for (app, followers, asked) in [(&one, 2, 2), (&other, 1, 1)] {
+            let id = app.add("alice");
+            let session = app.core.session();
+            let account = ScopeAccount {
+                account_ref: id.clone(),
+                account_id_hex: id,
+            };
+            let scope = session
+                .activate(session.request(), account)
+                .await
+                .expect("activate");
+            let around = scope.around();
+            assert_eq!(around.call_followers.len(), followers);
+            assert_eq!(around.connectivity.requested(), asked);
+            assert_eq!(*around.carriers.any().borrow(), followers == 2);
+        }
         for app in [one, other] {
             app.core.runtime().shut_down().await;
         }

@@ -188,7 +188,7 @@ async fn what_is_registered_after_the_end_is_cancelled_at_once() {
 #[tokio::test]
 async fn dropping_a_scope_aborts_its_subscriptions() {
     let (_, registry) = session();
-    let scope = AccountScope::new(account("alice"), registry.clone());
+    let scope = AccountScope::new(account("alice"), registry.clone(), Around::default());
     let (_, script, mut messages) = open(&registry, scope.id());
     let cancelled = count(&scope);
     drop(scope);

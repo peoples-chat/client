@@ -8,6 +8,7 @@ use crate::{
     invites::InviteJoined,
     media::read::policy::AttachmentPermissionChanged,
     mutations::sweep::MessagesExpired,
+    radio::notice::RadioContactInRange,
     updates::UpdateStatusChanged,
 };
 
@@ -26,6 +27,7 @@ pub enum CoreEvent {
     MessagesExpired(MessagesExpired),
     AttachmentPermissionChanged(AttachmentPermissionChanged),
     UpdateStatusChanged(UpdateStatusChanged),
+    RadioContactInRange(RadioContactInRange),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

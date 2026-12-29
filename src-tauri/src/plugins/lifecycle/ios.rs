@@ -77,7 +77,7 @@ pub(super) fn launch(app: &AppHandle) {
     // A call that rings in CallKit or goes on keeps the runtime open in the background (#1065). While a radio carries
     // the messages, it stays open too, for as long as iOS gives time (#1069).
     let calls = crate::plugins::call::held();
-    let radio = crate::radio::background::carriers().any();
+    let radio = app.state::<pc_domain::Core>().carriers().any();
     let lifecycle = Lifecycle::new(owner, UiKit, calls, radio, executor);
 
     // SAFETY: constants of UIKit.

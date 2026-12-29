@@ -3,9 +3,11 @@
 
 mod account;
 mod active;
+mod around;
 
 pub use account::{AccountScope, AccountScopeInfo, CancellationId, ScopeAccount};
 pub use active::{SessionState, SwitchRequest};
+pub use around::Around;
 
 #[cfg(test)]
 #[path = "scope_tests.rs"]

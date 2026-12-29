@@ -167,12 +167,7 @@ pub(crate) fn plugins<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<
 pub(crate) fn launch(app: &AppHandle) {
     app.manage(Desktop::default());
     #[cfg(desktop)]
-    {
-        shell::launch(app);
-        // A contact within radio range is told to the page, which shows it as a notification (#1046). Only a computer
-        // can pair a radio.
-        crate::launch::radio_contacts(app);
-    }
+    shell::launch(app);
 }
 
 /// A Mac's Dock icon was clicked: the hidden window comes back.

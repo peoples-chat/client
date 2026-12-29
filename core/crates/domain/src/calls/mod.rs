@@ -1083,18 +1083,29 @@ pub struct CallSlot(OnceLock<Arc<CallService>>);
 /// What follows each account's calls once they start, and what stops following them when the scope ends.
 type Attach = Box<dyn Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync>;
 
-/// What follows the calls: the phone's own call screen (`plugins/call.rs`, on phones only), and the notifications of
-/// missed calls (`notify::calls`, everywhere).
-static ATTACHED: std::sync::RwLock<Vec<Attach>> = std::sync::RwLock::new(Vec::new());
+/// What follows the calls of one core: the notifications of missed calls ([`notice`], everywhere), and the phone's own
+/// call screen (`plugins/call.rs`, on phones only). A handle: its copies are the same list.
+#[derive(Clone, Default)]
+pub struct CallFollowers(Arc<std::sync::RwLock<Vec<Attach>>>);
 
-/// From now on, `attach` follows the calls of every account as they start; what it answers runs when the scope ends.
-pub fn on_service_started(
-    attach: impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static,
-) {
-    ATTACHED
-        .write()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(Box::new(attach));
+impl CallFollowers {
+    /// From now on, `attach` follows the calls of every account as they start; what it answers runs when the scope
+    /// ends.
+    pub fn add(
+        &self,
+        attach: impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static,
+    ) {
+        self.0
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Box::new(attach));
+    }
+
+    /// How many follow.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.0.read().unwrap_or_else(PoisonError::into_inner).len()
+    }
 }
 
 /// The calls of the account of `scope`, started on first use, and stopped with the scope.
@@ -1118,7 +1129,8 @@ pub fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallService> {
                     service.stop();
                 }
             });
-            for attach in ATTACHED
+            let followers = &scope.around().call_followers.0;
+            for attach in followers
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .iter()
