@@ -471,5 +471,3 @@ async fn local<T: Send + 'static>(
     let (native, account_ref) = (lease.runtime.clone(), scope.account().account_ref.clone());
     Ok(blocking(move || Ok(call(&native, &account_ref)?)).await?)
 }
-
-// Not in this folder: every file here is an area.

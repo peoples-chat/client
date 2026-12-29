@@ -364,5 +364,3 @@ pub async fn retry_hydrate_quarantined_group(
         .retry_hydrate_quarantined_group(asked.account(), &group_id);
     Ok(recovered.await?)
 }
-
-// Not in this folder: every file here is an area.

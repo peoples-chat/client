@@ -401,5 +401,3 @@ async fn device<T: Send + 'static>(
     drop(lease);
     Ok(answer?)
 }
-
-// Not in this folder: every file here is an area.

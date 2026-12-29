@@ -109,5 +109,3 @@ pub async fn send_invite_token(
     .map_err(CommandError::from)?;
     Ok(sent)
 }
-
-// Not in this folder: every file here is an area.
