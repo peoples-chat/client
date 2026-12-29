@@ -10,7 +10,7 @@ use marmot_app::{AccountSetupReadiness, AccountSetupRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager,
+    App, Manager, State,
     ipc::{Channel, InvokeResponseBody},
     test::{MockRuntime, mock_builder, mock_context, noop_assets},
 };
@@ -24,12 +24,12 @@ use crate::{
         storage::*,
     },
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::ScopeAccount,
+    scope::{ScopeAccount, SessionState},
     storage::{AttachmentKeepMedia, ChatStorageCursor, RetainedAttachmentsCursor},
-    subscriptions::SubscriptionMessage,
+    subscriptions::{SubscriptionChannel, SubscriptionMessage, SubscriptionRegistry},
 };
 
 /// A key that has published nothing.
@@ -57,13 +57,12 @@ impl Kit {
         config.deployment.moderation_label_namespace = Some("chat.peoples.test".to_owned());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let registry = SubscriptionRegistry::new(owner.subscribe());
         let app = mock_builder()
             .manage(owner.clone())
-            .manage(SessionState::new(registry.clone()))
-            .manage(registry)
             .build(mock_context(noop_assets()))
             .expect("build");
+        // The core, and its state in the app's hands for the commands that still take it from there.
+        crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
         Self {
             _app_data: app_data,
             relay,
@@ -115,6 +114,10 @@ impl Kit {
         (kit, account, scope)
     }
 
+    fn core(&self) -> &pc_domain::Core {
+        self.app.state::<pc_domain::Core>().inner()
+    }
+
     fn runtime(&self) -> State<'_, AppRuntime> {
         self.app.state()
     }
@@ -128,26 +131,25 @@ impl Kit {
     }
 
     async fn block(&self, scope: U64Text, person: &str) -> Result<(), OpenError> {
-        block_user(scope, person.to_owned(), self.runtime(), self.session()).await
+        block_user(self.core(), scope, person.to_owned()).await
     }
 
     async fn unblock(&self, scope: U64Text, person: &str) -> Result<(), OpenError> {
-        unblock_user(scope, person.to_owned(), self.runtime(), self.session()).await
+        unblock_user(self.core(), scope, person.to_owned()).await
     }
 
     async fn is_blocked(&self, scope: U64Text, person: &str) -> Result<bool, OpenError> {
-        is_user_blocked(scope, person.to_owned(), self.runtime(), self.session()).await
+        is_user_blocked(self.core(), scope, person.to_owned()).await
     }
 
     async fn report(&self, scope: U64Text, group: &str, message: &str) -> Result<(), OpenError> {
         report_message(
+            self.core(),
             scope,
             group.to_owned(),
             message.to_owned(),
             ReportReason::Spam,
             "look at this".to_owned(),
-            self.runtime(),
-            self.session(),
         )
         .await
         .map(|_| ())
@@ -162,26 +164,24 @@ impl Kit {
         limit: u32,
     ) -> Result<ContentReportPage, OpenError> {
         content_reports(
+            self.core(),
             scope,
             group.to_owned(),
             message.map(str::to_owned),
             after,
             limit,
-            self.runtime(),
-            self.session(),
         )
         .await
     }
 
     async fn to_team(&self, scope: U64Text, person: &str) -> Result<Value, OpenError> {
         submit_moderation_report(
+            self.core(),
             scope,
             person.to_owned(),
             ReportReason::Other,
             String::new(),
             ModerationReportOrigin::BlockAndReport,
-            self.runtime(),
-            self.session(),
         )
         .await
         .map(wire)
@@ -266,7 +266,7 @@ async fn next(messages: &mut Messages) -> Value {
 async fn a_block_is_published_followed_and_taken_back() {
     let (kit, account, scope) = Kit::with_account().await;
     let (sink, mut messages) = channel();
-    let opened = open_blocked_users(scope, sink, kit.runtime(), kit.session(), kit.registry())
+    let opened = open_blocked_users(kit.core(), scope, Box::new(sink))
         .await
         .expect("open");
     let first = wire(&opened.snapshot);
@@ -281,7 +281,7 @@ async fn a_block_is_published_followed_and_taken_back() {
     kit.registry().acknowledge(opened.sub_id.into());
 
     assert!(kit.is_blocked(scope, STRANGER).await.expect("read"));
-    let listed = get_blocked_users(scope, kit.runtime(), kit.session()).await;
+    let listed = get_blocked_users(kit.core(), scope).await;
     assert_eq!(listed.expect("read")[0].public_key, STRANGER);
 
     // Once more is no error, nor is blocking oneself, which does nothing.
@@ -314,7 +314,7 @@ async fn a_block_of_nobody_or_for_another_account_is_refused() {
     assert!(!kit.is_blocked(other_scope, STRANGER).await.expect("read"));
     assert_eq!(code(kit.block(scope, STRANGER).await), "scopeClosed");
     let (sink, _messages) = channel();
-    let opened = open_blocked_users(scope, sink, kit.runtime(), kit.session(), kit.registry());
+    let opened = open_blocked_users(kit.core(), scope, Box::new(sink));
     assert_eq!(code(opened.await), "scopeClosed");
     let back = kit.activate(&account).await;
     assert!(kit.is_blocked(back, STRANGER).await.expect("read"));
@@ -387,8 +387,7 @@ async fn a_report_reaches_the_admins_who_dismiss_it() {
     let others = kit.reports(scope, &group_hex, Some(&missing), None, 100);
     assert!(others.await.expect("read").reports.is_empty());
 
-    let read =
-        |id: String| reported_message(scope, group_hex.clone(), id, kit.runtime(), kit.session());
+    let read = |id: String| reported_message(kit.core(), scope, group_hex.clone(), id);
     let reported = read(message.clone()).await.expect("read");
     assert_eq!(wire(reported)["plaintext"], "bad words");
     assert!(read("00".repeat(32)).await.expect("read").is_none());
@@ -396,8 +395,8 @@ async fn a_report_reaches_the_admins_who_dismiss_it() {
     let report_id = report["reportIdHex"].as_str().expect("an id").to_owned();
     let dismiss = |scope, ids| {
         let why = "it is fine".to_owned();
-        let (runtime, session) = (kit.runtime(), kit.session());
-        dismiss_reports(scope, group_hex.clone(), ids, why, runtime, session)
+        let core = kit.core();
+        dismiss_reports(core, scope, group_hex.clone(), ids, why)
     };
     // Limits outside 1 to 100 are brought inside.
     for limit in [0, 101] {
@@ -435,13 +434,12 @@ async fn a_report_reaches_the_admins_who_dismiss_it() {
         .await
         .expect("dismiss");
     let labels = report_dismissals(
+        kit.core(),
         scope,
         group_hex.clone(),
         report_id.clone(),
         None,
         100,
-        kit.runtime(),
-        kit.session(),
     )
     .await
     .expect("read")
@@ -460,7 +458,7 @@ async fn a_report_reaches_the_admins_who_dismiss_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_moderation_team_is_reported_to_only_where_there_is_one() {
     let (kit, account, scope) = Kit::with_account().await;
-    let available = || moderation_reporting_available(kit.runtime());
+    let available = || moderation_reporting_available(kit.core());
     assert!(!available().await.expect("read"));
     assert_eq!(
         code(kit.to_team(scope, STRANGER).await),
@@ -489,19 +487,19 @@ async fn the_moderation_team_is_reported_to_only_where_there_is_one() {
 #[tokio::test(flavor = "multi_thread")]
 async fn notices_and_the_recovery_status_are_read_and_followed() {
     let (kit, _account, scope) = Kit::with_account().await;
-    let notices = history_notices(scope, kit.runtime(), kit.session()).await;
+    let notices = history_notices(kit.core(), scope).await;
     assert!(notices.expect("read").is_empty());
-    let status = account_recovery_status(scope, kit.runtime(), kit.session()).await;
+    let status = account_recovery_status(kit.core(), scope).await;
     assert!(status.expect("read").notices.is_empty());
 
-    let dismiss = |id: String| dismiss_history_notice(scope, id, kit.runtime(), kit.session());
+    let dismiss = |id: String| dismiss_history_notice(kit.core(), scope, id);
     assert_eq!(code(dismiss("not-hex".to_owned()).await), "InvalidHex");
     assert_eq!(code(dismiss("ab".repeat(23)).await), "InvalidHex");
     // One that is not current is no error: it was dismissed, or is being tried again.
     assert!(!dismiss("ab".repeat(24)).await.expect("dismiss"));
 
     let (sink, mut messages) = channel();
-    let opened = open_recovery_status(scope, sink, kit.runtime(), kit.session(), kit.registry());
+    let opened = open_recovery_status(kit.core(), scope, Box::new(sink));
     let shown = wire(opened.await.expect("open").snapshot);
     // Nothing has lasted two seconds yet.
     assert_eq!(shown["catchingUpGroupIdsHex"], json!([]));
@@ -527,7 +525,7 @@ async fn coming_back_after_a_removal_raises_a_notice_that_can_be_dismissed() {
 
     let scope = kit.activate(&bob).await;
     let (sink, mut messages) = channel();
-    let opened = open_recovery_status(scope, sink, kit.runtime(), kit.session(), kit.registry());
+    let opened = open_recovery_status(kit.core(), scope, Box::new(sink));
     let opened = opened.await.expect("open");
     let sub_id = opened.sub_id;
     assert_eq!(wire(opened.snapshot)["notices"], json!([]));
@@ -554,13 +552,13 @@ async fn coming_back_after_a_removal_raises_a_notice_that_can_be_dismissed() {
     };
     assert_eq!(notice["groupIdHex"], *group_hex);
     assert_eq!(notice["cause"], "beforeRejoin");
-    let listed = history_notices(scope, kit.runtime(), kit.session()).await;
+    let listed = history_notices(kit.core(), scope).await;
     assert_eq!(wire(listed.expect("read")), json!([notice]));
-    let status = account_recovery_status(scope, kit.runtime(), kit.session()).await;
+    let status = account_recovery_status(kit.core(), scope).await;
     assert_eq!(wire(status.expect("read"))["notices"], json!([notice]));
 
     let id = notice["noticeId"].as_str().expect("an id");
-    let dismiss = || dismiss_history_notice(scope, id.to_owned(), kit.runtime(), kit.session());
+    let dismiss = || dismiss_history_notice(kit.core(), scope, id.to_owned());
     assert!(dismiss().await.expect("dismiss"));
     assert!(!dismiss().await.expect("dismiss again"));
     loop {
@@ -571,16 +569,16 @@ async fn coming_back_after_a_removal_raises_a_notice_that_can_be_dismissed() {
             break;
         }
     }
-    let listed = history_notices(scope, kit.runtime(), kit.session()).await;
+    let listed = history_notices(kit.core(), scope).await;
     assert!(listed.expect("read").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_consent_is_asked_for_kept_and_taken_back() {
     let kit = Kit::new().await;
-    let read = || usage_diagnostics_settings(kit.runtime());
-    let set = |enabled| set_usage_diagnostics_consent(enabled, kit.runtime());
-    let status = || usage_diagnostics_status(kit.runtime());
+    let read = || usage_diagnostics_settings(kit.core());
+    let set = |enabled| set_usage_diagnostics_consent(kit.core(), enabled);
+    let status = || usage_diagnostics_status(kit.core());
 
     let asked = wire(read().await.expect("read"));
     assert_eq!(asked["decision"], "acceptanceRequired");
@@ -903,16 +901,14 @@ async fn nothing_is_answered_while_the_runtime_is_not_open() {
     let (kit, _account, scope) = Kit::with_account().await;
     kit.owner.shut_down().await;
     let unavailable = "runtimeUnavailable";
+    let core = || kit.core();
     let runtime = || kit.runtime();
     let session = || kit.session();
     assert_eq!(code(kit.block(scope, STRANGER).await), unavailable);
     assert_eq!(code(kit.is_blocked(scope, STRANGER).await), unavailable);
-    let answer = history_notices(scope, runtime(), session()).await;
+    let answer = history_notices(core(), scope).await;
     assert_eq!(code(answer), unavailable);
-    assert_eq!(
-        code(usage_diagnostics_settings(runtime()).await),
-        unavailable
-    );
+    assert_eq!(code(usage_diagnostics_settings(core()).await), unavailable);
     assert_eq!(code(relay_health(runtime()).await), unavailable);
     let answer = account_relay_lists(scope, runtime(), session()).await;
     assert_eq!(code(answer), unavailable);

@@ -9,7 +9,7 @@ use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager,
+    App, Manager, State,
     test::{MockRuntime, mock_builder, mock_context, noop_assets},
 };
 use tokio::{
@@ -21,14 +21,16 @@ use tokio::{
 use super::*;
 use crate::{
     commands::chats::command_tests::{TURN, relay},
-    groups::MemberResolutionStatus as Status,
+    groups::{GroupManagementState, MemberResolutionStatus as Status},
+    ids::group_id_from_hex,
     ipc::SelfMembership,
     messages::SendAcceptDisposition,
+    people::decode_picture,
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::ScopeAccount,
+    scope::{ScopeAccount, SessionState},
 };
 
 /// A key that has published nothing.
@@ -97,8 +99,8 @@ impl Kit {
         scope.expect("activate").id().wire()
     }
 
-    pub(crate) fn core(&self) -> State<'_, pc_domain::Core> {
-        self.app.state()
+    pub(crate) fn core(&self) -> &pc_domain::Core {
+        self.app.state::<pc_domain::Core>().inner()
     }
 
     pub(crate) fn runtime(&self) -> State<'_, AppRuntime> {
@@ -117,8 +119,8 @@ impl Kit {
         options: Value,
     ) -> Result<GroupCreationResult, OpenError> {
         let options = serde_json::from_value(options).expect("options");
-        let (runtime, session) = (self.runtime(), self.session());
-        create_group(scope, name.into(), refs(members), options, runtime, session).await
+        let core = self.core();
+        create_group(core, scope, name.into(), refs(members), options).await
     }
 
     /// A group of the active account with people who can all be added.
@@ -132,8 +134,8 @@ impl Kit {
     }
 
     pub(crate) async fn snapshot(&self, scope: U64Text, group: &str) -> GroupConversationSnapshot {
-        let (runtime, session) = (self.runtime(), self.session());
-        group_conversation_snapshot(scope, group.into(), runtime, session)
+        let core = self.core();
+        group_conversation_snapshot(core, scope, group.into())
             .await
             .expect("read the group")
     }
@@ -145,9 +147,9 @@ impl Kit {
         members: &[&str],
         admins: &[&str],
     ) -> Result<GroupInviteResult, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
+        let core = self.core();
         let (members, admins) = (refs(members), refs(admins));
-        invite_members(scope, group.into(), members, admins, runtime, session).await
+        invite_members(core, scope, group.into(), members, admins).await
     }
 
     async fn remove(
@@ -156,8 +158,8 @@ impl Kit {
         group: &str,
         members: &[&str],
     ) -> Result<GroupMutationResult, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        remove_members(scope, group.into(), refs(members), runtime, session).await
+        let core = self.core();
+        remove_members(core, scope, group.into(), refs(members)).await
     }
 
     pub(crate) async fn promote(
@@ -166,8 +168,8 @@ impl Kit {
         group: &str,
         member: &str,
     ) -> Result<GroupMutationResult, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        promote_admin(scope, group.into(), member.into(), runtime, session).await
+        let core = self.core();
+        promote_admin(core, scope, group.into(), member.into()).await
     }
 
     async fn demote(
@@ -176,8 +178,8 @@ impl Kit {
         group: &str,
         member: &str,
     ) -> Result<GroupMutationResult, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        demote_admin(scope, group.into(), member.into(), runtime, session).await
+        let core = self.core();
+        demote_admin(core, scope, group.into(), member.into()).await
     }
 
     async fn step_down(
@@ -185,8 +187,8 @@ impl Kit {
         scope: U64Text,
         group: &str,
     ) -> Result<GroupMutationResult, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        self_demote_admin(scope, group.into(), runtime, session).await
+        let core = self.core();
+        self_demote_admin(core, scope, group.into()).await
     }
 
     pub(crate) async fn rename(
@@ -196,9 +198,9 @@ impl Kit {
         name: Option<&str>,
         description: Option<&str>,
     ) -> Result<SendSummary, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
+        let core = self.core();
         let (name, description) = (name.map(Into::into), description.map(Into::into));
-        update_group_profile(scope, group.into(), name, description, runtime, session).await
+        update_group_profile(core, scope, group.into(), name, description).await
     }
 
     async fn avatar_url(
@@ -207,9 +209,9 @@ impl Kit {
         group: &str,
         url: Option<&str>,
     ) -> Result<SendSummary, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
+        let core = self.core();
         let url = url.map(Into::into);
-        update_group_avatar_url(scope, group.into(), url, None, None, runtime, session).await
+        update_group_avatar_url(core, scope, group.into(), url, None, None).await
     }
 
     async fn image(
@@ -218,9 +220,9 @@ impl Kit {
         group: &str,
         data: &str,
     ) -> Result<SendSummary, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
+        let core = self.core();
         let (data, media_type) = (data.into(), "image/png".into());
-        update_group_image(scope, group.into(), data, media_type, runtime, session).await
+        update_group_image(core, scope, group.into(), data, media_type).await
     }
 
     async fn direct(
@@ -229,8 +231,8 @@ impl Kit {
         person: &str,
         disappearing: u32,
     ) -> Result<String, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        start_direct_conversation(scope, person.into(), disappearing, runtime, session).await
+        let core = self.core();
+        start_direct_conversation(core, scope, person.into(), disappearing).await
     }
 
     async fn existing(
@@ -238,8 +240,8 @@ impl Kit {
         scope: U64Text,
         person: &str,
     ) -> Result<Option<ExistingDirectConversation>, OpenError> {
-        let (runtime, session) = (self.runtime(), self.session());
-        existing_direct_conversation(scope, person.into(), runtime, session).await
+        let core = self.core();
+        existing_direct_conversation(core, scope, person.into()).await
     }
 
     pub(crate) async fn accept(
@@ -247,7 +249,7 @@ impl Kit {
         scope: U64Text,
         group: &str,
     ) -> Result<GroupRecord, OpenError> {
-        settled(|| accept_group_invite(scope, group.into(), self.runtime(), self.session())).await
+        settled(|| accept_group_invite(self.core(), scope, group.into())).await
     }
 
     async fn decline(
@@ -255,7 +257,7 @@ impl Kit {
         scope: U64Text,
         group: &str,
     ) -> Result<GroupInviteDeclineResult, OpenError> {
-        settled(|| decline_group_invite(scope, group.into(), self.runtime(), self.session())).await
+        settled(|| decline_group_invite(self.core(), scope, group.into())).await
     }
 
     /// Waits for an invitation to arrive, and until the account's worker has the group: its row is there before.
@@ -357,7 +359,7 @@ async fn a_group_is_created_with_those_who_can_be_added() {
     assert_eq!(group.group.disappearing_message_secs, 3600);
     assert_eq!(group.members.len(), 2);
 
-    let owed = pending_welcome_deliveries(scope, kit.runtime(), kit.session()).await;
+    let owed = pending_welcome_deliveries(kit.core(), scope).await;
     assert!(
         owed.expect("read").is_empty(),
         "the relay took the invitation"
@@ -380,20 +382,15 @@ async fn a_group_of_the_account_alone_is_made_and_pinned() {
         created.chat_list_row.conversation_kind,
         crate::chats::ChatConversationKind::Group
     );
-    let page = |ids: Vec<String>| group_member_ids_page(scope, ids, kit.runtime(), kit.session());
+    let page = |ids: Vec<String>| group_member_ids_page(kit.core(), scope, ids);
     let ids = page(vec![created.group_id_hex.clone()])
         .await
         .expect("read");
     assert_eq!(ids[0].member_ids_hex, [me.account_id_hex.as_str()]);
 
-    let (runtime, session) = (kit.runtime(), kit.session());
-    let pinned = crate::commands::chats::set_chat_pinned(
-        scope,
-        created.group_id_hex.clone(),
-        true,
-        runtime,
-        session,
-    );
+    let core = kit.core();
+    let pinned =
+        crate::commands::chats::set_chat_pinned(core, scope, created.group_id_hex.clone(), true);
     pinned.await.expect("pin");
 }
 
@@ -426,14 +423,12 @@ async fn people_are_looked_up_ahead_of_the_creation() {
     let (me, bo) = (kit.account().await, kit.account().await);
     let scope = kit.activate(&me).await;
     let members = refs(&[&bo.account_id_hex, &bo.account_id_hex.to_uppercase()]);
-    let summary =
-        prewarm_group_member_key_packages(scope, members, kit.runtime(), kit.session()).await;
+    let summary = prewarm_group_member_key_packages(kit.core(), scope, members).await;
     let summary = summary.expect("look up");
     assert_eq!(summary.requested_members, 2);
     assert_eq!(summary.unique_members, 1);
     let nobody = refs(&["nobody"]);
-    let refused =
-        prewarm_group_member_key_packages(scope, nobody, kit.runtime(), kit.session()).await;
+    let refused = prewarm_group_member_key_packages(kit.core(), scope, nobody).await;
     assert_eq!(code(refused), "InvalidIdentity");
 }
 
@@ -462,11 +457,11 @@ async fn a_group_is_read_as_its_members_and_what_can_be_done() {
     let other = other.expect("the other one");
     assert!(other.can_remove && other.can_promote && !other.can_demote);
 
-    let roster = group_roster(scope, group.clone(), kit.runtime(), kit.session());
+    let roster = group_roster(kit.core(), scope, group.clone());
     let roster = roster.await.expect("read");
     assert_eq!(roster.member_count, 2);
     assert!(roster.members == details.members);
-    let page = |ids: Vec<String>| group_member_ids_page(scope, ids, kit.runtime(), kit.session());
+    let page = |ids: Vec<String>| group_member_ids_page(kit.core(), scope, ids);
     let ids = page(vec![group.clone()]).await.expect("read");
     assert_eq!(ids.len(), 1);
     let mut members = ids[0].member_ids_hex.clone();
@@ -484,7 +479,7 @@ async fn a_group_is_read_as_its_members_and_what_can_be_done() {
     assert_eq!(code(page(vec!["nothex".into()]).await), "InvalidHex");
     let unknown = page(vec![group, "ab".repeat(16)]).await;
     assert_eq!(code(unknown), "UnknownGroup");
-    let unknown = group_conversation_snapshot(scope, "ab".repeat(16), kit.runtime(), kit.session());
+    let unknown = group_conversation_snapshot(kit.core(), scope, "ab".repeat(16));
     assert_eq!(code(unknown.await), "UnknownGroup");
 }
 
@@ -706,7 +701,7 @@ async fn a_groups_picture_is_named_without_its_keys_and_removed() {
     let text = wire(&record).to_string().to_lowercase();
     assert!(!text.contains("key") && !text.contains("nonce"), "{text}");
 
-    let cleared = clear_group_image(scope, group.clone(), kit.runtime(), kit.session());
+    let cleared = clear_group_image(kit.core(), scope, group.clone());
     let summary = cleared.await.expect("clear");
     assert_eq!(summary.accept_disposition, SendAcceptDisposition::Published);
     let record = kit.snapshot(scope, &group).await.details.group;
@@ -875,8 +870,8 @@ async fn commands_are_for_the_account_that_asked() {
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[]).await;
     kit.activate(&bo).await;
-    let roster = group_roster(scope, group.clone(), kit.runtime(), kit.session());
-    let owed = pending_welcome_deliveries(scope, kit.runtime(), kit.session());
+    let roster = group_roster(kit.core(), scope, group.clone());
+    let owed = pending_welcome_deliveries(kit.core(), scope);
     for refused in [
         code(roster.await),
         code(owed.await),
@@ -897,7 +892,7 @@ async fn a_change_brings_a_suspended_runtime_back_and_a_read_does_not() {
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[]).await;
     kit.owner.suspend().await;
-    let read = group_roster(scope, group.clone(), kit.runtime(), kit.session());
+    let read = group_roster(kit.core(), scope, group.clone());
     assert_eq!(code(read.await), "runtimeUnavailable");
     kit.rename(scope, &group, Some("Awake"), None)
         .await

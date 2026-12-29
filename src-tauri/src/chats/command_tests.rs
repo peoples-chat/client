@@ -6,24 +6,21 @@
 use std::{sync::Arc, time::Duration};
 
 use cgka_traits::TransportEndpoint;
-use marmot_app::AccountSetupRequest;
+use marmot_app::{AccountSetupRequest, AppError};
+use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager,
-    ipc::{Channel, InvokeResponseBody},
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
+    ids::group_id_from_hex,
     runtime::{
-        MarmotHost, RuntimeOwner, RuntimePhase,
+        AppRuntime, MarmotHost, RuntimeOwner, RuntimePhase,
         testing::{self, MemorySecretStore},
     },
-    scope::AccountScope,
-    scope::ScopeAccount,
-    subscriptions::SubscriptionMessage,
+    scope::{AccountScope, ScopeAccount, SessionState},
+    subscriptions::{SubscriptionChannel, SubscriptionMessage, SubscriptionRegistry},
 };
 
 /// The relay of the two-client tests, under the name the command tests have for it.
@@ -34,13 +31,19 @@ pub(in crate::commands) mod relay {
 /// As `accounts::testing::TURN`: for plain `cargo test`. Nobody waits when each test is its own process.
 pub(in crate::commands) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// An account with local groups, and the app's state around it.
+/// A core over a runtime that tells nobody what happens, for the command tests that need nothing of Tauri.
+pub(in crate::commands) fn core(owner: &AppRuntime) -> Core {
+    let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+    Core::builder(owner.clone(), crate::commands::app::about(), told).build()
+}
+
+/// An account with local groups, and the core around it.
 struct Kit {
     _app_data: tempfile::TempDir,
     relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
+    core: Core,
     scope: Arc<AccountScope>,
 }
 
@@ -69,8 +72,8 @@ impl Kit {
                 .await
                 .expect("create a group");
         }
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let session = SessionState::new(registry.clone());
+        let core = core(&owner);
+        let session = core.session();
         let scope = session
             .activate(
                 session.request(),
@@ -81,18 +84,12 @@ impl Kit {
             )
             .await
             .expect("activate");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session)
-            .manage(registry)
-            .build(mock_context(noop_assets()))
-            .expect("build");
         Self {
             _app_data: app_data,
             relay,
             _turn: turn,
             owner,
-            app,
+            core,
             scope,
         }
     }
@@ -101,16 +98,8 @@ impl Kit {
         self.scope.id().wire()
     }
 
-    fn runtime(&self) -> State<'_, AppRuntime> {
-        self.app.state()
-    }
-
-    fn session(&self) -> State<'_, SessionState> {
-        self.app.state()
-    }
-
-    fn registry(&self) -> State<'_, SubscriptionRegistry> {
-        self.app.state()
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     async fn open(
@@ -126,58 +115,34 @@ impl Kit {
             Ok(())
         }));
         let opened = open_chat_list_window(
+            self.core(),
             self.scope(),
             parse(query),
             rows,
-            channel,
-            self.runtime(),
-            self.session(),
-            self.registry(),
+            Box::new(channel),
         )
         .await?;
         Ok((opened, messages))
     }
 
     async fn ids(&self, query: Value) -> Result<Vec<String>, OpenError> {
-        chat_list_ids(self.scope(), parse(query), self.runtime(), self.session()).await
+        chat_list_ids(self.core(), self.scope(), parse(query)).await
     }
 
     async fn pin(&self, id: &str, pinned: bool) -> Result<ChatPinState, OpenError> {
-        set_chat_pinned(
-            self.scope(),
-            id.to_owned(),
-            pinned,
-            self.runtime(),
-            self.session(),
-        )
-        .await
+        set_chat_pinned(self.core(), self.scope(), id.to_owned(), pinned).await
     }
 
     async fn archive(&self, id: &str, archived: bool) -> Result<(), OpenError> {
-        set_group_archived(
-            self.scope(),
-            id.to_owned(),
-            archived,
-            self.runtime(),
-            self.session(),
-        )
-        .await
+        set_group_archived(self.core(), self.scope(), id.to_owned(), archived).await
     }
 
     async fn mark_unread(&self, id: &str, unread: bool) -> Result<Option<ChatListRow>, OpenError> {
-        set_chat_manually_unread(
-            self.scope(),
-            id.to_owned(),
-            unread,
-            self.runtime(),
-            self.session(),
-        )
-        .await
+        set_chat_manually_unread(self.core(), self.scope(), id.to_owned(), unread).await
     }
 
     async fn initialize(&self, id: &str) -> Result<Option<ChatListRow>, OpenError> {
-        initialize_chat_read_state(self.scope(), id.to_owned(), self.runtime(), self.session())
-            .await
+        initialize_chat_read_state(self.core(), self.scope(), id.to_owned()).await
     }
 
     /// The next update that `wanted` accepts. Every one is answered, as the front end does.
@@ -188,7 +153,7 @@ impl Kit {
                 assert_eq!(message["type"], "update", "{message}");
                 let sub_id: U64Text =
                     serde_json::from_value(message["subId"].clone()).expect("an id");
-                self.registry().acknowledge(sub_id.into());
+                self.core.registry().acknowledge(sub_id.into());
                 if wanted(&message["data"]) {
                     return message["data"].clone();
                 }
@@ -256,11 +221,11 @@ async fn a_window_pages_keeps_its_anchor_and_sends_what_changed() {
     assert_eq!(first.upserts[0].row.group_id_hex, first.order[0]);
 
     let page = page_chat_list_window(
+        kit.core(),
         opened.sub_id,
         first.sequence,
         ChatListPageDirection::Forward,
         1,
-        kit.registry(),
     )
     .await
     .expect("page");
@@ -275,34 +240,33 @@ async fn a_window_pages_keeps_its_anchor_and_sends_what_changed() {
     );
 
     let stale = page_chat_list_window(
+        kit.core(),
         opened.sub_id,
         first.sequence,
         ChatListPageDirection::Forward,
         1,
-        kit.registry(),
     )
     .await;
     assert_eq!(code(stale), "ChatWindowStale");
     for count in [0, 101] {
         let refused = page_chat_list_window(
+            kit.core(),
             opened.sub_id,
             page,
             ChatListPageDirection::Forward,
             count,
-            kit.registry(),
         )
         .await;
         assert_eq!(code(refused), "ChatWindowInvalidLimit");
     }
-    let outside =
-        set_chat_list_window_anchor(opened.sub_id, page, "abcd".into(), kit.registry()).await;
+    let outside = set_chat_list_window_anchor(kit.core(), opened.sub_id, page, "abcd".into()).await;
     assert_eq!(code(outside), "ChatWindowAnchorOutside");
-    let bad = set_chat_list_window_anchor(opened.sub_id, page, "zz".into(), kit.registry()).await;
+    let bad = set_chat_list_window_anchor(kit.core(), opened.sub_id, page, "zz".into()).await;
     assert_eq!(code(bad), "InvalidHex");
 
     let anchor = update["order"][1].as_str().expect("an id").to_owned();
     let anchored =
-        set_chat_list_window_anchor(opened.sub_id, page, anchor.to_uppercase(), kit.registry())
+        set_chat_list_window_anchor(kit.core(), opened.sub_id, page, anchor.to_uppercase())
             .await
             .expect("anchor");
     let update = kit
@@ -330,7 +294,7 @@ async fn a_window_pages_keeps_its_anchor_and_sends_what_changed() {
     assert_eq!(update["order"][index], update["anchor"]["groupIdHex"]);
 
     let latest: U64Text = serde_json::from_value(update["sequence"].clone()).expect("text");
-    let top = return_chat_list_window_to_top(opened.sub_id, latest, kit.registry())
+    let top = return_chat_list_window_to_top(kit.core(), opened.sub_id, latest)
         .await
         .expect("top");
     let update = kit
@@ -338,8 +302,8 @@ async fn a_window_pages_keeps_its_anchor_and_sends_what_changed() {
         .await;
     assert_eq!(update["anchor"], json!({ "type": "top" }));
 
-    kit.registry().close(opened.sub_id.into()).await;
-    let closed = return_chat_list_window_to_top(opened.sub_id, top, kit.registry()).await;
+    kit.core.registry().close(opened.sub_id.into()).await;
+    let closed = return_chat_list_window_to_top(kit.core(), opened.sub_id, top).await;
     assert_eq!(code(closed), "ChatWindowClosed");
     kit.owner.shut_down().await;
 }
@@ -409,12 +373,11 @@ async fn a_chat_the_account_does_not_have_is_none_or_refused() {
 
     assert_eq!(code(kit.pin("abcd", true).await), "UnknownGroup");
     assert_eq!(code(kit.archive("abcd", true).await), "UnknownGroup");
-    let muted = set_chat_muted(kit.scope(), unknown(), None, kit.runtime(), kit.session()).await;
+    let muted = set_chat_muted(kit.core(), kit.scope(), unknown(), None).await;
     assert_eq!(code(muted), "UnknownGroup");
-    let unmuted = clear_chat_muted(kit.scope(), unknown(), kit.runtime(), kit.session()).await;
+    let unmuted = clear_chat_muted(kit.core(), kit.scope(), unknown()).await;
     assert_eq!(code(unmuted), "UnknownGroup");
-    let settings =
-        chat_notification_settings(kit.scope(), unknown(), kit.runtime(), kit.session()).await;
+    let settings = chat_notification_settings(kit.core(), kit.scope(), unknown()).await;
     assert_eq!(code(settings), "UnknownGroup");
     kit.owner.shut_down().await;
 }
@@ -507,9 +470,7 @@ async fn pins_lead_the_list_in_the_users_order() {
 
     let pins = kit.pin(&middle, true).await.expect("pin");
     assert_eq!(pins.ordered_group_ids, [middle.clone(), last.clone()]);
-    let reorder = |order: Vec<String>| {
-        set_pinned_chat_order(kit.scope(), order, kit.runtime(), kit.session())
-    };
+    let reorder = |order: Vec<String>| set_pinned_chat_order(kit.core(), kit.scope(), order);
     let pins = reorder(vec![last.clone(), middle.clone()])
         .await
         .expect("reorder");
@@ -550,16 +511,9 @@ async fn mutes_are_indefinite_or_end_by_themselves() {
         "filter": [{ "type": "condition", "condition": "muted" }],
     });
     let mute = |until: Option<i64>| {
-        set_chat_muted(
-            kit.scope(),
-            id.clone(),
-            until.map(EpochMs),
-            kit.runtime(),
-            kit.session(),
-        )
+        set_chat_muted(kit.core(), kit.scope(), id.clone(), until.map(EpochMs))
     };
-    let settings =
-        || chat_notification_settings(kit.scope(), id.clone(), kit.runtime(), kit.session());
+    let settings = || chat_notification_settings(kit.core(), kit.scope(), id.clone());
 
     assert!(!settings().await.expect("settings").muted);
     let muted = mute(None).await.expect("mute");
@@ -578,7 +532,7 @@ async fn mutes_are_indefinite_or_end_by_themselves() {
         [id.as_str()]
     );
 
-    let cleared = clear_chat_muted(kit.scope(), id.clone(), kit.runtime(), kit.session())
+    let cleared = clear_chat_muted(kit.core(), kit.scope(), id.clone())
         .await
         .expect("unmute");
     assert!(!cleared.muted && cleared.muted_until_ms.is_none());
@@ -626,7 +580,7 @@ async fn queries_select_the_same_chats_in_a_window_and_outside_it() {
     assert_eq!(small.snapshot.order.len(), 1);
 
     let revalidate = |query: Value, ids: Vec<String>| {
-        revalidate_chat_list_ids(kit.scope(), parse(query), ids, kit.runtime(), kit.session())
+        revalidate_chat_list_ids(kit.core(), kit.scope(), parse(query), ids)
     };
     let selected = vec![
         all[2].to_uppercase(),
@@ -692,9 +646,7 @@ async fn queries_select_the_same_chats_in_a_window_and_outside_it() {
     let long = search(&"x".repeat(1025));
     assert_eq!(code(kit.ids(long).await), "InvalidChatListQuery");
 
-    let row = |id: &str| {
-        presented_chat_list_row(kit.scope(), id.to_owned(), kit.runtime(), kit.session())
-    };
+    let row = |id: &str| presented_chat_list_row(kit.core(), kit.scope(), id.to_owned());
     let known = row(&all[1].to_uppercase()).await.expect("read");
     assert_eq!(known.expect("the row").row.group_id_hex, all[1]);
     assert!(row("abcd").await.expect("read").is_none());
@@ -707,7 +659,7 @@ async fn nothing_reaches_an_account_that_is_no_longer_active() {
     let kit = Kit::new(&["One"]).await;
     let id = kit.ids(view("chats")).await.expect("ids")[0].clone();
     let (opened, _messages) = kit.open(view("chats"), None).await.expect("open");
-    kit.session().deactivate().await;
+    kit.core.session().deactivate().await;
 
     assert_eq!(code(kit.open(view("chats"), None).await), "scopeClosed");
     assert_eq!(code(kit.ids(view("chats")).await), "scopeClosed");
@@ -715,8 +667,7 @@ async fn nothing_reaches_an_account_that_is_no_longer_active() {
     assert_eq!(code(kit.archive(&id, true).await), "scopeClosed");
     assert_eq!(code(kit.mark_unread(&id, true).await), "scopeClosed");
     let window =
-        return_chat_list_window_to_top(opened.sub_id, opened.snapshot.sequence, kit.registry())
-            .await;
+        return_chat_list_window_to_top(kit.core(), opened.sub_id, opened.snapshot.sequence).await;
     assert_eq!(code(window), "ChatWindowClosed");
     kit.owner.shut_down().await;
 }
@@ -727,8 +678,7 @@ async fn what_the_user_asks_for_brings_a_suspended_runtime_back() {
     let id = kit.ids(view("chats")).await.expect("ids")[0].clone();
     kit.owner.suspend().await;
     assert_eq!(code(kit.ids(view("chats")).await), "runtimeUnavailable");
-    let settings =
-        chat_notification_settings(kit.scope(), id.clone(), kit.runtime(), kit.session()).await;
+    let settings = chat_notification_settings(kit.core(), kit.scope(), id.clone()).await;
     assert_eq!(code(settings), "runtimeUnavailable");
     assert_eq!(kit.owner.state().phase, RuntimePhase::Suspended);
     let pins = kit.pin(&id, true).await.expect("pin");
@@ -814,7 +764,7 @@ async fn a_radio_message_is_the_chats_preview_and_counts_unread() {
         before["unreadCount"].as_u64().unwrap() + 1
     );
     assert_eq!(row["hasUnread"], true);
-    let presented = presented_chat_list_row(kit.scope(), id.clone(), kit.runtime(), kit.session())
+    let presented = presented_chat_list_row(kit.core(), kit.scope(), id.clone())
         .await
         .expect("a row")
         .expect("the chat");

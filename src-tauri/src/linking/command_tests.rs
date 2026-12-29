@@ -36,7 +36,6 @@ use crate::{
         testing::{self, MemorySecretStore},
     },
     scope::{ScopeAccount, SessionState},
-    subscriptions::SubscriptionRegistry,
 };
 
 /// One installation of the app.
@@ -44,6 +43,8 @@ struct Installation {
     _app_data: tempfile::TempDir,
     owner: AppRuntime,
     app: App<MockRuntime>,
+    /// For the commands that are the core's. Its session is the one the app holds.
+    core: pc_domain::Core,
     links: Arc<CodeLinks>,
     told: Arc<Mutex<Vec<CodeLinkState>>>,
     /// Runs on each state as the link tells it, before the link goes on.
@@ -77,10 +78,10 @@ impl Installation {
             }
             telling.lock().expect("told").push(state);
         })));
-        let session = SessionState::new(SubscriptionRegistry::new(owner.subscribe()));
+        let core = crate::commands::chats::command_tests::core(&owner);
         let app = mock_builder()
             .manage(owner.clone())
-            .manage(session)
+            .manage(core.session().clone())
             .manage(Accounts::new(Arc::new(|_| {})))
             .manage(LinkRequests::default())
             .manage(links.clone())
@@ -90,10 +91,15 @@ impl Installation {
             _app_data: app_data,
             owner,
             app,
+            core,
             links,
             told,
             on_state,
         }
+    }
+
+    fn core(&self) -> &pc_domain::Core {
+        &self.core
     }
 
     /// Signed in, as a device that has used the account for a while, with a published profile when `profile` names one.
@@ -136,9 +142,9 @@ impl Installation {
             let profile = serde_json::json!({ "name": name, "displayName": name });
             let publish = || {
                 crate::commands::people::publish_user_profile(
+                    installation.core(),
                     account.account_ref.clone(),
                     serde_json::from_value(profile.clone()).expect("a profile"),
-                    installation.app.state(),
                 )
             };
             crate::commands::groups::command_tests::settled(publish)

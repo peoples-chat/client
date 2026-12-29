@@ -62,8 +62,37 @@ macro_rules! table_commands {
     };
 }
 
-/// One command of a table. A sink is a channel to the web view.
+/// One command of a table. A sink is a channel to the web view. A command that answers with nothing is written without
+/// an answer: to specta `-> ()` is `null` in `bindings.ts`, and no answer is `void`.
 macro_rules! table_command {
+    ($area:ident {$(#[$meta:meta])* async $name:ident [$(($argument:ident : $type:ty))*]
+        [$($sink:ident : $item:ty)?] [none $answer:ty]}) => {
+        $(#[$meta])*
+        #[tauri::command]
+        #[specta::specta]
+        #[allow(clippy::too_many_arguments)] // as many as the table says
+        pub async fn $name(
+            core: $crate::commands::Door,
+            $($argument: $type,)*
+            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+        ) {
+            pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?).await
+        }
+    };
+    ($area:ident {$(#[$meta:meta])* sync $name:ident [$(($argument:ident : $type:ty))*]
+        [$($sink:ident : $item:ty)?] [none $answer:ty]}) => {
+        $(#[$meta])*
+        #[tauri::command]
+        #[specta::specta]
+        #[allow(clippy::too_many_arguments)] // as many as the table says
+        pub fn $name(
+            core: $crate::commands::Door,
+            $($argument: $type,)*
+            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+        ) {
+            pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?)
+        }
+    };
     ($area:ident {$(#[$meta:meta])* async $name:ident [$(($argument:ident : $type:ty))*]
         [$($sink:ident : $item:ty)?] [$kind:ident $answer:ty]}) => {
         $(#[$meta])*

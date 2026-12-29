@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/user_blocks.rs and moderation.rs (records),
 // conversions/history_notice.rs and conversions/product_analytics.rs (the consent).
-//! What blocks, reports, notices and the diagnostics consent are on the wire. The commands are in commands/safety.rs. See
+//! What blocks, reports, notices and the diagnostics consent are on the wire. The commands are in api/safety.rs. See
 //! docs/safety.md.
 
 pub mod recovery;

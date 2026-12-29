@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! People: who was meant, searching, the people of the account's chats, profiles, follows and pictures. The commands are
-//! in commands/people.rs. See docs/people.md.
+//! in api/people.rs. See docs/people.md.
 
 use pc_rules::address;
 pub mod directory;

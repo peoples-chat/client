@@ -35,15 +35,15 @@ async fn eventually<F: Future<Output = bool>>(what: &str, done: impl Fn() -> F) 
 
 impl Kit {
     async fn leave(&self, scope: U64Text, group: &str) -> Result<SendSummary, OpenError> {
-        settled(|| leave_group(scope, group.into(), self.runtime(), self.session())).await
+        settled(|| leave_group(self.core(), scope, group.into())).await
     }
 
     async fn disband(&self, scope: U64Text, group: &str) -> Result<DisbandRequest, OpenError> {
-        disband_group(scope, group.into(), self.runtime(), self.session()).await
+        disband_group(self.core(), scope, group.into()).await
     }
 
     async fn enable(&self, scope: U64Text, group: &str) -> Result<GroupMutationResult, OpenError> {
-        enable_group_disbanding(scope, group.into(), self.runtime(), self.session()).await
+        enable_group_disbanding(self.core(), scope, group.into()).await
     }
 
     async fn read(
@@ -51,7 +51,7 @@ impl Kit {
         scope: U64Text,
         group: &str,
     ) -> Result<GroupConversationSnapshot, OpenError> {
-        group_conversation_snapshot(scope, group.into(), self.runtime(), self.session()).await
+        group_conversation_snapshot(self.core(), scope, group.into()).await
     }
 }
 
@@ -86,7 +86,7 @@ async fn only_a_blocked_leave_is_cancelled() {
     let me = kit.account().await;
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[]).await;
-    let cancelled = cancel_leave(scope, group, kit.runtime(), kit.session()).await;
+    let cancelled = cancel_leave(kit.core(), scope, group).await;
     assert_eq!(code(cancelled), "LeaveNotBlocked");
 }
 
@@ -116,7 +116,7 @@ async fn a_group_is_deleted_here_only() {
             .len()
     };
     assert_eq!(rows(), 1);
-    let delete = || delete_group_local(scope, group.clone(), kit.runtime(), kit.session());
+    let delete = || delete_group_local(kit.core(), scope, group.clone());
     assert!(settled(delete).await.expect("delete"));
     assert_eq!(rows(), 0);
     kit.invited(&bo, &group).await;
@@ -133,7 +133,7 @@ async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
     let scope = kit.activate(&me).await;
     let start = || {
         let person = bo.account_id_hex.clone();
-        start_direct_conversation(scope, person, 0, kit.runtime(), kit.session())
+        start_direct_conversation(kit.core(), scope, person, 0)
     };
     let chat = settled(start).await.expect("start the chat");
     kit.invited(&bo, &chat).await;
@@ -147,7 +147,7 @@ async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
         row.expect("read the row")
     };
     assert!(row().is_some());
-    let delete = || delete_group_local(scope, chat.clone(), kit.runtime(), kit.session());
+    let delete = || delete_group_local(kit.core(), scope, chat.clone());
     assert!(settled(delete).await.expect("delete"));
     assert!(row().is_none(), "gone from this device");
 
@@ -156,7 +156,7 @@ async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
         let text = "Still there?".to_owned();
         let token = "after-delete".to_owned();
         pc_domain::api::messages::send_text_with_client_token(
-            kit.core().inner(),
+            kit.core(),
             bos,
             chat.clone(),
             text,
@@ -186,7 +186,7 @@ async fn a_group_is_forgotten_with_everything_it_needs() {
     let (me, bo) = (kit.account().await, kit.account().await);
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[&bo.account_id_hex]).await;
-    let forget = || forget_group_local(scope, group.clone(), kit.runtime(), kit.session());
+    let forget = || forget_group_local(kit.core(), scope, group.clone());
     assert!(settled(forget).await.expect("forget"));
     assert!(!settled(forget).await.expect("forget again"));
     assert!(kit.read(scope, &group).await.is_err());
@@ -216,8 +216,7 @@ async fn an_admin_ends_a_group_for_everybody() {
     assert!(!ended.management_state.can_disband && !ended.management_state.can_leave);
     let refused = kit.rename(scope, &group, Some("Again"), None).await;
     assert!(refused.is_err());
-    let acknowledged =
-        acknowledge_disband_failure(scope, group, kit.runtime(), kit.session()).await;
+    let acknowledged = acknowledge_disband_failure(kit.core(), scope, group).await;
     assert!(!acknowledged.expect("ask"), "no request failed");
 }
 
@@ -241,22 +240,22 @@ async fn a_healthy_group_has_nothing_to_acknowledge_or_recover() {
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[]).await;
     let id = || group.to_uppercase();
-    let (runtime, session) = (|| kit.runtime(), || kit.session());
+    let core = || kit.core();
 
-    let catching_up = acknowledge_group_catching_up(scope, id(), runtime(), session()).await;
+    let catching_up = acknowledge_group_catching_up(core(), scope, id()).await;
     assert!(!catching_up.expect("ask"));
-    let undelivered = acknowledge_group_commit_undelivered(scope, id(), runtime(), session()).await;
+    let undelivered = acknowledge_group_commit_undelivered(core(), scope, id()).await;
     assert!(!undelivered.expect("ask"));
-    let delivery = group_commit_delivery(scope, id(), runtime(), session()).await;
+    let delivery = group_commit_delivery(core(), scope, id()).await;
     assert!(delivery.expect("read").is_none());
-    let pending = group_pending_commit(scope, id(), runtime(), session()).await;
+    let pending = group_pending_commit(core(), scope, id()).await;
     assert!(pending.expect("read").is_none());
-    let changes = group_changes_not_delivered(scope, id(), runtime(), session()).await;
+    let changes = group_changes_not_delivered(core(), scope, id()).await;
     assert!(changes.expect("read").is_empty());
     let commit = "01".repeat(32);
-    let removed = acknowledge_change_not_delivered(scope, id(), commit, runtime(), session()).await;
+    let removed = acknowledge_change_not_delivered(core(), scope, id(), commit).await;
     assert!(!removed.expect("ask"));
-    let status = group_recovery_status(scope, id(), runtime(), session()).await;
+    let status = group_recovery_status(core(), scope, id()).await;
     assert_eq!(
         wire(status.expect("read")),
         json!({
@@ -269,9 +268,9 @@ async fn a_healthy_group_has_nothing_to_acknowledge_or_recover() {
             "historyNoticeIds": [],
         })
     );
-    let quarantined = quarantined_groups(scope, runtime(), session()).await;
+    let quarantined = quarantined_groups(core(), scope).await;
     assert!(quarantined.expect("read").is_empty());
-    let hydrated = retry_hydrate_quarantined_group(scope, id(), runtime(), session()).await;
+    let hydrated = retry_hydrate_quarantined_group(core(), scope, id()).await;
     assert_eq!(code(hydrated), "UnknownGroup");
 }
 
@@ -283,10 +282,10 @@ async fn what_names_a_group_or_an_offer_is_checked() {
     assert_eq!(code(kit.leave(scope, "nothex").await), "InvalidHex");
     assert_eq!(code(kit.leave(scope, UNKNOWN).await), "UnknownGroup");
     assert_eq!(code(kit.disband(scope, UNKNOWN).await), "UnknownGroup");
-    let (runtime, session) = (|| kit.runtime(), || kit.session());
+    let core = || kit.core();
     let token = "01".repeat(32);
     let confirm = |welcome: &str, token: &str| {
-        confirm_group_rejoin(scope, welcome.into(), token.into(), runtime(), session())
+        confirm_group_rejoin(core(), scope, welcome.into(), token.into())
     };
     assert_eq!(code(confirm("nothex", &token).await), "InvalidHex");
     assert_eq!(code(confirm("01", "01").await), "InvalidHex");
@@ -294,7 +293,7 @@ async fn what_names_a_group_or_an_offer_is_checked() {
         confirm(&token, &token).await.is_err(),
         "there is no such offer"
     );
-    let declined = decline_group_rejoin(scope, "nothex".into(), runtime(), session()).await;
+    let declined = decline_group_rejoin(core(), scope, "nothex".into()).await;
     assert_eq!(code(declined), "InvalidHex");
 }
 
@@ -307,9 +306,9 @@ async fn commands_are_for_the_account_that_asked() {
     kit.activate(&bo).await;
     assert_eq!(code(kit.leave(scope, &group).await), "scopeClosed");
     assert_eq!(code(kit.disband(scope, &group).await), "scopeClosed");
-    let forget = forget_group_local(scope, group.clone(), kit.runtime(), kit.session());
+    let forget = forget_group_local(kit.core(), scope, group.clone());
     assert_eq!(code(forget.await), "scopeClosed");
-    let quarantined = quarantined_groups(scope, kit.runtime(), kit.session());
+    let quarantined = quarantined_groups(kit.core(), scope);
     assert_eq!(code(quarantined.await), "scopeClosed");
 }
 
@@ -320,9 +319,9 @@ async fn a_request_brings_a_suspended_runtime_back_and_a_read_does_not() {
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[]).await;
     kit.owner.suspend().await;
-    let read = group_recovery_status(scope, group.clone(), kit.runtime(), kit.session());
+    let read = group_recovery_status(kit.core(), scope, group.clone());
     assert_eq!(code(read.await), "runtimeUnavailable");
-    let asked = acknowledge_group_catching_up(scope, group, kit.runtime(), kit.session());
+    let asked = acknowledge_group_catching_up(kit.core(), scope, group);
     assert!(!asked.await.expect("ask"));
 }
 
@@ -335,12 +334,12 @@ async fn a_change_every_relay_refuses_fails_at_once_and_leaves_nothing_owed() {
     kit.relay.refuse_group_events(true);
     let refused = kit.rename(scope, &group, Some("Refused"), None).await;
     assert_eq!(code(refused), "Publish");
-    let (runtime, session) = (|| kit.runtime(), || kit.session());
-    let pending = group_pending_commit(scope, group.clone(), runtime(), session()).await;
+    let core = || kit.core();
+    let pending = group_pending_commit(core(), scope, group.clone()).await;
     assert!(pending.expect("read").is_none());
-    let changes = group_changes_not_delivered(scope, group.clone(), runtime(), session()).await;
+    let changes = group_changes_not_delivered(core(), scope, group.clone()).await;
     assert!(changes.expect("read").is_empty());
-    let delivery = group_commit_delivery(scope, group.clone(), runtime(), session()).await;
+    let delivery = group_commit_delivery(core(), scope, group.clone()).await;
     assert!(delivery.expect("read").is_none());
     let record = kit.snapshot(scope, &group).await.details.group;
     assert_eq!(record.name, "Club");

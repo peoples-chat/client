@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/group.rs (deliveries, changes that were
 // not delivered, pending commits, quarantined groups, recovery).
-//! Leaving, ending and recovering a group on the wire. The commands are in commands/group_lifecycle.rs. See
+//! Leaving, ending and recovering a group on the wire. The commands are in api/group_lifecycle.rs. See
 //! docs/group-lifecycle.md.
 
 pub mod events;

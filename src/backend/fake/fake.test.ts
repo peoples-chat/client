@@ -29,7 +29,7 @@ describe("the fake's areas", () => {
 
 describe("the fake's people", () => {
   it("have the address of their key", () => {
-    // From src-tauri/src/commands/people.rs.
+    // From core/crates/domain/src/api/people.rs.
     expect(npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")).toBe(
       "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d",
     );

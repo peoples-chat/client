@@ -431,8 +431,8 @@ a radio a text waits.
 
 ## Radio messages in the timeline (#1030)
 
-`core/crates/domain/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `commands/conversation.rs`), the
-chat list (`chats/window.rs`, `chats/row.rs`, `commands/chats.rs`) and `markTimelineMessageRead` (`commands/messages.rs`),
+`core/crates/domain/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `api/conversation.rs`), the
+chat list (`chats/window.rs`, `chats/row.rs`, `api/chats.rs`) and `markTimelineMessageRead` (`commands/messages.rs`),
 carried over from the earlier client (`core/src/app.rs`: `message_view`, `radio_view`; `core/src/app/radio.rs`:
 `receive_by_radio`; its test `core/tests/radio_chat.rs`). This is [the overlay](#the-overlay), built.
 

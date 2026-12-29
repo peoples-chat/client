@@ -130,7 +130,6 @@ mod answer {
         Ok(to_json(answer))
     }
 
-    #[allow(dead_code)] // no entry of the first three tables answers with nothing
     pub(super) fn none((): ()) -> Answer {
         Ok(Value::Null)
     }

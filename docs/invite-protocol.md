@@ -223,7 +223,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 - Kind 9910 is filtered as kind 10 is (section 7), with tests for each row of that table.
 - The interface: Bring your people, Invite one person, and the joiner's line (the design's `m-invite` and `invite-*`).
 
-**Built in #391** (the back end; no screen): `core/crates/domain/src/chats/invites/` and `src-tauri/src/commands/invites.rs`.
+**Built in #391** (the back end; no screen): `core/crates/domain/src/chats/invites/` and `core/crates/domain/src/api/invites.rs`.
 
 | What | Where |
 | --- | --- |

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The chat list: what its rows and queries are on the wire, and which rows of a window changed. The commands are in
-//! commands/chats.rs. See docs/chats.md.
+//! api/chats.rs. See docs/chats.md.
 
 mod query;
 mod row;

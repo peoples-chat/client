@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// White Noise has no invitation tokens. The answers and refusals are those of src-tauri/src/commands/invites.rs and
+// White Noise has no invitation tokens. The answers and refusals are those of core/crates/domain/src/api/invites.rs and
 // core/crates/domain/src/chats/invites/ (docs/invite-protocol.md).
 import type { Invite, InviteError, InviteErrorCode, InviteJoined } from "../../backend";
 import type { FakeAccountState } from "../accounts";

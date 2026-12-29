@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/directory.rs, avatar.rs, and account.rs
+// (follows, profile publication and pictures), and normalize_member_ref.
+//! People: directory, profiles, follows, avatars. See docs/people.md.
+
+use marmot_app::{AppError, AvatarAssetTarget, MarmotAppRuntime, UserSearchParams};
+
+use crate::{
+    Core, ids,
+    people::{
+        self,
+        directory::blocking,
+        search::{self, SearchAggregate, SearchItem, UserSearchSource},
+    },
+    runtime::AppRuntime,
+    scope::SessionState,
+    subscriptions::Opening,
+};
+pub use crate::{
+    accounts::UserProfile,
+    api::Sink,
+    chats::list::AvatarAsset,
+    error::CommandError,
+    ids::MemberRef,
+    ipc::U64Text,
+    people::{
+        CachedIdentity, FollowAvailabilityPage, FollowAvailabilityRefreshStatus, GroupsWithPerson,
+        KnownPerson, Nip05Verification, PersonProfile, RecipientResolution, UserSearchResult,
+        UserSearchState,
+    },
+    subscriptions::{OpenError, OpenedSubscription},
+};
+
+crate::api! { $ people as people_api;
+    /// The person named by a hex account id, an `npub` or an `nprofile`, alone or in a `nostr:` or `marmot://profile/` link.
+    fn normalize_member_ref(core, member_ref: String) -> Result<MemberRef, CommandError>;
+
+    /// Who is meant by what was typed into a search for people. Asks the domain of a Nostr address (NIP-05), so call it when
+    /// the typing stops.
+    async fn resolve_recipient(core, text: String) -> Result<RecipientResolution, CommandError>;
+
+    /// Whether the Nostr address a profile declares is that person's. Asks the address's domain.
+    async fn verify_nip05(core, declared_address: String, member_ref: String)
+        -> Result<Nip05Verification, CommandError>;
+
+    /// Opens a search for people by name. The search ends by itself; its subscription stays until it is closed.
+    async fn open_user_search(core, scope_id: U64Text, query: String, channel: Sink<UserSearchState>)
+        -> Result<OpenedSubscription<UserSearchState>, OpenError>;
+
+    /// Tells an open search that the user followed or unfollowed somebody, which moves them in the list.
+    fn set_user_search_follow_status(core, sub_id: U64Text, account_id_hex: String, is_following: bool);
+
+    /// The people in this device's caches whose profile matches, without the network. With a limit of 0 there are none.
+    async fn search_cached_users(core, scope_id: U64Text, query: String, limit: u32)
+        -> Result<Vec<UserSearchResult>, OpenError>;
+
+    /// The people the account has chats with, the latest first.
+    async fn known_people(core, scope_id: U64Text) -> Result<Vec<KnownPerson>, OpenError>;
+
+    /// The account's chats with a person, and the groups it could add them to.
+    async fn groups_with_person(core, scope_id: U64Text, member_ref: String) -> Result<GroupsWithPerson, OpenError>;
+
+    /// What this device knows of somebody.
+    async fn person_profile(core, member_ref: String) -> Result<PersonProfile, OpenError>;
+
+    /// What this device knows of at most 100 people: one row for each id, in their order. A bad id is a row without an
+    /// account.
+    async fn cached_identities(core, account_ids_hex: Vec<String>) -> Result<Vec<CachedIdentity>, OpenError>;
+
+    /// Fetches somebody's profile, also from the active account's relays, and answers with what is known then.
+    async fn refresh_profile(core, member_ref: String) -> Result<PersonProfile, OpenError>;
+
+    /// A made-up name for a new profile.
+    fn random_profile_pseudonym(core) -> String;
+
+    /// Publishes an account's profile. Fields that are none are removed from it; those this app does not know are kept.
+    /// Answers with what was published.
+    async fn publish_user_profile(core, account_ref: String, profile: UserProfile) -> Result<UserProfile, OpenError>;
+
+    /// Uploads a picture (base64) for a profile, and answers with its address. Anybody can see it.
+    async fn upload_profile_image(core, account_ref: String, data: String, media_type: String)
+        -> Result<String, OpenError>;
+
+    /// The ids of everybody the account follows, as last known here.
+    async fn account_follows(core, scope_id: U64Text) -> Result<Vec<String>, OpenError>;
+
+    /// Whether the account follows somebody, as last known here.
+    async fn is_following(core, scope_id: U64Text, member_ref: String) -> Result<bool, OpenError>;
+
+    /// Follows somebody, and answers with everybody the account follows now. `FollowListUnavailable`: nothing was changed,
+    /// and it may be tried again.
+    async fn follow_user(core, scope_id: U64Text, member_ref: String) -> Result<Vec<String>, OpenError>;
+
+    /// Unfollows somebody, and answers as `followUser` does.
+    async fn unfollow_user(core, scope_id: U64Text, member_ref: String) -> Result<Vec<String>, OpenError>;
+
+    /// Which of the people the account follows can be invited, as last known here: at most 100, from after `after`.
+    async fn follow_availability_page(core, scope_id: U64Text, after: Option<String>, limit: u32)
+        -> Result<FollowAvailabilityPage, OpenError>;
+
+    /// Asks for at most 100 of them. Callers share one refresh, and there is one a minute at most.
+    async fn refresh_follow_availability(core, scope_id: U64Text) -> Result<FollowAvailabilityRefreshStatus, OpenError>;
+
+    async fn follow_availability_status(core, scope_id: U64Text) -> Result<FollowAvailabilityRefreshStatus, OpenError>;
+
+    /// Cancels a refresh. False when it was over, or another one had begun.
+    async fn cancel_follow_availability(core, scope_id: U64Text, operation_id: U64Text) -> Result<bool, OpenError>;
+
+    /// Asks MDK for the pictures of at most 16 targets that are on screen. Those it fetches come with a later update of the
+    /// row they belong to.
+    async fn request_avatar_assets(core, scope_id: U64Text, targets: Vec<String>)
+        -> Result<Vec<AvatarAsset>, OpenError>;
+
+    /// Forgets the pictures MDK keeps for the account, and the profile pictures in memory.
+    async fn clear_avatar_cache(core, scope_id: U64Text) -> Result<(), OpenError>;
+}
+
+pub fn normalize_member_ref(_core: &Core, member_ref: String) -> Result<MemberRef, CommandError> {
+    ids::normalize_member_ref(&member_ref)
+}
+
+pub async fn resolve_recipient(
+    core: &Core,
+    text: String,
+) -> Result<RecipientResolution, CommandError> {
+    Ok(core.people().resolve(&text).await)
+}
+
+pub async fn verify_nip05(
+    core: &Core,
+    declared_address: String,
+    member_ref: String,
+) -> Result<Nip05Verification, CommandError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    Ok(core
+        .people()
+        .verify(&declared_address, &person.account_id_hex)
+        .await)
+}
+
+pub async fn open_user_search(
+    core: &Core,
+    scope_id: U64Text,
+    query: String,
+    channel: Sink<UserSearchState>,
+) -> Result<OpenedSubscription<UserSearchState>, OpenError> {
+    let query = public_query(query)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let lease = core.runtime().lease()?;
+    let (native, account_ref) = (lease.runtime.clone(), scope.account().account_ref.clone());
+    let follows = blocking(move || Ok(native.account_follows(&account_ref)?)).await;
+    let source = lease
+        .runtime
+        .search_users(UserSearchParams {
+            searcher_account_id_hex: scope.account().account_id_hex.clone(),
+            query,
+            radius_start: search::RADIUS_START,
+            radius_end: search::RADIUS_END,
+            radius_one_seeds: Vec::new(),
+        })
+        .await?;
+    drop(lease);
+    let mut aggregate = SearchAggregate::new(follows.unwrap_or_default());
+    core.registry().open(
+        ticket,
+        Opening {
+            source: UserSearchSource::new(source),
+            snapshot: SearchItem::Started,
+            commands: (),
+            convert: move |item| aggregate.apply(item),
+            sink: channel,
+        },
+    )
+}
+
+pub fn set_user_search_follow_status(
+    core: &Core,
+    sub_id: U64Text,
+    account_id_hex: String,
+    is_following: bool,
+) {
+    if let Some(search) = core.registry().handle::<(), SearchItem>(sub_id.into()) {
+        search.publish(SearchItem::Follow {
+            account_id_hex,
+            is_following,
+        });
+    }
+}
+
+pub async fn search_cached_users(
+    core: &Core,
+    scope_id: U64Text,
+    query: String,
+    limit: u32,
+) -> Result<Vec<UserSearchResult>, OpenError> {
+    let query = public_query(query)?;
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let (app, me) = (lease.app.clone(), scope.account().account_id_hex.clone());
+    let found = blocking(move || {
+        let directory = app.directory();
+        Ok(directory.search_cached_users(&me, &query, limit as usize)?)
+    })
+    .await?;
+    Ok(found.into_iter().map(Into::into).collect())
+}
+
+pub async fn known_people(core: &Core, scope_id: U64Text) -> Result<Vec<KnownPerson>, OpenError> {
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account();
+    let people =
+        people::directory::known_people(&lease, &account.account_ref, &account.account_id_hex);
+    Ok(people.await?)
+}
+
+pub async fn groups_with_person(
+    core: &Core,
+    scope_id: U64Text,
+    member_ref: String,
+) -> Result<GroupsWithPerson, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account();
+    let snapshots = people::directory::snapshots(&lease.runtime, &account.account_ref).await?;
+    Ok(people::directory::groups_with(
+        &snapshots,
+        &person.account_id_hex,
+        &account.account_id_hex,
+    ))
+}
+
+pub async fn person_profile(core: &Core, member_ref: String) -> Result<PersonProfile, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let lease = core.runtime().lease()?;
+    let open = lease.clone();
+    Ok(blocking(move || people::types::person_profile(&open, person.account_id_hex)).await?)
+}
+
+pub async fn cached_identities(
+    core: &Core,
+    account_ids_hex: Vec<String>,
+) -> Result<Vec<CachedIdentity>, OpenError> {
+    let lease = core.runtime().lease()?;
+    let app = lease.app.clone();
+    Ok(blocking(move || people::types::cached_identities(&app, &account_ids_hex)).await?)
+}
+
+pub async fn refresh_profile(core: &Core, member_ref: String) -> Result<PersonProfile, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let lease = core.runtime().lease()?;
+    let active = core.session().active_scope();
+    let active_ref = active
+        .as_ref()
+        .map(|scope| scope.account().account_ref.as_str());
+    people::refresh_profile(&lease, active_ref, &person.account_id_hex).await?;
+    let open = lease.clone();
+    Ok(blocking(move || people::types::person_profile(&open, person.account_id_hex)).await?)
+}
+
+pub fn random_profile_pseudonym(_core: &Core) -> String {
+    marmot_app::random_profile_pseudonym()
+}
+
+pub async fn publish_user_profile(
+    core: &Core,
+    account_ref: String,
+    profile: UserProfile,
+) -> Result<UserProfile, OpenError> {
+    let lease = core.runtime().lease_for_user().await?;
+    let indexers = lease.app.discovery_indexer_relays();
+    let published = lease
+        .runtime
+        .publish_user_profile_using_account_relays_and_indexers(
+            &account_ref,
+            profile.into(),
+            indexers,
+        )
+        .await?;
+    Ok(published.into())
+}
+
+pub async fn upload_profile_image(
+    core: &Core,
+    account_ref: String,
+    data: String,
+    media_type: String,
+) -> Result<String, OpenError> {
+    let bytes = people::decode_picture(&data)?;
+    let lease = core.runtime().lease_for_user().await?;
+    let address = lease
+        .runtime
+        .upload_profile_image(&account_ref, bytes, &media_type, None)
+        .await?;
+    let url = people::image_url(&address).ok_or_else(|| CommandError::InvalidMediaReference {
+        details: "the image server answered with an address that cannot be used".to_owned(),
+    })?;
+    Ok(url.into())
+}
+
+pub async fn account_follows(core: &Core, scope_id: U64Text) -> Result<Vec<String>, OpenError> {
+    local(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        |runtime, account| runtime.account_follows(account),
+    )
+    .await
+}
+
+pub async fn is_following(
+    core: &Core,
+    scope_id: U64Text,
+    member_ref: String,
+) -> Result<bool, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    local(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        move |runtime, account| runtime.is_following(account, &person.account_id_hex),
+    )
+    .await
+}
+
+pub async fn follow_user(
+    core: &Core,
+    scope_id: U64Text,
+    member_ref: String,
+) -> Result<Vec<String>, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let lease = core.runtime().lease_for_user().await?;
+    let scope = core.session().scope(scope_id.into())?;
+    Ok(lease
+        .runtime
+        .follow_user(&scope.account().account_ref, &person.account_id_hex)
+        .await?)
+}
+
+pub async fn unfollow_user(
+    core: &Core,
+    scope_id: U64Text,
+    member_ref: String,
+) -> Result<Vec<String>, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let lease = core.runtime().lease_for_user().await?;
+    let scope = core.session().scope(scope_id.into())?;
+    Ok(lease
+        .runtime
+        .unfollow_user(&scope.account().account_ref, &person.account_id_hex)
+        .await?)
+}
+
+pub async fn follow_availability_page(
+    core: &Core,
+    scope_id: U64Text,
+    after: Option<String>,
+    limit: u32,
+) -> Result<FollowAvailabilityPage, OpenError> {
+    let page = local(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        move |runtime, account| {
+            runtime.follow_availability_page(account, after.as_deref(), limit as usize)
+        },
+    )
+    .await?;
+    Ok(page.into())
+}
+
+pub async fn refresh_follow_availability(
+    core: &Core,
+    scope_id: U64Text,
+) -> Result<FollowAvailabilityRefreshStatus, OpenError> {
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let status = lease
+        .runtime
+        .refresh_follow_availability(&scope.account().account_ref)
+        .await?;
+    Ok(status.into())
+}
+
+pub async fn follow_availability_status(
+    core: &Core,
+    scope_id: U64Text,
+) -> Result<FollowAvailabilityRefreshStatus, OpenError> {
+    let status = local(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        |runtime, account| runtime.follow_availability_status(account),
+    )
+    .await?;
+    Ok(status.into())
+}
+
+pub async fn cancel_follow_availability(
+    core: &Core,
+    scope_id: U64Text,
+    operation_id: U64Text,
+) -> Result<bool, OpenError> {
+    local(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        move |runtime, account| runtime.cancel_follow_availability(account, operation_id.0),
+    )
+    .await
+}
+
+pub async fn request_avatar_assets(
+    core: &Core,
+    scope_id: U64Text,
+    targets: Vec<String>,
+) -> Result<Vec<AvatarAsset>, OpenError> {
+    let max = marmot_app::MAX_AVATAR_BATCH_ITEMS;
+    if targets.len() > max {
+        let details = format!("avatar batch exceeds {max} items");
+        return Err(AppError::InvalidEncryptedMedia(details).into());
+    }
+    let targets = targets
+        .iter()
+        .map(|target| AvatarAssetTarget::from_opaque(target))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppError::from)?;
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let assets = lease
+        .runtime
+        .request_avatar_assets(&scope.account().account_ref, targets)
+        .await?;
+    Ok(assets.into_iter().map(Into::into).collect())
+}
+
+pub async fn clear_avatar_cache(core: &Core, scope_id: U64Text) -> Result<(), OpenError> {
+    let lease = core.runtime().lease_for_user().await?;
+    let scope = core.session().scope(scope_id.into())?;
+    core.people().clear_pictures();
+    let account_ref = &scope.account().account_ref;
+    Ok(lease.runtime.clear_avatar_cache(account_ref).await?)
+}
+
+/// A search can leave this device, so a private key pasted into the field is never searched for, also not in a link.
+pub fn public_query(query: String) -> Result<String, CommandError> {
+    let text = query.trim();
+    let bare = match text.get(..6) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("nostr:") => text[6..].trim_start(),
+        _ => text,
+    };
+    if marmot_app::is_nostr_secret(bare) {
+        return Err(CommandError::InvalidIdentity {
+            details: "a private key is not searched for".to_owned(),
+        });
+    }
+    Ok(query)
+}
+
+/// A call of MDK's that reads the database and waits for nothing else.
+async fn local<T: Send + 'static>(
+    runtime: &AppRuntime,
+    session: &SessionState,
+    scope_id: U64Text,
+    call: impl FnOnce(&MarmotAppRuntime, &str) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, OpenError> {
+    let lease = runtime.lease()?;
+    let scope = session.scope(scope_id.into())?;
+    let (native, account_ref) = (lease.runtime.clone(), scope.account().account_ref.clone());
+    Ok(blocking(move || Ok(call(&native, &account_ref)?)).await?)
+}
+
+// Not in this folder: every file here is an area.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Groups: what they are on the wire, and what a member may do in them. The commands are in commands/groups.rs. See
+//! Groups: what they are on the wire, and what a member may do in them. The commands are in api/groups.rs. See
 //! docs/groups.md.
 
 pub mod lifecycle;

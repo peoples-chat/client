@@ -78,6 +78,7 @@ pub struct CoreBuilder {
     connectivity: Connectivity,
     device_folder: Option<PathBuf>,
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
+    people: Option<People>,
 }
 
 impl CoreBuilder {
@@ -112,6 +113,14 @@ impl CoreBuilder {
     }
 
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
+    /// Where what is known of people beyond MDK comes from: who a Nostr address names, and profile pictures. Without
+    /// it: the internet, through the fetcher that refuses what is not a public host.
+    #[must_use]
+    pub fn people(mut self, people: People) -> Self {
+        self.people = Some(people);
+        self
+    }
+
     pub fn build(self) -> Core {
         let Self {
             runtime,
@@ -121,6 +130,7 @@ impl CoreBuilder {
             connectivity,
             device_folder,
             update_source,
+            people,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -183,7 +193,7 @@ impl CoreBuilder {
             around,
             session,
             accounts,
-            people: People::new(PinnedFetcher::transport()),
+            people: people.unwrap_or_else(|| People::new(PinnedFetcher::transport())),
             link_previews: LinkPreviews::new(PinnedFetcher::page_transport()),
             attachments,
             link_requests: LinkRequests::default(),
@@ -209,6 +219,7 @@ impl Core {
             connectivity: Connectivity::default(),
             device_folder: None,
             update_source: Err(UpdatesOff::NotInBuild),
+            people: None,
         }
     }
 

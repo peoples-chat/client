@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The group_lifecycle area of the fake, which answers as src-tauri/src/commands/group_lifecycle.rs does.
+// The group_lifecycle area of the fake, which answers as core/crates/domain/src/api/group_lifecycle.rs does.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { EventPayload, GroupCommitDelivery, GroupRecoveryStatus, GroupRejoinInvitation } from "./backend";

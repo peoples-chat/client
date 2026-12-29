@@ -3,7 +3,7 @@
 // core/crates/domain/src/notify/preferences.rs keeps its own, and MDK's events are followed as groups/lifecycle/events.rs does.
 //! One-time invite links (`https://on.peoples.chat/<npub>#<token>`): made, listed and turned off by the inviter, carried
 //! by the joiner's app as a hidden message of kind 9910, and honoured by the inviter's app, which accepts the request by
-//! itself. The commands are in commands/invites.rs. Nothing here logs a token or a full link.
+//! itself. The commands are in api/invites.rs. Nothing here logs a token or a full link.
 
 pub mod accept;
 pub mod store;

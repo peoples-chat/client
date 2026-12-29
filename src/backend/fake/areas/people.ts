@@ -403,7 +403,7 @@ function profileAddress(text: string): string | null {
   return /^[a-z0-9._+-]{1,64}@([a-z0-9][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(address) ? address : null;
 }
 
-/** As `public_query` in src-tauri/src/commands/people.rs. */
+/** As `public_query` in core/crates/domain/src/api/people.rs. */
 const isSecret = (text: string) => /^\s*(nostr:\s*)?nsec/i.test(text);
 
 const pictureUrl = (profile: UserProfile | null) =>

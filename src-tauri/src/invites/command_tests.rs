@@ -6,28 +6,24 @@ use std::sync::Arc;
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
-use tauri::{
-    App, Manager,
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
+use pc_domain::Core;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, relay},
-    invites::{InviteState, store::LIFETIME_SECS},
+    commands::chats::command_tests::{TURN, core, relay},
+    invites::{InviteErrorCode, InviteState, store::LIFETIME_SECS},
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
     scope::{AccountScope, ScopeAccount},
-    subscriptions::SubscriptionRegistry,
 };
 
 struct Kit {
     _app_data: tempfile::TempDir,
     _relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
-    app: App<MockRuntime>,
+    core: Core,
     scope: Arc<AccountScope>,
     group: String,
 }
@@ -63,8 +59,8 @@ impl Kit {
             .create_group(&account.account_id_hex, "Mine", &[], None)
             .await
             .expect("group");
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let session = SessionState::new(registry.clone());
+        let core = core(&owner);
+        let session = core.session();
         let scope = session
             .activate(
                 session.request(),
@@ -75,20 +71,18 @@ impl Kit {
             )
             .await
             .expect("activate");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session)
-            .manage(registry)
-            .build(mock_context(noop_assets()))
-            .expect("build");
         Self {
             _app_data: app_data,
             _relay: relay,
             _turn: turn,
-            app,
+            core,
             scope,
             group: hex::encode(group.operation.expect("a group").as_slice()),
         }
+    }
+
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     fn scope(&self) -> U64Text {
@@ -96,43 +90,29 @@ impl Kit {
     }
 
     fn npub(&self) -> String {
-        super::invites::npub(&self.scope.account().account_id_hex)
+        crate::invites::npub(&self.scope.account().account_id_hex)
     }
 
     async fn make(&self, for_name: Option<&str>) -> Invite {
-        make_invite(
-            self.scope(),
-            for_name.map(str::to_owned),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .expect("make")
+        make_invite(self.core(), self.scope(), for_name.map(str::to_owned))
+            .await
+            .expect("make")
     }
 
     async fn list(&self) -> Vec<Invite> {
-        invites(self.scope(), self.app.state(), self.app.state())
-            .await
-            .expect("list")
+        invites(self.core(), self.scope()).await.expect("list")
     }
 
     async fn turn_off(&self, token: &str) -> Result<Invite, InviteError> {
-        turn_off_invite(
-            self.scope(),
-            token.to_owned(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        turn_off_invite(self.core(), self.scope(), token.to_owned()).await
     }
 
     async fn send(&self, token: &str) -> Result<bool, InviteError> {
         send_invite_token(
+            self.core(),
             self.scope(),
             self.group.clone(),
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
@@ -202,7 +182,7 @@ async fn a_token_is_sent_once_per_chat_and_one_of_another_form_is_refused() {
 async fn a_closed_scope_is_refused() {
     let kit = Kit::new().await;
     let scope = kit.scope();
-    kit.app.state::<SessionState>().deactivate().await;
-    let refused = make_invite(scope, None, kit.app.state(), kit.app.state()).await;
+    kit.core.session().deactivate().await;
+    let refused = make_invite(kit.core(), scope, None).await;
     assert!(matches!(refused, Err(InviteError::Open(_))), "{refused:?}");
 }

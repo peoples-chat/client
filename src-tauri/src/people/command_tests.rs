@@ -6,35 +6,32 @@ use std::{sync::Arc, time::Duration};
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::{AccountRelayListBootstrap, AccountSetupRequest, GroupMemberResult};
+use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager,
-    ipc::{Channel, InvokeResponseBody},
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
-    commands::chats::command_tests::{TURN, relay},
-    people::{pictures, testing},
+    commands::chats::command_tests::{TURN, core, relay},
+    people::{self, testing},
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self as runtime_testing, MemorySecretStore},
     },
     scope::{AccountScope, ScopeAccount},
-    subscriptions::SubscriptionMessage,
+    subscriptions::{SubscriptionChannel, SubscriptionMessage},
 };
 
 const STRANGER: &str = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 
-/// An account on a relay, and the app's state around it.
+/// An account on a relay, and the core around it.
 struct Kit {
     _app_data: tempfile::TempDir,
     relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
+    core: Core,
     scope: Arc<AccountScope>,
 }
 
@@ -48,26 +45,22 @@ impl Kit {
         let relay = relay::TestRelay::start().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
         let owner = open(app_data.path(), relay.url()).await;
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let session = SessionState::new(registry.clone());
+        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+            .people(testing::people(transport))
+            .build();
         let account = create(&owner, relay.url()).await;
+        let session = core.session();
         let scope = session
             .activate(session.request(), account)
             .await
             .expect("activate");
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(session)
-            .manage(registry)
-            .manage(testing::people(transport))
-            .build(mock_context(noop_assets()))
-            .expect("build");
         Self {
             _app_data: app_data,
             relay,
             _turn: turn,
             owner,
-            app,
+            core,
             scope,
         }
     }
@@ -80,24 +73,12 @@ impl Kit {
         self.scope.account().account_id_hex.clone()
     }
 
-    fn runtime(&self) -> State<'_, AppRuntime> {
-        self.app.state()
-    }
-
-    fn session(&self) -> State<'_, SessionState> {
-        self.app.state()
-    }
-
-    fn registry(&self) -> State<'_, SubscriptionRegistry> {
-        self.app.state()
-    }
-
-    fn people(&self) -> State<'_, People> {
-        self.app.state()
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     async fn publish(&self, profile: UserProfile) -> UserProfile {
-        publish_user_profile(self.me(), profile, self.runtime())
+        publish_user_profile(self.core(), self.me(), profile)
             .await
             .expect("publish")
     }
@@ -106,7 +87,7 @@ impl Kit {
         let set = percent_encoding::NON_ALPHANUMERIC;
         let path = percent_encoding::utf8_percent_encode(path, set);
         let path = format!("/{path}");
-        pictures::respond(&path, &self.runtime(), &self.session(), &self.people()).await
+        self.core.avatar(&path).await
     }
 
     async fn search(
@@ -127,12 +108,10 @@ impl Kit {
             Ok(())
         }));
         let opened = open_user_search(
+            self.core(),
             self.scope(),
             query.to_owned(),
-            channel,
-            self.runtime(),
-            self.session(),
-            self.registry(),
+            Box::new(channel),
         )
         .await?;
         Ok((opened, messages))
@@ -196,7 +175,7 @@ async fn until(
             let message = messages.recv().await.expect("a message");
             assert_eq!(message["type"], "update", "{message}");
             let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
-            kit.registry().acknowledge(sub_id.into());
+            kit.core.registry().acknowledge(sub_id.into());
             if wanted(&message["data"]) {
                 return message["data"].clone();
             }
@@ -209,7 +188,7 @@ async fn until(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_published_profile_is_known_here_and_to_others() {
     let kit = Kit::new().await;
-    let before = person_profile(STRANGER.into(), kit.runtime())
+    let before = person_profile(kit.core(), STRANGER.into())
         .await
         .expect("nothing is known");
     assert!(before.profile.is_none() && before.display_name.is_none());
@@ -223,7 +202,7 @@ async fn a_published_profile_is_known_here_and_to_others() {
     };
     let published = kit.publish(profile.clone()).await;
     assert!(published == profile, "what was asked for is published");
-    let known = person_profile(kit.me(), kit.runtime()).await.expect("read");
+    let known = person_profile(kit.core(), kit.me()).await.expect("read");
     assert_eq!(known.display_name.as_deref(), Some("Alice"));
     assert_eq!(
         known.picture_url.as_deref(),
@@ -233,39 +212,34 @@ async fn a_published_profile_is_known_here_and_to_others() {
     // Another device that has never heard of the account.
     let other_data = tempfile::tempdir().expect("temporary directory");
     let other = open(other_data.path(), kit.relay.url()).await;
-    let app = signed_out(&other);
-    let fetched = refresh(&app, &format!("nostr:{}", known.npub))
+    let core = signed_out(&other);
+    let fetched = refresh(&core, &format!("nostr:{}", known.npub))
         .await
         .expect("refresh");
     let fetched = fetched.profile.expect("a profile");
     assert_eq!(fetched.about.as_deref(), Some("first\n\nsecond"));
     assert_eq!(fetched.name.as_deref(), Some("Alice"));
-    let nobody = refresh(&app, STRANGER).await.expect("asked");
+    let nobody = refresh(&core, STRANGER).await.expect("asked");
     assert!(nobody.profile.is_none());
     other.shut_down().await;
 }
 
-/// The app's state around a runtime, with no account active.
-fn signed_out(owner: &AppRuntime) -> App<MockRuntime> {
-    let registry = SubscriptionRegistry::new(owner.subscribe());
-    mock_builder()
-        .manage(owner.clone())
-        .manage(SessionState::new(registry))
-        .build(mock_context(noop_assets()))
-        .expect("build")
+/// The core around a runtime, with no account active.
+fn signed_out(owner: &AppRuntime) -> Core {
+    core(owner)
 }
 
-async fn refresh(app: &App<MockRuntime>, person: &str) -> Result<PersonProfile, OpenError> {
-    refresh_profile(person.to_owned(), app.state(), app.state()).await
+async fn refresh(core: &Core, person: &str) -> Result<PersonProfile, OpenError> {
+    refresh_profile(core, person.to_owned()).await
 }
 
 /// Somebody on another device whose profile is on `home`, and whose relay list is also on `lists`.
 async fn publish_elsewhere(home: &str, lists: &str) -> String {
     let data = tempfile::tempdir().expect("temporary directory");
     let owner = open(data.path(), home).await;
-    let app = signed_out(&owner);
+    let core = signed_out(&owner);
     let person = create_with(&owner, home, lists).await.account_id_hex;
-    publish_user_profile(person.clone(), named("Elsewhere"), app.state())
+    publish_user_profile(&core, person.clone(), named("Elsewhere"))
         .await
         .expect("publish");
     owner.shut_down().await;
@@ -281,18 +255,18 @@ async fn a_profile_is_fetched_from_the_active_accounts_relays() {
 
     let data = tempfile::tempdir().expect("temporary directory");
     let owner = open(data.path(), runtimes.url()).await;
-    let app = signed_out(&owner);
+    let core = signed_out(&owner);
     let account = create(&owner, accounts.url()).await;
     // The runtime's relay has never heard of the person.
-    let unknown = refresh(&app, &person).await.expect("asked");
+    let unknown = refresh(&core, &person).await.expect("asked");
     assert!(unknown.profile.is_none());
 
-    let session: State<'_, SessionState> = app.state();
+    let session = core.session();
     session
         .activate(session.request(), account)
         .await
         .expect("activate");
-    let found = refresh(&app, &person).await.expect("asked");
+    let found = refresh(&core, &person).await.expect("asked");
     assert_eq!(found.display_name.as_deref(), Some("Elsewhere"));
     owner.shut_down().await;
 }
@@ -306,7 +280,7 @@ async fn a_profile_is_fetched_from_the_relays_the_persons_list_names() {
 
     let data = tempfile::tempdir().expect("temporary directory");
     let owner = open(data.path(), ours.url()).await;
-    let app = signed_out(&owner);
+    let core = signed_out(&owner);
     // Our relay has the list only.
     let lease = owner.lease().expect("lease");
     let at_ours = vec![TransportEndpoint(ours.url().to_owned())];
@@ -317,12 +291,10 @@ async fn a_profile_is_fetched_from_the_relays_the_persons_list_names() {
         .await
         .expect("asked");
     drop(lease);
-    let before = person_profile(person.clone(), app.state())
-        .await
-        .expect("read");
+    let before = person_profile(&core, person.clone()).await.expect("read");
     assert!(before.profile.is_none());
 
-    let found = refresh(&app, &person).await.expect("asked");
+    let found = refresh(&core, &person).await.expect("asked");
     assert_eq!(found.display_name.as_deref(), Some("Elsewhere"));
     owner.shut_down().await;
 }
@@ -332,8 +304,8 @@ async fn without_an_allowed_relay_no_profile_is_fetched() {
     let _turn = TURN.lock().await;
     let data = tempfile::tempdir().expect("temporary directory");
     let owner = open(data.path(), "ws://10.0.0.1:1").await;
-    let app = signed_out(&owner);
-    assert_eq!(code(refresh(&app, STRANGER).await), "NoUsableRelay");
+    let core = signed_out(&owner);
+    assert_eq!(code(refresh(&core, STRANGER).await), "NoUsableRelay");
     owner.shut_down().await;
 }
 
@@ -343,7 +315,7 @@ async fn identities_are_read_in_pages_of_100_in_order() {
     kit.publish(named("Alice")).await;
     let me = kit.me();
     let asked = vec![me.clone(), "nobody".into(), STRANGER.into(), me.clone()];
-    let rows = cached_identities(asked.clone(), kit.runtime())
+    let rows = cached_identities(kit.core(), asked.clone())
         .await
         .expect("read");
     let requested: Vec<&str> = rows.iter().map(|row| row.requested_id.as_str()).collect();
@@ -355,9 +327,9 @@ async fn identities_are_read_in_pages_of_100_in_order() {
     assert!(rows[2].profile.is_none() && rows[2].resolved_name.is_none());
     assert!(rows[3] == rows[0]);
     let page = vec![STRANGER.to_owned(); 100];
-    let full = cached_identities(page, kit.runtime()).await.expect("read");
+    let full = cached_identities(kit.core(), page).await.expect("read");
     assert_eq!(full.len(), 100);
-    let too_many = cached_identities(vec![STRANGER.into(); 101], kit.runtime()).await;
+    let too_many = cached_identities(kit.core(), vec![STRANGER.into(); 101]).await;
     let error = serde_json::to_value(too_many.expect_err("refused")).expect("serialise");
     assert_eq!(
         error,
@@ -371,18 +343,12 @@ async fn a_search_streams_what_it_finds_and_stays_open_when_it_ends() {
     // A search never finds the searcher.
     kit.publish(named("needle of mine")).await;
     let bo = create(&kit.owner, kit.relay.url()).await.account_id_hex;
-    publish_user_profile(bo.clone(), named("needle"), kit.runtime())
+    publish_user_profile(kit.core(), bo.clone(), named("needle"))
         .await
         .expect("publish");
-    let cached = search_cached_users(
-        kit.scope(),
-        "needle".into(),
-        20,
-        kit.runtime(),
-        kit.session(),
-    )
-    .await
-    .expect("search");
+    let cached = search_cached_users(kit.core(), kit.scope(), "needle".into(), 20)
+        .await
+        .expect("search");
     let cached: Vec<_> = cached
         .iter()
         .map(|row| (row.account_id_hex.clone(), row.match_quality))
@@ -394,13 +360,7 @@ async fn a_search_streams_what_it_finds_and_stays_open_when_it_ends() {
             (bo.clone(), people::MatchQuality::Exact),
         ]
     );
-    let none = search_cached_users(
-        kit.scope(),
-        "needle".into(),
-        0,
-        kit.runtime(),
-        kit.session(),
-    );
+    let none = search_cached_users(kit.core(), kit.scope(), "needle".into(), 0);
     assert!(none.await.expect("search").is_empty());
 
     let (opened, mut messages) = kit.search("needle").await.expect("open");
@@ -421,14 +381,14 @@ async fn a_search_streams_what_it_finds_and_stays_open_when_it_ends() {
     // It is over but open: the front end would open one that ended again.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(messages.try_recv().is_err());
-    assert_eq!(kit.registry().count(), 1);
-    set_user_search_follow_status(opened.sub_id, bo.clone(), true, kit.registry());
+    assert_eq!(kit.core.registry().count(), 1);
+    set_user_search_follow_status(kit.core(), opened.sub_id, bo.clone(), true);
     let moved = until(&kit, &mut messages, |_| true).await;
     assert_eq!(only(&moved)["isFollowedBySearcher"], true);
-    kit.registry().close(opened.sub_id.into()).await;
-    assert_eq!(kit.registry().count(), 0);
+    kit.core.registry().close(opened.sub_id.into()).await;
+    assert_eq!(kit.core.registry().count(), 0);
     // A search that is closed hears nothing.
-    set_user_search_follow_status(opened.sub_id, bo.clone(), false, kit.registry());
+    set_user_search_follow_status(kit.core(), opened.sub_id, bo.clone(), false);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -436,17 +396,11 @@ async fn a_search_belongs_to_its_account_and_never_carries_a_key() {
     let kit = Kit::new().await;
     let nsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
     assert_eq!(code(kit.search(nsec).await), "InvalidIdentity");
-    let cached = search_cached_users(
-        kit.scope(),
-        format!(" {nsec} "),
-        5,
-        kit.runtime(),
-        kit.session(),
-    );
+    let cached = search_cached_users(kit.core(), kit.scope(), format!(" {nsec} "), 5);
     assert_eq!(code(cached.await), "InvalidIdentity");
-    kit.session().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(code(kit.search("needle").await), "scopeClosed");
-    let people = known_people(kit.scope(), kit.runtime(), kit.session()).await;
+    let people = known_people(kit.core(), kit.scope()).await;
     assert_eq!(code(people), "scopeClosed");
 }
 
@@ -456,7 +410,7 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
     let runtime = kit.owner.lease().expect("lease").runtime.clone();
     let bo = create(&kit.owner, kit.relay.url()).await.account_id_hex;
     let bo_profile = named("Bo");
-    publish_user_profile(bo.clone(), bo_profile, kit.runtime())
+    publish_user_profile(kit.core(), bo.clone(), bo_profile)
         .await
         .expect("publish");
     let me = kit.me();
@@ -477,9 +431,7 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
         hex::encode(id.as_slice())
     };
 
-    let people = known_people(kit.scope(), kit.runtime(), kit.session())
-        .await
-        .expect("read");
+    let people = known_people(kit.core(), kit.scope()).await.expect("read");
     assert_eq!(people.len(), 1, "the account itself is not listed");
     assert_eq!(people[0].account_id_hex, bo);
     assert_eq!(people[0].shared_chat_count, 2);
@@ -489,9 +441,7 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
         Some(hex(&direct).as_str())
     );
 
-    let groups = |person: &str| {
-        groups_with_person(kit.scope(), person.to_owned(), kit.runtime(), kit.session())
-    };
+    let groups = |person: &str| groups_with_person(kit.core(), kit.scope(), person.to_owned());
     let with_bo = groups(&bo).await.expect("read");
     let mut shared: Vec<_> = with_bo.shared.iter().map(|g| &g.group_id_hex).collect();
     shared.sort();
@@ -512,15 +462,14 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_keeps_the_rest_of_the_published_list() {
     let kit = Kit::new().await;
-    let follows = account_follows(kit.scope(), kit.runtime(), kit.session())
+    let follows = account_follows(kit.core(), kit.scope())
         .await
         .expect("read");
     assert!(follows.is_empty());
-    let following =
-        |person: &str| is_following(kit.scope(), person.to_owned(), kit.runtime(), kit.session());
+    let following = |person: &str| is_following(kit.core(), kit.scope(), person.to_owned());
     assert_eq!(following(STRANGER).await, Ok(false));
     assert_eq!(code(following("nobody").await), "InvalidIdentity");
-    let follow = || follow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
+    let follow = || follow_user(kit.core(), kit.scope(), STRANGER.into());
     // The list another app of the account published.
     let other = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
     let relays = vec![TransportEndpoint(kit.relay.url().to_owned())];
@@ -539,10 +488,10 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
         Ok(vec![STRANGER.to_owned(), other.to_owned()])
     );
     assert_eq!(following(STRANGER).await, Ok(true));
-    let left = unfollow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
+    let left = unfollow_user(kit.core(), kit.scope(), STRANGER.into());
     assert_eq!(left.await, Ok(vec![other.to_owned()]));
     assert_eq!(following(STRANGER).await, Ok(false));
-    let read = account_follows(kit.scope(), kit.runtime(), kit.session());
+    let read = account_follows(kit.core(), kit.scope());
     assert_eq!(read.await, Ok(vec![other.to_owned()]));
 }
 
@@ -552,31 +501,30 @@ async fn a_follow_changes_nothing_when_the_list_cannot_be_read() {
     // The account's relay goes away: from MDK v0.24.0, a failed relay connection returns RelayDirectory (Runtime)
     // rather than FollowListUnavailable, and still changes nothing.
     kit.relay = relay::TestRelay::start().await;
-    let followed = follow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
+    let followed = follow_user(kit.core(), kit.scope(), STRANGER.into());
     assert_eq!(code(followed.await), "Runtime");
-    let following = is_following(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
+    let following = is_following(kit.core(), kit.scope(), STRANGER.into());
     assert_eq!(following.await, Ok(false));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_availability_of_nobody_is_complete_and_then_throttled() {
     let kit = Kit::new().await;
-    let status = || follow_availability_status(kit.scope(), kit.runtime(), kit.session());
-    let refresh = || refresh_follow_availability(kit.scope(), kit.runtime(), kit.session());
+    let status = || follow_availability_status(kit.core(), kit.scope());
+    let refresh = || refresh_follow_availability(kit.core(), kit.scope());
     use people::FollowAvailabilityRefreshPhase as Phase;
     let idle = status().await.expect("read");
     assert_eq!((idle.operation_id, idle.phase), (None, Phase::Idle));
-    let page = follow_availability_page(kit.scope(), None, 100, kit.runtime(), kit.session());
+    let page = follow_availability_page(kit.core(), kit.scope(), None, 100);
     let page = page.await.expect("read");
     assert!(page.rows.is_empty() && page.next_cursor.is_none());
     let done = refresh().await.expect("refresh");
     assert_eq!((done.phase, done.total), (Phase::Complete, 0));
     assert_eq!(refresh().await.expect("refresh").phase, Phase::Throttled);
     let cancelled = cancel_follow_availability(
+        kit.core(),
         kit.scope(),
         done.operation_id.expect("an operation"),
-        kit.runtime(),
-        kit.session(),
     );
     assert_eq!(cancelled.await, Ok(false));
 }
@@ -584,16 +532,16 @@ async fn the_availability_of_nobody_is_complete_and_then_throttled() {
 #[tokio::test(flavor = "multi_thread")]
 async fn addresses_are_resolved_and_verified_over_the_areas_transport() {
     let kit = Kit::with(testing::serving(json!({ "names": { "bo": STRANGER } }))).await;
-    let resolved = resolve_recipient("bo@example.com".into(), kit.people()).await;
+    let resolved = resolve_recipient(kit.core(), "bo@example.com".into()).await;
     let wire = serde_json::to_value(resolved.expect("answer")).expect("serialise");
     assert_eq!(wire["type"], "resolved");
     assert_eq!(wire["member"]["accountIdHex"], STRANGER);
     assert_eq!(wire["queriedNip05"], "bo@example.com");
-    let none = resolve_recipient("Bo".into(), kit.people()).await;
+    let none = resolve_recipient(kit.core(), "Bo".into()).await;
     let wire = serde_json::to_value(none.expect("answer")).expect("serialise");
     assert_eq!(wire, json!({ "type": "none" }));
     let verify =
-        |person: &str| verify_nip05("bo@example.com".into(), person.to_owned(), kit.people());
+        |person: &str| verify_nip05(kit.core(), "bo@example.com".into(), person.to_owned());
     assert_eq!(verify(STRANGER).await, Ok(Nip05Verification::Verified));
     assert_eq!(verify(&kit.me()).await, Ok(Nip05Verification::Mismatch));
     assert_eq!(code(verify("nobody").await), "InvalidIdentity");
@@ -615,16 +563,14 @@ async fn pictures_are_served_to_the_active_account_only() {
     ] {
         assert_eq!(kit.picture(&other).await.status(), 404, "{other}");
     }
-    kit.session().deactivate().await;
+    kit.core.session().deactivate().await;
     assert_eq!(kit.picture(&path).await.status(), 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn avatars_are_asked_for_16_at_a_time() {
     let kit = Kit::new().await;
-    let request = |targets: Vec<String>| {
-        request_avatar_assets(kit.scope(), targets, kit.runtime(), kit.session())
-    };
+    let request = |targets: Vec<String>| request_avatar_assets(kit.core(), kit.scope(), targets);
     assert!(request(vec![]).await.expect("none").is_empty());
     let too_many = request(vec!["x".into(); 17]).await;
     assert_eq!(code(too_many), "InvalidMediaReference");
@@ -636,7 +582,7 @@ async fn avatars_are_asked_for_16_at_a_time() {
         picture: Some("https://picture.invalid/a.png".into()),
         ..named("Bo")
     };
-    publish_user_profile(bo.clone(), profile, kit.runtime())
+    publish_user_profile(kit.core(), bo.clone(), profile)
         .await
         .expect("publish");
     let direct = runtime
@@ -671,7 +617,7 @@ async fn avatars_are_asked_for_16_at_a_time() {
         let path = format!("{}/asset/0/{reference}", kit.scope());
         assert_eq!(kit.picture(&path).await.status(), 404);
     }
-    clear_avatar_cache(kit.scope(), kit.runtime(), kit.session(), kit.people())
+    clear_avatar_cache(kit.core(), kit.scope())
         .await
         .expect("clear");
 }
@@ -680,17 +626,21 @@ async fn avatars_are_asked_for_16_at_a_time() {
 async fn a_picture_that_is_not_base64_is_not_uploaded() {
     let kit = Kit::new().await;
     let upload =
-        |data: &str| upload_profile_image(kit.me(), data.into(), "image/png".into(), kit.runtime());
+        |data: &str| upload_profile_image(kit.core(), kit.me(), data.into(), "image/png".into());
     assert_eq!(code(upload("not base64!").await), "InvalidMediaReference");
     // MDK refuses what is no picture before it asks a server.
     assert!(upload("AAAA").await.is_err());
-    assert!(!random_profile_pseudonym().is_empty());
+    assert!(!random_profile_pseudonym(kit.core()).is_empty());
 }
 
 #[test]
 fn both_outcomes_cross_as_the_front_end_expects_them() {
     let account = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
-    let member = normalize_member_ref(account.into()).expect("member");
+    let core = core(&RuntimeOwner::new(MarmotHost::new(
+        None,
+        runtime_testing::config(Vec::new(), MemorySecretStore::default()),
+    )));
+    let member = normalize_member_ref(&core, account.into()).expect("member");
     assert_eq!(
         serde_json::to_value(member).expect("serialise"),
         json!({
@@ -699,7 +649,7 @@ fn both_outcomes_cross_as_the_front_end_expects_them() {
             "npub": "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d",
         })
     );
-    let refused = normalize_member_ref("nobody".into());
+    let refused = normalize_member_ref(&core, "nobody".into());
     assert_eq!(code(refused), "InvalidIdentity");
 }
 
