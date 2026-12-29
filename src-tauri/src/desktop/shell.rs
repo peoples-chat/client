@@ -720,8 +720,8 @@ pub(crate) async fn choose_folder(
 
 /// The open panel of the + menu: several files of the kinds `extensions` names (the Mac's `.fileImporter`). None when the panel
 /// did not answer; no file when the user cancelled.
-pub(crate) async fn choose_attachments(
-    app: &AppHandle,
+pub(crate) async fn choose_attachments<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     filter_name: String,
     extensions: Vec<&'static str>,
 ) -> Option<Vec<PathBuf>> {

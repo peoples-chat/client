@@ -33,6 +33,7 @@ use crate::{
             policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
             serve,
         },
+        share::{IncomingShares, PickedFiles, RecentOffers, ShareReceived},
         write::{chosen::ChosenFiles, shrink::VideoShrinker},
     },
     mutations::sweep,
@@ -40,7 +41,7 @@ use crate::{
     people::{People, PinnedFetcher, pictures},
     ports::{
         CallScreen, CoreEvent, EventSink, Network, NoCallScreen, NoNotices, NoPicker, NoPlatform,
-        Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard,
+        Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard, picker::Incoming,
     },
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
@@ -87,6 +88,12 @@ struct Parts {
     video_shrinker: Option<Arc<dyn VideoShrinker>>,
     /// What a computer's open panel gave, until it is staged or dropped.
     chosen_files: ChosenFiles,
+    /// The copies the photo picker made, until they are in a draft or dropped.
+    picked_files: PickedFiles,
+    /// The photo library's newest, as the page was last shown them.
+    recent_offers: RecentOffers,
+    /// What another app shared, until the page takes it.
+    incoming_shares: IncomingShares,
     device_folder: Option<PathBuf>,
     cache_folder: Option<PathBuf>,
     events: Arc<dyn EventSink>,
@@ -354,6 +361,9 @@ impl CoreBuilder {
             picker,
             video_shrinker,
             chosen_files: ChosenFiles::default(),
+            picked_files: PickedFiles::default(),
+            recent_offers: RecentOffers::default(),
+            incoming_shares: IncomingShares::default(),
             device_folder,
             cache_folder,
             runtime,
@@ -594,6 +604,27 @@ impl Core {
 
     pub fn chosen_files(&self) -> &ChosenFiles {
         &self.0.chosen_files
+    }
+
+    pub fn picked_files(&self) -> &PickedFiles {
+        &self.0.picked_files
+    }
+
+    pub fn recent_offers(&self) -> &RecentOffers {
+        &self.0.recent_offers
+    }
+
+    pub fn incoming_shares(&self) -> &IncomingShares {
+        &self.0.incoming_shares
+    }
+
+    /// Another app shared something with this one (Android): it waits for the page, which is told. Its files become
+    /// the picker's, so the page releases them as it releases those.
+    pub fn share_received(&self, incoming: Incoming) {
+        self.0.incoming_shares.put(incoming, &self.0.picked_files);
+        self.0
+            .events
+            .tell(CoreEvent::ShareReceived(ShareReceived {}));
     }
 
     /// Where the app keeps what is this device's alone, when it has such a folder.

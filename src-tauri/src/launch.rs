@@ -112,6 +112,8 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
             CoreEvent::CodeLinkChanged(payload) => tell(app, payload),
             CoreEvent::OutgoingMediaChanged(payload) => tell(app, payload),
+            CoreEvent::MediaPickChosen(payload) => tell(app, payload),
+            CoreEvent::ShareReceived(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {

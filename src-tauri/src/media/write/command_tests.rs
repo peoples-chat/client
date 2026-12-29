@@ -23,10 +23,9 @@ use crate::{
         prepare::StagingDirectory,
         shrink::{ShrinkOutcome, VideoShrinker, testing::FakeShrinker},
     },
-    plugins::share::PickedFiles,
     runtime::OpenRuntime,
 };
-use tauri_plugin_share::Picked;
+use pc_domain::{media::share::PickedFiles, ports::picker::Picked};
 
 const PRIVATE: &[u8] = b"PRIVATE-EXIF-NOTE";
 
@@ -765,7 +764,8 @@ async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
                 ),
                 ("IMG_0003.mov", "video/quicktime", body.len() as u64)
             );
-            copies.keep(media.files).remove(0).handle
+            let files = crate::plugins::share::picked_media(media).files;
+            copies.keep(files).remove(0).handle
         };
         // Elsewhere, what the picker writes: a folder of its own with the same name and bytes.
         #[cfg(not(target_os = "macos"))]

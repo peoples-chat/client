@@ -81,9 +81,6 @@ pub fn run() {
                 .open_js_links_on_click(false)
                 .build(),
         )
-        .manage(plugins::share::PickedFiles::default())
-        .manage(plugins::share::IncomingShares::default())
-        .manage(plugins::share::RecentOffers::default())
         // Before the setup: a link that starts the app can come first.
         .manage(plugins::phone::OpenedLink::default())
         // Before the setup too: a tap can start the app. The process's: on Android the background connection may have

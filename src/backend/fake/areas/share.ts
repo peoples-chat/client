@@ -18,7 +18,7 @@ import type {
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 
-/** The back end's `PHOTO_LIBRARY_TYPES` (src-tauri/src/commands/share.rs). */
+/** The back end's `PHOTO_LIBRARY_TYPES` (core/crates/domain/src/api/share.rs). */
 const photoLibraryTypes = new Set([
   "image/jpeg",
   "image/png",

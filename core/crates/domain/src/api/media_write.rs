@@ -242,7 +242,7 @@ pub async fn stage_draft_attachment(
         scope,
         open,
         staging,
-        &|handle| core.picker().picked_path(handle),
+        &|handle| core.picked_files().path(handle),
         core.chosen_files(),
         core.video_shrinker(),
         revision,
@@ -399,12 +399,10 @@ fn outbox_of(
 mod tests {
     use std::path::PathBuf;
 
-    use async_trait::async_trait;
-
     use super::*;
     use crate::{
         api::app::AppInfo,
-        ports::Picker,
+        ports::picker::testing::Scripted,
         runtime::{
             MarmotHost, RuntimeOwner,
             testing::{self, MemorySecretStore},
@@ -412,18 +410,11 @@ mod tests {
     };
 
     /// A computer whose panel gives these files, or does not open.
-    struct Panel(Option<Vec<PathBuf>>);
-
-    #[async_trait]
-    impl Picker for Panel {
-        fn picked_path(&self, _: &str) -> Option<PathBuf> {
-            None
-        }
-
-        async fn choose_files(&self, _: String, extensions: Vec<&'static str>) -> OpenPanel {
-            assert!(extensions.contains(&"png"), "{extensions:?}");
-            self.0.clone().map_or(OpenPanel::Failed, OpenPanel::Chosen)
-        }
+    fn panel(files: Option<Vec<PathBuf>>) -> Arc<Scripted> {
+        Arc::new(Scripted {
+            panel: files.map_or(OpenPanel::Failed, OpenPanel::Chosen),
+            ..Scripted::default()
+        })
     }
 
     /// A core that asks nothing of its runtime.
@@ -451,8 +442,8 @@ mod tests {
         let folder = tempfile::tempdir().expect("dir");
         let pdf = folder.path().join("Plan.pdf");
         std::fs::write(&pdf, b"%PDF").expect("write");
-        let panel = Panel(Some(vec![pdf.clone(), folder.path().to_owned()]));
-        let core = builder().picker(Arc::new(panel)).build();
+        let system = panel(Some(vec![pdf.clone(), folder.path().to_owned()]));
+        let core = builder().picker(system.clone()).build();
 
         let ChooseOutcome::Chosen { files, failed } = chosen(&core).await else {
             panic!("chosen");
@@ -462,6 +453,12 @@ mod tests {
         assert_eq!(files[0].file_name, "Plan.pdf");
         let handle = files[0].handle.clone();
         assert_ne!(handle, pdf.to_string_lossy(), "the page never names a path");
+        assert!(
+            system.asked()[0].starts_with("panel Files: "),
+            "{:?}",
+            system.asked()
+        );
+        assert!(system.asked()[0].contains(" png "), "{:?}", system.asked());
 
         // A chosen file that is not wanted is forgotten, and stays.
         assert!(!release_chosen_file(&core, "chosen-404".to_owned()));
@@ -477,7 +474,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_panel_that_did_not_open_and_a_system_without_one_say_so() {
-        let closed = builder().picker(Arc::new(Panel(None))).build();
+        let closed = builder().picker(panel(None)).build();
         assert!(matches!(chosen(&closed).await, ChooseOutcome::Failed));
         // A phone, and a core that was given no picker.
         assert!(matches!(
