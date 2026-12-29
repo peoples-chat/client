@@ -8,5 +8,5 @@ pc_domain::accounts_api!(table_commands $);
 
 // Not in this folder: every file here is an area.
 #[cfg(test)]
-#[path = "../accounts/command_tests.rs"]
+#[path = "../ipc_tests/accounts.rs"]
 mod command_tests;

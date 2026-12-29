@@ -5,7 +5,8 @@
 //! it arrives on and on the runtime's thread that dispatches it. See "Threads" in docs/runtime.md.
 //!
 //! It needs a real web view, which macOS only makes on the main thread, so this file has no test harness: it is one test.
-//! `npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml --test dispatch_stack` measures a release build.
+//! `npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml -p pc-tauri --test dispatch_stack` measures a
+//! release build.
 
 use std::{
     env,
@@ -19,7 +20,8 @@ use std::{
     thread,
 };
 
-use peoples_chat_lib::{dispatch, executor::STACK_SIZE};
+use pc_marmot::executor::STACK_SIZE;
+use pc_tauri::dispatch;
 use tauri::{
     Webview, WebviewUrl, WebviewWindowBuilder,
     ipc::{CallbackFn, InvokeBody},
@@ -36,7 +38,7 @@ const JAVA_POOL_STACK: usize = 1024 * KIB;
 /// What a call may use where it arrives: half of that. The rest is for the frames of Java, JNI and wry above it, and for
 /// another compiler.
 const ARRIVING: usize = JAVA_POOL_STACK / 2;
-/// And where the runtime dispatches it: half of its threads' stack, as tests/plain_launch.rs asks of a launch.
+/// And where the runtime dispatches it: half of its threads' stack, as the app's tests/plain_launch.rs asks of a launch.
 const DISPATCHING: usize = STACK_SIZE / 2;
 
 /// How much of the measuring thread's stack is watched: more than both limits, so that the failure names every command
@@ -148,9 +150,8 @@ fn run() -> Result<(), String> {
             }
         }
     });
-    // The one command without arguments that asks a plugin on the thread that calls it.
-    #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().build());
+    // No core is in this app's hands: a command that has no future answers that there is none, on the thread that calls
+    // it, and a command that has one never runs.
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = builder.build(mock_context(noop_assets())).expect("the app");
     #[cfg(target_os = "macos")]

@@ -4,14 +4,19 @@ How commands, errors, ids and numbers cross the boundary. `docs/architecture.md`
 
 ## Commands
 
-One module per area in `src-tauri/src/commands/`, each with its list right after its commands:
+One module per area in `core/crates/domain/src/api/`, each with the table of its commands before the functions the
+table names:
 
 ```rust
-area_commands!($ people [normalize_member_ref]);
+crate::api! { $ app as app_api;
+    /// The versions of the app and of MDK.
+    fn app_info(core) -> AppInfo;
+}
 ```
 
-A new command touches its area's module only. A new area is a new file plus its name in `areas!` in `commands/mod.rs`
-(a test compares them). Two commands may not have the same name, in any area.
+A new command touches its area's module only. A new area is a new file there, and in `pc-tauri` a file of two lines in
+`core/crates/tauri/src/commands/` plus its name in `areas!` in `commands/mod.rs` (a test compares them). Two commands
+may not have the same name, in any area.
 
 | Area | Commands |
 | --- | --- |

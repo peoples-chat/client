@@ -158,7 +158,7 @@ mod tests {
     // These tests do not call `executor::install`: `cargo test` runs every test of the crate in one process, where
     // another test may have made Tauri start its own runtime already, and then setting one panics (#1040). Any of
     // Tauri's runtimes has threads other than the caller's, which is what they check; the app's stack size is checked
-    // in tests/plain_launch.rs and tests/dispatch_stack.rs, each a process of its own.
+    // in the app's tests/plain_launch.rs and in tests/dispatch_stack.rs here, each a process of its own.
     use super::{Command, MAX_FUTURE, commands, in_order, on_the_runtime};
 
     #[tauri::command]
@@ -252,10 +252,10 @@ mod tests {
     /// The source says the same of every command: `async fn` or `fn` after the attribute, or in the core's table.
     #[test]
     fn every_command_is_of_the_kind_its_source_says() {
-        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut sources = String::new();
-        for folder in ["src/commands", "../core/crates/domain/src/api"] {
-            for entry in std::fs::read_dir(app.join(folder)).expect("read the folder") {
+        for folder in ["src/commands", "../domain/src/api"] {
+            for entry in std::fs::read_dir(here.join(folder)).expect("read the folder") {
                 sources +=
                     &std::fs::read_to_string(entry.expect("entry").path()).expect("a source");
             }

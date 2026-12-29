@@ -1,0 +1,43 @@
+[package]
+name = "pc-tauri"
+version = "0.1.0"
+description = "The core of peoples.chat as Tauri has it: a command for every entry of its tables, channels, events, the three schemes, and bindings.ts"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[dependencies]
+# What a scheme answers the web view with. Tauri speaks in this crate's types and links this version already.
+http = "1"
+pc-domain = { path = "../domain" }
+serde = { workspace = true }
+specta = { workspace = true }
+# The version and the kind of web view are the app's to say: this crate asks for no feature.
+tauri = "2"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+# The queue that keeps the order of the calls (dispatch.rs).
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+# The tests that call commands as the web view does make accounts in MDK's home and read a chat list's snapshot.
+marmot-account = { workspace = true }
+marmot-app = { workspace = true }
+# A key to sign up with (ipc_tests/onboarding.rs).
+nostr = { workspace = true }
+# A notification as MDK tells of one, and the turn of a test with a runtime.
+pc-domain = { path = "../domain", features = ["test-support"] }
+# The runtime a test's core is over, and the stack its threads have (tests/dispatch_stack.rs).
+pc-marmot = { path = "../marmot", features = ["test-support"] }
+serde_json = { workspace = true }
+# Writes bindings.ts (bindings.rs).
+specta-typescript = "=0.0.15"
+tauri = { version = "2", features = ["test"] }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+# Needs a real web view, which macOS only makes on the main thread: one test, without the harness.
+[[test]]
+name = "dispatch_stack"
+harness = false

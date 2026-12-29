@@ -10,11 +10,12 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use super::*;
-use crate::runtime::{
+use pc_marmot::runtime::{
     AppRuntime, MarmotHost, RuntimeOwner,
     testing::{self, MemorySecretStore},
 };
+
+use super::*;
 
 fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
     get_ipc_response(
@@ -34,7 +35,7 @@ fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Res
 
 #[test]
 fn a_setup_is_driven_by_commands() {
-    let _turn = crate::accounts::testing::TURN.blocking_lock();
+    let _turn = pc_domain::identity::accounts::testing::TURN.blocking_lock();
     let app_data = tempfile::tempdir().expect("temporary directory");
     let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
         Some(app_data.path().to_owned()),
@@ -45,7 +46,7 @@ fn a_setup_is_driven_by_commands() {
     ));
     tauri::async_runtime::block_on(owner.start()).expect("start");
     let told = std::sync::Arc::new(|_: pc_domain::ports::CoreEvent| {});
-    let core = pc_domain::Core::builder(owner.clone(), crate::commands::app::about(), told).build();
+    let core = pc_domain::Core::builder(owner.clone(), crate::testing::about(), told).build();
     let app = mock_builder()
         .manage(core.clone())
         .invoke_handler(tauri::generate_handler![

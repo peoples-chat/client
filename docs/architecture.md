@@ -76,12 +76,14 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 All protocol state lives in `marmot-app`. The Rust side is a thin, typed layer over it, and the front end holds view
 state only.
 
-- `src-tauri/src/commands/` has one module per area, `error.rs` the errors, `ids.rs` the parsing of ids, `ipc.rs` what
-  areas share. See [ipc.md](ipc.md) for the contract. What has no behaviour (`U64Text`, `redact!`) is in the crate
+- `core/crates/domain/src/api/` has one module per area: the table of its commands and the functions it names. See
+  [ipc.md](ipc.md) for the contract. The errors, the parsing of ids and what areas share on the wire are the crate
+  `pc-marmot`'s (`error.rs`, `ids.rs`, `wire.rs`); what has no behaviour (`U64Text`, `redact!`) is in the crate
   `pc-wire`, `core/crates/wire/`.
-- `src-tauri/src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
-- `src-tauri/src/dispatch.rs` decides the thread a command is dispatched on: an `async fn` on the runtime's threads, a
-  plain `fn` where it is called. See [runtime.md](runtime.md#the-thread-a-command-arrives-on).
+- `core/crates/tauri/` (`pc-tauri`) is the core as Tauri has it. `src/commands/` makes a Tauri command of every entry of
+  the tables, `src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
+- `core/crates/tauri/src/dispatch.rs` decides the thread a command is dispatched on: an `async fn` on the runtime's
+  threads, a plain `fn` where it is called. See [runtime.md](runtime.md#the-thread-a-command-arrives-on).
 - `src/backend/backend.ts` derives the `Backend` interface from those bindings.
 - `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake/` in memory. `create.ts` picks: the Rust
   one inside the app, the fake in a plain browser.
@@ -93,10 +95,11 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding a command
 
-1. Write the function in its area's module in `src-tauri/src/commands/` with `#[tauri::command]` and
-   `#[specta::specta]`. If it can fail it returns `Result<T, CommandError>`. Its types derive `Serialize` (and
-   `Deserialize` for arguments) and `Type`, with `#[serde(rename_all = "camelCase")]`. Test it there.
-2. Add it to `area_commands!` in the same file, and to the table in [ipc.md](ipc.md).
+1. Write the function in its area's module in `core/crates/domain/src/api/`. It takes `&Core` first. If it can fail it
+   returns `Result<T, CommandError>`. Its types derive `Serialize` (and `Deserialize` for arguments) and `Type`, with
+   `#[serde(rename_all = "camelCase")]`. Test it in the area's `_tests.rs` beside it.
+2. Add its entry to the table `api!` in the same file, and to the table in [ipc.md](ipc.md). The Tauri command and the
+   dev host's call are made from the entry.
 3. `npm run bindings`, and commit `bindings.ts`.
 4. Add it to its area in `src/backend/fake/areas/` (`npm run check` fails until you do) and use it:
    `useBackend().commands.yourCommand()`. A new area also needs a file there and its name in `index.ts`.
@@ -105,9 +108,9 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 1. Every event is the core's. The area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`,
    since an area names no Tauri. Add a variant to `CoreEvent` (`core/crates/domain/src/ports/events.rs`) and tell it
-   through the core's `EventSink`. In the app, give it its name in the list `named!` of `src-tauri/src/events.rs`,
-   which also registers it, and its line in `Front` (`src-tauri/src/launch.rs`), which makes each `CoreEvent` its Tauri
-   event. What the system tells the app (the window's focus, the app coming and going, a link) reaches the page the
+   through the core's `EventSink`. In `pc-tauri`, give it its name in the list `named!` of
+   `core/crates/tauri/src/events.rs`, which also registers it, and its line in `Front` there, which makes each
+   `CoreEvent` its Tauri event. What the system tells the app (the window's focus, the app coming and going, a link) reaches the page the
    same way: the app tells the core (`Core::focus_changed`, `scene_changed`, `link_opened`), which tells the event.
 2. `npm run bindings`.
 3. Listen with `backend.listen("yourEvent", handler)`. In tests, `createFakeBackend().emit("yourEvent", payload)`.

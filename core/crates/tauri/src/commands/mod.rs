@@ -91,7 +91,7 @@ macro_rules! table_command {
         pub async fn $name(
             core: $crate::commands::Door,
             $($argument: $type,)*
-            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+            $($sink: $crate::channel::SubscriptionChannel<$item>,)?
         ) {
             pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?).await
         }
@@ -105,7 +105,7 @@ macro_rules! table_command {
         pub fn $name(
             core: $crate::commands::Door,
             $($argument: $type,)*
-            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+            $($sink: $crate::channel::SubscriptionChannel<$item>,)?
         ) {
             pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?)
         }
@@ -119,7 +119,7 @@ macro_rules! table_command {
         pub async fn $name(
             core: $crate::commands::Door,
             $($argument: $type,)*
-            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+            $($sink: $crate::channel::SubscriptionChannel<$item>,)?
         ) -> $answer {
             pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?).await
         }
@@ -133,7 +133,7 @@ macro_rules! table_command {
         pub fn $name(
             core: $crate::commands::Door,
             $($argument: $type,)*
-            $($sink: $crate::subscriptions::SubscriptionChannel<$item>,)?
+            $($sink: $crate::channel::SubscriptionChannel<$item>,)?
         ) -> $answer {
             pc_domain::api::$area::$name(&core.0, $($argument,)* $(Box::new($sink),)?)
         }
@@ -296,6 +296,7 @@ mod tests {
     /// A command made from one of the core's tables is the call of the core's function, with the app's core.
     #[test]
     fn a_command_of_a_table_calls_the_core() {
+        use pc_domain::Core;
         use serde_json::{Value, json};
         use tauri::{
             WebviewWindowBuilder,
@@ -304,7 +305,7 @@ mod tests {
             webview::InvokeRequest,
         };
 
-        use crate::runtime::{
+        use pc_marmot::runtime::{
             AppRuntime, MarmotHost, RuntimeOwner,
             testing::{self, MemorySecretStore},
         };
@@ -314,7 +315,6 @@ mod tests {
         let owner: AppRuntime =
             RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         let app = mock_builder()
-            .manage(owner)
             .invoke_handler(tauri::generate_handler![super::app::table::app_info])
             .build(mock_context(noop_assets()))
             .expect("build");
@@ -336,7 +336,8 @@ mod tests {
         assert_eq!(app_info(), Err(json!("the app has no core yet")));
 
         let core =
-            crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+            Core::builder(owner, crate::testing::about(), crate::events(app.handle())).build();
+        let core = crate::hold(app.handle(), core);
         let told = serde_json::to_value(pc_domain::api::app::app_info(&core)).expect("JSON");
         assert_eq!(app_info(), Ok(told));
     }

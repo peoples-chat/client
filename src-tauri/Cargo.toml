@@ -78,12 +78,13 @@ pc-calls = { path = "../core/crates/calls" }
 pc-marmot = { path = "../core/crates/marmot" }
 # What the app does, area by area. The areas come there one group at a time (docs/core-split/README.md, P1.9).
 pc-domain = { path = "../core/crates/domain" }
+# The core as Tauri has it: the commands, the channels, the events and the schemes (../core/crates/tauri).
+pc-tauri = { path = "../core/crates/tauri" }
 percent-encoding = "2.3"
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The ids MDK gives secrets that are not an account's own key. MDK links it too.
 sha2 = "0.10"
-specta = { workspace = true }
 # Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
 storage-sqlite = { workspace = true }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
@@ -102,7 +103,6 @@ tauri-plugin-push = { path = "../plugins/push", optional = true }
 tauri-plugin-share = { path = "../plugins/share" }
 # The phone's own call screen and call audio (CallKit, Android's ConnectionService): see plugins/call/README.md.
 tauri-plugin-call = { path = "../plugins/call" }
-tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # A notification's reply is cut between characters as the user sees them. Tauri links the same version already.
 unicode-segmentation = "1.13"
@@ -214,7 +214,6 @@ nostr-sdk = { workspace = true, features = ["local-relay"] }
 # The relays the two spikes build for themselves (tests/handle_spike.rs, nickname_spike.rs). The crate and version the
 # two-client tests' relay in pc-testkit has, as MDK's own tests.
 nostr-relay-builder = "0.44"
-specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
@@ -244,8 +243,3 @@ toml = "0.9"
 [[example]]
 name = "verify_radio"
 test = true
-
-# One test with a real web view, which needs the main thread: see the file.
-[[test]]
-name = "dispatch_stack"
-harness = false

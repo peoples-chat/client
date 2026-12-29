@@ -87,11 +87,11 @@ fn follow_networks_for_attachments(app: &AppHandle) {
         loop {
             if process::networks_known() {
                 let networks = states.borrow_and_update().networks.clone();
-                if let Some(attachments) =
-                    handle.try_state::<crate::media::read::policy::AttachmentPolicy>()
-                    && attachments.auto_download.set_networks(networks)
-                {
-                    attachments.changed();
+                if let Some(core) = handle.try_state::<pc_domain::Core>() {
+                    let attachments = core.attachments();
+                    if attachments.auto_download.set_networks(networks) {
+                        attachments.changed();
+                    }
                 }
             }
             if states.changed().await.is_err() {

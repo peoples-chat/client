@@ -8,7 +8,7 @@ has the commands, `core/crates/domain/src/identity/nip46/` their types and the p
 | --- | --- |
 | `nip46/mod.rs` | What crosses the boundary, the pairings under way, and an account's status as White Noise shows it |
 | `nip46/tests.rs` | Over a real runtime, with a fake signer on a relay in the test process |
-| `nip46/command_tests.rs` | The commands on the wire |
+| `core/crates/tauri/src/ipc_tests/nip46.rs` | The commands on the wire, through Tauri |
 
 Translated from White Noise for Android (`state/RemoteSignerStatus.kt`, `RemoteSignerAccounts.kt`,
 `AppStateRemoteSigners.kt`, `AppStateExternalSigners.kt`; `ui/onboarding/remotesigner/RemoteSignerPairing.kt`,

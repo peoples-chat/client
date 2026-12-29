@@ -22,7 +22,7 @@
     "verify": "node scripts/with-tools.ts scripts/verify.sh",
     "verify:quick": "node scripts/with-tools.ts scripts/verify.sh --quick",
     "verify:radio": "node scripts/with-tools.ts cargo run --manifest-path src-tauri/Cargo.toml --example verify_radio --",
-    "bindings": "node scripts/with-tools.ts UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml bindings",
+    "bindings": "node scripts/with-tools.ts UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml -p pc-tauri bindings",
     "calls-spike": "node scripts/with-tools.ts node scripts/calls-spike.ts",
     "test:calls-media": "node scripts/with-tools.ts node scripts/test-calls-media.ts",
     "cargo": "node scripts/with-tools.ts cargo",

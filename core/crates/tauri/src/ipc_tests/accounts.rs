@@ -12,16 +12,16 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use pc_domain::Core;
+use pc_domain::{
+    Core,
+    notify::{self, local::LocalNotifications, wake},
+};
+use pc_marmot::runtime::{
+    AppRuntime, MarmotHost, RuntimeOwner,
+    testing::{self, MemorySecretStore},
+};
 
 use super::*;
-use crate::{
-    plugins::notify::LocalNotifications,
-    runtime::{
-        AppRuntime, MarmotHost, RuntimeOwner,
-        testing::{self, MemorySecretStore},
-    },
-};
 
 fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
     get_ipc_response(
@@ -42,7 +42,7 @@ fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Res
 /// Storage that lets every notification through.
 struct Shown;
 
-impl crate::wake::WakeReads for Shown {
+impl wake::WakeReads for Shown {
     fn local_notifications_enabled(&self, _account_ref: &str) -> Option<bool> {
         Some(true)
     }
@@ -51,7 +51,7 @@ impl crate::wake::WakeReads for Shown {
         &self,
         _account_ref: &str,
         _group_id_hex: &str,
-    ) -> Option<crate::notify::preferences::MdkMute> {
+    ) -> Option<notify::preferences::MdkMute> {
         Some(Default::default())
     }
 
@@ -62,11 +62,11 @@ impl crate::wake::WakeReads for Shown {
 
 /// A notification of the account `label` waits for its batch, as MDK names the account in it: by its label.
 fn notification_waits(notifications: &LocalNotifications, label: &str, account_id_hex: &str) {
-    let mut update = crate::notify::fixtures::update("g1", "m1", 1);
+    let mut update = notify::fixtures::update("g1", "m1", 1);
     update.account_ref = label.to_owned();
     update.account_id_hex = account_id_hex.to_owned();
     update.receiver.account_id_hex = account_id_hex.to_owned();
-    let preferences = crate::notify::preferences::PreferencesSnapshot(Some(Default::default()));
+    let preferences = notify::preferences::PreferencesSnapshot(Some(Default::default()));
     let shown = notifications
         .presenter()
         .present(&update, &preferences, &Shown, 0);
@@ -80,7 +80,7 @@ fn still_waits(notifications: &LocalNotifications, label: &str) -> bool {
 
 #[test]
 fn accounts_are_driven_by_commands() {
-    let _turn = crate::accounts::testing::TURN.blocking_lock();
+    let _turn = pc_domain::identity::accounts::testing::TURN.blocking_lock();
     let app_data = tempfile::tempdir().expect("temporary directory");
     let secrets = MemorySecretStore::default();
     let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
@@ -96,7 +96,7 @@ fn accounts_are_driven_by_commands() {
     // The core. It tells nobody what happens: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
     // device has no push service.
     let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-    let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+    let core = Core::builder(owner.clone(), crate::testing::about(), told)
         .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
         .build();
     let notifications = core.local_notifications().clone();
@@ -227,7 +227,7 @@ fn accounts_are_driven_by_commands() {
     assert!(
         !app_data
             .path()
-            .join(crate::link_previews::SETTINGS_FILE)
+            .join(pc_domain::conversation::link_previews::SETTINGS_FILE)
             .exists()
     );
     assert!(!previews.enabled(Some(app_data.path())));

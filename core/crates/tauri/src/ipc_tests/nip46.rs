@@ -12,11 +12,12 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use super::*;
-use crate::runtime::{
+use pc_marmot::runtime::{
     AppRuntime, MarmotHost, RuntimeOwner,
     testing::{self, MemorySecretStore},
 };
+
+use super::*;
 
 fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
     get_ipc_response(
@@ -36,7 +37,7 @@ fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Res
 
 #[test]
 fn remote_signers_are_driven_by_commands() {
-    let _turn = crate::accounts::testing::TURN.blocking_lock();
+    let _turn = pc_domain::identity::accounts::testing::TURN.blocking_lock();
     let app_data = tempfile::tempdir().expect("temporary directory");
     let secrets = MemorySecretStore::default();
     let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
@@ -49,7 +50,7 @@ fn remote_signers_are_driven_by_commands() {
     let local = home.create_account("alice").expect("create").account_id_hex;
 
     let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-    let core = pc_domain::Core::builder(owner.clone(), crate::commands::app::about(), told)
+    let core = pc_domain::Core::builder(owner.clone(), crate::testing::about(), told)
         .signer_relays(vec!["ws://127.0.0.1:9".to_owned()])
         .build();
     let app = mock_builder()

@@ -5600,6 +5600,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-tauri"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "marmot-account",
+ "marmot-app",
+ "nostr 0.45.7",
+ "pc-domain",
+ "pc-marmot",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "tauri",
+ "tauri-specta",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "pc-testkit"
 version = "0.1.0"
 dependencies = [
@@ -5663,14 +5683,13 @@ dependencies = [
  "pc-calls",
  "pc-domain",
  "pc-marmot",
+ "pc-tauri",
  "pc-testkit",
  "peoples-chat-fake-radio",
  "percent-encoding",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "specta",
- "specta-typescript",
  "storage-sqlite",
  "tauri",
  "tauri-build",
@@ -5687,7 +5706,6 @@ dependencies = [
  "tauri-plugin-share",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
- "tauri-specta",
  "tempfile",
  "tokio",
  "tokio-serial",

@@ -8,5 +8,5 @@ pc_domain::subscriptions_api!(table_commands $);
 
 // Not in this folder: every file here is an area.
 #[cfg(test)]
-#[path = "../scope/command_tests.rs"]
+#[path = "../ipc_tests/scope.rs"]
 mod command_tests;

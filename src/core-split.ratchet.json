@@ -180,6 +180,29 @@
         "tokio"
       ]
     },
+    "tauri": {
+      "dependencies": [
+        "http",
+        "pc-domain",
+        "serde",
+        "specta",
+        "tauri",
+        "tauri-specta",
+        "tokio"
+      ],
+      "devDependencies": [
+        "marmot-account",
+        "marmot-app",
+        "nostr",
+        "pc-domain",
+        "pc-marmot",
+        "serde_json",
+        "specta-typescript",
+        "tauri",
+        "tempfile",
+        "tokio"
+      ]
+    },
     "testkit": {
       "dependencies": [
         "cgka-traits",
@@ -222,8 +245,8 @@
     }
   },
   "shell": {
-    "rustLines": 9400,
-    "filesNamingProtocolCrates": 3
+    "rustLines": 7200,
+    "filesNamingProtocolCrates": 0
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

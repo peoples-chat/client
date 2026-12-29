@@ -4,10 +4,17 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_specta::Event;
 
-use crate::{accounts, devices, groups, invites, linking, media, mutations, radio, updates};
+use pc_domain::{
+    chats::{groups, invites},
+    conversation::mutations,
+    identity::{accounts, devices, linking},
+    media,
+    ports::{CoreEvent, EventSink},
+    radio, updates,
+};
 
 /// An event whose payload an area defines without Tauri. tauri-specta's `Event` can be implemented here only for a type
 /// of this crate, and this is that type. On the wire and in TypeScript it is its payload and nothing else.
@@ -85,6 +92,52 @@ where
     T: Named + Type + Serialize + Clone + 'static,
 {
     let _ = Told(payload).emit(app);
+}
+
+/// The app as what the core tells: each `CoreEvent` becomes the Tauri event of its payload's name.
+pub(crate) struct Front<R: Runtime>(pub(crate) AppHandle<R>);
+
+impl<R: Runtime> EventSink for Front<R> {
+    fn tell(&self, event: CoreEvent) {
+        let app = &self.0;
+        match event {
+            CoreEvent::AccountsChanged(payload) => tell(app, payload),
+            CoreEvent::AccountScopeChanged(payload) => tell(app, payload),
+            CoreEvent::AccountRemoved(payload) => tell(app, payload),
+            CoreEvent::DevicesChanged(payload) => tell(app, payload),
+            CoreEvent::DeviceUnlinked(payload) => tell(app, payload),
+            CoreEvent::GroupNoticeRaised(payload) => tell(app, payload),
+            CoreEvent::GroupStateUpdated(payload) => tell(app, payload),
+            CoreEvent::InviteJoined(payload) => tell(app, payload),
+            CoreEvent::MessagesExpired(payload) => tell(app, payload),
+            CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
+            CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
+            CoreEvent::CodeLinkChanged(payload) => tell(app, payload),
+            CoreEvent::OutgoingMediaChanged(payload) => tell(app, payload),
+            CoreEvent::MediaPickChosen(payload) => tell(app, payload),
+            CoreEvent::ShareReceived(payload) => tell(app, payload),
+            CoreEvent::DesktopNotificationDue(payload) => tell(app, *payload),
+            CoreEvent::DesktopNotificationOpened(payload) => tell(app, payload),
+            CoreEvent::MenuCommandChosen(payload) => tell(app, payload),
+            CoreEvent::PushStatusChanged(payload) => tell(app, payload),
+            CoreEvent::PushRegistrationFailed(payload) => tell(app, payload),
+            CoreEvent::BackgroundConnectionChanged(payload) => tell(app, payload),
+            CoreEvent::NotificationOpened(payload) => tell(app, payload),
+            CoreEvent::NotificationProblem(payload) => tell(app, payload),
+            CoreEvent::CallAudioChanged(payload) => tell(app, payload),
+            CoreEvent::RuntimeStateChanged(payload) => tell(app, payload),
+            CoreEvent::AppFocusChanged(payload) => tell(app, payload),
+            CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
+            CoreEvent::LinkOpened(payload) => tell(app, payload),
+            // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
+            CoreEvent::RadioContactInRange(payload) => {
+                // Said by the systems' names: Tauri's build script gives the name `desktop` to the app's crate only.
+                if cfg!(not(any(target_os = "android", target_os = "ios"))) {
+                    tell(app, payload);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

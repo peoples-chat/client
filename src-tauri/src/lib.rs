@@ -2,25 +2,21 @@
 //! The back end of peoples.chat: a thin, typed layer over `marmot-app`. See docs/architecture.md.
 
 pub mod accounts;
-mod bindings;
 // Calls: signals in the chat, no server (docs/calls.md).
 pub mod calls;
 #[cfg(test)]
 mod capability_tests;
 pub mod chats;
-mod commands;
 mod connectivity;
 pub mod conversation;
 pub mod desktop;
 pub mod devices;
-pub mod dispatch;
 // The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
 #[cfg(any(feature = "e2e", test))]
 #[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 mod e2e;
 pub mod emoji;
 pub use pc_marmot::error;
-mod events;
 pub mod executor;
 pub mod forward;
 pub mod groups;
@@ -46,7 +42,6 @@ pub mod push;
 pub mod radio;
 pub mod runtime;
 pub mod safety;
-mod schemes;
 pub mod scope;
 pub mod search;
 #[cfg(desktop)]
@@ -64,7 +59,6 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     executor::install();
-    let bindings = bindings::builder();
     // The computer's plugins first: a second launch hands over to the running app before anything else starts.
     let builder = desktop::plugins(tauri::Builder::default())
         .plugin(tauri_plugin_phone::init())
@@ -90,16 +84,11 @@ pub fn run() {
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
+    // The core's commands and events as Tauri has them, and the schemes its pictures and attachments come from.
+    let (builder, core_in_tauri) = pc_tauri::install(builder);
     builder
-        .invoke_handler(dispatch::on_the_runtime(
-            commands::all_commands(),
-            bindings.invoke_handler(),
-        ))
-        .register_asynchronous_uri_scheme_protocol("avatar", schemes::avatar)
-        .register_asynchronous_uri_scheme_protocol("sticker", schemes::sticker)
-        .register_asynchronous_uri_scheme_protocol("attachment", schemes::attachment)
         .setup(move |app| {
-            bindings.mount_events(app);
+            core_in_tauri.mount_events(app);
             // Where radios are paired, for the core: before anything opens an account's radio path.
             let radio_ports = plugins::radio::launch(app.handle());
             let host = runtime::launch::host(app.handle());
@@ -128,13 +117,13 @@ pub fn run() {
         })
         .on_page_load(|webview, payload| {
             if let tauri::webview::PageLoadEvent::Started = payload.event() {
-                launch::page_replaced(webview.app_handle());
+                pc_tauri::page_replaced(webview.app_handle());
             }
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {
                 // The core tells the page.
-                launch::focus_changed(window.app_handle(), *focused);
+                pc_tauri::focus_changed(window.app_handle(), *focused);
             }
         })
         .build(context())

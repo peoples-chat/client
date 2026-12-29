@@ -383,7 +383,7 @@ mod tests {
         let config = testing::config(Vec::new(), MemorySecretStore::default());
         pc_domain::Core::builder(
             RuntimeOwner::new(MarmotHost::new(None, config)),
-            crate::commands::app::about(),
+            crate::launch::about(),
             Arc::new(|_: pc_domain::ports::CoreEvent| {}),
         )
         .picker(Arc::new(Files(app.handle().clone())))

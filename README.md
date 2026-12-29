@@ -93,7 +93,7 @@ One Tauri 2 app: a React front end in the system web view, and a Rust back end o
 
 1. A screen calls `useBackend().commands.…`. In the app that is `src/backend/tauri.ts`; in a plain browser it is the
    fake in `src/backend/fake/`, which answers from memory.
-2. The command arrives in its area's module in `src-tauri/src/commands/`, which leases the one `marmot-app` runtime
+2. The command arrives in its area's module in `core/crates/domain/src/api/`, which leases the one `marmot-app` runtime
    (`core/crates/marmot/src/runtime/`) and calls it.
 3. `marmot-app` encrypts the message with MLS, stores it, and publishes it to the account's relays. Attachments go
    encrypted to a Blossom server.
@@ -131,18 +131,19 @@ src/                    Front end
   ui/, styles/          The design system and its tokens
   i18n/                 The translation layer, English first
 src-tauri/              Back end
-  src/commands/         One module per area: the contract with the front end
   src/runtime/          The marmot-app runtime's start and end with the app
-  src/launch.rs         Builds the core over the runtime, makes what it tells Tauri events, and shows its notices
+  src/launch.rs         Builds the core over the runtime with what this app has for it
   src/calls/            The phone's call screen
   src/radio/            The radio's ports on this device
-  src/…/                Per area, what still names Tauri, and the tests of its commands
+  src/…/                Per area, what still names Tauri
   tests/                Two back ends over a relay on this machine
   gen/                  The iOS and Android projects
 plugins/                Tauri plugins for phones: phone, background, share, notify, call, radio, push (off)
 core/crates/            The core library (docs/core-split/README.md): wire, rules, meshcore, calls, linking, media, marmot
   domain/               What the app does, area by area: identity, chats, conversation, media, calls, radio, …
-                        Its one handle is Core (src/door.rs); what it asks of the app is in src/ports/
+                        Its one handle is Core (src/door.rs); what it asks of the app is in src/ports/;
+                        the commands are src/api/, one table per area: the contract with the front end
+  tauri/                The core as Tauri has it: a command per entry, channels, events, schemes, bindings.ts
   fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
 tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps

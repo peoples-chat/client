@@ -8,7 +8,7 @@ use tauri::{
     ipc::{Channel, CommandArg, CommandItem, InvokeError},
 };
 
-use super::{MessageSink, SubscriptionMessage};
+use pc_domain::api::{MessageSink, SubscriptionMessage};
 
 /// Names a channel of the front end: what its `Channel` is on the wire.
 #[derive(Type)]
@@ -43,12 +43,12 @@ mod tests {
     use tauri::ipc::InvokeResponseBody;
 
     use super::*;
-    use crate::{
-        ipc::U64Text,
+    use pc_marmot::{
         subscriptions::{
             Opening, SubscriptionRegistry,
             testing::{Item, Script, Scripted, Step, item, running, script},
         },
+        wire::U64Text,
     };
 
     /// What the web view gets, as JSON text.

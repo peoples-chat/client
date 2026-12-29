@@ -48,6 +48,13 @@ pub mod threads;
 pub mod updates;
 
 pub use crate::subscriptions::{MessageSink, SubscriptionMessage};
+// What an adapter's bindings name beside the tables: the codes of the errors, the answer of every open command, and
+// the types of the next areas that both sides have before a command uses them.
+pub use crate::{
+    error::CommandError,
+    ipc::{MessageTag, SelfMembership, TimelineMessageQuery},
+    subscriptions::{OpenError, OpenedSubscription},
+};
 
 /// Where a subscription's messages go. The adapter makes it: the app from a Tauri channel. It is an entry's last
 /// argument.

@@ -189,13 +189,14 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 
 | From | To | Notes |
 | --- | --- | --- |
-| `bindings.rs` | `bindings.rs` | The builder and the test `typescript_bindings_are_in_step`, which writes `src/backend/bindings.ts` |
-| `dispatch.rs` | `dispatch.rs` | Which thread a command runs on, and the size of its future. `src-tauri/tests/dispatch_stack.rs` comes along |
-| `subscriptions/message.rs`: `SubscriptionChannel`, `ChannelId` | `channel.rs` | |
-| new | `commands.rs` | Generated from the command table |
-| new | `schemes.rs` | Registers `avatar`, `sticker`, `attachment` over the functions of D5 |
-| new | `events.rs` | `EventSink` over Tauri's events, with today's names |
-| new | `lib.rs`: `install(builder, core)` | What `lib.rs`'s `run` does for the core today: the handler, the schemes, the events |
+| `bindings.rs` | `bindings.rs` | Done in P2.4i. The builder and the test `typescript_bindings_are_in_step`, which writes `src/backend/bindings.ts` |
+| `dispatch.rs` | `dispatch.rs` | Done in P2.4i. Which thread a command runs on, and the size of its future. `src-tauri/tests/dispatch_stack.rs` came along, as `tests/dispatch_stack.rs` |
+| `subscriptions/channel.rs`: `SubscriptionChannel`, `ChannelId` | `channel.rs` | Done in P2.4i |
+| `commands/` | `commands/` | Done in P2.4i. One file per area, each two lines: the names of the core's table and `table_commands!` over it. `mod.rs` has the macros and `Door` |
+| `schemes.rs` | `schemes.rs` | Done in P2.4i. Tauri's side of `avatar`, `sticker`, `attachment` over the functions of D5. Its test of the page's content policy reads `tauri.conf.json` and stays in the app (`capability_tests.rs`) |
+| `events.rs`, and `Front` of `launch.rs` | `events.rs` | Done in P2.4i. `EventSink` over Tauri's events, with today's names |
+| `accounts/`, `scope/`, `onboarding/`, `nip46/command_tests.rs` | `ipc_tests/` | Done in P2.4i. The four tests that call commands as the web view does |
+| new | `lib.rs`: `install(builder)`, `events(app)`, `hold(app, core)`, `page_replaced`, `focus_changed` | Done in P2.4i. What `lib.rs`'s `run` did for the core: the handler, the schemes, the events. The core is built in the setup, so `hold` takes it there, not `install` |
 
 ## pc-testkit
 

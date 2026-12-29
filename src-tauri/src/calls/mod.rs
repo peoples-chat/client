@@ -25,15 +25,15 @@ mod tests {
         let config = testing::config(Vec::new(), MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(None, config));
         let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
-        let core = pc_domain::Core::builder(owner, crate::commands::app::about(), told).build();
+        let core = pc_domain::Core::builder(owner, crate::launch::about(), told).build();
         #[cfg(not(target_os = "android"))]
         assert_eq!(
-            crate::commands::calls::calls_available(&core),
+            pc_domain::api::calls::calls_available(&core),
             cfg!(feature = "calls-media")
         );
         #[cfg(all(feature = "calls-media", target_os = "macos"))]
         assert!(
-            crate::commands::calls::calls_available(&core),
+            pc_domain::api::calls::calls_available(&core),
             "a Mac build makes calls"
         );
     }

@@ -4,10 +4,8 @@
 //! the area's "not found".
 
 use http::Request;
-use pc_domain::Core;
+use pc_domain::{Core, chats::people::pictures, conversation::stickers, media::read::serve};
 use tauri::{Manager, UriSchemeContext, UriSchemeResponder, Wry};
-
-use crate::{media::read::serve, people::pictures, stickers};
 
 /// Serves pictures of people and groups to the web view.
 pub(crate) fn avatar(
@@ -52,25 +50,4 @@ pub(crate) fn attachment(
         };
         responder.respond(response);
     });
-}
-
-#[cfg(test)]
-mod tests {
-    /// The policy of the app's page lets it load what the scheme `attachment` serves.
-    #[test]
-    fn the_web_view_may_load_pictures_films_and_sounds_from_here() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).expect("JSON");
-        let policy = config["app"]["security"]["csp"].as_str().expect("a policy");
-        for kind in ["connect-src", "img-src", "media-src"] {
-            let directive = policy
-                .split(';')
-                .find(|directive| directive.trim().starts_with(kind))
-                .expect("a directive");
-            // Windows and Android have the second form.
-            for source in [" attachment:", " http://attachment.localhost"] {
-                assert!(directive.contains(source), "{kind}{source}");
-            }
-        }
-    }
 }

@@ -7,34 +7,38 @@ use marmot_account::AccountHome;
 use marmot_app::{ChatListView, ChatListWindowSnapshot};
 use serde_json::{Value, json};
 use tauri::{
-    Manager, State, WebviewWindow, WebviewWindowBuilder,
+    Manager, WebviewWindow, WebviewWindowBuilder,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
 };
 
-use super::*;
-use crate::{
+use pc_domain::{Core, api::OpenedSubscription};
+use pc_marmot::{
     runtime::{
         AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::SessionState,
-    subscriptions::{OpenedSubscription, Opening, SubscriptionChannel, SubscriptionRegistry},
+    subscriptions::Opening,
+    wire::saturating_u32,
 };
+
+use super::*;
+use crate::{channel::SubscriptionChannel, commands::Door};
 
 /// The shape of an area's open command.
 #[tauri::command]
 async fn open_example(
     scope_id: U64Text,
     channel: SubscriptionChannel<u32>,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-    registry: State<'_, SubscriptionRegistry>,
+    core: Door,
 ) -> Result<OpenedSubscription<u32>, OpenError> {
+    let (session, registry) = (core.0.session(), core.0.registry());
     let scope = session.scope(scope_id.into())?;
     let ticket = registry.ticket(scope.id())?;
-    let source = runtime
+    let source = core
+        .0
+        .runtime()
         .lease()?
         .runtime
         .open_chat_list_window(&scope.account().account_ref, ChatListView::Chats, None)
@@ -45,9 +49,7 @@ async fn open_example(
             snapshot: source.snapshot.clone(),
             commands: source.window_handle(),
             source,
-            convert: |snapshot: ChatListWindowSnapshot| {
-                crate::ipc::saturating_u32(snapshot.rows.len())
-            },
+            convert: |snapshot: ChatListWindowSnapshot| saturating_u32(snapshot.rows.len()),
             sink: channel,
         },
     )
@@ -84,7 +86,6 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     home.create_account("bob").expect("create");
 
     let app = mock_builder()
-        .manage(owner.clone())
         .invoke_handler(tauri::generate_handler![
             table::activate_account_scope,
             table::deactivate_account_scope,
@@ -94,8 +95,15 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
         ])
         .build(mock_context(noop_assets()))
         .expect("build");
-    // The session and the registry as the app has them: the core's. It has no ports to pair a radio on, as on a phone.
-    let core = crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
+    // The session and the registry as the app has them: the core's, in Tauri's hands. It has no ports to pair a radio
+    // on, as on a phone.
+    let core = Core::builder(
+        owner.clone(),
+        crate::testing::about(),
+        crate::events(app.handle()),
+    )
+    .build();
+    let core = crate::hold(app.handle(), core);
     let registry = core.registry().clone();
     let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
@@ -145,7 +153,7 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     assert_eq!(open(&first), closed);
     open(&second).expect("open");
 
-    crate::launch::page_replaced(app.handle());
+    crate::page_replaced(app.handle());
     assert_eq!(registry.count(), 0, "the page that had it is gone");
     assert_eq!(open(&second), closed);
 
@@ -165,5 +173,5 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     tauri::async_runtime::block_on(owner.suspend());
     assert_eq!(open(&fourth), Err(json!({ "code": "runtimeUnavailable" })));
     tauri::async_runtime::block_on(owner.shut_down());
-    assert!(app.try_state::<SessionState>().is_some());
+    assert!(app.try_state::<Core>().is_some());
 }

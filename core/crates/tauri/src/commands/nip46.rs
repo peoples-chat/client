@@ -9,5 +9,5 @@ pc_domain::nip46_api!(table_commands $);
 
 // Not in this folder: every file here is an area.
 #[cfg(test)]
-#[path = "../nip46/command_tests.rs"]
+#[path = "../ipc_tests/nip46.rs"]
 mod command_tests;

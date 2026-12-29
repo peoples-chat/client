@@ -93,10 +93,10 @@ was 172 kB, 3,765 KiB.
 Two things keep it small:
 
 - A command's future is `MAX_FUTURE` (32 KiB) at most, which `every_commands_future_is_small` in
-  `src-tauri/src/dispatch.rs` checks from the types. A command over it awaits its work in memory of its own:
+  `core/crates/tauri/src/dispatch.rs` checks from the types. A command over it awaits its work in memory of its own:
   `Box::pin(work).await`, as `open_conversation_window` does. Then the future of the work is in the heap and the
   command's holds a pointer.
-- `src-tauri/src/dispatch.rs` stands before Tauri's handler:
+- `core/crates/tauri/src/dispatch.rs` stands before Tauri's handler:
 
 - A command that is an `async fn` is put in a queue, and one task on the runtime's threads calls Tauri's handler for each,
   in the order they arrived. Its future is made on a stack of `STACK_SIZE`. The thread it arrived on only looks its name up.
@@ -105,10 +105,11 @@ Two things keep it small:
   frame is there.
 - `area_commands!` tells the two apart from the function's type. Nothing is declared, and a test compares with the source.
 
-`src-tauri/tests/dispatch_stack.rs` calls every command through a real web view and measures the stack each call uses:
+`core/crates/tauri/tests/dispatch_stack.rs` calls every command through a real web view and measures the stack each call uses:
 where it arrives, half of Android's 1 MiB at most; where the runtime dispatches it, half of `STACK_SIZE` at most. It
 runs in the profile it is built with: `npm run verify` measures a build without optimization, and
-`npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml --test dispatch_stack` a release build.
+`npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml -p pc-tauri --test dispatch_stack` a release
+build.
 
 | Build | Where a call arrives, at most | Tauri's handler alone, at most | On the runtime's thread, at most |
 | --- | --- | --- | --- |

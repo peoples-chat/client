@@ -1,7 +1,7 @@
 # Conversation windows
 
 `core/crates/domain/src/conversation/` has what a conversation shows and the differences between two states of a window;
-`src-tauri/src/commands/conversation.rs` the commands. They are a layer over `marmot-app`'s conversation windows: MDK selects
+`core/crates/domain/src/api/conversation.rs` the commands. They are a layer over `marmot-app`'s conversation windows: MDK selects
 the messages, their order, the title, who people are and what the account may do. MDK's own description of the windows is
 `crates/marmot-uniffi/CONVERSATION-WINDOW.md`.
 

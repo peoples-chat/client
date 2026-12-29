@@ -3,7 +3,15 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode};
 
-use crate::{commands, error::CommandError, events, ipc, subscriptions};
+use pc_domain::{
+    api::{
+        CommandError, MessageTag, OpenedSubscription, SelfMembership, SubscriptionMessage,
+        TimelineMessageQuery,
+    },
+    notify::{NotificationFocus, NotificationPlan, wake::WakeReport},
+};
+
+use crate::{channel::ChannelId, commands, events};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -28,17 +36,13 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         // Every event is the core's: its payload names no Tauri, and events.rs gives it its name.
         .events(events::told())
         // What the next areas need on both sides, before a command uses it.
-        .typ::<ipc::SelfMembership>()
-        .typ::<ipc::MessageTag>()
-        .typ::<ipc::TimelineMessageQuery>()
-        .typ::<subscriptions::ChannelId>()
-        .typ::<subscriptions::OpenedSubscription<()>>()
-        .typ::<subscriptions::SubscriptionMessage<()>>()
-        .typ::<(
-            crate::notify::NotificationPlan,
-            crate::notify::NotificationFocus,
-            crate::wake::WakeReport,
-        )>()
+        .typ::<SelfMembership>()
+        .typ::<MessageTag>()
+        .typ::<TimelineMessageQuery>()
+        .typ::<ChannelId>()
+        .typ::<OpenedSubscription<()>>()
+        .typ::<SubscriptionMessage<()>>()
+        .typ::<(NotificationPlan, NotificationFocus, WakeReport)>()
         .constant("errorCodes", CommandError::CODES)
 }
 
@@ -49,7 +53,9 @@ mod tests {
     use specta_typescript::Typescript;
 
     use super::builder;
-    use crate::subscriptions::{OpenError, OpenedSubscription, SubscriptionChannel};
+    use pc_domain::api::{OpenError, OpenedSubscription, subscriptions::U64Text};
+
+    use crate::channel::SubscriptionChannel;
 
     #[derive(serde::Serialize, specta::Type)]
     struct ExampleRow {
@@ -60,7 +66,7 @@ mod tests {
     #[tauri::command]
     #[specta::specta]
     async fn open_example(
-        scope_id: crate::ipc::U64Text,
+        scope_id: U64Text,
         channel: SubscriptionChannel<Vec<ExampleRow>>,
     ) -> Result<OpenedSubscription<Vec<ExampleRow>>, OpenError> {
         let _ = (scope_id, channel);
@@ -88,7 +94,7 @@ mod tests {
     /// Fails when src/backend/bindings.ts is not what the Rust side generates. `npm run bindings` rewrites it.
     #[test]
     fn typescript_bindings_are_in_step() {
-        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/backend/bindings.ts");
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../src/backend/bindings.ts");
         let dir = tempfile::tempdir().expect("temporary directory");
         let fresh = dir.path().join("bindings.ts");
         builder()

@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The core's start in the app: `Core` is built over the runtime, its state goes into Tauri's hands too, for the
-//! commands that still take each kind of state from there (docs/core-split/README.md, P2.4), and what it tells becomes
-//! Tauri events. lib.rs calls `core` in its setup, and starts the core when the shell is ready.
+//! The core's start in the app: `Core` is built over the runtime with what this app has for it, and goes into Tauri's
+//! hands, where the commands of pc-tauri find it. What it tells becomes Tauri events there too. lib.rs calls `core` in
+//! its setup, and starts the core when the shell is ready.
 
 use std::sync::Arc;
 
-use pc_domain::{
-    Core, CoreBuilder,
-    ports::{CoreEvent, EventSink},
-};
+use pc_domain::{Core, CoreBuilder, api::app::AppInfo};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::{
-    events::tell,
     radio::scope::RadioPortsState,
     runtime::AppRuntime,
     updates::{UpdateSource, UpdatesOff},
@@ -56,39 +52,16 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     let builder = builder.background(Arc::new(crate::plugins::background::PluginDevice(
         app.clone(),
     )));
-    held(app, crate::push::of_build(app, builder).build())
+    pc_tauri::hold(app, crate::push::of_build(app, builder).build())
 }
 
-/// The same for a test's app, with the updater given: it has none, and shows no notices.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn core_with<R: Runtime>(
-    app: &AppHandle<R>,
-    updates: Result<Arc<dyn UpdateSource>, UpdatesOff>,
-) -> Core {
-    held(app, build(app, updates))
-}
-
-/// Puts the core and its state in the app's hands.
-fn held<R: Runtime>(app: &AppHandle<R>, core: Core) -> Core {
-    app.manage(core.registry().clone());
-    app.manage(core.session().clone());
-    app.manage(core.accounts().clone());
-    app.manage(core.people().clone());
-    app.manage(core.link_previews().clone());
-    app.manage(core.attachments().clone());
-    app.manage(core.link_requests().clone());
-    app.manage(core.updates().clone());
-    app.manage(core.remote_signers().clone());
-    app.manage(core.clone());
-    core
-}
-
-#[cfg_attr(not(test), allow(dead_code))]
-fn build<R: Runtime>(
-    app: &AppHandle<R>,
-    updates: Result<Arc<dyn UpdateSource>, UpdatesOff>,
-) -> Core {
-    builder(app, updates).build()
+/// What this build is. Cargo and the build script say it of the app; the core's crates have versions of their own.
+pub(crate) fn about() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        mdk_version: env!("MDK_VERSION").to_owned(),
+        mdk_commit: env!("MDK_COMMIT").to_owned(),
+    }
 }
 
 /// The core of this app, before it is built. The version it is given is this crate's, which is the app's: the core's
@@ -99,75 +72,12 @@ fn builder<R: Runtime>(
     updates: Result<Arc<dyn UpdateSource>, UpdatesOff>,
 ) -> CoreBuilder {
     let runtime = app.state::<AppRuntime>().inner().clone();
-    Core::builder(
-        runtime,
-        crate::commands::app::about(),
-        Arc::new(Front(app.clone())),
-    )
-    .connectivity(crate::plugins::background::process::connectivity())
-    .device_folder(app.path().app_data_dir().ok())
-    .cache_folder(app.path().app_cache_dir().ok())
-    .update_source(updates)
-    .push_relay(crate::push::server_relay_of_build())
-}
-
-struct Front<R: Runtime>(AppHandle<R>);
-
-impl<R: Runtime> EventSink for Front<R> {
-    fn tell(&self, event: CoreEvent) {
-        let app = &self.0;
-        match event {
-            CoreEvent::AccountsChanged(payload) => tell(app, payload),
-            CoreEvent::AccountScopeChanged(payload) => tell(app, payload),
-            CoreEvent::AccountRemoved(payload) => tell(app, payload),
-            CoreEvent::DevicesChanged(payload) => tell(app, payload),
-            CoreEvent::DeviceUnlinked(payload) => tell(app, payload),
-            CoreEvent::GroupNoticeRaised(payload) => tell(app, payload),
-            CoreEvent::GroupStateUpdated(payload) => tell(app, payload),
-            CoreEvent::InviteJoined(payload) => tell(app, payload),
-            CoreEvent::MessagesExpired(payload) => tell(app, payload),
-            CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
-            CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
-            CoreEvent::CodeLinkChanged(payload) => tell(app, payload),
-            CoreEvent::OutgoingMediaChanged(payload) => tell(app, payload),
-            CoreEvent::MediaPickChosen(payload) => tell(app, payload),
-            CoreEvent::ShareReceived(payload) => tell(app, payload),
-            CoreEvent::DesktopNotificationDue(payload) => tell(app, *payload),
-            CoreEvent::DesktopNotificationOpened(payload) => tell(app, payload),
-            CoreEvent::MenuCommandChosen(payload) => tell(app, payload),
-            CoreEvent::PushStatusChanged(payload) => tell(app, payload),
-            CoreEvent::PushRegistrationFailed(payload) => tell(app, payload),
-            CoreEvent::BackgroundConnectionChanged(payload) => tell(app, payload),
-            CoreEvent::NotificationOpened(payload) => tell(app, payload),
-            CoreEvent::NotificationProblem(payload) => tell(app, payload),
-            CoreEvent::CallAudioChanged(payload) => tell(app, payload),
-            CoreEvent::RuntimeStateChanged(payload) => tell(app, payload),
-            CoreEvent::AppFocusChanged(payload) => tell(app, payload),
-            CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
-            CoreEvent::LinkOpened(payload) => tell(app, payload),
-            // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
-            CoreEvent::RadioContactInRange(payload) => {
-                if cfg!(desktop) {
-                    tell(app, payload);
-                }
-            }
-        }
-    }
-}
-
-/// A page is loading, so the one that held the subscriptions is gone. The system can do that to a web view at any time,
-/// also before the core is there.
-pub(crate) fn page_replaced<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(core) = app.try_state::<Core>() {
-        core.page_replaced();
-    }
-}
-
-/// The app's window got or lost the focus.
-pub(crate) fn focus_changed<R: Runtime>(app: &AppHandle<R>, focused: bool) {
-    if let Some(core) = app.try_state::<Core>() {
-        core.focus_changed(focused);
-    }
+    Core::builder(runtime, about(), pc_tauri::events(app))
+        .connectivity(crate::plugins::background::process::connectivity())
+        .device_folder(app.path().app_data_dir().ok())
+        .cache_folder(app.path().app_cache_dir().ok())
+        .update_source(updates)
+        .push_relay(crate::push::server_relay_of_build())
 }
 
 #[cfg(all(feature = "updater", desktop))]
@@ -188,8 +98,37 @@ mod tests {
         testing::{self, MemorySecretStore},
     };
 
-    /// The updater compares what it finds with the app's version (the one of Cargo.toml and tauri.conf.json, as
-    /// `commands::app`'s test holds), not with the version of the crate its code is in.
+    #[test]
+    fn app_info_names_the_app_and_mdk_versions() {
+        let info = about();
+        // Cargo built in the version of Cargo.toml; the release sets the same one in tauri.conf.json (scripts/version.ts).
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(Some(info.version.as_str()), conf["version"].as_str());
+        assert_eq!(info.mdk_version, "0.24.0");
+        assert_eq!(info.mdk_commit, "17ed88612429cab69d16886fd2660a4572bbfd75");
+    }
+
+    #[test]
+    fn app_info_is_serialised_in_camel_case() {
+        let json = serde_json::to_value(about()).expect("serialise");
+        assert!(json.get("mdkVersion").is_some());
+        assert!(json.get("mdkCommit").is_some());
+    }
+
+    /// Cargo drops a patch without failing when another version is locked; MDK v0.24.0 relies on this one for SQLCipher
+    /// 4.20.0 (its Cargo.toml, RUSTSEC-2026-0502).
+    #[test]
+    fn sqlcipher_is_the_one_mdk_patches_in() {
+        let lock = include_str!("../Cargo.lock");
+        assert!(!lock.contains("[[patch.unused]]"));
+        assert!(lock.contains(
+            "name = \"libsqlite3-sys\"\nversion = \"0.39.1\"\nsource = \"git+https://github.com/rusqlite/rusqlite.git?rev=0f1ab7393ae5d62d44a94a5a5107c00b23d4ed58"
+        ));
+    }
+
+    /// The updater compares what it finds with the app's version (the one of Cargo.toml and tauri.conf.json, as the
+    /// test above holds), not with the version of the crate its code is in.
     #[test]
     fn the_updater_says_the_apps_version() {
         let app = tauri::test::mock_app();
@@ -198,7 +137,7 @@ mod tests {
             testing::config(Vec::new(), MemorySecretStore::default()),
         ));
         app.manage(owner);
-        let core = build(app.handle(), Err(UpdatesOff::NotInBuild));
+        let core = builder(app.handle(), Err(UpdatesOff::NotInBuild)).build();
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
         assert_eq!(

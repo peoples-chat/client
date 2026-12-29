@@ -207,7 +207,7 @@ and only the tests that act keep a world.
 
 ## What it does not do
 
-- It does not test Tauri: not the IPC, not the capabilities, not the native plugins. `src-tauri/tests/dispatch_stack.rs`,
+- It does not test Tauri: not the IPC, not the capabilities, not the native plugins. `core/crates/tauri/tests/dispatch_stack.rs`,
   `plain_launch.rs`, `packaging/smoke.ts` and the two tests of P3.9 do, and a person with the app on a device.
 - It does not keep one app's state apart by having a process each: a world's cores share one. Rule D7 and guard G9 in
   the README are what keep them apart. The end-to-end scenarios run a process per person (P3.8).

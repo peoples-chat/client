@@ -41,8 +41,7 @@ impl Kit {
         let client = Client::with_account(&relay).await;
         let group = hex::encode(client.create_group("Films", &[]).await.as_slice());
         let told = Arc::new(|_: CoreEvent| {});
-        let core =
-            Core::builder(client.owner().clone(), crate::commands::app::about(), told).build();
+        let core = Core::builder(client.owner().clone(), crate::launch::about(), told).build();
         activate_account_scope(&core, client.account().to_owned())
             .await
             .expect("the account's scope");
