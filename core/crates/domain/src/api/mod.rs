@@ -31,6 +31,7 @@ pub mod nip46;
 pub mod notifications;
 pub mod onboarding;
 pub mod people;
+pub mod phone;
 pub mod polls;
 pub mod radio;
 pub mod safety;
@@ -184,6 +185,7 @@ macro_rules! api_tables {
         $crate::notifications_api!($callback $($extra)*);
         $crate::onboarding_api!($callback $($extra)*);
         $crate::people_api!($callback $($extra)*);
+        $crate::phone_api!($callback $($extra)*);
         $crate::polls_api!($callback $($extra)*);
         $crate::radio_api!($callback $($extra)*);
         $crate::safety_api!($callback $($extra)*);
@@ -193,7 +195,7 @@ macro_rules! api_tables {
         $crate::subscriptions_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
         $crate::updates_api!($callback $($extra)*);
-        $callback! { areas accounts app calls chats conversation devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews media_read media_write messages mutations network nip46 notifications onboarding people polls radio safety search stickers storage subscriptions threads updates }
+        $callback! { areas accounts app calls chats conversation devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews media_read media_write messages mutations network nip46 notifications onboarding people phone polls radio safety search stickers storage subscriptions threads updates }
     };
 }
 

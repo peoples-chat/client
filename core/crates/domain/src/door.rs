@@ -34,7 +34,10 @@ use crate::{
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
-    ports::{CallScreen, CoreEvent, EventSink, NoCallScreen, NoNotices, Notices, SystemPasteboard},
+    ports::{
+        CallScreen, CoreEvent, EventSink, NoCallScreen, NoNotices, NoPlatform, Notices, OwnerAuth,
+        Platform, SystemPasteboard,
+    },
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
     scope::{Around, SessionState},
@@ -70,6 +73,8 @@ struct Parts {
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
+    owner_auth: Arc<dyn OwnerAuth>,
+    platform: Arc<dyn Platform>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -89,6 +94,8 @@ pub struct CoreBuilder {
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
+    owner_auth: Arc<dyn OwnerAuth>,
+    platform: Arc<dyn Platform>,
 }
 
 impl CoreBuilder {
@@ -168,6 +175,21 @@ impl CoreBuilder {
         self
     }
 
+    /// What proves who holds the device, and keeps the app from sight. Without it: nothing does.
+    #[must_use]
+    pub fn owner_auth(mut self, owner_auth: Arc<dyn OwnerAuth>) -> Self {
+        self.owner_auth = owner_auth;
+        self
+    }
+
+    /// The system the app runs on: which it is, its theme, its camera permission, its settings of the app, the link
+    /// it opened the app with. Without it: a computer that says nothing.
+    #[must_use]
+    pub fn platform(mut self, platform: Arc<dyn Platform>) -> Self {
+        self.platform = platform;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -184,6 +206,8 @@ impl CoreBuilder {
             pasteboard,
             secret_clipboard,
             call_screen,
+            owner_auth,
+            platform,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -256,6 +280,8 @@ impl CoreBuilder {
             pasteboard,
             secret_clipboard,
             call_screen,
+            owner_auth,
+            platform,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -284,6 +310,8 @@ impl Core {
             pasteboard: None,
             secret_clipboard: None,
             call_screen: Arc::new(NoCallScreen),
+            owner_auth: Arc::new(NoPlatform),
+            platform: Arc::new(NoPlatform),
         }
     }
 
@@ -454,6 +482,14 @@ impl Core {
 
     pub fn call_screen(&self) -> &dyn CallScreen {
         self.0.call_screen.as_ref()
+    }
+
+    pub fn owner_auth(&self) -> &dyn OwnerAuth {
+        self.0.owner_auth.as_ref()
+    }
+
+    pub fn platform(&self) -> &dyn Platform {
+        self.0.platform.as_ref()
     }
 }
 

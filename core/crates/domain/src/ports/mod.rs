@@ -6,8 +6,10 @@ pub mod call_screen;
 pub mod events;
 pub mod notices;
 pub mod pasteboard;
+pub mod platform;
 
 pub use call_screen::{CallScreen, NoCallScreen};
 pub use events::{CoreEvent, EventSink};
 pub use notices::{NoNotices, Notices};
 pub use pasteboard::{Board, ExpiringClipboard, Pasteboard, SystemPasteboard};
+pub use platform::{NoPlatform, OwnerAuth, Platform};

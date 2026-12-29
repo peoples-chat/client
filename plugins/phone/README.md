@@ -9,8 +9,9 @@ that open the app.
 | `plugins/phone/src/lib.rs` | `Phone`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `src-tauri/src/desktop/owner.rs` | A computer's prompt for the lock instead: Touch ID or the password, Windows Hello; none on Linux (see [desktop](../../docs/desktop.md)) |
 | `plugins/phone/ios`, `plugins/phone/android` | The native sides. The page cannot call them |
-| `src-tauri/src/plugins/phone.rs` | What starts it, and the opened link that waits for the page |
-| `src-tauri/src/commands/phone.rs` | The commands |
+| `src-tauri/src/plugins/phone.rs` | What starts it, the opened link that waits for the page, and the system as the core asks it: a phone's through the plugin, a computer's through its own |
+| `core/crates/domain/src/api/phone.rs` | The commands |
+| `core/crates/domain/src/ports/platform.rs` | What the commands ask of the system (`OwnerAuth`, `Platform`), and the types the page sends and gets |
 | `src/features/lock/appLock.ts`, `LockScreen.tsx`, `PrivacyPage.tsx` | The lock's rules, its screen and its settings |
 | `src/features/lock/links.ts`, `OpenedLinks.tsx` | What links mean, and opening them |
 | `src/features/lock/scanner/` | The scanner |

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source: White Noise has no keyless linking. Built from docs/device-linking-protocol.md sections 6.2 (flow
 // A), 6.3 (flow B), 6.4 and 6.6 (the approval and the device's authentication); the authentication is the phone's, as
-// commands/phone.rs asks it (translated from whitenoise-ios/whitenoise-ios/Core/AppLock.swift).
+// plugins/phone.rs asks it (translated from whitenoise-ios/whitenoise-ios/Core/AppLock.swift).
 //! Linking by code. Flow A: the new device shows a code, the old device scans it. Flow B: the old device shows a code, the
 //! new device scans it and shows three emoji, and the user taps the same row on the old device. `codeLinkChanged`
 //! tells every change; `codeLinkState` reads it. See docs/device-linking-protocol.md.

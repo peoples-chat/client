@@ -32,7 +32,9 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
         .radio_ports(radio_ports)
         .pasteboard(crate::onboarding::clipboard::system())
         .secret_clipboard(crate::key_export::clipboard::system(app))
-        .call_screen(Arc::new(crate::plugins::call::Screen(app.clone())));
+        .call_screen(Arc::new(crate::plugins::call::Screen(app.clone())))
+        .owner_auth(Arc::new(crate::plugins::phone::System(app.clone())))
+        .platform(Arc::new(crate::plugins::phone::System(app.clone())));
     held(app, builder.build())
 }
 
