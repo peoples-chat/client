@@ -11,6 +11,10 @@ Rules for every move:
   shell or goes to `pc-tauri`. The table says "split" and how.
 - The crate's rules of what it may name are in [README.md](README.md#42-crates). Where a file breaks them today, the
   table says what is cut.
+- What the compiler fills in means the new crate after a move: `env!("CARGO_PKG_VERSION")`, `CARGO_CRATE_NAME`,
+  `CARGO_MANIFEST_DIR`, `module_path!()`, a path in `include_str!`. Search the files for them before they move, and
+  give the value from the app where it is the app's. A test that moves with the file and reads the same macro still
+  passes: the updater said the core crate's version for one commit of P1.9d that way.
 
 How the split of `radio/`, `calls/`, `linking/` and `media/` was found: from each file's `use crate::…` lines and the
 outside crates it names, tests left out. A file that names no other module of ours and no MDK crate is a leaf.
