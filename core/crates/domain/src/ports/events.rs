@@ -21,6 +21,7 @@ use crate::{
         push::{PushRegistrationFailed, PushStatusChanged},
     },
     radio::notice::RadioContactInRange,
+    session::app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
     session::desktop::MenuCommandChosen,
     updates::UpdateStatusChanged,
 };
@@ -55,6 +56,10 @@ pub enum CoreEvent {
     NotificationOpened(NotificationOpened),
     NotificationProblem(NotificationProblem),
     CallAudioChanged(CallAudioChanged),
+    RuntimeStateChanged(RuntimeStateChanged),
+    AppFocusChanged(AppFocusChanged),
+    ScenePhaseChanged(ScenePhaseChanged),
+    LinkOpened(LinkOpened),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

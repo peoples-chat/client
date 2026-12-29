@@ -4,7 +4,8 @@
 //! The system the app runs on, as far as the app asks it: whether it can prove its owner and the prompt for it, what
 //! it keeps from sight (`OwnerAuth`); which system it is, the app's theme on what the system draws, the camera's
 //! permission, the system's settings of the app, the link the system opened the app with, and a file kept unreadable
-//! while the device is locked (`Platform`).
+//! while the device is locked (`Platform`). And what the system tells of the app coming and going (`SceneChange`),
+//! which whoever runs the core hands on (`Core::scene_changed`).
 //!
 //! The types here are what the page sends and gets. A phone's native side has types of the same shape
 //! (plugins/phone), and the app converts between the two.
@@ -82,6 +83,27 @@ pub enum ThemeChoice {
 pub struct Appearance {
     pub theme: ThemeChoice,
     pub dark: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ScenePhase {
+    Active,
+    /// On the screen but not in use: a system alert, the app switcher.
+    Inactive,
+    Background,
+}
+
+/// The app came or went.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneChange {
+    pub phase: ScenePhase,
+    /// When it happened, in Unix milliseconds. It can be heard of much later, when the app runs again.
+    #[specta(type = u32)]
+    pub at_ms: f64,
+    /// Names the cover of this change, for `release_cover`.
+    pub cover: u32,
 }
 
 /// The system proves who holds the device, and keeps the app from sight.

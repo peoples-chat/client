@@ -4,9 +4,8 @@
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
-use super::{AppRuntime, MarmotHost, RuntimeOwner, RuntimeStateChanged, development};
+use super::{AppRuntime, MarmotHost, RuntimeOwner, development};
 use crate::plugins::lifecycle;
 
 /// The host over the user's own data, or a debug build's data for a local relay. It opens nothing yet.
@@ -40,20 +39,12 @@ pub(crate) fn wake_config(
     (chosen.unwrap_or(app_data), config)
 }
 
-/// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.
+/// Puts the runtime in the app's hands and starts it. Call it on the main thread. Its state reaches the front end from
+/// the core, which is built next and follows the runtime from then on (`launch::core`).
 pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
     // On Android the background connection may have made it already, in this process, before there was an activity.
     let owner: AppRuntime = crate::plugins::background::process::owner(|| RuntimeOwner::new(host));
     app.manage(owner.clone());
-    let mut states = owner.subscribe();
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        while states.changed().await.is_ok() {
-            let state = *states.borrow_and_update();
-            // The only failure is a window that is closing, which needs no event.
-            let _ = RuntimeStateChanged { state }.emit(&handle);
-        }
-    });
     // In the background nothing is opened: the lifecycle plugin does when the app is active.
     if !lifecycle::launched_in_background() {
         // A failure is in the state.

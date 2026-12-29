@@ -59,9 +59,6 @@ pub mod updates;
 pub mod wake;
 
 use tauri::Manager;
-use tauri_specta::Event;
-
-use crate::events::AppFocusChanged;
 
 /// Builds the app and runs it until its last window closes.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -136,8 +133,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {
-                // The only failure is a window that is closing, which needs no event.
-                let _ = AppFocusChanged { focused: *focused }.emit(window);
+                // The core tells the page.
                 launch::focus_changed(window.app_handle(), *focused);
             }
         })

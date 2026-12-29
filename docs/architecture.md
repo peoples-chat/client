@@ -103,13 +103,12 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding an event
 
-1. An event of the app itself (the window, a plugin): add a struct to `src-tauri/src/events.rs` deriving
-   `Serialize, Deserialize, Type, Event`, emit it with `YourEvent { .. }.emit(&app)`, and add it to `collect_events!` in
-   `bindings.rs`.
-   An event of an area: the area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`, since an
-   area names no Tauri. Add a variant to `CoreEvent` (`core/crates/domain/src/ports/events.rs`) and tell it through the
-   core's `EventSink`. In the app, give it its name in the list `named!` of `events.rs`, which also registers it, and
-   its line in `Front` (`src-tauri/src/launch.rs`), which makes each `CoreEvent` its Tauri event.
+1. Every event is the core's. The area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`,
+   since an area names no Tauri. Add a variant to `CoreEvent` (`core/crates/domain/src/ports/events.rs`) and tell it
+   through the core's `EventSink`. In the app, give it its name in the list `named!` of `src-tauri/src/events.rs`,
+   which also registers it, and its line in `Front` (`src-tauri/src/launch.rs`), which makes each `CoreEvent` its Tauri
+   event. What the system tells the app (the window's focus, the app coming and going, a link) reaches the page the
+   same way: the app tells the core (`Core::focus_changed`, `scene_changed`, `link_opened`), which tells the event.
 2. `npm run bindings`.
 3. Listen with `backend.listen("yourEvent", handler)`. In tests, `createFakeBackend().emit("yourEvent", payload)`.
 

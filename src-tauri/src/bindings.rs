@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Registers the commands and events with Tauri and generates src/backend/bindings.ts.
 
-use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
+use tauri_specta::{Builder, ErrorHandlingMode};
 
-use crate::{commands, error::CommandError, events, ipc, runtime, subscriptions};
+use crate::{commands, error::CommandError, events, ipc, subscriptions};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -25,16 +25,8 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Result)
         .typed_error_impl(TYPED_ERROR)
         .commands(commands::all())
-        // The app's own events here; those of the areas, which name no Tauri, come from events.rs.
-        .events(
-            collect_events![
-                events::AppFocusChanged,
-                events::LinkOpened,
-                events::ScenePhaseChanged,
-                runtime::RuntimeStateChanged,
-            ]
-            .merge(events::told()),
-        )
+        // Every event is the core's: its payload names no Tauri, and events.rs gives it its name.
+        .events(events::told())
         // What the next areas need on both sides, before a command uses it.
         .typ::<ipc::SelfMembership>()
         .typ::<ipc::MessageTag>()

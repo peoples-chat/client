@@ -7,10 +7,12 @@ use http::{Request, Response};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, OnceLock, Weak,
+        Arc, Mutex, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
+
+use tokio::sync::watch;
 
 use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
@@ -57,13 +59,14 @@ use crate::{
         NoCallScreen, NoPicker, NoPlatform, Notifier, OwnerAuth, PageTells, PermissionAsker,
         PhoneCallScreen, Picker, Platform, PushDevice, SystemPasteboard,
         picker::Incoming,
-        platform::PhoneSystem,
+        platform::{PhoneSystem, SceneChange},
         push::{DeviceEvent, NobodyAsks},
     },
     radio::{background::Carriers, scope::RadioPortsState},
-    runtime::{AppRuntime, RuntimePhase},
+    runtime::{AppRuntime, RuntimePhase, RuntimeState},
     scope::{
         Around, SessionState,
+        app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
     },
     search::AppSearches,
@@ -131,6 +134,8 @@ struct Parts {
     device_folder: Option<PathBuf>,
     cache_folder: Option<PathBuf>,
     events: Arc<dyn EventSink>,
+    /// The runtime's states since the core was built, until `start` follows them.
+    runtime_states: Mutex<Option<watch::Receiver<RuntimeState>>>,
     started: AtomicBool,
 }
 
@@ -532,6 +537,7 @@ impl CoreBuilder {
             notifier,
             device_folder,
             cache_folder,
+            runtime_states: Mutex::new(Some(runtime.subscribe())),
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -589,8 +595,8 @@ impl Core {
         }
     }
 
-    /// Starts what runs as long as the app does, in the order the app always started it: following the network, the
-    /// attachment policy, the sweeps of expired messages, what the groups, the invites and the devices tell, and the
+    /// Starts what runs as long as the app does, in the order the app always started it: telling where the runtime is
+    /// in its life, following the network, the attachment policy, the sweeps of expired messages, what the groups, the invites and the devices tell, and the
     /// updater's own checks. Each follows the runtime, whether it is open yet or not. Once: a second call does
     /// nothing.
     pub fn start(&self) {
@@ -598,6 +604,24 @@ impl Core {
             return;
         }
         let runtime = &self.0.runtime;
+        // Where the runtime is in its life, as it changes: also what changed since the core was built.
+        let states = self
+            .0
+            .runtime_states
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(mut states) = states {
+            let events = self.0.events.clone();
+            executor::spawn(async move {
+                while states.changed().await.is_ok() {
+                    let state = *states.borrow_and_update();
+                    events.tell(CoreEvent::RuntimeStateChanged(RuntimeStateChanged {
+                        state,
+                    }));
+                }
+            });
+        }
         self.0.around.connectivity.follow(runtime.clone());
         executor::spawn(policy::follow(
             runtime.clone(),
@@ -687,14 +711,30 @@ impl Core {
         self.0.registry.abandon_all();
     }
 
-    /// The app's window got or lost the focus. In front again, the attachment policy is applied if it could not be
-    /// before.
+    /// The app's window got or lost the focus: the page is told. In front again, the attachment policy is applied if
+    /// it could not be before.
     pub fn focus_changed(&self, focused: bool) {
+        self.0
+            .events
+            .tell(CoreEvent::AppFocusChanged(AppFocusChanged { focused }));
         // The chat on screen is quiet only while the window has the focus (`notify::desktop`).
         self.0.desktop.app_active.store(focused, Ordering::SeqCst);
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }
+    }
+
+    /// The app came or went, as the system says: a phone's scene, or a computer's window closed to the tray and back.
+    /// The app lock hears it.
+    pub fn scene_changed(&self, change: SceneChange) {
+        self.0
+            .events
+            .tell(CoreEvent::ScenePhaseChanged(ScenePhaseChanged { change }));
+    }
+
+    /// The system opened the app with a link, which the page takes with `take_opened_link`.
+    pub fn link_opened(&self) {
+        self.0.events.tell(CoreEvent::LinkOpened(LinkOpened {}));
     }
 
     /// The build this core is part of, as its builder was told.

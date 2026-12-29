@@ -8,15 +8,15 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use pc_domain::ports::platform::{
-    Appearance, Biometry, CameraAccess, LockCapability, OwnerAuth, PhoneSystem, Platform,
-    ScreenPrivacy, ThemeChoice,
+use pc_domain::{
+    Core,
+    ports::platform::{
+        Appearance, Biometry, CameraAccess, LockCapability, OwnerAuth, PhoneSystem, Platform,
+        SceneChange, ScenePhase, ScreenPrivacy, ThemeChoice,
+    },
 };
 use tauri::{AppHandle, Manager};
 use tauri_plugin_phone::{Error, PhoneExt};
-use tauri_specta::Event;
-
-use crate::events::{LinkOpened, ScenePhaseChanged};
 
 /// The link that waits for the page: it can come before the page listens. A newer one replaces it.
 #[derive(Default)]
@@ -39,11 +39,14 @@ pub(crate) fn link_of(urls: Vec<tauri::Url>) -> Option<String> {
     urls.into_iter().next_back().map(String::from)
 }
 
-/// Keeps the link for the page, and tells it. It can come before the app's setup. Links are not logged: they name people.
+/// Keeps the link for the page, and tells it through the core. It can come before the app's setup: then there is no
+/// core yet and no page that listens, and the page takes the link when it starts. Links are not logged: they name
+/// people.
 pub(crate) fn opened(app: &AppHandle, link: String) {
     app.state::<OpenedLink>().put(link);
-    // The only failure is a window that is closing, which needs no event.
-    let _ = LinkOpened {}.emit(app);
+    if let Some(core) = app.try_state::<Core>() {
+        core.link_opened();
+    }
 }
 
 /// Tells the page when the app comes and goes.
@@ -51,11 +54,9 @@ pub(crate) fn launch(app: &AppHandle) {
     if cfg!(desktop) {
         return;
     }
-    let (phone, handle) = (app.phone(), app.clone());
+    let (phone, core) = (app.phone(), app.state::<Core>().inner().clone());
     tauri::async_runtime::spawn(async move {
-        let listening = phone.listen(move |change| {
-            let _ = ScenePhaseChanged { change }.emit(&handle);
-        });
+        let listening = phone.listen(move |change| core.scene_changed(scene_change(change)));
         // Without it the app lock still holds at launch, and the cover stays until the app is started again.
         let _ = listening.await;
     });
@@ -102,6 +103,19 @@ fn access(answer: tauri_plugin_phone::CameraAccess) -> CameraAccess {
         tauri_plugin_phone::CameraAccess::NotDetermined => CameraAccess::NotDetermined,
         tauri_plugin_phone::CameraAccess::Denied => CameraAccess::Denied,
         tauri_plugin_phone::CameraAccess::Restricted => CameraAccess::Restricted,
+    }
+}
+
+/// The app came or went, as the native side says it, in the core's type.
+fn scene_change(change: tauri_plugin_phone::SceneChange) -> SceneChange {
+    SceneChange {
+        phase: match change.phase {
+            tauri_plugin_phone::ScenePhase::Active => ScenePhase::Active,
+            tauri_plugin_phone::ScenePhase::Inactive => ScenePhase::Inactive,
+            tauri_plugin_phone::ScenePhase::Background => ScenePhase::Background,
+        },
+        at_ms: change.at_ms,
+        cover: change.cover,
     }
 }
 
@@ -298,6 +312,15 @@ mod tests {
             let ours = capability(Ok(native)).expect("an answer");
             assert_eq!(
                 json(serde_json::to_value(ours)),
+                json(serde_json::from_str(&text))
+            );
+        }
+        for phase in ["active", "inactive", "background"] {
+            let text = format!(r#"{{"phase":"{phase}","atMs":1764675600123.5,"cover":3}}"#);
+            let native: tauri_plugin_phone::SceneChange =
+                serde_json::from_str(&text).expect("a change");
+            assert_eq!(
+                json(serde_json::to_value(scene_change(native))),
                 json(serde_json::from_str(&text))
             );
         }

@@ -18,7 +18,10 @@ use std::{
 use async_trait::async_trait;
 use pc_domain::{
     Core,
-    ports::desktop::{DesktopShell, DesktopSystem, NotShown, OnClicked, Tray},
+    ports::{
+        desktop::{DesktopShell, DesktopSystem, NotShown, OnClicked, Tray},
+        platform::{SceneChange, ScenePhase},
+    },
 };
 use tauri::{
     AppHandle, Manager, Runtime, WebviewWindow,
@@ -28,8 +31,6 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_phone::{SceneChange, ScenePhase};
-use tauri_specta::Event;
 
 // The window's title carries the unread total off macOS only; a Mac's Dock does.
 #[cfg(not(target_os = "macos"))]
@@ -40,7 +41,6 @@ use super::{
     menu::{DesktopLabels, MenuCommand, MenuState, TRAY_QUIT, TRAY_SHOW},
     notifications::ShownNotification,
 };
-use crate::events::ScenePhaseChanged;
 
 const MAIN_WINDOW: &str = "main";
 const TRAY_ID: &str = "main";
@@ -164,7 +164,9 @@ fn tell_lock<R: Runtime>(app: &AppHandle<R>, phase: ScenePhase) {
         at_ms,
         cover: 0,
     };
-    let _ = ScenePhaseChanged { change }.emit(app);
+    if let Some(core) = app.try_state::<Core>() {
+        core.scene_changed(change);
+    }
 }
 
 fn watch_window(app: &AppHandle, window: &WebviewWindow) {

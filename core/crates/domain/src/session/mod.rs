@@ -3,6 +3,7 @@
 
 mod account;
 mod active;
+pub mod app;
 mod around;
 pub mod desktop;
 pub mod lifecycle;

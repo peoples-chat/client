@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The events the back end sends to the front end. Each is listed in bindings.rs, which generates its TypeScript.
+//! The events the back end sends to the front end. Each is a payload the core tells (`CoreEvent`), which gets its
+//! Tauri event and its name here; bindings.rs takes the list and generates their TypeScript.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -71,6 +72,10 @@ named! {
     pc_domain::notify::local::NotificationOpened => "notification-opened",
     pc_domain::notify::local::NotificationProblem => "notification-problem",
     pc_domain::calls::system::CallAudioChanged => "call-audio-changed",
+    pc_domain::session::app::RuntimeStateChanged => "runtime-state-changed",
+    pc_domain::session::app::AppFocusChanged => "app-focus-changed",
+    pc_domain::session::app::ScenePhaseChanged => "scene-phase-changed",
+    pc_domain::session::app::LinkOpened => "link-opened",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -80,25 +85,6 @@ where
     T: Named + Type + Serialize + Clone + 'static,
 {
     let _ = Told(payload).emit(app);
-}
-
-/// The app's window got or lost the focus.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct AppFocusChanged {
-    pub focused: bool,
-}
-
-/// The system opened the app with a link. `takeOpenedLink` has it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct LinkOpened {}
-
-/// The app came or went, on a phone.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct ScenePhaseChanged {
-    pub change: tauri_plugin_phone::SceneChange,
 }
 
 #[cfg(test)]
@@ -151,6 +137,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 25);
+        assert_eq!(seen, 29);
     }
 }
