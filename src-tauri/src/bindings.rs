@@ -29,7 +29,6 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .events(
             collect_events![
                 events::AppFocusChanged,
-                events::CallAudioChanged,
                 events::LinkOpened,
                 events::ScenePhaseChanged,
                 runtime::RuntimeStateChanged,

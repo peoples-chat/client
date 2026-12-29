@@ -164,7 +164,7 @@ pub async fn set_call_speaker(
             problem: CallProblem::NotFound,
         }));
     }
-    core.call_screen().set_speaker(&call_id, speaker);
+    core.phone_calls().set_speaker(&call_id, speaker);
     Ok(())
 }
 

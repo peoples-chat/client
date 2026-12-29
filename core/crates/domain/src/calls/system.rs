@@ -3,14 +3,15 @@
 // what the system is told follows Apple's CallKit (CXProvider reports, CXCallEndedReason) and Android's self-managed
 // ConnectionService (Connection states, DisconnectCause). See plugins/call/README.md.
 //! The phone's own call screen, as the account's calls change: what the system is to be told (`follow`), and what the
-//! user's actions on the system's screen mean for the calls (`heard`). No I/O: `plugins/call.rs` feeds it the call list
-//! and passes on what it answers.
+//! user's actions on the system's screen mean for the calls (`heard`). No I/O: `phone.rs` feeds it the call list and
+//! passes on what it answers.
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-pub use tauri_plugin_call::{AudioRoute, EndReason, Report, SystemEvent};
+
+pub use crate::ports::call_screen::{AudioRoute, EndReason, Report, SystemEvent};
 
 use super::machine::reason;
 use super::{Call, CallDirection, CallList, CallState, MediaState};
@@ -55,6 +56,14 @@ pub struct CallAudio {
     pub call_id: String,
     pub route: AudioRoute,
     pub muted: bool,
+}
+
+/// Where a call's sound goes, or its microphone, changed on the phone's own call screen or by a headset
+/// (plugins/call/README.md). Phones only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CallAudioChanged {
+    pub audio: CallAudio,
 }
 
 /// What a change of the call list, or a word from the system, comes to.
@@ -316,7 +325,7 @@ impl SystemCalls {
 
 /// The calls the system took, over every account: from an `Incoming` or `Outgoing` report it accepted until the call's
 /// `Ended`. While there is one the call rings on the system's screen or goes on, and on iOS the runtime stays open in the
-/// background (`plugins/lifecycle/scene.rs`). A call the system refused (Do Not Disturb, a blocked caller) is not one:
+/// background (the app's `plugins/lifecycle/scene.rs`). A call the system refused (Do Not Disturb, a blocked caller) is not one:
 /// no audio session keeps the app running then.
 #[derive(Debug, Default)]
 pub struct Taken {

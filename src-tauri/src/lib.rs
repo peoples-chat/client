@@ -119,8 +119,6 @@ pub fn run() {
             let core = launch::core(app.handle(), radio_ports);
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
-            // Before any account's calls start: the system's call screen follows each from its start.
-            plugins::call::launch(app.handle());
             plugins::share::launch(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]

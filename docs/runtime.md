@@ -142,7 +142,7 @@ iOS kills an app it suspends while it holds a file lock in the App Group contain
 - A notification extension opens its own short-lived runtime on the same root, with a frozen cursor. Until the app's has
   closed it gets `runtimeBusy`.
 - **Calls (#1065).** While the system holds a call (it rings in CallKit, or is placed, taken or connected there; one the
-  system refused does not count: `calls::system::Taken`, published by `plugins/call.rs` as `held()`), the background
+  system refused does not count: `calls::system::Taken`, published by the core's `calls::phone` as `held()`), the background
   does not suspend the runtime, and what the page or CallKit's Answer opens stays open: the call's signals and media run
   on it. So a call goes on with the app in the background, and a call that rings with the phone locked can be answered
   on the lock screen. The `audio` background mode and CallKit's audio session keep the app running during the call; a

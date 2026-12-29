@@ -658,12 +658,12 @@ async fn the_call_log_reads_every_chats_calls_from_the_stored_signals() {
     .await;
 }
 
-/// The system's side of a call, scripted: what its microphone answers, and what it was asked and told.
+/// The system's side of a call as the commands ask it, scripted: what its microphone answers, and how often it was
+/// asked.
 #[derive(Default)]
 struct Screen {
     microphone: std::sync::Mutex<Option<bool>>,
     asked: std::sync::atomic::AtomicUsize,
-    speaker: std::sync::Mutex<Vec<(String, bool)>>,
 }
 
 #[async_trait::async_trait]
@@ -673,22 +673,14 @@ impl pc_domain::ports::CallScreen for Screen {
         *self.microphone.lock().expect("microphone")
     }
 
-    fn set_speaker(&self, call_id: &str, speaker: bool) {
-        self.speaker
-            .lock()
-            .expect("speaker")
-            .push((call_id.to_owned(), speaker));
-    }
-
     fn open_screen_access_settings(&self) -> bool {
         true
     }
 }
 
-/// The commands, with the system's side of a call scripted: a refused microphone places and takes no call, and the
-/// loudspeaker is the system's for a call that is live.
+/// The commands, with the system's side of a call scripted: a refused microphone places and takes no call.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_commands_ask_the_system_for_the_microphone_and_give_it_the_loudspeaker() {
+async fn the_commands_ask_the_system_for_the_microphone() {
     use std::sync::{Arc, atomic::Ordering};
 
     use pc_domain::{
@@ -769,14 +761,12 @@ async fn the_commands_ask_the_system_for_the_microphone_and_give_it_the_loudspea
             .expect("take the call");
         wait_for(&alice_calls, &call.call_id, CallState::Connecting).await;
 
-        // The loudspeaker of the live call is the system's.
+        // A computer's core holds no call for a system's screen: its loudspeaker is nobody's, and the command goes
+        // through for a call that is live.
         commands::set_call_speaker(&alice_core, alice_scope, call.call_id.clone(), true)
             .await
             .expect("the loudspeaker");
-        let told = || alice_screen.speaker.lock().expect("speaker").clone();
-        assert_eq!(told(), [(call.call_id.clone(), true)]);
-
-        // Of a call that is over the system hears nothing.
+        assert!(!*alice_core.phone_calls().held().borrow());
         commands::end_call(&alice_core, alice_scope, call.call_id.clone())
             .await
             .expect("hang up");
@@ -787,7 +777,357 @@ async fn the_commands_ask_the_system_for_the_microphone_and_give_it_the_loudspea
             ),
             CallProblem::NotFound
         );
-        assert_eq!(told().len(), 1);
     })
     .await;
+}
+
+/// A phone's own call screen, scripted, with the core it belongs to: what the system was told, and what the page was
+/// told of a call's sound.
+mod phone {
+    use std::sync::{Arc, Mutex};
+
+    use pc_domain::{
+        Core,
+        api::{
+            app::AppInfo,
+            calls::{self as commands, U64Text},
+            subscriptions::{activate_account_scope, deactivate_account_scope},
+        },
+        calls::system::{AudioRoute, CallAudio, EndReason, Report, SystemEvent},
+        ports::{CoreEvent, call_screen::testing::Scripted},
+    };
+
+    use super::*;
+
+    struct Phone {
+        core: Core,
+        scope: U64Text,
+        screen: Arc<Scripted>,
+        audio: Arc<Mutex<Vec<CallAudio>>>,
+    }
+
+    impl Phone {
+        /// A client's core on a phone, started, its account active.
+        async fn of(client: &Client) -> Self {
+            let about = AppInfo {
+                version: "1.0.0".into(),
+                mdk_version: "1.0.0".into(),
+                mdk_commit: "0000000".into(),
+            };
+            let (screen, audio) = (
+                Arc::new(Scripted::default()),
+                Arc::new(Mutex::new(Vec::new())),
+            );
+            let heard = Arc::clone(&audio);
+            let events = Arc::new(move |event: CoreEvent| {
+                if let CoreEvent::CallAudioChanged(changed) = event {
+                    heard.lock().expect("audio").push(changed.audio);
+                }
+            });
+            let core = Core::builder(client.owner().clone(), about, events)
+                .phone_call_screen(screen.clone())
+                .build();
+            core.start();
+            let scope = activate_account_scope(&core, client.account().to_owned())
+                .await
+                .expect("the account's scope")
+                .scope_id;
+            Self {
+                core,
+                scope,
+                screen,
+                audio,
+            }
+        }
+
+        fn calls(&self) -> std::sync::Arc<CallService> {
+            commands::service(self.scope, self.core.runtime(), self.core.session())
+                .expect("the account's calls")
+        }
+
+        /// What the system was told so far.
+        fn told(&self) -> Vec<Report> {
+            self.screen.told()
+        }
+
+        /// Once the system was told `count` things: all of them.
+        async fn told_at_least(&self, count: usize) -> Vec<Report> {
+            wait_until("the system is told", || self.told().len() >= count).await;
+            self.told()
+        }
+
+        /// Whether the system holds a call, once it says `held`.
+        async fn holds(&self, held: bool) {
+            let follows = self.core.phone_calls().held();
+            wait_until("the system holds or lets go", || *follows.borrow() == held).await;
+        }
+
+        /// The user does something on the system's screen, once the core listens to it.
+        async fn does(&self, event: SystemEvent) {
+            wait_until("the core listens to the system's screen", || {
+                self.screen.heard.lock().expect("heard").is_some()
+            })
+            .await;
+            assert!(self.screen.tell(event));
+        }
+
+        fn audio(&self) -> Vec<CallAudio> {
+            self.audio.lock().expect("audio").clone()
+        }
+    }
+
+    /// Whether `name` is how the system's screen may name `peer` at `client`: by the name this device knows them by,
+    /// or by a short npub while it knows none yet. Never by their key.
+    async fn names(name: &str, client: &Client, peer: &Client) -> bool {
+        let known = pc_domain::calls::notice::known_name(client.owner(), peer.account()).await;
+        let short_npub = name.starts_with("npub1") && name.contains('…') && name.len() < 30;
+        name != peer.account() && (known.as_deref() == Some(name) || short_npub)
+    }
+
+    /// From the first signal to the end: the system hears of a call as it is placed and as it rings, its Answer takes
+    /// the call, its Mute and its routes reach the call and the page, the app's Mute and Speaker reach the system, and
+    /// its End ends the call on both sides.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_phone_s_call_screen_is_told_of_a_call_from_its_start_and_its_buttons_reach_the_call()
+    {
+        scenario(async {
+            let relay = TestRelay::start().await;
+            let alice = Client::with_account(&relay).await;
+            let bob = Client::with_account(&relay).await;
+            let group = hex(&group_of_two(&alice, &bob).await);
+            let (alice_phone, bob_phone) = (Phone::of(&alice).await, Phone::of(&bob).await);
+            let (alice_calls, bob_calls) = (alice_phone.calls(), bob_phone.calls());
+            assert!(!*alice_phone.core.phone_calls().held().borrow());
+
+            // Alice calls: her system's call list has the call, and Bob's phone rings on the system's screen.
+            let call =
+                commands::start_call(&alice_phone.core, alice_phone.scope, group.clone(), true)
+                    .await
+                    .expect("start the call");
+            let id = call.call_id.clone();
+            let told = alice_phone.told_at_least(1).await;
+            let [
+                Report::Outgoing {
+                    call_id,
+                    callee,
+                    video: true,
+                },
+            ] = told.as_slice()
+            else {
+                panic!("not one outgoing call: {told:?}");
+            };
+            assert_eq!(call_id, &id);
+            assert!(names(callee, &alice, &bob).await, "{callee}");
+            alice_phone.holds(true).await;
+
+            let told = bob_phone.told_at_least(1).await;
+            let [
+                Report::Incoming {
+                    call_id,
+                    caller,
+                    video: true,
+                },
+            ] = told.as_slice()
+            else {
+                panic!("not one incoming call: {told:?}");
+            };
+            assert_eq!(call_id, &id);
+            assert!(names(caller, &bob, &alice).await, "{caller}");
+            bob_phone.holds(true).await;
+
+            // Answer on Bob's lock screen: the call is taken on both sides. His system rang it, so it hears no more of
+            // that; hers hears that the media is on its way.
+            bob_phone
+                .does(SystemEvent::Answer {
+                    call_id: id.clone(),
+                })
+                .await;
+            wait_for(&bob_calls, &id, CallState::Connecting).await;
+            wait_for(&alice_calls, &id, CallState::Connecting).await;
+            assert_eq!(
+                bob_phone.told_at_least(2).await[1],
+                Report::Answered {
+                    call_id: id.clone()
+                }
+            );
+            assert_eq!(
+                alice_phone.told_at_least(2).await[1],
+                Report::Connecting {
+                    call_id: id.clone()
+                }
+            );
+
+            // The app's Speaker is the system's to do, and the system answers with the route it took: the page hears.
+            commands::set_call_speaker(&alice_phone.core, alice_phone.scope, id.clone(), true)
+                .await
+                .expect("the loudspeaker");
+            assert_eq!(
+                alice_phone.told_at_least(3).await[2],
+                Report::Speaker {
+                    call_id: id.clone(),
+                    speaker: true
+                }
+            );
+            alice_phone
+                .does(SystemEvent::Route {
+                    call_id: id.clone(),
+                    route: AudioRoute::Speaker,
+                })
+                .await;
+            assert_eq!(
+                alice_phone.audio(),
+                [CallAudio {
+                    call_id: id.clone(),
+                    route: AudioRoute::Speaker,
+                    muted: false
+                }]
+            );
+
+            // The app's Mute shows on the system's screen.
+            commands::set_call_muted(&alice_phone.core, alice_phone.scope, id.clone(), true)
+                .await
+                .expect("mute");
+            assert_eq!(
+                alice_phone.told_at_least(4).await[3],
+                Report::Muted {
+                    call_id: id.clone(),
+                    muted: true
+                }
+            );
+
+            // Mute on Bob's system screen: his microphone is off in the call, the page hears, and the system is not
+            // told what it said itself.
+            bob_phone
+                .does(SystemEvent::Muted {
+                    call_id: id.clone(),
+                    muted: true,
+                })
+                .await;
+            let mut muted = bob_calls.muted_changes();
+            wait_until("the call is muted", || {
+                muted.borrow_and_update().as_deref() == Some(id.as_str())
+            })
+            .await;
+            assert_eq!(
+                bob_phone.audio(),
+                [CallAudio {
+                    call_id: id.clone(),
+                    route: AudioRoute::Earpiece,
+                    muted: true
+                }]
+            );
+
+            // End on Bob's system screen: the call is over on both sides, and neither system holds it.
+            bob_phone
+                .does(SystemEvent::End {
+                    call_id: id.clone(),
+                })
+                .await;
+            let over = Report::Ended {
+                call_id: id.clone(),
+                reason: EndReason::RemoteEnded,
+            };
+            assert_eq!(bob_phone.told_at_least(3).await, {
+                let mut all = bob_phone.told();
+                all.truncate(2);
+                all.push(over.clone());
+                all
+            });
+            assert_eq!(alice_phone.told_at_least(5).await[4], over);
+            alice_phone.holds(false).await;
+            bob_phone.holds(false).await;
+
+            // Of a call that is over the system hears nothing.
+            assert_eq!(
+                refusal(
+                    commands::set_call_speaker(&alice_phone.core, alice_phone.scope, id, false)
+                        .await
+                ),
+                CallProblem::NotFound
+            );
+            assert_eq!(alice_phone.told().len(), 5);
+        })
+        .await;
+    }
+
+    /// A system that takes no call (Do Not Disturb) holds none, and the app rings alone. With "Notify me about calls"
+    /// off the system is not asked to ring, and a call taken in the app goes in as one placed here. Calls the system
+    /// holds end there when the account's scope does.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_call_a_quiet_account_and_the_end_of_a_scope() {
+        scenario(async {
+            let relay = TestRelay::start().await;
+            let alice = Client::with_account(&relay).await;
+            let bob = Client::with_account(&relay).await;
+            let group = hex(&group_of_two(&alice, &bob).await);
+            let (alice_phone, bob_phone) = (Phone::of(&alice).await, Phone::of(&bob).await);
+            let (alice_calls, bob_calls) = (alice_phone.calls(), bob_phone.calls());
+
+            // Bob's phone refuses the call: it rings in the app, and the system holds nothing.
+            *bob_phone.screen.refuses.lock().expect("refuses") = true;
+            let first =
+                commands::start_call(&alice_phone.core, alice_phone.scope, group.clone(), false)
+                    .await
+                    .expect("start the call")
+                    .call_id;
+            assert_eq!(ringing(&bob_calls).await.call_id, first);
+            let told = bob_phone.told_at_least(1).await;
+            assert!(matches!(&told[0], Report::Incoming { call_id, .. } if call_id == &first));
+            commands::end_call(&alice_phone.core, alice_phone.scope, first.clone())
+                .await
+                .expect("hang up");
+            // The end is told all the same, and comes after the refusal: the system never held the call.
+            assert_eq!(
+                bob_phone.told_at_least(2).await[1],
+                Report::Ended {
+                    call_id: first.clone(),
+                    reason: EndReason::RemoteEnded
+                }
+            );
+            assert!(!*bob_phone.core.phone_calls().held().borrow());
+            alice_phone.holds(false).await;
+
+            // Bob turns "Notify me about calls" off: the next call rings in the app only.
+            *bob_phone.screen.refuses.lock().expect("refuses") = false;
+            pc_domain::notify::state::store(bob.owner())
+                .expect("the device's choices")
+                .set_call_notifications(bob.account(), false)
+                .expect("write the choice");
+            let second =
+                commands::start_call(&alice_phone.core, alice_phone.scope, group.clone(), false)
+                    .await
+                    .expect("start the call")
+                    .call_id;
+            wait_for(&bob_calls, &second, CallState::Ringing).await;
+            assert_eq!(bob_phone.told().len(), 2);
+            // Taken in the app: the system gets it as a call placed here, for its sound, and never rings.
+            commands::accept_call(&bob_phone.core, bob_phone.scope, second.clone())
+                .await
+                .expect("take the call");
+            let told = bob_phone.told_at_least(4).await;
+            assert!(matches!(&told[2], Report::Outgoing { call_id, .. } if call_id == &second));
+            assert_eq!(
+                told[3],
+                Report::Connecting {
+                    call_id: second.clone()
+                }
+            );
+            bob_phone.holds(true).await;
+            wait_for(&alice_calls, &second, CallState::Connecting).await;
+
+            // Bob's account goes: what the system holds of its calls ends there.
+            deactivate_account_scope(&bob_phone.core)
+                .await
+                .expect("leave the scope");
+            assert_eq!(
+                bob_phone.told_at_least(5).await[4],
+                Report::Ended {
+                    call_id: second,
+                    reason: EndReason::Failed
+                }
+            );
+            bob_phone.holds(false).await;
+        })
+        .await;
+    }
 }

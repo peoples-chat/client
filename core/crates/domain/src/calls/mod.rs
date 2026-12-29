@@ -8,6 +8,8 @@
 
 pub mod history;
 pub mod notice;
+pub mod phone;
+pub mod system;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -1084,7 +1086,7 @@ pub struct CallSlot(OnceLock<Arc<CallService>>);
 type Attach = Box<dyn Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync>;
 
 /// What follows the calls of one core: the notifications of missed calls ([`notice`], everywhere), and the phone's own
-/// call screen (`plugins/call.rs`, on phones only). A handle: its copies are the same list.
+/// call screen ([`phone`], on phones only). A handle: its copies are the same list.
 #[derive(Clone, Default)]
 pub struct CallFollowers(Arc<std::sync::RwLock<Vec<Attach>>>);
 

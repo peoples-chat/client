@@ -3,6 +3,7 @@
 
 use crate::{
     accounts::{AccountRemoved, AccountScopeChanged, AccountsChanged},
+    calls::system::CallAudioChanged,
     devices::events::{DeviceUnlinked, DevicesChanged},
     groups::lifecycle::events::{GroupNoticeRaised, GroupStateUpdated},
     invites::InviteJoined,
@@ -53,6 +54,7 @@ pub enum CoreEvent {
     BackgroundConnectionChanged(BackgroundConnectionChanged),
     NotificationOpened(NotificationOpened),
     NotificationProblem(NotificationProblem),
+    CallAudioChanged(CallAudioChanged),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

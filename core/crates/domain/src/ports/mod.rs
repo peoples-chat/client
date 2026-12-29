@@ -14,7 +14,7 @@ pub mod platform;
 pub mod push;
 
 pub use background::{Background, NoBackground};
-pub use call_screen::{CallScreen, NoCallScreen};
+pub use call_screen::{CallScreen, NoCallScreen, PhoneCallScreen};
 pub use desktop::{DesktopShell, DesktopSystem};
 pub use events::{CoreEvent, EventSink};
 pub use network::{Network, PageTells};

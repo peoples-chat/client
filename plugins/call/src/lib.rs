@@ -5,8 +5,8 @@
 //! ConnectionService on Android), the call's audio session, and where the sound goes (earpiece, loudspeaker, a Bluetooth
 //! or wired headset). See README.md.
 //!
-//! The page has no command here: the back end reports each call (`src-tauri/src/calls/system.rs`) and hears what the
-//! user did on the system's screen. On a computer everything answers `Unsupported`.
+//! The page has no command here: the back end reports each call (`core/crates/domain/src/calls/system.rs`) and hears
+//! what the user did on the system's screen. On a computer everything answers `Unsupported`.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;

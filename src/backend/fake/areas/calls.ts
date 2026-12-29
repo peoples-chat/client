@@ -84,7 +84,7 @@ export interface FakeCallControl {
   routeOf(callId: string): AudioRoute | null;
   /**
    * The phone's own call screen, or a headset, moves the sound or turns the microphone off or on: the call plugin says
-   * so with `callAudioChanged` (src-tauri/src/plugins/call.rs). Phones only; nothing happens on a computer.
+   * so with `callAudioChanged` (core/crates/domain/src/calls/phone.rs). Phones only; nothing happens on a computer.
    */
   system(callId: string, change: { route?: AudioRoute; muted?: boolean }): void;
   /** The other person turns their camera on (15 pictures a second go while the call is connected) or off. */

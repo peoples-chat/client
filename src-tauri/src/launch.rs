@@ -44,6 +44,13 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     } else {
         builder
     };
+    // A phone's own call screen, through the plugin. A computer's call screen is the app's.
+    let builder = if cfg!(mobile) {
+        use tauri_plugin_call::SystemCallExt;
+        builder.phone_call_screen(Arc::new(crate::plugins::call::Phone(app.system_call())))
+    } else {
+        builder
+    };
     // Android's service that keeps the runtime connected while the app is away. No other system has one.
     #[cfg(target_os = "android")]
     let builder = builder.background(Arc::new(crate::plugins::background::PluginDevice(
@@ -133,6 +140,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::BackgroundConnectionChanged(payload) => tell(app, payload),
             CoreEvent::NotificationOpened(payload) => tell(app, payload),
             CoreEvent::NotificationProblem(payload) => tell(app, payload),
+            CoreEvent::CallAudioChanged(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {

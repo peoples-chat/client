@@ -508,34 +508,6 @@ fn reports_name_the_other_person_once_the_name_is_put_in() {
 }
 
 #[test]
-fn reports_reach_the_native_side_by_command_with_camel_case_fields() {
-    let report = Report::Ended {
-        call_id: "c".into(),
-        reason: EndReason::AnsweredElsewhere,
-    };
-    assert_eq!(report.command(), "reportEnded");
-    assert_eq!(
-        serde_json::to_value(&report).unwrap(),
-        serde_json::json!({"type": "ended", "callId": "c", "reason": "answeredElsewhere"})
-    );
-    let speaker = Report::Speaker {
-        call_id: "c".into(),
-        speaker: true,
-    };
-    assert_eq!(speaker.command(), "setSpeaker");
-    assert_eq!(speaker.call_id(), "c");
-    let event: SystemEvent =
-        serde_json::from_str(r#"{"type":"route","callId":"c","route":"bluetooth"}"#).unwrap();
-    assert_eq!(
-        event,
-        SystemEvent::Route {
-            call_id: "c".into(),
-            route: AudioRoute::Bluetooth
-        }
-    );
-}
-
-#[test]
 fn the_system_holds_a_call_from_the_report_it_took_until_the_call_ends() {
     let incoming = |id: &str| Report::Incoming {
         call_id: id.into(),

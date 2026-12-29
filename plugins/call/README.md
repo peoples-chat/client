@@ -18,8 +18,9 @@ media) are in [docs/calls.md](../../docs/calls.md).
 | `…/CallActionReceiver.kt` | Decline and End call on the notifications |
 | `…/CallRoutes.kt` | The pure rules: route names, Speaker off back to a Bluetooth headset first, the proximity lock |
 | `…/CallRegistry.kt` | The calls Telecom holds, the events to the back end, the proximity lock, the lock screen |
-| `src-tauri/src/calls/system.rs` | The rules: what the system is told as the call list changes, and what its buttons do |
-| `src-tauri/src/plugins/call.rs` | Follows every account's calls from their start (also with the page away), and passes reports and events on |
+| `core/crates/domain/src/calls/system.rs` | The rules: what the system is told as the call list changes, and what its buttons do |
+| `core/crates/domain/src/calls/phone.rs` | Follows every account's calls from their start (also with the page away), and passes reports and events on, through the port `PhoneCallScreen` |
+| `src-tauri/src/plugins/call.rs` | The plugin as that port: the core's reports in the plugin's words, and back |
 
 ## What the system is told
 

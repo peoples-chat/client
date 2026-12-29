@@ -70,6 +70,7 @@ named! {
     pc_domain::notify::background::BackgroundConnectionChanged => "background-connection-changed",
     pc_domain::notify::local::NotificationOpened => "notification-opened",
     pc_domain::notify::local::NotificationProblem => "notification-problem",
+    pc_domain::calls::system::CallAudioChanged => "call-audio-changed",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -98,14 +99,6 @@ pub struct LinkOpened {}
 #[serde(rename_all = "camelCase")]
 pub struct ScenePhaseChanged {
     pub change: tauri_plugin_phone::SceneChange,
-}
-
-/// Where a call's sound goes, or its microphone, changed on the phone's own call screen or by a headset
-/// (plugins/call/README.md). Phones only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct CallAudioChanged {
-    pub audio: crate::calls::system::CallAudio,
 }
 
 #[cfg(test)]
@@ -158,6 +151,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 24);
+        assert_eq!(seen, 25);
     }
 }

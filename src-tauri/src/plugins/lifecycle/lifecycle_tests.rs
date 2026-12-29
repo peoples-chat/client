@@ -146,7 +146,7 @@ struct App {
     system: FakeSystem,
     owner: RuntimeOwner<FakeHost>,
     lifecycle: Lifecycle<FakeHost, FakeSystem>,
-    /// Whether the system holds a call (`plugins/call.rs`, `held`).
+    /// Whether the system holds a call (the core's `calls::phone`, `held`).
     calls: watch::Sender<bool>,
     /// Whether a radio carries the messages (`radio::background`).
     radio: watch::Sender<bool>,
@@ -546,8 +546,8 @@ mod calls {
         assert_eq!(lines(&app.log), ["open", KEEP]);
     }
 
-    /// The lock screen's Answer reaches the call as a command on the runtime (`plugins/call.rs`, `act`); the page's
-    /// commands do the same. Neither is closed again while the call is held.
+    /// The lock screen's Answer reaches the call as a command on the runtime (the core's `calls::phone`, `act`); the
+    /// page's commands do the same. Neither is closed again while the call is held.
     #[tokio::test(start_paused = true)]
     async fn an_answer_from_the_lock_screen_finds_the_runtime_and_keeps_it() {
         let app = in_a_call_in_the_background().await;

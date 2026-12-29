@@ -15,7 +15,7 @@ use std::{
 use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
-    calls::{self, CallFollowers, CallService},
+    calls::{self, CallFollowers, CallService, phone::PhoneCalls},
     connectivity::Connectivity,
     devices::{
         events::{Told as DeviceTold, told as devices_told},
@@ -55,7 +55,7 @@ use crate::{
     ports::{
         Background, CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoBackground,
         NoCallScreen, NoPicker, NoPlatform, Notifier, OwnerAuth, PageTells, PermissionAsker,
-        Picker, Platform, PushDevice, SystemPasteboard,
+        PhoneCallScreen, Picker, Platform, PushDevice, SystemPasteboard,
         picker::Incoming,
         platform::PhoneSystem,
         push::{DeviceEvent, NobodyAsks},
@@ -100,6 +100,10 @@ struct Parts {
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
+    /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
+    phone_calls: PhoneCalls,
+    /// The phone's own call screen. None on a computer.
+    phone_call_screen: Option<Arc<dyn PhoneCallScreen>>,
     owner_auth: Arc<dyn OwnerAuth>,
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
@@ -144,6 +148,7 @@ pub struct CoreBuilder {
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
+    phone_call_screen: Option<Arc<dyn PhoneCallScreen>>,
     owner_auth: Arc<dyn OwnerAuth>,
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
@@ -222,11 +227,19 @@ impl CoreBuilder {
         self
     }
 
-    /// The system's side of a call: its microphone, its loudspeaker, its settings for recording the screen. Without
-    /// it: a system that asks for the microphone by itself and has none of the others.
+    /// The system's side of a call, as the commands ask it: its microphone, and its settings for recording the screen.
+    /// Without it: a system that asks for the microphone by itself and has no such settings.
     #[must_use]
     pub fn call_screen(mut self, call_screen: Arc<dyn CallScreen>) -> Self {
         self.call_screen = call_screen;
+        self
+    }
+
+    /// A phone's own call screen and call list: it is told of every account's calls from their start, and what the
+    /// user does there reaches the calls. Without it: a computer, where the app's own screen is the call screen.
+    #[must_use]
+    pub fn phone_call_screen(mut self, screen: Arc<dyn PhoneCallScreen>) -> Self {
+        self.phone_call_screen = Some(screen);
         self
     }
 
@@ -357,6 +370,7 @@ impl CoreBuilder {
             pasteboard,
             secret_clipboard,
             call_screen,
+            phone_call_screen,
             owner_auth,
             platform,
             network,
@@ -422,6 +436,11 @@ impl CoreBuilder {
         around
             .call_followers
             .add(calls::notice::missed_calls(notices));
+        // And a phone's own call screen follows them.
+        let phone_calls = PhoneCalls::new(runtime.clone(), Arc::clone(&events));
+        if phone_call_screen.is_some() {
+            around.call_followers.add(phone_calls.follower());
+        }
         let session = SessionState::in_core(registry.clone(), around.clone());
         let attachments = {
             let events = events.clone();
@@ -492,6 +511,8 @@ impl CoreBuilder {
             pasteboard,
             secret_clipboard,
             call_screen,
+            phone_calls,
+            phone_call_screen,
             owner_auth,
             platform,
             network,
@@ -550,6 +571,7 @@ impl Core {
             pasteboard: None,
             secret_clipboard: None,
             call_screen: Arc::new(NoCallScreen),
+            phone_call_screen: None,
             owner_auth: Arc::new(NoPlatform),
             platform: Arc::new(NoPlatform),
             network: Arc::new(PageTells),
@@ -646,6 +668,10 @@ impl Core {
                 Arc::clone(&self.0.events),
                 self.0.platform.phone_system() == Some(PhoneSystem::Ios),
             );
+        }
+        // A phone's own call screen: listened to, and told what the calls came to so far.
+        if let Some(screen) = self.0.phone_call_screen.clone() {
+            self.0.phone_calls.launch(screen);
         }
         // A computer's notifications, badge and tray. A phone's core has no shell, and starts neither.
         if self.0.desktop_shell.is_some() {
@@ -774,6 +800,11 @@ impl Core {
 
     pub fn call_screen(&self) -> &dyn CallScreen {
         self.0.call_screen.as_ref()
+    }
+
+    /// What a phone's own call screen holds of the calls.
+    pub fn phone_calls(&self) -> &PhoneCalls {
+        &self.0.phone_calls
     }
 
     pub fn owner_auth(&self) -> &dyn OwnerAuth {

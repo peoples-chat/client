@@ -220,7 +220,7 @@ Why this one:
 No server. Every signal is a Marmot application message in the call's own chat, sent with MDK's `send_custom_event`, so
 the chat's MLS group encrypts it and authenticates its sender. The code is the crate `pc-calls`,
 `core/crates/calls/src/`: `signal.rs` (the envelope) and `machine.rs` (the state machine, without I/O or clocks); and in
-the app `core/crates/domain/src/calls/mod.rs` (MDK in and out) and `api/calls.rs`, which asks the phone through the
+the app `core/crates/domain/src/calls/mod.rs` (MDK in and out) and `api/calls.rs`, which asks the system through the
 port `CallScreen` (`src-tauri/src/plugins/call.rs` in the app). Translated from Pika
 (`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
 `crates/pika-marmot-runtime/src/call.rs`, `call_runtime.rs` and `message.rs`. White Noise has no calls.
@@ -496,8 +496,8 @@ Noise nor the design has call sounds.
 - **Android:** a self-managed ConnectionService. The incoming call notification has a full-screen intent and `CallStyle`,
   and rings. A foreground service of type `phoneCall` keeps the call going. A proximity lock darkens the screen at the ear.
   Speaker goes over Telecom's routes, and back to a Bluetooth headset first.
-- **The back end** follows every account's call list from the moment its calls start (`calls/system.rs`,
-  `plugins/call.rs`), so the system hears of a call while the page is away too. The system's Answer, Decline, End and
+- **The back end** follows every account's call list from the moment its calls start (`calls/system.rs` and
+  `calls/phone.rs` in the core, over the port `PhoneCallScreen`), so the system hears of a call while the page is away too. The system's Answer, Decline, End and
   Mute act on the calls. Where the sound went, and the system's Mute, reach the page as `callAudioChanged`.
   `setCallSpeaker(scopeId, callId, speaker)` is the page's Speaker; it changes nothing on a computer.
 - Ringing a phone whose app is closed (VoIP push, PushKit) is P10.
