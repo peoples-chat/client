@@ -782,7 +782,8 @@ async fn the_commands_ask_the_system_for_the_microphone() {
 }
 
 /// A phone's own call screen, scripted, with the core it belongs to: what the system was told, and what the page was
-/// told of a call's sound.
+/// told of a call's sound. The calls run on the scripted media engine, on which a call connects by itself: the build's
+/// own needs a microphone, and a call whose media fails is ended (`calls::system`).
 mod phone {
     use std::sync::{Arc, Mutex};
 
@@ -793,7 +794,11 @@ mod phone {
             calls::{self as commands, U64Text},
             subscriptions::{activate_account_scope, deactivate_account_scope},
         },
-        calls::system::{AudioRoute, CallAudio, EndReason, Report, SystemEvent},
+        calls::{
+            MediaEngine,
+            fake_media::FakeMedia,
+            system::{AudioRoute, CallAudio, EndReason, Report, SystemEvent},
+        },
         ports::{CoreEvent, call_screen::testing::Scripted},
     };
 
@@ -807,8 +812,8 @@ mod phone {
     }
 
     impl Phone {
-        /// A client's core on a phone, started, its account active.
-        async fn of(client: &Client) -> Self {
+        /// A client's core on a phone, started, its account active, its calls on `engine`.
+        async fn of(client: &Client, engine: Arc<dyn MediaEngine>) -> Self {
             let about = AppInfo {
                 version: "1.0.0".into(),
                 mdk_version: "1.0.0".into(),
@@ -826,6 +831,7 @@ mod phone {
             });
             let core = Core::builder(client.owner().clone(), about, events)
                 .phone_call_screen(screen.clone())
+                .media_engine(engine)
                 .build();
             core.start();
             let scope = activate_account_scope(&core, client.account().to_owned())
@@ -895,13 +901,17 @@ mod phone {
             let alice = Client::with_account(&relay).await;
             let bob = Client::with_account(&relay).await;
             let group = hex(&group_of_two(&alice, &bob).await);
-            let (alice_phone, bob_phone) = (Phone::of(&alice).await, Phone::of(&bob).await);
+            let network = FakeMedia::network();
+            let (alice_phone, bob_phone) = (
+                Phone::of(&alice, network.engine()).await,
+                Phone::of(&bob, network.engine()).await,
+            );
             let (alice_calls, bob_calls) = (alice_phone.calls(), bob_phone.calls());
             assert!(!*alice_phone.core.phone_calls().held().borrow());
 
             // Alice calls: her system's call list has the call, and Bob's phone rings on the system's screen.
             let call =
-                commands::start_call(&alice_phone.core, alice_phone.scope, group.clone(), true)
+                commands::start_call(&alice_phone.core, alice_phone.scope, group.clone(), false)
                     .await
                     .expect("start the call");
             let id = call.call_id.clone();
@@ -910,7 +920,7 @@ mod phone {
                 Report::Outgoing {
                     call_id,
                     callee,
-                    video: true,
+                    video: false,
                 },
             ] = told.as_slice()
             else {
@@ -925,7 +935,7 @@ mod phone {
                 Report::Incoming {
                     call_id,
                     caller,
-                    video: true,
+                    video: false,
                 },
             ] = told.as_slice()
             else {
@@ -935,8 +945,8 @@ mod phone {
             assert!(names(caller, &bob, &alice).await, "{caller}");
             bob_phone.holds(true).await;
 
-            // Answer on Bob's lock screen: the call is taken on both sides. His system rang it, so it hears no more of
-            // that; hers hears that the media is on its way.
+            // Answer on Bob's lock screen: the call is taken on both sides. His system hears that the call it rang was
+            // answered, hers that the media is on its way, and both that it is up.
             bob_phone
                 .does(SystemEvent::Answer {
                     call_id: id.clone(),
@@ -944,17 +954,26 @@ mod phone {
                 .await;
             wait_for(&bob_calls, &id, CallState::Connecting).await;
             wait_for(&alice_calls, &id, CallState::Connecting).await;
+            let connected = Report::Connected {
+                call_id: id.clone(),
+            };
             assert_eq!(
-                bob_phone.told_at_least(2).await[1],
-                Report::Answered {
-                    call_id: id.clone()
-                }
+                bob_phone.told_at_least(3).await[1..],
+                [
+                    Report::Answered {
+                        call_id: id.clone()
+                    },
+                    connected.clone()
+                ]
             );
             assert_eq!(
-                alice_phone.told_at_least(2).await[1],
-                Report::Connecting {
-                    call_id: id.clone()
-                }
+                alice_phone.told_at_least(3).await[1..],
+                [
+                    Report::Connecting {
+                        call_id: id.clone()
+                    },
+                    connected
+                ]
             );
 
             // The app's Speaker is the system's to do, and the system answers with the route it took: the page hears.
@@ -962,7 +981,7 @@ mod phone {
                 .await
                 .expect("the loudspeaker");
             assert_eq!(
-                alice_phone.told_at_least(3).await[2],
+                alice_phone.told_at_least(4).await[3],
                 Report::Speaker {
                     call_id: id.clone(),
                     speaker: true
@@ -988,7 +1007,7 @@ mod phone {
                 .await
                 .expect("mute");
             assert_eq!(
-                alice_phone.told_at_least(4).await[3],
+                alice_phone.told_at_least(5).await[4],
                 Report::Muted {
                     call_id: id.clone(),
                     muted: true
@@ -1027,13 +1046,11 @@ mod phone {
                 call_id: id.clone(),
                 reason: EndReason::RemoteEnded,
             };
-            assert_eq!(bob_phone.told_at_least(3).await, {
-                let mut all = bob_phone.told();
-                all.truncate(2);
-                all.push(over.clone());
-                all
-            });
-            assert_eq!(alice_phone.told_at_least(5).await[4], over);
+            // Bob's system was told nothing of the mute it did itself: the end comes right after the connection.
+            let told = bob_phone.told_at_least(4).await;
+            assert_eq!((told.len(), &told[3]), (4, &over));
+            let told = alice_phone.told_at_least(6).await;
+            assert_eq!((told.len(), &told[5]), (6, &over));
             alice_phone.holds(false).await;
             bob_phone.holds(false).await;
 
@@ -1045,7 +1062,7 @@ mod phone {
                 ),
                 CallProblem::NotFound
             );
-            assert_eq!(alice_phone.told().len(), 5);
+            assert_eq!(alice_phone.told().len(), 6);
         })
         .await;
     }
@@ -1060,7 +1077,11 @@ mod phone {
             let alice = Client::with_account(&relay).await;
             let bob = Client::with_account(&relay).await;
             let group = hex(&group_of_two(&alice, &bob).await);
-            let (alice_phone, bob_phone) = (Phone::of(&alice).await, Phone::of(&bob).await);
+            let network = FakeMedia::network();
+            let (alice_phone, bob_phone) = (
+                Phone::of(&alice, network.engine()).await,
+                Phone::of(&bob, network.engine()).await,
+            );
             let (alice_calls, bob_calls) = (alice_phone.calls(), bob_phone.calls());
 
             // Bob's phone refuses the call: it rings in the app, and the system holds nothing.
@@ -1104,13 +1125,18 @@ mod phone {
             commands::accept_call(&bob_phone.core, bob_phone.scope, second.clone())
                 .await
                 .expect("take the call");
-            let told = bob_phone.told_at_least(4).await;
+            let told = bob_phone.told_at_least(5).await;
             assert!(matches!(&told[2], Report::Outgoing { call_id, .. } if call_id == &second));
             assert_eq!(
-                told[3],
-                Report::Connecting {
-                    call_id: second.clone()
-                }
+                told[3..],
+                [
+                    Report::Connecting {
+                        call_id: second.clone()
+                    },
+                    Report::Connected {
+                        call_id: second.clone()
+                    }
+                ]
             );
             bob_phone.holds(true).await;
             wait_for(&alice_calls, &second, CallState::Connecting).await;
@@ -1120,7 +1146,7 @@ mod phone {
                 .await
                 .expect("leave the scope");
             assert_eq!(
-                bob_phone.told_at_least(5).await[4],
+                bob_phone.told_at_least(6).await[5],
                 Report::Ended {
                     call_id: second,
                     reason: EndReason::Failed
