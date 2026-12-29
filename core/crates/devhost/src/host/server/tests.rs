@@ -9,7 +9,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, connect_async};
 
 use super::*;
-use crate::host::testing::{Answer, request};
+use crate::host::testing::{Answer, default_s_turn, request};
 
 /// On the one runtime of this process's tests (host/mod.rs). The test's dev hosts are ended before the test is, and
 /// with them their worlds, as the program ends its own.
@@ -303,6 +303,7 @@ async fn call_that(page: &mut Page, opened: &Value, wanted: impl Fn(&Value) -> b
 #[test]
 fn a_call_s_scenario_plays_its_call_once_the_page_follows_its_calls() {
     on_the_runtime(async {
+        let _turn = default_s_turn().await;
         let port = host().await;
         let mut anas = Vec::new();
         for scenario in ["call-incoming", "call-answered", "call-failed"] {
@@ -370,6 +371,7 @@ async fn acts(port: u16, world: &str, name: &str, asked: Value) -> Answer {
 #[test]
 fn somebody_else_of_a_world_does_what_a_test_asks_by_a_command_of_their_app() {
     on_the_runtime(async {
+        let _turn = default_s_turn().await;
         let port = host().await;
         let id = "a-world-whose-people-act";
         let asked = json!({ "scenario": "default", "slot": 5 }).to_string();
