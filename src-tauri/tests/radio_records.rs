@@ -6,20 +6,20 @@
 //! clients ([two-client-tests.md](../../docs/two-client-tests.md)), each with its radio store, its records and a fake
 //! MeshCore companion radio over TCP. No hardware.
 
-mod support;
-
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::GroupId;
 use marmot_app::{DirectConversationOptions, MemberResolutionPolicy};
+use pc_testkit::two_clients::{
+    Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until,
+};
 use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
 use peoples_chat_lib::radio::{
     Arrival, MdkChatState, Mesh, MeshCoreRadio, Radio, RadioEvent, RadioInbox, RadioRecords,
     RadioStore, decode_component, encode_component, follow, format, radio_component_id,
     receive_text_message,
 };
-use support::{Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -436,7 +436,7 @@ async fn share_my_radio_address_off_and_on() {
     .await;
 }
 
-/// The waits above (tests/support): a wait for something that never comes ends at the safety net and names what it
+/// The waits above (pc-testkit's two_clients): a wait for something that never comes ends at the safety net and names what it
 /// waited for, also while the app announces other things all along. The clock is Tokio's, paused: no minute passes.
 #[tokio::test(start_paused = true)]
 #[should_panic(expected = "never came: the contact's radio record")]

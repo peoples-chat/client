@@ -1,0 +1,26 @@
+[package]
+name = "pc-testkit"
+version = "0.1.0"
+description = "What the tests of peoples.chat share: a relay on this machine, clients over it, and the test doubles of the core's crates"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+# Nothing of this crate is in the app: only tests, the example relay and, later, the dev host depend on it. So it turns
+# on the test features of what it names.
+[dependencies]
+cgka-traits = { workspace = true }
+hex = "0.4"
+marmot-app = { workspace = true, features = ["test-support"] }
+# The relay of the two-client tests, as in MDK's own tests.
+nostr-relay-builder = "0.44"
+pc-calls = { path = "../calls" }
+pc-marmot = { path = "../marmot", features = ["test-support"] }
+pc-meshcore = { path = "../meshcore" }
+# In a test process that asks for it, databases skip SQLCipher's memory locking and the full fsync per commit
+# (two_clients::scenario), as MDK's own tests do.
+storage-sqlite = { workspace = true, features = ["test-support"] }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }

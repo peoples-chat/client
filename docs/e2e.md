@@ -41,8 +41,8 @@ Chromium page (Playwright)          hub (Node, per app)              the app (de
   `__TAURI_INTERNALS__` that sends each call to the hub, so `isTauri()` is true and the front end uses the real back end.
 - **The hub** (`tests/e2e/harness/hub.ts`) is plain HTTP and server-sent events on 127.0.0.1, a free port per app. It
   holds calls until the app's page is there.
-- **The relay** is the tests' relay (`src-tauri/examples/relay.rs`): rust-nostr's `nostr-relay-builder` 0.44.1 in a process
-  of its own, the relay MDK's and our Rust two-client tests use (`src-tauri/tests/support/relay.rs`). It filters no kind,
+- **The relay** is the tests' relay (`core/crates/testkit/examples/relay.rs`): rust-nostr's `nostr-relay-builder` 0.44.1 in a process
+  of its own, the relay MDK's and our Rust two-client tests use (`core/crates/testkit/src/two_clients/relay.rs`). It filters no kind,
   so it takes all that Marmot publishes (key packages, gift-wrapped welcomes, group events, relay lists); it keeps events
   in memory, allows 1,000 events a minute, publishes its filter limit, and ends with the test.
 - **Each test** gets a relay and two apps, `alice` and `bob` (`tests/e2e/fixtures.ts`), each with a Chromium context of

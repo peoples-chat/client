@@ -58,7 +58,8 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `radio/airtime.rs`, `keys.rs`, `reach.rs`, `record.rs`, `radio_log.rs`, `settings.rs` | the same names | No module of ours named. `radio_log::install` is given the app's module names, whose `log` calls it bridges besides the crate's own |
 | `radio/background.rs` | `pc-domain`'s `radio/` | It names `RadioPath` and `Carrying` of `path.rs`: it goes with `path.rs` (P1.9) |
 | `radio/apply.rs`, `channels.rs`, `inbox.rs`, `pairing.rs`, `path.rs` | `pc-domain/radio/` | Each names the store or the records of an account: `path.rs` holds `RadioRecords`, the three files beside it are its children, and `inbox.rs` reads the store. They stayed in the app's `radio` module at P1.2 and move with it in P1.9. Cutting them with a trait, as `records.rs` has `ChatState`, is a change of design and not a move |
-| `radio/mock.rs`, `fake_state.rs` | `pc-testkit` | |
+| `radio/mock.rs` | stays | The kit names it `radio` (see pc-testkit) |
+| `radio/fake_state.rs` | `pc-domain`'s `radio/` | It implements `ChatState` of `path.rs` (P1.9) |
 | `src/features/radio/presets.json` (the front end's tree) | `presets.json` | `radio/settings.rs` reads it with `include_str!("../../../src/features/radio/presets.json")` today. The front end gets the countries from a command (inventory S-24) |
 | `core/crates/meshcore/fuzz/` | `fuzz/` | The target `radio_packet` and its seeds. `radio/format.rs` names the seeds' folder in a test |
 | `fake-radio/` | `core/crates/fake-radio/` | Done in P1.2b. The package keeps its name |
@@ -77,7 +78,7 @@ Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_accoun
 | `calls/media.rs`, `engine_start.rs`, `video.rs` | the same names | The engine's traits |
 | `calls/webrtc.rs`, `screen.rs`, `screen_mac.rs`, `android.rs` | the same names | libwebrtc. `webrtc.rs` and `screen_mac.rs` start threads with the app's stack size: `STACK_SIZE` in `lib.rs` is the same number as `executor::STACK_SIZE`, held by a test in the app, until the core's builder passes it in (P2.1). `android.rs` has a JNI function: see "What stays in the shell" |
 | `calls/system.rs` | `system.rs` | Not in P1.3: it uses the types of `tauri_plugin_call` (`AudioRoute`, `EndReason`, `Report`, `SystemEvent`). It moves when they are defined here and the shell converts (the `CallScreen` port, P2.2) |
-| `calls/fake_media.rs` | `pc-testkit` | In `pc-calls` since P1.3, until P1.8 |
+| `calls/fake_media.rs` | stays | `pc-calls`' own unit tests use it. The kit names it `calls` (see pc-testkit) |
 | `src-tauri/tests/call_media.rs`, `call_media_webrtc.rs` | `pc-domain`'s `tests/` (P1.9) | They run two clients over a relay, which needs MDK: not this crate's. `scripts/test-calls-media.ts` names them |
 | `src-tauri/tests/ssl_symbols.rs` | stays | It checks the app's link; `src-tauri/build.rs` gives it the engine's path |
 
@@ -117,13 +118,13 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 
 | From | To | Notes |
 | --- | --- | --- |
-| `runtime/owner.rs`, `host.rs`, `lease.rs`, `config.rs`, `error.rs`, `storage_root.rs`, `legacy_id.rs`, `development.rs`, `development_secrets.rs` | `runtime/` | Done in P1.7b, with their tests. `storage_root.rs` names `objc2_foundation` for the app group's folder: the folder is given by the shell. The test that a start makes no keychain call needs MDK's whole runtime kit and is the app's `runtime/keychain_tests.rs` until P1.8 |
+| `runtime/owner.rs`, `host.rs`, `lease.rs`, `config.rs`, `error.rs`, `storage_root.rs`, `legacy_id.rs`, `development.rs`, `development_secrets.rs` | `runtime/` | Done in P1.7b, with their tests. `storage_root.rs` names `objc2_foundation` for the app group's folder: the folder is given by the shell. The test that a start makes no keychain call uses the app's accounts and scope and is the app's `runtime/keychain_tests.rs` until the accounts move (P1.9) |
 | `runtime/deployment.rs` | `runtime/deployment.rs` | Done in P1.7b. `MediaServer`, which it named from `network`, is defined here now. That every rendezvous relay fits a code is a test of the app's `linking/relays_tests.rs`. `scripts/build.ts` and four tests of `src/` read this file by path |
 | `runtime/state.rs` | `runtime/state.rs` | Done in P1.7b. Split: `RuntimeStateChanged`, a Tauri event, is the app's `runtime/state.rs` until it loses its Tauri derive (D4) |
-| `runtime/testing.rs` | `pc-testkit` | In `pc-marmot` behind the feature `test-support` since P1.7b |
+| `runtime/testing.rs` | stays | Behind the feature `test-support`: the crate's own unit tests use it. The kit names it `runtime` |
 | `subscriptions/registry.rs`, `source.rs`, `cursor.rs` | `subscriptions/` | Done in P1.7b, with their tests. `source.rs` also has the `SubscriptionSource`s of MDK's relay liveness and account setup, which were in `network/mod.rs` and `onboarding/mod.rs`, and `blocks.rs` (from `safety/`) that of the block list: only the crate that defines the trait may give it to MDK's types |
 | `subscriptions/message.rs` | `subscriptions/message.rs` | Done in P1.7b. Split: `SubscriptionChannel` and its `CommandArg` are the app's `subscriptions/channel.rs` and go to `pc-tauri`; `MessageSink` stays and becomes the door's `Sink<T>` |
-| `subscriptions/testing.rs` | `pc-testkit` | In `pc-marmot` behind the feature `test-support` since P1.7b |
+| `subscriptions/testing.rs` | stays | Behind the feature `test-support`, as `runtime/testing.rs`. The kit names it `subscriptions` |
 | `error.rs`, `error_tests.rs` | `error.rs` | Done in P1.7a. `CommandError` and MDK's table of errors. The three problem enums come from `pc-wire` |
 | `ids.rs` | `ids.rs` | Done in P1.7a, whole. What names `cgka_traits::GroupId` and `marmot_app` |
 | `ipc.rs`: `SelfMembership`, `MessageTag`, `TimelineMessageQuery` and their conversions | `wire.rs` | Done in P1.7a. The app names it `ipc` |
@@ -196,10 +197,12 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 
 | From | To |
 | --- | --- |
-| `src-tauri/tests/support/` (`client.rs`, `relay.rs`, `mod.rs`) | `two_clients/` |
-| `runtime/testing.rs`, `subscriptions/testing.rs`, `notify/fixtures.rs` | `runtime.rs`, `subscriptions.rs`, `notify.rs` |
-| `radio/mock.rs`, `radio/fake_state.rs`, `calls/fake_media.rs` | `radio.rs`, `calls.rs` |
-| `src-tauri/examples/relay.rs` | `examples/relay.rs`; `scripts/test-e2e.ts` and the dev host start it |
+| `src-tauri/tests/support/` (`client.rs`, `relay.rs`, `mod.rs`) | `two_clients/`. Done in P1.8 |
+| `runtime/testing.rs`, `subscriptions/testing.rs` | They stay in `pc-marmot` behind `test-support`: its own unit tests use them. The kit names them `runtime` and `subscriptions` (P1.8) |
+| `notify/fixtures.rs` | `notify.rs`, with its group in P1.9: it names the notifications' types |
+| `radio/mock.rs`, `calls/fake_media.rs` | They stay in `pc-meshcore` and `pc-calls`: the mock is written against the radio's own checks, which are not public, and `pc-calls`' unit tests use the fake engine. The kit names them `radio` and `calls` (P1.8) |
+| `radio/fake_state.rs` | With the radio's group in P1.9: it implements `ChatState` of `path.rs` |
+| `src-tauri/examples/relay.rs` | `examples/relay.rs`. Done in P1.8; `scripts/test-e2e.ts` builds it with `-p pc-testkit`, and the dev host starts it |
 | The `Kit` each `command_tests.rs` builds | `kit.rs`, once the tests call `api` functions (P2.4) |
 
 Tests of two clients (`src-tauri/tests/two_clients.rs`, `invites.rs`, `calls.rs`, `call_mesh.rs`, `radio_records.rs`,

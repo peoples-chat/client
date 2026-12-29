@@ -32,7 +32,7 @@ use peoples_chat_lib::radio::{Reach, SendPath};
 use tokio::time::Instant;
 
 use crate::messages::{Bench, Side, exchange, now_seconds, within};
-use crate::support::TestRelay;
+use pc_testkit::two_clients::TestRelay;
 
 /// MeshCore's companion command that puts a text on the air.
 const SEND_TEXT: u8 = 2;

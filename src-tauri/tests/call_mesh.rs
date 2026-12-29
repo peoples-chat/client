@@ -6,15 +6,13 @@
 //! `calls::fake_media`; `call_media_webrtc.rs` places a call of three on Google's libwebrtc. See
 //! docs/two-client-tests.md.
 
-mod support;
-
 use std::sync::Arc;
 
 use cgka_traits::GroupId;
+use pc_testkit::two_clients::{Client, TestRelay, scenario, wait_until};
 use peoples_chat_lib::calls::{
     Call, CallService, CallState, MediaEngine, MediaState, fake_media::FakeMedia,
 };
-use support::{Client, TestRelay, scenario, wait_until};
 
 const CALL_KIND: u64 = 10;
 

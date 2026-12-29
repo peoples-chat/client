@@ -48,6 +48,8 @@ function expectListed(found: string[], listed: string[], added: string, gone: st
 
 describe("G1: a crate of the core names only what the plan allows", () => {
   // Section 4.2 of the plan. A crate cannot name what its manifest does not list, so the manifests are what is checked.
+  /** `pc-domain` and what it may name. */
+  const below = ["pc-wire", "pc-rules", "pc-meshcore", "pc-calls", "pc-linking", "pc-media", "pc-marmot", "pc-domain"];
   const ours: Record<string, string[]> = {
     wire: [],
     rules: ["pc-wire"],
@@ -56,8 +58,10 @@ describe("G1: a crate of the core names only what the plan allows", () => {
     linking: ["pc-rules"],
     media: ["pc-wire", "pc-rules"],
     marmot: ["pc-wire", "pc-rules"],
-    domain: ["pc-wire", "pc-rules", "pc-meshcore", "pc-calls", "pc-linking", "pc-media", "pc-marmot"],
+    domain: below.filter((name) => name !== "pc-domain"),
     tauri: ["pc-wire", "pc-domain"],
+    testkit: below,
+    devhost: below,
   };
   const mdk = ["marmot-app", "marmot-account", "cgka-traits", "storage-sqlite", "transport-nostr-adapter"];
   /** The MDK crates a crate may name besides `marmot`, `domain` and the test crates, which may name all. */

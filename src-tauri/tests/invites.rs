@@ -3,8 +3,6 @@
 //! One-time invite links between installations of the back end over a relay on this machine: the joiner sends the
 //! token, the inviter's app accepts by itself, and the token never shows. See docs/two-client-tests.md.
 
-mod support;
-
 use std::{sync::Arc, time::Duration};
 
 use cgka_traits::GroupId;
@@ -12,12 +10,12 @@ use marmot_app::{
     AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget, DirectConversationOptions,
     NotificationTrigger, NotificationUpdate,
 };
+use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until_true};
 use peoples_chat_lib::{
     conversation::ConversationDiff,
     invites::{self, Checked, InviteJoined, InviteStore, RecordState, Refusal, token::Token},
     subscriptions::{Received, SubscriptionSource},
 };
-use support::{Client, TestRelay, Wake, scenario, until_true};
 use tokio::{sync::mpsc, task::JoinHandle};
 
 fn hex(group: &GroupId) -> String {
@@ -44,7 +42,7 @@ impl Honouring {
     }
 
     async fn next(&mut self) -> InviteJoined {
-        tokio::time::timeout(support::STAGE_DEADLINE, self.joined.recv())
+        tokio::time::timeout(pc_testkit::two_clients::STAGE_DEADLINE, self.joined.recv())
             .await
             .expect("never came: the invite is accepted")
             .expect("still following")

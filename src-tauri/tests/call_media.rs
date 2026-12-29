@@ -5,12 +5,11 @@
 //! checked. The engine here is the fake of `calls::fake_media`; `call_media_webrtc.rs` places the same call on Google's
 //! libwebrtc (`npm run test:calls-media`). See docs/two-client-tests.md.
 
-mod support;
-
 use std::sync::Arc;
 
 use cgka_traits::GroupId;
 use marmot_app::AppMessageQuery;
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 use peoples_chat_lib::{
     calls::{
         Call, CallProblem, CallService, CallState, MediaEngine, MediaState,
@@ -22,7 +21,6 @@ use peoples_chat_lib::{
     error::CommandError,
     subscriptions::OpenError,
 };
-use support::{Client, TestRelay, group_of_two, scenario, wait_until};
 
 fn calls_on(client: &Client, engine: Arc<dyn MediaEngine>) -> CallService {
     CallService::start_with_media(

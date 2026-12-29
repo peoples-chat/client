@@ -5,8 +5,6 @@
 //! clients ([two-client-tests.md](../../docs/two-client-tests.md)), each with its radio path following MDK's events and
 //! relay liveness as the app does, and a fake MeshCore companion radio over TCP. No hardware.
 
-mod support;
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,6 +14,7 @@ use marmot_app::{
     AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget, DirectConversationOptions,
     LocalSendStatus, RelayLivenessStatus, RuntimeRelayLivenessSubscription,
 };
+use pc_testkit::two_clients::{Client, TestRelay, Wake, scenario, until};
 use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
 use peoples_chat_lib::chats::{
     ChatListDiff, ChatListViewQuery, ChatListWindowUpdate, PresentedChatRow,
@@ -26,7 +25,6 @@ use peoples_chat_lib::radio::{
     RadioRecords, RadioStore, Reach, SendPath, TransmissionReason, follow, follow_relays,
     overlay::RadioOverlay,
 };
-use support::{Client, TestRelay, Wake, scenario, until};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 

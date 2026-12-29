@@ -9,7 +9,7 @@ use marmot_app::{
     AccountSetupReadiness, AccountSetupRequest, AppError, AppMessageQuery, AppMessageRecord,
     ChatListRow,
 };
-use peoples_chat_lib::{
+use pc_marmot::{
     ids,
     runtime::{
         AppRuntime, MarmotHost, OpenRuntime, RuntimeLease, RuntimeOwner,
@@ -119,7 +119,7 @@ impl Client {
     }
 
     /// What another process over the same files and secrets opens with, such as a notification wake.
-    pub fn config(&self) -> peoples_chat_lib::runtime::RuntimeConfig {
+    pub fn config(&self) -> pc_marmot::runtime::RuntimeConfig {
         testing::config(vec![self.relay.clone()], self.secrets.clone())
     }
 

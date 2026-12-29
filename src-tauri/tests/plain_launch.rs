@@ -3,8 +3,6 @@
 //!
 //! A stack overflow ends the process, so each test runs this binary again, without the variable, and looks how it ended.
 
-mod support;
-
 use std::{
     env,
     ffi::{CStr, CString},
@@ -12,11 +10,11 @@ use std::{
     process::{Command, Output},
 };
 
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 use peoples_chat_lib::{
     executor::{self, STACK_SIZE},
     wake::ffi::{pc_wake_collect, pc_wake_free},
 };
-use support::{Client, TestRelay, group_of_two, scenario};
 
 /// For the child: the stack size to use instead of the app's.
 const STACK: &str = "PC_TEST_STACK";

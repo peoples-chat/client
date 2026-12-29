@@ -3,16 +3,14 @@
 //! (docs/e2e.md). It keeps everything in memory and forgets it when it ends. The argument is the port, 7777 without one,
 //! a free one with 0. It ends with the program that started it.
 
-#[allow(dead_code)] // It uses only part of it.
-#[path = "../tests/support/relay.rs"]
-mod relay;
+use pc_testkit::two_clients::TestRelay;
 
 #[tokio::main]
 async fn main() {
     let port = std::env::args()
         .nth(1)
         .map_or(7777, |port| port.parse().expect("a port"));
-    let relay = relay::TestRelay::start_on(port).await;
+    let relay = TestRelay::start_on(port).await;
     println!("PEOPLES_CHAT_RELAY={}", relay.url());
     #[cfg(unix)]
     {

@@ -2,9 +2,6 @@
 // Translated from mdk/crates/marmot-uniffi/tests/native_host_smoke.swift
 //! The two-client test harness: see docs/two-client-tests.md.
 
-// Each test binary uses its own part.
-#![allow(dead_code, unused_imports)]
-
 mod client;
 mod relay;
 

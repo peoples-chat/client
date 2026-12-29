@@ -29,7 +29,7 @@ run("bash", join(root, "scripts/setup.sh"));
 run(node, join(root, "node_modules/vite/bin/vite.js"), "build", "--logLevel", "warn");
 // The app as `npm run dev:desktop` builds it, with the bridge.
 run(node, tools, "cargo", "build", "--manifest-path", manifest, "--features", "e2e", "--bin", "peoples-chat");
-// The relay: apart, since an example also builds the test-only dependencies.
-run(node, tools, "cargo", "build", "--manifest-path", manifest, "--example", "relay");
+// The relay, an example of the tests' kit (core/crates/testkit): apart, since it builds the test-only dependencies.
+run(node, tools, "cargo", "build", "--manifest-path", manifest, "-p", "pc-testkit", "--example", "relay");
 if (!systemChrome) run(node, playwright, "install", "chromium", "--only-shell");
 run(node, playwright, "test", "--config", join(root, "playwright.e2e.config.ts"), ...process.argv.slice(2));

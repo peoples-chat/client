@@ -4,10 +4,9 @@
 //! Calls between two (and three) installations of the back end over a relay on this machine. See
 //! docs/two-client-tests.md and docs/calls.md.
 
-mod support;
-
 use cgka_traits::GroupId;
 use marmot_app::{AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget};
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 use peoples_chat_lib::{
     calls::line::{CallLine, CallOutcome},
     calls::{
@@ -19,7 +18,6 @@ use peoples_chat_lib::{
     error::CommandError,
     subscriptions::OpenError,
 };
-use support::{Client, TestRelay, group_of_two, scenario, wait_until};
 
 fn calls_of(client: &Client) -> CallService {
     CallService::start(client.owner().clone(), client.account(), client.account())

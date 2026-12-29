@@ -12,12 +12,11 @@
 //!   renamed apart from SQLCipher's OpenSSL (docs/calls.md; tests/ssl_symbols.rs).
 #![cfg(feature = "calls-media")]
 
-mod support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
 use cgka_traits::GroupId;
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 use peoples_chat_lib::calls::{
     Call, CallDirection, CallList, CallService, CallSignal, CallState, MediaEngine, MediaSession,
     MediaState, Participant, RemoteMedia,
@@ -25,7 +24,6 @@ use peoples_chat_lib::calls::{
     video::I420,
     webrtc::{AudioInput, Engine, Options},
 };
-use support::{Client, TestRelay, group_of_two, scenario, wait_until};
 use tokio::sync::watch;
 
 /// The engine of this process, as the app has one: no STUN, as one machine needs none. Both sides of a call in one

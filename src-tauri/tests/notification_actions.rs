@@ -4,15 +4,13 @@
 // this machine.
 //! A notification's Reply and Mark as read against real runtimes: see plugins/notify/README.md.
 
-mod support;
-
 use std::time::Duration;
 
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 use peoples_chat_lib::plugins::notify::{
     actions::{Operation, ReadDone},
     run_action,
 };
-use support::{Client, TestRelay, group_of_two, scenario};
 use tauri_plugin_notify::Route;
 
 const DEADLINE: Duration = Duration::from_secs(40);

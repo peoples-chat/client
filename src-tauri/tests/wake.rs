@@ -3,15 +3,13 @@
 // wake collects with a frozen cursor and closes), over two installations and a relay on this machine.
 //! The wake collector against a real message: see docs/notifications.md.
 
-mod support;
-
 use std::time::Duration;
 
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario};
 use peoples_chat_lib::{
     notify::{NotificationPreviewMode, PreferencesStore, service::WakeOutcome},
     wake::{WakeOptions, WakeSource, collect},
 };
-use support::{Client, TestRelay, group_of_two, scenario};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wake_shows_a_message_that_came_while_the_app_was_closed_and_the_app_still_gets_it() {

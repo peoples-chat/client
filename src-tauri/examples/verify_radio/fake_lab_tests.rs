@@ -19,8 +19,8 @@ use crate::config::{self, Config, Pair};
 use crate::lab::{Lab, Timing, Usb, bridge_stream};
 use crate::link::{FrameLog, Io};
 use crate::messages::{NoPower, Waits};
-use crate::support;
 use crate::{Mode, checks_and_tests};
+use pc_testkit::two_clients as support;
 
 /// The fake radios' preset and firmware: MeshCore's EU/UK (Narrow) at full power, as the fake reports it.
 const LAB: &str = r#"

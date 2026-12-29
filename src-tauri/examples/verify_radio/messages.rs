@@ -40,7 +40,7 @@ use crate::config::{Config, HubPort, Pair, RadioEntry, Via};
 use crate::lab::{Lab, Timing, Usb, bridge_place};
 use crate::link::{FrameLog, Link};
 use crate::power::Power;
-use crate::support::{Client, TestRelay};
+use pc_testkit::two_clients::{Client, TestRelay};
 
 /// How long each step may take.
 #[derive(Clone, Copy, Debug)]

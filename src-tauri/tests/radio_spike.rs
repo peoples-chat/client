@@ -5,15 +5,13 @@
 //! Spike #1025: does the radio format of the earlier client hold on MDK v0.19.0? Two clients, a relay on this machine and a
 //! fake radio that hands a text from one to the other. See docs/radio.md.
 
-mod support;
-
 use std::{collections::VecDeque, sync::Mutex};
 
 use cgka_traits::{
     GroupId, MARMOT_APP_EVENT_KIND_CHAT, SendAcceptDisposition, app_event::canonical_event_id,
 };
 use marmot_app::{AppMessageRecord, DirectConversationOptions, LocalSendStatus};
-use support::{Client, TestRelay, scenario, wait_until};
+use pc_testkit::two_clients::{Client, TestRelay, scenario, wait_until};
 
 /// The components of the earlier client: the account whose key sorts first writes `0xf910`, the other `0xf911`.
 const FIRST: u16 = 0xf910;
@@ -90,7 +88,7 @@ async fn component(client: &Client, group: &GroupId, id: u16) -> Option<Vec<u8>>
 /// Waits until a component holds `expected`, looking again on each of the client's MDK events: the epoch brings it.
 async fn until_component(client: &Client, group: &GroupId, id: u16, expected: &[u8]) {
     let stage = format!("component {id:#06x} arrives");
-    support::until(&stage, &client.wake(), async || {
+    pc_testkit::two_clients::until(&stage, &client.wake(), async || {
         (component(client, group, id).await.as_deref() == Some(expected)).then_some(())
     })
     .await;

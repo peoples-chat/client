@@ -2,13 +2,12 @@
 // Translated from mdk/crates/marmot-uniffi/tests/native_host_smoke.swift, runtime_threads.rs and smoke.rs
 //! Two installations of the back end talk over a relay on this machine. See docs/two-client-tests.md.
 
-mod support;
-
 use std::{collections::BTreeSet, sync::Arc};
 
 use cgka_traits::GroupId;
 use marmot_account::AccountHome;
 use marmot_app::{AppMessageQuery, DirectConversationOptions, MarmotRootRuntimeLease};
+use pc_testkit::two_clients::{Client, TestRelay, group_of_two, scenario, wait_until};
 use peoples_chat_lib::{
     error::CommandError,
     ids,
@@ -17,7 +16,6 @@ use peoples_chat_lib::{
         testing::{self, MemorySecretStore},
     },
 };
-use support::{Client, TestRelay, group_of_two, scenario, wait_until};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test(flavor = "multi_thread")]

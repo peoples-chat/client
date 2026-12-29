@@ -39,10 +39,6 @@ mod messages;
 mod outage;
 #[cfg(unix)]
 mod power;
-/// The two-client tests' MDK runtimes and relay.
-#[cfg(unix)]
-#[path = "../../tests/support/mod.rs"]
-mod support;
 #[cfg(all(test, unix))]
 mod tests;
 

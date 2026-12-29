@@ -5537,6 +5537,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-testkit"
+version = "0.1.0"
+dependencies = [
+ "cgka-traits",
+ "hex",
+ "marmot-app",
+ "nostr-relay-builder",
+ "pc-calls",
+ "pc-marmot",
+ "pc-meshcore",
+ "storage-sqlite",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "pc-wire"
 version = "0.1.0"
 dependencies = [
@@ -5591,6 +5607,7 @@ dependencies = [
  "pc-media",
  "pc-meshcore",
  "pc-rules",
+ "pc-testkit",
  "pc-wire",
  "peoples-chat-fake-radio",
  "percent-encoding",

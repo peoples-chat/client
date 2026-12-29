@@ -5,9 +5,9 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 
 | File | What it holds |
 | --- | --- |
-| `src-tauri/tests/support/relay.rs` | `TestRelay`: an in-memory Nostr relay on a free port |
-| `src-tauri/tests/support/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
-| `src-tauri/tests/support/mod.rs` | `scenario`, `Wake`, `until`, `until_true`, `wait_until`, `group_of_two` |
+| `core/crates/testkit/src/two_clients/relay.rs` | `TestRelay`: an in-memory Nostr relay on a free port |
+| `core/crates/testkit/src/two_clients/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
+| `core/crates/testkit/src/two_clients/mod.rs` | `scenario`, `Wake`, `until`, `until_true`, `wait_until`, `group_of_two` |
 | `src-tauri/tests/two_clients.rs` | The tests |
 | `src-tauri/tests/invites.rs` | One-time invite links: the joiner's token, the inviter's app accepting, the token kept out of sight ([invite-protocol.md](invite-protocol.md)) |
 | `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
