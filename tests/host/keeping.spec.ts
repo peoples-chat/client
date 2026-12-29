@@ -20,7 +20,8 @@ async function toKey(page: Page, search: string) {
 test("a computer saves a key's file where its panel says, and copies the key for two minutes", async ({ page, world }) => {
   await toKey(page, world.search);
   await page.getByTestId("save-key-file").click();
-  await expect(page.getByText("Saved as “peoples.chat profile key.txt”.")).toBeVisible();
+  // By its test id: the page has every toast a second time, hidden, for a screen reader.
+  await expect(page.getByTestId("toast").filter({ hasText: "Saved as “peoples.chat profile key.txt”." })).toBeVisible();
   await expect(page.getByTestId("password")).toHaveValue("");
 
   await page.getByTestId("password").fill("correct horse battery");
