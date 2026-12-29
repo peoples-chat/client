@@ -815,6 +815,7 @@ mod tests {
     #[test]
     fn the_default_scenario_has_the_chats_the_fake_starts_with() {
         crate::host::testing::runtime().block_on(async {
+            let _turn = crate::host::testing::default_s_turn().await;
             let world = World::make("default", Options::default())
                 .await
                 .expect("a world");
@@ -829,6 +830,7 @@ mod tests {
     #[test]
     fn a_world_from_a_snapshot_is_its_scenario_s_and_its_people_go_on() {
         crate::host::testing::runtime().block_on(async {
+            let _turn = crate::host::testing::default_s_turn().await;
             let snapshot = World::frozen("default").await.expect("a snapshot");
             let snapshot = Arc::new(snapshot);
             let mut starts = Vec::new();
