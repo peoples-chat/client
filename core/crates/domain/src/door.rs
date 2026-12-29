@@ -23,6 +23,7 @@ use crate::{
     },
     executor,
     groups::lifecycle::events::{Told as GroupTold, follow as follow_groups, follow_events},
+    identity::key_export::clipboard::SecretCopies,
     invites,
     link_previews::LinkPreviews,
     media::read::{
@@ -67,6 +68,7 @@ struct Parts {
     searches: AppSearches,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
+    secret_clipboard: Option<SecretCopies>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -84,6 +86,7 @@ pub struct CoreBuilder {
     signer_relays: Vec<String>,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
+    secret_clipboard: Option<SecretCopies>,
 }
 
 impl CoreBuilder {
@@ -148,6 +151,13 @@ impl CoreBuilder {
         self
     }
 
+    /// Where a copied key goes for two minutes. Without it: a key cannot be copied.
+    #[must_use]
+    pub fn secret_clipboard(mut self, clipboard: Option<SecretCopies>) -> Self {
+        self.secret_clipboard = clipboard;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -162,6 +172,7 @@ impl CoreBuilder {
             signer_relays,
             radio_ports,
             pasteboard,
+            secret_clipboard,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -232,6 +243,7 @@ impl CoreBuilder {
             searches: AppSearches::default(),
             radio_ports,
             pasteboard,
+            secret_clipboard,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -258,6 +270,7 @@ impl Core {
                 .collect(),
             radio_ports: RadioPortsState::default(),
             pasteboard: None,
+            secret_clipboard: None,
         }
     }
 
@@ -420,6 +433,10 @@ impl Core {
 
     pub fn pasteboard(&self) -> Option<&SystemPasteboard> {
         self.0.pasteboard.as_ref()
+    }
+
+    pub fn secret_clipboard(&self) -> Option<&SecretCopies> {
+        self.0.secret_clipboard.as_ref()
     }
 }
 

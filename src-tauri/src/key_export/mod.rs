@@ -14,7 +14,6 @@ use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
 use crate::{accounts, runtime::AppRuntime, subscriptions::OpenError};
-use clipboard::CopySecretOutcome;
 use file::KeyFileOutcome;
 
 /// Where copies for the share sheet are written: the app's caches.
@@ -24,21 +23,19 @@ fn share_root(app: &AppHandle) -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir())
 }
 
-/// Deletes what a share sheet may have kept when the app ended, and keeps the computer's clipboard.
+/// Deletes what a share sheet may have kept when the app ended.
 pub(crate) fn launch(app: &AppHandle) {
     let root = share_root(app);
     tauri::async_runtime::spawn_blocking(move || file::forget_all(&root));
-    #[cfg(desktop)]
-    app.manage(clipboard::desktop());
 }
 
 /// The app ends: a key it copied, and that is still there, goes with it.
 pub(crate) fn exit(app: &AppHandle) {
-    #[cfg(desktop)]
-    if let Some(clipboard) = app.try_state::<clipboard::DesktopSecretClipboard>() {
+    if let Some(core) = app.try_state::<pc_domain::Core>()
+        && let Some(clipboard) = core.secret_clipboard()
+    {
         clipboard.clear_now();
     }
-    let _ = app;
 }
 
 /// The protected copy (NIP-49, `ncryptsec1…`), made by MDK. Refused before anything is asked or written: an unknown account,
@@ -133,32 +130,6 @@ async fn share_file(
     };
     file::forget(&written);
     outcome
-}
-
-/// Puts a key on the clipboard for two minutes, on this device only.
-pub(crate) async fn copy_secret(app: &AppHandle, text: Zeroizing<String>) -> CopySecretOutcome {
-    if text.trim().is_empty() {
-        return CopySecretOutcome::Failed;
-    }
-    #[cfg(desktop)]
-    {
-        let Some(board) = app.try_state::<clipboard::DesktopSecretClipboard>() else {
-            return CopySecretOutcome::Failed;
-        };
-        clipboard::copy_for_a_while(&board, text, clipboard::SECRET_LIFETIME).await
-    }
-    #[cfg(mobile)]
-    {
-        use tauri_plugin_phone::PhoneExt;
-        match app
-            .phone()
-            .copy_secret(text.to_string(), clipboard::SECRET_LIFETIME.as_secs())
-            .await
-        {
-            Ok(()) => CopySecretOutcome::copied(),
-            Err(_) => CopySecretOutcome::Failed,
-        }
-    }
 }
 
 #[cfg(test)]

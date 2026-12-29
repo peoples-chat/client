@@ -19,6 +19,7 @@ pub mod forward;
 pub mod group_lifecycle;
 pub mod groups;
 pub mod invites;
+pub mod key_export;
 pub mod lifecycle;
 pub mod link_previews;
 pub mod media_read;
@@ -171,6 +172,7 @@ macro_rules! api_tables {
         $crate::group_lifecycle_api!($callback $($extra)*);
         $crate::groups_api!($callback $($extra)*);
         $crate::invites_api!($callback $($extra)*);
+        $crate::key_export_api!($callback $($extra)*);
         $crate::lifecycle_api!($callback $($extra)*);
         $crate::link_previews_api!($callback $($extra)*);
         $crate::media_read_api!($callback $($extra)*);
@@ -191,7 +193,7 @@ macro_rules! api_tables {
         $crate::subscriptions_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
         $crate::updates_api!($callback $($extra)*);
-        $callback! { areas accounts app calls chats conversation devices emoji forward group_lifecycle groups invites lifecycle link_previews media_read media_write messages mutations network nip46 notifications onboarding people polls radio safety search stickers storage subscriptions threads updates }
+        $callback! { areas accounts app calls chats conversation devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews media_read media_write messages mutations network nip46 notifications onboarding people polls radio safety search stickers storage subscriptions threads updates }
     };
 }
 

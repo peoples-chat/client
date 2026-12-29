@@ -8,4 +8,4 @@ pub mod pasteboard;
 
 pub use events::{CoreEvent, EventSink};
 pub use notices::{NoNotices, Notices};
-pub use pasteboard::{Pasteboard, SystemPasteboard};
+pub use pasteboard::{Board, ExpiringClipboard, Pasteboard, SystemPasteboard};

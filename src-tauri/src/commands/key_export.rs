@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-mac/whitenoise-mac/Views/Settings/EncryptedPrivateKeyExportSheet.swift (the protected copy to a
 // file) and whitenoise-ios/whitenoise-ios/Onboarding/SensitiveClipboard.swift (a copied key expires)
-//! The account key as a file, and on the clipboard. See docs/key-export.md.
+//! The account key as a file, which asks the save panel or the share sheet. The key on the clipboard is the core's:
+//! core/crates/domain/src/api/key_export.rs. See docs/key-export.md.
 
+pub use pc_domain::api::key_export::*;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::{
-    key_export::{self, clipboard::CopySecretOutcome, file::KeyFileOutcome},
+    key_export::{self, file::KeyFileOutcome},
     runtime::AppRuntime,
     subscriptions::OpenError,
 };
@@ -30,12 +32,4 @@ pub async fn save_account_key(
         .await
 }
 
-/// Puts a key on the clipboard for two minutes, on this device only: kept out of clipboard history and the cloud clipboard,
-/// and taken away after `seconds` unless the user copied something else meanwhile.
-#[tauri::command]
-#[specta::specta]
-pub async fn copy_secret_text(text: String, app: AppHandle) -> CopySecretOutcome {
-    key_export::copy_secret(&app, Zeroizing::new(text)).await
-}
-
-area_commands!($ key_export [save_account_key, copy_secret_text]);
+pc_domain::key_export_api!(table_commands $ [save_account_key, table copy_secret_text]);

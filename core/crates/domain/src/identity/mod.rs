@@ -4,5 +4,6 @@
 
 pub mod accounts;
 pub mod devices;
+pub mod key_export;
 pub mod nip46;
 pub mod onboarding;
