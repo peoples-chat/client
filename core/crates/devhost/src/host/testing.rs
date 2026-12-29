@@ -20,6 +20,15 @@ pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
     RUNTIME.get_or_init(|| super::runtime().expect("a runtime"))
 }
 
+/// The turn of a test that builds the state `default`: one at a time. Four people's apps build it, with real keys
+/// and real groups, and each step of theirs is given a time. Plain `cargo test`, which CI runs, has every test of the
+/// crate in one process on this one runtime: several of these at once, on a machine with few cores, do not keep
+/// those times. With each test in a process of its own (cargo-nextest) nobody waits here.
+pub(crate) async fn default_s_turn() -> tokio::sync::MutexGuard<'static, ()> {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    TURN.lock().await
+}
+
 pub(crate) struct Answer {
     pub(crate) status: u16,
     /// The header lines, in lower case.
