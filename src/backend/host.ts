@@ -68,6 +68,9 @@ export function createHostBackend({ origin, world, scenario }: HostAddress): Bac
     body: JSON.stringify({ scenario }),
   }).then(async (made) => {
     if (!made.ok) throw new Error(`The dev host made no world: ${await made.text()}`);
+    // For whoever tries the app by hand: the others in this world, whose profile IDs New chat finds on its relay.
+    const { people = [] } = (await made.json()) as { people?: { name: string; npub: string | null }[] };
+    for (const { name, npub } of people) if (npub) console.info(`In this world: ${name}, ${npub}`);
     return new Promise<WebSocket>((opened, failed) => {
       const socket = new WebSocket(base.replace(/^http/, "ws"));
       socket.addEventListener("open", () => opened(socket), { once: true });

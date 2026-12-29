@@ -97,6 +97,19 @@ describe("the dev host as the back end", () => {
     expect(socket.url).toBe("ws://127.0.0.1:4100/worlds/a-world-of-the-test");
   });
 
+  it("says who else is in the world, for whoever tries the app by hand", async () => {
+    const said = vi.spyOn(console, "info").mockImplementation(() => {});
+    const people = [
+      { name: "Ana", npub: "npub1ana" },
+      { name: "Ben", npub: null },
+    ];
+    made.mockResolvedValueOnce(new Response(JSON.stringify({ id: "a-world-of-the-test", people }), { status: 200 }));
+    await connected();
+    // Ben has no account yet: there is nothing to find him by.
+    expect(said.mock.calls).toEqual([["In this world: Ana, npub1ana"]]);
+    said.mockRestore();
+  });
+
   it("sends a command by the name and arguments the app's bindings give it, and answers as they do", async () => {
     const { backend, socket } = await connected();
     const asked = backend.commands.activateAccountScope("mia");
