@@ -220,7 +220,8 @@ Why this one:
 No server. Every signal is a Marmot application message in the call's own chat, sent with MDK's `send_custom_event`, so
 the chat's MLS group encrypts it and authenticates its sender. The code is the crate `pc-calls`,
 `core/crates/calls/src/`: `signal.rs` (the envelope) and `machine.rs` (the state machine, without I/O or clocks); and in
-the app `core/crates/domain/src/calls/mod.rs` (MDK in and out) and `commands/calls.rs`. Translated from Pika
+the app `core/crates/domain/src/calls/mod.rs` (MDK in and out) and `api/calls.rs`, with what asks the phone in
+`src-tauri/src/commands/calls.rs`. Translated from Pika
 (`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
 `crates/pika-marmot-runtime/src/call.rs`, `call_runtime.rs` and `message.rs`. White Noise has no calls.
 

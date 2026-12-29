@@ -272,8 +272,9 @@ async fn in_a_group_call_each_camera_reaches_the_web_view_in_turn() {
 #[test]
 fn calls_are_offered_where_the_build_has_an_engine() {
     assert!(crate::calls::media::HAS_ENGINE == cfg!(feature = "calls-media"));
+    let core = crate::commands::chats::command_tests::unopened_core();
     #[cfg(not(target_os = "android"))]
-    assert_eq!(super::calls_available(), cfg!(feature = "calls-media"));
+    assert_eq!(super::calls_available(&core), cfg!(feature = "calls-media"));
     #[cfg(all(feature = "calls-media", target_os = "macos"))]
-    assert!(super::calls_available(), "a Mac build makes calls");
+    assert!(super::calls_available(&core), "a Mac build makes calls");
 }

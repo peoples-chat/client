@@ -63,7 +63,7 @@ pub struct AccountScope {
     outbox: OutboxSlot,
     /// The account's radio path, once something asked for it. See commands/radio.rs.
     radio: RadioSlot,
-    /// The account's calls, once something asked for them. See commands/calls.rs.
+    /// The account's calls, once something asked for them. See api/calls.rs.
     calls: CallSlot,
     owned: Mutex<Owned>,
 }
@@ -115,7 +115,7 @@ impl AccountScope {
         &self.around
     }
 
-    /// The account's calls: started by commands/calls.rs, and ended with the scope.
+    /// The account's calls: started by api/calls.rs, and ended with the scope.
     pub fn calls(&self) -> &CallSlot {
         &self.calls
     }

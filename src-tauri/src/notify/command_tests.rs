@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
+use pc_domain::Core;
 use tauri::{
     App, Manager,
     test::{MockRuntime, mock_builder, mock_context, noop_assets},
@@ -15,14 +16,14 @@ use tauri::{
 use super::*;
 use crate::{
     chats::EpochMs,
-    commands::chats::command_tests::{TURN, relay},
+    commands::chats::command_tests::{TURN, core, relay},
     notify::state::{PreferencesErrorCode, PreferencesFailure},
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::AccountScope,
-    subscriptions::{OpenError, SubscriptionRegistry},
+    scope::{AccountScope, ScopeAccount},
+    subscriptions::OpenError,
 };
 
 struct Kit {
@@ -31,6 +32,7 @@ struct Kit {
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
     app: App<MockRuntime>,
+    core: Core,
     scope: Arc<AccountScope>,
     group: String,
 }
@@ -66,8 +68,9 @@ impl Kit {
             .create_group(&account.account_id_hex, "Climbers", &[], None)
             .await
             .expect("group");
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let session = SessionState::new(registry.clone());
+        // The core, and of its state what the commands that are not in a table yet take from Tauri.
+        let core = core(&owner);
+        let (session, registry) = (core.session().clone(), core.registry().clone());
         let scope = session
             .activate(
                 session.request(),
@@ -91,9 +94,14 @@ impl Kit {
             _turn: turn,
             owner,
             app,
+            core,
             scope,
             group: hex::encode(group.operation.expect("a group").as_slice()),
         }
+    }
+
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     fn scope(&self) -> U64Text {
@@ -101,26 +109,15 @@ impl Kit {
     }
 
     async fn mode(&self) -> ChatNotifyState {
-        chat_notify_mode(
-            self.scope(),
-            self.group.clone(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .expect("read")
+        chat_notify_mode(self.core(), self.scope(), self.group.clone())
+            .await
+            .expect("read")
     }
 
     async fn set(&self, mode: ChatNotifyMode) -> ChatNotifyState {
-        set_chat_notify_mode(
-            self.scope(),
-            self.group.clone(),
-            mode,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .expect("write")
+        set_chat_notify_mode(self.core(), self.scope(), self.group.clone(), mode)
+            .await
+            .expect("write")
     }
 
     fn native(&self) -> marmot_app::MarmotAppRuntime {
@@ -227,9 +224,7 @@ async fn a_mute_for_a_while_keeps_mentions_only_for_after_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
     let kit = Kit::new().await;
-    let defaults = notification_preferences(kit.app.state())
-        .await
-        .expect("read");
+    let defaults = notification_preferences(kit.core()).await.expect("read");
     assert_eq!(
         defaults,
         NotificationPreferences {
@@ -245,7 +240,7 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
     .await
     .expect("write");
     assert_eq!(changed.preview_mode, NotificationPreviewMode::SenderOnly);
-    let changed = set_mentions_break_through_mute(false, kit.app.state())
+    let changed = set_mentions_break_through_mute(kit.core(), false)
         .await
         .expect("write");
     assert!(!changed.mentions_break_through_mute);
@@ -296,11 +291,11 @@ async fn the_preview_mode_and_the_mentions_switch_reach_the_notifications() {
     kit.set(ChatNotifyMode::Nothing).await;
     assert_eq!(kit.present(&kit.message("m4", false)), None);
     assert!(kit.present(&kit.message("m5", true)).is_some());
-    set_mentions_break_through_mute(false, kit.app.state())
+    set_mentions_break_through_mute(kit.core(), false)
         .await
         .expect("write");
     assert_eq!(kit.present(&kit.message("m6", true)), None);
-    set_mentions_break_through_mute(true, kit.app.state())
+    set_mentions_break_through_mute(kit.core(), true)
         .await
         .expect("write");
     assert!(kit.present(&kit.message("m7", true)).is_some());
@@ -309,25 +304,13 @@ async fn the_preview_mode_and_the_mentions_switch_reach_the_notifications() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable() {
     let kit = Kit::new().await;
-    let bad = chat_notify_mode(
-        kit.scope(),
-        "not hex".to_owned(),
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await;
+    let bad = chat_notify_mode(kit.core(), kit.scope(), "not hex".to_owned()).await;
     assert!(
         matches!(bad, Err(NotifyError::Open(OpenError::Command(_)))),
         "{bad:?}"
     );
 
-    let unknown_scope = chat_notify_mode(
-        U64Text(999_999),
-        kit.group.clone(),
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await;
+    let unknown_scope = chat_notify_mode(kit.core(), U64Text(999_999), kit.group.clone()).await;
     assert_eq!(
         unknown_scope,
         Err(NotifyError::Open(OpenError::SCOPE_CLOSED))
@@ -337,11 +320,7 @@ async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable(
         None,
         testing::config(Vec::new(), MemorySecretStore::default()),
     ));
-    let nowhere = mock_builder()
-        .manage(no_folder)
-        .build(mock_context(noop_assets()))
-        .expect("build");
-    let unavailable = notification_preferences(nowhere.state()).await;
+    let unavailable = notification_preferences(&core(&no_folder)).await;
     assert_eq!(
         unavailable,
         Err(NotifyError::Preferences(PreferencesFailure {
@@ -357,7 +336,7 @@ async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable(
 #[tokio::test(flavor = "multi_thread")]
 async fn notify_me_about_calls_is_on_until_turned_off_and_holds_back_a_missed_call() {
     let kit = Kit::new().await;
-    let read = || call_notifications(kit.scope(), kit.app.state(), kit.app.state());
+    let read = || call_notifications(kit.core(), kit.scope());
     assert!(read().await.expect("read"), "on by default");
     let missed = crate::calls::missed::MissedCall {
         call_id: "c1".into(),
@@ -394,12 +373,12 @@ async fn notify_me_about_calls_is_on_until_turned_off_and_holds_back_a_missed_ca
     // A device that never chose shows generic previews.
     assert_eq!(present().as_deref(), Some("Missed call"));
 
-    let off = set_call_notifications(kit.scope(), false, kit.app.state(), kit.app.state());
+    let off = set_call_notifications(kit.core(), kit.scope(), false);
     assert!(!off.await.expect("write"));
     assert!(!read().await.expect("read"));
     assert_eq!(present(), None, "no missed-call notification");
 
-    let on = set_call_notifications(kit.scope(), true, kit.app.state(), kit.app.state());
+    let on = set_call_notifications(kit.core(), kit.scope(), true);
     assert!(on.await.expect("write"));
     assert!(present().is_some());
 }

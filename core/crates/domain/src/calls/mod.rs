@@ -3,7 +3,7 @@
 // timeout's schedule) and crates/pika-marmot-runtime/src/message.rs (kind 10 is a call signal, never a chat row). White
 // Noise has no calls.
 //! Calls of the active account: signals travel as Marmot application messages of kind 10 in the call's chat, sent with
-//! MDK's `send_custom_event` and heard on MDK's events. No server. The commands are in commands/calls.rs; the protocol
+//! MDK's `send_custom_event` and heard on MDK's events. No server. The commands are in api/calls.rs; the protocol
 //! is docs/calls.md.
 
 pub mod history;

@@ -3,7 +3,7 @@
 // fields) and rust/src/core/call_control.rs (which signal ends a call how). White Noise has no calls, nor a call log.
 //! The call log: the account's calls of every chat, read from the call signals MDK keeps (kind 10, docs/calls.md). Each
 //! call is one row: who called whom, voice or video, whether it was answered, when, and for how long. The signals are
-//! read where they are stored and only the rows go across. The commands are in commands/calls.rs.
+//! read where they are stored and only the rows go across. The commands are in api/calls.rs.
 
 use std::collections::HashMap;
 

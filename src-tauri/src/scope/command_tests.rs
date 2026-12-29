@@ -19,7 +19,7 @@ use crate::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    subscriptions::{OpenedSubscription, Opening, SubscriptionChannel},
+    subscriptions::{OpenedSubscription, Opening, SubscriptionChannel, SubscriptionRegistry},
 };
 
 /// The shape of an area's open command.
@@ -88,9 +88,9 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
         .manage(crate::radio::scope::RadioPortsState::default())
         .invoke_handler(tauri::generate_handler![
             activate_account_scope,
-            deactivate_account_scope,
-            close_subscription,
-            ack_subscription,
+            table::deactivate_account_scope,
+            table::close_subscription,
+            table::ack_subscription,
             open_example,
         ])
         .build(mock_context(noop_assets()))

@@ -10,6 +10,7 @@
 
 pub mod accounts;
 pub mod app;
+pub mod calls;
 pub mod chats;
 pub mod conversation;
 pub mod devices;
@@ -26,6 +27,7 @@ pub mod messages;
 pub mod mutations;
 pub mod network;
 pub mod nip46;
+pub mod notifications;
 pub mod onboarding;
 pub mod people;
 pub mod polls;
@@ -33,7 +35,9 @@ pub mod safety;
 pub mod search;
 pub mod stickers;
 pub mod storage;
+pub mod subscriptions;
 pub mod threads;
+pub mod updates;
 
 pub use crate::subscriptions::{MessageSink, SubscriptionMessage};
 
@@ -157,6 +161,7 @@ macro_rules! api_tables {
     ($callback:ident $($extra:tt)*) => {
         $crate::accounts_api!($callback $($extra)*);
         $crate::app_api!($callback $($extra)*);
+        $crate::calls_api!($callback $($extra)*);
         $crate::chats_api!($callback $($extra)*);
         $crate::conversation_api!($callback $($extra)*);
         $crate::devices_api!($callback $($extra)*);
@@ -173,6 +178,7 @@ macro_rules! api_tables {
         $crate::mutations_api!($callback $($extra)*);
         $crate::network_api!($callback $($extra)*);
         $crate::nip46_api!($callback $($extra)*);
+        $crate::notifications_api!($callback $($extra)*);
         $crate::onboarding_api!($callback $($extra)*);
         $crate::people_api!($callback $($extra)*);
         $crate::polls_api!($callback $($extra)*);
@@ -180,8 +186,10 @@ macro_rules! api_tables {
         $crate::search_api!($callback $($extra)*);
         $crate::stickers_api!($callback $($extra)*);
         $crate::storage_api!($callback $($extra)*);
+        $crate::subscriptions_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
-        $callback! { areas accounts app chats conversation devices emoji forward group_lifecycle groups invites lifecycle link_previews media_read media_write messages mutations network nip46 onboarding people polls safety search stickers storage threads }
+        $crate::updates_api!($callback $($extra)*);
+        $callback! { areas accounts app calls chats conversation devices emoji forward group_lifecycle groups invites lifecycle link_previews media_read media_write messages mutations network nip46 notifications onboarding people polls safety search stickers storage subscriptions threads updates }
     };
 }
 
