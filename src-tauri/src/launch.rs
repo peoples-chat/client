@@ -26,9 +26,11 @@ use crate::{
 /// Nothing of it runs until `Core::start`.
 pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     let notices = Arc::new(Shown(app.clone()));
+    // The system's clipboard is the app's alone: a test's core has none, so that no test empties the user's.
     let builder = builder(app, update_source(app))
         .notices(notices)
-        .radio_ports(radio_ports);
+        .radio_ports(radio_ports)
+        .pasteboard(crate::onboarding::clipboard::system());
     held(app, builder.build())
 }
 

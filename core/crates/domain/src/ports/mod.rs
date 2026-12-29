@@ -4,6 +4,8 @@
 
 pub mod events;
 pub mod notices;
+pub mod pasteboard;
 
 pub use events::{CoreEvent, EventSink};
 pub use notices::{NoNotices, Notices};
+pub use pasteboard::{Pasteboard, SystemPasteboard};

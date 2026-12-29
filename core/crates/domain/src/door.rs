@@ -33,7 +33,7 @@ use crate::{
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
-    ports::{CoreEvent, EventSink, NoNotices, Notices},
+    ports::{CoreEvent, EventSink, NoNotices, Notices, SystemPasteboard},
     radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
     scope::{Around, SessionState},
@@ -66,6 +66,7 @@ struct Parts {
     remote_signers: RemoteSigners,
     searches: AppSearches,
     radio_ports: RadioPortsState,
+    pasteboard: Option<SystemPasteboard>,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -82,6 +83,7 @@ pub struct CoreBuilder {
     people: Option<People>,
     signer_relays: Vec<String>,
     radio_ports: RadioPortsState,
+    pasteboard: Option<SystemPasteboard>,
 }
 
 impl CoreBuilder {
@@ -138,6 +140,14 @@ impl CoreBuilder {
         self
     }
 
+    /// The system's clipboard, where it counts its changes, so that a pasted key can be taken off it. Without it:
+    /// nothing is taken off the clipboard.
+    #[must_use]
+    pub fn pasteboard(mut self, pasteboard: Option<SystemPasteboard>) -> Self {
+        self.pasteboard = pasteboard;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -151,6 +161,7 @@ impl CoreBuilder {
             people,
             signer_relays,
             radio_ports,
+            pasteboard,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -220,6 +231,7 @@ impl CoreBuilder {
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
             radio_ports,
+            pasteboard,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -245,6 +257,7 @@ impl Core {
                 .map(|relay| (*relay).to_owned())
                 .collect(),
             radio_ports: RadioPortsState::default(),
+            pasteboard: None,
         }
     }
 
@@ -403,6 +416,10 @@ impl Core {
 
     pub fn radio_ports(&self) -> &RadioPortsState {
         &self.0.radio_ports
+    }
+
+    pub fn pasteboard(&self) -> Option<&SystemPasteboard> {
+        self.0.pasteboard.as_ref()
     }
 }
 

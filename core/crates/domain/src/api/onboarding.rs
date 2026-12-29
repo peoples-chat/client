@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     Core,
-    onboarding::{self, Onboarding, protected_key},
+    onboarding::{self, Onboarding, clipboard, protected_key},
     subscriptions::Opening,
 };
 pub use crate::{
@@ -21,9 +21,17 @@ pub use crate::{
 };
 
 crate::api! { $ onboarding as onboarding_api;
+    /// The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
+    /// count the clipboard's changes. The clipboard's text is not read.
+    fn pasted_key_generation(core) -> Option<u32>;
+
     /// Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
     /// the copy, the password nor the key is logged or kept.
     async fn open_protected_key(core, text: String, password: String) -> ProtectedKeyOutcome;
+
+    /// Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
+    /// (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+    fn clear_pasted_key(core, generation: u32) -> bool;
 
     /// The accounts that cannot be used yet: their setup is not finished, or cannot be read.
     async fn list_onboarding(core) -> Result<Vec<AccountOnboarding>, OpenError>;
@@ -363,6 +371,16 @@ pub async fn recover_onboarding(
         acknowledge_latest_only_evidence,
     )
     .await
+}
+
+pub fn pasted_key_generation(core: &Core) -> Option<u32> {
+    core.pasteboard()
+        .map(|pasteboard| clipboard::capture(pasteboard.as_ref()))
+}
+
+pub fn clear_pasted_key(core: &Core, generation: u32) -> bool {
+    core.pasteboard()
+        .is_some_and(|pasteboard| clipboard::clear_matching(pasteboard.as_ref(), generation))
 }
 
 pub async fn open_protected_key(
