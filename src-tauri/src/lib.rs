@@ -94,10 +94,6 @@ pub fn run() {
     // MeshCore radios over Bluetooth on phones and Macs (docs/radio.md): Android (#1043), iOS (#1044) and macOS (#1045).
     #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_radio::init());
-    // Where radios are paired: the computer's USB serial ports on Windows and Linux. A phone's Bluetooth, and a Mac's USB
-    // ports and Bluetooth, come in the setup, with the plugin (`plugins::radio::launch`).
-    #[cfg(all(desktop, not(target_os = "macos")))]
-    let builder = builder.manage(radio::scope::RadioPortsState::system());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
@@ -111,8 +107,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("attachment", schemes::attachment)
         .setup(move |app| {
             bindings.mount_events(app);
-            // Before anything opens an account's radio path.
-            plugins::radio::launch(app.handle());
+            // Where radios are paired, for the core: before anything opens an account's radio path.
+            let radio_ports = plugins::radio::launch(app.handle());
             let host = runtime::launch::host(app.handle());
             #[cfg(desktop)]
             let host = smoke::start(app.handle()).unwrap_or(host);
@@ -124,7 +120,7 @@ pub fn run() {
             // Every area's state, for what follows here and for the commands. Nothing of it runs yet. With it, on every
             // platform: a missed call is notified (design audit P3), and so is a text that comes over the radio, as a
             // message (#1047).
-            let core = launch::core(app.handle());
+            let core = launch::core(app.handle(), radio_ports);
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.

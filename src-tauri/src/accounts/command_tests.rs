@@ -100,12 +100,10 @@ fn accounts_are_driven_by_commands() {
         .manage(registry.clone())
         .manage(core.accounts().clone())
         .manage(core.link_previews().clone())
-        // As on a phone: no ports to pair a radio on.
-        .manage(crate::radio::scope::RadioPortsState::default())
         .manage(crate::push::without_device(owner.clone()))
         .manage(notifications.clone())
         .invoke_handler(tauri::generate_handler![
-            crate::commands::subscriptions::activate_account_scope,
+            crate::commands::subscriptions::table::activate_account_scope,
             table::list_accounts,
             table::account_setup_readiness,
             table::resume_account_setup,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for peoples.chat (#486). White Noise has no radio.
 //! What the front end is told of the paired radio's settings, checked (`radioSettingsCheck`), and of setting them
-//! (`applyRadioSettings`). The commands are in commands/radio.rs; the rules in settings.rs. See docs/radio.md, "Checking
+//! (`applyRadioSettings`). The commands are in api/radio.rs; the rules in settings.rs. See docs/radio.md, "Checking
 //! the radio's settings". The screens put the words together: the reasons here are data.
 
 use serde::{Deserialize, Serialize};

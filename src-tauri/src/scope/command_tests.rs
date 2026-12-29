@@ -7,7 +7,7 @@ use marmot_account::AccountHome;
 use marmot_app::{ChatListView, ChatListWindowSnapshot};
 use serde_json::{Value, json};
 use tauri::{
-    Manager, WebviewWindow, WebviewWindowBuilder,
+    Manager, State, WebviewWindow, WebviewWindowBuilder,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
@@ -16,9 +16,10 @@ use tauri::{
 use super::*;
 use crate::{
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
+    scope::SessionState,
     subscriptions::{OpenedSubscription, Opening, SubscriptionChannel, SubscriptionRegistry},
 };
 
@@ -84,10 +85,8 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
 
     let app = mock_builder()
         .manage(owner.clone())
-        // As on a phone: no ports to pair a radio on.
-        .manage(crate::radio::scope::RadioPortsState::default())
         .invoke_handler(tauri::generate_handler![
-            activate_account_scope,
+            table::activate_account_scope,
             table::deactivate_account_scope,
             table::close_subscription,
             table::ack_subscription,
@@ -95,7 +94,7 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
         ])
         .build(mock_context(noop_assets()))
         .expect("build");
-    // The session and the registry as the app has them: the core's.
+    // The session and the registry as the app has them: the core's. It has no ports to pair a radio on, as on a phone.
     let core = crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
     let registry = core.registry().clone();
     let webview = WebviewWindowBuilder::new(&app, "main", Default::default())

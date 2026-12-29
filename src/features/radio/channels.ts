@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The connected radio's public channels in the chat list (#510), as src-tauri/src/commands/radio.rs tells them (#509):
+// The connected radio's public channels in the chat list (#510), as core/crates/domain/src/api/radio.rs tells them (#509):
 // `radioChannels` while a radio is connected, `radioChannelMessages` of each, read again on each `channelMessage` change
 // of `openRadioChanges`, and `sendRadioChannelMessage`. White Noise has no radio. A channel is MeshCore group text, not
 // Marmot: none of it is in MDK's chat list.

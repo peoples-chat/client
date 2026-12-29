@@ -61,7 +61,7 @@ pub struct AccountScope {
     attachments: ScopeAttachments,
     /// The account's media messages on their way (#1080), once something asked for them. See media/write/outbox.rs.
     outbox: OutboxSlot,
-    /// The account's radio path, once something asked for it. See commands/radio.rs.
+    /// The account's radio path, once something asked for it. See api/radio.rs.
     radio: RadioSlot,
     /// The account's calls, once something asked for them. See api/calls.rs.
     calls: CallSlot,
@@ -120,7 +120,7 @@ impl AccountScope {
         &self.calls
     }
 
-    /// The account's radio path: opened by commands/radio.rs, and ended with the scope.
+    /// The account's radio path: opened by api/radio.rs, and ended with the scope.
     pub fn radio(&self) -> &RadioSlot {
         &self.radio
     }

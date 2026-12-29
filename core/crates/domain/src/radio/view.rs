@@ -3,7 +3,7 @@
 // DeliveryState's radio states, Transmission) and core/src/app/radio.rs (radio_status). Brian allowed taking the radio code
 // from main (2026-12-03). White Noise has no radio.
 //! What the front end is told of the radio path: `radioState`, `chatReach`, the radio fields of a message, and the
-//! changes that say when to ask again. The commands are in commands/radio.rs. See docs/radio.md.
+//! changes that say when to ask again. The commands are in api/radio.rs. See docs/radio.md.
 
 use std::collections::BTreeSet;
 

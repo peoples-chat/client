@@ -17,15 +17,18 @@ use crate::{
     calls::{self, missed::MissedCall},
     events::tell,
     notify::radio::Receiver,
+    radio::scope::RadioPortsState,
     runtime::AppRuntime,
     updates::{UpdateSource, UpdatesOff},
 };
 
 /// Builds the core over the runtime, and puts it and its state in the app's hands. The runtime has to be there.
 /// Nothing of it runs until `Core::start`.
-pub(crate) fn core(app: &AppHandle) -> Core {
+pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     let notices = Arc::new(Shown(app.clone()));
-    let builder = builder(app, update_source(app)).notices(notices);
+    let builder = builder(app, update_source(app))
+        .notices(notices)
+        .radio_ports(radio_ports);
     held(app, builder.build())
 }
 

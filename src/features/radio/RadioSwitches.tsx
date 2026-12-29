@@ -2,7 +2,7 @@
 // White Noise has no radio. Design audit P22: boards 1.8.8 (m-notifications, "A contact comes within radio range / Only
 // while the internet is down") and 1.8.9 (m-privacy, "Share my radio address / With direct contacts only").
 // The two radio switches of the settings (#1046), each under a "Radio" heading: one on the Notifications page, one on the
-// Privacy page. Both are the account's, kept by the back end in its radio store (src-tauri/src/commands/radio.rs), and
+// Privacy page. Both are the account's, kept by the back end in its radio store (core/crates/domain/src/api/radio.rs), and
 // shown only where the device can pair a radio, as the Radio row of the settings is.
 import { useState } from "react";
 import { useActiveScopeId } from "../../app/context";

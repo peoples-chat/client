@@ -146,8 +146,8 @@ describe("Kotlin and Rust", () => {
     expect(usb).toContain('event.put("type", "closed")');
     expect(usb).toContain("UsbManager.ACTION_USB_DEVICE_DETACHED");
     // An Android phone pairs by both, an iPhone by Bluetooth alone.
-    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(Arc::new\(\n\s+crate::radio::ComputerPorts::new\(/);
-    expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(bluetooth\)\)\);/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+let ports = RadioPortsState\(Some\(Arc::new\(crate::radio::ComputerPorts::new\(\n\s+Arc::new\(crate::radio::cable::CablePorts::new\(/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+let ports = RadioPortsState\(Some\(bluetooth\)\);/);
   });
 
   // The radio log (#498): the link's own steps go to Rust with what the link brings, and every line comes back to logcat.

@@ -9,12 +9,9 @@ use std::time::Duration;
 
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
+use pc_domain::Core;
 use serde_json::{Value, json};
-use tauri::{
-    App, Manager,
-    ipc::{Channel, InvokeResponseBody},
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -22,12 +19,15 @@ use super::*;
 use crate::{
     commands::chats::command_tests::{TURN, relay},
     error::CommandError,
-    radio::{MockMesh, MockPorts, view::ChatReachView},
+    radio::{
+        self, MockMesh, MockPorts, RadioPairingProblem, scope::RadioPortsState, view::ChatReachView,
+    },
     runtime::{
-        MarmotHost, RuntimeOwner,
+        AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
     scope::ScopeAccount,
+    subscriptions::SubscriptionChannel,
 };
 
 type Messages = mpsc::UnboundedReceiver<Value>;
@@ -37,7 +37,7 @@ struct Kit {
     relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
-    app: App<MockRuntime>,
+    core: Core,
     /// The computer's USB ports, with mock radios.
     ports: MockPorts,
 }
@@ -63,22 +63,22 @@ impl Kit {
         let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let registry = SubscriptionRegistry::new(owner.subscribe());
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(SessionState::new(registry.clone()))
-            .manage(registry)
-            .manage(state)
-            .build(mock_context(noop_assets()))
-            .expect("build");
+        let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+        let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+            .radio_ports(state)
+            .build();
         Self {
             _app_data: app_data,
             relay,
             _turn: turn,
             owner,
-            app,
+            core,
             ports,
         }
+    }
+
+    fn core(&self) -> &Core {
+        &self.core
     }
 
     async fn account(&self) -> ScopeAccount {
@@ -103,42 +103,28 @@ impl Kit {
     }
 
     async fn activate(&self, account: &ScopeAccount) -> U64Text {
-        let session = self.app.state::<SessionState>();
+        let session = self.core.session();
         let scope = session.activate(session.request(), account.clone()).await;
         scope.expect("activate").id().wire()
     }
 
     /// The recovery of the connection that the scope's radio path asks.
     fn connectivity(&self, scope: U64Text) -> crate::connectivity::Connectivity {
-        let session = self.app.state::<SessionState>();
+        let session = self.core.session();
         let scope = session.scope(scope.into()).expect("the scope");
         scope.around().connectivity.clone()
     }
 
     async fn state(&self, scope: U64Text) -> Result<RadioState, OpenError> {
-        radio_state(scope, self.app.state(), self.app.state(), self.app.state()).await
+        radio_state(self.core(), scope).await
     }
 
     async fn reach(&self, scope: U64Text, group: &str) -> Result<ChatReachView, OpenError> {
-        chat_reach(
-            scope,
-            group.to_owned(),
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        chat_reach(self.core(), scope, group.to_owned()).await
     }
 
     async fn messages(&self, scope: U64Text, group: &str) -> Result<Vec<MessageRadio>, OpenError> {
-        radio_messages(
-            scope,
-            group.to_owned(),
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        radio_messages(self.core(), scope, group.to_owned()).await
     }
 
     async fn ports_listed(&self, scope: U64Text) -> Result<Vec<RadioPortView>, OpenError> {
@@ -150,33 +136,19 @@ impl Kit {
         scope: U64Text,
         link: Option<RadioLinkView>,
     ) -> Result<Vec<RadioPortView>, OpenError> {
-        radio_ports(
-            scope,
-            link,
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        radio_ports(self.core(), scope, link).await
     }
 
     async fn pair(&self, scope: U64Text, port: &str) -> Result<(), OpenError> {
-        pair_radio(
-            scope,
-            port.to_owned(),
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        pair_radio(self.core(), scope, port.to_owned()).await
     }
 
     async fn forget(&self, scope: U64Text) -> Result<(), OpenError> {
-        forget_radio(scope, self.app.state(), self.app.state(), self.app.state()).await
+        forget_radio(self.core(), scope).await
     }
 
     async fn contacts(&self, scope: U64Text) -> Result<RadioContactsView, OpenError> {
-        radio_contacts(scope, self.app.state(), self.app.state(), self.app.state()).await
+        radio_contacts(self.core(), scope).await
     }
 
     /// The radio's state once `check` holds for it.
@@ -208,15 +180,7 @@ impl Kit {
             }
             Ok(())
         }));
-        let opened = open_radio_changes(
-            scope,
-            channel,
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await;
+        let opened = open_radio_changes(self.core(), scope, Box::new(channel)).await;
         (opened, messages)
     }
 }
@@ -277,7 +241,7 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
             .expect("a change of reach in time")
             .expect("a message");
         assert_eq!(message["type"], "update", "{message}");
-        let registry = kit.app.state::<SubscriptionRegistry>();
+        let registry = kit.core.registry();
         registry.acknowledge(opened.sub_id.into());
         if message["data"]["kind"] == "reach" {
             break message["data"].clone();
@@ -346,7 +310,7 @@ async fn the_path_is_let_go_when_the_runtime_stops_and_opened_again_after() {
     let account = kit.account().await;
     let scope_id = kit.activate(&account).await;
     kit.state(scope_id).await.expect("the radio's state");
-    let session = kit.app.state::<SessionState>();
+    let session = kit.core.session();
     let scope = session.scope(scope_id.into()).expect("the scope");
     let first = scope.radio().current().expect("an open path");
 
@@ -481,9 +445,7 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
             .await
             .expect("a `radio` change in time")
             .expect("a message");
-        kit.app
-            .state::<SubscriptionRegistry>()
-            .acknowledge(opened.sub_id.into());
+        kit.core.registry().acknowledge(opened.sub_id.into());
         if message["data"]["kind"] == "radio" {
             break;
         }
@@ -494,7 +456,7 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
     assert_eq!(kit.ports.opened().len(), opened_ports);
 
     // The radio restarts: the app looks for it until it is back, also on another port with its serial number.
-    let session = kit.app.state::<SessionState>();
+    let session = kit.core.session();
     session
         .scope(scope.into())
         .expect("the scope")
@@ -550,11 +512,11 @@ async fn the_paired_radio_is_opened_again_when_its_account_becomes_active() {
 
     // Another account: it has no radio of its own, and nothing is opened for it.
     let other = kit.activate(&second).await;
-    let session = kit.app.state::<SessionState>();
-    let ports = kit.app.state::<RadioPortsState>();
+    let session = kit.core.session();
+    let ports = kit.core.radio_ports();
     let lease = kit.owner.lease().expect("lease");
     let other_scope = session.scope(other.into()).expect("the scope");
-    radio::scope::open_if_paired(&other_scope, &lease, &ports).await;
+    radio::scope::open_if_paired(&other_scope, &lease, ports).await;
     assert!(
         other_scope.radio().current().is_none(),
         "nothing paired, nothing opened"
@@ -564,7 +526,7 @@ async fn the_paired_radio_is_opened_again_when_its_account_becomes_active() {
     let again = kit.activate(&first).await;
     let scope = session.scope(again.into()).expect("the scope");
     let opened = kit.ports.opened().len();
-    radio::scope::open_if_paired(&scope, &lease, &ports).await;
+    radio::scope::open_if_paired(&scope, &lease, ports).await;
     drop(lease);
     let path = scope.radio().current().expect("the path opened");
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -635,32 +597,18 @@ async fn the_radio_switches_change_the_state_and_are_kept() {
         (&json!(true), &json!(false))
     );
 
-    set_radio_in_range_notices(
-        scope,
-        true,
-        kit.app.state(),
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await
-    .expect("turn the notices on");
+    set_radio_in_range_notices(kit.core(), scope, true)
+        .await
+        .expect("turn the notices on");
     let message = tokio::time::timeout(Duration::from_secs(10), changes.recv())
         .await
         .expect("a change in time")
         .expect("a message");
     assert_eq!(message["data"], json!({"kind": "radio"}), "{message}");
-    kit.app
-        .state::<SubscriptionRegistry>()
-        .acknowledge(opened.sub_id.into());
-    set_radio_sharing(
-        scope,
-        false,
-        kit.app.state(),
-        kit.app.state(),
-        kit.app.state(),
-    )
-    .await
-    .expect("stop sharing");
+    kit.core.registry().acknowledge(opened.sub_id.into());
+    set_radio_sharing(kit.core(), scope, false)
+        .await
+        .expect("stop sharing");
     let state = wire(kit.state(scope).await.expect("state"));
     assert_eq!(
         (&state["sharing"], &state["inRangeNotices"]),
@@ -668,7 +616,7 @@ async fn the_radio_switches_change_the_state_and_are_kept() {
     );
 
     // The runtime stops and starts again: a new path. (That the store's file keeps them is in store_tests.rs.)
-    let session = kit.app.state::<SessionState>();
+    let session = kit.core.session();
     let held = session.scope(scope.into()).expect("the scope");
     kit.owner.suspend().await;
     let deadline = Instant::now() + Duration::from_secs(30);

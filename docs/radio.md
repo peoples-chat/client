@@ -342,7 +342,7 @@ direct chat by Bob's other app; and the switch off and on.
 
 ## Reach, path and confirmation (#1029)
 
-`core/crates/meshcore/src/{reach,airtime}.rs`, `core/crates/domain/src/radio/{path,view}.rs`, `core/crates/domain/src/radio/scope.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+`core/crates/meshcore/src/{reach,airtime}.rs`, `core/crates/domain/src/radio/{path,view}.rs`, `core/crates/domain/src/radio/scope.rs` and `core/crates/domain/src/api/radio.rs`, carried over from the
 earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
 receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
 `core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
@@ -472,12 +472,12 @@ and once the relay copy comes Bob's MDK row replaces the radio row under the sam
 ## Pairing over USB (#1031)
 
 `core/crates/domain/src/radio/pairing.rs` (a part of the path), the pairing and last-heard parts of `store.rs`, `radioPorts`,
-`pairRadio`, `forgetRadio` and `radioContacts` in `commands/radio.rs`, and the screens in `src/features/radio/`, carried
+`pairRadio`, `forgetRadio` and `radioContacts` in `api/radio.rs`, and the screens in `src/features/radio/`, carried
 over from the earlier client (`core/src/app/pairing.rs`, `radio_status` and `hear` of `core/src/app/radio.rs`, its test
 `core/tests/radio_pairing.rs`, and `src/screens/RadioSettings.tsx` and `PairRadio.tsx`). Nothing on the radio changes but
 its contacts (#1028).
 
-**Pairing.** The app manages the ports radios are paired on (`RadioPortsState`): the computer's USB serial ports
+**Pairing.** The app gives the core the ports radios are paired on (`RadioPortsState`, `Core::radio_ports`): the computer's USB serial ports
 (`SerialPorts`), none on a phone (Bluetooth is P21). `pairRadio(path)` lists the ports, opens the radio on the chosen one,
 reads its key, name and settings, remembers it in the account's radio store and attaches it to the path in place of any
 radio before, closing that one's link so that its port is free.
@@ -941,7 +941,7 @@ real runtime, the App Group root is locked while kept and free before the task e
 
 The core of "verify the radio's settings when pairing, and offer to reconfigure it" (Brian, 10 December 2026):
 `core/crates/meshcore/src/settings.rs` (the rules), `apply.rs` (a part of the path), `settings_view.rs` (the wire), and
-`radioSettingsCheck` and `applyRadioSettings` in `commands/radio.rs`. New for peoples.chat: White Noise has no radio. The
+`radioSettingsCheck` and `applyRadioSettings` in `api/radio.rs`. New for peoples.chat: White Noise has no radio. The
 screens are [below](#the-screens-487).
 
 **Inputs.** The radio in use and its settings as it reported them (frequency, bandwidth, SF, CR and transmit power: what
@@ -1063,7 +1063,7 @@ the radio side; the chat list shows the channels in #510.
   time, flags and `Name: text` in 16-byte blocks) counts against the same 36 seconds an hour as direct messages
   (`HOURLY_AIRTIME`); a message that would go over is refused and nothing is sent. It is logged as a `channel`
   transmission and kept as sent. Nobody confirms a channel message, so there is no retry.
-- **Commands** (`commands/radio.rs`): `radioChannels` (index and name), `radioChannelMessages(channelIndex)`, oldest
+- **Commands** (`api/radio.rs`): `radioChannels` (index and name), `radioChannelMessages(channelIndex)`, oldest
   first, and `sendRadioChannelMessage(channelIndex, text)`, which answers the message as kept. Failures are
   `RadioChannel` errors (`noRadio`, `unknownChannel`, `empty`, `tooLong`, `invalidText`, `airtimeUsed`, `failed`). A
   message received or sent is a `channelMessage` change of `openRadioChanges`, with the radio's public key and the

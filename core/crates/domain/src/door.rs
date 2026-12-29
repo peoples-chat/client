@@ -34,7 +34,7 @@ use crate::{
     nip46::{OFFER_RELAYS, RemoteSigners},
     people::{People, PinnedFetcher, pictures},
     ports::{CoreEvent, EventSink, NoNotices, Notices},
-    radio::background::Carriers,
+    radio::{background::Carriers, scope::RadioPortsState},
     runtime::AppRuntime,
     scope::{Around, SessionState},
     search::AppSearches,
@@ -65,6 +65,7 @@ struct Parts {
     updates: UpdatesState,
     remote_signers: RemoteSigners,
     searches: AppSearches,
+    radio_ports: RadioPortsState,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -80,6 +81,7 @@ pub struct CoreBuilder {
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
     people: Option<People>,
     signer_relays: Vec<String>,
+    radio_ports: RadioPortsState,
 }
 
 impl CoreBuilder {
@@ -113,7 +115,6 @@ impl CoreBuilder {
         self
     }
 
-    /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     /// Where what is known of people beyond MDK comes from: who a Nostr address names, and profile pictures. Without
     /// it: the internet, through the fetcher that refuses what is not a public host.
     #[must_use]
@@ -129,6 +130,15 @@ impl CoreBuilder {
         self
     }
 
+    /// Where this device's radios are plugged in, for pairing: its USB serial ports, its Bluetooth. Without it:
+    /// nowhere, and no radio is paired or opened.
+    #[must_use]
+    pub fn radio_ports(mut self, ports: RadioPortsState) -> Self {
+        self.radio_ports = ports;
+        self
+    }
+
+    /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
             runtime,
@@ -140,6 +150,7 @@ impl CoreBuilder {
             update_source,
             people,
             signer_relays,
+            radio_ports,
         } = self;
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
@@ -208,6 +219,7 @@ impl CoreBuilder {
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
+            radio_ports,
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -232,6 +244,7 @@ impl Core {
                 .iter()
                 .map(|relay| (*relay).to_owned())
                 .collect(),
+            radio_ports: RadioPortsState::default(),
         }
     }
 
@@ -386,6 +399,10 @@ impl Core {
 
     pub fn searches(&self) -> &AppSearches {
         &self.0.searches
+    }
+
+    pub fn radio_ports(&self) -> &RadioPortsState {
+        &self.0.radio_ports
     }
 }
 

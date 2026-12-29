@@ -12,24 +12,23 @@ use tauri::AppHandle;
 
 use crate::radio::RadioError;
 use crate::radio::ble::BluetoothProblem;
+use crate::radio::scope::RadioPortsState;
 
-/// Where radios are paired on this device, managed in the setup before anything asks: the phone's Bluetooth; on a Mac
-/// its USB serial ports and its Bluetooth (#1045). (The setup runs on the main thread, where waiting for the plugin to
-/// say whether the phone has Bluetooth Low Energy could hang; a phone without it is told so when it scans.) Nothing
-/// here touches Bluetooth: the system asks for it when the user first looks for radios. On Windows and Linux the state
-/// was managed with the app (`RadioPortsState::system`).
-pub(crate) fn launch(app: &AppHandle) {
+/// Where radios are paired on this device, made in the setup for the core, before anything asks: the phone's
+/// Bluetooth; on a Mac its USB serial ports and its Bluetooth (#1045); on Windows and Linux the USB serial ports
+/// (`RadioPortsState::system`). (The setup runs on the main thread, where waiting for the plugin to say whether the
+/// phone has Bluetooth Low Energy could hang; a phone without it is told so when it scans.) Nothing here touches
+/// Bluetooth: the system asks for it when the user first looks for radios.
+pub(crate) fn launch(app: &AppHandle) -> RadioPortsState {
     // The radio's modules write the radio log from now on (#498).
     crate::radio::install_radio_log();
     #[cfg(any(mobile, target_os = "macos"))]
-    {
+    let ports = {
         use std::sync::Arc;
 
-        use tauri::Manager;
         use tauri_plugin_radio::RadioLinkExt;
 
         use crate::radio::ble::BluetoothPorts;
-        use crate::radio::scope::RadioPortsState;
 
         // Each line to the system's log too, in order: logcat under `PeoplesRadio` on Android, the unified log under
         // `chat.peoples.radio` on iOS and macOS. A line the system's log didn't take is not written about: that line
@@ -50,23 +49,27 @@ pub(crate) fn launch(app: &AppHandle) {
         ))));
         // An Android phone also takes a radio on its USB port (#1072); an iPhone gives apps no way to one.
         #[cfg(target_os = "android")]
-        app.manage(RadioPortsState(Some(Arc::new(
-            crate::radio::ComputerPorts::new(
-                Arc::new(crate::radio::cable::CablePorts::new(Arc::new(
-                    plugin::PluginUsb(app.clone()),
-                ))),
-                bluetooth,
-            ),
+        let ports = RadioPortsState(Some(Arc::new(crate::radio::ComputerPorts::new(
+            Arc::new(crate::radio::cable::CablePorts::new(Arc::new(
+                plugin::PluginUsb(app.clone()),
+            ))),
+            bluetooth,
         ))));
         #[cfg(target_os = "ios")]
-        app.manage(RadioPortsState(Some(bluetooth)));
+        let ports = RadioPortsState(Some(bluetooth));
         #[cfg(target_os = "macos")]
-        app.manage(RadioPortsState(Some(Arc::new(
-            crate::radio::ComputerPorts::new(Arc::new(crate::radio::SerialPorts), bluetooth),
+        let ports = RadioPortsState(Some(Arc::new(crate::radio::ComputerPorts::new(
+            Arc::new(crate::radio::SerialPorts),
+            bluetooth,
         ))));
-    }
+        ports
+    };
     #[cfg(not(any(mobile, target_os = "macos")))]
-    let _ = app;
+    let ports = {
+        let _ = app;
+        RadioPortsState::system()
+    };
+    ports
 }
 
 /// The radio error for what the native side refused with: its code (plugins/radio/android/…/RadioPolicy.kt,
