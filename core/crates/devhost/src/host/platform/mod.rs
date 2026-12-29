@@ -9,6 +9,7 @@ mod clipboard;
 mod notifications;
 mod picker;
 mod push;
+mod radio;
 mod shell;
 mod system;
 mod updater;
@@ -31,6 +32,7 @@ use pc_domain::{
         platform::PhoneSystem,
         push::{DeviceEvent, Permission, Unavailable},
     },
+    radio::MockMesh,
     updates::{UpdateSource, UpdatesOff},
 };
 use picker::{Library, Picker};
@@ -356,13 +358,14 @@ pub(crate) struct Equipped {
 
 /// Gives the core what the device has: the system itself, the build's updater and its engine for calls; on a computer
 /// its shell, and on a phone its notifications and, in a build with push, its push service. `folder` is the person's
-/// own, `relay` and `media` the world's.
+/// own; `relay`, `media` and the radios' `mesh` are the world's.
 pub(crate) fn equip(
     builder: CoreBuilder,
     options: Options,
     folder: &Path,
     relay: &str,
     media: &FakeMedia,
+    mesh: &MockMesh,
 ) -> Equipped {
     let system = Arc::new(System::of(options.device, options.link));
     let updater = options.updater.map(|checks| {
@@ -380,7 +383,9 @@ pub(crate) fn equip(
     } else {
         Arc::new(NoEngine)
     };
-    let builder = builder.media_engine(engine);
+    let builder = builder
+        .media_engine(engine)
+        .radio_ports(radio::near(options.device, mesh));
     // Only an Apple system counts the changes of its clipboard.
     let clipboard = Clipboard::default();
     let counted = matches!(

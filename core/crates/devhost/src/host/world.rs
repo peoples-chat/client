@@ -16,6 +16,7 @@ use pc_domain::{
     api::app::AppInfo,
     calls::fake_media::FakeMedia,
     ports::{CoreEvent, EventSink},
+    radio::MockMesh,
 };
 use pc_marmot::runtime::{
     AppRuntime, MarmotHost, RuntimeOwner,
@@ -98,6 +99,8 @@ pub(crate) struct Shared {
     media_server: MediaServer,
     /// What carries their calls to each other: nothing is heard, and no microphone is opened.
     calls: FakeMedia,
+    /// The air their radios share.
+    radios: MockMesh,
 }
 
 impl Shared {
@@ -108,6 +111,7 @@ impl Shared {
                 .await
                 .map_err(|error| format!("the world's media server did not start: {error}"))?,
             calls: FakeMedia::network(),
+            radios: MockMesh::new(),
         })
     }
 }
@@ -160,8 +164,15 @@ impl Person {
             .device_folder(Some(data))
             .cache_folder(Some(cache));
         let builder = reach::within(builder, relay);
-        let (core, wires) =
-            platform::equip(builder, options, folder.path(), relay, &shared.calls).build();
+        let (core, wires) = platform::equip(
+            builder,
+            options,
+            folder.path(),
+            relay,
+            &shared.calls,
+            &shared.radios,
+        )
+        .build();
         core.start();
         Ok(Self {
             name: name.to_owned(),
@@ -548,6 +559,122 @@ mod tests {
                 let world = World::make("new", options).await.expect("a world");
                 let now = world.page.ask("background_connection", json!({})).await;
                 assert_eq!(now, Ok(status(false, false, false)), "{other}");
+                world.end().await;
+            }
+        });
+    }
+
+    /// A device has radios near it, none paired. On a Mac the page finds its radio on a USB port and over Bluetooth,
+    /// pairs it on the cable, and has it connected; the serial adapter beside it does not answer as a radio.
+    #[test]
+    fn a_mac_finds_its_radio_on_the_cable_and_over_bluetooth_and_pairs_it() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let mine = scope_of(me, &created["account"]["label"]).await;
+            let state = || me.ask("radio_state", json!({ "scopeId": mine }));
+            let before = state().await.expect("a state");
+            assert_eq!(before["radio"], Value::Null, "{before}");
+            assert_eq!(before["canPair"], true);
+            assert_eq!(before["pairsBy"], json!(["usb", "bluetooth"]));
+
+            let ports = |link: Value| me.ask("radio_ports", json!({ "scopeId": mine, "link": link }));
+            let paths = |listed: Value| -> Vec<String> {
+                let listed = listed.as_array().expect("ports").clone();
+                let path = |port: Value| port["path"].as_str().expect("a path").to_owned();
+                listed.into_iter().map(path).collect()
+            };
+            let cable = ["/dev/cu.usbmodem1101", "/dev/cu.usbserial-0001"];
+            let over_usb = ports(json!("usb")).await.expect("listed");
+            assert_eq!(over_usb[0]["description"], "T1000-E", "{over_usb}");
+            assert_eq!(over_usb[0]["link"], "usb");
+            assert_eq!(paths(over_usb), cable);
+            // The nearer one first.
+            let scan = ports(json!("bluetooth")).await.expect("listed");
+            let found = json!({
+                "path": "ble:C8:2B:96:0A:4F:2A", "description": "MeshCore-4F2A", "link": "bluetooth",
+                "signalDbm": -58,
+            });
+            assert_eq!(scan[0], found);
+            assert_eq!(scan[1]["description"], "MeshCore-91C7", "{scan}");
+            assert_eq!(scan.as_array().map(Vec::len), Some(2));
+            let every = paths(ports(Value::Null).await.expect("listed"));
+            assert_eq!(every.len(), 4, "{every:?}");
+
+            let pair = |path: &str| me.ask("pair_radio", json!({ "scopeId": mine, "path": path }));
+            let refused = pair(cable[1]).await.expect_err("no radio answers there");
+            assert!(refused.contains("pair_radio was refused"), "{refused}");
+            pair(cable[0]).await.expect("paired");
+            let radio = until("the radio is connected", || async {
+                let state = state().await.ok()?;
+                Some(state["radio"].clone()).filter(|radio| radio["connected"] == true)
+            })
+            .await;
+            assert_eq!(radio["name"], "MeshCore-4F2A", "{radio}");
+            assert_eq!(radio["mesh"], "meshcore");
+            assert_eq!(radio["port"], cable[0]);
+            assert_eq!(radio["link"], "usb");
+            assert_eq!(radio["expectedPreset"], true);
+            world.end().await;
+        });
+    }
+
+    /// A phone finds its radios over Bluetooth and pairs one; an Android phone has its own on the cable too, and a
+    /// computer that is no Mac has the cable alone.
+    #[test]
+    fn a_phone_pairs_a_radio_over_bluetooth_and_other_devices_pair_by_what_they_have() {
+        crate::host::testing::runtime().block_on(async {
+            for (asked, pairs_by, own) in [
+                (
+                    json!({ "phone": "ios" }),
+                    json!(["bluetooth"]),
+                    "ble:C8:2B:96:0A:4F:2A",
+                ),
+                (
+                    json!({ "phone": "android" }),
+                    json!(["usb", "bluetooth"]),
+                    "usb:/dev/bus/usb/001/002",
+                ),
+                (
+                    json!({ "computer": "linux" }),
+                    json!(["usb"]),
+                    "/dev/cu.usbmodem1101",
+                ),
+            ] {
+                let options = Options::read(&asked).expect("options");
+                let world = World::make("new", options).await.expect("a world");
+                let me = &world.page;
+                let created = me
+                    .ask("create_identity", json!({ "profile": null }))
+                    .await
+                    .expect("an account");
+                let mine = scope_of(me, &created["account"]["label"]).await;
+                let state = || me.ask("radio_state", json!({ "scopeId": mine }));
+                assert_eq!(
+                    state().await.expect("a state")["pairsBy"],
+                    pairs_by,
+                    "{asked}"
+                );
+                me.ask("pair_radio", json!({ "scopeId": mine, "path": own }))
+                    .await
+                    .expect("paired");
+                let radio = until("the radio is connected", || async {
+                    let state = state().await.ok()?;
+                    Some(state["radio"].clone()).filter(|radio| radio["connected"] == true)
+                })
+                .await;
+                assert_eq!(radio["name"], "MeshCore-4F2A", "{asked}: {radio}");
+                assert_eq!(radio["port"], own, "{asked}");
+                me.ask("forget_radio", json!({ "scopeId": mine }))
+                    .await
+                    .expect("forgotten");
+                assert_eq!(state().await.expect("a state")["radio"], Value::Null);
                 world.end().await;
             }
         });

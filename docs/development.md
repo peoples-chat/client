@@ -145,7 +145,8 @@ the system's panel; drop or paste a file of your own. On a phone it gives a phot
 of a photo library (`&photos=limited` or `denied`), and a picture's Save to phone puts it there (`&save=denied` or
 `failed`): turn on the browser's device toolbar, since the page offers these only with a touch screen. A key you copy
 in a world is on a clipboard of that world, not on this computer's: the app says it is copied, and nothing can be pasted.
-A file you save goes to a folder of the world's user, which is deleted with the world. `?previews` turns link previews on; a link to one of the fake's pages
+A file you save goes to a folder of the world's user, which is deleted with the world. A radio is there to pair in
+the settings (a mock one; nothing is sent on air). `?previews` turns link previews on; a link to one of the fake's pages
 (`https://example.com/recipes/bread`) then has a card. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 
