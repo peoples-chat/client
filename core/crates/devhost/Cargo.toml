@@ -20,6 +20,6 @@ marmot-app = { workspace = true }
 # The runtime a test's core is over.
 pc-marmot = { path = "../marmot" }
 # A relay on this machine and a runtime's configuration for a test.
-pc-testkit = { path = "../testkit" }
+pc-testkit = { path = "../testkit", features = ["kit"] }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

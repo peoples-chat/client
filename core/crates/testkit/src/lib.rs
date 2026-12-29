@@ -6,7 +6,9 @@
 //! to the compiler than the one this crate links, so a double from here would not fit the types under test. The mock
 //! radios stay because they are written against the radio's own checks, which are not public.
 //!
-//! Nothing of this is in the app.
+//! Nothing of this is in the app. Everything here is behind the feature `kit`, which who uses the kit turns on: see
+//! Cargo.toml for why a build that selects this crate without it must get nothing.
+#![cfg(feature = "kit")]
 
 pub mod two_clients;
 

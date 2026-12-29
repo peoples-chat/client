@@ -201,7 +201,7 @@ tempfile = "3.27.0"
 # subscriptions read from a scripted one (subscriptions::testing).
 pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
 # A client of the two-client tests, for a Mac's picker and encoder into a draft (media/write/draft_tests.rs).
-pc-testkit = { path = "../core/crates/testkit" }
+pc-testkit = { path = "../core/crates/testkit", features = ["kit"] }
 # A chat row as MDK gives it, for the tests of the areas that are still here.
 pc-domain = { path = "../core/crates/domain", features = ["test-support"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }

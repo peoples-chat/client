@@ -91,7 +91,7 @@ pc-domain = { path = ".", features = ["test-support"] }
 pc-media = { path = "../media", features = ["test-support"] }
 # The relay the tests of the commands run over (api/*_tests.rs): the one of the two-client tests, which can be made to
 # refuse, to stall and to go offline. The kit names nothing of this crate, so there is no circle.
-pc-testkit = { path = "../testkit" }
+pc-testkit = { path = "../testkit", features = ["kit"] }
 peoples-chat-fake-radio = { path = "../fake-radio" }
 # To open an account's database in the two-device test of #466 and take a chat's media secrets away, as on a device that
 # never kept them (api/devices_tests.rs). MDK links the same version (SQLCipher through its patched libsqlite3-sys).

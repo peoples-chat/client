@@ -5634,6 +5634,7 @@ dependencies = [
  "pc-calls",
  "pc-marmot",
  "pc-meshcore",
+ "pc-testkit",
  "storage-sqlite",
  "tempfile",
  "tokio",
