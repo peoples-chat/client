@@ -194,6 +194,22 @@
         "tokio"
       ],
       "devDependencies": []
+    },
+    "devhost": {
+      "dependencies": [
+        "pc-domain",
+        "serde",
+        "serde_json"
+      ],
+      "devDependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-app",
+        "pc-marmot",
+        "pc-testkit",
+        "tempfile",
+        "tokio"
+      ]
     }
   },
   "shell": {

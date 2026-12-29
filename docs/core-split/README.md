@@ -201,9 +201,8 @@ impl Core {
 ```
 
 ```rust
-// core/crates/domain/src/api/conversation.rs  (the shape; the macro is the subject of spike S1)
-api! {
-    area conversation;
+// core/crates/domain/src/api/conversation.rs  (the shape; spike S1 made the macro, see section 10)
+api! { $ conversation as conversation_api;
 
     /// Sends text. Answers once the message is stored here.
     async fn send_text(core, scope_id: U64Text, group_id_hex: String, text: String,
@@ -371,7 +370,7 @@ paths too; those are Brian's to change, and each package lists them in its pull 
 | P0.1 | Commit this folder. Add the decisions of section 2 to `docs/designs/DECISIONS.md` | agent | | on `main` |
 | P0.2 | Remove the untracked folder `core/` at the root of the checkout. It holds build output of the proof of concept (`core/fuzz/target/`), nothing tracked | Brian, on each machine | | `git status --ignored` shows no `core/` |
 | P0.3 | Guards G3 to G7 (section 7), each with today's number as its ceiling | agent | P0.1 | the guards pass and fail when a number is raised |
-| P0.4 | Spike S1: the command table (section 10) | agent, reviewed | P0.1 | the spike's questions are answered in its pull request; nothing merged into the app |
+| P0.4 | Spike S1: the command table (section 10). Done: the answers are in section 10, and the spike's branch has the macro, seven commands of three areas made from it, and the dispatcher of `pc-devhost` | agent, reviewed | P0.1 | the spike's questions are answered in its pull request; nothing merged into the app |
 | P0.5 | Spike S2: a world of the dev host in time (section 10) | agent, reviewed | P0.1 | the same |
 | P0.6 | A front-end-only pull request skips the Rust job in CI (section 8). Independent of all else | Brian | | such a pull request runs no Rust job |
 | P0.7 | `docs/wall-plan.md`, section 5, is brought in line with this spec: the wall's back end is built in the core, its commands are entries of the command table, and `src/backend/wall.ts` goes when they are in `bindings.ts` ([inventory.md](inventory.md#the-wall)) | agent | P0.1 | the plan names `core/` and the table, and no file under `src-tauri/src/` |
@@ -551,6 +550,44 @@ converted commands? Does `dispatch.rs`, which sizes each command's future, still
 (subscriptions) and `app` (plain reads). If a `macro_rules!` macro cannot do it, try a derive-style procedural macro in
 a crate of its own. Fallback if neither is good: write the Tauri wrappers by hand in `pc-tauri`, generate only the
 dispatcher from a list, and let G8 compare the two lists.
+
+Answered on the branch `core-split/spike-s1-command-table`, with `app_info`, `send_text_with_client_token` and the five
+commands of the conversation window:
+
+- **One declaration makes both: yes, with `macro_rules!` alone.** No procedural macro, no new dependency. `api!`
+  (`core/crates/domain/src/api/mod.rs`) reads an area's table and makes a macro that hands the table on to whatever
+  macro it is called with. The shell's `table_commands!` makes the Tauri commands from it, the dev host's `json_calls!`
+  the calls by name. `bindings.ts` is the same byte for byte, and regenerating it changes nothing.
+- **`dispatch.rs` gets its list from the table.** `table_commands!` ends in `area_commands!`, with the names of the
+  area's commands that are not in a table yet beside it, so an area can move one command at a time.
+- **Every shape fits.** The 408 commands of today are six shapes: they wait or not, and answer with a `Result` (360),
+  with something else (40) or with nothing (8). The table tells them apart, and a test in `api/mod.rs` holds the text an
+  adapter gets for each. A `Sink<T>` is a `Box<dyn MessageSink<T>>`: the app gives it its channel, the dev host a
+  function that takes JSON.
+- **A real core answers over JSON.** `pc-devhost`'s test opens a conversation window, sends a message and gets the
+  window's update, with names and JSON only and no Tauri.
+
+What P2.4 has to know:
+
+- **The table is the door's header; the function is beside it.** An entry is a signature and the doc comment that goes
+  into `bindings.ts`. The function of the same name in the same module does the work. rustfmt formats no macro's body,
+  so the functions stay outside it. The signature is written twice, and `api!` checks the two against each other when
+  `pc-domain` alone is compiled: whether it waits, its arguments, its answer, and that what waits is `Send`.
+- **`core` is first, a sink is last.** All thirteen subscriptions of today have their channel as the last argument.
+- **An area's `api` module names again every type its table names.** A type in a table is resolved where an adapter
+  expands it, so an adapter says `use pc_domain::api::<area>::*`.
+- **The core is an argument of its own kind in the app.** `Door` copies the handle out of Tauri's state. It borrows
+  nothing, which the 16 commands that wait and answer without a `Result` need: Tauri refuses those a borrowed `State`.
+- **What a table cannot say goes through a port first.** 50 commands take an `AppHandle`, and 53 arguments are a
+  state that is the shell's (the radio's ports, push, notifications, the desktop, picked files). They move after P2.2.
+- **The build's own values are given.** `app_info` reads `CARGO_PKG_VERSION`, `MDK_VERSION` and `MDK_COMMIT`, which
+  are the app's: `Core::builder` takes them as an `AppInfo`, as it took the version for the updater.
+- **The command tests change with their commands.** A test calls `pc_domain::api::<area>::<name>(&core, …)`, and its
+  kit builds a `Core`. A test of something private to a command's file moves into the core with it.
+  `dispatch.rs`'s test that reads the source for `async fn` reads the tables too.
+- **A table's depth is the compiler's.** `api!` takes one step per entry and per argument, and the default limit is
+  128 steps. The largest areas of today need 97 (`onboarding` with 26 commands, `media_read` with 22). An area that outgrows it is split in two
+  tables, or `pc-domain` raises `recursion_limit`.
 
 **S2. A world in time (P0.5, before P3.1).** Questions: How long does a world take to start from a snapshot (a copy of
 a data folder with its development secrets, and of the relay's events)? How much memory does one hold? How long does one

@@ -8,12 +8,9 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
-    commands::{
-        groups::{
-            command_tests::{Kit, code, settled, wire},
-            group_conversation_snapshot, start_direct_conversation,
-        },
-        messages::send_text_with_client_token,
+    commands::groups::{
+        command_tests::{Kit, code, settled, wire},
+        group_conversation_snapshot, start_direct_conversation,
     },
     groups::{
         GroupConversationSnapshot,
@@ -158,14 +155,13 @@ async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
     let send = || {
         let text = "Still there?".to_owned();
         let token = "after-delete".to_owned();
-        send_text_with_client_token(
+        pc_domain::api::messages::send_text_with_client_token(
+            kit.core().inner(),
             bos,
             chat.clone(),
             text,
             vec![],
             token,
-            kit.runtime(),
-            kit.session(),
         )
     };
     settled(send).await.expect("send");

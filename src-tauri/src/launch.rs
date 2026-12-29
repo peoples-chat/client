@@ -56,7 +56,7 @@ fn build<R: Runtime>(
     let runtime = app.state::<AppRuntime>().inner().clone();
     Core::builder(
         runtime,
-        env!("CARGO_PKG_VERSION"),
+        crate::commands::app::about(),
         Arc::new(Front(app.clone())),
     )
     .device_folder(app.path().app_data_dir().ok())

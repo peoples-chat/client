@@ -5444,6 +5444,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pc-devhost"
+version = "0.1.0"
+dependencies = [
+ "cgka-traits",
+ "hex",
+ "marmot-app",
+ "pc-domain",
+ "pc-marmot",
+ "pc-testkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "pc-domain"
 version = "0.1.0"
 dependencies = [

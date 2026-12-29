@@ -29,7 +29,6 @@ use crate::{
         testing::{self, MemorySecretStore},
     },
     scope::ScopeAccount,
-    subscriptions::SubscriptionRegistry,
 };
 
 /// A key that has published nothing.
@@ -54,12 +53,12 @@ impl Kit {
         let config = testing::config(vec![relay.url().to_owned()], MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         owner.start().await.expect("start");
-        let session = SessionState::new(SubscriptionRegistry::new(owner.subscribe()));
         let app = mock_builder()
             .manage(owner.clone())
-            .manage(session)
             .build(mock_context(noop_assets()))
             .expect("build");
+        // The session and the rest of the core's state, as the app has them.
+        crate::launch::core_with(app.handle(), Err(crate::updates::UpdatesOff::NotInBuild));
         Self {
             _app_data: app_data,
             relay,
@@ -96,6 +95,10 @@ impl Kit {
         let session = self.session();
         let scope = session.activate(session.request(), account.clone()).await;
         scope.expect("activate").id().wire()
+    }
+
+    pub(crate) fn core(&self) -> State<'_, pc_domain::Core> {
+        self.app.state()
     }
 
     pub(crate) fn runtime(&self) -> State<'_, AppRuntime> {

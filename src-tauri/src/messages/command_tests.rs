@@ -26,14 +26,13 @@ impl Kit {
     }
 
     async fn send_text(&self, text: &str, tags: Vec<Vec<String>>, token: &str) -> Sent {
-        send_text_with_client_token(
+        pc_domain::api::messages::send_text_with_client_token(
+            self.core(),
             self.scope_id(),
             self.group_hex().to_uppercase(),
             text.to_owned(),
             tags,
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
@@ -775,14 +774,13 @@ async fn messages_sent_at_once_keep_their_order_on_both_sides() {
     // One after the other, without a pause: MDK alone would give most of them the same second.
     let texts = ["one", "two", "three", "four"];
     for text in texts {
-        send_text_with_client_token(
+        pc_domain::api::messages::send_text_with_client_token(
+            kit.core(),
             kit.scope_id(),
             group_hex.clone(),
             text.to_owned(),
             vec![],
             text.to_owned(),
-            kit.app.state(),
-            kit.app.state(),
         )
         .await
         .expect("sent");
@@ -866,14 +864,13 @@ async fn an_answer_at_once_comes_after_what_it_answers_on_both_sides() {
         .send_message(&peer, &group, b"Buy my coins".to_vec());
     sent.await.expect("send");
     until(|| preview_of(&account).as_deref() == Some("Buy my coins")).await;
-    send_text_with_client_token(
+    pc_domain::api::messages::send_text_with_client_token(
+        kit.core(),
         kit.scope_id(),
         group_hex.clone(),
         "Who is this?".to_owned(),
         vec![],
         "answer".to_owned(),
-        kit.app.state(),
-        kit.app.state(),
     )
     .await
     .expect("sent");
