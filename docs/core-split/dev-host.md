@@ -150,27 +150,36 @@ either holds or fails the command with `intercept.ts`, which is what the screen 
 
 ## The platform
 
-A world is made with a platform, which sets the fake of each port. This replaces the part of the fake that plays a
-phone or a computer.
+A world is made with options, which set the double of each port. This replaces the part of the fake that plays a phone
+or a computer.
 
-| Address today | Option | The fake of |
+The options are the other parameters of the page's address, in the words today's fake reads
+(`src/backend/fake/fromUrl.ts`). The page sends them as they are (`/?phone=android` is `{ "phone": "android" }`), and
+the dev host reads them (`core/crates/devhost/src/host/platform/`). So an address means the same world with either
+back end, and the page has no rule about devices. An option the dev host does not have, or a value it does not know,
+is refused by name and no world is made: the page would otherwise show another device than its address says. A world
+that is asked for again with other options is refused too.
+
+| Address | The double of | Since |
 | --- | --- | --- |
-| `/?phone`, `/?phone=android` | `platform: "ios"`, `"android"` | every port |
-| `/?computer=linux`, `windows` | `platform: "linux"`, `"windows"`; `"macos"` at first | every port |
-| `/?phone&notifications=denied`, `granted` | `notifications` | `Notifier` |
-| `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `photos`, `save` | `Picker` |
-| `/?dialog`, `/?dialog=long-video` | `dialog` | `Picker` |
-| `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase` | `push` | `PushDevice` |
-| `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others | `update`, `updater` | `Updater` |
-| `/?calls=none` | `calls: "none"` | no media engine |
-| `/?previews` | `previews` | a setting, and `Fetch` answers the pages the tests name |
-| `/?diagnostics=ask` | `diagnostics` | a setting |
-| a paired radio, a contact in range | `radio` | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` |
-| the lock, Touch ID | `owner` | `OwnerAuth` |
-| going offline | `host.network.offline()` | `Network` |
+| `/?phone`, `/?phone=android` | `Platform`, `OwnerAuth`; no `DesktopShell` | P3.2a |
+| `/?computer=linux`, `windows`; a Mac at first | `Platform`, `OwnerAuth`, `DesktopShell`, with the user's Downloads and Documents in the world's folder | P3.2a |
+| `/?phone&notifications=denied`, `granted` | `Notifier`, `PermissionAsker` | |
+| `/?phone&photos=limited`, `denied`; `/?phone&save=denied`, `failed` | `Picker` | |
+| `/?dialog`, `/?dialog=long-video` | `Picker` | |
+| `/?phone&pushBuild`, `=no-token`, `=token-fails`, `=no-play`, `=no-firebase` | `PushDevice` | |
+| `/?update=0.2.0`, `fail`; `/?updater=noKey` and the others | `Updater` | |
+| `/?calls=none` | no media engine | |
+| `/?previews` | a setting, and `Fetch` answers the pages the tests name | |
+| `/?diagnostics=ask` | a setting | |
+| a paired radio, a contact in range | `BleCentral`, `UsbHost`, `RadioPorts` over `fake-radio` | |
+| the lock, Touch ID | `OwnerAuth`: at first the owner is there and confirms | |
+| going offline | `Network`, by the control `host.network.offline()` | |
 
-The fakes are in `core/crates/devhost/src/host/platform/`, one file for each port. They are the scripted implementations of
-`pc-testkit`, with options.
+The doubles are in `core/crates/devhost/src/host/platform/`. Where `pc-domain` has a scripted double of a port for its
+own tests (`ports::<port>::testing::Scripted`, behind its feature `test-support`), the dev host gives the core that
+one, with the options' answers. A world's core is built as the app builds its own (`src-tauri/src/launch.rs`): the
+same folders for its data and its cache, and the same calls after it is built.
 
 ## Component tests
 

@@ -5454,6 +5454,7 @@ dependencies = [
 name = "pc-devhost"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "cgka-traits",
  "futures-util",
  "hex",

@@ -4,6 +4,7 @@
 //! relay. Nothing of it is in the app.
 
 mod events;
+mod platform;
 mod scenarios;
 mod server;
 mod world;

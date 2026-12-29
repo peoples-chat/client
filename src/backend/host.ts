@@ -6,12 +6,17 @@ import type { Backend, EventName, EventPayload, SubscriptionMessage } from "./ba
 import { commands } from "./bindings";
 import { remoteGif } from "./tauri";
 
-/** Where the dev host listens, the page's world, and the scenario to make the world of when there is none yet. */
+/** Where the dev host listens, the page's world, and what to make the world of when there is none yet. */
 export interface HostAddress {
   /** `http://127.0.0.1:<port>`. */
   origin: string;
   world: string;
   scenario: string;
+  /**
+   * The other parameters of the page's address, as they are: `/?phone=android` is `{ phone: "android" }`. The dev host
+   * reads them (core/crates/devhost/src/host/platform), not the page: which device a world is, is the back end's.
+   */
+  options: Record<string, string>;
 }
 
 /** What the dev host sends: an answer to a call, an event, or a message of a subscription. */
@@ -50,11 +55,13 @@ export function hostAddress(search: string, builtIn: string | undefined, newWorl
   const scenario = asked.get(scenarioParameter) ?? "new";
   const named = asked.get(worldParameter);
   const world = named || newWorld();
+  const own = [hostParameter, worldParameter, scenarioParameter];
+  const options = Object.fromEntries([...asked].filter(([name]) => !own.includes(name)));
   if (!named) asked.set(worldParameter, world);
-  return { host: { origin: `http://127.0.0.1:${port}`, world, scenario }, search: named ? null : `?${asked}` };
+  return { host: { origin: `http://127.0.0.1:${port}`, world, scenario, options }, search: named ? null : `?${asked}` };
 }
 
-export function createHostBackend({ origin, world, scenario }: HostAddress): Backend {
+export function createHostBackend({ origin, world, scenario, options }: HostAddress): Backend {
   const calls = new Map<number, Call>();
   const listeners = new Map<string, Set<(payload: never) => void>>();
   const channels = new Map<string, (message: never) => void>();
@@ -65,7 +72,7 @@ export function createHostBackend({ origin, world, scenario }: HostAddress): Bac
   const socket: Promise<WebSocket> = fetch(base, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ scenario }),
+    body: JSON.stringify({ scenario, options }),
   }).then(async (made) => {
     if (!made.ok) throw new Error(`The dev host made no world: ${await made.text()}`);
     // For whoever tries the app by hand: the others in this world, whose profile IDs New chat finds on its relay.

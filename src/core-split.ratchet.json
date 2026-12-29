@@ -235,6 +235,7 @@
     },
     "devhost": {
       "dependencies": [
+        "async-trait",
         "futures-util",
         "http-body-util",
         "hyper",

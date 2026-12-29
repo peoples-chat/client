@@ -13,6 +13,7 @@ workspace = "../../../src-tauri"
 # neither MDK's test features nor a program it does not ship. `npm run dev:host` asks for the feature.
 [features]
 host = [
+    "dep:async-trait",
     "dep:futures-util",
     "dep:http-body-util",
     "dep:hyper",
@@ -22,6 +23,7 @@ host = [
     "dep:tempfile",
     "dep:tokio",
     "dep:tokio-tungstenite",
+    "pc-domain/test-support",
 ]
 
 [[bin]]
@@ -34,11 +36,14 @@ name = "program"
 required-features = ["host"]
 
 [dependencies]
+# With `host` also its feature `test-support`: the scripted doubles of its ports, which a world's page is given.
 pc-domain = { path = "../domain" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The server: HTTP for making a world and for its pictures, a WebSocket for the page's calls. All of these are in the
 # lockfile already, at these versions, for the relays MDK talks to.
+# The ports of the core that a world's doubles answer are async traits.
+async-trait = { version = "0.1", optional = true }
 futures-util = { version = "0.3", optional = true }
 http-body-util = { version = "0.1", optional = true }
 hyper = { version = "1", features = ["http1", "server"], optional = true }

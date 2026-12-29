@@ -24,7 +24,11 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::mpsc;
 
-use super::{events, scenarios};
+use super::{
+    events,
+    platform::{self, Device, Options},
+    scenarios,
+};
 use crate::{Outbox, call};
 
 /// How long making an account may take until its relay lists and first key package are on the world's relay.
@@ -84,7 +88,8 @@ impl EventSink for ToThePage {
     }
 }
 
-/// One person's app, without a page: a core over a runtime with its own folder and its own secrets, kept in memory.
+/// One person's app: a core over a runtime with its own folder and its own secrets, kept in memory. The page's own, or
+/// somebody else's, which has no page.
 pub(crate) struct Person {
     pub(crate) name: String,
     pub(crate) core: Core,
@@ -95,17 +100,37 @@ pub(crate) struct Person {
 }
 
 impl Person {
-    async fn start(name: &str, relay: &str, events: Arc<dyn EventSink>) -> Result<Self, String> {
+    async fn start(
+        name: &str,
+        relay: &str,
+        events: Arc<dyn EventSink>,
+        device: Device,
+    ) -> Result<Self, String> {
         let folder =
             tempfile::tempdir().map_err(|error| format!("a folder for {name}: {error}"))?;
+        // What the app has from its system: a folder for its data, one for what it can make again, and its user's.
+        let [data, cache] = ["data", "cache"].map(|part| folder.path().join(part));
+        for made in [&data, &cache]
+            .into_iter()
+            .cloned()
+            .chain(platform::USER_FOLDERS.map(|part| folder.path().join(part)))
+        {
+            std::fs::create_dir(&made).map_err(|error| format!("a folder for {name}: {error}"))?;
+        }
         // Nothing but the world's relay, and never the system's keychain.
         let config = testing::config(vec![relay.to_owned()], MemorySecretStore::default());
-        let owner = RuntimeOwner::new(MarmotHost::new(Some(folder.path().to_owned()), config));
+        let owner = RuntimeOwner::new(MarmotHost::new(Some(data.clone()), config));
         owner
             .start()
             .await
             .map_err(|error| format!("{name}'s runtime did not start: {error:?}"))?;
-        let core = Core::builder(owner.clone(), about(), events).build();
+        // As the app builds its core (src-tauri/src/launch.rs), with a double where the app has its system.
+        let builder = Core::builder(owner.clone(), about(), events)
+            .device_folder(Some(data))
+            .cache_folder(Some(cache));
+        let core = platform::equip(builder, device, folder.path()).build();
+        // A computer's shell is there: its user's choices are read, and the tray and the menu bar are drawn.
+        pc_domain::session::desktop::open(&core);
         core.start();
         Ok(Self {
             name: name.to_owned(),
@@ -176,6 +201,8 @@ fn about() -> AppInfo {
 pub(crate) struct World {
     /// The scenario it was made of.
     pub(crate) scenario: String,
+    /// What it was made with besides.
+    pub(crate) options: Options,
     /// The person whose app the page is.
     pub(crate) page: Person,
     pub(crate) sockets: Arc<Sockets>,
@@ -194,7 +221,9 @@ impl Empty {
     pub(crate) async fn person(&mut self, name: &str) -> Result<&mut Person, String> {
         // Nobody listens to what another person's core tells: they have no page.
         let nobody: Arc<dyn EventSink> = Arc::new(|_: CoreEvent| {});
-        let person = Person::start(name, self.relay.url(), nobody).await?;
+        // On a Mac, as a world's page is unless it says otherwise.
+        let device = Options::default().device;
+        let person = Person::start(name, self.relay.url(), nobody, device).await?;
         self.others.push(person);
         Ok(self.others.last_mut().expect("just added"))
     }
@@ -202,7 +231,7 @@ impl Empty {
 
 impl World {
     /// A new world of that scenario. Its relay is on this machine, on a port of its own.
-    pub(crate) async fn make(scenario: &str) -> Result<Self, String> {
+    pub(crate) async fn make(scenario: &str, options: Options) -> Result<Self, String> {
         let mut empty = Empty {
             relay: TestRelay::start().await,
             others: Vec::new(),
@@ -210,9 +239,10 @@ impl World {
         scenarios::fill(scenario, &mut empty).await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page = Person::start("me", empty.relay.url(), told).await?;
+        let page = Person::start("me", empty.relay.url(), told, options.device).await?;
         Ok(Self {
             scenario: scenario.to_owned(),
+            options,
             page,
             sockets,
             others: empty.others,

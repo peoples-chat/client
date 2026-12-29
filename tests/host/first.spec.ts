@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app in a plain browser with the real core behind it: what P3.1 of docs/core-split/README.md is done with.
 import { expect, test } from "./fixtures.ts";
+import { signUp } from "./steps.ts";
 
 test("a person signs up, starts a chat with somebody on the relay, and sends", async ({ page, world }) => {
   const ana = world.people.find((person) => person.name === "Ana");
   expect(ana?.npub).toMatch(/^npub1/);
   await page.goto(`/${world.search}`);
 
-  // Sign up: keys are made, and the profile, the relay lists and a key package are published on the world's relay.
-  await page.getByTestId("create-account").click();
-  await page.getByTestId("name").fill("Mia");
-  await page.getByTestId("continue").click();
-  // A phone's sign-up has a second step, "Bring your people"; a computer's does not.
-  const later = page.getByTestId("bring-people-later");
-  await expect(page.getByTestId("shell").or(later)).toBeVisible();
-  if (await later.isVisible()) await later.click();
-  await expect(page.getByTestId("shell")).toBeVisible();
+  await signUp(page, "Mia");
 
   // Start a chat with Ana, found by her profile ID on the relay.
   await page.getByTestId("new-chat").click();
@@ -49,13 +42,7 @@ test("a page that names no world chooses one, and keeps it in its address", asyn
   const world = new URL(page.url()).searchParams.get("world");
   expect(world).toMatch(/^[0-9a-f-]{36}$/);
 
-  await page.getByTestId("create-account").click();
-  await page.getByTestId("name").fill("Mia");
-  await page.getByTestId("continue").click();
-  const later = page.getByTestId("bring-people-later");
-  await expect(page.getByTestId("shell").or(later)).toBeVisible();
-  if (await later.isVisible()) await later.click();
-  await expect(page.getByTestId("shell")).toBeVisible();
+  await signUp(page, "Mia");
 
   // Loaded again, it is the same world's page: Mia has her account.
   await page.reload();

@@ -95,6 +95,13 @@ async fn make_world(port: u16, id: &str) -> Answer {
     request(port, "PUT", &path, &[], r#"{ "scenario": "new" }"#).await
 }
 
+/// A world of the scenario `new` with those options, which are the parameters of its page's address.
+async fn make_world_as(port: u16, id: &str, options: Value) -> Answer {
+    let path = format!("/worlds/{id}");
+    let asked = json!({ "scenario": "new", "options": options }).to_string();
+    request(port, "PUT", &path, &[], &asked).await
+}
+
 /// A page's socket.
 struct Page {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
@@ -386,6 +393,100 @@ fn a_world_answers_as_the_app_does_until_it_is_ended() {
         assert_eq!(request(port, "DELETE", &world, &[], "").await.status, 204);
         assert_eq!(request(port, "DELETE", &world, &[], "").await.status, 404);
         assert_eq!(request(port, "GET", &avatar, &[], "").await.status, 404);
+    });
+}
+
+#[test]
+fn a_world_is_the_device_its_address_says() {
+    on_the_runtime(async {
+        let port = host().await;
+        let touch_id = json!({ "available": true, "biometry": "touchId" });
+        let face_id = json!({ "available": true, "biometry": "faceId" });
+        let passcode = json!({ "available": true, "biometry": "none" });
+        let nothing = json!({ "available": false, "biometry": "none" });
+        let devices = [
+            // At first a Mac, as the fake is.
+            (json!({}), Value::Null, json!("macos"), touch_id),
+            (
+                json!({ "computer": "linux" }),
+                Value::Null,
+                json!("linux"),
+                nothing,
+            ),
+            (
+                json!({ "computer": "windows" }),
+                Value::Null,
+                json!("windows"),
+                passcode.clone(),
+            ),
+            (json!({ "phone": "" }), json!("ios"), Value::Null, face_id),
+            (
+                json!({ "phone": "android" }),
+                json!("android"),
+                Value::Null,
+                passcode,
+            ),
+        ];
+        for (number, (options, phone, computer, lock)) in devices.into_iter().enumerate() {
+            let id = format!("a-world-on-device-{number}");
+            let made = make_world_as(port, &id, options.clone()).await;
+            assert_eq!(made.status, 201, "{options}");
+            let mut page = Page::open(port, &id).await;
+            assert_eq!(
+                page.ask("phone_system", Value::Null).await,
+                phone,
+                "{options}"
+            );
+            assert_eq!(
+                page.ask("desktop_system", Value::Null).await,
+                computer,
+                "{options}"
+            );
+            assert_eq!(
+                page.ask("lock_capability", Value::Null).await,
+                lock,
+                "{options}"
+            );
+            // The owner is there and confirms, where the system can ask.
+            let reason = json!({ "reason": "Show the key" });
+            let proved = page.ask("authenticate_owner", reason).await;
+            assert_eq!(proved, lock["available"], "{options}");
+            // A computer has its shell: the user's choices can be read. A phone has none, and says so.
+            let preferences = page.call("desktop_preferences", Value::Null).await;
+            match preferences {
+                Ok(read) => {
+                    assert!(!computer.is_null(), "{options}");
+                    assert_eq!(read["closeToTray"], false, "{read}");
+                }
+                Err(refused) => {
+                    assert!(computer.is_null(), "{options}");
+                    assert_eq!(refused["code"], "unsupported", "{refused}");
+                }
+            }
+            // Asked for again as another device, it is not that device.
+            let other = make_world_as(port, &id, json!({ "computer": "plan9" })).await;
+            assert_eq!(other.status, 422);
+            let phone_or_not = if phone.is_null() { "phone" } else { "computer" };
+            let other = make_world_as(port, &id, json!({ phone_or_not: "" })).await;
+            assert_eq!(other.status, 409, "{options}");
+            assert_eq!(make_world_as(port, &id, options).await.status, 200);
+        }
+    });
+}
+
+#[test]
+fn an_option_the_dev_host_does_not_have_makes_no_world() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-that-is-not-made";
+        let refused = make_world_as(port, id, json!({ "phone": "", "wall": "" })).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(
+            refused.json()["error"],
+            "the dev host has no option \"wall\""
+        );
+        let path = format!("/worlds/{id}");
+        assert_eq!(request(port, "DELETE", &path, &[], "").await.status, 404);
     });
 }
 

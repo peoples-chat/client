@@ -3,7 +3,7 @@
 //!
 //! | Request | What it does |
 //! | --- | --- |
-//! | `PUT /worlds/<id>` with `{ "scenario": … }` | Makes the world of that id, or answers the one there is of that scenario |
+//! | `PUT /worlds/<id>` with `{ "scenario": …, "options": { … } }` | Makes the world of that id, or answers the one there is, if it was made with the same |
 //! | `GET /worlds/<id>` as a WebSocket | The page's socket: its calls, the answers, events and channel messages |
 //! | `GET /worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` | What the three URI schemes answer in the app |
 //! | `DELETE /worlds/<id>` | Ends the world |
@@ -40,7 +40,7 @@ use tokio_tungstenite::{
     tungstenite::{Message, handshake::derive_accept_key, protocol::Role},
 };
 
-use super::{scenarios, world::World};
+use super::{platform::Options, scenarios, world::World};
 use crate::{Outbox, call};
 
 /// A page that loads again is back within this; a world whose page is gone for longer is ended.
@@ -68,13 +68,18 @@ impl Host {
     }
 
     /// The world of that id, made now if there is none. Whether it was made by this call.
-    async fn make(&self, id: &str, scenario: &str) -> Result<(Arc<World>, bool), String> {
+    async fn make(
+        &self,
+        id: &str,
+        scenario: &str,
+        options: Options,
+    ) -> Result<(Arc<World>, bool), String> {
         let made = self.worlds().entry(id.to_owned()).or_default().clone();
         let mut new = false;
         let world = made
             .get_or_init(|| async {
                 new = true;
-                World::make(scenario).await.map(Arc::new)
+                World::make(scenario, options).await.map(Arc::new)
             })
             .await
             .clone();
@@ -291,11 +296,19 @@ async fn make(host: &Host, id: &str, request: Request<Incoming>) -> Answered {
         }
     };
     let scenario = asked["scenario"].as_str().unwrap_or(scenarios::DEFAULT);
-    match host.make(id, scenario).await {
+    let options = match Options::read(&asked["options"]) {
+        Ok(options) => options,
+        Err(why) => return refused(StatusCode::UNPROCESSABLE_ENTITY, &why),
+    };
+    match host.make(id, scenario, options).await {
         // Not answered as if it were what was asked for: the page would show another world than its address says.
         Ok((world, false)) if world.scenario != scenario => refused(
             StatusCode::CONFLICT,
             &format!("this world is of the scenario \"{}\"", world.scenario),
+        ),
+        Ok((world, false)) if world.options != options => refused(
+            StatusCode::CONFLICT,
+            &format!("this world was made with {}", world.options.device),
         ),
         Ok((world, new)) => {
             let status = if new {

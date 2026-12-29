@@ -26,7 +26,7 @@ class Socket extends EventTarget {
   }
 }
 
-const address = { origin: "http://127.0.0.1:4100", world: "a-world-of-the-test", scenario: "new" };
+const address = { origin: "http://127.0.0.1:4100", world: "a-world-of-the-test", scenario: "new", options: { phone: "android" } };
 let made: ReturnType<typeof vi.fn<typeof fetch>>;
 
 /** The back end over a world that was made and a socket that is open. */
@@ -65,7 +65,7 @@ describe("which dev host a page uses", () => {
 
   it("is the address's, before the build's, with the world and the scenario the address names", () => {
     expect(hostAddress("?host=4100&world=made-by-a-fixture&scenario=default", "4200")).toEqual({
-      host: { origin: "http://127.0.0.1:4100", world: "made-by-a-fixture", scenario: "default" },
+      host: { origin: "http://127.0.0.1:4100", world: "made-by-a-fixture", scenario: "default", options: {} },
       search: null,
     });
     expect(hostAddress("", "4200")?.host).toMatchObject({ origin: "http://127.0.0.1:4200", scenario: "new" });
@@ -80,9 +80,25 @@ describe("which dev host a page uses", () => {
     // Another tab is another world.
     expect(hostAddress("?host=4100&phone", undefined)?.host.world).not.toBe(first?.host.world);
     expect(hostAddress("", "4200", () => "chosen")).toEqual({
-      host: { origin: "http://127.0.0.1:4200", world: "chosen", scenario: "new" },
+      host: { origin: "http://127.0.0.1:4200", world: "chosen", scenario: "new", options: {} },
       search: "?world=chosen",
     });
+  });
+});
+
+describe("what a page's world is made with", () => {
+  it("is every other parameter of its address, as it is: the dev host reads them", () => {
+    const options = (search: string) => hostAddress(search, "4200", () => "chosen")?.host.options;
+    expect(options("")).toEqual({});
+    expect(options("?phone")).toEqual({ phone: "" });
+    expect(options("?host=4100&world=a-world&scenario=new&phone=android&notifications=denied")).toEqual({
+      phone: "android",
+      notifications: "denied",
+    });
+    // Loaded again with the world the page chose in its address, it asks for the same.
+    const first = hostAddress("?computer=linux", "4200", () => "chosen");
+    expect(first?.search).toBe("?computer=linux&world=chosen");
+    expect(hostAddress(first?.search ?? "", "4200")?.host.options).toEqual({ computer: "linux" });
   });
 });
 
@@ -92,7 +108,7 @@ describe("the dev host as the back end", () => {
     expect(made).toHaveBeenCalledWith("http://127.0.0.1:4100/worlds/a-world-of-the-test", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ scenario: "new" }),
+      body: JSON.stringify({ scenario: "new", options: { phone: "android" } }),
     });
     expect(socket.url).toBe("ws://127.0.0.1:4100/worlds/a-world-of-the-test");
   });
