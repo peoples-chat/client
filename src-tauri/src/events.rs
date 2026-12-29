@@ -6,7 +6,7 @@ use specta::Type;
 use tauri::{Emitter, Manager, Runtime};
 use tauri_specta::Event;
 
-use crate::{accounts, devices, groups, invites, media, mutations, radio, updates};
+use crate::{accounts, devices, groups, invites, linking, media, mutations, radio, updates};
 
 /// An event whose payload an area defines without Tauri. tauri-specta's `Event` can be implemented here only for a type
 /// of this crate, and this is that type. On the wire and in TypeScript it is its payload and nothing else.
@@ -54,6 +54,7 @@ named! {
     groups::lifecycle::events::GroupNoticeRaised => "group-notice-raised",
     groups::lifecycle::events::GroupStateUpdated => "group-state-updated",
     invites::InviteJoined => "invite-joined",
+    linking::device::CodeLinkChanged => "code-link-changed",
     media::read::AttachmentPermissionChanged => "attachment-permission-changed",
     accounts::AccountsChanged => "accounts-changed",
     accounts::AccountScopeChanged => "account-scope-changed",
@@ -177,6 +178,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 13);
+        assert_eq!(seen, 14);
     }
 }

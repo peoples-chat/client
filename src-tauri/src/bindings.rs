@@ -37,7 +37,6 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
                 events::MediaPickChosen,
                 events::ScenePhaseChanged,
                 events::ShareReceived,
-                crate::linking::device::CodeLinkChanged,
                 crate::plugins::background::BackgroundConnectionChanged,
                 crate::plugins::notify::NotificationOpened,
                 crate::plugins::notify::NotificationProblem,

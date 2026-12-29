@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The linking area of the fake, which answers as src-tauri/src/commands/linking.rs does (flow A).
+// The linking area of the fake, which answers as core/crates/domain/src/api/linking.rs does (flow A).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CodeLinkState } from "./backend";
 import { unwrap } from "./call";

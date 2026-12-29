@@ -25,7 +25,7 @@ pub use door::{Core, CoreBuilder};
 // still say `crate::accounts`, `crate::scope` and so on.
 use chats::{groups, invites, people, safety};
 use conversation::{emoji, forward, link_previews, messages, mutations, polls, search, stickers};
-use identity::{accounts, devices, nip46, onboarding};
+use identity::{accounts, devices, linking, nip46, onboarding};
 use media::storage;
 use network::connectivity;
 use pc_marmot::{error, executor, ids, runtime, subscriptions, wire as ipc};

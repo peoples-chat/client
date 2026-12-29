@@ -71,14 +71,8 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 log = "0.4"
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
-# Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
-# marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
-marmot-pairing = { workspace = true }
 # The fork and revision MDK uses: marmot-account's secret store trait names its key type.
 nostr = { workspace = true }
-# The device-linking protocol without an account (../core/crates/linking, docs/device-linking-protocol.md).
-# src/linking/device.rs drives it for an account.
-pc-linking = { path = "../core/crates/linking" }
 # Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
 # pc-domain's calls/ sends and hears the signals for an account; the feature of the engine is chosen here.
 pc-calls = { path = "../core/crates/calls" }
@@ -236,8 +230,6 @@ rusqlite = { version = "0.41.1", default-features = false }
 # Fake MeshCore companion radios over TCP (../core/crates/fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
-# The fake relay of the linking flows' tests, for the tests of src/linking/device.rs.
-pc-linking = { path = "../core/crates/linking", features = ["test-support"] }
 # A test of linked devices opens an account's database with the key MDK derives for it (src/devices/command_tests.rs).
 # The version pc-domain and pc-linking link.
 hkdf = "0.12"

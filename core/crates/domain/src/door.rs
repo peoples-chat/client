@@ -26,6 +26,7 @@ use crate::{
     identity::key_export::clipboard::SecretCopies,
     invites,
     link_previews::LinkPreviews,
+    linking::device::{CodeLinkChanged, CodeLinks},
     media::read::{
         auto_download::{AutoDownload, FILE},
         policy::{self, AttachmentPermissionChanged, AttachmentPolicy},
@@ -69,6 +70,8 @@ struct Parts {
     updates: UpdatesState,
     remote_signers: RemoteSigners,
     searches: AppSearches,
+    /// The links by code of this app: one at a time.
+    code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
     secret_clipboard: Option<SecretCopies>,
@@ -263,6 +266,12 @@ impl CoreBuilder {
                 Box::new(updates::now),
             )
         };
+        let code_links = {
+            let events = Arc::clone(&events);
+            Arc::new(CodeLinks::new(Arc::new(move |state| {
+                events.tell(CoreEvent::CodeLinkChanged(CodeLinkChanged { state }));
+            })))
+        };
         Core(Arc::new(Parts {
             about,
             registry,
@@ -276,6 +285,7 @@ impl CoreBuilder {
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
+            code_links,
             radio_ports,
             pasteboard,
             secret_clipboard,
@@ -466,6 +476,10 @@ impl Core {
 
     pub fn searches(&self) -> &AppSearches {
         &self.0.searches
+    }
+
+    pub fn code_links(&self) -> &Arc<CodeLinks> {
+        &self.0.code_links
     }
 
     pub fn radio_ports(&self) -> &RadioPortsState {

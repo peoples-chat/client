@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// No White Noise source: White Noise has no keyless linking. The fake of src-tauri/src/commands/linking.rs (flows A and B
+// No White Noise source: White Noise has no keyless linking. The fake of core/crates/domain/src/api/linking.rs (flows A and B
 // of docs/device-linking-protocol.md). There is no other device: on the new device, the fake's "other device" scans the
 // code after `fakeLinkTiming.scanNewDeviceAfter` (never, at first) and approves after `approveAfter`; on the old device, any code of a new device is
 // answered at once by "Anna's phone". In flow B the old device's code is scanned after `scanAfter` by "Anna's laptop",

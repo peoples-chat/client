@@ -141,8 +141,10 @@
         "log",
         "marmot-account",
         "marmot-app",
+        "marmot-pairing",
         "nostr",
         "pc-calls",
+        "pc-linking",
         "pc-marmot",
         "pc-media",
         "pc-meshcore",
@@ -164,6 +166,7 @@
       "devDependencies": [
         "meshcore-rs",
         "nostr-sdk",
+        "pc-linking",
         "pc-marmot",
         "peoples-chat-fake-radio",
         "storage-sqlite",
@@ -213,8 +216,8 @@
     }
   },
   "shell": {
-    "rustLines": 41300,
-    "filesNamingProtocolCrates": 34
+    "rustLines": 38600,
+    "filesNamingProtocolCrates": 33
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

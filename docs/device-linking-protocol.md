@@ -469,7 +469,7 @@ This document named the fields but left their byte layout open. The crate `pc-li
 
 ### 6.11 Flow A, as built (#1017)
 
-`core/crates/linking/src/flow_a.rs` is the protocol; `src-tauri/src/linking/device.rs` drives it on both devices with MDK's pairing; `src-tauri/src/commands/linking.rs` offers it to the screens (`showLinkCode`, `scanLinkCode`, `approveCodeLink`, `answerLinkSignIn`, `cancelCodeLink`, `codeLinkState`, and the event `codeLinkChanged`). The tests are `linking/flow_a_tests.rs` (the protocol over a relay that hands everything to everybody) and `linking/command_tests.rs` (two installations of the app and a relay in the process).
+`core/crates/linking/src/flow_a.rs` is the protocol; `core/crates/domain/src/identity/linking/device.rs` drives it on both devices with MDK's pairing; `core/crates/domain/src/api/linking.rs` offers it to the screens (`showLinkCode`, `scanLinkCode`, `approveCodeLink`, `answerLinkSignIn`, `cancelCodeLink`, `codeLinkState`, and the event `codeLinkChanged`). The tests are `linking/flow_a_tests.rs` (the protocol over a relay that hands everything to everybody) and `linking/command_tests.rs` (two installations of the app and a relay in the process).
 
 Deviations and gaps, each a decision of this implementation for reviewers:
 
@@ -486,7 +486,7 @@ Deviations and gaps, each a decision of this implementation for reviewers:
 
 ### 6.12 Flow B, as built (#1018)
 
-`core/crates/linking/src/flow_b.rs` is the protocol (6.3, the rows of 6.4); `src-tauri/src/linking/device.rs` drives it on both devices, and from the approval on, both flows share their steps (S2, "Sign in as …?", 6.7). The commands are `showSourceLinkCode` (old device), `scanSourceLinkCode` (new device) and `pickLinkRow` (old device), with the states `checkEmoji` (new device) and `pickRow` (old device) and the end reason `notMatched`. The tests are `linking/flow_b_tests.rs` (the protocol over a relay that hands everything to everybody, with a scripted attacker for each case of sections 7 and 8) and `linking/command_tests.rs` (two installations of the app and a relay in the process). The pinned values of `knock_key`, the commitment and `knock_tag` are in `flow_b_tests.rs`.
+`core/crates/linking/src/flow_b.rs` is the protocol (6.3, the rows of 6.4); `core/crates/domain/src/identity/linking/device.rs` drives it on both devices, and from the approval on, both flows share their steps (S2, "Sign in as …?", 6.7). The commands are `showSourceLinkCode` (old device), `scanSourceLinkCode` (new device) and `pickLinkRow` (old device), with the states `checkEmoji` (new device) and `pickRow` (old device) and the end reason `notMatched`. The tests are `linking/flow_b_tests.rs` (the protocol over a relay that hands everything to everybody, with a scripted attacker for each case of sections 7 and 8) and `linking/command_tests.rs` (two installations of the app and a relay in the process). The pinned values of `knock_key`, the commitment and `knock_tag` are in `flow_b_tests.rs`.
 
 Deviations and gaps, each a decision of this implementation for reviewers:
 

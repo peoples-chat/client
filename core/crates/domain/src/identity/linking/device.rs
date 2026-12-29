@@ -38,8 +38,6 @@ use marmot_app as app;
 use nostr::prelude::{Keys, SecretKey, ToBech32};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{Manager, Runtime};
-use tauri_specta::Event;
 use tokio::sync::{mpsc, watch};
 use zeroize::Zeroizing;
 
@@ -56,11 +54,10 @@ use super::{
     session::{SdkRelays, SessionError, rendezvous_relays},
 };
 use crate::{
-    accounts::{self, Accounts},
+    Core, accounts, executor,
     ipc::{U64Text, redact},
     onboarding,
     runtime::AppRuntime,
-    scope::SessionState,
     subscriptions::OpenError,
 };
 
@@ -227,7 +224,7 @@ struct RowAnswer {
 }
 
 /// A link by code changed. `codeLinkState` reads the same.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeLinkChanged {
     pub state: CodeLinkState,
@@ -394,49 +391,49 @@ impl CodeLinks {
 
     /// New device: shows a code, and renews it every two minutes until the other device scans it. Answers once the
     /// first code can be shown, or why not.
-    pub async fn show_code<R: Runtime>(
+    pub async fn show_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         device_name: String,
         platform: String,
     ) -> CodeLinkState {
-        self.show_target_code(handle, hello(&device_name, &platform), None)
+        self.show_target_code(core, hello(&device_name, &platform), None)
             .await
     }
 
     /// New device, signed in with the profile key and not linked (a join, spike #474): shows a code for the old device
     /// to scan, for the account of `scope_id`, as `show_code` does. The old device sends no key: once its user approved,
     /// this device asks MDK to be linked and the devices compare MDK's emoji themselves. Never `confirmSignIn`.
-    pub async fn show_join_code<R: Runtime>(
+    pub async fn show_join_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         scope_id: U64Text,
         device_name: String,
         platform: String,
     ) -> Result<CodeLinkState, OpenError> {
-        let joiner = Joiner::of_scope(&handle, scope_id)?;
+        let joiner = Joiner::of_scope(&core, scope_id)?;
         Ok(self
-            .show_target_code(handle, hello(&device_name, &platform), Some(joiner))
+            .show_target_code(core, hello(&device_name, &platform), Some(joiner))
             .await)
     }
 
-    async fn show_target_code<R: Runtime>(
+    async fn show_target_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         hello: Hello,
         joiner: Option<Joiner>,
     ) -> CodeLinkState {
         let (generation, live, actions) = self.begin();
         self.set(generation, CodeLinkState::Idle);
         let links = self.clone();
-        tauri::async_runtime::spawn(async move {
+        executor::spawn(async move {
             let mut run = Run {
                 links: links.clone(),
                 generation,
                 live,
                 actions,
             };
-            let end = match target(&handle, &mut run, hello, joiner).await {
+            let end = match target(&core, &mut run, hello, joiner).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -453,15 +450,15 @@ impl CodeLinks {
 
     /// Old device: the code the camera read, for the account of `scope_id`. Answers once the user can be asked to
     /// approve, or why not. Codes from anywhere but the live camera are for the screens to refuse (6.6).
-    pub async fn scan_code<R: Runtime>(
+    pub async fn scan_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         scope_id: U64Text,
         text: String,
     ) -> Result<CodeLinkState, OpenError> {
         let text = Zeroizing::new(text);
         let account = {
-            let session = handle.state::<SessionState>();
+            let session = core.session();
             session.scope(scope_id.into())?.account().clone()
         };
         let code = match QrCode::parse_for(Role::Source, &text) {
@@ -484,14 +481,14 @@ impl CodeLinks {
         }
         self.set(generation, CodeLinkState::Connecting);
         let links = self.clone();
-        tauri::async_runtime::spawn(async move {
+        executor::spawn(async move {
             let mut run = Run {
                 links: links.clone(),
                 generation,
                 live,
                 actions,
             };
-            let end = match source(&handle, &mut run, code, account).await {
+            let end = match source(&core, &mut run, code, account).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -511,13 +508,13 @@ impl CodeLinks {
     /// minutes until one is scanned. Answers once the first code can be shown, or why not. Counts towards the ten links
     /// an hour. An account that signs elsewhere shows a code too: it has no key to send (6.5), so it ends a session whose
     /// new device asks for the key (S1) as `remoteSigner`, and links one that already has it (S6, spike #474).
-    pub async fn show_source_code<R: Runtime>(
+    pub async fn show_source_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         scope_id: U64Text,
     ) -> Result<CodeLinkState, OpenError> {
         let account = {
-            let session = handle.state::<SessionState>();
+            let session = core.session();
             session.scope(scope_id.into())?.account().clone()
         };
         let (generation, live, actions) = self.begin();
@@ -530,14 +527,14 @@ impl CodeLinks {
         }
         self.set(generation, CodeLinkState::Idle);
         let links = self.clone();
-        tauri::async_runtime::spawn(async move {
+        executor::spawn(async move {
             let mut run = Run {
                 links: links.clone(),
                 generation,
                 live,
                 actions,
             };
-            let end = match source_shows(&handle, &mut run, account).await {
+            let end = match source_shows(&core, &mut run, account).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -555,37 +552,37 @@ impl CodeLinks {
 
     /// New device, flow B: the code the camera read on the old device's screen. `device_name` and `platform` as for
     /// `show_code`. Answers once the three emoji can be shown, or why not.
-    pub async fn scan_source_code<R: Runtime>(
+    pub async fn scan_source_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         text: String,
         device_name: String,
         platform: String,
     ) -> CodeLinkState {
-        self.scan_as_target(handle, text, hello(&device_name, &platform), None)
+        self.scan_as_target(core, text, hello(&device_name, &platform), None)
             .await
     }
 
     /// New device, signed in with the profile key and not linked (a join, spike #474), flow B: the code the camera read
     /// on the old device's screen, for the account of `scope_id`. As `scan_source_code`, except that no key comes: once
     /// the old device's user picked the right row and approved, this device asks MDK to be linked.
-    pub async fn scan_join_code<R: Runtime>(
+    pub async fn scan_join_code(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         scope_id: U64Text,
         text: String,
         device_name: String,
         platform: String,
     ) -> Result<CodeLinkState, OpenError> {
-        let joiner = Joiner::of_scope(&handle, scope_id)?;
+        let joiner = Joiner::of_scope(&core, scope_id)?;
         Ok(self
-            .scan_as_target(handle, text, hello(&device_name, &platform), Some(joiner))
+            .scan_as_target(core, text, hello(&device_name, &platform), Some(joiner))
             .await)
     }
 
-    async fn scan_as_target<R: Runtime>(
+    async fn scan_as_target(
         self: &Arc<Self>,
-        handle: tauri::AppHandle<R>,
+        core: Core,
         text: String,
         hello: Hello,
         joiner: Option<Joiner>,
@@ -604,14 +601,14 @@ impl CodeLinks {
         let (generation, live, actions) = self.begin();
         self.set(generation, CodeLinkState::Connecting);
         let links = self.clone();
-        tauri::async_runtime::spawn(async move {
+        executor::spawn(async move {
             let mut run = Run {
                 links: links.clone(),
                 generation,
                 live,
                 actions,
             };
-            let end = match target_scans(&handle, &mut run, code, hello, joiner).await {
+            let end = match target_scans(&core, &mut run, code, hello, joiner).await {
                 Ok(state) => state,
                 Err(reason) => CodeLinkState::Ended { reason },
             };
@@ -660,11 +657,8 @@ struct Joiner {
 }
 
 impl Joiner {
-    fn of_scope<R: Runtime>(
-        handle: &tauri::AppHandle<R>,
-        scope_id: U64Text,
-    ) -> Result<Self, OpenError> {
-        let session = handle.state::<SessionState>();
+    fn of_scope(core: &Core, scope_id: U64Text) -> Result<Self, OpenError> {
+        let session = core.session();
         let account = session.scope(scope_id.into())?.account().clone();
         Ok(Self {
             account_ref: account.account_ref,
@@ -680,20 +674,6 @@ impl Joiner {
 
 fn pubkey_of(account_id_hex: &str) -> Option<[u8; 32]> {
     hex::decode(account_id_hex).ok()?.try_into().ok()
-}
-
-/// The app's links by code, made at the first use (nothing happens at launch), telling the front end of each change.
-pub(crate) fn of(app: &tauri::AppHandle) -> Arc<CodeLinks> {
-    if let Some(links) = app.try_state::<Arc<CodeLinks>>() {
-        return links.inner().clone();
-    }
-    let handle = app.clone();
-    // Two first uses at once: one of them is kept.
-    app.manage(Arc::new(CodeLinks::new(Arc::new(move |state| {
-        // An emit fails only in an app that is closing.
-        let _ = CodeLinkChanged { state }.emit(&handle);
-    }))));
-    app.state::<Arc<CodeLinks>>().inner().clone()
 }
 
 /// At most `max` bytes, cut at a character.
@@ -872,11 +852,11 @@ pub(crate) fn shown_hints(rendezvous: &[String]) -> Vec<String> {
 }
 
 /// This device's relays for a session, and the hints a code it shows names.
-async fn own<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn own(
+    core: &Core,
     account: Option<&crate::scope::ScopeAccount>,
 ) -> Result<(Vec<String>, Vec<String>), CodeLinkEndReason> {
-    let runtime = handle.state::<AppRuntime>();
+    let runtime = core.runtime();
     let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
     let account_relays = match account {
         Some(account) => match accounts::resolve(&lease, &account.account_ref).await {
@@ -896,12 +876,12 @@ async fn own<R: Runtime>(
 }
 
 /// The relays of a session: this device's (`own_relays`) and the code's hints (6.1).
-async fn relays<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn relays(
+    core: &Core,
     account: Option<&crate::scope::ScopeAccount>,
     hints: &[String],
 ) -> Result<SdkRelays, CodeLinkEndReason> {
-    let (own, _) = own(handle, account).await?;
+    let (own, _) = own(core, account).await?;
     connect(&own, hints).await
 }
 
@@ -925,20 +905,20 @@ fn greeting_of(hello: Hello, joiner: Option<&Joiner>) -> Result<Greeting, CodeLi
 }
 
 /// Both flows on the new device, once the channel is up: the key, or in a join the go.
-async fn target_after<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn target_after<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     channel: Channel<X>,
     joiner: Option<Joiner>,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     match joiner {
-        Some(joiner) => target_joins(handle, run, channel, joiner).await,
-        None => target_receives(handle, run, channel).await,
+        Some(joiner) => target_joins(core, run, channel, joiner).await,
+        None => target_receives(core, run, channel).await,
     }
 }
 
-async fn target<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn target(
+    core: &Core,
     run: &mut Run,
     hello: Hello,
     joiner: Option<Joiner>,
@@ -946,7 +926,7 @@ async fn target<R: Runtime>(
     let greeting = greeting_of(hello, joiner.as_ref())?;
     // A new code, with a new key and secret, every two minutes, until one is answered.
     let channel = loop {
-        let (own, hints) = run.guard(own(handle, None)).await??;
+        let (own, hints) = run.guard(own(core, None)).await??;
         let shown = ShownCode::new(hints);
         let relays = run.guard(connect(&own, &[])).await??;
         let showing = run
@@ -965,20 +945,20 @@ async fn target<R: Runtime>(
         }
     };
     run.set(CodeLinkState::WaitingForApproval);
-    target_after(handle, run, channel, joiner).await
+    target_after(core, run, channel, joiner).await
 }
 
 /// Flow B on the new device: the scanned code, the handshake, then the three emoji while the user finds them on the old
 /// device.
-async fn target_scans<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn target_scans(
+    core: &Core,
     run: &mut Run,
     code: QrCode,
     hello: Hello,
     joiner: Option<Joiner>,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let greeting = greeting_of(hello, joiner.as_ref())?;
-    let relays = run.guard(relays(handle, None, &code.relay_hints)).await??;
+    let relays = run.guard(relays(core, None, &code.relay_hints)).await??;
     let (channel, check) = run
         .guard(flow_b::scan(relays, &code, Purpose::Link, &greeting))
         .await?
@@ -987,14 +967,14 @@ async fn target_scans<R: Runtime>(
     run.set(CodeLinkState::CheckEmoji {
         emoji: emoji_of(&check),
     });
-    target_after(handle, run, channel, joiner).await
+    target_after(core, run, channel, joiner).await
 }
 
 /// A join on the new device, once the channel is up and S6 sent: S8 within thirty seconds (else the old device is of an
 /// older version), S7 after its user approved, then MDK's pairing with its emoji compared over the channel. No key comes
 /// and nothing is signed in; never the emoji screen.
-async fn target_joins<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn target_joins<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     mut channel: Channel<X>,
     joiner: Joiner,
@@ -1018,7 +998,7 @@ async fn target_joins<R: Runtime, X: super::session::Relays>(
         account_id_hex: joiner.account_id_hex.clone(),
     });
     let linked = target_link(
-        handle,
+        core,
         run,
         &mut channel,
         &joiner.account_ref,
@@ -1030,8 +1010,8 @@ async fn target_joins<R: Runtime, X: super::session::Relays>(
 }
 
 /// Both flows on the new device, once the channel is up: the key, "Sign in as …?", the sign-in and the link.
-async fn target_receives<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn target_receives<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     mut channel: Channel<X>,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
@@ -1077,7 +1057,7 @@ async fn target_receives<R: Runtime, X: super::session::Relays>(
         return Err(end(channel, CodeLinkEndReason::Declined).await);
     }
     run.set(CodeLinkState::SigningIn);
-    let account_ref = match sign_in(handle, &identity).await {
+    let account_ref = match sign_in(core, &identity).await {
         Ok(account_ref) => account_ref,
         Err(SignInError::Failed) => return Err(end(channel, CodeLinkEndReason::Failed).await),
         // The key is here: tell the old device it may stop waiting (S3), then that no link follows now.
@@ -1096,7 +1076,7 @@ async fn target_receives<R: Runtime, X: super::session::Relays>(
     run.set(CodeLinkState::Linking {
         account_id_hex: account_id_hex.clone(),
     });
-    let linked = target_link(handle, run, &mut channel, &account_ref, &account_id_hex).await;
+    let linked = target_link(core, run, &mut channel, &account_ref, &account_id_hex).await;
     channel.close().await;
     linked
 }
@@ -1112,10 +1092,7 @@ enum SignInError {
 /// Signs in with the key, as the pasted-key path does (`beginOnboarding`), then runs the account's setup as far as it
 /// goes without the user, as `advanceOnboarding` with the single-device notice acknowledged: the user links the device
 /// right after. Answers the account's label once it is set up.
-async fn sign_in<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    identity: &Identity,
-) -> Result<String, SignInError> {
+async fn sign_in(core: &Core, identity: &Identity) -> Result<String, SignInError> {
     let secret = SecretKey::from_slice(&identity.secret[..]).map_err(|_| SignInError::Failed)?;
     let nsec = Zeroizing::new(
         Keys::new(secret)
@@ -1123,23 +1100,19 @@ async fn sign_in<R: Runtime>(
             .to_bech32()
             .map_err(|_| SignInError::Failed)?,
     );
-    let (runtime, session, accounts) = (
-        handle.state::<AppRuntime>(),
-        handle.state::<SessionState>(),
-        handle.state::<Accounts>(),
-    );
-    let begun = Box::pin(onboarding::begin(&runtime, &session, &accounts, nsec))
+    let (runtime, session, accounts) = (core.runtime(), core.session(), core.accounts());
+    let begun = Box::pin(onboarding::begin(runtime, session, accounts, nsec))
         .await
         .map_err(|_| SignInError::Failed)?;
     let label = begun.account.label;
     if begun.snapshot.is_none_or(|snapshot| snapshot.ready) {
         return Ok(label);
     }
-    let setup = onboarding::Onboarding::of(&runtime, &label)
+    let setup = onboarding::Onboarding::of(runtime, &label)
         .await
         .map_err(|_| SignInError::SetupNeeded)?;
     let advanced = setup.advance(true).await;
-    match setup.answer(&accounts, advanced).await {
+    match setup.answer(accounts, advanced).await {
         Ok(snapshot) if snapshot.ready => Ok(label),
         _ => Err(SignInError::SetupNeeded),
     }
@@ -1162,15 +1135,15 @@ enum Try {
 /// user's comparison: when another device answered first, the request is cancelled and made again, up to `LINK_TRIES`
 /// times on the same channel; when the devices cannot check each other, the link ends, with the request cancelled and
 /// the old device told.
-async fn target_link<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn target_link<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     channel: &mut Channel<X>,
     account_ref: &str,
     account_id_hex: &str,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let step = MdkStep {
-        runtime: handle.state::<AppRuntime>().inner(),
+        runtime: core.runtime(),
         account_ref,
     };
     target_link_with(&step, run, channel, account_id_hex).await
@@ -1429,14 +1402,14 @@ pub(crate) fn emoji_numbers(code: &[app::DeviceLinkEmoji]) -> Option<[u8; 7]> {
 
 // ----- The old device -----
 
-async fn source<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn source(
+    core: &Core,
     run: &mut Run,
     code: QrCode,
     account: crate::scope::ScopeAccount,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let relays = run
-        .guard(relays(handle, Some(&account), &code.relay_hints))
+        .guard(relays(core, Some(&account), &code.relay_hints))
         .await??;
     let (mut channel, greeting) = run
         .guard(flow_a::scan(relays, &code, Purpose::Link))
@@ -1444,7 +1417,7 @@ async fn source<R: Runtime>(
         .map_err(reason)?;
     drop(code);
     let item = {
-        let runtime = handle.state::<AppRuntime>();
+        let runtime = core.runtime();
         let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
         accounts::resolve(&lease, &account.account_ref).await
     };
@@ -1476,7 +1449,7 @@ async fn source<R: Runtime>(
         }
         Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
-    source_approved(handle, run, channel, &item, &greeting).await
+    source_approved(core, run, channel, &item, &greeting).await
 }
 
 /// What the old device makes of the new device's greeting before its user is asked (`admit` without the channel): S1
@@ -1510,23 +1483,23 @@ async fn admit<X: super::session::Relays>(
 }
 
 /// Both flows on the old device, once its user approved: the key (S2), or in a join the go (S7).
-async fn source_approved<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn source_approved<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     channel: Channel<X>,
     item: &crate::accounts::AccountItem,
     greeting: &Greeting,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     match greeting {
-        Greeting::Key(hello) => source_releases(handle, run, channel, item, hello).await,
-        Greeting::Join(join) => source_joins(handle, run, channel, item, &join.hello).await,
+        Greeting::Key(hello) => source_releases(core, run, channel, item, hello).await,
+        Greeting::Join(join) => source_joins(core, run, channel, item, &join.hello).await,
     }
 }
 
 /// A join on the old device, once its user approved: S7 with the profile's public key and this device's slot, then 6.7
 /// step 4. The profile key is not read.
-async fn source_joins<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn source_joins<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     mut channel: Channel<X>,
     item: &crate::accounts::AccountItem,
@@ -1536,8 +1509,8 @@ async fn source_joins<R: Runtime, X: super::session::Relays>(
         return Err(end(channel, CodeLinkEndReason::Failed).await);
     };
     let source_slot = {
-        let runtime = handle.state::<AppRuntime>();
-        own_slot(&runtime, &item.label).await.unwrap_or_default()
+        let runtime = core.runtime();
+        own_slot(runtime, &item.label).await.unwrap_or_default()
     };
     run.set(CodeLinkState::Linking {
         account_id_hex: item.account_id_hex.clone(),
@@ -1555,26 +1528,26 @@ async fn source_joins<R: Runtime, X: super::session::Relays>(
         }
         Err(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
-    let linked = source_link(handle, run, &mut channel, item, hello).await;
+    let linked = source_link(core, run, &mut channel, item, hello).await;
     channel.close().await;
     linked
 }
 
 /// Flow B on the old device: a code, renewed every two minutes until a new device scans it; then the handshake, the
 /// rows, and after the right row and the device's authentication, the key, or in a join the go.
-async fn source_shows<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
+async fn source_shows(
+    core: &Core,
     run: &mut Run,
     account: crate::scope::ScopeAccount,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let item = {
-        let runtime = handle.state::<AppRuntime>();
+        let runtime = core.runtime();
         let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
         accounts::resolve(&lease, &account.account_ref).await
     };
     let item = item.map_err(|_| CodeLinkEndReason::Failed)?;
     let knocked = loop {
-        let (own, hints) = run.guard(own(handle, Some(&account))).await??;
+        let (own, hints) = run.guard(own(core, Some(&account))).await??;
         let shown = ShownCode::source(hints);
         let relays = run.guard(connect(&own, &[])).await??;
         let showing = run
@@ -1630,12 +1603,12 @@ async fn source_shows<R: Runtime>(
         }
         Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
-    source_approved(handle, run, channel, &item, &greeting).await
+    source_approved(core, run, channel, &item, &greeting).await
 }
 
 /// Both flows on the old device, once the user approved: the key, then the link.
-async fn source_releases<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn source_releases<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     mut channel: Channel<X>,
     item: &crate::accounts::AccountItem,
@@ -1643,7 +1616,7 @@ async fn source_releases<R: Runtime, X: super::session::Relays>(
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     run.set(CodeLinkState::Sending);
     run.links.key_reads.fetch_add(1, Ordering::Relaxed);
-    let identity = match identity(handle, item).await {
+    let identity = match identity(core, item).await {
         Some(identity) => identity,
         None => return Err(end(channel, CodeLinkEndReason::Failed).await),
     };
@@ -1659,17 +1632,14 @@ async fn source_releases<R: Runtime, X: super::session::Relays>(
     run.set(CodeLinkState::Linking {
         account_id_hex: item.account_id_hex.clone(),
     });
-    let linked = source_link(handle, run, &mut channel, item, hello).await;
+    let linked = source_link(core, run, &mut channel, item, hello).await;
     channel.close().await;
     linked
 }
 
 /// S2: the account, its key, its relays, name and picture, and this device's slot.
-async fn identity<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    item: &crate::accounts::AccountItem,
-) -> Option<Identity> {
-    let runtime = handle.state::<AppRuntime>();
+async fn identity(core: &Core, item: &crate::accounts::AccountItem) -> Option<Identity> {
+    let runtime = core.runtime();
     let lease = runtime.lease().ok()?;
     let nsec = accounts::reveal_nsec(&lease, item.label.clone())
         .await
@@ -1685,7 +1655,7 @@ async fn identity<R: Runtime>(
         .filter(|relay| relay.len() <= u8::MAX as usize)
         .take(super::frame::MAX_RELAYS)
         .collect();
-    let own_slot = own_slot(&runtime, &item.label).await.unwrap_or_default();
+    let own_slot = own_slot(runtime, &item.label).await.unwrap_or_default();
     Some(Identity {
         account_pubkey: keys.public_key().to_bytes(),
         secret: Zeroizing::new(keys.secret_key().to_secret_bytes()),
@@ -1712,15 +1682,15 @@ enum Found {
 /// the new device's request first (a prompt of this session ended so), the new device is told and asks again on the
 /// same channel, up to `LINK_TRIES` times; when no prompt matches within thirty seconds (the emoji differ, no request
 /// for that slot, or two requests live at once so MDK answers neither), the link ends and the new device is told.
-async fn source_link<R: Runtime, X: super::session::Relays>(
-    handle: &tauri::AppHandle<R>,
+async fn source_link<X: super::session::Relays>(
+    core: &Core,
     run: &mut Run,
     channel: &mut Channel<X>,
     item: &crate::accounts::AccountItem,
     hello: &Hello,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     let step = MdkStep {
-        runtime: handle.state::<AppRuntime>().inner(),
+        runtime: core.runtime(),
         account_ref: item.label.as_str(),
     };
     source_link_with(&step, run, channel, &item.account_id_hex, hello).await

@@ -15,16 +15,10 @@ use std::{
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountSetupRequest;
 use nostr::prelude::{Keys, ToBech32};
-use tauri::{
-    App, Manager,
-    test::{MockRuntime, mock_builder, mock_context, noop_assets},
-};
 use zeroize::Zeroizing;
 
 use crate::{
-    accounts::Accounts,
     commands::chats::command_tests::{TURN, relay::TestRelay},
-    devices::requests::LinkRequests,
     ipc::U64Text,
     linking::{
         device::{CodeLinkEmoji, CodeLinkEndReason, CodeLinkState, CodeLinks},
@@ -35,15 +29,14 @@ use crate::{
         AppRuntime, MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
     },
-    scope::{ScopeAccount, SessionState},
+    scope::ScopeAccount,
 };
 
 /// One installation of the app.
 struct Installation {
     _app_data: tempfile::TempDir,
     owner: AppRuntime,
-    app: App<MockRuntime>,
-    /// For the commands that are the core's. Its session is the one the app holds.
+    /// The installation's core: its session, its accounts and its links by code.
     core: pc_domain::Core,
     links: Arc<CodeLinks>,
     told: Arc<Mutex<Vec<CodeLinkState>>>,
@@ -72,25 +65,22 @@ impl Installation {
         let telling = told.clone();
         let on_state: Hook = Arc::default();
         let hook = on_state.clone();
-        let links = Arc::new(CodeLinks::new(Arc::new(move |state| {
+        // What the core tells of its links, as the app's front end would hear it.
+        let sink = Arc::new(move |event: pc_domain::ports::CoreEvent| {
+            let pc_domain::ports::CoreEvent::CodeLinkChanged(changed) = event else {
+                return;
+            };
             if let Some(hook) = hook.lock().expect("hook").as_ref() {
-                hook(&state);
+                hook(&changed.state);
             }
-            telling.lock().expect("told").push(state);
-        })));
-        let core = crate::commands::chats::command_tests::core(&owner);
-        let app = mock_builder()
-            .manage(owner.clone())
-            .manage(core.session().clone())
-            .manage(Accounts::new(Arc::new(|_| {})))
-            .manage(LinkRequests::default())
-            .manage(links.clone())
-            .build(mock_context(noop_assets()))
-            .expect("build");
+            telling.lock().expect("told").push(changed.state);
+        });
+        let core =
+            pc_domain::Core::builder(owner.clone(), crate::commands::app::about(), sink).build();
+        let links = core.code_links().clone();
         Self {
             _app_data: app_data,
             owner,
-            app,
             core,
             links,
             told,
@@ -151,14 +141,14 @@ impl Installation {
                 .await
                 .expect("publish the profile");
         }
-        let session = installation.app.state::<SessionState>();
+        let session = installation.core.session();
         let scope = session.activate(session.request(), account.clone()).await;
         let scope = scope.expect("activate").id().wire();
         (installation, scope, account)
     }
 
-    fn handle(&self) -> tauri::AppHandle<MockRuntime> {
-        self.app.handle().clone()
+    fn handle(&self) -> pc_domain::Core {
+        self.core.clone()
     }
 
     /// Waits until the link is in a state `wanted` accepts, and answers it.
@@ -210,8 +200,12 @@ impl Installation {
     }
 }
 
-impl CodeLinks {
-    /// The state's name only: the code is secret even in a failing test's output.
+/// The state's name only: the code is secret even in a failing test's output.
+trait StateName {
+    fn state_name(&self) -> String;
+}
+
+impl StateName for CodeLinks {
     fn state_name(&self) -> String {
         let value = serde_json::to_value(self.state()).expect("serialise");
         value["type"].as_str().unwrap_or_default().to_owned()

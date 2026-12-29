@@ -6,6 +6,7 @@ use crate::{
     devices::events::{DeviceUnlinked, DevicesChanged},
     groups::lifecycle::events::{GroupNoticeRaised, GroupStateUpdated},
     invites::InviteJoined,
+    linking::device::CodeLinkChanged,
     media::read::policy::AttachmentPermissionChanged,
     mutations::sweep::MessagesExpired,
     radio::notice::RadioContactInRange,
@@ -28,6 +29,7 @@ pub enum CoreEvent {
     AttachmentPermissionChanged(AttachmentPermissionChanged),
     UpdateStatusChanged(UpdateStatusChanged),
     RadioContactInRange(RadioContactInRange),
+    CodeLinkChanged(CodeLinkChanged),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

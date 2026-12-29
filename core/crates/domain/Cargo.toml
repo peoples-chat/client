@@ -29,7 +29,13 @@ marmot-account = { workspace = true }
 marmot-app = { workspace = true }
 nostr = { workspace = true }
 # A call that was missed, for its notification.
+# Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
+# marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
+marmot-pairing = { workspace = true }
 pc-calls = { path = "../calls" }
+# The device-linking protocol without an account (docs/device-linking-protocol.md). identity/linking/device.rs drives
+# it for an account.
+pc-linking = { path = "../linking" }
 pc-marmot = { path = "../marmot" }
 # What an attachment becomes before it goes, and its limits.
 pc-media = { path = "../media" }
@@ -62,6 +68,8 @@ nostr-sdk = { workspace = true, features = ["local-relay"] }
 # feature pc-meshcore and the app's tests have.
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do.
+# The fake relay of the linking flows' tests, for the tests of identity/linking/device.rs.
+pc-linking = { path = "../linking", features = ["test-support"] }
 pc-marmot = { path = "../marmot", features = ["test-support"] }
 peoples-chat-fake-radio = { path = "../fake-radio" }
 # The search's tests read a real store of MDK's, in memory.
