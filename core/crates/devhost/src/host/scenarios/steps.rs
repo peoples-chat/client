@@ -12,6 +12,9 @@ use crate::{Outbox, call, host::world::Person};
 /// How long anything a person does may take to reach another person of the world.
 const REACHED_WITHIN: Duration = Duration::from_secs(60);
 
+/// How long a chat that a test names may take to be in a person's list.
+const FOUND_WITHIN: Duration = Duration::from_secs(10);
+
 /// What `asks` answers, once it answers something.
 async fn until<T, Asked>(what: impl Fn() -> String, asks: impl Fn() -> Asked) -> Result<T, String>
 where
@@ -112,6 +115,69 @@ impl Person {
             }
         }
         Err(format!("{} has no chat with {}", self.name, other.name))
+    }
+
+    /// A command of the person's core for a test (server/controls.rs): in the person's own scope unless the arguments
+    /// name one, and about the chat that the person's list calls `chat`, if one is named. Answers what the command
+    /// answered or refused with.
+    pub(crate) async fn does(
+        &self,
+        command: &str,
+        arguments: Value,
+        chat: Option<&str>,
+    ) -> Result<Result<Value, Value>, String> {
+        let mut arguments = match arguments {
+            Value::Null => serde_json::Map::new(),
+            Value::Object(arguments) => arguments,
+            _ => return Err("a command's arguments are an object".to_owned()),
+        };
+        if !arguments.contains_key("scopeId") {
+            arguments.insert("scopeId".to_owned(), self.scope().await?);
+        }
+        if let Some(title) = chat {
+            let chat = self.chat_called(title).await?;
+            arguments.insert("groupIdHex".to_owned(), chat.into());
+        }
+        let nobody = Outbox::new(|_, _| false);
+        let waiting = call(&self.core, command, arguments.into(), &nobody)
+            .ok_or_else(|| format!("no command {command}"))?;
+        Ok(waiting.await)
+    }
+
+    /// The chat that the person's chat list has under that title: a group's name, or the other person's in a chat of
+    /// two. It may be on its way to the person, so this waits a while for it.
+    async fn chat_called(&self, title: &str) -> Result<String, String> {
+        let mut has = Vec::new();
+        let waited = tokio::time::Instant::now();
+        loop {
+            has.clear();
+            for view in ["chats", "archived", "left"] {
+                let query = json!({ "view": view, "filter": [] });
+                let asked = json!({ "scopeId": self.scope().await?, "query": query });
+                let ids = self.ask("chat_list_ids", asked).await?;
+                for id in ids.as_array().into_iter().flatten() {
+                    let Some(id) = id.as_str() else { continue };
+                    let row = self
+                        .in_chat(id, "presented_chat_list_row", json!({}))
+                        .await?;
+                    let called = row["presentation"]["title"]["text"].as_str();
+                    if called == Some(title) {
+                        return Ok(id.to_owned());
+                    }
+                    has.extend(called.map(str::to_owned));
+                }
+            }
+            if waited.elapsed() > FOUND_WITHIN {
+                has.sort();
+                has.dedup();
+                let name = &self.name;
+                return Err(format!(
+                    "{name} has no chat called \"{title}\"; {name} has: {}",
+                    has.join(", ")
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     /// The person's profile ID, as others name them.

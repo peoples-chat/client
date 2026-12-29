@@ -143,6 +143,18 @@ the world before the page loads.
 Ana, Ben and the others are cores in the same world, without a page. The test steers them with controls. They do what
 a person's app would do, through the same commands, so what the page shows is what a real peer causes.
 
+Since P3.4b: `POST /worlds/<id>/as/<name>` with `{ "command", "args", "chat" }` is that command of that person's core
+(`server/controls.rs`), by the name the core has it under and with the arguments the front end's function gives it.
+It is called in the person's own scope unless the arguments name one. `chat` names one of the person's chats by the
+title their own list has it under, a group's name or in a chat of two the other person's, and becomes the argument
+`groupIdHex`; a chat that is still on its way to the person is waited for, ten seconds. The answer is `{ "ok" }` or
+`{ "error" }` with what the command answered or refused with, as on a page's socket. The page's own person is not
+steered here: the page calls its commands itself (`window.host.commands`).
+
+In a test this is `world.as("Ana")` of the fixture (`tests/host/fixtures.ts`): `.command(name, args, chat)`, and
+`.say(chat, text)` for the commonest. What else people do (delete, vote, react, leave, report) is a line over
+`command` each, added with the first test that needs it.
+
 ## Controls
 
 Today's tests steer the fake through `window.fake`. The count is about how often the browser tests name each.
@@ -154,8 +166,8 @@ Today's tests steer the fake through `window.fake`. The count is about how often
 | `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names (since P3.4a) | `intercept.ts` |
 | `fake.commands.<name> = …`: a test puts its own function in a command's place | 7 files | `host.answer(name, what)`: the next calls answer what the test gives, or what its function makes of the call and of the core's own command (since P3.4a) | `intercept.ts` |
 | `fake.receiveEvent`, `fake.emit` | 21, 6 | `host.emit` for a platform's event; for the rest, the cause instead | a fake port raises it |
-| `fake.receiveMessage`, `removeMessage`, `receivePollVote`, `receiveReport`, `expireMessages` | 8, 4, 3, 1, 1 | `host.as("ana").send(…)`, `.delete(…)`, `.vote(…)`, `.report(…)` | the other person's core |
-| `fake.setMemberStatus`, `setGroupLifecycle`, `setGroupAdmins`, `commitLeave` | 6, 3, 2, 1 | `host.as("ana").leave(…)`, `.promote(…)`, `.endGroup(…)` | the other person's core |
+| `fake.receiveMessage`, `removeMessage`, `receivePollVote`, `receiveReport`, `expireMessages` | 8, 4, 3, 1, 1 | `world.as("Ana").say(…)` (since P3.4b), `.delete(…)`, `.vote(…)`, `.report(…)`, in the test and not in the page | the other person's core |
+| `fake.setMemberStatus`, `setGroupLifecycle`, `setGroupAdmins`, `commitLeave` | 6, 3, 2, 1 | `world.as("Ana").leave(…)`, `.promote(…)`, `.endGroup(…)` | the other person's core |
 | `fake.setDevices`, `hearUnlink` | 5, 3 | `host.devices.link(…)`, `.unlink(…)`: a second core of the same account | a core in the world |
 | `fake.holdDownloads`, `holdOutgoing`, `holdInstalls`, `failNextSend`, `failNextOutgoing`, `setAttachment` | 8, 3, 1, 6, 1, 3 | `host.network.hold(what)`, `.failNext(what)` | the fake of the port `Fetch` and the world's relay |
 | `fake.setRuntimePhase`, `setRecoveryStatus`, `setRelayStatus`, `setBlockedUsers` | 3, 2, 1, 2 | a scenario, or the cause (`host.relay.stop()`, `host.as("me").block(…)`) | |

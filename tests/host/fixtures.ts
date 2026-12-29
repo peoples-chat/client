@@ -11,12 +11,29 @@ export interface OtherPerson {
   npub: string;
 }
 
+/**
+ * Somebody else of the world doing something, by a command of their own app (core/crates/devhost/src/host/server/
+ * controls.rs). What the page then shows is what a real peer causes.
+ */
+export interface Acting {
+  /**
+   * A command of the person's core, by the name the core has it under, in the person's own scope. `chat` names one of
+   * the person's chats by the title their list has it under: a group's name, or in a chat of two the other person's.
+   * Answers what the command answered; throws what it refused with.
+   */
+  command(name: string, args?: Record<string, unknown>, chat?: string): Promise<unknown>;
+  /** Sends a text to one of the person's chats. */
+  say(chat: string, text: string): Promise<void>;
+}
+
 export interface World {
   /** What the page's address needs to be this world's page: `page.goto("/" + world.search)`. */
   search: string;
   /** The page's own person. In a new install nobody yet: the ids are null. */
   me: { name: string; npub: string | null };
   people: OtherPerson[];
+  /** One of `people`, by name, to do something: `await world.as("Ana").say("Book club", "Hello")`. */
+  as(name: string): Acting;
 }
 
 /**
@@ -47,8 +64,21 @@ export const test = base.extend<{ hostPort: string; makeWorld: MakeWorld; world:
       if (!answer.ok) throw new Error(`The dev host made no world: ${await answer.text()}`);
       made.push(address);
       const { me, people } = (await answer.json()) as Pick<World, "me" | "people">;
+      const as = (name: string): Acting => {
+        const command: Acting["command"] = async (command, args = {}, chat) => {
+          const asked = await fetch(`${address}/as/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ command, args, chat }) });
+          const answered = (await asked.json()) as { ok?: unknown; error?: unknown };
+          if (!asked.ok || "error" in answered) throw new Error(`${name}: ${command}: ${JSON.stringify(answered.error)}`);
+          return answered.ok;
+        };
+        return {
+          command,
+          // A token of its own for each: the core takes a second send with a token it knows as the first again.
+          say: async (chat, text) => void (await command("send_text_with_client_token", { text, tags: [], clientToken: randomUUID() }, chat)),
+        };
+      };
       // The page asks for its world with what its address says, so the address says the same as the test.
-      return { search: `?${new URLSearchParams({ ...options, host: hostPort, world: id, scenario })}`, me, people };
+      return { search: `?${new URLSearchParams({ ...options, host: hostPort, world: id, scenario })}`, me, people, as };
     });
     for (const address of made) await fetch(address, { method: "DELETE" });
   },

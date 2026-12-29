@@ -359,6 +359,105 @@ fn a_call_s_scenario_plays_its_call_once_the_page_follows_its_calls() {
     });
 }
 
+/// What somebody else of a world does for a test, with the body of the request that asks it.
+async fn acts(port: u16, world: &str, name: &str, asked: Value) -> Answer {
+    let path = format!("/worlds/{world}/as/{name}");
+    request(port, "POST", &path, &[], &asked.to_string()).await
+}
+
+/// A test has somebody else of the world do something, by a command of their own app: Ana writes to Ava, in the chat
+/// her list has under Ava's name, and Ava's page has the message as from a real peer.
+#[test]
+fn somebody_else_of_a_world_does_what_a_test_asks_by_a_command_of_their_app() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-whose-people-act";
+        let asked = json!({ "scenario": "default", "slot": 5 }).to_string();
+        let made = request(port, "PUT", &format!("/worlds/{id}"), &[], &asked).await;
+        assert_eq!(made.status, 201, "{}", String::from_utf8_lossy(&made.body));
+        let me = made.json()["me"].clone();
+
+        let mut page = Page::open(port, id).await;
+        let account = json!({ "accountRef": me["accountIdHex"] });
+        let scope = page.ask("activate_account_scope", account).await["scopeId"].clone();
+
+        // In Ana's own scope, which the request does not name, and in her chat with Ava, which it names by its title.
+        let text = json!({ "text": "Are you there?", "tags": [], "clientToken": "a test's" });
+        let said = json!({ "command": "send_text_with_client_token", "args": text, "chat": "Ava" });
+        let said = acts(port, id, "Ana", said).await;
+        assert_eq!(said.status, 200, "{}", String::from_utf8_lossy(&said.body));
+        assert!(said.json().get("ok").is_some(), "{}", said.json());
+
+        // Ava's page: her chat with Ana has it as its latest message, a third one unread.
+        let query = json!({ "scopeId": scope, "query": { "view": "chats", "filter": [] } });
+        let chats = page.ask("chat_list_ids", query).await;
+        let mut with_ana = None;
+        for chat in chats.as_array().expect("ids") {
+            let about = json!({ "scopeId": scope, "groupIdHex": chat });
+            let row = page.ask("presented_chat_list_row", about).await;
+            if row["presentation"]["title"]["text"] == "Ana" {
+                with_ana = Some(chat.clone());
+            }
+        }
+        let about =
+            json!({ "scopeId": scope, "groupIdHex": with_ana.expect("Ava's chat with Ana") });
+        let heard = async {
+            loop {
+                let row = page.ask("presented_chat_list_row", about.clone()).await;
+                if row["row"]["lastMessage"]["plaintext"] == "Are you there?" {
+                    return row;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        let row = tokio::time::timeout(Duration::from_secs(60), heard).await;
+        assert_eq!(row.expect("Ana's message arrives")["row"]["unreadCount"], 3);
+
+        // What the command refuses with is the answer, as on a page's socket.
+        let nowhere = json!({ "groupIdHex": "00", "text": "x", "tags": [], "clientToken": "t" });
+        let refused = json!({ "command": "send_text_with_client_token", "args": nowhere });
+        let refused = acts(port, id, "Ana", refused).await;
+        assert_eq!(refused.status, 200);
+        assert!(refused.json().get("error").is_some(), "{}", refused.json());
+
+        // What is not a command's answer is refused by the dev host, and says why.
+        let nobody = acts(port, id, "Zoe", json!({ "command": "app_info" })).await;
+        assert_eq!(nobody.status, 404);
+        assert_eq!(nobody.json()["error"], "nobody of this world is called Zoe");
+        // The page's own person acts through the page.
+        assert_eq!(
+            acts(port, id, "Ava", json!({ "command": "app_info" }))
+                .await
+                .status,
+            404
+        );
+        let nothing = acts(port, id, "Ana", json!({ "command": "no_such_command" })).await;
+        assert_eq!(nothing.status, 422);
+        assert_eq!(nothing.json()["error"], "no command no_such_command");
+        // A chat that the person does not have is said so after a while, with those the person has.
+        let lost = json!({ "command": "presented_chat_list_row", "chat": "No such chat" });
+        let lost = acts(port, id, "Ana", lost).await;
+        assert_eq!(lost.status, 422);
+        let why = lost.json()["error"].as_str().expect("why").to_owned();
+        assert!(
+            why.starts_with("Ana has no chat called \"No such chat\"; Ana has: "),
+            "{why}"
+        );
+        assert!(why.contains("Ava") && why.contains("Book club"), "{why}");
+        let unnamed = acts(port, id, "Ana", json!({ "args": {} })).await;
+        assert_eq!(unnamed.status, 400);
+        let elsewhere = request(
+            port,
+            "POST",
+            "/worlds/a-world-that-is-not-there/as/Ana",
+            &[],
+            "{}",
+        )
+        .await;
+        assert_eq!(elsewhere.status, 404);
+    });
+}
+
 /// A page that loads again asks for its world again and opens a new socket: it is the same world, and what the page
 /// before had open is abandoned, as in the app.
 #[test]

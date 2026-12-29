@@ -326,6 +326,10 @@ async fn route(host: Arc<Host>, request: Request<Incoming>) -> Answered {
             Some(world) => picture(&world, rest, request).await,
             None => refused(StatusCode::NOT_FOUND, "there is no such world"),
         },
+        (Method::POST, Some("worlds"), Some(id), Some(rest)) => match host.world(id) {
+            Some(world) => controls::acted(&world, rest, request).await,
+            None => refused(StatusCode::NOT_FOUND, "there is no such world"),
+        },
         _ => refused(StatusCode::NOT_FOUND, "the dev host has nothing there"),
     }
 }
@@ -529,5 +533,6 @@ fn called(
     }
 }
 
+mod controls;
 #[cfg(test)]
 mod tests;
