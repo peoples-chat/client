@@ -2,7 +2,7 @@
 // Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/hardware_tests.rs, without its
 // fixtures; the Bluetooth radio through the bridge is new (#481). Brian allowed taking the radio code from main
 // (2026-12-03). White Noise has no radio.
-//! The whole lab run against two fake MeshCore radios (../fake-radio) on fake USB ports, or one of them behind the
+//! The whole lab run against two fake MeshCore radios (../fake-radio, the crate beside this one) on fake USB ports, or one of them behind the
 //! Bluetooth bridge's TCP port, so that `npm run test:rust` checks what `npm run verify:radio` does on real ones:
 //! pairing, records, contacts, a message each way and a reconnect.
 
@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use pc_domain::radio::Port;
 use peoples_chat_fake_radio::{Config as Fake, Contact, FakeRadio, OnAir, pair};
-use peoples_chat_lib::radio::Port;
 use tempfile::TempDir;
 
 use crate::config::{self, Config, Pair};

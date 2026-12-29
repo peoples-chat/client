@@ -179,7 +179,9 @@
         "sonar-stickers",
         "storage-sqlite",
         "tempfile",
-        "tokio"
+        "tokio",
+        "tokio-serial",
+        "toml"
       ]
     },
     "tauri": {

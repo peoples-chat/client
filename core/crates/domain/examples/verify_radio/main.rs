@@ -102,8 +102,9 @@ impl Paths {
             config: in_factory("RADIOS_TOML", "radios.toml")?,
             lock: in_factory("RADIO_LAB_LOCK", "locks/radio-lab")?,
             logs: set("RADIO_LOG_DIR").unwrap_or_else(|| {
-                let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-                app.parent().unwrap_or(app).join(".factory/radio")
+                // The repository's root, three folders above this crate.
+                std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+                    .join(".factory/radio")
             }),
             uhubctl: set("UHUBCTL").unwrap_or_else(|| "uhubctl".into()),
         })

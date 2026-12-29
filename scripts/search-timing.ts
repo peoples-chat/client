@@ -3,7 +3,7 @@
 // WorkspaceState+GlobalMessageSearch.swift). Not a translation.
 // The web view's part of a search of all messages over 50,000 of them, when the pages crossed IPC: parsing each page as
 // its answer arrived, and matching it. A query with fewer than 50 matches read every page. The pages come from
-// `src-tauri/examples/search_timing.rs`, which writes .factory/search-pages.jsonl. Run with
+// `core/crates/domain/examples/search_timing.rs`, which writes .factory/search-pages.jsonl. Run with
 // `node scripts/search-timing.ts` after it. See docs/search.md.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -193,39 +193,15 @@ split-debuginfo = "packed"
 strip = "symbols"
 
 [dev-dependencies]
-# What the examples here name of MDK (examples/verify_radio, search_timing.rs), until they are the core's too. The app itself names none of them: it has the core for that.
-cgka-traits = { workspace = true }
-marmot-app = { workspace = true, features = ["test-support"] }
-nostr = { workspace = true }
-# MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full
-# fsync per commit, which made up most of the test time here. Nothing happens in the app: it never calls it.
-storage-sqlite = { workspace = true, features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
-# Fake MeshCore companion radios over TCP (../core/crates/fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
-# platform the tests build for. Nothing of this is in the app.
-peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
 # Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
 # subscriptions read from a scripted one (subscriptions::testing).
 pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
-# The relay and the clients of the two-client tests (examples/verify_radio, media/write/draft_tests.rs).
+# A client of the two-client tests, for a Mac's picker and encoder into a draft (media/write/draft_tests.rs).
 pc-testkit = { path = "../core/crates/testkit" }
 # A chat row as MDK gives it, for the tests of the areas that are still here.
 pc-domain = { path = "../core/crates/domain", features = ["test-support"] }
-meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
-# The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
-# pc-meshcore links.
-tokio-serial = { version = "5.5", default-features = false }
-# `signal`: the radio lab run (examples/verify_radio) lets go of the lab lock on Ctrl-C, SIGTERM and SIGHUP. It brings in
-# signal-hook-registry, which the lockfile has already.
-tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "signal", "test-util"] }
-# The radio lab run reads ~/factory/radios.toml. The version the build script uses already.
-toml = "0.9"
-
-# `npm run verify:radio`: the lab run on real radios (docs/radio-lab.md). `test = true` has `npm run test:rust` run its
-# tests, against fake radios.
-[[example]]
-name = "verify_radio"
-test = true
+tokio = { version = "1", features = ["rt-multi-thread"] }

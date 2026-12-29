@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After the earlier peoples.chat client's headline bench scenario (its issue #49, "one chat survives an outage"), on this
-// app's radio path over MDK (src/radio/) and with the relay's return handled as ../core/crates/domain/src/network/connectivity/ handles the network's
+// app's radio path over MDK (src/radio/) and with the relay's return handled as src/network/connectivity/ handles the network's
 // (translated from White Noise's connectivity recovery), or noticed by the apps (#1042). White Noise has no radio.
 //! `npm run verify:radio -- --outage`: one direct chat through a relay outage, on the lab's first two USB radios
 //! or the pair the command line chose (`--pair usb,ble`, `--radios R1,R3`).
@@ -26,9 +26,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::GroupId;
 use marmot_app::{ConversationOpenQuery, ConversationOpenTarget, LocalSendStatus};
-use peoples_chat_lib::conversation::{ConversationDiff, ConversationWindowUpdate};
-use peoples_chat_lib::radio::view::RadioConfirmation;
-use peoples_chat_lib::radio::{Reach, SendPath};
+use pc_domain::conversation::{ConversationDiff, ConversationWindowUpdate};
+use pc_domain::radio::view::RadioConfirmation;
+use pc_domain::radio::{Reach, SendPath};
 use tokio::time::Instant;
 
 use crate::messages::{Bench, Side, exchange, now_seconds, within};
@@ -192,7 +192,7 @@ pub async fn scenario(
 
     // 4. The relay is back.
     // MDK first finishes its offline attempts: an edge that comes while a send is still queued is spent on the dead
-    // connection, and that send then waits for a backed-off retry (core/crates/domain/tests/radio_sending.rs).
+    // connection, and that send then waits for a backed-off retry (tests/radio_sending.rs).
     for (side, token) in [
         (ada, FIRST),
         (ada, SECOND),
@@ -215,7 +215,7 @@ pub async fn scenario(
     }
     let online_again = back.elapsed();
     match back_by {
-        // What the app does when the network returns (../core/crates/domain/src/network/connectivity/): MDK is told, then the accounts catch up.
+        // What the app does when the network returns (src/network/connectivity/): MDK is told, then the accounts catch up.
         Return::Told => {
             for side in [ada, bea] {
                 let lease = side.client.lease();
@@ -446,7 +446,7 @@ fn position(shown: &ConversationWindowUpdate, id: &str) -> Result<usize, String>
 fn row<'a>(
     shown: &'a ConversationWindowUpdate,
     id: &str,
-) -> Result<&'a peoples_chat_lib::conversation::ConversationMessage, String> {
+) -> Result<&'a pc_domain::conversation::ConversationMessage, String> {
     shown
         .upserts
         .iter()

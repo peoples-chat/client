@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use meshcore_rs::events::EventDispatcher;
 use meshcore_rs::reader::MessageReader;
-use peoples_chat_lib::radio::Port;
+use pc_domain::radio::Port;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
@@ -307,11 +307,11 @@ fn lab() -> Config {
 #[test]
 fn package_json_has_the_verify_radio_script_apart_from_verify() {
     let package: serde_json::Value =
-        serde_json::from_str(include_str!("../../../package.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../package.json")).unwrap();
     let script = package["scripts"]["verify:radio"].as_str().unwrap();
     assert!(script.contains("--example verify_radio"), "{script}");
     // `npm run verify` needs no radio, and never runs this one.
-    let verify = include_str!("../../../scripts/verify.sh");
+    let verify = include_str!("../../../../../scripts/verify.sh");
     assert!(!verify.contains("verify_radio") && !verify.contains("verify:radio"));
 }
 

@@ -6,7 +6,7 @@
 
 use std::io::Write;
 
-use peoples_chat_lib::radio::{Radio, RadioEvent, channel_sender};
+use pc_domain::radio::{Radio, RadioEvent, channel_sender};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::lab::Station;

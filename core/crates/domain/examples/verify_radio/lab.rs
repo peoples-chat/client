@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use peoples_chat_lib::radio::{
+use pc_domain::radio::{
     MeshCoreRadio, Port, Radio, RadioError, RadioInfo, RadioPorts, SerialPorts,
 };
 use tokio::time::Instant;

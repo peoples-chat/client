@@ -69,7 +69,7 @@ From White Noise Mac (`ConversationSearch*`, `SidebarGlobalSearch*`, `WorkspaceS
 
 The Mac reads MDK's pages of 200 full records in its own process. Here each page crossed IPC as JSON and was parsed in
 the web view, and a query with fewer than 50 matches read every page of every chat. Timed over 50,000 messages in 20
-chats (`src-tauri/examples/search_timing.rs`, then `node scripts/search-timing.ts`; optimised build on an M-series Mac), a search
+chats (`core/crates/domain/examples/search_timing.rs`, then `node scripts/search-timing.ts`; optimised build on an M-series Mac), a search
 without a match took:
 
 | Part | Then | Now |

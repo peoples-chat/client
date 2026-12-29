@@ -3,7 +3,7 @@
 `npm run verify:radio` (#1033) runs the app's radio path against the real radios in the lab. It is separate from
 `npm run verify`, which needs no hardware and never runs it. Carried over from the earlier client (`origin/main`:
 `core/examples/verify_radio/`, `docs/radio-lab.md`), which Brian allowed (2026-12-03). The code is in
-`src-tauri/examples/verify_radio/`. See [radio.md](radio.md) for the radio path itself.
+`core/crates/domain/examples/verify_radio/`. See [radio.md](radio.md) for the radio path itself.
 
 ```sh
 npm run verify:radio               # checks every radio, then tests the first two USB radios on the air

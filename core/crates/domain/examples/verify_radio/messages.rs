@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): core/examples/verify_radio/messages.rs, on this app's radio
-// path over MDK (src/radio/, wired as core/crates/domain/tests/radio_sending.rs and ../core/crates/domain/src/radio/scope.rs wire it). Brian allowed taking the
+// path over MDK (src/radio/, wired as tests/radio_sending.rs and src/radio/scope.rs wire it). Brian allowed taking the
 // radio code from main (2026-12-03). White Noise has no radio.
 //! The over-the-air tests: two apps, each with its own MDK runtime and radio path, on the lab's first two USB radios or
 //! the pair the command line chose, one of which may be the Bluetooth radio through the Mac's bridge.
@@ -27,7 +27,7 @@ use marmot_app::{
     AppMessageQuery, DirectConversationOptions, RelayLivenessStatus,
     RuntimeRelayLivenessSubscription,
 };
-use peoples_chat_lib::radio::{
+use pc_domain::radio::{
     Connection, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, Port, Radio, RadioContact,
     RadioError, RadioEvent, RadioInfo, RadioPath, RadioPorts, RadioRecords, RadioStore, Reach,
     SendPath, Sent, TransmissionReason, follow, follow_relays, overlay::RadioOverlay,
@@ -333,7 +333,7 @@ impl Drop for Side {
 
 impl Side {
     /// An app with a new account on `relay`, with its radio path following MDK's events and the relays' liveness as the
-    /// app's does (../core/crates/domain/src/radio/scope.rs).
+    /// app's does (src/radio/scope.rs).
     async fn start(bench: &Bench, entry: &RadioEntry, relay: &TestRelay) -> Self {
         let client = Client::with_account(relay).await;
         let lease = client.lease();
@@ -357,7 +357,7 @@ impl Side {
         let overlay = RadioOverlay::over(Arc::clone(path.store()), known);
         path.set_reconnect_wait(Duration::from_secs(1));
         // A relay back after it had counted as gone: MDK is told, as on the network's return, and the account catches up,
-        // as the app's connectivity recovery does when the path tells it (../core/crates/domain/src/radio/scope.rs, #1042).
+        // as the app's connectivity recovery does when the path tells it (src/radio/scope.rs, #1042).
         let relays_back = Arc::new(Mutex::new(Vec::new()));
         let (runtime, seen) = (lease.runtime.clone(), Arc::clone(&relays_back));
         path.on_relays_back(Arc::new(move || {

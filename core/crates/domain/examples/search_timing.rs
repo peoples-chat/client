@@ -3,7 +3,7 @@
 // WorkspaceState+GlobalMessageSearch.swift) over MDK v0.19.0's storage-sqlite. Not a translation.
 //! How long a search of all messages takes over 50,000 of them in 20 chats: the pages the web view read before #957, and
 //! what the search in Rust (src/search/) costs. A measurement, not a check: run it with
-//! `npm run cargo -- run --manifest-path src-tauri/Cargo.toml --release --example search_timing`.
+//! `npm run cargo -- run --manifest-path src-tauri/Cargo.toml -p pc-domain --release --example search_timing`.
 //! It also writes the pages as the web view received them to `.factory/search-pages.jsonl` (ignored by git), for
 //! `scripts/search-timing.ts`. See docs/search.md.
 
@@ -13,7 +13,7 @@ use std::{
 };
 
 use marmot_app::{TimelineMessageQuery, TimelinePagination};
-use peoples_chat_lib::{mutations::TimelinePage, search};
+use pc_domain::{conversation::mutations::TimelinePage, conversation::search};
 use storage_sqlite::{SqliteAccountStorage, SqliteAppStorage, StoredAppEvent};
 
 const CHATS: usize = 20;
@@ -204,7 +204,7 @@ fn main() {
 
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../.factory/search-pages.jsonl"
+        "/../../../.factory/search-pages.jsonl"
     );
     let mut file = std::fs::File::create(path).ok();
     for run in 0..3 {

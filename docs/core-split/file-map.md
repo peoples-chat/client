@@ -67,7 +67,7 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `src/features/radio/presets.json` (the front end's tree) | `presets.json` | `radio/settings.rs` reads it with `include_str!("../../../src/features/radio/presets.json")` today. The front end gets the countries from a command (inventory S-24) |
 | `core/crates/meshcore/fuzz/` | `fuzz/` | The target `radio_packet` and its seeds. `radio/format.rs` names the seeds' folder in a test |
 | `fake-radio/` | `core/crates/fake-radio/` | Done in P1.2b. The package keeps its name |
-| `src-tauri/examples/verify_radio/` | `examples/verify_radio/` | `npm run verify:radio` names the manifest: add `-p pc-meshcore` |
+| `src-tauri/examples/verify_radio/` | `pc-domain`'s `examples/verify_radio/` | Done in P1.9f, and not in this crate as first planned: the lab run sends through MDK with two clients of `pc-testkit` and the radio path of `pc-domain`, which this crate may not name. `npm run verify:radio` says `-p pc-domain`. `search_timing.rs` went with it |
 
 Stays out of this crate, in `pc-domain/radio/`: `store.rs` (names `marmot_account` for the account's home),
 `records.rs` (MDK), `scope.rs`, `overlay.rs`, `view.rs`, `settings_view.rs`, `notice.rs`.
@@ -219,7 +219,8 @@ programs of their own that link `pc-domain` as the app does, so the crate names 
 the feature `test-support`. `src-tauri/.config/nextest.toml` names their programs in its groups: the names stay, the
 file stays beside the workspace's root. `plain_launch.rs` and `ssl_symbols.rs` test the app's start and link and stay
 with the shell, and `dispatch_stack.rs` is `pc-tauri`'s.
-The examples (`src-tauri/examples/verify_radio/`, `search_timing.rs`) still name MDK from the app's test dependencies.
+The examples (`src-tauri/examples/verify_radio/`, `search_timing.rs`) are `core/crates/domain/examples/` since P1.9f, and
+the app's test dependencies name nothing of MDK.
 
 ## What stays in the shell
 
