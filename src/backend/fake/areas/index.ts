@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The fake's commands, by the areas of src-tauri/src/commands/. A command that no area has is a type error here.
+// The fake's commands, by the areas of core/crates/tauri/src/commands/. A command that no area has is a type error here.
 import type { Commands } from "../../backend";
 import type { FakeContext } from "../context";
 import { accounts } from "./accounts";
