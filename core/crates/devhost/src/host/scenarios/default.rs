@@ -85,7 +85,7 @@ pub(super) async fn fill(world: &mut Empty) -> Result<(), String> {
         .in_chat(&with_ben, "selected_message_draft", json!({}))
         .await?;
     let begun = json!({
-        "scopeId": ava.scope()?,
+        "scopeId": ava.scope().await?,
         "revision": draft["revision"],
         "content": "I will be a bit",
         "replyToMessageIdHex": null,

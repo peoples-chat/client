@@ -5,8 +5,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
-use crate::host::world::Person;
+use crate::{Outbox, call, host::world::Person};
 
 /// How long anything a person does may take to reach another person of the world.
 const REACHED_WITHIN: Duration = Duration::from_secs(60);
@@ -39,7 +40,80 @@ pub(super) async fn a_second_later() {
     tokio::time::sleep(Duration::from_millis(left + 20)).await;
 }
 
+/// A person's calls as their app tells of them.
+pub(super) struct Calls(watch::Receiver<Value>);
+
+impl Calls {
+    /// The first of the person's calls that is as `wanted`, once there is one.
+    pub(super) async fn until(
+        &self,
+        what: &str,
+        wanted: impl Fn(&Value) -> bool,
+    ) -> Result<Value, String> {
+        let mut lists = self.0.clone();
+        let found = async {
+            loop {
+                let calls = lists.borrow_and_update()["calls"].clone();
+                let found = calls
+                    .as_array()
+                    .and_then(|calls| calls.iter().find(|call| wanted(call)));
+                if let Some(call) = found {
+                    return Ok(call.clone());
+                }
+                if lists.changed().await.is_err() {
+                    return Err(format!("{what}: the calls are followed no more"));
+                }
+            }
+        };
+        tokio::time::timeout(REACHED_WITHIN, found)
+            .await
+            .map_err(|_| format!("{what} did not happen in time"))?
+    }
+}
+
 impl Person {
+    /// The person's calls from now on. Their app is told that each list was handled, as a page tells it: the next
+    /// comes only then.
+    pub(super) async fn follows_calls(&self) -> Result<Calls, String> {
+        let (lists, calls) = watch::channel(Value::Null);
+        let core = self.core.clone();
+        let outbox = Outbox::new(move |_, message| {
+            let handled = json!({ "subId": message["subId"] });
+            let nobody = Outbox::new(|_, _| false);
+            if let Some(acknowledged) = call(&core, "ack_subscription", handled, &nobody) {
+                tokio::spawn(acknowledged);
+            }
+            lists.send(message["data"].clone()).is_ok()
+        });
+        let asked = json!({ "scopeId": self.scope().await?, "channel": "calls" });
+        let opened = call(&self.core, "open_call_changes", asked, &outbox)
+            .ok_or("no command open_call_changes")?
+            .await
+            .map_err(|refused| format!("{}'s calls were not opened: {refused}", self.name))?;
+        // What was there when it was opened comes with the answer, not as a message.
+        let _ = opened;
+        Ok(Calls(calls))
+    }
+
+    /// The person's chat of two with `other`.
+    pub(super) async fn chat_of_two_with(&self, other: &Person) -> Result<String, String> {
+        let peer = &other.account()?["accountIdHex"];
+        let query = json!({ "view": "chats", "filter": [] });
+        let asked = json!({ "scopeId": self.scope().await?, "query": query });
+        let ids = self.ask("chat_list_ids", asked).await?;
+        for id in ids.as_array().into_iter().flatten() {
+            let Some(id) = id.as_str() else { continue };
+            let row = self
+                .in_chat(id, "presented_chat_list_row", json!({}))
+                .await?;
+            if row["row"]["conversationKind"] == "direct" && &row["presentation"]["peerId"] == peer
+            {
+                return Ok(id.to_owned());
+            }
+        }
+        Err(format!("{} has no chat with {}", self.name, other.name))
+    }
+
     /// The person's profile ID, as others name them.
     pub(super) fn npub(&self) -> Result<&str, String> {
         self.account()?["npub"]
@@ -54,7 +128,7 @@ impl Person {
         command: &str,
         more: Value,
     ) -> Result<Value, String> {
-        let mut asked = json!({ "scopeId": self.scope()?, "groupIdHex": chat });
+        let mut asked = json!({ "scopeId": self.scope().await?, "groupIdHex": chat });
         if let (Some(asked), Value::Object(more)) = (asked.as_object_mut(), more) {
             asked.extend(more);
         }
@@ -64,7 +138,7 @@ impl Person {
     /// Starts a chat of two with `other`, who accepts it.
     pub(super) async fn chat_with(&self, other: &Person) -> Result<String, String> {
         let start = json!({
-            "scopeId": self.scope()?,
+            "scopeId": self.scope().await?,
             "memberRef": other.npub()?,
             "disappearingMessageSecs": 0,
         });
@@ -89,7 +163,7 @@ impl Person {
             .map(|member| member.npub())
             .collect::<Result<Vec<_>, _>>()?;
         let create = json!({
-            "scopeId": self.scope()?,
+            "scopeId": self.scope().await?,
             "name": name,
             "memberRefs": members,
             "options": { "description": null, "initialImage": null, "disappearingMessageSecs": 0 },

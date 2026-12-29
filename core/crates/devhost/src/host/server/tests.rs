@@ -284,6 +284,81 @@ fn a_slot_s_worlds_start_from_its_snapshot_one_after_the_other() {
     });
 }
 
+/// The page's first call once it is as `wanted`, from the lists its core sends on the channel `calls`. Each list is
+/// said to be handled, as the page says it: the next comes only then.
+async fn call_that(page: &mut Page, opened: &Value, wanted: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        let update = page.until(|frame| frame["channel"] == "calls").await;
+        let handled = json!({ "subId": opened["subId"] });
+        page.ask("ack_subscription", handled).await;
+        let call = update["message"]["data"]["calls"][0].clone();
+        if wanted(&call) {
+            return call;
+        }
+    }
+}
+
+/// The fake's `?call=incoming`, `answered` and `failed` are scenarios: Ava's account with its chats, and a call that
+/// begins when her page follows its calls. The three share the snapshot of `default`.
+#[test]
+fn a_call_s_scenario_plays_its_call_once_the_page_follows_its_calls() {
+    on_the_runtime(async {
+        let port = host().await;
+        let mut anas = Vec::new();
+        for scenario in ["call-incoming", "call-answered", "call-failed"] {
+            let path = format!("/worlds/a-world-of-{scenario}");
+            let asked = json!({ "scenario": scenario, "slot": 3 }).to_string();
+            let made = request(port, "PUT", &path, &[], &asked).await;
+            assert_eq!(made.status, 201, "{}", String::from_utf8_lossy(&made.body));
+            let (me, ana) = (made.json()["me"].clone(), made.json()["people"][0].clone());
+            assert_eq!((&me["name"], &ana["name"]), (&json!("Ava"), &json!("Ana")));
+            anas.push(ana["npub"].clone());
+
+            let mut page = Page::open(port, &format!("a-world-of-{scenario}")).await;
+            let account = json!({ "accountRef": me["accountIdHex"] });
+            let scope = page.ask("activate_account_scope", account).await;
+            let scope = scope["scopeId"].clone();
+            // Nothing rings before the page follows its calls: it sees the call begin.
+            let follow = json!({ "scopeId": scope, "channel": "calls" });
+            let opened = page.ask("open_call_changes", follow).await;
+            assert_eq!(opened["snapshot"]["calls"], json!([]), "{opened}");
+
+            let with_ana = |call: &Value| call["peerAccountIdHex"] == ana["accountIdHex"];
+            if scenario == "call-incoming" {
+                let rings = |call: &Value| call["state"]["type"] == "ringing";
+                let call = call_that(&mut page, &opened, rings).await;
+                assert_eq!(call["direction"], "incoming", "{call}");
+                assert_eq!(call["video"], false, "{call}");
+                assert!(with_ana(&call), "{call}");
+                continue;
+            }
+            // Ava's app calls, without the page having asked, and Ana takes it.
+            let goes_out = |call: &Value| call["state"]["type"] == "offering";
+            let call = call_that(&mut page, &opened, goes_out).await;
+            assert_eq!(call["direction"], "outgoing", "{call}");
+            assert!(with_ana(&call), "{call}");
+            let connected = |call: &Value| call["media"] == "connected";
+            let call = call_that(&mut page, &opened, connected).await;
+            assert_eq!(call["state"]["type"], "connecting", "{call}");
+            if scenario == "call-failed" {
+                let failed = |call: &Value| call["media"] == "failed";
+                call_that(&mut page, &opened, failed).await;
+            }
+        }
+        // One snapshot for the three: the same Ana.
+        assert_eq!(anas[0], anas[1]);
+        assert_eq!(anas[0], anas[2]);
+
+        let refused = json!({ "scenario": "call-video" }).to_string();
+        let refused = request(port, "PUT", "/worlds/a-world-of-no-scenario", &[], &refused).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(
+            refused.json()["error"],
+            "there is no scenario \"call-video\""
+        );
+    });
+}
+
 /// A page that loads again asks for its world again and opens a new socket: it is the same world, and what the page
 /// before had open is abandoned, as in the app.
 #[test]

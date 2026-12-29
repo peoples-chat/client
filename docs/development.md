@@ -132,7 +132,9 @@ Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the 
 and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
 Ana on that relay to start a chat with. With `?scenario=default` it is Ava's app after a while of use: her account, and
 chats with Ana, Ben and Carla (unread, pinned, muted, archived, left, an invitation, a draft). Their apps make all of that
-when the world is made, which takes about a quarter of a minute. Nothing leaves the computer: the back end knows that relay alone, and what it
+when the world is made, which takes about a quarter of a minute. `?scenario=call-incoming`, `call-answered` and
+`call-failed` are the same with a call between her and Ana that begins when the page is there (turn calls on first, in
+Developer tools). Nothing leaves the computer: the back end knows that relay alone, and what it
 would fetch from the internet (who a Nostr address names, a GIF, a link's preview) fails as without a
 network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Photos and files
 you send go to a media server of the world, on this computer. Nobody has a picture there, and a group has none: the back

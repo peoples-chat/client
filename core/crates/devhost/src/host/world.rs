@@ -26,13 +26,14 @@ use pc_marmot::runtime::{
 use pc_testkit::two_clients::{RelayEvent, TestRelay};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, mpsc};
 
 use super::{
     events,
     media_server::{Kept, MediaServer},
     platform::{self, Options, Wires},
-    reach, scenarios,
+    reach,
+    scenarios::{self, Part},
     snapshot::{Frozen, KEPT_FOLDERS, Snapshot},
 };
 use crate::{Outbox, call};
@@ -144,8 +145,8 @@ pub(crate) struct Person {
     owner: AppRuntime,
     /// The account, once the person has one: what the scenario says of it to the page's test.
     account: Option<Value>,
-    /// The account's scope, while a scenario acts for the person.
-    scope: Option<Value>,
+    /// The scope of the person's account that a scenario acts in, opened when it first does.
+    scope: OnceCell<Value>,
     /// The secrets of the person's accounts, which no keychain has.
     secrets: MemorySecretStore,
     _wires: Wires,
@@ -216,7 +217,7 @@ impl Person {
             core,
             owner,
             account,
-            scope: None,
+            scope: OnceCell::new(),
             secrets,
             _wires: wires,
             folder,
@@ -257,8 +258,6 @@ impl Person {
         tokio::time::timeout(PUBLISHED_WITHIN, published)
             .await
             .map_err(|_| format!("{}'s account was not published in time", self.name))??;
-        let scope = self.ask("activate_account_scope", reference).await?;
-        self.scope = Some(scope["scopeId"].clone());
         self.account = Some(account);
         Ok(())
     }
@@ -271,10 +270,13 @@ impl Person {
     }
 
     /// The scope of the person's account that a scenario acts in.
-    pub(crate) fn scope(&self) -> Result<&Value, String> {
-        self.scope
-            .as_ref()
-            .ok_or_else(|| format!("{} has no account", self.name))
+    pub(crate) async fn scope(&self) -> Result<Value, String> {
+        let opened = self.scope.get_or_try_init(|| async {
+            let account = json!({ "accountRef": self.account()?["label"] });
+            let scope = self.ask("activate_account_scope", account).await?;
+            Ok::<_, String>(scope["scopeId"].clone())
+        });
+        opened.await.cloned()
     }
 
     /// What a test may know of the person: the name, and the account's ids if there is one.
@@ -309,6 +311,8 @@ pub(crate) struct World {
     shared: Mutex<Option<Shared>>,
     /// The snapshot it started from, whose ports it has until it ends.
     from: Option<Arc<Snapshot>>,
+    /// What somebody of the scenario does once the page follows its calls, until it was begun.
+    part: Mutex<Option<Part>>,
 }
 
 /// A world while its scenario fills it.
@@ -340,13 +344,16 @@ impl World {
     /// A new world of that scenario, built by its people. Its relay and its media server are on this machine, each
     /// on a port of its own.
     pub(crate) async fn make(scenario: &str, options: Options) -> Result<Self, String> {
-        let world = Self::built(scenario, options).await?;
+        let named = scenarios::named(scenario)?;
+        let mut world = Self::built(named.state, options).await?;
+        scenario.clone_into(&mut world.scenario);
+        world.part = Mutex::new(named.part);
         world.settle().await?;
         Ok(world)
     }
 
-    /// The world as the scenario leaves it, before the page's device has the settings its address names.
-    async fn built(scenario: &str, options: Options) -> Result<Self, String> {
+    /// The world in that state of a scenario, before the page's device has the settings its address names.
+    async fn built(state: &str, options: Options) -> Result<Self, String> {
         let shared = Shared::start().await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
@@ -356,23 +363,24 @@ impl World {
             page,
             others: Vec::new(),
         };
-        scenarios::fill(scenario, &mut empty).await?;
+        scenarios::fill(state, &mut empty).await?;
         let Empty {
             shared,
             mut page,
             others,
         } = empty;
         // What the scenario had open as the page's person is nobody's, as when the app's web view loads a page.
-        page.scope = None;
+        page.scope = OnceCell::new();
         page.core.page_replaced();
         Ok(Self {
-            scenario: scenario.to_owned(),
+            scenario: state.to_owned(),
             options,
             page,
             sockets,
             others,
             shared: Mutex::new(Some(shared)),
             from: None,
+            part: Mutex::default(),
         })
     }
 
@@ -393,10 +401,10 @@ impl World {
         Ok(())
     }
 
-    /// The scenario, built once on a Mac and frozen: its people's apps are closed, and what they kept is the
+    /// A scenario's state, built once on a Mac and frozen: its people's apps are closed, and what they kept is the
     /// snapshot's, with what their relay and their media server held. The snapshot holds the two ports.
-    pub(crate) async fn frozen(scenario: &str) -> Result<Snapshot, String> {
-        let world = Self::built(scenario, Options::of_a_snapshot_s_builder()).await?;
+    pub(crate) async fn frozen(state: &str) -> Result<Snapshot, String> {
+        let world = Self::built(state, Options::of_a_snapshot_s_builder()).await?;
         let shared = world.shared().take().ok_or("a world that ended")?;
         let ports = shared.ports()?;
         let events = shared.relay.events().await;
@@ -418,13 +426,15 @@ impl World {
         Ok(snapshot)
     }
 
-    /// A world from a snapshot of its scenario: every app starts on a copy of what it kept, and the relay and the
-    /// media server hold what they held, on the snapshot's ports. No other world of the snapshot may be there.
+    /// A world from a snapshot of its scenario's state: every app starts on a copy of what it kept, and the relay
+    /// and the media server hold what they held, on the snapshot's ports. No other world of the snapshot may be
+    /// there.
     pub(crate) async fn of(
         snapshot: &Arc<Snapshot>,
         scenario: &str,
         options: Options,
     ) -> Result<Self, String> {
+        let part = scenarios::named(scenario)?.part;
         let thawed = |person: &Frozen| {
             let copy = person.thawed();
             copy.map_err(|error| format!("{}'s folders were not copied: {error}", person.name))
@@ -460,6 +470,7 @@ impl World {
             others,
             shared: Mutex::new(Some(shared)),
             from: Some(snapshot.clone()),
+            part: Mutex::new(part),
         };
         world.settle().await?;
         Ok(world)
@@ -471,6 +482,37 @@ impl World {
 
     fn everybody(&self) -> impl Iterator<Item = &Person> {
         std::iter::once(&self.page).chain(&self.others)
+    }
+
+    /// Somebody else of the world, by name.
+    pub(crate) fn other(&self, name: &str) -> Result<&Person, String> {
+        let found = self.others.iter().find(|person| person.name == name);
+        found.ok_or_else(|| format!("nobody of this world is called {name}"))
+    }
+
+    /// The page follows its calls in that scope of its person's account: what the scenario has somebody do then
+    /// begins, once in the world's life.
+    pub(crate) fn page_follows_calls(self: &Arc<Self>, scope: Value) {
+        let part = self
+            .part
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(part) = part else { return };
+        let world = self.clone();
+        tokio::spawn(async move {
+            if let Err(why) = scenarios::calls::play(part, &world, scope).await {
+                // Nobody waits for it: who reads the dev host's output sees why the page's call did not come.
+                eprintln!("pc-devhost: a scenario's call was not played: {why}");
+            }
+        });
+    }
+
+    /// Every connection of a call in the world is lost, as when the network goes away.
+    pub(crate) fn lose_calls(&self) {
+        if let Some(shared) = self.shared().as_ref() {
+            shared.calls.cut();
+        }
     }
 
     /// The other people, for the page's test.
@@ -651,7 +693,7 @@ mod tests {
     async fn is_the_fake_s_first_state(world: &World) -> (Value, Value) {
         let me = &world.page;
         // The account is there for the page to open: the scenario's own scope of it is closed.
-        assert!(me.scope().is_err());
+        assert!(!me.scope.initialized());
         let accounts = me.ask("list_accounts", json!({})).await.expect("accounts");
         let accounts = accounts["accounts"].as_array().expect("accounts");
         assert_eq!(accounts.len(), 1, "{accounts:?}");

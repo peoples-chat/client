@@ -68,7 +68,7 @@ struct SlotNow {
 #[derive(Default)]
 struct Host {
     worlds: Mutex<HashMap<String, Made>>,
-    /// By scenario and the slot's number.
+    /// By a scenario's state and the slot's number.
     slots: Mutex<HashMap<(String, u64), Arc<Slot>>>,
 }
 
@@ -120,9 +120,11 @@ impl Host {
         options: Options,
         slot: u64,
     ) -> Result<World, String> {
+        // The snapshot is of the scenario's state, which scenarios share that differ in what is played in them.
+        let state = scenarios::named(scenario)?.state;
         let slot = {
             let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
-            let slot = slots.entry((scenario.to_owned(), slot)).or_default();
+            let slot = slots.entry((state.to_owned(), slot)).or_default();
             slot.clone()
         };
         let mut now = slot.0.lock().await;
@@ -132,7 +134,7 @@ impl Host {
         let snapshot = match &now.snapshot {
             Some(snapshot) => snapshot.clone(),
             None => {
-                let built = Arc::new(World::frozen(scenario).await?);
+                let built = Arc::new(World::frozen(state).await?);
                 now.snapshot.insert(built).clone()
             }
         };
@@ -488,7 +490,12 @@ async fn page(
 
 /// A frame from the page: `{ "id": 12, "command": "send_text", "args": { … } }`. The answer is
 /// `{ "id": 12, "ok": … }` or `{ "id": 12, "error": … }`, with what the app's `invoke` resolves or rejects with.
-fn called(world: &World, frame: &str, frames: &mpsc::UnboundedSender<String>, outbox: &Outbox) {
+fn called(
+    world: &Arc<World>,
+    frame: &str,
+    frames: &mpsc::UnboundedSender<String>,
+    outbox: &Outbox,
+) {
     let Ok(mut frame) = serde_json::from_str::<Value>(frame) else {
         return;
     };
@@ -500,6 +507,8 @@ fn called(world: &World, frame: &str, frames: &mpsc::UnboundedSender<String>, ou
         Ok(value) => json!({ "id": id, "ok": value }).to_string(),
         Err(refusal) => json!({ "id": id, "error": refusal }).to_string(),
     };
+    // The page begins to follow its calls: a scenario with a call to play begins it once the page was answered.
+    let follows = (command == "open_call_changes").then(|| arguments["scopeId"].clone());
     match call(&world.page.core, command, arguments, outbox) {
         // Tauri's words for it.
         None => {
@@ -507,9 +516,14 @@ fn called(world: &World, frame: &str, frames: &mpsc::UnboundedSender<String>, ou
             let _ = frames.send(answer(Err(refusal)));
         }
         Some(waiting) => {
-            let frames = frames.clone();
+            let (frames, world) = (frames.clone(), world.clone());
             tokio::spawn(async move {
-                let _ = frames.send(answer(waiting.await));
+                let answered = waiting.await;
+                let opened = answered.is_ok();
+                let _ = frames.send(answer(answered));
+                if let Some(scope) = follows.filter(|_| opened) {
+                    world.page_follows_calls(scope);
+                }
             });
         }
     }

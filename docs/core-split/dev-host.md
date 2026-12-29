@@ -121,7 +121,7 @@ own commands to fill it. A scenario replaces a state of the fake that a page's a
 | --- | --- | --- |
 | `/` | `default` (since P3.3a) | Ava's account, with the chats the fake starts with, each brought to its state by her and by Ana, Ben and Carla: "Weekend trip" pinned, Ana with two unread, "Book club" with three unread and one that names her, Ben with a draft, "Neighbours" muted, an invitation to "Choir", "Old flat" archived, "Running group" left. The fake has five accounts with those chats each; a test that needs a second account gets a scenario with one |
 | `/?new` | `new` | A new install: no account, and no chats in those that are made. Ana has an account on the world's relay, to start a chat with |
-| `/?call=incoming`, `answered`, `failed` | `call-<state>` | Ana calls, or a call to Ana is answered or fails, with the fake media engine |
+| `/?call=incoming`, `answered`, `failed` | `call-incoming`, `call-answered`, `call-failed` (since P3.3c) | The state of `default`, and a call that begins when the page follows its calls, as the fake's does: Ana's app calls Ava; or Ava's app calls Ana, whose app takes it after a second; or the same and a second after they are connected the connection is lost. Nobody presses Call. The three start from the snapshot of `default`: a scenario is a state, which a snapshot keeps, and for some a part that is played in each world. The fake's address also takes `video`, `incoming-video`, `group`, `group-joinable` and `group-full`: those have no scenario yet |
 | `/?link=<link>` | an option of any scenario (since P3.2e) | The app was opened with that link, which the page takes once (`Platform`); with `new`, before there is a profile |
 | `/?wall` | an option, once the wall has a back end | The wall is on |
 
