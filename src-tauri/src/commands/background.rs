@@ -3,14 +3,12 @@
 // (setBackgroundConnectionEnabled)
 //! The background connection on Android. See plugins/background/README.md.
 
+use pc_domain::Core;
 use tauri::{AppHandle, State};
 
-use crate::{
-    plugins::background::{
-        AccountNotifications, BackgroundConnection, BackgroundError, PluginDevice,
-        delivery::{self, Device},
-    },
-    push::AppPush,
+use crate::plugins::background::{
+    AccountNotifications, BackgroundConnection, BackgroundError, PluginDevice,
+    delivery::{self, Device},
 };
 
 /// The device's background connection. Unavailable everywhere but on Android.
@@ -30,11 +28,11 @@ pub async fn set_background_connection_enabled(
     account_ref: Option<String>,
     enabled: bool,
     app: AppHandle,
-    push: State<'_, AppPush>,
+    core: State<'_, Core>,
 ) -> Result<BackgroundConnection, BackgroundError> {
     delivery::set_enabled(
         &PluginDevice(app),
-        &AccountNotifications(push.inner()),
+        &AccountNotifications(core.push()),
         account_ref.as_deref(),
         enabled,
     )

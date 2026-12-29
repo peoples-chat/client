@@ -5,9 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::Event;
 
-use crate::{error::CommandError, ipc::redact, runtime::RuntimeError};
+use crate::{error::CommandError, ipc::redact, ports::push::Permission, runtime::RuntimeError};
 
 /// The push service a token is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -44,12 +43,12 @@ pub enum NotificationPermission {
     Granted,
 }
 
-impl From<tauri_plugin_notify::Permission> for NotificationPermission {
-    fn from(value: tauri_plugin_notify::Permission) -> Self {
+impl From<Permission> for NotificationPermission {
+    fn from(value: Permission) -> Self {
         match value {
-            tauri_plugin_notify::Permission::NotDetermined => Self::NotDetermined,
-            tauri_plugin_notify::Permission::Denied => Self::Denied,
-            tauri_plugin_notify::Permission::Granted => Self::Granted,
+            Permission::NotDetermined => Self::NotDetermined,
+            Permission::Denied => Self::Denied,
+            Permission::Granted => Self::Granted,
         }
     }
 }
@@ -81,12 +80,12 @@ pub struct PushStatus {
 }
 
 /// The push status changed: read it again.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PushStatusChanged {}
 
 /// An account could not be registered for push, for the first time since it last worked. It is tried again.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PushRegistrationFailed {}
 
@@ -174,7 +173,6 @@ pub enum PushError {
     Command(CommandError),
 }
 
-#[cfg(any(test, feature = "push"))]
 impl PushError {
     pub(super) fn is(&self, code: PushErrorCode) -> bool {
         matches!(self, Self::Push(failure) if failure.code == code)
@@ -224,7 +222,6 @@ mod tests {
 
     #[test]
     fn the_systems_permission_reaches_the_page_in_the_same_words() {
-        use tauri_plugin_notify::Permission;
         for (system, wire) in [
             (Permission::NotDetermined, "notDetermined"),
             (Permission::Denied, "denied"),
@@ -232,7 +229,6 @@ mod tests {
         ] {
             let page = NotificationPermission::from(system);
             assert_eq!(json!(page), json!(wire));
-            assert_eq!(json!(system), json!(wire));
         }
     }
 
@@ -265,7 +261,7 @@ mod tests {
             native_push_enabled: true,
         };
         assert!(!format!("{settings:?}").contains("PRIVATE"));
-        let event = tauri_plugin_push::DeviceEvent::Token {
+        let event = crate::ports::push::DeviceEvent::Token {
             token: "PRIVATE".into(),
         };
         assert!(!format!("{event:?}").contains("PRIVATE"));

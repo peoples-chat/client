@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 use tokio::sync::Notify as Signal;
 
 use super::*;
-use crate::{error::CommandError, runtime::RuntimeErrorCode};
+use crate::{error::CommandError, notify::push::NotificationPermission, runtime::RuntimeErrorCode};
 
 struct FakeDevice {
     status: Mutex<DeviceStatus>,
@@ -19,6 +19,7 @@ struct FakeDevice {
     flow: Mutex<Option<PushFlow<FakeDevice, FakeCalls>>>,
 }
 
+#[async_trait::async_trait]
 impl Device for FakeDevice {
     async fn status(&self) -> Result<DeviceStatus, PushError> {
         Ok(*self.status.lock().expect("status"))

@@ -13,7 +13,10 @@ use crate::{
         write::outbox::OutgoingMediaChanged,
     },
     mutations::sweep::MessagesExpired,
-    notify::desktop::{DesktopNotificationDue, DesktopNotificationOpened},
+    notify::{
+        desktop::{DesktopNotificationDue, DesktopNotificationOpened},
+        push::{PushRegistrationFailed, PushStatusChanged},
+    },
     radio::notice::RadioContactInRange,
     session::desktop::MenuCommandChosen,
     updates::UpdateStatusChanged,
@@ -43,6 +46,8 @@ pub enum CoreEvent {
     DesktopNotificationDue(Box<DesktopNotificationDue>),
     DesktopNotificationOpened(DesktopNotificationOpened),
     MenuCommandChosen(MenuCommandChosen),
+    PushStatusChanged(PushStatusChanged),
+    PushRegistrationFailed(PushRegistrationFailed),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

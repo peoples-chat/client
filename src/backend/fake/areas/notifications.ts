@@ -21,10 +21,10 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 const refused = (error: NotifyError): { status: "error"; error: NotifyError } => ({ status: "error", error });
 
 /**
- * Push as a build without the feature `push` (src-tauri/src/push/off.rs), unless the phone is given a build with it
- * (`fakePhone({ push: fakePush() })`), which answers as src-tauri/src/push/flow.rs. On a phone the system's permission is
- * the phone's (`fakePhone({ notificationPermission })`), and turning notifications or push on asks it first; a computer
- * asks nothing.
+ * Push as a build without the feature `push` (core/crates/domain/src/notify/push/off.rs), unless the phone is given a
+ * build with it (`fakePhone({ push: fakePush() })`), which answers as core/crates/domain/src/notify/push/flow.rs. On a
+ * phone the system's permission is the phone's (`fakePhone({ notificationPermission })`), and turning notifications or
+ * push on asks it first; a computer asks nothing.
  */
 export const notifications = (({ accounts, subscriptions, runtime, phone, emit }: FakeContext) => {
   const choices = new Map<string, { local: boolean; native: boolean }>();

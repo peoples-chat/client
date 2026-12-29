@@ -2,6 +2,7 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/account.rs (account lifecycle and keys)
 //! Accounts: list, create, sign in and out, wipe, export keys. See docs/accounts.md.
 
+use pc_domain::Core;
 pub use pc_domain::api::accounts::*;
 use tauri::State;
 
@@ -9,7 +10,6 @@ use crate::{
     accounts::{self, AccountNext, Accounts, RemovedAccount, SignedOutAccount},
     link_previews::LinkPreviews,
     plugins::notify::LocalNotifications,
-    push::AppPush,
     runtime::AppRuntime,
     scope::SessionState,
 };
@@ -22,11 +22,11 @@ pub async fn sign_out(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
-    push: State<'_, AppPush>,
+    core: State<'_, Core>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<SignedOutAccount, OpenError> {
     account_left(&runtime, &notifications, &account_ref).await;
-    let exit = push.begin_exit(&account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
     let left = Box::pin(accounts.sign_out(&runtime, &session, &account_ref)).await;
     exit.finish(left.is_err()).await;
     left
@@ -40,11 +40,11 @@ pub async fn remove_account(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
-    push: State<'_, AppPush>,
+    core: State<'_, Core>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<RemovedAccount, OpenError> {
     account_left(&runtime, &notifications, &account_ref).await;
-    let exit = push.begin_exit(&account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
     let left = accounts.remove(&runtime, &session, &account_ref).await;
     let stayed = left.as_ref().map_or(true, |left| !left.removed);
     exit.finish(stayed).await;
@@ -60,11 +60,11 @@ pub async fn remove_account_locally(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
-    push: State<'_, AppPush>,
+    core: State<'_, Core>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<RemovedAccount, OpenError> {
     account_left(&runtime, &notifications, &account_ref).await;
-    let exit = push.begin_exit(&account_ref).await;
+    let exit = core.push().begin_exit(&account_ref).await;
     let left = accounts
         .remove_locally(&runtime, &session, &account_ref)
         .await;
@@ -80,7 +80,7 @@ pub async fn erase_app_data(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
-    push: State<'_, AppPush>,
+    core: State<'_, Core>,
     notifications: State<'_, LocalNotifications>,
     previews: State<'_, LinkPreviews>,
 ) -> Result<AccountNext, OpenError> {
@@ -91,7 +91,7 @@ pub async fn erase_app_data(
     let mut exits = Vec::with_capacity(labels.len());
     for label in &labels {
         notifications.account_left(label);
-        exits.push(push.begin_exit(label).await);
+        exits.push(core.push().begin_exit(label).await);
     }
     let erased = accounts.erase(&runtime, &session).await;
     for exit in exits {

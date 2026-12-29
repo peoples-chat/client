@@ -90,8 +90,12 @@ fn accounts_are_driven_by_commands() {
 
     let notifications = LocalNotifications::default();
     // The core, and of its state what the commands that are not in a table yet take from Tauri. It tells nobody what
-    // happens: this app has no events.
-    let core = crate::commands::chats::command_tests::core(&owner);
+    // happens: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
+    // device has no push service.
+    let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+    let core = Core::builder(owner.clone(), crate::commands::app::about(), told)
+        .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
+        .build();
     let registry = core.registry();
     let app = mock_builder()
         .manage(owner.clone())
@@ -100,7 +104,6 @@ fn accounts_are_driven_by_commands() {
         .manage(registry.clone())
         .manage(core.accounts().clone())
         .manage(core.link_previews().clone())
-        .manage(crate::push::without_device(owner.clone()))
         .manage(notifications.clone())
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::table::activate_account_scope,
@@ -158,7 +161,7 @@ fn accounts_are_driven_by_commands() {
         Ok(json!(waiting))
     );
 
-    // With the feature, signing out takes push from the account, which MDK keeps otherwise.
+    // Signing out takes push from the account, which MDK keeps otherwise.
     let push = |enabled| {
         let lease = owner.lease().expect("lease");
         let set = async { lease.runtime.set_native_push_enabled("bob", enabled).await };
@@ -172,8 +175,8 @@ fn accounts_are_driven_by_commands() {
             .expect("settings");
         settings.native_push_enabled
     };
-    push(cfg!(feature = "push"));
-    assert_eq!(wants_push(), cfg!(feature = "push"));
+    push(true);
+    assert!(wants_push());
 
     // The badges outlive the switch, and a signed-out account cannot be switched to.
     // Which account is next is the front end's choice, also with one left.

@@ -14,6 +14,7 @@ pub mod mode;
 pub mod policy;
 pub mod preferences;
 pub mod projection;
+pub mod push;
 pub mod radio;
 pub use pc_rules::text as sanitize;
 pub mod service;

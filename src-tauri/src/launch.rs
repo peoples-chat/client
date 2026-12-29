@@ -43,7 +43,7 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     // A computer's tray, menu bar, notifications and panels. A phone's core has none.
     #[cfg(desktop)]
     let builder = builder.desktop_shell(Arc::new(crate::desktop::Computer::new(app)));
-    held(app, builder.build())
+    held(app, crate::push::of_build(app, builder).build())
 }
 
 /// The same for a test's app, with the updater given: it has none, and shows no notices.
@@ -122,6 +122,8 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::DesktopNotificationDue(payload) => tell(app, *payload),
             CoreEvent::DesktopNotificationOpened(payload) => tell(app, payload),
             CoreEvent::MenuCommandChosen(payload) => tell(app, payload),
+            CoreEvent::PushStatusChanged(payload) => tell(app, payload),
+            CoreEvent::PushRegistrationFailed(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {

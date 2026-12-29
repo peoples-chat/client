@@ -5,13 +5,14 @@
 //! The phone's local notifications as the page sees them: where a tap goes, and which chat is on screen. See
 //! plugins/notify/README.md.
 
+use pc_domain::notify::push::NotificationPermission;
 use tauri::{AppHandle, State};
 use tauri_plugin_notify::NotifyExt;
 
 use crate::{
     notify::{NotificationFocus, NotificationRoute},
     plugins::notify::LocalNotifications,
-    push::NotificationPermission,
+    push::notify_permission,
 };
 
 /// The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system.
@@ -39,7 +40,8 @@ pub fn set_notification_focus(
 #[tauri::command]
 #[specta::specta]
 pub async fn notification_permission(app: AppHandle) -> Option<NotificationPermission> {
-    app.notify().permission().await.ok().map(Into::into)
+    let permission = app.notify().permission().await.ok()?;
+    Some(notify_permission(permission).into())
 }
 
 /// Opens the system's notification settings of the app, where a refusal is taken back. False on a desktop system, and

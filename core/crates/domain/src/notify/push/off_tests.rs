@@ -7,11 +7,11 @@ use std::sync::{
 };
 
 use marmot_account::AccountHome;
-use tauri_plugin_notify::PermissionAnswer;
 
 use super::*;
 use crate::{
     error::CommandError,
+    ports::push::NobodyAsks,
     runtime::{
         MarmotHost, RuntimeOwner, RuntimePhase,
         testing::{self, MemorySecretStore},
@@ -33,7 +33,7 @@ async fn everything_about_push_answers_that_there_is_none() {
         None,
         testing::config(Vec::new(), MemorySecretStore::default()),
     ));
-    let push = NoPush::new(owner.clone(), None);
+    let push = NoPush::with_asker(owner.clone(), NobodyAsks, PushPlatform::Apns, false);
     let status = push.status().await.expect("status");
     assert!(status.unavailable.is_some());
     assert!(!status.token_received && !status.token_failed);
@@ -62,7 +62,7 @@ async fn local_notifications_are_still_a_choice() {
         testing::config(Vec::new(), secrets),
     ));
     owner.start().await.expect("start");
-    let push = NoPush::new(owner.clone(), None);
+    let push = NoPush::with_asker(owner.clone(), NobodyAsks, PushPlatform::Apns, false);
 
     let before = push.settings(&alice).await.expect("settings");
     assert_eq!(before.account_ref, "alice");
@@ -105,6 +105,7 @@ impl Phone {
     }
 }
 
+#[async_trait::async_trait]
 impl Asker for Phone {
     async fn permission(&self) -> Result<Option<Permission>, PushError> {
         Ok(Some(*self.now.lock().expect("permission")))
@@ -156,7 +157,7 @@ impl Device {
     }
 
     fn push(&self, phone: Phone) -> NoPush<Phone> {
-        NoPush::with_asker(self.owner.clone(), phone)
+        NoPush::with_asker(self.owner.clone(), phone, PushPlatform::Fcm, true)
     }
 }
 
@@ -173,21 +174,6 @@ fn denied<T>(answer: Result<T, PushError>) {
         serde_json::to_value(error).expect("serialise"),
         serde_json::json!({ "code": "permissionDenied" })
     );
-}
-
-#[test]
-fn the_native_sides_answer_the_permission_in_these_words() {
-    for (wire, permission) in [
-        ("notDetermined", Permission::NotDetermined),
-        ("denied", Permission::Denied),
-        ("granted", Permission::Granted),
-    ] {
-        let answer: PermissionAnswer =
-            serde_json::from_value(serde_json::json!({ "permission": wire })).expect("an answer");
-        assert_eq!(answer.permission, permission);
-    }
-    let unknown = serde_json::json!({ "permission": "maybe" });
-    assert!(serde_json::from_value::<PermissionAnswer>(unknown).is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -286,7 +272,7 @@ async fn a_new_account_asks_and_follows_the_answer_once() {
 async fn a_desktop_system_is_not_asked() {
     let device = Device::new().await;
     let alice = device.alice.as_str();
-    let push = NoPush::new(device.owner.clone(), None);
+    let push = NoPush::with_asker(device.owner.clone(), NobodyAsks, PushPlatform::Apns, false);
     push.set_local(alice, false).await.expect("off");
     // Nothing to ask: the choice is written as it is.
     let on = push.set_local(alice, true).await.expect("on");

@@ -38,15 +38,26 @@ use crate::{
     },
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
-    notify::desktop_follow,
+    notify::{
+        desktop_follow,
+        push::{
+            AppPush, PushPlatform, PushRegistrationFailed, PushServerConfig, PushStatusChanged,
+            calls::MarmotCalls,
+            flow::{Notice as PushNotice, PushFlow},
+            off::NoPush,
+            restore::{self, RestoreIntents},
+        },
+    },
     people::{People, PinnedFetcher, pictures},
     ports::{
         CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoCallScreen, NoNotices, NoPicker,
-        NoPlatform, Notices, OwnerAuth, PageTells, Picker, Platform, SystemPasteboard,
+        NoPlatform, Notices, OwnerAuth, PageTells, PermissionAsker, Picker, Platform, PushDevice,
+        SystemPasteboard,
         picker::Incoming,
+        push::{DeviceEvent, NobodyAsks},
     },
     radio::{background::Carriers, scope::RadioPortsState},
-    runtime::AppRuntime,
+    runtime::{AppRuntime, RuntimePhase},
     scope::{
         Around, SessionState,
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
@@ -101,6 +112,9 @@ struct Parts {
     incoming_shares: IncomingShares,
     desktop_shell: Option<Arc<dyn DesktopShell>>,
     desktop: Desktop,
+    push: AppPush,
+    /// Whether the push flow follows the runtime and the accounts: on a phone with a push device.
+    push_follows: bool,
     device_folder: Option<PathBuf>,
     cache_folder: Option<PathBuf>,
     events: Arc<dyn EventSink>,
@@ -130,6 +144,9 @@ pub struct CoreBuilder {
     video_shrinker: Option<Arc<dyn VideoShrinker>>,
     cache_folder: Option<PathBuf>,
     desktop_shell: Option<Arc<dyn DesktopShell>>,
+    push_platform: PushPlatform,
+    push_device: Option<(Arc<dyn PushDevice>, Option<PushServerConfig>)>,
+    permission_asker: Arc<dyn PermissionAsker>,
 }
 
 impl CoreBuilder {
@@ -268,6 +285,34 @@ impl CoreBuilder {
         self
     }
 
+    /// The push service a token of this system is for. Without it: Apple's.
+    #[must_use]
+    pub fn push_platform(mut self, platform: PushPlatform) -> Self {
+        self.push_platform = platform;
+        self
+    }
+
+    /// The device's push service, and the push server the build registers with, if it names one. Without it: a
+    /// build without push, which has the accounts' choices about local notifications and the system's question
+    /// (`permission_asker`).
+    #[must_use]
+    pub fn push_device(
+        mut self,
+        device: Arc<dyn PushDevice>,
+        server: Option<PushServerConfig>,
+    ) -> Self {
+        self.push_device = Some((device, server));
+        self
+    }
+
+    /// The system's question whether the app may notify, for a core without a push device. Without it: nobody is
+    /// asked, as on a desktop system.
+    #[must_use]
+    pub fn permission_asker(mut self, asker: Arc<dyn PermissionAsker>) -> Self {
+        self.permission_asker = asker;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -292,7 +337,45 @@ impl CoreBuilder {
             video_shrinker,
             cache_folder,
             desktop_shell,
+            push_platform,
+            push_device,
+            permission_asker,
         } = self;
+        // Push follows the runtime and the accounts on a phone only: a desktop system has no push service.
+        let phone = platform.phone_system().is_some();
+        let push = match push_device {
+            Some((device, server)) => {
+                let events = Arc::clone(&events);
+                let intents = device_folder
+                    .as_ref()
+                    .map(|folder| folder.join(restore::FILE));
+                AppPush::Native(PushFlow::new(
+                    device,
+                    MarmotCalls::new(runtime.clone()),
+                    push_platform,
+                    server,
+                    RestoreIntents::open(intents),
+                    Arc::new(move |notice| {
+                        events.tell(match notice {
+                            PushNotice::StatusChanged => {
+                                CoreEvent::PushStatusChanged(PushStatusChanged {})
+                            }
+                            PushNotice::RegistrationFailed => {
+                                CoreEvent::PushRegistrationFailed(PushRegistrationFailed {})
+                            }
+                        });
+                    }),
+                ))
+            }
+            None => AppPush::Off(NoPush::with_asker(
+                runtime.clone(),
+                permission_asker,
+                push_platform,
+                phone,
+            )),
+        };
+        let following_push = push.native().filter(|_| phone).cloned();
+        let push_follows = following_push.is_some();
         let registry = SubscriptionRegistry::new(runtime.subscribe());
         let around = Around {
             connectivity,
@@ -322,6 +405,10 @@ impl CoreBuilder {
                     events.tell(CoreEvent::AccountsChanged(AccountsChanged { list }));
                     // Which accounts may download by themselves is read again.
                     attachments.changed();
+                    // And which are registered for push.
+                    if let Some(push) = following_push.clone() {
+                        executor::spawn(async move { push.accounts_changed().await });
+                    }
                 }
                 Notice::Scope(scope) => {
                     events.tell(CoreEvent::AccountScopeChanged(AccountScopeChanged {
@@ -383,6 +470,8 @@ impl CoreBuilder {
             incoming_shares: IncomingShares::default(),
             desktop_shell,
             desktop: Desktop::default(),
+            push,
+            push_follows,
             device_folder,
             cache_folder,
             runtime,
@@ -421,6 +510,9 @@ impl Core {
             video_shrinker: None,
             cache_folder: None,
             desktop_shell: None,
+            push_platform: PushPlatform::Apns,
+            push_device: None,
+            permission_asker: Arc::new(NobodyAsks),
         }
     }
 
@@ -475,6 +567,25 @@ impl Core {
             }
         }));
         executor::spawn(self.0.updates.0.clone().run_automatic());
+        // Push registers while the runtime runs, and stands still while it does not.
+        if self.0.push_follows
+            && let Some(push) = self.0.push.native().cloned()
+        {
+            let mut states = runtime.subscribe();
+            executor::spawn(async move {
+                let mut phase = states.borrow_and_update().phase;
+                loop {
+                    match phase {
+                        RuntimePhase::Running => push.schedule(),
+                        _ => push.cancel(),
+                    }
+                    if states.changed().await.is_err() {
+                        return;
+                    }
+                    phase = states.borrow_and_update().phase;
+                }
+            });
+        }
         // A computer's notifications, badge and tray. A phone's core has no shell, and starts neither.
         if self.0.desktop_shell.is_some() {
             executor::spawn(desktop_follow::follow(self.clone()));
@@ -652,6 +763,16 @@ impl Core {
         self.0
             .events
             .tell(CoreEvent::ShareReceived(ShareReceived {}));
+    }
+
+    /// Push, and the accounts' choices about notifications.
+    pub fn push(&self) -> &AppPush {
+        &self.0.push
+    }
+
+    /// The device's push service said something without being asked: a token, or that there is none.
+    pub fn push_device_event(&self, event: DeviceEvent) {
+        self.0.push.device_event(event);
     }
 
     /// A computer's shell. None on a phone.

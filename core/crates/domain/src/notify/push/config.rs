@@ -5,7 +5,7 @@
 
 use std::net::IpAddr;
 
-use tauri::Url;
+use url::Url;
 
 use crate::runtime::deployment::{INBOX_RELAYS, PUSH_RELAY_HINT};
 
@@ -19,16 +19,10 @@ pub struct PushServerConfig {
 }
 
 impl PushServerConfig {
-    /// What the build was given. `scripts/build.ts` sets both, with the feature `push`; other builds have none.
-    pub(super) fn of_build() -> Option<Self> {
-        Self::from_raw(
-            option_env!("PC_PUSH_SERVER_PUBKEY_HEX"),
-            option_env!("PC_PUSH_RELAY_HINT"),
-        )
-    }
-
-    /// A key that is not 32 bytes of hex is as good as none: MDK would refuse it only when a device registers.
-    fn from_raw(pubkey: Option<&str>, relay_hint: Option<&str>) -> Option<Self> {
+    /// The server a build names, from the two values it was given (`src-tauri/src/push/mod.rs` reads them when the
+    /// app is compiled). A key that is not 32 bytes of hex is as good as none: MDK would refuse it only when a device
+    /// registers.
+    pub fn from_raw(pubkey: Option<&str>, relay_hint: Option<&str>) -> Option<Self> {
         let pubkey = pubkey?.trim().to_ascii_lowercase();
         if pubkey.len() != 64 || !pubkey.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return None;

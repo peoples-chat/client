@@ -64,7 +64,7 @@ impl delivery::Device for PluginDevice {
 }
 
 /// The account's local notifications, through what the push area offers with and without push.
-pub(crate) struct AccountNotifications<'a>(pub(crate) &'a crate::push::AppPush);
+pub(crate) struct AccountNotifications<'a>(pub(crate) &'a pc_domain::notify::push::AppPush);
 
 impl delivery::LocalNotifications for AccountNotifications<'_> {
     async fn enabled(&self, account_ref: &str) -> Result<bool, ()> {

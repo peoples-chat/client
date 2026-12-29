@@ -18,26 +18,19 @@ use std::{
     time::Duration,
 };
 
-use tauri_plugin_push::{DeviceEvent, DeviceStatus, Permission, Unavailable};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard, watch};
 use zeroize::Zeroizing;
 
 use super::{
-    NotificationPermission, NotificationSettings, PushError, PushErrorCode, PushPlatform,
-    PushRegistration, PushServerConfig, PushStatus, PushUnavailable,
+    NotificationSettings, PushError, PushErrorCode, PushPlatform, PushRegistration,
+    PushServerConfig, PushStatus, PushUnavailable,
     restore::{Presence, RestoreIntents},
 };
+/// The device's side: the port, which the app implements over the push plugin, or a fake.
+pub use crate::ports::push::PushDevice as Device;
+use crate::ports::push::{DeviceEvent, DeviceStatus, Permission, Unavailable};
 
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// The device's side: the plugin, or a fake.
-pub trait Device: Send + Sync + 'static {
-    fn status(&self) -> impl Future<Output = Result<DeviceStatus, PushError>> + Send;
-    fn request_permission(&self) -> impl Future<Output = Result<bool, PushError>> + Send;
-    /// Asks for the token, which comes as an event.
-    fn register(&self) -> impl Future<Output = Result<(), PushError>> + Send;
-    fn set_auto_init(&self, enabled: bool) -> impl Future<Output = Result<(), PushError>> + Send;
-}
 
 pub struct ListedAccount {
     pub account_ref: String,
@@ -128,7 +121,7 @@ impl<D, C> Clone for PushFlow<D, C> {
 }
 
 impl<D: Device, C: Calls> PushFlow<D, C> {
-    pub(super) fn new(
+    pub(crate) fn new(
         device: D,
         calls: C,
         platform: PushPlatform,
@@ -170,11 +163,7 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
         Ok(PushStatus {
             platform: self.inner.platform,
             unavailable: self.inner.unavailable(&device),
-            permission: match device.permission {
-                Permission::NotDetermined => NotificationPermission::NotDetermined,
-                Permission::Denied => NotificationPermission::Denied,
-                Permission::Granted => NotificationPermission::Granted,
-            },
+            permission: device.permission.into(),
             token_received: state.token.is_some(),
             token_failed: state.failed,
         })
@@ -277,14 +266,14 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
 
     /// The accounts changed: the registrations follow. A new account is not asked here, and one that signs in again keeps
     /// what the user chose.
-    pub(super) async fn accounts_changed(&self) {
+    pub(crate) async fn accounts_changed(&self) {
         if self.inner.config.is_none() {
             return;
         }
         self.schedule();
     }
 
-    pub(super) fn device_event(&self, event: DeviceEvent) {
+    pub(crate) fn device_event(&self, event: DeviceEvent) {
         match event {
             DeviceEvent::Token { token } if token.is_empty() => {}
             DeviceEvent::Token { token } => {
@@ -303,7 +292,7 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
     }
 
     /// Registers every account that wants push, in the background. Replaces a sync that has not ended.
-    pub(super) fn schedule(&self) {
+    pub(crate) fn schedule(&self) {
         if self.inner.exits.load(Ordering::SeqCst) > 0 {
             return;
         }
@@ -317,7 +306,7 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
     }
 
     /// Stops the sync before its next account, such as when the runtime closes.
-    pub(super) fn cancel(&self) {
+    pub(crate) fn cancel(&self) {
         self.inner.cancel();
     }
 
@@ -580,7 +569,7 @@ impl<D: Device, C: Calls> Inner<D, C> {
 }
 
 /// An account exit under way. Registration stands still until it is dropped.
-pub(crate) struct Exit<D: Device, C: Calls> {
+pub struct Exit<D: Device, C: Calls> {
     flow: PushFlow<D, C>,
     /// The account whose push was turned off for it.
     account: Option<String>,

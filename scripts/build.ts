@@ -59,7 +59,7 @@ export const NO_DEV_URL = { build: { devUrl: null } };
 // verifyProductionFirebaseConfig, isValidProductionPushRelayHint): a build that is to carry push must have a valid server
 // identity and Firebase's file, or it fails, rather than ship without push unnoticed.
 
-/** The push server's Nostr public key and the relay it reads: src-tauri/src/push/config.rs reads both at compile time. */
+/** The push server's Nostr public key and the relay it reads: src-tauri/src/push/mod.rs reads both at compile time. */
 export const PUSH_KEY = "PC_PUSH_SERVER_PUBKEY_HEX";
 export const PUSH_RELAY = "PC_PUSH_RELAY_HINT";
 /** Firebase's file for the Android app, from the build machine or a CI secret. The Gradle project applies Google's plugin

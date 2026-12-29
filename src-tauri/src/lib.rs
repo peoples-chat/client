@@ -126,8 +126,6 @@ pub fn run() {
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());
-            #[cfg(not(feature = "push"))]
-            push::leave_out(app.handle());
             desktop::launch(app.handle());
             key_export::launch(app.handle());
             // Last, when the shell can hear it: what follows the runtime and tells of it.

@@ -11,16 +11,16 @@ use std::{
 };
 
 /// In the app's own data directory. MDK's folder is beside it, but on iOS in the App Group's container when there is one.
-pub(super) const FILE: &str = "push-restore.json";
+pub(crate) const FILE: &str = "push-restore.json";
 
-pub(super) struct RestoreIntents {
+pub(crate) struct RestoreIntents {
     /// None keeps them in memory only, when the platform names no data directory.
     file: Option<PathBuf>,
     accounts: Mutex<BTreeSet<String>>,
 }
 
 impl RestoreIntents {
-    pub(super) fn open(file: Option<PathBuf>) -> Self {
+    pub(crate) fn open(file: Option<PathBuf>) -> Self {
         let accounts = file
             .as_ref()
             .and_then(|file| fs::read(file).ok())
@@ -32,21 +32,21 @@ impl RestoreIntents {
         }
     }
 
-    pub(super) fn accounts(&self) -> Vec<String> {
+    pub(crate) fn accounts(&self) -> Vec<String> {
         self.lock().iter().cloned().collect()
     }
 
-    pub(super) fn contains(&self, account: &str) -> bool {
+    pub(crate) fn contains(&self, account: &str) -> bool {
         self.lock().contains(account)
     }
 
-    pub(super) fn mark(&self, account: &str) {
+    pub(crate) fn mark(&self, account: &str) {
         let mut accounts = self.lock();
         accounts.insert(account.to_owned());
         self.save(&accounts);
     }
 
-    pub(super) fn clear(&self, account: &str) {
+    pub(crate) fn clear(&self, account: &str) {
         let mut accounts = self.lock();
         if accounts.remove(account) {
             self.save(&accounts);

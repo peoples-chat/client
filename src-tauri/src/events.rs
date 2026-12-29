@@ -65,6 +65,8 @@ named! {
     pc_domain::notify::desktop::DesktopNotificationDue => "desktop-notification-due",
     pc_domain::notify::desktop::DesktopNotificationOpened => "desktop-notification-opened",
     pc_domain::session::desktop::MenuCommandChosen => "menu-command-chosen",
+    pc_domain::notify::push::PushStatusChanged => "push-status-changed",
+    pc_domain::notify::push::PushRegistrationFailed => "push-registration-failed",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -153,6 +155,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 19);
+        assert_eq!(seen, 21);
     }
 }

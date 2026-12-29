@@ -171,7 +171,7 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `calls/notice.rs` | `calls/notice.rs` | Done in P1.9d. Since P2.0b the app's `launch.rs` gives it `desktop::missed_call` (since P2.2i the core's `notify::desktop_follow::missed_call`) or `plugins::notify::missed_call`, which become `Notifier` (P2.2) |
 | `notify/` without what went to `pc-rules` | `notify/` | Done in P1.9b. `fixtures.rs` is behind the feature `test-support`; `command_tests.rs` stays with the commands |
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
-| `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
+| `push/flow.rs`, `off.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | Since P2.2j, but for `wake/`. `flow.rs`, `off.rs` and `types.rs` used the push and notify plugins' types: they are defined in `ports/push.rs`, and the shell converts. The push server's key is read at compile time (`scripts/build.ts`) by the shell (`push/mod.rs`), which gives it to `config.rs` |
 | `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
 | `desktop/notifications.rs` | `notify/desktop.rs` | Done in P2.6a: which notifications a computer shows and where a click goes |
 | `plugins/background/supervisor.rs`, `delivery.rs`, `network.rs` | `notify/background/` | P2.6. `delivery.rs` already has the traits `Device` and `LocalNotifications` |
@@ -231,7 +231,7 @@ workspace's root. `handle_spike.rs`, `nickname_spike.rs` and `radio_spike.rs` go
 | `plugins/lifecycle/mod.rs`, `ios.rs` | UIKit's notifications |
 | `desktop/shell.rs`, `mod.rs`, `owner.rs`, `save.rs`, `links.rs` | The window, tray, menu bar, panels, Touch ID and Windows Hello. `links.rs` and `save.rs` lose their rules to `pc-rules`. Since P2.2i `shell.rs` is the port `DesktopShell` for this computer, and what it followed and decided is the core's |
 | `launch.rs`, `schemes.rs` | `launch.rs` builds the core over the runtime, puts its state in Tauri's hands until the commands take `core` (P2.4), and makes each `CoreEvent` a Tauri event (since P2.1a; before, since P2.0b, it started each area). `schemes.rs`: Tauri's side of the three schemes, each one call of the core (D5, since P2.5) |
-| `push/native.rs`, `off.rs`, `mod.rs`, `wake/android.rs` | The push plugin; three JNI functions |
+| `push/mod.rs`, `device.rs` (was `native.rs`), `wake/android.rs` | The push plugin as the core's `PushDevice`, the notify plugin as its `PermissionAsker`; three JNI functions |
 | `wake/ffi.rs` | `pc_wake_collect` and `pc_wake_free`, which the iPhone's notification extension calls; `src-tauri/include/peoples_chat_wake.h` |
 | `calls/android.rs`'s JNI function | Kotlin calls it by name; what it does is in `pc-calls` |
 | `onboarding/clipboard.rs`, `key_export/clipboard.rs` | AppKit, UIKit, `arboard` |
@@ -266,10 +266,10 @@ Tauri in domain files, by kind:
 
 | Kind | Where | Becomes |
 | --- | --- | --- |
-| `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs`, `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3). Since P2.0b the 13 of them that the areas of P1.9d define are plain types, and `events.rs` gives each its Tauri event (`Told<T>`, `named!`). The other three files stay in the shell for now |
+| `#[derive(tauri_specta::Event)]` and `.emit(app)` | `accounts/`, `devices/events.rs`, `groups/lifecycle/events.rs`, `invites/mod.rs`, `mutations/sweep.rs`, `media/read/policy.rs`, `media/write/outbox.rs`, `linking/device.rs`, `updates/mod.rs`, `runtime/state.rs`, `push/types.rs` (until P2.2j), `radio/notice.rs` | `CoreEvent` through `EventSink` (P2.3). Since P2.0b the 13 of them that the areas of P1.9d define are plain types, and `events.rs` gives each its Tauri event (`Told<T>`, `named!`). The other three files stay in the shell for now |
 | `pub(crate) fn launch(app: &AppHandle)` and `app.manage(…)` | 25 calls in `lib.rs` | `Core::start` and fields of `Core` (P2.1). Since P2.0b the 16 of the areas of P1.9d are in one file of the shell, `launch.rs` |
 | A URI scheme's handler | `people/mod.rs`, `people/pictures.rs`, `stickers/pictures.rs`, `media/read/serve.rs` | D5 (P2.5). Done. Since P2.0 the areas of `avatar` and `sticker` answer an `http::Response`; since P2.5 `attachment`'s does too, and all three are functions of `Core` (`avatar`, `sticker`, `attachment`), which `schemes.rs` in the shell calls |
-| A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs` | The types are defined in the core; the shell converts. `media/write/shrink.rs` was one: since P2.0a the share plugin's encoder is in `plugins/share.rs`, behind the trait `VideoShrinker` |
+| A Tauri plugin's types in a rule | `calls/system.rs`, `push/flow.rs`, `push/off.rs`, `push/types.rs`, `plugins/notify/presenter.rs`, `actions.rs` | The types are defined in the core; the shell converts. Push's are since P2.2j (`ports/push.rs`). `media/write/shrink.rs` was one: since P2.0a the share plugin's encoder is in `plugins/share.rs`, behind the trait `VideoShrinker` |
 | `tauri::ipc::Channel` | `subscriptions/message.rs` | `Sink<T>` (D3) |
 | `tauri::State` and `AppHandle` as parameters | every file of `commands/` | `core` and the ports (P2.4) |
 
@@ -280,7 +280,7 @@ Tauri in domain files, by kind:
 | `src/` (105 files, 40 of them tests; 179 paths) | Guard tests read Rust files by path: `android-project.test.ts`, `build-config.test.ts`, `background-plugin.test.ts`, `invite-protocol.test.ts`, `e2e.test.ts`, `calls-spike.test.ts`, `group-links.test.ts` and others. The other files name them in comments |
 | `docs/*.md` (266 paths) | Each area's document names its files. `docs/architecture.md` has the table of folders |
 | `plugins/*/` (54 paths) | READMEs, Kotlin and Swift comments |
-| `scripts/build.ts`, `dev.ts`, `licenses.ts`, `test-rust.ts`, `test-e2e.ts`, `test-calls-media.ts`, `webrtc-engine.ts`, `version.ts` | `runtime/deployment.rs` and `push/config.rs` by path; the manifest; the package's name in `Cargo.lock` |
+| `scripts/build.ts`, `dev.ts`, `licenses.ts`, `test-rust.ts`, `test-e2e.ts`, `test-calls-media.ts`, `webrtc-engine.ts`, `version.ts` | `runtime/deployment.rs` by path, and `push/mod.rs` (was `push/config.rs`) in a comment; the manifest; the package's name in `Cargo.lock` |
 | `package.json` | `verify:radio` and `bindings` name the manifest: add `-p` |
 | `src-tauri/gen/apple/`, `gen/android/` | Four paths, and how each project finds the library: P1.1 builds both |
 | `CLAUDE.md`, `.github/` | A few paths each: Brian's to change |

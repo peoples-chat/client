@@ -8,13 +8,14 @@ empty: it only tells the app to fetch from its relays. MDK encrypts the token an
 | `plugins/push/src/lib.rs` | `Push`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/push/ios`, `plugins/push/android` | Permission, token, rotation; on Android also the wake |
 | `src-tauri/src/push/wake/` | Android: what a push starts, and its tries ([below](#a-push-on-android)) |
-| `src-tauri/src/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
-| `src-tauri/src/push/native.rs` | The flow over the plugin and the real runtime, and what starts it |
-| `src-tauri/src/push/calls.rs` | The calls to the runtime that need no push |
-| `src-tauri/src/push/off.rs` | What a build without push has instead |
-| `src-tauri/src/push/config.rs` | The push server of the build |
-| `src-tauri/src/push/restore.rs` | Push that an interrupted sign-out has to give back |
-| `src-tauri/src/commands/notifications.rs` | The commands |
+| `src-tauri/src/push/mod.rs`, `device.rs` | What the app gives the core: the plugin as its push device, the build's push server, and the tokens the system brings |
+| `core/crates/domain/src/ports/push.rs` | The core's port for the device's push service, and for the system's question |
+| `core/crates/domain/src/notify/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
+| `core/crates/domain/src/notify/push/calls.rs` | The calls to the runtime |
+| `core/crates/domain/src/notify/push/off.rs` | What a build without push has instead |
+| `core/crates/domain/src/notify/push/config.rs` | The push server of the build |
+| `core/crates/domain/src/notify/push/restore.rs` | Push that an interrupted sign-out has to give back |
+| `core/crates/domain/src/api/notifications.rs` | The commands |
 | `src/features/push/push.ts` | Error texts, and the toast about a failed registration |
 
 The page cannot call the plugin, and never sees a token.
