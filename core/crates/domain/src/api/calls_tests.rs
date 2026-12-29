@@ -267,6 +267,37 @@ async fn in_a_group_call_each_camera_reaches_the_web_view_in_turn() {
 /// The app offers calls where the build has a media engine (#997), Android's too once the activity started the engine
 /// (#1050; `android.rs`, not run on the host). Which builds have one is the app's to say, and tested there
 /// (src-tauri/src/calls/mod.rs).
+/// A core that was given its engine carries its calls on it, whatever the build has: so the development host offers
+/// calls in a build without libwebrtc, and none, without a microphone, in a build with it.
+#[test]
+fn a_core_that_was_given_its_engine_offers_the_calls_that_one_carries() {
+    use crate::{
+        calls::{MediaEngine, fake_media::FakeMedia, media::NoEngine},
+        runtime::{
+            MarmotHost, RuntimeOwner,
+            testing::{self, MemorySecretStore},
+        },
+    };
+
+    let with = |engine: std::sync::Arc<dyn MediaEngine>| {
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let owner = RuntimeOwner::new(MarmotHost::new(None, config));
+        let told = std::sync::Arc::new(|_: crate::ports::CoreEvent| {});
+        let about = crate::api::app::AppInfo {
+            version: "1.0.0".into(),
+            mdk_version: "1.0.0".into(),
+            mdk_commit: "0000000".into(),
+        };
+        crate::Core::builder(owner, about, told)
+            .media_engine(engine)
+            .build()
+    };
+    assert!(super::calls_available(&with(FakeMedia::network().engine())));
+    assert!(!super::calls_available(&with(std::sync::Arc::new(
+        NoEngine
+    ))));
+}
+
 #[test]
 fn calls_are_offered_where_the_build_has_an_engine() {
     let core = crate::api::chats::command_tests::unopened_core();

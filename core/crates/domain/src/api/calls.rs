@@ -357,8 +357,13 @@ pub async fn stop_call_screen(
     calls.stop_screen(&call_id)
 }
 
-pub fn calls_available(_core: &Core) -> bool {
-    calls::media::available()
+/// Whether calls can carry media: the build has an engine that is started. A core that was given its own, as a
+/// test's and the development host's are, says what that one carries, whatever the build has.
+pub fn calls_available(core: &Core) -> bool {
+    match core.own_media_engine() {
+        Some(engine) => engine.carries_calls(),
+        None => calls::media::available(),
+    }
 }
 
 #[cfg(test)]

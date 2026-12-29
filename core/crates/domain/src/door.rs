@@ -755,6 +755,11 @@ impl Core {
             .tell(CoreEvent::ScenePhaseChanged(ScenePhaseChanged { change }));
     }
 
+    /// The engine the core was given for its calls, in place of the build's.
+    pub(crate) fn own_media_engine(&self) -> Option<&Arc<dyn MediaEngine>> {
+        self.0.around.media_engine.as_ref()
+    }
+
     /// The system opened the app with a link, which the page takes with `take_opened_link`.
     pub fn link_opened(&self) {
         self.0.events.tell(CoreEvent::LinkOpened(LinkOpened {}));

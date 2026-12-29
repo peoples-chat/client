@@ -13,6 +13,7 @@ use std::{path::Path, sync::Arc};
 use notifications::Notifications;
 use pc_domain::{
     Core, CoreBuilder,
+    calls::{MediaEngine, fake_media::FakeMedia, media::NoEngine},
     notify::push::{PushPlatform, PushServerConfig},
     ports::{
         desktop::{DesktopSystem, testing::Scripted},
@@ -46,6 +47,8 @@ pub(crate) struct Options {
     updater: Result<Checks, UpdatesOff>,
     /// The link the system opened the app with, which the page takes once.
     link: Option<String>,
+    /// Whether the build has an engine for its calls' sound and pictures.
+    calls: bool,
 }
 
 impl Default for Options {
@@ -57,6 +60,7 @@ impl Default for Options {
             push: None,
             updater: Ok(Checks::Nothing),
             link: None,
+            calls: true,
         }
     }
 }
@@ -103,10 +107,10 @@ impl std::fmt::Display for Options {
             // A phone has none whatever is said, and a computer's that finds nothing newer is not said.
             (Err(_), Device::Phone(_)) | (Ok(Checks::Nothing), _) => {}
         }
-        match &self.link {
-            Some(link) => write!(formatter, "&link={link}"),
-            None => Ok(()),
+        if let Some(link) = &self.link {
+            write!(formatter, "&link={link}")?;
         }
+        formatter.write_str(if self.calls { "" } else { "&calls=none" })
     }
 }
 
@@ -137,6 +141,7 @@ impl Options {
         let mut checks = Checks::Nothing;
         let mut off = None;
         let mut link = None;
+        let mut calls = true;
         for (name, value) in asked {
             let Some(value) = value.as_str() else {
                 return Err(format!("the option \"{name}\" is not a text"));
@@ -196,6 +201,12 @@ impl Options {
                     off = Some(reason);
                 }
                 "link" => link = Some(value.to_owned()),
+                "calls" => {
+                    if value != "none" {
+                        return Err(format!("there is no calls \"{value}\""));
+                    }
+                    calls = false;
+                }
                 other => return Err(format!("the dev host has no option \"{other}\"")),
             }
         }
@@ -227,6 +238,7 @@ impl Options {
             push,
             updater,
             link,
+            calls,
         })
     }
 }
@@ -246,13 +258,15 @@ pub(crate) struct Equipped {
     said: Option<mpsc::UnboundedReceiver<DeviceEvent>>,
 }
 
-/// Gives the core what the device has: the system itself and the build's updater; on a computer its shell, and on a
-/// phone its notifications and, in a build with push, its push service. `folder` is the person's own, `relay` the world's.
+/// Gives the core what the device has: the system itself, the build's updater and its engine for calls; on a computer
+/// its shell, and on a phone its notifications and, in a build with push, its push service. `folder` is the person's
+/// own, `relay` and `media` the world's.
 pub(crate) fn equip(
     builder: CoreBuilder,
     options: Options,
     folder: &Path,
     relay: &str,
+    media: &FakeMedia,
 ) -> Equipped {
     let system = Arc::new(System::of(options.device, options.link));
     let updater = options.updater.map(|checks| {
@@ -263,6 +277,14 @@ pub(crate) fn equip(
         .owner_auth(system.clone())
         .platform(system)
         .update_source(updater);
+    // Always one of its own: a core that is given none has the build's, which is the real one, with the microphone
+    // and public servers, whenever the dev host is built together with the app.
+    let engine: Arc<dyn MediaEngine> = if options.calls {
+        media.engine()
+    } else {
+        Arc::new(NoEngine)
+    };
+    let builder = builder.media_engine(engine);
     let system = match options.device {
         Device::Computer(system) => {
             let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
@@ -395,6 +417,7 @@ mod tests {
             push: None,
             updater: Err(UpdatesOff::NotInBuild),
             link: None,
+            calls: true,
         };
         assert_eq!(
             read(json!({ "phone": "" })),
@@ -519,6 +542,18 @@ mod tests {
             assert_eq!(system.take_opened_link().as_deref(), Some(link));
             assert_eq!(system.take_opened_link(), None);
         }
+    }
+
+    #[test]
+    fn a_world_s_build_has_an_engine_for_calls_unless_its_address_says_it_has_none() {
+        let read = |asked| Options::read(&asked).expect("read");
+        assert!(read(json!({})).calls);
+        assert!(read(json!({ "phone": "android" })).calls);
+        let none = read(json!({ "computer": "linux", "calls": "none" }));
+        assert!(!none.calls);
+        assert_eq!(none.to_string(), "computer=linux&calls=none");
+        let refused = Options::read(&json!({ "calls": "" })).expect_err("refused");
+        assert_eq!(refused, "there is no calls \"\"");
     }
 
     #[test]

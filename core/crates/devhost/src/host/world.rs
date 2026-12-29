@@ -13,6 +13,7 @@ use std::{
 use pc_domain::{
     Core,
     api::app::AppInfo,
+    calls::fake_media::FakeMedia,
     ports::{CoreEvent, EventSink},
 };
 use pc_marmot::runtime::{
@@ -106,6 +107,7 @@ impl Person {
         relay: &str,
         events: Arc<dyn EventSink>,
         options: Options,
+        media: &FakeMedia,
     ) -> Result<Self, String> {
         let folder =
             tempfile::tempdir().map_err(|error| format!("a folder for {name}: {error}"))?;
@@ -131,7 +133,7 @@ impl Person {
             .device_folder(Some(data))
             .cache_folder(Some(cache));
         let builder = reach::within(builder, relay);
-        let (core, wires) = platform::equip(builder, options, folder.path(), relay).build();
+        let (core, wires) = platform::equip(builder, options, folder.path(), relay, media).build();
         core.start();
         Ok(Self {
             name: name.to_owned(),
@@ -215,6 +217,8 @@ pub(crate) struct World {
 /// A world while its scenario fills it.
 pub(crate) struct Empty {
     relay: TestRelay,
+    /// What carries the calls of the world's people to each other: nothing is heard, and no microphone is opened.
+    media: FakeMedia,
     others: Vec<Person>,
 }
 
@@ -224,7 +228,14 @@ impl Empty {
         // Nobody listens to what another person's core tells: they have no page.
         let nobody: Arc<dyn EventSink> = Arc::new(|_: CoreEvent| {});
         // On a Mac, as a world's page is unless it says otherwise.
-        let person = Person::start(name, self.relay.url(), nobody, Options::default()).await?;
+        let person = Person::start(
+            name,
+            self.relay.url(),
+            nobody,
+            Options::default(),
+            &self.media,
+        )
+        .await?;
         self.others.push(person);
         Ok(self.others.last_mut().expect("just added"))
     }
@@ -235,12 +246,14 @@ impl World {
     pub(crate) async fn make(scenario: &str, options: Options) -> Result<Self, String> {
         let mut empty = Empty {
             relay: TestRelay::start().await,
+            media: FakeMedia::network(),
             others: Vec::new(),
         };
         scenarios::fill(scenario, &mut empty).await?;
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
-        let page = Person::start("me", empty.relay.url(), told, options.clone()).await?;
+        let page =
+            Person::start("me", empty.relay.url(), told, options.clone(), &empty.media).await?;
         Ok(Self {
             scenario: scenario.to_owned(),
             options,
@@ -287,6 +300,114 @@ mod tests {
             };
             let fetch = world.page.core.people().transport().clone();
             assert_eq!(fetch(request).await, Err(FetchError::ResolutionFailed));
+            world.end().await;
+        });
+    }
+
+    /// What a person's subscriptions send, each message as the JSON a page gets.
+    type Sent = Arc<Mutex<Vec<Value>>>;
+
+    /// Keeps what a person's core sends, and says of each update that it was handled, as a page does: the next
+    /// comes only then.
+    fn collecting(core: &Core) -> (Outbox, Sent) {
+        let sent = Sent::default();
+        let (kept, core) = (sent.clone(), core.clone());
+        let outbox = Outbox::new(move |_, message| {
+            let handled = json!({ "subId": message["subId"] });
+            kept.lock().expect("sent").push(message);
+            let nobody = Outbox::new(|_, _| false);
+            let acknowledged = call(&core, "ack_subscription", handled, &nobody);
+            tokio::spawn(acknowledged.expect("the command"));
+            true
+        });
+        (outbox, sent)
+    }
+
+    /// The call of the newest list a person was sent, once it is as `wanted`.
+    async fn call_that(sent: &Sent, what: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+        let found = async {
+            loop {
+                let newest = sent.lock().expect("sent").last().cloned();
+                let call = newest.map(|list| list["data"]["calls"][0].clone());
+                if let Some(call) = call.filter(&wanted) {
+                    return call;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), found)
+            .await
+            .unwrap_or_else(|_| panic!("{what}: {:?}", sent.lock().expect("sent").last()))
+    }
+
+    /// The account's scope, and its calls as they change.
+    async fn follow_calls(person: &Person, account: &Value) -> (Value, Sent) {
+        let scope = person
+            .ask("activate_account_scope", json!({ "accountRef": account }))
+            .await
+            .expect("a scope")["scopeId"]
+            .clone();
+        let (outbox, sent) = collecting(&person.core);
+        let asked = json!({ "scopeId": scope, "channel": "calls" });
+        call(&person.core, "open_call_changes", asked, &outbox)
+            .expect("the command")
+            .await
+            .expect("the calls");
+        (scope, sent)
+    }
+
+    /// The people of a world reach each other's calls: every core has an engine on the world's own network, where no
+    /// microphone is opened and nothing is heard.
+    #[test]
+    fn a_call_between_the_page_and_another_person_of_its_world_connects() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let (me, ana) = (&world.page, &world.others[0]);
+            let ana_s = ana.account.clone().expect("Ana's account");
+
+            // The page signs up and starts a chat with Ana, who accepts it.
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let (mine, my_calls) = follow_calls(me, &created["account"]["label"]).await;
+            let start = json!({
+                "scopeId": mine,
+                "memberRef": ana_s["npub"],
+                "disappearingMessageSecs": 0,
+            });
+            let group = me
+                .ask("start_direct_conversation", start)
+                .await
+                .expect("a chat");
+            let (hers, her_calls) = follow_calls(ana, &ana_s["label"]).await;
+            let invited = json!({ "scopeId": hers, "groupIdHex": group });
+            let accepted = async {
+                while ana
+                    .ask("accept_group_invite", invited.clone())
+                    .await
+                    .is_err()
+                {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(60), accepted)
+                .await
+                .expect("Ana accepts the chat");
+
+            // The page calls, it rings at Ana's, she takes it, and both are connected.
+            let calling = json!({ "scopeId": mine, "groupIdHex": group, "video": false });
+            let placed = me.ask("start_call", calling).await.expect("a call");
+            let rings = |call: &Value| call["state"]["type"] == "ringing";
+            let ringing = call_that(&her_calls, "it rings at Ana's", rings).await;
+            assert_eq!(ringing["callId"], placed["callId"]);
+            let taken = json!({ "scopeId": hers, "callId": placed["callId"] });
+            ana.ask("accept_call", taken).await.expect("Ana takes it");
+            let connected = |call: &Value| call["media"] == "connected";
+            call_that(&my_calls, "the page is connected", connected).await;
+            call_that(&her_calls, "Ana is connected", connected).await;
             world.end().await;
         });
     }

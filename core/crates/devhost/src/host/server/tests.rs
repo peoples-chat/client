@@ -844,6 +844,26 @@ fn a_page_takes_the_link_its_app_was_opened_with_once() {
 }
 
 #[test]
+fn a_world_offers_calls_unless_its_address_says_its_build_has_no_engine() {
+    on_the_runtime(async {
+        let port = host().await;
+        let builds = [
+            (json!({}), true),
+            (json!({ "phone": "android" }), true),
+            (json!({ "calls": "none" }), false),
+            (json!({ "phone": "", "calls": "none" }), false),
+        ];
+        for (number, (options, offered)) in builds.into_iter().enumerate() {
+            let id = format!("a-world-with-or-without-calls-{number}");
+            assert_eq!(make_world_as(port, &id, options.clone()).await.status, 201);
+            let mut page = Page::open(port, &id).await;
+            let available = page.ask("calls_available", Value::Null).await;
+            assert_eq!(available, offered, "{options}");
+        }
+    });
+}
+
+#[test]
 fn an_option_the_dev_host_does_not_have_makes_no_world() {
     on_the_runtime(async {
         let port = host().await;

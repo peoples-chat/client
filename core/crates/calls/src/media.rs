@@ -81,6 +81,12 @@ pub trait MediaSession: Send + Sync {
 pub trait MediaEngine: Send + Sync {
     /// The connection with `peer`, an account id in hex, in `call`.
     fn session(&self, call: &Call, peer: &str) -> Result<Arc<dyn MediaSession>, String>;
+
+    /// Whether it carries calls at all, for a core that was given this engine in place of the build's: `NoEngine`
+    /// does not, and the app then offers none.
+    fn carries_calls(&self) -> bool {
+        true
+    }
 }
 
 /// A build without an engine: every call that is taken fails as it connects.
@@ -89,6 +95,10 @@ pub struct NoEngine;
 impl MediaEngine for NoEngine {
     fn session(&self, _call: &Call, _peer: &str) -> Result<Arc<dyn MediaSession>, String> {
         Err("this build has no call media engine (the feature `calls-media`)".to_owned())
+    }
+
+    fn carries_calls(&self) -> bool {
+        false
     }
 }
 

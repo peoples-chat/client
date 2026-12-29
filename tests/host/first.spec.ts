@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app in a plain browser with the real core behind it: what P3.1 of docs/core-split/README.md is done with.
 import { expect, test } from "./fixtures.ts";
-import { signUp } from "./steps.ts";
+import { signUp, startChat } from "./steps.ts";
 
 test("a person signs up, starts a chat with somebody on the relay, and sends", async ({ page, world }) => {
   const ana = world.people.find((person) => person.name === "Ana");
@@ -11,14 +11,7 @@ test("a person signs up, starts a chat with somebody on the relay, and sends", a
   await signUp(page, "Mia");
 
   // Start a chat with Ana, found by her profile ID on the relay.
-  await page.getByTestId("new-chat").click();
-  const sheet = page.getByTestId("new-chat-sheet");
-  await sheet.getByTestId("people-search").fill(ana?.npub ?? "");
-  const found = sheet.locator('[data-testid^="person-"]').filter({ hasText: "Ana" });
-  await expect(found).toBeVisible();
-  await found.click();
-  await expect(sheet).toHaveCount(0);
-  await expect(page.getByTestId("chat-title")).toHaveText("Ana");
+  await startChat(page, ana);
 
   // Send. The message is on the screen from the core's own window of the chat.
   const field = page.getByTestId("composer-text");

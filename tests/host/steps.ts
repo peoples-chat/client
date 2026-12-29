@@ -24,3 +24,15 @@ export async function toSettings(page: Page) {
   await page.getByTestId("chat-list-profile").click();
   await page.getByTestId("switcher-settings").click();
 }
+
+/** From the chat list into a new chat with someone of the world, found by their profile ID on its relay. */
+export async function startChat(page: Page, person: { name: string; npub: string | null } | undefined) {
+  await page.getByTestId("new-chat").click();
+  const sheet = page.getByTestId("new-chat-sheet");
+  await sheet.getByTestId("people-search").fill(person?.npub ?? "");
+  const found = sheet.locator('[data-testid^="person-"]').filter({ hasText: person?.name });
+  await expect(found).toBeVisible();
+  await found.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("chat-title")).toHaveText(person?.name ?? "");
+}
