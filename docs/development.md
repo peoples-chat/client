@@ -143,7 +143,9 @@ first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a ph
 (`?calls=none` for a build without calls). On a computer the + of a chat gives a picture, a film and a PDF of the world's user without asking, where the app opens
 the system's panel; drop or paste a file of your own. On a phone it gives a photo and a film, and above them the newest
 of a photo library (`&photos=limited` or `denied`), and a picture's Save to phone puts it there (`&save=denied` or
-`failed`): turn on the browser's device toolbar, since the page offers these only with a touch screen. `?previews` turns link previews on; a link to one of the fake's pages
+`failed`): turn on the browser's device toolbar, since the page offers these only with a touch screen. A key you copy
+in a world is on a clipboard of that world, not on this computer's: the app says it is copied, and nothing can be pasted.
+A file you save goes to a folder of the world's user, which is deleted with the world. `?previews` turns link previews on; a link to one of the fake's pages
 (`https://example.com/recipes/bread`) then has a card. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 

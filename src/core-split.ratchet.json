@@ -247,7 +247,8 @@
         "serde_json",
         "tempfile",
         "tokio",
-        "tokio-tungstenite"
+        "tokio-tungstenite",
+        "zeroize"
       ],
       "devDependencies": [
         "cgka-traits",

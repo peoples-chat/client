@@ -3,22 +3,27 @@
 //! (docs/core-split/dev-host.md, "The platform"). The page's address says which, in the words the fake back end reads
 //! (src/backend/fake/fromUrl.ts), so that an address means the same world with either.
 
+mod clipboard;
 mod notifications;
 mod picker;
 mod push;
+mod shell;
 mod system;
 mod updater;
 
 use std::{path::Path, sync::Arc};
 
+use clipboard::Clipboard;
 use notifications::Notifications;
 use pc_domain::{
     Core, CoreBuilder,
     calls::{MediaEngine, fake_media::FakeMedia, media::NoEngine},
+    identity::key_export::clipboard::SecretCopies,
     media::share::PhotoAccess,
     notify::push::{PushPlatform, PushServerConfig},
     ports::{
-        desktop::{DesktopSystem, testing::Scripted},
+        Board, SystemPasteboard,
+        desktop::DesktopSystem,
         picker::PickerError,
         platform::PhoneSystem,
         push::{DeviceEvent, Permission, Unavailable},
@@ -28,6 +33,7 @@ use pc_domain::{
 use picker::{Library, Picker};
 use push::{PushBuild, PushService, Token};
 use serde_json::Value;
+use shell::Shell;
 use system::System;
 use tokio::{sync::mpsc, task::JoinHandle};
 use updater::{Checks, Updater};
@@ -372,16 +378,21 @@ pub(crate) fn equip(
         Arc::new(NoEngine)
     };
     let builder = builder.media_engine(engine);
+    // Only an Apple system counts the changes of its clipboard.
+    let clipboard = Clipboard::default();
+    let counted = matches!(
+        options.device,
+        Device::Computer(DesktopSystem::Macos) | Device::Phone(PhoneSystem::Ios)
+    );
+    let pasteboard = counted.then(|| -> SystemPasteboard { Arc::new(clipboard.clone()) });
+    let builder = builder.pasteboard(pasteboard);
     let system = match options.device {
         Device::Computer(system) => {
-            let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
+            // A computer's core puts a key there and takes it off again; a phone's system does both.
+            let opened = move || -> Option<Box<dyn Board>> { Some(Box::new(clipboard.clone())) };
             let builder = builder
-                .desktop_shell(Arc::new(Scripted {
-                    system,
-                    downloads,
-                    documents,
-                    ..Scripted::default()
-                }))
+                .secret_clipboard(Some(SecretCopies::board(opened)))
+                .desktop_shell(Arc::new(Shell::of(system, folder, USER_FOLDERS)))
                 .picker(Arc::new(Picker::of(system, folder, options.long_video)));
             return Equipped {
                 builder,
@@ -393,6 +404,7 @@ pub(crate) fn equip(
     };
     let notifications = Arc::new(Notifications::new(options.notifications));
     let builder = builder
+        .secret_clipboard(Some(SecretCopies::System(Arc::new(clipboard))))
         .picker(Arc::new(Picker::of_phone(folder, options.library)))
         .notifier(notifications.clone())
         .push_platform(match system {

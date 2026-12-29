@@ -515,15 +515,7 @@ mod tests {
             // It comes to Ana, who gets the file from the media server and reads it.
             let hers_here = json!({ "scopeId": hers, "groupIdHex": group });
             let (target, asset) = fetched(ana, &hers_here).await;
-            let address = format!(
-                "attachment://localhost/{}/{}/{}/{}/{}/{}/text/plain",
-                hers.as_str().expect("a scope"),
-                group.as_str().expect("a chat"),
-                target["messageIdHex"].as_str().expect("an id"),
-                target["sourceMessageIdHex"].as_str().expect("an id"),
-                target["attachmentIndex"],
-                asset["reference"].as_str().expect("a reference"),
-            );
+            let address = address_of(&hers_here, &target, &asset, "text/plain");
             let request = hyper::Request::get(address)
                 .body(Vec::new())
                 .expect("a request");
@@ -568,6 +560,19 @@ mod tests {
         })
         .await;
         (target, asset)
+    }
+
+    /// The address the page shows or saves an attachment by, once it is kept here (`fetched`).
+    fn address_of(chat: &Value, target: &Value, asset: &Value, media_type: &str) -> String {
+        format!(
+            "attachment://localhost/{}/{}/{}/{}/{}/{}/{media_type}",
+            chat["scopeId"].as_str().expect("a scope"),
+            chat["groupIdHex"].as_str().expect("a chat"),
+            target["messageIdHex"].as_str().expect("an id"),
+            target["sourceMessageIdHex"].as_str().expect("an id"),
+            target["attachmentIndex"],
+            asset["reference"].as_str().expect("a reference"),
+        )
     }
 
     /// The smallest picture: one pixel, as a PNG.
@@ -740,10 +745,16 @@ mod tests {
     /// Sends `file`, which a picker gave, to `chat`, and lends a copy of it for something outside the app. The lease.
     async fn lent_once_sent(me: &Person, chat: &Value, file: &Value) -> Value {
         let staged = stage(me, chat, file, "picked").await;
+        sent(me, chat, &staged, &file["handle"]).await
+    }
+
+    /// Uploads the one attachment of a draft, as staging answered it, and sends the draft; then lends a copy of what
+    /// was sent for something outside the app. The lease.
+    async fn sent(me: &Person, chat: &Value, staged: &Value, attachment: &Value) -> Value {
         assert_eq!(staged["type"], "staged", "{staged}");
         let revision = &staged["draft"]["revision"];
         let uploading = json!({
-            "scopeId": chat["scopeId"], "revision": revision, "attachmentIds": [file["handle"]],
+            "scopeId": chat["scopeId"], "revision": revision, "attachmentIds": [attachment],
             "transferId": "up",
         });
         let uploaded = me
@@ -887,6 +898,155 @@ mod tests {
                 .expect("picked");
             assert_eq!(listed(&picked).len(), 2);
             world.end().await;
+        });
+    }
+
+    /// A device has a clipboard, in memory: a key is copied, and on an Apple system a key that was pasted is taken off
+    /// it while nothing else was copied. A computer's save panel saves a key's protected copy where it opened, and its
+    /// folder panel gives a folder for downloads.
+    #[test]
+    fn a_mac_has_a_clipboard_and_panels_whose_user_agrees() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let label = &created["account"]["label"];
+
+            let copy = |text: &str| me.ask("copy_secret_text", json!({ "text": text }));
+            let count = || me.ask("pasted_key_generation", json!({}));
+            let clear = |count: &Value| me.ask("clear_pasted_key", json!({ "generation": count }));
+            assert_eq!(count().await, Ok(json!(0)));
+            let copied = json!({ "type": "copied", "seconds": 120 });
+            assert_eq!(copy("nsec1first").await, Ok(copied.clone()));
+            let first = count().await.expect("a count");
+            assert_eq!(first, 1);
+            // Something else is copied since: the count is another, and nothing is taken off.
+            assert_eq!(copy("nsec1second").await, Ok(copied));
+            assert_eq!(clear(&first).await, Ok(json!(false)));
+            let second = count().await.expect("a count");
+            assert_eq!(clear(&second).await, Ok(json!(true)));
+            // It is empty now.
+            let third = count().await.expect("a count");
+            assert_eq!(third, 3);
+            assert_eq!(clear(&third).await, Ok(json!(false)));
+
+            let saving = json!({
+                "accountRef": label, "passphrase": "correct horse battery", "fileName": "My key",
+                "title": "Save your key",
+            });
+            let saved = me.ask("save_account_key", saving).await.expect("saved");
+            assert_eq!(saved, json!({ "type": "saved", "fileName": "My key.txt" }));
+            let folder = me._folder.path();
+            let key = std::fs::read_to_string(folder.join("Documents/My key.txt")).expect("a file");
+            assert!(key.starts_with("ncryptsec1"), "{key}");
+
+            let before = me
+                .ask("desktop_preferences", json!({}))
+                .await
+                .expect("its choices");
+            assert_eq!(before["saveFolderChosen"], false, "{before}");
+            let chosen = me
+                .ask(
+                    "choose_save_folder",
+                    json!({ "title": "Save downloads to" }),
+                )
+                .await
+                .expect("chosen");
+            assert_eq!(chosen["saveFolderChosen"], true, "{chosen}");
+            let chats = folder.join("Documents/Chats");
+            assert_eq!(chosen["saveFolder"], chats.to_string_lossy().as_ref());
+            assert!(chats.is_dir());
+            world.end().await;
+        });
+    }
+
+    /// With "Always ask where to save" the save panel is asked for every file, and its user agrees to the name and the
+    /// folder it offers. A computer that is no Mac does not count the changes of its clipboard.
+    #[test]
+    fn a_computer_s_save_panel_saves_a_file_under_the_name_it_offers() {
+        crate::host::testing::runtime().block_on(async {
+            let options = Options::read(&json!({ "computer": "windows" })).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let me = &world.page;
+            let (mine, _, group) = a_chat_with_ana(&world).await;
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            let count = me.ask("pasted_key_generation", json!({})).await;
+            assert_eq!(count, Ok(Value::Null));
+            let copied = me
+                .ask("copy_secret_text", json!({ "text": "nsec1first" }))
+                .await
+                .expect("an answer");
+            assert_eq!(copied["type"], "copied", "{copied}");
+
+            let draft = me
+                .ask("selected_message_draft", chat.clone())
+                .await
+                .expect("a draft");
+            let file = json!({
+                "attachmentId": "note",
+                "source": { "type": "bytes", "base64": NOTE_BASE64 },
+                "fileName": "note.txt",
+                "mediaType": "text/plain",
+            });
+            let adding = json!({
+                "scopeId": mine, "revision": draft["revision"], "request": file, "transferId": "copy",
+            });
+            let staged = me
+                .ask("stage_draft_attachment", adding)
+                .await
+                .expect("staged");
+            let lease = sent(me, &chat, &staged, &json!("note")).await;
+            assert!(lease.is_string());
+            let (target, asset) = fetched(me, &chat).await;
+
+            let asking = json!({ "enabled": true });
+            me.ask("set_always_ask_where_to_save", asking)
+                .await
+                .expect("set");
+            let saving = json!({
+                "url": address_of(&chat, &target, &asset, "text/plain"), "fileName": "note.txt",
+                "mediaType": "text/plain", "folderTitle": "Save to",
+            });
+            let saved = me.ask("save_attachment", saving).await.expect("saved");
+            assert_eq!(saved, json!({ "type": "saved", "fileName": "note.txt" }));
+            let kept = std::fs::read(me._folder.path().join("Downloads/note.txt")).expect("a file");
+            assert!(kept == NOTE);
+            world.end().await;
+        });
+    }
+
+    /// A phone's system keeps a copied key for as long as it is told; an iPhone counts its clipboard's changes and an
+    /// Android phone does not. A phone has no save panel: a key's protected copy goes to its share sheet.
+    #[test]
+    fn a_phone_has_a_clipboard_and_shares_a_key_s_file() {
+        crate::host::testing::runtime().block_on(async {
+            for (phone, counts) in [("ios", true), ("android", false)] {
+                let options = Options::read(&json!({ "phone": phone })).expect("options");
+                let world = World::make("new", options).await.expect("a world");
+                let me = &world.page;
+                let created = me
+                    .ask("create_identity", json!({ "profile": null }))
+                    .await
+                    .expect("an account");
+                let copied = me
+                    .ask("copy_secret_text", json!({ "text": "nsec1first" }))
+                    .await;
+                assert_eq!(copied, Ok(json!({ "type": "copied", "seconds": 120 })));
+                let count = me.ask("pasted_key_generation", json!({})).await;
+                assert_eq!(count, Ok(if counts { json!(1) } else { Value::Null }));
+                let saving = json!({
+                    "accountRef": created["account"]["label"], "passphrase": "correct horse battery",
+                    "fileName": "My key", "title": "Save your key",
+                });
+                let shared = me.ask("save_account_key", saving).await.expect("shared");
+                assert_eq!(shared, json!({ "type": "shared", "completed": true }), "{phone}");
+                world.end().await;
+            }
         });
     }
 
