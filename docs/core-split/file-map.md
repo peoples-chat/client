@@ -42,10 +42,10 @@ have no I/O. In phase 1 it takes what Rust has more than once:
 | `people/address.rs` | `address.rs`, `hosts.rs` | Done in P1.6. The tables of hosts that are not public are `hosts.rs` |
 | the tables of characters, three times in those files | `chars.rs` | Done in P1.6: one definition each |
 | `notify/shared.rs`: `is_location`, `shared_contact` | `content.rs` | Done in P1.6, whole. What a text message is besides text. `is_giphy_envelope` is still in `text.rs` and `gif_url` in `media/giphy.rs`: they join it when `media/giphy.rs` moves. Phase 4 adds the view model's `content` on top |
-| `preview_text.rs`: `display_host`; `desktop/links.rs`: the app's schemes and the longest link | `links.rs` | Phase 4 adds the allow-list and the IDN warning from the front end |
+| `preview_text.rs`: `display_host`; `desktop/links.rs`: the app's schemes and the longest link | `links.rs` | `desktop/links.rs` done in P2.6a, whole. Phase 4 adds the allow-list and the IDN warning from the front end |
 | `push/config.rs`: `normalized_relay`; `people/refresh.rs`: `MAX_RELAYS` | `relays.rs` | Phase 4 adds the front end's relay rules |
 | `conversation/markdown.rs` | `markdown.rs` | Done in P1.6, behind the feature `markdown`. It parses and bounds; it names `marmot-markdown` only. `markdown_content_tokens` stays with the conversation: it asks `cgka-traits` what a chat message is |
-| `desktop/save.rs`: `sanitized_file_name_if_usable` | `files.rs` | `key_export/file.rs` uses it |
+| `desktop/save.rs`: `sanitized_file_name_if_usable` | `files.rs` | Done in P2.6a, with the other names of a saved file. `key_export/file.rs` uses it |
 | `search/mod.rs` (in `pc-domain` since P1.9c): `fold`, `matches` | `search.rs` | the folding a query and a text share |
 | `ids.rs`: `endpoints`, and the parsing of hex that needs no MDK type | `ids.rs` | `normalize_member_ref` names `nostr` for NIP-19, which this crate may |
 | new | `limits.rs` | Every number the front end also needs, in one value ([README.md](README.md#46-what-the-front-end-sees), C6) |
@@ -173,12 +173,12 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 | `wake/mod.rs` | `notify/wake/mod.rs`, with its tests | Done in P1.9b. `wake/ffi.rs` stays in the shell |
 | `push/flow.rs`, `calls.rs`, `restore.rs`, `config.rs`, `types.rs`, `wake/mod.rs`, `wake/attempt.rs`, `wake/store.rs` | `notify/push/` | `flow.rs` and `types.rs` use the push plugin's types: defined here, the shell converts. `config.rs` reads the push server's key at compile time (`scripts/build.ts`) |
 | `plugins/notify/presenter.rs`, `actions.rs` | `notify/presenter.rs`, `actions.rs` | Phase 2 (P2.6). They use `tauri_plugin_notify`'s types: defined here |
-| `desktop/notifications.rs` | `notify/desktop.rs` | P2.6: which notifications a computer shows and where a click goes |
+| `desktop/notifications.rs` | `notify/desktop.rs` | Done in P2.6a: which notifications a computer shows and where a click goes |
 | `plugins/background/supervisor.rs`, `delivery.rs`, `network.rs` | `notify/background/` | P2.6. `delivery.rs` already has the traits `Device` and `LocalNotifications` |
 | `network/` | `network/` | Done in P1.9d |
 | `connectivity/mod.rs`, `recovery.rs` | `network/connectivity/` | Done in P1.9d. `mod.rs` names no Tauri since P2.0b and moved too; who tells it that the network returned is the shell, later behind `Connectivity` |
 | `updates/mod.rs`, `schedule.rs`, `store.rs` | `updates/` | Done in P1.9d; `UpdateStatusChanged` was cut in P2.0b. `plugin.rs` and `key.rs` stay in the shell |
-| `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | They name no Tauri crate today: what the badge counts, what the menu offers, the trait for login items |
+| `desktop/badge.rs`, `menu.rs`, `preferences.rs`, `launch_at_login.rs` | `session/desktop/` | Done in P2.6a, and with them what writes a saved file (`save.rs`). They name no Tauri crate: what the badge counts, what the menu offers, the trait for login items |
 | `plugins/lifecycle/scene.rs`, `background_task.rs`, `app_group.rs` | `session/lifecycle/` | They name no Tauri crate: when the runtime is suspended and resumed |
 | `commands/<area>.rs`, all 39 | `<group>/<area>/api.rs` and `api/` | Phase 2 (P2.4). `commands/mod.rs` and its macros are replaced by the command table |
 | `events.rs` | `ports/events.rs` (there since P2.1a, with the first eleven events) | The six shell events become variants of `CoreEvent` that the shell's ports raise |

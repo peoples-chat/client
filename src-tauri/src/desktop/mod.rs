@@ -3,14 +3,7 @@
 //! of a Mac, one running app that takes over links and second launches, launch at login, and the folder downloads go
 //! to. See docs/desktop.md. On a phone only the state is there, and the commands answer `unsupported`.
 
-pub mod badge;
-pub mod launch_at_login;
-pub mod links;
-pub mod menu;
-pub mod notifications;
 pub mod owner;
-pub mod preferences;
-pub mod save;
 #[cfg(desktop)]
 mod shell;
 
@@ -23,6 +16,11 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
+
+pub use pc_domain::{
+    notify::desktop as notifications,
+    session::desktop::{badge, launch_at_login, links, menu, preferences, save},
+};
 
 use self::{
     menu::{DesktopLabels, MenuCommand, MenuState},

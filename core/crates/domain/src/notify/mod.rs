@@ -4,6 +4,7 @@
 
 pub mod batch;
 pub mod calls;
+pub mod desktop;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod fixtures;

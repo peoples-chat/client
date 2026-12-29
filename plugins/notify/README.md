@@ -139,7 +139,7 @@ carries them out.
 - **The deadline tightened when the app goes to the background during an action** (`setNotificationActionBackgroundEntryHandler`),
   and one shared cutoff for responses queued together at a start without a screen: each action has its own budget, and iOS's
   expiration of the background task still ends it.
-- **Desktop**: White Noise's Mac and Linux apps offer no actions, and the desktop notifications here (`desktop/notifications.rs`)
+- **Desktop**: White Noise's Mac and Linux apps offer no actions, and the desktop notifications here (`core/crates/domain/src/notify/desktop.rs`)
   have none to offer.
 
 ## Commands and events

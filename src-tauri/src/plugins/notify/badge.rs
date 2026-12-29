@@ -3,7 +3,7 @@
 // one write after the other, a failure is no error and the next total writes again) and
 // whitenoise-mac/whitenoise-mac/Core/Notifications/DockBadgeController.swift (a total that is not known leaves the badge)
 //! The app icon's badge on a phone: the unread total of every signed-in account, written whenever MDK's totals move.
-//! A desktop system's badge is the desktop integration's (desktop/badge.rs).
+//! A desktop system's badge is the desktop integration's (pc-domain's session/desktop/badge.rs).
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notify::NotifyExt;

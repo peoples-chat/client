@@ -216,8 +216,8 @@
     }
   },
   "shell": {
-    "rustLines": 37100,
-    "filesNamingProtocolCrates": 33
+    "rustLines": 35300,
+    "filesNamingProtocolCrates": 32
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {
@@ -548,6 +548,9 @@
       "TURN": "For tests only (feature test-support): tests that open a runtime take turns."
     },
     "core/crates/domain/src/notify/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/session/desktop/preferences.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/updates/store.rs": {

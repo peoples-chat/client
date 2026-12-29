@@ -133,7 +133,7 @@ carry over as code. This is what the current app has, by part of the plan.
   build signed with the team of the app id that file names. Either way the system hands the whole link, the part
   after `#` included, to `RunEvent::Opened`, also at a cold start; `link_of` in `src-tauri/src/plugins/phone.rs` keeps
   it for the page.
-- **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `src-tauri/src/desktop/links.rs`),
+- **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `core/crates/rules/src/links.rs`),
   through the deep-link and single-instance plugins.
 - **What a link opens:** `src/features/lock/OpenedLinks.tsx`, after White Noise's `InboundLinkEffect.kt` and
   `AppState+Routing.swift`. It waits until someone is signed in and the app is unlocked. A link with an invite starts

@@ -4,6 +4,7 @@
 mod account;
 mod active;
 mod around;
+pub mod desktop;
 
 pub use account::{AccountScope, AccountScopeInfo, CancellationId, ScopeAccount};
 pub use active::{SessionState, SwitchRequest};
