@@ -9,7 +9,10 @@ use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri_specta::Event;
+
+use crate::notify::push::AppPush;
+/// What the device keeps and does: the port, which the app implements over the background plugin, or a fake.
+pub use crate::ports::background::Background as Device;
 
 /// The background connection of this device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -22,7 +25,7 @@ pub struct BackgroundConnection {
 }
 
 impl BackgroundConnection {
-    pub(crate) const UNAVAILABLE: Self = Self {
+    pub const UNAVAILABLE: Self = Self {
         available: false,
         enabled: false,
         notifications_allowed: false,
@@ -65,19 +68,9 @@ pub enum BackgroundConnectionStop {
 }
 
 /// The background connection changed without being asked: read it again.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct BackgroundConnectionChanged {
     pub stop: BackgroundConnectionStop,
-}
-
-/// What the device keeps and does.
-pub(crate) trait Device: Send + Sync {
-    fn status(&self) -> impl Future<Output = Result<BackgroundConnection, BackgroundError>> + Send;
-    /// Keeps the choice and starts or stops the service. True when Android took the start.
-    fn set_enabled(
-        &self,
-        enabled: bool,
-    ) -> impl Future<Output = Result<bool, BackgroundError>> + Send;
 }
 
 /// The account's own switch for local notifications.
@@ -86,8 +79,23 @@ pub(crate) trait LocalNotifications: Send + Sync {
     fn enable(&self, account_ref: &str) -> impl Future<Output = Result<(), ()>> + Send;
 }
 
+/// The account's local notifications, through what push offers with and without a device.
+impl LocalNotifications for AppPush {
+    async fn enabled(&self, account_ref: &str) -> Result<bool, ()> {
+        let settings = self.settings(account_ref).await.map_err(|_| ())?;
+        Ok(settings.local_notifications_enabled)
+    }
+
+    async fn enable(&self, account_ref: &str) -> Result<(), ()> {
+        self.set_local(account_ref, true)
+            .await
+            .map(|_| ())
+            .map_err(|_| ())
+    }
+}
+
 pub(crate) async fn set_enabled(
-    device: &impl Device,
+    device: &(impl Device + ?Sized),
     notifications: &impl LocalNotifications,
     account_ref: Option<&str>,
     enabled: bool,
@@ -115,6 +123,13 @@ pub(crate) async fn set_enabled(
     device.status().await
 }
 
+/// The account's local notifications were turned off: the background connection goes with them, as in White Noise.
+pub(crate) async fn local_notifications_turned_off(device: &(impl Device + ?Sized)) {
+    if device.status().await.is_ok_and(|status| status.enabled) {
+        let _ = device.set_enabled(false).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -139,6 +154,7 @@ mod tests {
         }
     }
 
+    #[async_trait::async_trait]
     impl Device for FakeDevice {
         async fn status(&self) -> Result<BackgroundConnection, BackgroundError> {
             Ok(BackgroundConnection {

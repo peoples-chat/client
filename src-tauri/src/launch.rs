@@ -43,6 +43,11 @@ pub(crate) fn core(app: &AppHandle, radio_ports: RadioPortsState) -> Core {
     // A computer's tray, menu bar, notifications and panels. A phone's core has none.
     #[cfg(desktop)]
     let builder = builder.desktop_shell(Arc::new(crate::desktop::Computer::new(app)));
+    // Android's service that keeps the runtime connected while the app is away. No other system has one.
+    #[cfg(target_os = "android")]
+    let builder = builder.background(Arc::new(crate::plugins::background::PluginDevice(
+        app.clone(),
+    )));
     held(app, crate::push::of_build(app, builder).build())
 }
 
@@ -124,6 +129,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::MenuCommandChosen(payload) => tell(app, payload),
             CoreEvent::PushStatusChanged(payload) => tell(app, payload),
             CoreEvent::PushRegistrationFailed(payload) => tell(app, payload),
+            CoreEvent::BackgroundConnectionChanged(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
                 if cfg!(desktop) {

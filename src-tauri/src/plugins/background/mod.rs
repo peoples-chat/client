@@ -8,26 +8,25 @@
 
 #[cfg(target_os = "android")]
 pub(crate) mod android;
-pub(crate) mod delivery;
-pub(crate) mod network;
 pub(crate) mod process;
-pub(crate) mod supervisor;
 
-use tauri::AppHandle;
+/// The rules are the core's: when the connection is turned on, how the service starts the runtime, and what Android's
+/// callbacks say about the network.
+pub(crate) use pc_domain::notify::background::network;
 #[cfg(target_os = "android")]
-use tauri::Manager;
-
-pub use delivery::{
-    BackgroundConnection, BackgroundConnectionChanged, BackgroundError, BackgroundErrorCode,
+pub(crate) use pc_domain::notify::background::supervisor;
+use pc_domain::notify::background::{
+    BackgroundConnection, BackgroundConnectionStop, BackgroundError, BackgroundErrorCode,
 };
+use tauri::{AppHandle, Manager};
+use tauri_plugin_background::{BackgroundExt, DeviceEvent};
 
-/// The device's side, over the plugin.
+/// The service, over the plugin: the core's `Background` on Android. Every other system's core is given none.
 pub(crate) struct PluginDevice(pub(crate) AppHandle);
 
-#[cfg(target_os = "android")]
-impl delivery::Device for PluginDevice {
+#[async_trait::async_trait]
+impl pc_domain::ports::Background for PluginDevice {
     async fn status(&self) -> Result<BackgroundConnection, BackgroundError> {
-        use tauri_plugin_background::BackgroundExt;
         let status = self
             .0
             .background()
@@ -42,7 +41,6 @@ impl delivery::Device for PluginDevice {
     }
 
     async fn set_enabled(&self, enabled: bool) -> Result<bool, BackgroundError> {
-        use tauri_plugin_background::BackgroundExt;
         process::set_wanted(enabled);
         self.0
             .background()
@@ -52,61 +50,33 @@ impl delivery::Device for PluginDevice {
     }
 }
 
-#[cfg(not(target_os = "android"))]
-impl delivery::Device for PluginDevice {
-    async fn status(&self) -> Result<BackgroundConnection, BackgroundError> {
-        Ok(BackgroundConnection::UNAVAILABLE)
-    }
-
-    async fn set_enabled(&self, _enabled: bool) -> Result<bool, BackgroundError> {
-        Err(BackgroundErrorCode::BackgroundUnavailable.into())
-    }
-}
-
-/// The account's local notifications, through what the push area offers with and without push.
-pub(crate) struct AccountNotifications<'a>(pub(crate) &'a pc_domain::notify::push::AppPush);
-
-impl delivery::LocalNotifications for AccountNotifications<'_> {
-    async fn enabled(&self, account_ref: &str) -> Result<bool, ()> {
-        let settings = self.0.settings(account_ref).await.map_err(|_| ())?;
-        Ok(settings.local_notifications_enabled)
-    }
-
-    async fn enable(&self, account_ref: &str) -> Result<(), ()> {
-        self.0
-            .set_local(account_ref, true)
-            .await
-            .map(|_| ())
-            .map_err(|_| ())
-    }
-}
-
-/// Follows the service and the network. Call it in the setup, after `runtime::launch::launch`.
+/// Follows the service and the network. Call it in the setup, after `launch::core`.
 #[cfg(target_os = "android")]
 pub(crate) fn launch(app: &AppHandle) {
-    use delivery::BackgroundConnectionStop;
-    use tauri_plugin_background::{BackgroundExt, DeviceEvent};
-    use tauri_specta::Event;
-
     let runtime = app.state::<crate::runtime::AppRuntime>().inner().clone();
     process::follow_network(runtime);
     follow_networks_for_attachments(app);
-    let (background, handle) = (app.background(), app.clone());
-    tauri::async_runtime::spawn(async move {
-        let listening = background.listen(move |event| {
-            let stop = match event {
-                DeviceEvent::StartRejected => BackgroundConnectionStop::StartRejected,
-                DeviceEvent::Exhausted => BackgroundConnectionStop::Exhausted,
-            };
-            // The only failure is a window that is closing, which needs no event.
-            let _ = BackgroundConnectionChanged { stop }.emit(&handle);
-        });
-        let _ = listening.await;
-    });
+    follow_service(app);
 }
 
 #[cfg(not(target_os = "android"))]
 pub(crate) fn launch(_app: &AppHandle) {}
+
+/// Tells the core when the connection turned off by itself: Android refused the service, or the runtime would not
+/// start in it. The core has to be there.
+fn follow_service(app: &AppHandle) {
+    let core = app.state::<pc_domain::Core>().inner().clone();
+    let background = app.background();
+    tauri::async_runtime::spawn(async move {
+        let listening = background.listen(move |event| {
+            core.background_stopped(match event {
+                DeviceEvent::StartRejected => BackgroundConnectionStop::StartRejected,
+                DeviceEvent::Exhausted => BackgroundConnectionStop::Exhausted,
+            });
+        });
+        let _ = listening.await;
+    });
+}
 
 /// What Android says about the network decides what is downloaded automatically, instead of the web view's online flag.
 #[cfg(target_os = "android")]
@@ -138,14 +108,5 @@ pub(crate) struct Networks;
 impl pc_domain::ports::Network for Networks {
     fn told_by_system(&self) -> bool {
         process::networks_known()
-    }
-}
-
-/// The account's local notifications were turned off: the background connection goes with them, as in White Noise.
-pub(crate) async fn local_notifications_turned_off(app: &AppHandle) {
-    use delivery::Device;
-    let device = PluginDevice(app.clone());
-    if device.status().await.is_ok_and(|status| status.enabled) {
-        let _ = device.set_enabled(false).await;
     }
 }

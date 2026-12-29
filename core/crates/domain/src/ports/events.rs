@@ -14,6 +14,7 @@ use crate::{
     },
     mutations::sweep::MessagesExpired,
     notify::{
+        background::BackgroundConnectionChanged,
         desktop::{DesktopNotificationDue, DesktopNotificationOpened},
         push::{PushRegistrationFailed, PushStatusChanged},
     },
@@ -48,6 +49,7 @@ pub enum CoreEvent {
     MenuCommandChosen(MenuCommandChosen),
     PushStatusChanged(PushStatusChanged),
     PushRegistrationFailed(PushRegistrationFailed),
+    BackgroundConnectionChanged(BackgroundConnectionChanged),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

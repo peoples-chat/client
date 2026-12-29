@@ -7,10 +7,10 @@
 use std::{future::Future, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RetryPolicy {
-    pub(crate) max_attempts: u32,
-    pub(crate) initial_delay: Duration,
-    pub(crate) max_delay: Duration,
+pub struct RetryPolicy {
+    pub max_attempts: u32,
+    pub initial_delay: Duration,
+    pub max_delay: Duration,
 }
 
 impl Default for RetryPolicy {
@@ -25,7 +25,7 @@ impl Default for RetryPolicy {
 
 /// How a supervised start ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Supervised {
+pub enum Supervised {
     Started {
         attempts: u32,
     },
@@ -40,7 +40,7 @@ pub(crate) enum Supervised {
 
 impl Supervised {
     /// The number the service gets back over JNI: attempts, negative when they were all used up, zero when stopped.
-    pub(crate) fn code(self) -> i32 {
+    pub fn code(self) -> i32 {
         let clamp = |attempts: u32| i32::try_from(attempts).unwrap_or(i32::MAX);
         match self {
             Self::Started { attempts } => clamp(attempts),
@@ -51,7 +51,7 @@ impl Supervised {
 }
 
 /// Starts the runtime with `start` until it runs, the attempts are used up, or `wanted` says to stop.
-pub(crate) async fn supervise<S, SF, W, WF>(
+pub async fn supervise<S, SF, W, WF>(
     policy: RetryPolicy,
     wanted: impl Fn() -> bool,
     start: S,

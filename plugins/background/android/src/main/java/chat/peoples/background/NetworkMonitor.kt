@@ -11,8 +11,8 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 
 /**
- * Passes Android's network callbacks to Rust, which decides what they mean (src-tauri/src/plugins/background/network.rs).
- * One per process, for the app and the service alike.
+ * Passes Android's network callbacks to Rust, which decides what they mean
+ * (core/crates/domain/src/notify/background/network.rs). One per process, for the app and the service alike.
  */
 internal object NetworkMonitor {
     internal const val INTERNET = 1

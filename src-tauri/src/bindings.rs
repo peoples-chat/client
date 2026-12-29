@@ -32,7 +32,6 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
                 events::CallAudioChanged,
                 events::LinkOpened,
                 events::ScenePhaseChanged,
-                crate::plugins::background::BackgroundConnectionChanged,
                 crate::plugins::notify::NotificationOpened,
                 crate::plugins::notify::NotificationProblem,
                 runtime::RuntimeStateChanged,

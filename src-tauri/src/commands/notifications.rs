@@ -8,25 +8,8 @@ use crate::{
     plugins::notify::LocalNotifications,
     runtime::AppRuntime,
 };
-use pc_domain::Core;
 pub use pc_domain::api::notifications::*;
 use tauri::State;
-
-/// Turning them on first asks the user to allow notifications.
-#[tauri::command]
-#[specta::specta]
-pub async fn set_local_notifications_enabled(
-    account_ref: String,
-    enabled: bool,
-    app: tauri::AppHandle,
-    core: State<'_, Core>,
-) -> Result<NotificationSettings, PushError> {
-    let settings = core.push().set_local(&account_ref, enabled).await?;
-    if !enabled {
-        crate::plugins::background::local_notifications_turned_off(&app).await;
-    }
-    Ok(settings)
-}
 
 #[tauri::command]
 #[specta::specta]
@@ -56,7 +39,7 @@ pc_domain::notifications_api!(table_commands $ [
     table call_notifications,
     table set_call_notifications,
     table notification_settings,
-    set_local_notifications_enabled,
+    table set_local_notifications_enabled,
     table ask_to_notify,
     table push_status,
     table set_native_push_enabled,

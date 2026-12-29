@@ -73,7 +73,7 @@ describe("the native functions", () => {
       [...kotlin("NetworkMonitor").matchAll(/const val (\w+) = (\d+)/g)].map(([, name, value]) => [name, Number(value)]),
     );
     expect(bits).toEqual({ INTERNET: 1, VALIDATED: 2, NOT_VPN: 4, WIFI: 8, CELLULAR: 16, NOT_METERED: 32 });
-    const network = read("src-tauri/src/plugins/background/network.rs");
+    const network = read("core/crates/domain/src/notify/background/network.rs");
     for (const [name, value] of Object.entries(bits)) {
       expect([name, network]).toEqual([name, expect.stringMatching(new RegExp(`${name.toLowerCase()}: has\\(${value}\\)`))]);
     }

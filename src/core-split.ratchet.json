@@ -216,7 +216,7 @@
     }
   },
   "shell": {
-    "rustLines": 31100,
+    "rustLines": 30100,
     "filesNamingProtocolCrates": 26
   },
   "fakeLines": 12800,

@@ -16,8 +16,10 @@ from White Noise Android's `NotificationStreamForegroundService`, `BackgroundCon
 | `…/NetworkMonitor.kt` | Android's two network callbacks, passed on to Rust |
 | `…/BackgroundNative.kt` | The app's Rust library, reached without Tauri |
 | `…/BackgroundPlugin.kt` | The commands, and the start when the app comes to the foreground |
-| `src-tauri/src/plugins/background/` | Rust: the rules of the switch (`delivery.rs`), the network (`network.rs`), whose returns start the recovery of `core/crates/domain/src/network/connectivity/`, the runtime's start in the service (`supervisor.rs`), what belongs to the process (`process.rs`), the JNI functions (`android.rs`) |
-| `src-tauri/src/commands/background.rs` | The commands |
+| `core/crates/domain/src/notify/background/` | Rust, the core's: the rules of the switch (`delivery.rs`), the network (`network.rs`), whose returns start the recovery of `core/crates/domain/src/network/connectivity/`, the runtime's start in the service (`supervisor.rs`) |
+| `core/crates/domain/src/ports/background.rs` | The core's port for the service |
+| `src-tauri/src/plugins/background/` | Rust, the app's: the plugin as the core's service (`mod.rs`), what belongs to the process (`process.rs`), the JNI functions (`android.rs`) |
+| `core/crates/domain/src/api/background.rs` | The commands |
 | `src/features/background/` | The switch `KeepConnectedRow` and what the user is told |
 
 ## Rules

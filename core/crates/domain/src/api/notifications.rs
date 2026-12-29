@@ -45,6 +45,10 @@ crate::api! { $ notifications as notifications_api;
     /// An account's choices about notifications.
     async fn notification_settings(core, account_ref: String) -> Result<NotificationSettings, PushError>;
 
+    /// Turning them on first asks the user to allow notifications.
+    async fn set_local_notifications_enabled(core, account_ref: String, enabled: bool)
+        -> Result<NotificationSettings, PushError>;
+
     /// A new account's question (docs/notifications.md, "Asking to notify"): asks the user to allow notifications, on phones,
     /// and turns the account's on when they do, off when they do not; with push, through the push plugin, and push too. The
     /// page asks once, after the account's first invite is shared or its first message sent. Best effort, so never an error.
@@ -74,6 +78,18 @@ pub async fn notification_settings(
     account_ref: String,
 ) -> Result<NotificationSettings, PushError> {
     core.push().settings(&account_ref).await
+}
+
+pub async fn set_local_notifications_enabled(
+    core: &Core,
+    account_ref: String,
+    enabled: bool,
+) -> Result<NotificationSettings, PushError> {
+    let settings = core.push().set_local(&account_ref, enabled).await?;
+    if !enabled {
+        notify::background::delivery::local_notifications_turned_off(core.background()).await;
+    }
+    Ok(settings)
 }
 
 pub async fn ask_to_notify(core: &Core, account_ref: String) -> Result<(), PushError> {

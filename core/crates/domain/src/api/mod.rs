@@ -10,6 +10,7 @@
 
 pub mod accounts;
 pub mod app;
+pub mod background;
 pub mod calls;
 pub mod chats;
 pub mod conversation;
@@ -167,6 +168,7 @@ macro_rules! api_tables {
     ($callback:ident $($extra:tt)*) => {
         $crate::accounts_api!($callback $($extra)*);
         $crate::app_api!($callback $($extra)*);
+        $crate::background_api!($callback $($extra)*);
         $crate::calls_api!($callback $($extra)*);
         $crate::chats_api!($callback $($extra)*);
         $crate::conversation_api!($callback $($extra)*);
@@ -201,7 +203,7 @@ macro_rules! api_tables {
         $crate::subscriptions_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
         $crate::updates_api!($callback $($extra)*);
-        $callback! { areas accounts app calls chats conversation desktop devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews linking media_read media_write messages mutations network nip46 notifications onboarding people phone polls radio safety search share stickers storage subscriptions threads updates }
+        $callback! { areas accounts app background calls chats conversation desktop devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews linking media_read media_write messages mutations network nip46 notifications onboarding people phone polls radio safety search share stickers storage subscriptions threads updates }
     };
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The background connection: only an Android phone has one. Its rules are those of
-// src-tauri/src/plugins/background/delivery.rs; the device allows notifications and takes the service, unless a test's
-// overrides say otherwise.
+// core/crates/domain/src/notify/background/delivery.rs; the device allows notifications and takes the service, unless a
+// test's overrides say otherwise.
 import type { BackgroundConnection, BackgroundErrorCode } from "../../backend";
 import type { FakeArea, FakeContext } from "../context";
 

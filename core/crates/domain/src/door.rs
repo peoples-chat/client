@@ -39,6 +39,7 @@ use crate::{
     mutations::sweep,
     nip46::{OFFER_RELAYS, RemoteSigners},
     notify::{
+        background::{BackgroundConnectionChanged, BackgroundConnectionStop},
         desktop_follow,
         push::{
             AppPush, PushPlatform, PushRegistrationFailed, PushServerConfig, PushStatusChanged,
@@ -50,9 +51,9 @@ use crate::{
     },
     people::{People, PinnedFetcher, pictures},
     ports::{
-        CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoCallScreen, NoNotices, NoPicker,
-        NoPlatform, Notices, OwnerAuth, PageTells, PermissionAsker, Picker, Platform, PushDevice,
-        SystemPasteboard,
+        Background, CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoBackground,
+        NoCallScreen, NoNotices, NoPicker, NoPlatform, Notices, OwnerAuth, PageTells,
+        PermissionAsker, Picker, Platform, PushDevice, SystemPasteboard,
         picker::Incoming,
         push::{DeviceEvent, NobodyAsks},
     },
@@ -113,6 +114,7 @@ struct Parts {
     desktop_shell: Option<Arc<dyn DesktopShell>>,
     desktop: Desktop,
     push: AppPush,
+    background: Arc<dyn Background>,
     /// Whether the push flow follows the runtime and the accounts: on a phone with a push device.
     push_follows: bool,
     device_folder: Option<PathBuf>,
@@ -147,6 +149,7 @@ pub struct CoreBuilder {
     push_platform: PushPlatform,
     push_device: Option<(Arc<dyn PushDevice>, Option<PushServerConfig>)>,
     permission_asker: Arc<dyn PermissionAsker>,
+    background: Arc<dyn Background>,
 }
 
 impl CoreBuilder {
@@ -313,6 +316,14 @@ impl CoreBuilder {
         self
     }
 
+    /// Android's service that keeps the runtime connected while the app is away. Without it: a system that has none,
+    /// whose background connection is unavailable.
+    #[must_use]
+    pub fn background(mut self, background: Arc<dyn Background>) -> Self {
+        self.background = background;
+        self
+    }
+
     /// Makes every area's state. Nothing runs yet: see [`Core::start`].
     pub fn build(self) -> Core {
         let Self {
@@ -340,6 +351,7 @@ impl CoreBuilder {
             push_platform,
             push_device,
             permission_asker,
+            background,
         } = self;
         // Push follows the runtime and the accounts on a phone only: a desktop system has no push service.
         let phone = platform.phone_system().is_some();
@@ -472,6 +484,7 @@ impl CoreBuilder {
             desktop: Desktop::default(),
             push,
             push_follows,
+            background,
             device_folder,
             cache_folder,
             runtime,
@@ -513,6 +526,7 @@ impl Core {
             push_platform: PushPlatform::Apns,
             push_device: None,
             permission_asker: Arc::new(NobodyAsks),
+            background: Arc::new(NoBackground),
         }
     }
 
@@ -773,6 +787,20 @@ impl Core {
     /// The device's push service said something without being asked: a token, or that there is none.
     pub fn push_device_event(&self, event: DeviceEvent) {
         self.0.push.device_event(event);
+    }
+
+    /// Android's service that keeps the runtime connected while the app is away.
+    pub fn background(&self) -> &dyn Background {
+        self.0.background.as_ref()
+    }
+
+    /// The background connection turned off by itself: Android refused the service, or the runtime would not start in
+    /// it. The page reads it again.
+    pub fn background_stopped(&self, stop: BackgroundConnectionStop) {
+        let changed = BackgroundConnectionChanged { stop };
+        self.0
+            .events
+            .tell(CoreEvent::BackgroundConnectionChanged(changed));
     }
 
     /// A computer's shell. None on a phone.
