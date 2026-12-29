@@ -15,15 +15,17 @@ use notifications::Notifications;
 use pc_domain::{
     Core, CoreBuilder,
     calls::{MediaEngine, fake_media::FakeMedia, media::NoEngine},
+    media::share::PhotoAccess,
     notify::push::{PushPlatform, PushServerConfig},
     ports::{
         desktop::{DesktopSystem, testing::Scripted},
+        picker::PickerError,
         platform::PhoneSystem,
         push::{DeviceEvent, Permission, Unavailable},
     },
     updates::{UpdateSource, UpdatesOff},
 };
-use picker::Picker;
+use picker::{Library, Picker};
 use push::{PushBuild, PushService, Token};
 use serde_json::Value;
 use system::System;
@@ -53,6 +55,8 @@ pub(crate) struct Options {
     calls: bool,
     /// Whether the user of a computer has nothing to choose in its open panel but one film, too large to send.
     long_video: bool,
+    /// A phone's photo library: how much of it its owner lets the app see, and whether it keeps a picture.
+    library: Library,
     /// Whether link previews are on, on this device. They are off on a new install.
     pub(crate) previews: bool,
     /// Whether nobody answered the device's question about diagnostics yet, as on a new install. At first somebody
@@ -71,6 +75,7 @@ impl Default for Options {
             link: None,
             calls: true,
             long_video: false,
+            library: Library::default(),
             previews: false,
             diagnostics_unanswered: false,
         }
@@ -128,6 +133,16 @@ impl std::fmt::Display for Options {
         } else {
             ""
         })?;
+        formatter.write_str(match self.library.access {
+            PhotoAccess::Full => "",
+            PhotoAccess::Limited => "&photos=limited",
+            PhotoAccess::Denied => "&photos=denied",
+        })?;
+        formatter.write_str(match self.library.refuses {
+            None => "",
+            Some(PickerError::Denied) => "&save=denied",
+            Some(_) => "&save=failed",
+        })?;
         formatter.write_str(if self.previews { "&previews" } else { "" })?;
         formatter.write_str(if self.diagnostics_unanswered {
             "&diagnostics=ask"
@@ -166,6 +181,7 @@ impl Options {
         let mut link = None;
         let mut calls = true;
         let mut long_video = false;
+        let mut library = Library::default();
         let mut previews = false;
         let mut diagnostics_unanswered = false;
         for (name, value) in asked {
@@ -241,6 +257,21 @@ impl Options {
                         other => return Err(format!("there is no dialog \"{other}\"")),
                     };
                 }
+                "photos" => {
+                    library.access = match value {
+                        "full" => PhotoAccess::Full,
+                        "limited" => PhotoAccess::Limited,
+                        "denied" => PhotoAccess::Denied,
+                        other => return Err(format!("there is no photos \"{other}\"")),
+                    };
+                }
+                "save" => {
+                    library.refuses = Some(match value {
+                        "denied" => PickerError::Denied,
+                        "failed" => PickerError::Native,
+                        other => return Err(format!("there is no save \"{other}\"")),
+                    });
+                }
                 "previews" => {
                     if !value.is_empty() {
                         return Err(format!("there is no previews \"{value}\""));
@@ -271,8 +302,12 @@ impl Options {
             ),
             Device::Computer(_) => (Permission::NotDetermined, None),
         };
-        // A phone has no open panel.
+        // A phone has no open panel, and a computer no photo library.
         let long_video = long_video && matches!(device, Device::Computer(_));
+        let library = match device {
+            Device::Phone(_) => library,
+            Device::Computer(_) => Library::default(),
+        };
         // Only the direct downloads for computers have an updater (docs/updates.md), and one that is off checks
         // nothing.
         let updater = match (device, off) {
@@ -288,6 +323,7 @@ impl Options {
             link,
             calls,
             long_video,
+            library,
             previews,
             diagnostics_unanswered,
         })
@@ -357,6 +393,7 @@ pub(crate) fn equip(
     };
     let notifications = Arc::new(Notifications::new(options.notifications));
     let builder = builder
+        .picker(Arc::new(Picker::of_phone(folder, options.library)))
         .notifier(notifications.clone())
         .push_platform(match system {
             PhoneSystem::Ios => PushPlatform::Apns,
@@ -472,6 +509,7 @@ mod tests {
             link: None,
             calls: true,
             long_video: false,
+            library: Library::default(),
             previews: false,
             diagnostics_unanswered: false,
         };
@@ -630,6 +668,36 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_s_photo_library_is_as_its_address_says() {
+        let read = |asked| Options::read(&asked).expect("read");
+        assert_eq!(read(json!({ "phone": "" })).library, Library::default());
+        assert_eq!(
+            read(json!({ "phone": "", "photos": "full" })),
+            read(json!({ "phone": "" }))
+        );
+        let some = read(json!({ "phone": "android", "photos": "limited", "save": "denied" }));
+        assert_eq!(some.library.access, PhotoAccess::Limited);
+        assert_eq!(some.library.refuses, Some(PickerError::Denied));
+        assert_eq!(some.to_string(), "phone=android&photos=limited&save=denied");
+        let none = read(json!({ "phone": "", "photos": "denied", "save": "failed" }));
+        assert_eq!(none.to_string(), "phone=ios&photos=denied&save=failed");
+        // A computer has no photo library.
+        assert_eq!(
+            read(json!({ "photos": "denied", "save": "failed" })),
+            read(json!({}))
+        );
+        let refused = |asked| Options::read(&asked).expect_err("refused");
+        assert_eq!(
+            refused(json!({ "phone": "", "photos": "some" })),
+            "there is no photos \"some\""
+        );
+        assert_eq!(
+            refused(json!({ "phone": "", "save": "" })),
+            "there is no save \"\""
+        );
+    }
+
+    #[test]
     fn a_world_s_device_has_the_settings_its_address_says() {
         let read = |asked| Options::read(&asked).expect("read");
         let plain = read(json!({}));
@@ -668,8 +736,8 @@ mod tests {
             "there is no pushBuild \"maybe\""
         );
         assert_eq!(
-            refused(json!({ "phone": "", "photos": "limited" })),
-            "the dev host has no option \"photos\""
+            refused(json!({ "phone": "", "wall": "" })),
+            "the dev host has no option \"wall\""
         );
         assert_eq!(refused(json!({ "update": "" })), "there is no update \"\"");
         assert_eq!(

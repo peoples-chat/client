@@ -141,7 +141,9 @@ first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a ph
 `granted`, and `&pushBuild` for a build with push; on a computer `?update=0.2.0` for a newer version to find, and
 `?link=` for the link the app was opened with. Calls connect between the people of a world without a microphone
 (`?calls=none` for a build without calls). On a computer the + of a chat gives a picture, a film and a PDF of the world's user without asking, where the app opens
-the system's panel; drop or paste a file of your own. `?previews` turns link previews on; a link to one of the fake's pages
+the system's panel; drop or paste a file of your own. On a phone it gives a photo and a film, and above them the newest
+of a photo library (`&photos=limited` or `denied`), and a picture's Save to phone puts it there (`&save=denied` or
+`failed`): turn on the browser's device toolbar, since the page offers these only with a touch screen. `?previews` turns link previews on; a link to one of the fake's pages
 (`https://example.com/recipes/bread`) then has a card. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 

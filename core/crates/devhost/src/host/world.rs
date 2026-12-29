@@ -514,32 +514,7 @@ mod tests {
 
             // It comes to Ana, who gets the file from the media server and reads it.
             let hers_here = json!({ "scopeId": hers, "groupIdHex": group });
-            let asked = |more: Value| {
-                let mut asked = hers_here.clone();
-                let all = asked.as_object_mut().expect("an object");
-                all.extend(more.as_object().expect("an object").clone());
-                asked
-            };
-            let entry = until("the file comes to Ana", || async {
-                let page = asked(json!({ "limit": 10, "cursor": null }));
-                let page = ana.ask("attachment_history_page", page).await.ok()?;
-                page["entries"].get(0).cloned()
-            })
-            .await;
-            let target = json!({
-                "messageIdHex": entry["messageIdHex"],
-                "sourceMessageIdHex": entry["sourceMessageIdHex"],
-                "attachmentIndex": entry["attachment"]["attachmentIndex"],
-            });
-            ana.ask("request_explicit_attachment", asked(json!({ "target": target })))
-                .await
-                .expect("asked for");
-            let asset = until("Ana has the file", || async {
-                let targets = asked(json!({ "targets": [target] }));
-                let assets = ana.ask("attachment_local_assets", targets).await.ok()?;
-                Some(assets[0].clone()).filter(|asset| asset["reference"].is_string())
-            })
-            .await;
+            let (target, asset) = fetched(ana, &hers_here).await;
             let address = format!(
                 "attachment://localhost/{}/{}/{}/{}/{}/{}/text/plain",
                 hers.as_str().expect("a scope"),
@@ -557,6 +532,42 @@ mod tests {
             assert!(read.body() == NOTE);
             world.end().await;
         });
+    }
+
+    /// `chat` with more beside it, as a command that names a chat takes it.
+    fn with_chat(chat: &Value, more: Value) -> Value {
+        let mut asked = chat.clone();
+        let all = asked.as_object_mut().expect("an object");
+        all.extend(more.as_object().expect("an object").clone());
+        asked
+    }
+
+    /// The first attachment of `chat`, once the person has it from the media server: what names it, and where it is
+    /// kept.
+    async fn fetched(person: &Person, chat: &Value) -> (Value, Value) {
+        let entry = until("the file comes", || async {
+            let page = with_chat(chat, json!({ "limit": 10, "cursor": null }));
+            let page = person.ask("attachment_history_page", page).await.ok()?;
+            page["entries"].get(0).cloned()
+        })
+        .await;
+        let target = json!({
+            "messageIdHex": entry["messageIdHex"],
+            "sourceMessageIdHex": entry["sourceMessageIdHex"],
+            "attachmentIndex": entry["attachment"]["attachmentIndex"],
+        });
+        let asking = with_chat(chat, json!({ "target": target }));
+        person
+            .ask("request_explicit_attachment", asking)
+            .await
+            .expect("asked for");
+        let asset = until("the file is here", || async {
+            let targets = with_chat(chat, json!({ "targets": [target] }));
+            let assets = person.ask("attachment_local_assets", targets).await.ok()?;
+            Some(assets[0].clone()).filter(|asset| asset["reference"].is_string())
+        })
+        .await;
+        (target, asset)
     }
 
     /// The smallest picture: one pixel, as a PNG.
@@ -626,13 +637,18 @@ mod tests {
 
     /// Adds a file the panel gave to the draft of `chat`. What staging answered.
     async fn stage_chosen(me: &Person, chat: &Value, file: &Value) -> Value {
+        stage(me, chat, file, "chosen").await
+    }
+
+    /// Adds a file to the draft of `chat`, from where it came: `chosen` in the panel, or `picked` in a picker.
+    async fn stage(me: &Person, chat: &Value, file: &Value, from: &str) -> Value {
         let draft = me
             .ask("selected_message_draft", chat.clone())
             .await
             .expect("a draft");
         let request = json!({
             "attachmentId": file["handle"],
-            "source": { "type": "chosen", "handle": file["handle"] },
+            "source": { "type": from, "handle": file["handle"] },
             "fileName": file["fileName"],
             "mediaType": file["mediaType"],
         });
@@ -717,6 +733,159 @@ mod tests {
                 .await
                 .expect("picked");
             assert_eq!(names(&one), ["Harbour.jpg"]);
+            world.end().await;
+        });
+    }
+
+    /// Sends `file`, which a picker gave, to `chat`, and lends a copy of it for something outside the app. The lease.
+    async fn lent_once_sent(me: &Person, chat: &Value, file: &Value) -> Value {
+        let staged = stage(me, chat, file, "picked").await;
+        assert_eq!(staged["type"], "staged", "{staged}");
+        let revision = &staged["draft"]["revision"];
+        let uploading = json!({
+            "scopeId": chat["scopeId"], "revision": revision, "attachmentIds": [file["handle"]],
+            "transferId": "up",
+        });
+        let uploaded = me
+            .ask("upload_draft_attachments", uploading)
+            .await
+            .expect("uploaded");
+        assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
+        let sending = json!({
+            "scopeId": chat["scopeId"], "revision": revision, "uploadId": uploaded["uploadId"],
+            "clientToken": "token",
+        });
+        me.ask("send_message_draft_with_uploads", sending)
+            .await
+            .expect("sent");
+        let (target, _) = fetched(me, chat).await;
+        let lending = with_chat(chat, json!({ "target": target, "handoffId": "out" }));
+        let lent = me
+            .ask("open_attachment_handoff", lending)
+            .await
+            .expect("lent");
+        assert_eq!(lent["type"], "opened", "{lent}");
+        lent["handoff"]["lease"].clone()
+    }
+
+    /// A phone has its photo library, its picker, its share sheet and a library that keeps a picture, and nobody is
+    /// there to choose: the strip has the newest twenty, the picker gives a photo and a film, and what was sent goes
+    /// to the library and out through the sheet.
+    #[test]
+    fn a_phone_has_its_photo_library_its_picker_and_its_share_sheet() {
+        crate::host::testing::runtime().block_on(async {
+            let options = Options::read(&json!({ "phone": "" })).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let me = &world.page;
+            let (mine, _, group) = a_chat_with_ana(&world).await;
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            let can = me
+                .ask("share_capability", json!({}))
+                .await
+                .expect("what it can");
+            let phone = json!({ "share": true, "pickMedia": true, "chooseFiles": false, "pickPhoto": false });
+            assert_eq!(can, phone);
+
+            // The strip: the newest twenty of the library's 24, every fifth a film.
+            let recent = me.ask("recent_media", json!({})).await.expect("recent");
+            assert_eq!(recent["type"], "recent", "{recent}");
+            assert_eq!(recent["access"], "full");
+            let items = recent["items"].as_array().expect("items");
+            assert_eq!(items.len(), 20);
+            let films: Vec<usize> = (0..20).filter(|at| items[*at]["video"] == true).collect();
+            assert_eq!(films, [2, 7, 12, 17]);
+            assert_eq!(items[2]["durationMs"], 10_200);
+            assert_eq!(items[0]["durationMs"], Value::Null);
+            let thumbnail = items[0]["thumbnail"].as_str().expect("a thumbnail");
+            assert!(thumbnail.starts_with("data:image/jpeg;base64,/9j/"));
+            assert_ne!(items[0]["thumbnail"], items[1]["thumbnail"]);
+            let take = |at: usize| json!({ "token": items[at]["token"] });
+            let film = me.ask("pick_recent_media", take(2)).await.expect("taken");
+            let quicktime = "video/quicktime".to_owned();
+            assert_eq!(listed(&film), [("IMG_2398.mov".to_owned(), quicktime, 20_967)]);
+            let photo = me.ask("pick_recent_media", take(0)).await.expect("taken");
+            assert_eq!(listed(&photo)[0].0, "IMG_2400.jpg");
+
+            // The picker: a photo and a film, as many as were asked for.
+            let picked = me
+                .ask("pick_media", json!({ "limit": 10 }))
+                .await
+                .expect("picked");
+            assert_eq!(picked["type"], "picked", "{picked}");
+            let names: Vec<String> = listed(&picked).into_iter().map(|file| file.0).collect();
+            assert_eq!(names, ["IMG_0001.jpg", "IMG_0002.mov"]);
+            let one = me
+                .ask("pick_media", json!({ "limit": 1 }))
+                .await
+                .expect("picked");
+            assert_eq!(listed(&one).len(), 1);
+            // A phone has neither the open panel nor the Mac's picker of one photo.
+            let panel = json!({ "kind": "files", "filterName": "Files" });
+            let chosen = me
+                .ask("choose_attachment_files", panel)
+                .await
+                .expect("an answer");
+            assert_eq!(chosen["type"], "unsupported", "{chosen}");
+
+            // The photo of the strip is sent, and then kept in the library and shared.
+            let lease = lent_once_sent(me, &chat, &photo["files"][0]).await;
+            let saved = me
+                .ask("save_to_photos", json!({ "lease": lease }))
+                .await
+                .expect("an answer");
+            assert_eq!(saved, json!({ "type": "saved" }));
+            let sharing = json!({ "text": null, "leases": [lease], "title": "Share" });
+            let shared = me
+                .ask("share_out", json!({ "request": sharing }))
+                .await
+                .expect("an answer");
+            assert_eq!(shared, json!({ "type": "shared", "completed": true }));
+            world.end().await;
+        });
+    }
+
+    /// The owner of a phone can let the app see only some photos, or none, and can refuse it a picture to keep: a
+    /// world's address says which.
+    #[test]
+    fn a_phone_s_photo_library_is_as_far_open_as_its_world_s_address_says() {
+        crate::host::testing::runtime().block_on(async {
+            let asked = json!({ "phone": "android", "photos": "limited", "save": "denied" });
+            let options = Options::read(&asked).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let me = &world.page;
+            let (mine, _, group) = a_chat_with_ana(&world).await;
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            // Every fourth of the 24 is what the owner chose.
+            let recent = me.ask("recent_media", json!({})).await.expect("recent");
+            assert_eq!(recent["access"], "limited", "{recent}");
+            let items = recent["items"].as_array().expect("items");
+            assert_eq!(items.len(), 6);
+            let taking = json!({ "token": items[0]["token"] });
+            let photo = me.ask("pick_recent_media", taking).await.expect("taken");
+            assert_eq!(listed(&photo)[0].0, "IMG_2399.jpg");
+            let lease = lent_once_sent(me, &chat, &photo["files"][0]).await;
+            let saved = me
+                .ask("save_to_photos", json!({ "lease": lease }))
+                .await
+                .expect("an answer");
+            assert_eq!(saved, json!({ "type": "denied" }));
+            world.end().await;
+
+            // And one who lets it see none: the strip is empty, and the picker, which needs no leave, still gives.
+            let asked = json!({ "phone": "", "photos": "denied", "save": "failed" });
+            let options = Options::read(&asked).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let me = &world.page;
+            let recent = me.ask("recent_media", json!({})).await.expect("recent");
+            assert_eq!(
+                recent,
+                json!({ "type": "recent", "access": "denied", "items": [] })
+            );
+            let picked = me
+                .ask("pick_media", json!({ "limit": 10 }))
+                .await
+                .expect("picked");
+            assert_eq!(listed(&picked).len(), 2);
             world.end().await;
         });
     }
