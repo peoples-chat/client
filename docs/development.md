@@ -140,7 +140,8 @@ is the same one, by the `world=` in its address. The address says which device i
 first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
 `granted`, and `&pushBuild` for a build with push; on a computer `?update=0.2.0` for a newer version to find, and
 `?link=` for the link the app was opened with. Calls connect between the people of a world without a microphone
-(`?calls=none` for a build without calls). `?previews` turns link previews on; a link to one of the fake's pages
+(`?calls=none` for a build without calls). On a computer the + of a chat gives a picture, a film and a PDF of the world's user without asking, where the app opens
+the system's panel; drop or paste a file of your own. `?previews` turns link previews on; a link to one of the fake's pages
 (`https://example.com/recipes/bread`) then has a card. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
 needs to build Rust.
 

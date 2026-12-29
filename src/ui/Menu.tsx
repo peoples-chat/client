@@ -131,6 +131,7 @@ export function Menu<Id extends string>({
                 role="menuitem"
                 tabIndex={-1}
                 className={classes("ui-menu-item", item.danger && "ui-menu-danger")}
+                data-testid={`menu-item-${item.id}`}
                 onClick={() => {
                   close();
                   onSelect(item.id);

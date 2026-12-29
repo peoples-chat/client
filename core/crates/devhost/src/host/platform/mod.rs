@@ -4,6 +4,7 @@
 //! (src/backend/fake/fromUrl.ts), so that an address means the same world with either.
 
 mod notifications;
+mod picker;
 mod push;
 mod system;
 mod updater;
@@ -22,6 +23,7 @@ use pc_domain::{
     },
     updates::{UpdateSource, UpdatesOff},
 };
+use picker::Picker;
 use push::{PushBuild, PushService, Token};
 use serde_json::Value;
 use system::System;
@@ -49,6 +51,8 @@ pub(crate) struct Options {
     link: Option<String>,
     /// Whether the build has an engine for its calls' sound and pictures.
     calls: bool,
+    /// Whether the user of a computer has nothing to choose in its open panel but one film, too large to send.
+    long_video: bool,
     /// Whether link previews are on, on this device. They are off on a new install.
     pub(crate) previews: bool,
     /// Whether nobody answered the device's question about diagnostics yet, as on a new install. At first somebody
@@ -66,6 +70,7 @@ impl Default for Options {
             updater: Ok(Checks::Nothing),
             link: None,
             calls: true,
+            long_video: false,
             previews: false,
             diagnostics_unanswered: false,
         }
@@ -118,6 +123,11 @@ impl std::fmt::Display for Options {
             write!(formatter, "&link={link}")?;
         }
         formatter.write_str(if self.calls { "" } else { "&calls=none" })?;
+        formatter.write_str(if self.long_video {
+            "&dialog=long-video"
+        } else {
+            ""
+        })?;
         formatter.write_str(if self.previews { "&previews" } else { "" })?;
         formatter.write_str(if self.diagnostics_unanswered {
             "&diagnostics=ask"
@@ -155,6 +165,7 @@ impl Options {
         let mut off = None;
         let mut link = None;
         let mut calls = true;
+        let mut long_video = false;
         let mut previews = false;
         let mut diagnostics_unanswered = false;
         for (name, value) in asked {
@@ -222,6 +233,14 @@ impl Options {
                     }
                     calls = false;
                 }
+                // A computer always has its open panel: the word alone says what every world on a computer is.
+                "dialog" => {
+                    long_video = match value {
+                        "" => false,
+                        "long-video" => true,
+                        other => return Err(format!("there is no dialog \"{other}\"")),
+                    };
+                }
                 "previews" => {
                     if !value.is_empty() {
                         return Err(format!("there is no previews \"{value}\""));
@@ -252,6 +271,8 @@ impl Options {
             ),
             Device::Computer(_) => (Permission::NotDetermined, None),
         };
+        // A phone has no open panel.
+        let long_video = long_video && matches!(device, Device::Computer(_));
         // Only the direct downloads for computers have an updater (docs/updates.md), and one that is off checks
         // nothing.
         let updater = match (device, off) {
@@ -266,6 +287,7 @@ impl Options {
             updater,
             link,
             calls,
+            long_video,
             previews,
             diagnostics_unanswered,
         })
@@ -317,12 +339,14 @@ pub(crate) fn equip(
     let system = match options.device {
         Device::Computer(system) => {
             let [downloads, documents] = USER_FOLDERS.map(|name| Some(folder.join(name)));
-            let builder = builder.desktop_shell(Arc::new(Scripted {
-                system,
-                downloads,
-                documents,
-                ..Scripted::default()
-            }));
+            let builder = builder
+                .desktop_shell(Arc::new(Scripted {
+                    system,
+                    downloads,
+                    documents,
+                    ..Scripted::default()
+                }))
+                .picker(Arc::new(Picker::of(system, folder, options.long_video)));
             return Equipped {
                 builder,
                 said: None,
@@ -447,6 +471,7 @@ mod tests {
             updater: Err(UpdatesOff::NotInBuild),
             link: None,
             calls: true,
+            long_video: false,
             previews: false,
             diagnostics_unanswered: false,
         };
@@ -585,6 +610,23 @@ mod tests {
         assert_eq!(none.to_string(), "computer=linux&calls=none");
         let refused = Options::read(&json!({ "calls": "" })).expect_err("refused");
         assert_eq!(refused, "there is no calls \"\"");
+    }
+
+    #[test]
+    fn a_computer_s_user_has_files_to_choose_or_one_film_too_large_to_send() {
+        let read = |asked| Options::read(&asked).expect("read");
+        assert!(!read(json!({})).long_video);
+        // The word alone is what every computer is.
+        let named = read(json!({ "dialog": "" }));
+        assert_eq!(named, read(json!({})));
+        let long = read(json!({ "computer": "windows", "dialog": "long-video" }));
+        assert!(long.long_video);
+        assert_eq!(long.to_string(), "computer=windows&dialog=long-video");
+        // A phone has no open panel.
+        let phone = read(json!({ "phone": "", "dialog": "long-video" }));
+        assert_eq!(phone, read(json!({ "phone": "" })));
+        let refused = Options::read(&json!({ "dialog": "short" })).expect_err("refused");
+        assert_eq!(refused, "there is no dialog \"short\"");
     }
 
     #[test]

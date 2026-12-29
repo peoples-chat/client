@@ -610,4 +610,162 @@ mod tests {
             world.end().await;
         });
     }
+
+    /// What `choose_attachment_files` or `pick_media` answered, as names, types and sizes.
+    fn listed(answer: &Value) -> Vec<(String, String, u64)> {
+        let files = answer["files"].as_array().expect("files");
+        let text = |value: &Value| value.as_str().expect("a text").to_owned();
+        files
+            .iter()
+            .map(|file| {
+                let size = file["byteCount"].as_u64().expect("a size");
+                (text(&file["fileName"]), text(&file["mediaType"]), size)
+            })
+            .collect()
+    }
+
+    /// Adds a file the panel gave to the draft of `chat`. What staging answered.
+    async fn stage_chosen(me: &Person, chat: &Value, file: &Value) -> Value {
+        let draft = me
+            .ask("selected_message_draft", chat.clone())
+            .await
+            .expect("a draft");
+        let request = json!({
+            "attachmentId": file["handle"],
+            "source": { "type": "chosen", "handle": file["handle"] },
+            "fileName": file["fileName"],
+            "mediaType": file["mediaType"],
+        });
+        let adding = json!({
+            "scopeId": chat["scopeId"], "revision": draft["revision"], "request": request,
+            "transferId": file["handle"],
+        });
+        me.ask("stage_draft_attachment", adding)
+            .await
+            .expect("an answer")
+    }
+
+    /// A computer has an open panel, and nobody is there to choose: it gives the files of the world's user, which are
+    /// real, so they go into a draft and out with a message. A Mac's Photos picker gives copies of the same.
+    #[test]
+    fn a_computer_s_open_panel_gives_its_user_s_files_and_they_are_sent() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let (mine, _, group) = a_chat_with_ana(&world).await;
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            let can = me
+                .ask("share_capability", json!({}))
+                .await
+                .expect("what it can");
+            let mac = json!({ "share": false, "pickMedia": true, "chooseFiles": true, "pickPhoto": true });
+            assert_eq!(can, mac);
+
+            let panel = |kind: &str, filter: &str| json!({ "kind": kind, "filterName": filter });
+            let media = me
+                .ask("choose_attachment_files", panel("photosAndVideos", "Photos and videos"))
+                .await
+                .expect("chosen");
+            assert_eq!(media["type"], "chosen", "{media}");
+            let names = |answer: &Value| -> Vec<String> {
+                listed(answer).into_iter().map(|file| file.0).collect()
+            };
+            assert_eq!(names(&media), ["Harbour.jpg", "Ferry.mov"]);
+            assert_eq!(listed(&media)[0].1, "image/jpeg");
+            assert_eq!(listed(&media)[1].1, "video/quicktime");
+            let documents = me
+                .ask("choose_attachment_files", panel("files", "Files"))
+                .await
+                .expect("chosen");
+            assert_eq!(names(&documents), ["Plan.pdf"]);
+
+            // Each goes into the draft, and the draft is sent with all three.
+            let mut ids = Vec::new();
+            let mut revision = Value::Null;
+            for file in [&media["files"][0], &media["files"][1], &documents["files"][0]] {
+                let staged = stage_chosen(me, &chat, file).await;
+                assert_eq!(staged["type"], "staged", "{}: {staged}", file["fileName"]);
+                revision = staged["draft"]["revision"].clone();
+                ids.push(file["handle"].clone());
+            }
+            let uploading = json!({
+                "scopeId": mine, "revision": revision, "attachmentIds": ids, "transferId": "up",
+            });
+            let uploaded = me
+                .ask("upload_draft_attachments", uploading)
+                .await
+                .expect("uploaded");
+            assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
+            let sending = json!({
+                "scopeId": mine, "revision": revision, "uploadId": uploaded["uploadId"], "clientToken": "token",
+            });
+            me.ask("send_message_draft_with_uploads", sending)
+                .await
+                .expect("sent");
+
+            // The Mac's Photos picker copies what was picked into the app, as many as were asked for.
+            let picked = me
+                .ask("pick_media", json!({ "limit": 10 }))
+                .await
+                .expect("picked");
+            assert_eq!(picked["type"], "picked", "{picked}");
+            assert_eq!(names(&picked), ["Harbour.jpg", "Ferry.mov"]);
+            let one = me
+                .ask("pick_media", json!({ "limit": 1 }))
+                .await
+                .expect("picked");
+            assert_eq!(names(&one), ["Harbour.jpg"]);
+            world.end().await;
+        });
+    }
+
+    /// With `dialog=long-video` the user of a computer has one film of 120 MB, which is too large to send; and a
+    /// computer that is no Mac has no Photos picker.
+    #[test]
+    fn a_film_too_large_to_send_is_refused_as_the_app_refuses_one() {
+        crate::host::testing::runtime().block_on(async {
+            let asked = json!({ "computer": "windows", "dialog": "long-video" });
+            let options = Options::read(&asked).expect("options");
+            let world = World::make("new", options).await.expect("a world");
+            let me = &world.page;
+            let (mine, _, group) = a_chat_with_ana(&world).await;
+            let chat = json!({ "scopeId": mine, "groupIdHex": group });
+            let can = me
+                .ask("share_capability", json!({}))
+                .await
+                .expect("what it can");
+            assert_eq!(can["pickMedia"], false, "{can}");
+            assert_eq!(can["chooseFiles"], true, "{can}");
+
+            let panel = |kind: &str, filter: &str| json!({ "kind": kind, "filterName": filter });
+            let media = me
+                .ask(
+                    "choose_attachment_files",
+                    panel("photosAndVideos", "Photos and videos"),
+                )
+                .await
+                .expect("chosen");
+            let long = (
+                "Long video.mov".to_owned(),
+                "video/quicktime".to_owned(),
+                120_000_000,
+            );
+            assert_eq!(listed(&media), [long]);
+            let documents = me
+                .ask("choose_attachment_files", panel("files", "Files"))
+                .await
+                .expect("chosen");
+            assert!(listed(&documents).is_empty(), "{documents}");
+
+            let staged = stage_chosen(me, &chat, &media["files"][0]).await;
+            assert_eq!(staged["type"], "refused", "{staged}");
+            assert_eq!(
+                staged["refusal"]["reason"], "attachmentTooLarge",
+                "{staged}"
+            );
+            world.end().await;
+        });
+    }
 }
