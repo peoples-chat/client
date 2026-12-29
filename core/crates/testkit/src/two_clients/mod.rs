@@ -18,6 +18,8 @@ use tokio::{
 };
 
 pub use client::Client;
+/// An event as the relay stores it ([`TestRelay::events`]).
+pub use nostr_relay_builder::prelude::Event as RelayEvent;
 pub use relay::TestRelay;
 
 /// Twice what MDK's recipe waits: several builds and test runs share a machine here.

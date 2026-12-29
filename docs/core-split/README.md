@@ -603,6 +603,42 @@ shard of the browser suite take with it? Pass: a world is ready within 300 ms at
 the projected suite is within 1.5 times today's. Fallback if it fails: the browser tests that only look at a screen
 (galleries, states of one component) use the stub and fixtures; only tests that act run against the dev host.
 
+Answered on the branch `core-split/spike-s2-world`, with `core/crates/devhost/examples/world_timing.rs`. Its scenario is
+a chat of two people with 200 messages and five more chats. Its world is two real cores (the page's and the other
+person's) and a relay, started from a copy of a snapshot. A world is ready when its account is activated and its chat
+list is open with its six rows. Measured on a Mac with 18 cores; the numbers of a CI runner are in the pull request.
+
+| | Without optimization | With optimization |
+| --- | --- | --- |
+| Building a snapshot | 5.8 s | 4.6 s |
+| A world ready, one at a time (median, 95th percentile) | 91 ms, 97 ms | 43 ms, 59 ms |
+| A world ready, four at the same time | 145 ms, 150 ms | 51 ms, 72 ms |
+| Then a message crosses from the other person to the page's window | 842 ms | 210 ms |
+| Memory a world | 23 to 39 MiB | 25 to 36 MiB |
+
+A snapshot is 213 events on the relay and 11 MiB of data folders. Copying it takes 1 to 4 ms and the relay has its
+events in under 1 ms: nearly all of a world's start is its two runtimes opening their databases.
+
+- **A copy works.** A core that starts on a copied folder, with a copy of the secrets and a relay that has the
+  snapshot's events, is the same account in the same chats: a message the other person sends after the copy arrives.
+- **SQLite's count of its memory has to be off.** With it on, worlds that start at the same time wait for each other:
+  four took 657 ms each without optimization and 551 ms with, against 179 ms and 94 ms alone. SQLite counts the memory
+  it takes under one lock for the whole process, and MDK's SQLCipher opens a database with many small allocations. The
+  dev host calls `sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)` before anything opens a database, as the spike does:
+  one `extern` declaration of a function MDK already links, no new dependency. The app is not changed: it has one core.
+- **A world's relay listens on its snapshot's port.** The folders name the relay's address in what is signed and
+  encrypted: the accounts' relay lists, the groups' relays, the key packages. It cannot be rewritten in a copy, and MDK
+  has no hook that would take a connection to somewhere else. So two worlds of one snapshot cannot run at the same time
+  in one process. P3.1 builds a snapshot of a scenario for each browser worker (Playwright's `parallelIndex`), each on
+  a port of its own, and a worker's new world ends its last one. Snapshots build at the same time at little cost: three
+  took 5.1 s together. A scenario is built when a worker first asks for it, not all at the start.
+- **The suite, projected.** A shard runs about 820 tests with two workers. A world for each, at the pass mark's 300 ms,
+  is 4 minutes of work and 2 minutes of a shard's 14 to 19; at what was measured here it is under a minute. Building is
+  about 6 s for each scenario and worker. Both are inside 1.5 times today's. What a test then waits for is the core
+  doing real work (a message crossing takes 0.2 s with optimization, 0.85 s without), so CI runs the dev host built
+  with optimization.
+- **Memory is no limit.** A world holds under 40 MiB, the dev host about 300 MiB before its first.
+
 **S3. Time (during P3.3).** MDK reads the system's clock. A test that needs "five minutes later" (disappearing messages,
 a mute that ends, clusters of bubbles) cannot move the core's clock. Find which browser tests need it. Each either gets a
 scenario whose data was made with times in the past, or becomes a Rust test with Tokio's paused clock and a component

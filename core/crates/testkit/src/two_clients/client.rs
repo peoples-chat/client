@@ -104,6 +104,12 @@ impl Client {
         self.app_data.path()
     }
 
+    /// The client's secrets as they are now, in a store of their own: with a copy of [`Client::app_data`], what another
+    /// installation starts from.
+    pub fn secrets(&self) -> MemorySecretStore {
+        self.secrets.copy()
+    }
+
     /// Wakes a wait on each of this client's MDK events.
     pub fn wake(&self) -> Wake {
         Wake::default().app(self)

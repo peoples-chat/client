@@ -15,7 +15,7 @@ use std::{
 use nostr_relay_builder::{
     LocalRelay, RelayBuilder,
     builder::{PolicyResult, RateLimit, WritePolicy},
-    prelude::{BoxedFuture, Event},
+    prelude::{BoxedFuture, Event, Filter, MemoryDatabase, MemoryDatabaseOptions, NostrDatabase},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
@@ -69,6 +69,8 @@ pub struct TestRelay {
     refused_kind: Arc<AtomicU16>,
     offline: watch::Sender<bool>,
     stalled: watch::Sender<bool>,
+    /// What the relay stored: a handle to the same events.
+    stored: MemoryDatabase,
     _relay: LocalRelay,
     proxy: JoinHandle<()>,
 }
@@ -80,10 +82,24 @@ impl TestRelay {
 
     /// On this port, or on a free one for 0.
     pub async fn start_on(port: u16) -> Self {
+        Self::start_with(port, &[]).await
+    }
+
+    /// The same, holding these events from the start: what another relay stored ([`TestRelay::events`]).
+    pub async fn start_with(port: u16, events: &[Event]) -> Self {
+        // As the builder's own, which it makes when it is given none.
+        let stored = MemoryDatabase::with_opts(MemoryDatabaseOptions {
+            events: true,
+            max_events: Some(75_000),
+        });
+        for event in events {
+            stored.save_event(event).await.expect("store an event");
+        }
         let refuse_group_events = Arc::new(AtomicBool::new(false));
         let refused_kind = Arc::new(AtomicU16::new(0));
         let relay = LocalRelay::new(
             RelayBuilder::default()
+                .database(stored.clone())
                 .write_policy(RefuseGroupEvents(
                     refuse_group_events.clone(),
                     refused_kind.clone(),
@@ -112,6 +128,7 @@ impl TestRelay {
             refused_kind,
             offline,
             stalled,
+            stored,
             _relay: relay,
             proxy: tokio::spawn(serve(listener, upstream, watching, watching_stalled)),
         }
@@ -150,6 +167,12 @@ impl TestRelay {
 
     pub fn url(&self) -> &str {
         &self.url
+    }
+
+    /// Every event the relay stores now.
+    pub async fn events(&self) -> Vec<Event> {
+        let stored = self.stored.query(Filter::new()).await;
+        stored.expect("read the relay").into_iter().collect()
     }
 }
 

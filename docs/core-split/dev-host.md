@@ -59,12 +59,21 @@ radios, and the fakes of the platform. Worlds share nothing, so tests run side b
 | Make | `POST /worlds` with `{ scenario, platform, options }` answers `{ id, token }` |
 | Use | `ws://127.0.0.1:<port>/worlds/<id>?token=…`, one socket per page. A page that loads again opens a new socket; the dev host then calls `Core::page_replaced`, as the app does when its web view loads a page |
 | Pictures | `http://127.0.0.1:<port>/worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` answer what the three URI schemes answer in the app |
-| End | `DELETE /worlds/<id>`, or 30 s after its last socket closed. Its folder is removed |
+| End | `DELETE /worlds/<id>`, when its slot makes its next world, or 30 s after its last socket closed. Its folder is removed |
 
 **Snapshots.** Making an account derives keys and writes encrypted databases; making a chat between two people runs
 MLS over the relay. That is too slow to do for each of 819 tests in 4 projects. So a scenario is built once for each
 run of the dev host, then frozen: the data folders of its cores, their development secrets, and the relay's events. A
-new world of that scenario starts from a copy. Spike S2 measures this; its pass mark is a world ready within 300 ms.
+new world of that scenario starts from a copy. Spike S2 measured this ([README.md](README.md#10-risks-spikes-and-questions)):
+a world is ready in about 0.1 s.
+
+**Slots.** A snapshot's folders name its relay's address in what is signed, so a world's relay listens on its
+snapshot's port, and one snapshot has one world at a time. `options.slot` says which of a scenario's snapshots a world
+is a copy of: a browser worker gives its `parallelIndex`, a person's `npm run dev` gives none and gets slot 0. A
+scenario's snapshot for a slot is built when the slot first asks for it. A slot's new world ends its last one.
+
+**SQLite.** The dev host turns off SQLite's count of its memory before anything opens a database: with it, worlds that
+start at the same time wait for each other on one lock (spike S2).
 
 **The same every time.** Each person of a scenario has a fixed key, name and picture, so ids, colours and the order of
 rows are the same in every run and on every machine. Times are not: MDK reads the system's clock (spike S3).
@@ -193,12 +202,12 @@ the four browser shards fetch the program. After phase 5 it is a file of the cor
 
 ## Budgets
 
-Measured by spike S2 before P3.1, and held by P3.5:
+Measured by spike S2 before P3.1 (a world: 0.1 s; a scenario's snapshot: 6 s for each slot), and held by P3.5:
 
 | What | Budget |
 | --- | --- |
 | A world ready from a snapshot | 300 ms at the 95th percentile on a CI runner |
-| Building all scenarios at the start of a run | 60 s |
+| Building a scenario's snapshot, when a slot first asks for it | 10 s |
 | A browser shard | no more than 1.5 times today's 14 to 20 minutes |
 | Memory | so that a runner holds as many worlds as it has browser workers |
 
