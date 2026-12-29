@@ -70,7 +70,7 @@ describe("a message notification's actions", () => {
 
   it("are registered by the back end before it listens, so the first notification has them", () => {
     expect(backEnd).toMatch(
-      /register_actions\(actions::action_titles\(\)\)\s*\.await;\s+(\/\/.*\s+)*let _ = handle\.notify\(\)\.listen\(on_event\)\.await;/,
+      /register_actions\(convert::titles_to_native\(actions::action_titles\(\)\)\)\s*\.await;\s+(\/\/.*\s+)*let _ = handle\.notify\(\)\.listen\(on_event\)\.await;/,
     );
   });
 
