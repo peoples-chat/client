@@ -15,14 +15,7 @@ impl Kit {
         words: &[&str],
     ) -> Result<Vec<MessageSearchHit>, OpenError> {
         let words = words.iter().map(|word| (*word).to_owned()).collect();
-        search_messages(
-            self.id(),
-            groups.to_vec(),
-            words,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        search_messages(self.core(), self.id(), groups.to_vec(), words).await
     }
 
     async fn search_in(
@@ -31,8 +24,7 @@ impl Kit {
         words: &[&str],
     ) -> Result<Vec<ConversationSearchMatch>, OpenError> {
         let words = words.iter().map(|word| (*word).to_owned()).collect();
-        conversation_search_matches(self.id(), group, words, self.app.state(), self.app.state())
-            .await
+        conversation_search_matches(self.core(), self.id(), group, words).await
     }
 }
 

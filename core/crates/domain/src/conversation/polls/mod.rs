@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/timeline.rs (poll types and votes)
-//! What polls are on the wire, beside a message's `poll`. The commands are in commands/polls.rs. See docs/mutations.md.
+//! What polls are on the wire, beside a message's `poll`. The commands are in api/polls.rs. See docs/mutations.md.
 
 use marmot_app as app;
 use serde::Serialize;

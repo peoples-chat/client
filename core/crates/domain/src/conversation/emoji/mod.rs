@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/emoji_set.rs
-//! What emoji sets are on the wire. The commands are in commands/emoji.rs. See docs/stickers.md.
+//! What emoji sets are on the wire. The commands are in api/emoji.rs. See docs/stickers.md.
 
 pub mod installs;
 

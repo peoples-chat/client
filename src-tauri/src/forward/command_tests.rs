@@ -164,14 +164,13 @@ impl Kit {
     ) -> Result<LocalSendAcceptance, OpenError> {
         let destination = hex::encode(destination.as_slice());
         let sent = forward_attachments(
+            self.core(),
             self.id(),
             self.group_hex(),
             attachments,
             destination,
             Some("Look".to_owned()),
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         );
         sent.await
     }

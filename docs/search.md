@@ -1,7 +1,7 @@
 # Search and shared media
 
 `src/features/search/` is searching in a conversation, searching all messages of the account, and a chat's shared media.
-The commands are `searchMessages` and `conversationSearchMatches` (`src-tauri/src/commands/search.rs`, over `core/crates/domain/src/conversation/search/`), `timelineMessages` for the
+The commands are `searchMessages` and `conversationSearchMatches` (`core/crates/domain/src/api/search.rs`, over `core/crates/domain/src/conversation/search/`), `timelineMessages` for the
 links of the library ([mutations.md](mutations.md)), and `attachmentHistoryPage`, `attachmentHistoryVersion`
 ([attachments.md](attachments.md)). Nothing is kept outside MDK: every search reads the history again.
 

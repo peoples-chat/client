@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/sticker.rs
 //! What sticker packs are on the wire, and the pictures of stickers and custom emoji for the web view. The commands are in
-//! commands/stickers.rs. See docs/stickers.md.
+//! api/stickers.rs. See docs/stickers.md.
 
 pub mod pictures;
 

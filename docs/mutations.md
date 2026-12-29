@@ -1,6 +1,6 @@
 # Edits, deletions, reactions, polls and disappearing messages
 
-`src-tauri/src/commands/mutations.rs` and `polls.rs` have the commands, `core/crates/domain/src/conversation/mutations/` and `polls/` what they take and
+`core/crates/domain/src/api/mutations.rs` and `polls.rs` have the commands, `core/crates/domain/src/conversation/mutations/` and `polls/` what they take and
 answer. They are a layer over `marmot-app`, which checks, sends and stores everything.
 
 ## Commands

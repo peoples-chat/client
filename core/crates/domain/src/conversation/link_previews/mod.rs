@@ -5,7 +5,7 @@
 //! names. The page is fetched here, over HTTPS only, through the pinned fetch of `people::fetch` (public addresses only, no
 //! cookies, no proxy, five redirects, 12 seconds an address, 2 MiB); its picture goes through the `avatar` scheme like any
 //! picture somebody named. Nothing is fetched while "Show link previews" is off. The commands are in
-//! commands/link_previews.rs. See docs/link-previews.md.
+//! api/link_previews.rs. See docs/link-previews.md.
 
 pub mod metadata;
 pub mod nostr;

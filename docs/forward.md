@@ -9,7 +9,7 @@ app does (`whitenoise-mac/Features/Forwarding/`, `Core/MessageForwarding.swift`)
 | `src/features/conversation/forward/rules.ts` | What can be forwarded, to which chats, the limits, the question about missing files |
 | `src/features/conversation/forward/model.ts` | The chats offered, what is sent (the plan), sending it |
 | `src/features/conversation/forward/ForwardSheet.tsx` | The "Forward To" sheet |
-| `src-tauri/src/commands/forward.rs`, `core/crates/domain/src/conversation/forward/` | `forwardAttachments` |
+| `core/crates/domain/src/api/forward.rs`, `core/crates/domain/src/conversation/forward/` | `forwardAttachments` |
 
 The message actions ([message-actions.md](message-actions.md)) open it: Forward in a message's menu, after Reply, and "Forward
 selected messages" in the selection bar, which ends the selection.

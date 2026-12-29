@@ -225,18 +225,18 @@ fn main() {
     }
 
     // What the commands of #957 do (src/search/): the same pages, read and matched here, only the matches answered.
-    static TURNS: search::Searches = search::Searches::new();
+    let turns = search::Searches::default();
     let groups: Vec<String> = (0..CHATS).map(|chat| hex(chat, 0xc0)).collect();
     let read = |query| app.message_timeline(query);
     for query in [&["zebra"][..], &["running", "late"], &["ünïcode"]] {
         let words: Vec<String> = query.iter().map(|word| (*word).to_owned()).collect();
         for run in 0..3 {
             let started = Instant::now();
-            let found = search::search_messages(read, &TURNS.begin(), &groups, &words);
+            let found = search::search_messages(read, &turns.begin(), &groups, &words);
             let found = found.expect("found");
             let all = started.elapsed();
             let started = Instant::now();
-            let one = search::conversation_matches(read, &TURNS.begin(), &groups[0], &words);
+            let one = search::conversation_matches(read, &turns.begin(), &groups[0], &words);
             let one = one.expect("found");
             let bytes = serde_json::to_string(&found).expect("JSON").len()
                 + serde_json::to_string(&one).expect("JSON").len();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Link previews and Nostr event cards, as src-tauri/src/commands/link_previews.rs answers: off until turned on, the first
+// Link previews and Nostr event cards, as core/crates/domain/src/api/link_previews.rs answers: off until turned on, the first
 // link that may be fetched, and pages and events from the tables below instead of the network.
 import type {
   LinkPreview,

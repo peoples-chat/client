@@ -11,13 +11,12 @@ type Sent = Result<SendSummary, OpenError>;
 impl Kit {
     async fn thread(&self, parent: &str, text: &str, tags: Vec<Vec<String>>) -> Sent {
         send_thread_message(
+            self.core(),
             self.id(),
             self.group_hex().to_uppercase(),
             parent.to_owned(),
             text.to_owned(),
             tags,
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }

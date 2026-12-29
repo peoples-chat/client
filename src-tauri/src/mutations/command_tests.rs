@@ -24,82 +24,53 @@ fn wire<T: serde::Serialize>(answer: Result<T, OpenError>) -> Value {
 impl Kit {
     async fn edit_sent(&self, target: &str, content: &str) -> Sent {
         edit_message(
+            self.core(),
             self.id(),
             self.group_hex().to_uppercase(),
             target.to_owned(),
             content.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn delete(&self, target: &str) -> Sent {
-        delete_message(
-            self.id(),
-            self.group_hex(),
-            target.to_owned(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        delete_message(self.core(), self.id(), self.group_hex(), target.to_owned()).await
     }
 
     async fn react(&self, target: &str, emoji: &str) -> Sent {
         react_to_message(
+            self.core(),
             self.id(),
             self.group_hex(),
             target.to_owned(),
             emoji.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn unreact(&self, target: &str) -> Sent {
-        unreact_from_message(
-            self.id(),
-            self.group_hex(),
-            target.to_owned(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        unreact_from_message(self.core(), self.id(), self.group_hex(), target.to_owned()).await
     }
 
     async fn unreact_matching(&self, target: &str, emoji: &str) -> Sent {
         unreact_from_message_matching(
+            self.core(),
             self.id(),
             self.group_hex(),
             target.to_owned(),
             emoji.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn retry(&self) -> Sent {
-        retry_group_convergence(
-            self.id(),
-            self.group_hex(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        retry_group_convergence(self.core(), self.id(), self.group_hex()).await
     }
 
     async fn reactions(&self, id: &str) -> Result<Value, OpenError> {
-        message_reactions(
-            self.id(),
-            self.group_hex(),
-            id.to_owned(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .map(|all| serde_json::to_value(all).expect("serialise"))
+        message_reactions(self.core(), self.id(), self.group_hex(), id.to_owned())
+            .await
+            .map(|all| serde_json::to_value(all).expect("serialise"))
     }
 
     async fn history(
@@ -110,14 +81,13 @@ impl Kit {
         limit: u32,
     ) -> Result<Value, OpenError> {
         message_edit_history(
+            self.core(),
             self.id(),
             self.group_hex(),
             target.to_owned(),
             at,
             id.map(str::to_owned),
             limit,
-            self.app.state(),
-            self.app.state(),
         )
         .await
         .map(|page| serde_json::to_value(page).expect("serialise"))
@@ -125,35 +95,23 @@ impl Kit {
 
     async fn search(&self, query: Value) -> Result<Value, OpenError> {
         let query = serde_json::from_value(query).expect("a query");
-        timeline_messages(self.id(), query, self.app.state(), self.app.state())
+        timeline_messages(self.core(), self.id(), query)
             .await
             .map(|page| serde_json::to_value(page).expect("serialise"))
     }
 
     async fn keep_for(&self, seconds: u32) -> Sent {
-        update_message_retention(
-            self.id(),
-            self.group_hex(),
-            seconds,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        update_message_retention(self.core(), self.id(), self.group_hex(), seconds).await
     }
 
     async fn wipe(&self) -> Result<Value, OpenError> {
-        secure_delete_expired(
-            self.id(),
-            self.group_hex(),
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
-        .map(|result| serde_json::to_value(result).expect("serialise"))
+        secure_delete_expired(self.core(), self.id(), self.group_hex())
+            .await
+            .map(|result| serde_json::to_value(result).expect("serialise"))
     }
 
     async fn sweep(&self) -> Result<Value, OpenError> {
-        sweep_expired_retention(self.id(), self.app.state(), self.app.state())
+        sweep_expired_retention(self.core(), self.id())
             .await
             .map(|report| serde_json::to_value(report).expect("serialise"))
     }
@@ -178,6 +136,7 @@ impl Kit {
         tags: Vec<Vec<String>>,
     ) -> Sent {
         create_poll(
+            self.core(),
             self.id(),
             self.group_hex(),
             question.to_owned(),
@@ -185,20 +144,17 @@ impl Kit {
             poll_type,
             ends_at,
             tags,
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn vote(&self, poll: &str, options: &[&str]) -> Sent {
         cast_poll_vote(
+            self.core(),
             self.id(),
             self.group_hex(),
             poll.to_owned(),
             options.iter().map(|option| (*option).to_owned()).collect(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
@@ -211,14 +167,13 @@ impl Kit {
         limit: u32,
     ) -> Result<Value, OpenError> {
         poll_votes(
+            self.core(),
             self.id(),
             self.group_hex(),
             poll.to_owned(),
             at,
             voter.map(str::to_owned),
             limit,
-            self.app.state(),
-            self.app.state(),
         )
         .await
         .map(|page| serde_json::to_value(page).expect("serialise"))
@@ -568,13 +523,7 @@ async fn messages_disappear_by_the_groups_timer() {
 
     kit.keep_for(0).await.expect("turned off");
     assert_eq!(wire(kit.sweep().await), json!({ "groups": [] }));
-    let unknown = update_message_retention(
-        kit.id(),
-        "abcd".to_owned(),
-        30,
-        kit.app.state(),
-        kit.app.state(),
-    );
+    let unknown = update_message_retention(kit.core(), kit.id(), "abcd".to_owned(), 30);
     assert!(unknown.await.is_err());
     kit.owner.shut_down().await;
     // Nothing to sweep, and nothing breaks.

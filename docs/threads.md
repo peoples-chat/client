@@ -6,7 +6,7 @@ thread message as a reply to its parent.
 
 | File | What it holds |
 | --- | --- |
-| `src-tauri/src/commands/threads.rs` | `sendThreadMessage`, over MDK v0.19.0's `send_thread_message` |
+| `core/crates/domain/src/api/threads.rs` | `sendThreadMessage`, over MDK v0.19.0's `send_thread_message` |
 | `src-tauri/src/conversation/threads_tests.rs` | The command over a runtime and a relay in the test, never a public one |
 | `src/backend/fake/areas/threads.ts` | The fake's answer, with MDK's rules |
 | `src/features/conversation/threads/useThreads.tsx` | The stack of open threads, what the timeline leaves to them, the count under a message, Reply in thread |

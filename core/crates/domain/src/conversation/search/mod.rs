@@ -5,11 +5,14 @@
 // timeline pages.
 //! Searching messages where they are stored. The Mac reads MDK's pages in its own process; the web view would have to take
 //! each page of 200 full records across IPC (61.8 MB for 50,000 messages), so the pages are read and matched here and only
-//! what matched goes across. The commands are in commands/search.rs. See docs/search.md.
+//! what matched goes across. The commands are in api/search.rs. See docs/search.md.
 
 use std::{
     collections::HashSet,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use marmot_app::{TimelineMessageQuery, TimelineMessageRecord, TimelinePage, TimelinePagination};
@@ -128,31 +131,31 @@ fn page_query(
 #[derive(Debug, PartialEq, Eq)]
 pub struct Superseded;
 
-/// The searches of one kind: a new one makes the one before stop, as the Mac cancels its search task.
-pub struct Searches(AtomicU64);
+/// The searches of one kind: a new one makes the one before stop, as the Mac cancels its search task. A copy counts
+/// the same searches.
+#[derive(Clone, Default)]
+pub struct Searches(Arc<AtomicU64>);
 
 impl Searches {
-    pub const fn new() -> Self {
-        Self(AtomicU64::new(0))
-    }
-
     /// A new search: the ones before it stop at their next page.
-    pub fn begin(&'static self) -> SearchTurn {
+    pub fn begin(&self) -> SearchTurn {
         SearchTurn {
-            searches: self,
+            searches: self.clone(),
             turn: self.0.fetch_add(1, Ordering::SeqCst) + 1,
         }
     }
 }
 
-impl Default for Searches {
-    fn default() -> Self {
-        Self::new()
-    }
+/// One app's searches. One of all messages at a time: a new one stops the one before at its next page. The same for the
+/// search of a conversation.
+#[derive(Clone, Default)]
+pub struct AppSearches {
+    pub all_messages: Searches,
+    pub conversation: Searches,
 }
 
 pub struct SearchTurn {
-    searches: &'static Searches,
+    searches: Searches,
     turn: u64,
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/timeline.rs (reactions, edits, pages) and
 // message.rs (retention).
-//! What edits, deletions, reactions and disappearing messages are on the wire. The commands are in commands/mutations.rs.
+//! What edits, deletions, reactions and disappearing messages are on the wire. The commands are in api/mutations.rs.
 //! See docs/mutations.md.
 
 pub mod sweep;

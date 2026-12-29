@@ -126,14 +126,14 @@ fn only_an_ascii_word_narrows_the_pages() {
 fn the_newest_50_of_the_chats_named_newest_first() {
     // Each test counts turns on its own: the tests run at once, and on a shared counter another test's search would
     // supersede this one's.
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     for number in 0..60 {
         store.add(number % 3, &format!("Lunch at {number}"));
     }
     store.add(0, "dinner");
     let reads = Cell::new(0);
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     let chats = [group(0), group(1), group(0)];
     let found =
         search_messages(store.reader(&reads), &turn, &chats, &words(&["lunch"])).expect("found");
@@ -150,7 +150,7 @@ fn the_newest_50_of_the_chats_named_newest_first() {
     assert_eq!(reads.get(), 2, "one page of each chat, once");
 
     let all = [group(0), group(1), group(2)];
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     let found =
         search_messages(store.reader(&reads), &turn, &all, &words(&["lunch"])).expect("found");
     assert_eq!(found.len(), RESULT_LIMIT);
@@ -162,7 +162,7 @@ fn the_newest_50_of_the_chats_named_newest_first() {
 
 #[test]
 fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     for number in 0..450 {
         store.add(1, &format!("plan {number}"));
@@ -171,7 +171,7 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
         store.add(0, &format!("plan {number}"));
     }
     let reads = Cell::new(0);
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     // Chat 0 fills the 50 with newer messages: chat 1's first page is older than all of them.
     let found = search_messages(
         store.reader(&reads),
@@ -184,7 +184,7 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
     assert!(found.iter().all(|hit| hit.group_id_hex == group(0)));
     assert_eq!(reads.get(), 2);
 
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     reads.set(0);
     let found = search_messages(store.reader(&reads), &turn, &[group(1)], &words(&["plan"]));
     assert_eq!(found.expect("found").len(), RESULT_LIMIT);
@@ -193,7 +193,7 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
 
 #[test]
 fn every_match_of_a_chat_past_one_page_oldest_first() {
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     let mut expected = Vec::new();
     for number in 0..450 {
@@ -205,7 +205,7 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
         store.add(1, "thanks elsewhere");
     }
     let reads = Cell::new(0);
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     let found = conversation_matches(
         store.reader(&reads),
         &turn,
@@ -218,7 +218,7 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
         .filter(|number: &usize| number.to_string().contains('0'))
         .collect();
     assert_eq!(found.len(), with_zero.len());
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     let every = conversation_matches(store.reader(&reads), &turn, &group(0), &words(&["thanks"]));
     let every = every.expect("found");
     assert_eq!(every.len(), 450);
@@ -232,13 +232,13 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
 
 #[test]
 fn only_chat_messages_that_stand_are_found() {
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     let chat = store.add(0, "plan the trip");
     store.add_kind(0, "plan as a poll", 1068);
     store.add_kind(0, "plan a reaction", 7);
     store.add(0, "   ");
-    let turn = TURNS.begin();
+    let turn = turns.begin();
     let found = conversation_matches(store.unfiltered(), &turn, &group(0), &words(&["plan"]));
     assert_eq!(ids(&found.expect("found")), [chat.as_str()]);
 
@@ -273,7 +273,7 @@ fn found_in(record: &marmot_app::TimelineMessageRecord, words: &[String]) -> boo
 /// and other scripts meet.
 #[test]
 fn the_narrowed_pages_find_what_all_pages_find() {
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     let texts = [
         "Cafe\u{301} au lait",
@@ -318,9 +318,9 @@ fn the_narrowed_pages_find_what_all_pages_find() {
         for chat in 0..2 {
             let query = words(query);
             let narrowed =
-                conversation_matches(store.reader(&reads), &TURNS.begin(), &group(chat), &query);
+                conversation_matches(store.reader(&reads), &turns.begin(), &group(chat), &query);
             let all =
-                conversation_matches(store.unfiltered(), &TURNS.begin(), &group(chat), &query);
+                conversation_matches(store.unfiltered(), &turns.begin(), &group(chat), &query);
             assert_eq!(
                 narrowed.expect("narrowed"),
                 all.expect("all"),
@@ -331,13 +331,13 @@ fn the_narrowed_pages_find_what_all_pages_find() {
     let both = [group(0), group(1)];
     let narrowed = search_messages(
         store.reader(&reads),
-        &TURNS.begin(),
+        &turns.begin(),
         &both,
         &words(&["kelvin"]),
     );
     let all = search_messages(
         store.unfiltered(),
-        &TURNS.begin(),
+        &turns.begin(),
         &both,
         &words(&["kelvin"]),
     );
@@ -348,30 +348,30 @@ fn the_narrowed_pages_find_what_all_pages_find() {
 
 #[test]
 fn a_query_without_words_reads_nothing() {
-    static TURNS: Searches = Searches::new();
+    let turns = Searches::default();
     let store = Store::new();
     store.add(0, "anything");
     let reads = Cell::new(0);
     let none = search_messages(
         store.reader(&reads),
-        &TURNS.begin(),
+        &turns.begin(),
         &[group(0)],
         &words(&["", ""]),
     );
     assert_eq!(none.expect("none"), []);
-    let none = conversation_matches(store.reader(&reads), &TURNS.begin(), &group(0), &[]);
+    let none = conversation_matches(store.reader(&reads), &turns.begin(), &group(0), &[]);
     assert_eq!(none.expect("none"), []);
     assert_eq!(reads.get(), 0);
 }
 
 #[test]
 fn a_newer_search_stops_the_one_before_and_a_failed_read_fails_it() {
-    static OWN: Searches = Searches::new();
+    let own = Searches::default();
     let store = Store::new();
     for number in 0..450 {
         store.add(0, &format!("plan {number}"));
     }
-    let first = OWN.begin();
+    let first = own.begin();
     let mut started_another = false;
     let reads = Cell::new(0);
     let mut read = store.reader(&reads);
@@ -379,7 +379,7 @@ fn a_newer_search_stops_the_one_before_and_a_failed_read_fails_it() {
         let page = read(query);
         if !started_another {
             started_another = true;
-            let _newer = OWN.begin();
+            let _newer = own.begin();
         }
         page
     };
@@ -387,6 +387,18 @@ fn a_newer_search_stops_the_one_before_and_a_failed_read_fails_it() {
     assert!(matches!(stopped, Err(SearchError::Superseded)));
 
     let failing = |_| Err::<TimelinePage, _>("busy".to_owned());
-    let failed = search_messages(failing, &OWN.begin(), &[group(0)], &words(&["plan"]));
+    let failed = search_messages(failing, &own.begin(), &[group(0)], &words(&["plan"]));
     assert!(matches!(failed, Err(SearchError::Read(error)) if error == "busy"));
+}
+
+/// One app's searches are its own (docs/core-split/README.md, D7): a search in another app stops nothing here, and a
+/// copy of the counter is the same counter.
+#[test]
+fn a_search_stops_only_those_counted_with_it() {
+    let (here, there) = (Searches::default(), Searches::default());
+    let turn = here.begin();
+    let _elsewhere = there.begin();
+    assert_eq!(turn.check(), Ok(()));
+    let _newer = here.clone().begin();
+    assert_eq!(turn.check(), Err(Superseded));
 }

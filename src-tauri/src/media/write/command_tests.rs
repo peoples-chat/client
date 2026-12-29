@@ -60,7 +60,7 @@ fn json<T: serde::Serialize>(value: T) -> Value {
 }
 
 async fn current_draft(kit: &Kit) -> (U64Text, Value) {
-    let draft = selected_message_draft(kit.id(), kit.group_hex(), kit.app.state(), kit.app.state())
+    let draft = selected_message_draft(kit.core(), kit.id(), kit.group_hex())
         .await
         .expect("the draft");
     (draft.revision, json(&draft))
@@ -798,6 +798,7 @@ async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
     }
 
     let removed = save_message_draft_inputs_if_revision(
+        kit.core(),
         kit.id(),
         revision,
         "With a video".to_owned(),
@@ -805,8 +806,6 @@ async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
         vec![MessageDraftAttachmentInput::Removed {
             id: "v1".to_owned(),
         }],
-        kit.app.state(),
-        kit.app.state(),
     )
     .await
     .expect("removed");

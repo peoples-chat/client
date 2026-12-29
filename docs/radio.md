@@ -35,7 +35,7 @@ stored; its information document stays readable (below).
   people it mentions (`marmot-app/src/messages/intents.rs`), and its id is `cgka_traits::app_event::canonical_event_id`
   of `[0, sender, created_at, 9, tags, text]`. The record's `recorded_at` is that `created_at`, in seconds: it fits the
   packet's 4-byte send time.
-- **Sending offline.** `submit_text` (the app's send, `src-tauri/src/commands/messages.rs`) stores the message and answers
+- **Sending offline.** `submit_text` (the app's send, `core/crates/domain/src/api/messages.rs`) stores the message and answers
   at once. Without a relay its status becomes `Completed` with `published: 0` and `accept_disposition:
   CompletionUnknown`: MDK keeps the exact event and publishes it later, so the relay copy has the same id.
 - **Later is when the app says so.** After the outage MDK published nothing by itself within a minute, and messages sent

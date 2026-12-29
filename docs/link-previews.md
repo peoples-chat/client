@@ -13,7 +13,7 @@ of its pictures and the relays of the post the user's IP address, and that they 
 | `core/crates/domain/src/conversation/link_previews/nostr.rs` | The card of a signed event MDK hands back | `mac/Core/LinkPreview/NostrEventPreview.swift` |
 | `core/crates/domain/src/conversation/link_previews/settings.rs` | `link-preview-preferences.json` beside MDK's folder | `mac/Core/LinkPreview/LinkPreviewPreference.swift`, `ios/Conversation/LinkPreviewSettingsStore.swift` |
 | `core/crates/domain/src/chats/people/fetch.rs` | The pinned HTTPS fetch every address somebody else chose goes through | `ios-shared/PinnedHTTPSFetcher.swift` |
-| `src-tauri/src/commands/link_previews.rs` | The commands | `mac/Features/Conversation/NostrEventPreviewStore.swift` |
+| `core/crates/domain/src/api/link_previews.rs` | The commands | `mac/Features/Conversation/NostrEventPreviewStore.swift` |
 | `src/features/conversation/previews/` | Which link and event a message previews, the cards, the switch | `ios/Conversation/LinkPreviewCard*.swift`, `mac/Views/LinkPreviewCard.swift`, `mac/Views/NostrEventPreviewCard.swift`, `mac/Views/Settings/PrivacySecuritySettingsView.swift` |
 
 `ios/` is `whitenoise-ios/whitenoise-ios/`, `ios-shared/` is `whitenoise-ios/Shared/`, `mac/` is `whitenoise-mac/whitenoise-mac/`.

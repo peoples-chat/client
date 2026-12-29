@@ -37,6 +37,7 @@ use crate::{
     radio::background::Carriers,
     runtime::AppRuntime,
     scope::{Around, SessionState},
+    search::AppSearches,
     stickers,
     subscriptions::SubscriptionRegistry,
     updates::{
@@ -63,6 +64,7 @@ struct Parts {
     link_requests: LinkRequests,
     updates: UpdatesState,
     remote_signers: RemoteSigners,
+    searches: AppSearches,
     events: Arc<dyn EventSink>,
     started: AtomicBool,
 }
@@ -187,6 +189,7 @@ impl CoreBuilder {
             link_requests: LinkRequests::default(),
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(offer_relays.collect()),
+            searches: AppSearches::default(),
             runtime,
             events,
             started: AtomicBool::new(false),
@@ -356,6 +359,10 @@ impl Core {
 
     pub fn remote_signers(&self) -> &RemoteSigners {
         &self.0.remote_signers
+    }
+
+    pub fn searches(&self) -> &AppSearches {
+        &self.0.searches
     }
 }
 

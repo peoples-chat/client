@@ -1,6 +1,6 @@
 # Sticker packs and emoji sets
 
-`src-tauri/src/commands/stickers.rs` and `emoji.rs` have the commands, `core/crates/domain/src/conversation/stickers/` and `emoji/` what they take and
+`core/crates/domain/src/api/stickers.rs` and `emoji.rs` have the commands, `core/crates/domain/src/conversation/stickers/` and `emoji/` what they take and
 answer. `marmot-app` reads, checks and stores packs and sets, each account's own. They take the scope's id and fail with an
 `OpenError`, as those in [messages.md](messages.md). There are no events.
 

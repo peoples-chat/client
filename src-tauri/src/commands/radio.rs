@@ -4,8 +4,8 @@
 // reach). Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
 //! The radio path of the active account: the radio and the hour's airtime, pairing a radio over USB, the contacts' radios,
 //! how each chat can be reached, and the radio fields of the messages that travelled by radio. `openRadioChanges` says
-//! when to ask again. Sending needs no command: the sends of commands/messages.rs go by radio when the rules say so. See
-//! docs/radio.md.
+//! when to ask again. Sending needs no command: the sends of the core (`api/messages.rs`) go by radio when the rules say
+//! so. See docs/radio.md.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

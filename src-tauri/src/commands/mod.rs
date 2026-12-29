@@ -3,13 +3,15 @@
 //! `all` joins the lists, so a new command touches its area's module only.
 
 /// The list of an area's commands: `area_commands!($ people [normalize_member_ref]);`. The `$` is part of the call.
-/// It becomes the macro `list`, which adds the area's commands to those collected so far.
+/// It becomes the macro `list`, which adds the area's commands to those collected so far. The names after `table` are
+/// the commands in the area's module `table`.
 macro_rules! area_commands {
-    ($d:tt $area:ident [$($command:ident),* $(,)?]) => {
+    ($d:tt $area:ident [$($command:ident),* $(,)?] $(table [$($tabled:ident),* $(,)?])?) => {
         macro_rules! list {
             ([$d($d rest:ident)*] [$d($d done:tt)*]) => {
                 $crate::commands::collect_areas!(
-                    [$d($d rest)*] [$d($d done)* $(commands::$area::$command,)*]
+                    [$d($d rest)*]
+                    [$d($d done)* $($(commands::$area::table::$tabled,)*)? $(commands::$area::$command,)*]
                 )
             };
         }
@@ -19,10 +21,16 @@ macro_rules! area_commands {
         pub(crate) fn commands() -> Vec<$crate::dispatch::Command> {
             #[allow(unused_imports)] // an area can have commands of one kind only
             use $crate::dispatch::{WithFuture, WithoutFuture, answer};
-            vec![$($crate::dispatch::Command {
-                name: stringify!($command),
-                future: (&answer(&$command)).future(),
-            }),*]
+            vec![
+                $($($crate::dispatch::Command {
+                    name: stringify!($tabled),
+                    future: (&answer(&table::$tabled)).future(),
+                },)*)?
+                $($crate::dispatch::Command {
+                    name: stringify!($command),
+                    future: (&answer(&$command)).future(),
+                },)*
+            ]
         }
     };
 }
@@ -36,14 +44,21 @@ pub(crate) use collect_areas;
 
 /// The commands of one of the core's tables, and the area's list: `pc_domain::app_api!(table_commands $);`, with the
 /// table's types in scope. Each command is the call of the function of its name in `pc_domain::api`, and nothing else.
-/// The names in brackets after the `$` are the area's commands that are not in a table yet.
+/// They are in the area's module `table`: the area's own names are the core's functions, as `pc_domain::api::<area>`
+/// has them. The names in brackets after the `$` are the area's commands that are not in a table yet.
 macro_rules! table_commands {
     ([$d:tt $([$($extra:ident),* $(,)?])?] $area:ident;
         $({$(#[$meta:meta])* $waits:ident $name:ident $arguments:tt $sink:tt $answer:tt})*) => {
-        $($crate::commands::table_command! {
-            $area {$(#[$meta])* $waits $name $arguments $sink $answer}
-        })*
-        area_commands!($d $area [$($name,)* $($($extra,)*)?]);
+        /// The table's commands, as Tauri's.
+        pub mod table {
+            #[allow(unused_imports)] // a table may name no type
+            use super::*;
+
+            $($crate::commands::table_command! {
+                $area {$(#[$meta])* $waits $name $arguments $sink $answer}
+            })*
+        }
+        area_commands!($d $area [$($($extra,)*)?] table [$($name,)*]);
     };
 }
 
@@ -254,7 +269,7 @@ mod tests {
             RuntimeOwner::new(MarmotHost::new(Some(app_data.path().to_owned()), config));
         let app = mock_builder()
             .manage(owner)
-            .invoke_handler(tauri::generate_handler![super::app::app_info])
+            .invoke_handler(tauri::generate_handler![super::app::table::app_info])
             .build(mock_context(noop_assets()))
             .expect("build");
         let webview = WebviewWindowBuilder::new(&app, "main", Default::default())

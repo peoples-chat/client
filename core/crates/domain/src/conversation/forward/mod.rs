@@ -4,7 +4,7 @@
 // ConversationViewModel.swift (forwardMedia), over MDK v0.19.0's crates/marmot-uniffi/src/commands/local_submissions.rs
 // (upload_media_with_client_token)
 //! Forwarding attachments. A reference cannot go from one chat to another, as its key is the group's: the bytes this device
-//! keeps are sent again into the other chat, encrypted for it. The command is in commands/forward.rs. See docs/forward.md.
+//! keeps are sent again into the other chat, encrypted for it. The command is in api/forward.rs. See docs/forward.md.
 
 use marmot_app::{
     AttachmentAssetRef, MAX_ATTACHMENT_LOCAL_READ_BYTES, MarmotAppRuntime,

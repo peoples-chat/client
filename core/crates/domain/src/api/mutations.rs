@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/message.rs (edits, deletions, reactions,
+// expiry), timeline.rs (reactions, edit history, pages) and group.rs (the timer).
+//! Edits, deletions, reactions and disappearing messages. Every command names the scope it is for, as those in messages.rs
+//! do. See docs/mutations.md.
+
+use super::messages::{for_user, local, message_id};
+use crate::{Core, error::CommandError, ids::group_id_from_hex, mutations::sweep};
+pub use crate::{
+    ipc::{TimelineMessageQuery, U64Text},
+    messages::SendSummary,
+    mutations::{
+        RetentionSweepReport, SecureDeleteExpiredResult, TimelineEditHistoryPage, TimelinePage,
+        TimelineUserReaction,
+    },
+    subscriptions::OpenError,
+};
+
+crate::api! { $ mutations as mutations_api;
+    /// Replaces the text of an own message for everybody. `InvalidEditTarget`, and nothing is sent, when it is not an available
+    /// chat message of this account.
+    async fn edit_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String, content: String)
+        -> Result<SendSummary, OpenError>;
+
+    /// Marks a message as deleted for the whole group. Not for a send that failed: that is discarded.
+    async fn delete_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String)
+        -> Result<SendSummary, OpenError>;
+
+    /// Adds a reaction: at most 64 characters, without control characters.
+    async fn react_to_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String,
+        emoji: String) -> Result<SendSummary, OpenError>;
+
+    /// Takes all of the account's reactions to a message back.
+    async fn unreact_from_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String)
+        -> Result<SendSummary, OpenError>;
+
+    /// Takes the account's reactions with exactly this emoji back. `ReactionNotFound` when this device knows none: look at the
+    /// message again, since other devices may not have caught up.
+    async fn unreact_from_message_matching(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String,
+        emoji: String) -> Result<SendSummary, OpenError>;
+
+    /// Tries again to publish what the group has pending, without a new message. `published` 0: nothing was pending, or it still
+    /// fails.
+    async fn retry_group_convergence(core, scope_id: U64Text, group_id_hex: String) -> Result<SendSummary, OpenError>;
+
+    /// Everybody who reacted, in order of time. None for a message that is gone, hidden, deleted or did not reach the group.
+    async fn message_reactions(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
+        -> Result<Vec<TimelineUserReaction>, OpenError>;
+
+    /// The accepted versions of an edited message, 1 to 100 of them. For older ones, both `before` fields come from the first
+    /// version there is.
+    async fn message_edit_history(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String,
+        before_edited_at: Option<u32>, before_message_id_hex: Option<String>, limit: u32)
+        -> Result<TimelineEditHistoryPage, OpenError>;
+
+    /// Messages that were searched for, or a page of them: the last 50 that match, or as many as `limit` says, at most 200. For
+    /// screens that are not a conversation; those open a window.
+    async fn timeline_messages(core, scope_id: U64Text, query: TimelineMessageQuery) -> Result<TimelinePage, OpenError>;
+
+    /// Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can.
+    async fn update_message_retention(core, scope_id: U64Text, group_id_hex: String, disappearing_message_secs: u32)
+        -> Result<SendSummary, OpenError>;
+
+    /// Wipes what expired in a group from this device.
+    async fn secure_delete_expired(core, scope_id: U64Text, group_id_hex: String)
+        -> Result<SecureDeleteExpiredResult, OpenError>;
+
+    /// Wipes what expired in all the account's groups, as the app does every 30 seconds. What is unread or only just expired
+    /// waits.
+    async fn sweep_expired_retention(core, scope_id: U64Text) -> Result<RetentionSweepReport, OpenError>;
+}
+
+pub async fn edit_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+    content: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let target = message_id(target_message_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let account = &scope.account().account_ref;
+    let sent = lease
+        .runtime
+        .edit_message(account, &group, &target, &content);
+    Ok(sent.await?.into())
+}
+
+pub async fn delete_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let target = message_id(target_message_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let account = &scope.account().account_ref;
+    let sent = lease.runtime.delete_message(account, &group, &target);
+    Ok(sent.await?.into())
+}
+
+pub async fn react_to_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+    emoji: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let target = message_id(target_message_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let account = &scope.account().account_ref;
+    let sent = lease
+        .runtime
+        .react_to_message(account, &group, &target, &emoji);
+    Ok(sent.await?.into())
+}
+
+pub async fn unreact_from_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let target = message_id(target_message_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let account = &scope.account().account_ref;
+    let sent = lease.runtime.unreact_from_message(account, &group, &target);
+    Ok(sent.await?.into())
+}
+
+pub async fn unreact_from_message_matching(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+    emoji: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let target = message_id(target_message_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let sent = lease.runtime.unreact_from_message_matching(
+        &scope.account().account_ref,
+        &group,
+        &target,
+        Some(&emoji),
+    );
+    Ok(sent.await?.into())
+}
+
+pub async fn retry_group_convergence(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let account = &scope.account().account_ref;
+    let sent = lease.runtime.retry_group_convergence(account, &group);
+    Ok(sent.await?.into())
+}
+
+pub async fn message_reactions(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_id_hex: String,
+) -> Result<Vec<TimelineUserReaction>, OpenError> {
+    let group = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let id = message_id(message_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let reactions = local(core.runtime(), &scope, move |open, account| {
+        open.runtime.message_reactions(account, &group, &id)
+    })
+    .await?;
+    Ok(reactions.into_iter().map(Into::into).collect())
+}
+
+pub async fn message_edit_history(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target_message_id_hex: String,
+    before_edited_at: Option<u32>,
+    before_message_id_hex: Option<String>,
+    limit: u32,
+) -> Result<TimelineEditHistoryPage, OpenError> {
+    let group = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let target = message_id(target_message_id_hex)?;
+    let before = match (before_edited_at, before_message_id_hex) {
+        (Some(at), Some(id)) => Some((u64::from(at), id)),
+        (None, None) => None,
+        _ => {
+            return Err(CommandError::Runtime {
+                details: "edit cursor requires timestamp and id".to_owned(),
+            }
+            .into());
+        }
+    };
+    let scope = core.session().scope(scope_id.into())?;
+    let page = local(core.runtime(), &scope, move |open, account| {
+        open.runtime
+            .message_edit_history(account, &group, &target, before, limit as usize)
+    })
+    .await?;
+    Ok(page.into())
+}
+
+pub async fn timeline_messages(
+    core: &Core,
+    scope_id: U64Text,
+    query: TimelineMessageQuery,
+) -> Result<TimelinePage, OpenError> {
+    let query = query.try_into()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let page = local(core.runtime(), &scope, move |open, account| {
+        let page = open.runtime.timeline_messages_with_query(account, query)?;
+        // Parsing the Markdown is work for this thread too.
+        Ok(TimelinePage::from(page))
+    })
+    .await?;
+    Ok(page)
+}
+
+pub async fn update_message_retention(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    disappearing_message_secs: u32,
+) -> Result<SendSummary, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let sent = lease.runtime.update_message_retention(
+        &scope.account().account_ref,
+        &group,
+        u64::from(disappearing_message_secs),
+    );
+    Ok(sent.await?.into())
+}
+
+pub async fn secure_delete_expired(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<SecureDeleteExpiredResult, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = &scope.account().account_ref;
+    let deleted = lease
+        .runtime
+        .secure_delete_expired_plaintext(account, &group);
+    Ok(deleted.await?.into())
+}
+
+pub async fn sweep_expired_retention(
+    core: &Core,
+    scope_id: U64Text,
+) -> Result<RetentionSweepReport, OpenError> {
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = &scope.account().account_ref;
+    let swept = lease
+        .runtime
+        .sweep_expired_retention(account, sweep::now_ms());
+    Ok(swept.await?.into())
+}

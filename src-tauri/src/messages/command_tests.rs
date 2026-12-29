@@ -39,68 +39,63 @@ impl Kit {
 
     async fn reply(&self, target: &str, text: &str, tags: Vec<Vec<String>>, token: &str) -> Sent {
         reply_to_message_with_client_token(
+            self.core(),
             self.scope_id(),
             self.group_hex(),
             target.to_owned(),
             text.to_owned(),
             tags,
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn edit(&self, original: &str, content: &str, token: &str) -> Sent {
         edit_local_message_with_client_token(
+            self.core(),
             self.scope_id(),
             self.group_hex(),
             original.to_owned(),
             content.to_owned(),
             Vec::new(),
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn send_draft(&self, revision: U64Text, token: &str) -> Sent {
         send_message_draft_with_client_token(
+            self.core(),
             self.scope_id(),
             revision,
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn status(&self, token: &str) -> Result<Option<LocalSendStatus>, OpenError> {
         local_send_status(
+            self.core(),
             self.scope_id(),
             self.group_hex(),
             token.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn discard(&self, id: &str) -> Result<Value, OpenError> {
         discard_failed_send(
+            self.core(),
             self.scope_id(),
             self.group_hex(),
             id.to_owned(),
-            self.app.state(),
-            self.app.state(),
         )
         .await
         .map(|result| serde_json::to_value(result).expect("serialise"))
     }
 
     async fn draft_of(&self, group: String) -> Draft {
-        selected_message_draft(self.scope_id(), group, self.app.state(), self.app.state()).await
+        selected_message_draft(self.core(), self.scope_id(), group).await
     }
 
     async fn draft(&self) -> SelectedMessageDraft {
@@ -115,25 +110,18 @@ impl Kit {
         attachments: Value,
     ) -> Draft {
         save_message_draft_inputs_if_revision(
+            self.core(),
             self.scope_id(),
             revision,
             content.to_owned(),
             reply.map(str::to_owned),
             serde_json::from_value(attachments).expect("attachments"),
-            self.app.state(),
-            self.app.state(),
         )
         .await
     }
 
     async fn clear(&self, revision: U64Text) -> Draft {
-        clear_message_draft_if_revision(
-            self.scope_id(),
-            revision,
-            self.app.state(),
-            self.app.state(),
-        )
-        .await
+        clear_message_draft_if_revision(self.core(), self.scope_id(), revision).await
     }
 
     pub(super) async fn mark_read(&self, group: String, id: &str) -> Result<Value, OpenError> {
