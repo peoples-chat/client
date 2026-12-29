@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-ios/whitenoise-ios/Conversation/MediaFileUpload.swift and
-// whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationView.swift (the open panel), as the core asks for them
+// Translated from whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift (the picked files the app copied)
+// and whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (the composer's `.fileImporter`), as the core asks
+// for them
 //! The files the system hands the app, as far as the commands ask for them: where the copy is that a phone's picker
 //! made, and a computer's open panel. Which file goes into a draft, and what is made of it, is decided in
 //! `media::write`. The picker itself, the share sheet and what another app shared are the app's
