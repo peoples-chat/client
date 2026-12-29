@@ -130,9 +130,10 @@ own commands to fill it. A scenario replaces a state of the fake that a page's a
 | `/?wall` | an option, once the wall has a back end | The wall is on |
 
 Those are all the worlds the fake's address can ask for (`src/backend/fake/fromUrl.ts`); its other parameters set the
-platform (below) or hold, refuse and fail a command (Controls). Many tests reach their state another way: they load
-`default` and then steer the fake (several accounts, a setup that stands at a step, a signer that waits). Each such
-state becomes a scenario too, so that a test starts in it. P3.3 lists them from the tests.
+platform (below) or hold, refuse and fail a command (Controls). Most tests reach their state another way: 114 of the
+138 test files load a page of their own, which fills a fake itself (several accounts, a setup that stands at a step, a
+signer that waits). [browser-tests.md](browser-tests.md) lists those states (P3.3e), and says which becomes a scenario,
+which a control, and which a fixture of the stub.
 
 A scenario's name and options go in the page's address (`/?scenario=call-incoming&phone`), and the test's fixture makes
 the world before the page loads.
