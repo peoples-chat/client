@@ -2,7 +2,7 @@
 // No White Noise source: White Noise has no dev host.
 //! The dev host over real sockets on this machine, as a page and a test's fixture reach it.
 
-use std::{cell::RefCell, collections::VecDeque, future::Future, sync::OnceLock};
+use std::{cell::RefCell, collections::VecDeque, future::Future};
 
 use pc_domain::chats::people::pictures;
 use tokio::{
@@ -13,23 +13,16 @@ use tokio_tungstenite::{MaybeTlsStream, connect_async};
 
 use super::*;
 
-/// One runtime for every test of this process: the cores' tasks start on the runtime that was named first
-/// (pc-marmot's executor.rs), so it has to outlive each test.
-///
-/// The test's dev hosts are ended before the test is, and with them their worlds, as the program ends its own
-/// (host/mod.rs). The runtime stays, so a core that still read its database when the last test's process left would
-/// have crashed it: SQLCipher frees what it has when a process leaves.
+/// On the one runtime of this process's tests (host/mod.rs). The test's dev hosts are ended before the test is, and
+/// with them their worlds, as the program ends its own.
 fn on_the_runtime(test: impl Future<Output = ()>) {
-    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-    RUNTIME
-        .get_or_init(|| crate::host::runtime().expect("a runtime"))
-        .block_on(async {
-            test.await;
-            for (end, served) in HOSTS.take() {
-                let _ = end.send(());
-                served.await.expect("the dev host ends").expect("it served");
-            }
-        });
+    crate::host::testing::runtime().block_on(async {
+        test.await;
+        for (end, served) in HOSTS.take() {
+            let _ = end.send(());
+            served.await.expect("the dev host ends").expect("it served");
+        }
+    });
 }
 
 /// A dev host of a test: what ends it, and its task.
@@ -678,6 +671,46 @@ fn a_phone_s_build_with_push_says_what_its_address_says_it_lacks() {
             .await
             .expect_err("the owner said no");
         assert_eq!(refused["code"], "permissionDenied", "{refused}");
+    });
+}
+
+/// What a core of the app would ask the internet for, or public relays (host/reach.rs).
+#[test]
+fn a_world_s_core_reaches_nothing_beyond_its_machine() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-that-reaches-nothing";
+        assert_eq!(make_world(port, id).await.status, 201);
+        let mut page = Page::open(port, id).await;
+
+        // Who a Nostr address names is asked of its domain.
+        let text = json!({ "text": "someone@example.com" });
+        let who = page.ask("resolve_recipient", text).await;
+        assert_eq!(who["type"], "failed", "{who}");
+
+        // A link's preview is read from its page: with a network this one has a title.
+        let on = page
+            .ask("set_link_previews_enabled", json!({ "enabled": true }))
+            .await;
+        assert_eq!(on["enabled"], true, "{on}");
+        let links = json!({ "links": ["https://example.com/"] });
+        let preview = page.ask("link_preview", links).await;
+        assert_eq!(preview["type"], "failed", "{preview}");
+
+        // A remote signer is offered the world's relay to answer on, and no public one.
+        let method = json!({ "method": { "type": "connectionCode" } });
+        let pairing = page.ask("start_remote_signer_pairing", method).await;
+        let approved = json!({
+            "pairingId": pairing["pairingId"],
+            "permissions": pairing["permissions"],
+        });
+        page.ask("approve_remote_signer_pairing", approved).await;
+        let asked = json!({ "pairingId": pairing["pairingId"] });
+        let offer = page.ask("remote_signer_pairing_offer", asked).await;
+        let offer = offer.as_str().expect("a connection code");
+        let relays: Vec<&str> = offer.matches("relay=").collect();
+        assert_eq!(relays.len(), 1, "one relay");
+        assert!(offer.contains("relay=ws%3A%2F%2F127.0.0.1%3A"), "its relay");
     });
 }
 

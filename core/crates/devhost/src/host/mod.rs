@@ -5,8 +5,11 @@
 
 mod events;
 mod platform;
+mod reach;
 mod scenarios;
 mod server;
+#[cfg(test)]
+pub(crate) mod testing;
 mod world;
 
 use std::{io, io::Write as _, net::Ipv4Addr, time::Duration};

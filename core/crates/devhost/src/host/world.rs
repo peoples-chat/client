@@ -27,7 +27,7 @@ use tokio::sync::mpsc;
 use super::{
     events,
     platform::{self, Options, Wires},
-    scenarios,
+    reach, scenarios,
 };
 use crate::{Outbox, call};
 
@@ -125,10 +125,12 @@ impl Person {
             .start()
             .await
             .map_err(|error| format!("{name}'s runtime did not start: {error:?}"))?;
-        // As the app builds its core (src-tauri/src/launch.rs), with a double where the app has its system.
+        // As the app builds its core (src-tauri/src/launch.rs), with a double where the app has its system, and
+        // without the internet.
         let builder = Core::builder(owner.clone(), about(), events)
             .device_folder(Some(data))
             .cache_folder(Some(cache));
+        let builder = reach::within(builder, relay);
         let (core, wires) = platform::equip(builder, options, folder.path(), relay).build();
         core.start();
         Ok(Self {
@@ -259,5 +261,33 @@ impl World {
         for person in std::iter::once(&self.page).chain(&self.others) {
             person.owner.shut_down().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pc_domain::chats::people::{FetchError, FetchRequest};
+
+    use super::*;
+
+    /// The app's fetcher refuses an address of this machine as not public, without asking anyone. A world's finds no
+    /// address at all, so this is what tells the two apart with or without a network.
+    #[test]
+    fn a_world_s_people_fetch_nothing() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let request = FetchRequest {
+                url: "https://127.0.0.1/picture.png".parse().expect("an address"),
+                accept: "*/*",
+                timeout: Duration::from_secs(1),
+                max_bytes: 1024,
+                media_types: &[],
+            };
+            let fetch = world.page.core.people().transport().clone();
+            assert_eq!(fetch(request).await, Err(FetchError::ResolutionFailed));
+            world.end().await;
+        });
     }
 }

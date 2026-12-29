@@ -53,7 +53,7 @@ use crate::{
             restore::{self, RestoreIntents},
         },
     },
-    people::{People, PinnedFetcher, pictures},
+    people::{PageTransport, People, PinnedFetcher, pictures},
     ports::{
         Background, CallScreen, CoreEvent, DesktopShell, EventSink, Network, NoBackground,
         NoCallScreen, NoPicker, NoPlatform, Notifier, OwnerAuth, PageTells, PermissionAsker,
@@ -148,6 +148,7 @@ pub struct CoreBuilder {
     device_folder: Option<PathBuf>,
     update_source: Result<Arc<dyn UpdateSource>, UpdatesOff>,
     people: Option<People>,
+    pages: Option<PageTransport>,
     signer_relays: Vec<String>,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
@@ -200,6 +201,14 @@ impl CoreBuilder {
     #[must_use]
     pub fn people(mut self, people: People) -> Self {
         self.people = Some(people);
+        self
+    }
+
+    /// Where the pages come from that links are previewed from. Without it: the internet, through the fetcher that
+    /// refuses what is not a public host.
+    #[must_use]
+    pub fn pages(mut self, pages: PageTransport) -> Self {
+        self.pages = Some(pages);
         self
     }
 
@@ -379,6 +388,7 @@ impl CoreBuilder {
             device_folder,
             update_source,
             people,
+            pages,
             signer_relays,
             radio_ports,
             pasteboard,
@@ -516,7 +526,7 @@ impl CoreBuilder {
             session,
             accounts,
             people: people.unwrap_or_else(|| People::new(PinnedFetcher::transport())),
-            link_previews: LinkPreviews::new(PinnedFetcher::page_transport()),
+            link_previews: LinkPreviews::new(pages.unwrap_or_else(PinnedFetcher::page_transport)),
             attachments,
             link_requests: LinkRequests::default(),
             updates: UpdatesState(Arc::new(updates)),
@@ -580,6 +590,7 @@ impl Core {
             device_folder: None,
             update_source: Err(UpdatesOff::NotInBuild),
             people: None,
+            pages: None,
             signer_relays: OFFER_RELAYS
                 .iter()
                 .map(|relay| (*relay).to_owned())
@@ -990,6 +1001,7 @@ mod tests {
     use super::*;
     use crate::{
         accounts::testing::TURN,
+        link_previews::LinkPreviewLoad,
         runtime::{
             MarmotHost, RuntimeOwner,
             testing::{self, MemorySecretStore},
@@ -1017,6 +1029,11 @@ mod tests {
 
     impl App {
         async fn new() -> Self {
+            Self::with(|builder| builder).await
+        }
+
+        /// One whose builder was told more.
+        async fn with(more: impl FnOnce(CoreBuilder) -> CoreBuilder) -> Self {
             let app_data = tempfile::tempdir().expect("temporary directory");
             let secrets = MemorySecretStore::default();
             let runtime = RuntimeOwner::new(MarmotHost::new(
@@ -1037,7 +1054,7 @@ mod tests {
                 heard.lock().expect("told").push(name);
             };
             Self {
-                core: Core::builder(runtime, about(), Arc::new(sink)).build(),
+                core: more(Core::builder(runtime, about(), Arc::new(sink))).build(),
                 told,
                 app_data,
                 secrets,
@@ -1187,6 +1204,24 @@ mod tests {
         let app = App::new().await;
         let status = app.core.updates().0.status();
         assert_eq!(status.current_version, VERSION);
+        app.core.runtime().shut_down().await;
+    }
+
+    /// Whoever runs the core decides what its link previews reach: the development host, nothing beyond its machine.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn links_are_previewed_from_the_pages_the_builder_names() {
+        let _turn = TURN.lock().await;
+        let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+        let log = asked.clone();
+        let pages: PageTransport = Arc::new(move |request| {
+            log.lock().expect("asked").push(request.url.to_string());
+            Box::pin(async { Err(crate::people::FetchError::ResolutionFailed) })
+        });
+        let app = App::with(|builder| builder.pages(pages)).await;
+        let links = ["https://site.example/page".to_owned()];
+        let load = app.core.link_previews().preview(&links, true).await;
+        assert!(matches!(load, LinkPreviewLoad::Failed));
+        assert_eq!(*asked.lock().expect("asked"), links);
         app.core.runtime().shut_down().await;
     }
 }

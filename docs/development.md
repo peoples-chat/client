@@ -130,7 +130,9 @@ Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the 
 `npm run dev:host` is `npm run dev` with the Rust back end in place of the fake one. It builds the dev host
 (`core/crates/devhost`, the back end in a program of its own, without Tauri), starts it on a free port of this computer,
 and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
-Ana on that relay to start a chat with. Nothing leaves the computer. Another tab is another world; loading a page again
+Ana on that relay to start a chat with. Nothing leaves the computer: the back end knows that relay alone, and what it
+would fetch from the internet (who a Nostr address names, a profile's picture, a GIF, a link's preview) fails as without a
+network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Another tab is another world; loading a page again
 is the same one, by the `world=` in its address. The address says which device it is, in the fake's words: a Mac at
 first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
 `granted`, and `&pushBuild` for a build with push. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
