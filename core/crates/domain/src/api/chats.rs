@@ -416,5 +416,3 @@ where
     handle.publish(Fed::Native(snapshot));
     Ok(sequence)
 }
-
-// Not in this folder: every file here is an area.

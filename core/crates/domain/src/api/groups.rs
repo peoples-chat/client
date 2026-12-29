@@ -530,5 +530,3 @@ impl Asked {
         Ok(GroupMutationResult::new(summary, after))
     }
 }
-
-// Not in this folder: every file here is an area.

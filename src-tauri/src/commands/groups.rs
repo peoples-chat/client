@@ -6,6 +6,7 @@ pub use pc_domain::api::groups::*;
 
 pc_domain::groups_api!(table_commands $);
 
+// Not in this folder: every file here is an area.
 #[cfg(test)]
 #[path = "../groups/command_tests.rs"]
 pub(crate) mod command_tests;
