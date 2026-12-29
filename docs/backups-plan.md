@@ -11,7 +11,7 @@ and stays as it is until Brian says otherwise.
   the chats this device is already in. The app shows the words once, collects two of them back, tells MDK whether the
   device is on Wi-Fi and charging, and shows what MDK reports. MDK keeps the keys and the schedule, and does the uploads.
 - **MDK refuses an account without a device group** (`roster_unsupported`). Our runtime has device groups on
-  (`src-tauri/src/runtime/config.rs:87`), so that condition, which the review saw as a blocker, is met since #402.
+  (`core/crates/marmot/src/runtime/config.rs:87`), so that condition, which the review saw as a blocker, is met since #402.
 - **Only White Noise Android has backups.** The iPhone app has no backup screen and no background task (part 1). So the
   screens follow Android: one page "History backups" under Data & storage, with the words, the confirmation, turning
   off, new words, restore and a hint in Chat info. The daily pass on Android is a WorkManager job every 12 hours, only
@@ -109,8 +109,8 @@ something else.
 
 | Piece | Ours today | What is missing |
 | --- | --- | --- |
-| Device group | On for every runtime (`src-tauri/src/runtime/config.rs:87`) | Nothing: `roster_unsupported` should not happen. Still mapped, as Android does |
-| Where backups go | `MEDIA_SERVERS` in `src-tauri/src/runtime/deployment.rs:48`, which are also the chat media servers | Brian's decision 2. MDK has no separate setting for backups: changing the list changes it for new chats' media too |
+| Device group | On for every runtime (`core/crates/marmot/src/runtime/config.rs:87`) | Nothing: `roster_unsupported` should not happen. Still mapped, as Android does |
+| Where backups go | `MEDIA_SERVERS` in `core/crates/marmot/src/runtime/deployment.rs:48`, which are also the chat media servers | Brian's decision 2. MDK has no separate setting for backups: changing the list changes it for new chats' media too |
 | Commands | None call the backup API (`src-tauri/src/commands/` has no backups) | A module `src-tauri/src/backups/` and `commands/backups.rs`: the twelve commands of part 1, typed, with the refusal codes mapped as `core/crates/marmot/src/error.rs` does; `BackupSettings` has no `Serialize` (`design: WHITENOISE-MAP.md:537`), so it needs our own type |
 | Restore progress | Nothing | A subscription on `watch_backup_restore` as an event, closed with the page, as our other watches |
 | Conditions | Nothing tells MDK; so no pass ever runs | Each platform says Wi-Fi and charging (card 2) |
@@ -176,7 +176,7 @@ Not cards: device groups (on since #402), the words' storage (MDK keeps them in 
 | # | What | Where it goes |
 | --- | --- | --- |
 | 1 | **Are backups in?** [scope.md](scope.md) lists them under "later". Moving this plan's cards to Ready says yes; then the line in `docs/scope.md` moves, and only then | A comment on this card, then scope.md |
-| 2 | **Which server keeps the backups** (#328). MDK uploads them to the deployment's chat-media servers, today `blossom.divine.video` and `blossom.ditto.pub`, run by others; the backup is encrypted and they see its size and when. Our own Blossom server, or these, or both in an order | `MEDIA_SERVERS` in `src-tauri/src/runtime/deployment.rs`, which also decides where new chats' media goes |
+| 2 | **Which server keeps the backups** (#328). MDK uploads them to the deployment's chat-media servers, today `blossom.divine.video` and `blossom.ditto.pub`, run by others; the backup is encrypted and they see its size and when. Our own Blossom server, or these, or both in an order | `MEDIA_SERVERS` in `core/crates/marmot/src/runtime/deployment.rs`, which also decides where new chats' media goes |
 | 3 | **A daily backup from a closed iPhone**, which White Noise does not have: yes (card 7, a `BGProcessingTask`) or no (backups only while the app is open, charging, on Wi-Fi: in practice rarely) | Card 7 is made or dropped |
 | 4 | **What counts as "charging on Wi-Fi" on a computer.** MDK only knows those two facts. A proposal: a laptop on mains power and any network not marked metered; a desktop machine always. White Noise's desktop apps have no backups | Card 2's rules for macOS, Windows and Linux |
 | 5 | **The names.** White Noise says "History backups" and "recovery words"; the design "Encrypted backup" and "Recovery words"; the profile's key copy is "Back up your profile" (#410), and guardian recovery has a "Recovery passphrase". [recovery-protocol.md](recovery-protocol.md) proposes "Backup words" for these. Recommended: White Noise's "History backups" and "recovery words", which do not clash with the profile's backup | The English catalogue, cards 3 to 5 |

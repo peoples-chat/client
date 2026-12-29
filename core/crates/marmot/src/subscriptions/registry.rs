@@ -395,8 +395,8 @@ impl SubscriptionRegistry {
         state.take(|entry| entry.scope == scope)
     }
 
-    #[cfg(test)]
-    pub(crate) fn count(&self) -> usize {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn count(&self) -> usize {
         self.state().entries.len()
     }
 }

@@ -34,8 +34,8 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/app/theme/` | The theme the user chose: `useTheme()` |
 | `src/styles/` | `tokens.css` (colours and sizes by role, light and dark) and `base.css` |
 | `src-tauri/src/` | The back end: a library (`lib.rs`) and a thin binary (`main.rs`) |
-| `src-tauri/src/runtime/` | The owner of the `marmot-app` runtime and our deployment, see [runtime.md](runtime.md) |
-| `src-tauri/src/subscriptions/`, `src-tauri/src/scope/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
+| `core/crates/marmot/src/runtime/` | The owner of the `marmot-app` runtime and our deployment, see [runtime.md](runtime.md) |
+| `core/crates/marmot/src/subscriptions/`, `src-tauri/src/scope/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
 | `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: see [runtime.md](runtime.md) |
 | `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |

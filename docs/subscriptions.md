@@ -1,6 +1,6 @@
 # Subscriptions and the account scope
 
-`src-tauri/src/subscriptions/` delivers live data to the front end. `src-tauri/src/scope/` owns what lives as long as one
+`core/crates/marmot/src/subscriptions/` delivers live data to the front end. `src-tauri/src/scope/` owns what lives as long as one
 account is the active one. Areas (accounts, chats, conversation, …) bring what is subscribed to.
 
 | File | What it holds |

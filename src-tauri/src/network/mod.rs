@@ -4,7 +4,7 @@
 //! What relays and key packages are on the wire. The commands are in commands/network.rs. See docs/network.md.
 
 use marmot_app as app;
-use marmot_app::RuntimeRelayLivenessSubscription;
+pub use pc_marmot::runtime::deployment::MediaServer;
 use serde::Serialize;
 use specta::Type;
 
@@ -12,7 +12,6 @@ use crate::{
     ipc::{redact, saturating_u32},
     mutations::count,
     safety::mirror,
-    subscriptions::{Received, SubscriptionSource},
 };
 
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
@@ -79,18 +78,6 @@ pub struct OtherServers {
     pub push: Option<PushServer>,
 }
 redact!(OtherServers);
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct MediaServer {
-    pub url: String,
-    /// Written into new groups: their photos, videos and files go there.
-    pub chat_media: bool,
-    /// Where group pictures go.
-    pub group_pictures: bool,
-    /// Where profile pictures go.
-    pub profile_pictures: bool,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -174,19 +161,6 @@ impl From<app::RelayLiveness> for RelayLiveness {
 
 pub(crate) fn liveness(rows: Vec<app::RelayLiveness>) -> Vec<RelayLiveness> {
     rows.into_iter().map(Into::into).collect()
-}
-
-impl SubscriptionSource for RuntimeRelayLivenessSubscription {
-    type Item = Vec<app::RelayLiveness>;
-    const IN_FLIGHT: usize = 1;
-
-    async fn recv(&mut self) -> Received<Self::Item> {
-        match Self::recv(self).await {
-            Ok(Some(rows)) => Received::Item(rows),
-            Ok(None) => Received::Ended(None),
-            Err(error) => Received::Ended(Some(error.into())),
-        }
-    }
 }
 
 /// All of the app's relay connections together.

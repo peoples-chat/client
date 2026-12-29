@@ -1,24 +1,46 @@
 [package]
 name = "pc-marmot"
 version = "0.1.0"
-description = "What peoples.chat is to MDK, and nothing of an area: errors, ids, what several areas put on the wire"
+description = "What peoples.chat is to MDK, and nothing of an area: errors, ids, the runtime and its owner, subscriptions"
 license = "AGPL-3.0-only"
 edition = "2024"
 publish = false
 # The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
 workspace = "../../../src-tauri"
 
+[features]
+# For tests that open a runtime with `runtime::testing::config`: databases skip SQLCipher's memory locking and the full
+# fsync per commit, as MDK's own tests do. It also gives `subscriptions::testing`, a scripted subscription. The app's
+# tests turn it on; nothing of it is in the app.
+test-support = ["storage-sqlite/test-support"]
+
 [dependencies]
 cgka-traits = { workspace = true }
 hex = "0.4"
 marmot-account = { workspace = true }
 marmot-app = { workspace = true }
+# A development build's secrets in files are keys (src/runtime/development_secrets.rs); the keychain's entries are named
+# by the account (src/runtime/legacy_id.rs).
+nostr = { workspace = true }
 pc-wire = { path = "../wire" }
 serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
 specta = { workspace = true }
+# What `runtime::testing` relaxes with the feature `test-support`, and names without it.
+storage-sqlite = { workspace = true }
 thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+# The relay a development build is pointed at (src/runtime/development.rs).
+url = "2.5"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+# The app's data is kept out of the system's backups (src/runtime/storage_root.rs). The version and features the app has.
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSDate", "NSDictionary", "NSError", "NSFileManager", "NSString", "NSURL", "NSValue"] }
 
 [dev-dependencies]
 # The table of MDK's errors that the error tests go through is behind this.
 marmot-app = { workspace = true, features = ["test-support"] }
-serde_json = { workspace = true }
+storage-sqlite = { workspace = true, features = ["test-support"] }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["test-util"] }

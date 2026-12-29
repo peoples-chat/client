@@ -344,7 +344,7 @@ function planAndroid(system: System, device: string | undefined, extra: string[]
 
 // A relay on this computer
 
-/** The variable a debug build reads (src-tauri/src/runtime/development.rs). simctl passes on those with SIMCTL_CHILD_. */
+/** The variable a debug build reads (core/crates/marmot/src/runtime/development.rs). simctl passes on those with SIMCTL_CHILD_. */
 export const relayVariable = "PEOPLES_CHAT_RELAY";
 export const simulatorRelayVariable = `SIMCTL_CHILD_${relayVariable}`;
 

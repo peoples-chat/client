@@ -73,11 +73,11 @@ export interface Push {
   env: Record<string, string>;
 }
 
-/** The relays a hint may name: the inbox relays of src-tauri/src/runtime/deployment.rs. Any other the app would replace. */
+/** The relays a hint may name: the inbox relays of core/crates/marmot/src/runtime/deployment.rs. Any other the app would replace. */
 export function pushRelays(root: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] {
-  const source = read(join(root, "src-tauri/src/runtime/deployment.rs"));
+  const source = read(join(root, "core/crates/marmot/src/runtime/deployment.rs"));
   const list = /pub const INBOX_RELAYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(source)?.[1];
-  if (!list) throw new DevError("src-tauri/src/runtime/deployment.rs has no INBOX_RELAYS");
+  if (!list) throw new DevError("core/crates/marmot/src/runtime/deployment.rs has no INBOX_RELAYS");
   return [...list.matchAll(/"([^"]+)"/g)].map(([, relay]) => relay!);
 }
 

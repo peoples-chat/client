@@ -3,8 +3,8 @@
 //! Our deployment: every service and identifier the app relies on. Change them here only.
 
 use marmot_app::{MarmotDeployment, MarmotServiceEndpoints, RelayEventLimit};
-
-use crate::network::MediaServer;
+use serde::Serialize;
+use specta::Type;
 
 /// The relays the relay plane starts with, and the inbox (kind 10050) list of a new account.
 pub const INBOX_RELAYS: [&str; 3] = [
@@ -129,6 +129,20 @@ pub fn account_relays(runtime_relays: &[String]) -> Vec<String> {
     }
 }
 
+// A media server of the deployment and what it is used for, as the network settings show it. Not a doc comment: the
+// TypeScript type has none, and the bindings do not change in a move.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaServer {
+    pub url: String,
+    /// Written into new groups: their photos, videos and files go there.
+    pub chat_media: bool,
+    /// Where group pictures go.
+    pub group_pictures: bool,
+    /// Where profile pictures go.
+    pub profile_pictures: bool,
+}
+
 /// The Blossom servers `deployment` names, each once, with what each is for (Relays and servers, "Other servers").
 pub fn media_servers() -> Vec<MediaServer> {
     let mut servers: Vec<MediaServer> = Vec::new();
@@ -235,9 +249,6 @@ mod tests {
             "wss://relay.peoples.chat",
         ] {
             assert!(!RENDEZVOUS_RELAYS.contains(&refused), "{refused}");
-        }
-        for relay in RENDEZVOUS_RELAYS {
-            assert!(crate::linking::qr::valid_hint(relay), "{relay}");
         }
         assert_eq!(
             crate::runtime::RuntimeConfig::production().rendezvous_relays,

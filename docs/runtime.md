@@ -1,6 +1,6 @@
 # The runtime owner
 
-`src-tauri/src/runtime/` owns the one `marmot-app` runtime: its configuration, opening, starting, suspending and closing.
+`core/crates/marmot/src/runtime/` owns the one `marmot-app` runtime: its configuration, opening, starting, suspending and closing.
 Other back-end code gets the runtime from it and never opens its own.
 
 | File | What it holds |
@@ -58,8 +58,8 @@ Background maintenance the user did not ask for, such as the retention sweep (`m
 
 ## Threads
 
-Everything asynchronous, MDK's tasks included, runs on the Tokio runtime of `src-tauri/src/executor.rs`, which the app makes
-and hands to Tauri before anything else. Its threads have a stack of `STACK_SIZE`: Tokio's 2 MiB are not enough for MDK's
+Everything asynchronous, MDK's tasks included, runs on the Tokio runtime of `core/crates/marmot/src/executor.rs`, which the
+app makes and hands to Tauri before anything else (`src-tauri/src/executor.rs`). Its threads have a stack of `STACK_SIZE`: Tokio's 2 MiB are not enough for MDK's
 futures in a build without optimization, and the app ended with SIGBUS as soon as it opened an account.
 
 | Build | Needed by a launch, an account, a group and messages | `STACK_SIZE` |

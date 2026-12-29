@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/SubscriptionDriver.swift, and the receive halves of MDK v0.19.0's
-// crates/marmot-uniffi/src/subscriptions.rs, subscriptions/chat_window.rs and subscriptions/conversation_window.rs.
+// crates/marmot-uniffi/src/subscriptions.rs, subscriptions/chat_window.rs and subscriptions/conversation_window.rs,
+// and of commands/onboarding.rs (the account setup).
 //! What a subscription reads from: `marmot-app`'s subscription types behind one trait.
 
 use std::future::Future;
 
 use marmot_app::{
     AccountAttentionSnapshot, AppGroupRecord, ChatListWindowSnapshot, ConversationWindowError,
-    ConversationWindowSnapshot, MarmotAppEvent, NotificationUpdate, PresentedChatListUpdate,
+    ConversationWindowSnapshot, MarmotAppEvent, NotificationUpdate, OnboardingSnapshot,
+    OnboardingSubscription, PresentedChatListUpdate, RelayLiveness,
     RuntimeAccountAttentionSubscription, RuntimeChatListWindowSubscription,
     RuntimeConversationWindowSubscription, RuntimeEventsSubscription,
     RuntimeGroupStateSubscription, RuntimeNotificationsSubscription,
-    RuntimePresentedChatListSubscription,
+    RuntimePresentedChatListSubscription, RuntimeRelayLivenessSubscription,
 };
 
 use super::Revision;
@@ -157,6 +159,39 @@ impl SubscriptionSource for RuntimeConversationWindowSubscription {
         Some(Revision {
             generation: item.revision.generation.clone(),
             sequence: item.revision.sequence,
+        })
+    }
+}
+
+impl SubscriptionSource for RuntimeRelayLivenessSubscription {
+    type Item = Vec<RelayLiveness>;
+    const IN_FLIGHT: usize = 1;
+
+    async fn recv(&mut self) -> Received<Self::Item> {
+        match Self::recv(self).await {
+            Ok(Some(rows)) => Received::Item(rows),
+            Ok(None) => Received::Ended(None),
+            Err(error) => Received::Ended(Some(error.into())),
+        }
+    }
+}
+
+impl SubscriptionSource for OnboardingSubscription {
+    type Item = OnboardingSnapshot;
+    /// It is a window: MDK keeps the latest snapshot only.
+    const IN_FLIGHT: usize = 1;
+
+    async fn recv(&mut self) -> Received<OnboardingSnapshot> {
+        Self::recv(self)
+            .await
+            .map_or(Received::Ended(None), Received::Item)
+    }
+
+    /// A revision means something within its recovery epoch only.
+    fn revision(item: &OnboardingSnapshot) -> Option<Revision> {
+        Some(Revision {
+            generation: item.recovery_epoch.clone().unwrap_or_default(),
+            sequence: item.revision,
         })
     }
 }

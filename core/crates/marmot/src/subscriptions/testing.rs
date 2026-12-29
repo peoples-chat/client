@@ -15,18 +15,18 @@ use tokio::sync::{mpsc, watch};
 use super::*;
 use crate::{
     error::CommandError,
-    ipc::U64Text,
     runtime::{RuntimePhase, RuntimeState},
+    wire::U64Text,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-pub(crate) struct Item {
+pub struct Item {
     pub generation: &'static str,
     pub sequence: U64Text,
     pub text: String,
 }
 
-pub(crate) fn item(sequence: u64) -> Item {
+pub fn item(sequence: u64) -> Item {
     Item {
         generation: "a",
         sequence: U64Text(sequence),
@@ -34,14 +34,14 @@ pub(crate) fn item(sequence: u64) -> Item {
     }
 }
 
-pub(crate) enum Step {
+pub enum Step {
     Item(Item),
     Failed(CommandError),
     Ended(Option<CommandError>),
 }
 
 /// A window whose replacements the test sends. It ends when the test drops the sender.
-pub(crate) struct Scripted {
+pub struct Scripted {
     steps: mpsc::UnboundedReceiver<Step>,
     pub received: Arc<AtomicUsize>,
     dropped: Arc<AtomicBool>,
@@ -76,7 +76,7 @@ impl SubscriptionSource for Scripted {
     }
 }
 
-pub(crate) struct Script {
+pub struct Script {
     pub steps: mpsc::UnboundedSender<Step>,
     pub received: Arc<AtomicUsize>,
     dropped: Arc<AtomicBool>,
@@ -96,7 +96,7 @@ impl Script {
     }
 }
 
-pub(crate) fn script() -> (Scripted, Script) {
+pub fn script() -> (Scripted, Script) {
     let (sender, steps) = mpsc::unbounded_channel();
     let received = Arc::new(AtomicUsize::new(0));
     let dropped = Arc::new(AtomicBool::new(false));
@@ -114,7 +114,7 @@ pub(crate) fn script() -> (Scripted, Script) {
 }
 
 /// The front end's side of a channel.
-pub(crate) struct Front<T>(pub mpsc::UnboundedSender<SubscriptionMessage<T>>);
+pub struct Front<T>(pub mpsc::UnboundedSender<SubscriptionMessage<T>>);
 
 impl<T: Send + 'static> MessageSink<T> for Front<T> {
     fn send(&self, message: SubscriptionMessage<T>) -> bool {
@@ -122,14 +122,14 @@ impl<T: Send + 'static> MessageSink<T> for Front<T> {
     }
 }
 
-pub(crate) type Messages<T> = mpsc::UnboundedReceiver<SubscriptionMessage<T>>;
+pub type Messages<T> = mpsc::UnboundedReceiver<SubscriptionMessage<T>>;
 
-pub(crate) fn front<T>() -> (Front<T>, Messages<T>) {
+pub fn front<T>() -> (Front<T>, Messages<T>) {
     let (sender, messages) = mpsc::unbounded_channel();
     (Front(sender), messages)
 }
 
-pub(crate) fn running() -> watch::Sender<RuntimeState> {
+pub fn running() -> watch::Sender<RuntimeState> {
     watch::Sender::new(RuntimeState {
         phase: RuntimePhase::Running,
         generation: 1,
@@ -138,7 +138,7 @@ pub(crate) fn running() -> watch::Sender<RuntimeState> {
 }
 
 /// Opens a scripted window in `scope`, whose first replacement is `item(0)`.
-pub(crate) fn open(
+pub fn open(
     registry: &SubscriptionRegistry,
     scope: ScopeId,
 ) -> (SubscriptionId, Script, Messages<String>) {
@@ -161,7 +161,7 @@ pub(crate) fn open(
     (opened.sub_id.into(), script, messages)
 }
 
-pub(crate) async fn next<T>(messages: &mut Messages<T>) -> SubscriptionMessage<T> {
+pub async fn next<T>(messages: &mut Messages<T>) -> SubscriptionMessage<T> {
     tokio::time::timeout(Duration::from_secs(60), messages.recv())
         .await
         .expect("a message in time")
@@ -169,7 +169,7 @@ pub(crate) async fn next<T>(messages: &mut Messages<T>) -> SubscriptionMessage<T
 }
 
 /// Lets every task run as far as it can.
-pub(crate) async fn settle() {
+pub async fn settle() {
     for _ in 0..50 {
         tokio::task::yield_now().await;
     }

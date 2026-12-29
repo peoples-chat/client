@@ -94,7 +94,7 @@ One Tauri 2 app: a React front end in the system web view, and a Rust back end o
 1. A screen calls `useBackend().commands.…`. In the app that is `src/backend/tauri.ts`; in a plain browser it is the
    fake in `src/backend/fake/`, which answers from memory.
 2. The command arrives in its area's module in `src-tauri/src/commands/`, which leases the one `marmot-app` runtime
-   (`src-tauri/src/runtime/`) and calls it.
+   (`core/crates/marmot/src/runtime/`) and calls it.
 3. `marmot-app` encrypts the message with MLS, stores it, and publishes it to the account's relays. Attachments go
    encrypted to a Blossom server.
 4. What changed comes back as events and live subscriptions: windows over the chat list and the open conversation.
@@ -116,7 +116,7 @@ in the chat. A public STUN server helps find the path.
   the fake back end lacks a command.
 - **The web view reaches no network.** The release build's content security policy allows it the back end only; relays,
   media, link previews and calls are handled in Rust.
-- **One place for the deployment.** Every relay, server and identifier is in `src-tauri/src/runtime/deployment.rs`.
+- **One place for the deployment.** Every relay, server and identifier is in `core/crates/marmot/src/runtime/deployment.rs`.
 - **Every screen** works at phone width (390 px) and desktop width (1280 px), in light and dark, and takes its text
   from `src/i18n/`.
 

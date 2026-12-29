@@ -109,14 +109,23 @@
         "hex",
         "marmot-account",
         "marmot-app",
+        "nostr",
+        "objc2-foundation",
         "pc-wire",
         "serde",
+        "serde_json",
+        "sha2",
         "specta",
-        "thiserror"
+        "storage-sqlite",
+        "thiserror",
+        "tokio",
+        "url"
       ],
       "devDependencies": [
         "marmot-app",
-        "serde_json"
+        "storage-sqlite",
+        "tempfile",
+        "tokio"
       ]
     },
     "fake-radio": {
@@ -130,8 +139,8 @@
     }
   },
   "shell": {
-    "rustLines": 110000,
-    "filesNamingProtocolCrates": 147
+    "rustLines": 104000,
+    "filesNamingProtocolCrates": 134
   },
   "fakeLines": 12800,
   "frontEndReadsProtocol": {

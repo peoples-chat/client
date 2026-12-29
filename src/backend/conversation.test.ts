@@ -387,7 +387,7 @@ describe("the real commands", () => {
   });
 });
 
-describe("a window's updates, as src-tauri/src/subscriptions/source.rs sends them (WINDOW_IN_FLIGHT)", () => {
+describe("a window's updates, as core/crates/marmot/src/subscriptions/source.rs sends them (WINDOW_IN_FLIGHT)", () => {
   it("are one at a time: the next waits for the answer, and is the latest", async () => {
     const { backend, scopeId } = await signedIn();
     const group = await groupOf(backend, scopeId, "Book club");

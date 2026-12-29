@@ -5,7 +5,7 @@
 
 use marmot_app::{BlockListSnapshot, RuntimeBlockListSubscription};
 
-use crate::subscriptions::{Received, Revision, SubscriptionSource};
+use super::{Received, Revision, SubscriptionSource};
 
 impl SubscriptionSource for RuntimeBlockListSubscription {
     type Item = BlockListSnapshot;

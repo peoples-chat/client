@@ -257,6 +257,9 @@ peoples-chat-fake-radio = { path = "../core/crates/fake-radio" }
 pc-linking = { path = "../core/crates/linking", features = ["test-support"] }
 # The small films the tests of attachments make.
 pc-media = { path = "../core/crates/media", features = ["test-support"] }
+# Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
+# subscriptions read from a scripted one (subscriptions::testing).
+pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 # The radio lab run lists and opens the USB serial ports itself (examples/verify_radio/link.rs). The crate and version
 # pc-meshcore links.

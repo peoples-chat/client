@@ -122,7 +122,7 @@ describe("backups", () => {
   it("leave out MDK's folder, which is in the data directory itself", () => {
     // Tauri's PathPlugin.kt answers Context.getDataDir(), Android's "root"; White Noise's folder is in "file".
     expect(read("src-tauri/src/runtime/launch.rs")).toContain("app.path().app_data_dir()");
-    expect(read("src-tauri/src/runtime/storage_root.rs")).toContain("app_data.join(MARMOT_DIRECTORY)");
+    expect(read("core/crates/marmot/src/runtime/storage_root.rs")).toContain("app_data.join(MARMOT_DIRECTORY)");
     expect(excluded(xml(`${main}/res/xml/backup_rules.xml`))).toContain("root");
   });
 });

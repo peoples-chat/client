@@ -5474,11 +5474,18 @@ dependencies = [
  "hex",
  "marmot-account",
  "marmot-app",
+ "nostr 0.45.7",
+ "objc2-foundation",
  "pc-wire",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "specta",
+ "storage-sqlite",
+ "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "url",
 ]
 
 [[package]]

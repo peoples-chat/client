@@ -159,7 +159,7 @@ relays, and so it is for `dev:android` (below). `src/dev-command.test.ts` tests 
   with a new account.
 - The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
   installed. Android starts apps without a variable from outside, so there it does not work.
-- A release build does not look at it. `src-tauri/src/runtime/development.rs` has the rule and its tests.
+- A release build does not look at it. `core/crates/marmot/src/runtime/development.rs` has the rule and its tests.
 
 `node scripts/plain-launches.ts <simulator> [times] [seconds] [--relay <address>]` starts the installed app ten times, as a
 user does, and says whether it stayed up. It passes the relay of `--relay` on, else `PEOPLES_CHAT_RELAY` of its own
@@ -177,12 +177,12 @@ The data folders are side by side: on macOS in `~/Library/Application Support/`,
 `%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
 
 The app's id is `dk.alexandra.peoples.chat` on every platform, set once in `src-tauri/tauri.conf.json`; the keychain service
-is the same (`APP_ID` in `src-tauri/src/runtime/deployment.rs`).
+is the same (`APP_ID` in `core/crates/marmot/src/runtime/deployment.rs`).
 
 ### The id up to 0.1.4
 
 Up to 0.1.4 the computers had the id `chat.peoples.app`, and every build its folder and keychain service named after it
-(`chat.peoples.app`, `chat.peoples.app.debug`, `chat.peoples.app.development`). `src-tauri/src/runtime/legacy_id.rs` takes
+(`chat.peoples.app`, `chat.peoples.app.debug`, `chat.peoples.app.development`). `core/crates/marmot/src/runtime/legacy_id.rs` takes
 them over:
 
 - **Data.** At a start, when the build's folder has no data (an empty `Marmot`, or one with MDK's lock file alone) and the
@@ -204,7 +204,7 @@ When a start finds an account whose private key is in no store it reads (a debug
 folder, a keychain entry that was deleted), it signs that account out and starts the others. Its data stays. The profile
 switcher, the choice of a profile and the welcome show it with "Sign in again"; signing in with its key (`nsec`) brings it
 back with its chats. A keychain that cannot be read now (locked) signs nobody out: the start waits and fails as before, and
-"Startup failed" says why. `src-tauri/src/runtime/host.rs` has the rule.
+"Startup failed" says why. `core/crates/marmot/src/runtime/host.rs` has the rule.
 
 ### Debug accounts made before the folders were apart
 
@@ -236,7 +236,7 @@ in the clear, once the copy works.
   After the move the keychain is not looked at any more, except for a key that could not be moved.
 - `keychain-move.json` beside the files has the account ids of interrupted moves and no secret.
 
-`src-tauri/src/runtime/development.rs` has the choice, `development_secrets.rs` the files and the move.
+`core/crates/marmot/src/runtime/development.rs` has the choice, `development_secrets.rs` the files and the move.
 
 ## Running the Rust tests
 
@@ -292,7 +292,7 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | --- | --- |
 | `dev: …` | It says what to do. Nothing was started |
 | `port 1420 is in use by …` | Another `npm run dev` runs, maybe in another checkout: the message names it. Tauri would show that one's front end. Stop it, or use [another port](#on-another-port) |
-| The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `src-tauri/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
+| The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `core/crates/marmot/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
 | The Android app ends with SIGSEGV, "stack pointer is not in a rw map", on a thread `pool-N-thread-1` | A stack overflow on the thread wry calls the commands on, whose 1 MiB the app cannot change. A plain `fn` command does too much: make it an `async fn`, which is dispatched on the runtime's threads, and keep its future small ([runtime.md](runtime.md#the-thread-a-command-arrives-on)) |
 | Odin is not found, or a stack overflow in a test | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
 | `npx tauri` fetches an old package | `npm install` first |

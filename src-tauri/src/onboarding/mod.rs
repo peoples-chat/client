@@ -25,7 +25,7 @@ use crate::{
     ids::endpoints,
     runtime::{AppRuntime, OpenRuntime, RuntimeLease, deployment},
     scope::SessionState,
-    subscriptions::{OpenError, Received, Revision, SubscriptionSource},
+    subscriptions::OpenError,
 };
 
 /// More automatic actions in a row than any setup needs.
@@ -33,26 +33,6 @@ const AUTOMATIC_LIMIT: usize = 16;
 
 /// MDK's answer for what the setup does not offer, or not any more.
 const UNAVAILABLE: CommandError = CommandError::OnboardingActionUnavailable;
-
-impl SubscriptionSource for OnboardingSubscription {
-    type Item = Snapshot;
-    /// It is a window: MDK keeps the latest snapshot only.
-    const IN_FLIGHT: usize = 1;
-
-    async fn recv(&mut self) -> Received<Snapshot> {
-        Self::recv(self)
-            .await
-            .map_or(Received::Ended(None), Received::Item)
-    }
-
-    /// A revision means something within its recovery epoch only.
-    fn revision(item: &Snapshot) -> Option<Revision> {
-        Some(Revision {
-            generation: item.recovery_epoch.clone().unwrap_or_default(),
-            sequence: item.revision,
-        })
-    }
-}
 
 /// One account's setup, while the runtime is leased.
 pub(crate) struct Onboarding {

@@ -194,7 +194,7 @@ carry over as code. This is what the current app has, by part of the plan.
   (`src/features/people/usePeople.ts`), and a profile shows a verified address (`src/features/profile/useProfile.ts`).
   The own profile can set one (`OwnProfilePage.tsx`). Task 1 is covered; the free-form short name of task 13 is not.
 - White Noise's account relays and inbox relays with `wss://relay.peoples.chat` added, as decision 8 asks:
-  `ACCOUNT_RELAYS` and `INBOX_RELAYS` in `src-tauri/src/runtime/deployment.rs`.
+  `ACCOUNT_RELAYS` and `INBOX_RELAYS` in `core/crates/marmot/src/runtime/deployment.rs`.
 
 ## What is still open
 

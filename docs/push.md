@@ -41,7 +41,7 @@ not otherwise:
 | Setting | What it is | Rules |
 | --- | --- | --- |
 | `PC_PUSH_SERVER_PUBKEY_HEX` | The server's Nostr public key, which Transponder prints when it makes its key | 64 hexadecimal characters |
-| `PC_PUSH_RELAY_HINT` | The relay the server reads what senders leave for it | `wss://`, no user, no fragment, and one of `INBOX_RELAYS` in `src-tauri/src/runtime/deployment.rs`. Ours: `wss://relay.peoples.chat` |
+| `PC_PUSH_RELAY_HINT` | The relay the server reads what senders leave for it | `wss://`, no user, no fragment, and one of `INBOX_RELAYS` in `core/crates/marmot/src/runtime/deployment.rs`. Ours: `wss://relay.peoples.chat` |
 
 **Android**, `npm run build:android`: with neither setting, the APK is built as before, without the feature, and cargo
 gets both settings empty, so nothing of the build machine's environment reaches the app. With both, it adds

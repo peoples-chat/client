@@ -26,6 +26,7 @@ use crate::{
     },
     subscriptions::{
         OpenedSubscription, Opening, ScopeId, SubscriptionMessage, SubscriptionRegistry,
+        SubscriptionSource,
         testing::{Messages, front, next},
     },
 };

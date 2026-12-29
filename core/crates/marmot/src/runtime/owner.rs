@@ -146,8 +146,7 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
     }
 
     /// Whether the last request was for a runtime that runs, whatever the state is by now.
-    #[cfg(any(target_os = "ios", test))]
-    pub(crate) fn is_wanted(&self) -> bool {
+    pub fn is_wanted(&self) -> bool {
         self.inner.control().wanted == Wanted::Running
     }
 

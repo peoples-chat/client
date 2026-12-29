@@ -13,7 +13,7 @@ use marmot_app::{AppError, MARMOT_ROOT_RUNTIME_LOCK_FILE, MarmotRootRuntimeLease
 
 use super::{RuntimeError, RuntimeErrorCode};
 
-pub(crate) const MARMOT_DIRECTORY: &str = "Marmot";
+pub const MARMOT_DIRECTORY: &str = "Marmot";
 
 /// Removes everything in a closed storage root but MDK's lock file: a runtime of another process may open that file at
 /// any time, and its lock belongs to the file, not the name. The root is held meanwhile, so no runtime opens it while

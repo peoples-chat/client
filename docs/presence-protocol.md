@@ -433,7 +433,7 @@ Three limits no setting removes:
   - `crates/pika-media/Cargo.toml`
 - This app:
   - `src/features/conversation/messages/rules.ts:37-66`
-  - `src-tauri/src/runtime/deployment.rs:8-32`
+  - `core/crates/marmot/src/runtime/deployment.rs:8-32`
 
 **Marmot and Nostr**
 - MDK issue #224: https://github.com/marmot-protocol/mdk/issues/224

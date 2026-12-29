@@ -73,7 +73,7 @@ Right for MDK's **app** layer, wrong for the **account** layer:
 - `marmot-account` exports `AccountHome`, and `AccountHome::load_signing_keys(account_ref)` returns the account's
   `nostr::Keys`. It does not touch the security byte: `reveal_nsec` calls it and then marks the key
   (`home.rs:2423-2430`); `load_signing_keys` alone does not. The app already uses it to derive the radio store's key and
-  to tell a signed-out account (`src-tauri/src/runtime/host.rs:164`).
+  to tell a signed-out account (`core/crates/marmot/src/runtime/host.rs:164`).
 - For an account with an external or remote (NIP-46) signer it returns `SecretNotFound` (`home.rs:2372-2374`). MDK
   signs for those accounts through the remote signer, but that path is crate-private too. So the app can sign for
   accounts whose key is on the device, and for no others.

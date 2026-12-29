@@ -4,7 +4,6 @@
 //! What blocks, reports, notices and the diagnostics consent are on the wire. The commands are in commands/safety.rs. See
 //! docs/safety.md.
 
-pub(crate) mod blocks;
 pub(crate) mod recovery;
 
 use marmot_app as app;

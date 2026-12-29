@@ -2,15 +2,9 @@
 
 use std::sync::atomic::Ordering;
 
-use tauri::ipc::{Channel, InvokeResponseBody};
-
 use super::*;
-use crate::{
-    ipc::U64Text,
-    subscriptions::{
-        SubscriptionChannel,
-        testing::{Item, Script, Scripted, Step, front, item, next, open, running, script, settle},
-    },
+use crate::subscriptions::testing::{
+    Item, Scripted, Step, front, item, next, open, running, script, settle,
 };
 
 fn update(id: SubscriptionId, text: &str) -> SubscriptionMessage<String> {
@@ -400,48 +394,4 @@ async fn a_handle_of_another_kind_of_window_is_refused() {
     let (id, _script, _messages) = open(&registry, registry.app_scope());
     assert!(registry.handle::<u32, Item>(id).is_none());
     assert!(registry.handle::<&'static str, u32>(id).is_none());
-}
-
-/// What the web view gets, as JSON text.
-#[tokio::test]
-async fn a_tauri_channel_carries_the_messages() {
-    let runtime = running();
-    let registry = SubscriptionRegistry::new(runtime.subscribe());
-    let (sent, mut received) = tokio::sync::mpsc::unbounded_channel();
-    let channel = Channel::<SubscriptionMessage<Item>>::new(move |body| {
-        let InvokeResponseBody::Json(json) = body else {
-            panic!("not JSON")
-        };
-        let _ = sent.send(json);
-        Ok(())
-    });
-    let (source, script): (Scripted, Script) = script();
-    let opened = registry
-        .open(
-            registry.ticket(registry.app_scope()).expect("ticket"),
-            Opening {
-                source,
-                snapshot: item(0),
-                commands: (),
-                convert: |item: Item| item,
-                sink: SubscriptionChannel(channel),
-            },
-        )
-        .expect("open");
-    let U64Text(id) = opened.sub_id;
-    script.send(u64::MAX);
-    script.step(Step::Ended(None));
-    let mut messages = Vec::new();
-    while let Some(json) = received.recv().await {
-        messages.push(serde_json::from_str::<serde_json::Value>(&json).expect("JSON"));
-    }
-    assert_eq!(
-        messages,
-        [
-            serde_json::json!({ "type": "update", "subId": id.to_string(), "data": {
-                "generation": "a", "sequence": "18446744073709551615", "text": "item 18446744073709551615",
-            }}),
-            serde_json::json!({ "type": "ended", "subId": id.to_string() }),
-        ]
-    );
 }

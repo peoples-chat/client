@@ -55,7 +55,7 @@ impl AccountSecretStore for MemorySecretStore {
 
 /// A runtime that contacts nothing but `relays`, which may be on this machine, and never the platform keychain.
 pub fn config(relays: Vec<String>, secrets: MemorySecretStore) -> RuntimeConfig {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     storage_sqlite::relax_storage_for_test_process();
     RuntimeConfig {
         relays,

@@ -202,7 +202,7 @@ describe("push (#1088)", () => {
 
   it("knows the relays the app accepts, and our own is among them", () => {
     expect(pushRelays(root)).toEqual(["wss://relay.us.whitenoise.chat", "wss://relay.eu.whitenoise.chat", RELAY]);
-    expect(read("src-tauri/src/runtime/deployment.rs")).toContain(`pub const PUSH_RELAY_HINT: &str = "${RELAY}";`);
+    expect(read("core/crates/marmot/src/runtime/deployment.rs")).toContain(`pub const PUSH_RELAY_HINT: &str = "${RELAY}";`);
     expect(isRelayHint("wss://relay.example/nostr?x=1")).toBe(true);
     expect(isRelayHint("not a url")).toBe(false);
   });
@@ -239,7 +239,7 @@ describe("identifiers and version", () => {
     expect(gradle).toContain(`namespace = "${phone}"`);
     expect(read("src-tauri/gen/apple/project.yml")).toContain(`PRODUCT_BUNDLE_IDENTIFIER: ${phone}`);
     // The keychain service is the app's id on every platform; the one before #1041 is still read (runtime/legacy_id.rs).
-    const deployment = read("src-tauri/src/runtime/deployment.rs");
+    const deployment = read("core/crates/marmot/src/runtime/deployment.rs");
     expect(deployment).toContain(`pub const APP_ID: &str = "${conf.identifier}";`);
     expect(deployment).toContain("pub const KEYCHAIN_SERVICE: &str = APP_ID;");
   });

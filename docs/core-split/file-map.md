@@ -117,17 +117,17 @@ Stays out, in `pc-domain/media/`: `chosen.rs`, `flow.rs`, `outbox.rs`, `uploads.
 
 | From | To | Notes |
 | --- | --- | --- |
-| `runtime/owner.rs`, `host.rs`, `lease.rs`, `config.rs`, `error.rs`, `storage_root.rs`, `legacy_id.rs`, `development.rs`, `development_secrets.rs` | `runtime/` | `storage_root.rs` names `objc2_foundation` for the app group's folder: the folder is given by the shell |
-| `runtime/deployment.rs` | `runtime/deployment.rs` | Names `network` for the default relays: the list comes along. `scripts/build.ts` and `src/build-config.test.ts` read this file by path |
-| `runtime/state.rs` | `runtime/state.rs` | Split: `RuntimeStateChanged` loses its Tauri derive (D4) |
-| `runtime/testing.rs` | `pc-testkit` | |
-| `subscriptions/registry.rs`, `source.rs`, `cursor.rs` | `subscriptions/` | |
-| `subscriptions/message.rs` | `subscriptions/message.rs` | Split: `SubscriptionChannel` and its `CommandArg` go to `pc-tauri`; `MessageSink` stays and becomes the door's `Sink<T>` |
-| `subscriptions/testing.rs` | `pc-testkit` | |
+| `runtime/owner.rs`, `host.rs`, `lease.rs`, `config.rs`, `error.rs`, `storage_root.rs`, `legacy_id.rs`, `development.rs`, `development_secrets.rs` | `runtime/` | Done in P1.7b, with their tests. `storage_root.rs` names `objc2_foundation` for the app group's folder: the folder is given by the shell. The test that a start makes no keychain call needs MDK's whole runtime kit and is the app's `runtime/keychain_tests.rs` until P1.8 |
+| `runtime/deployment.rs` | `runtime/deployment.rs` | Done in P1.7b. `MediaServer`, which it named from `network`, is defined here now. That every rendezvous relay fits a code is a test of the app's `linking/relays_tests.rs`. `scripts/build.ts` and four tests of `src/` read this file by path |
+| `runtime/state.rs` | `runtime/state.rs` | Done in P1.7b. Split: `RuntimeStateChanged`, a Tauri event, is the app's `runtime/state.rs` until it loses its Tauri derive (D4) |
+| `runtime/testing.rs` | `pc-testkit` | In `pc-marmot` behind the feature `test-support` since P1.7b |
+| `subscriptions/registry.rs`, `source.rs`, `cursor.rs` | `subscriptions/` | Done in P1.7b, with their tests. `source.rs` also has the `SubscriptionSource`s of MDK's relay liveness and account setup, which were in `network/mod.rs` and `onboarding/mod.rs`, and `blocks.rs` (from `safety/`) that of the block list: only the crate that defines the trait may give it to MDK's types |
+| `subscriptions/message.rs` | `subscriptions/message.rs` | Done in P1.7b. Split: `SubscriptionChannel` and its `CommandArg` are the app's `subscriptions/channel.rs` and go to `pc-tauri`; `MessageSink` stays and becomes the door's `Sink<T>` |
+| `subscriptions/testing.rs` | `pc-testkit` | In `pc-marmot` behind the feature `test-support` since P1.7b |
 | `error.rs`, `error_tests.rs` | `error.rs` | Done in P1.7a. `CommandError` and MDK's table of errors. The three problem enums come from `pc-wire` |
 | `ids.rs` | `ids.rs` | Done in P1.7a, whole. What names `cgka_traits::GroupId` and `marmot_app` |
 | `ipc.rs`: `SelfMembership`, `MessageTag`, `TimelineMessageQuery` and their conversions | `wire.rs` | Done in P1.7a. The app names it `ipc` |
-| `executor.rs` | `executor.rs` | The Tokio runtime with the stack MDK needs. Its one Tauri line (handing the runtime to Tauri) stays in the shell |
+| `executor.rs` | `executor.rs` | Done in P1.7b: the Tokio runtime with the stack MDK needs. Handing it to Tauri (`install`), the thread for what is not asynchronous and the tests about the app's start stay in the shell |
 
 ## pc-domain
 

@@ -29,7 +29,7 @@ from this card; the proof is a test, `src-tauri/tests/handle_spike.rs`.
 | White Noise's relays | MDK v0.19.0, `crates/marmot-app/src/deployment.rs:61-81`: the operated relays `relay.eu.whitenoise.chat` and `relay.us.whitenoise.chat` run strfry |
 | How MDK publishes a profile | MDK v0.19.0, `crates/marmot-app/src/profile_publication.rs:70-77`: kind 0 with no tags |
 | A NIP-32 label on an event of another kind | MDK v0.19.0, `crates/marmot-app/src/moderation_reports.rs`: reports (kind 1984) carry an `l` label with the deployment's namespace |
-| The app's relays | `src-tauri/src/runtime/deployment.rs`: White Noise's account and inbox relays with `wss://relay.peoples.chat` added |
+| The app's relays | `core/crates/marmot/src/runtime/deployment.rs`: White Noise's account and inbox relays with `wss://relay.peoples.chat` added |
 | The proof | `src-tauri/tests/handle_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml --test handle_spike --no-capture` |
 
 The NIP texts themselves are not among the reference checkouts here. What this document says about NIP-01 (one-letter

@@ -3,12 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{
-    Runtime,
-    ipc::{Channel, CommandArg, CommandItem, InvokeError},
-};
 
-use crate::{error::CommandError, ipc::U64Text, runtime::RuntimeError};
+use crate::{error::CommandError, runtime::RuntimeError, wire::U64Text};
 
 /// Names a subscription. Never used twice in one run of the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -110,38 +106,10 @@ impl<E: Into<CommandError>> From<E> for OpenError {
     }
 }
 
-/// Where a subscription's messages go: a Tauri channel, which keeps their order.
+/// Where a subscription's messages go: in the app a Tauri channel, which keeps their order.
 pub trait MessageSink<T>: Send + 'static {
     /// False when nobody can receive any more.
     fn send(&self, message: SubscriptionMessage<T>) -> bool;
-}
-
-/// Names a channel of the front end: what its `Channel` is on the wire.
-#[derive(Type)]
-#[specta(transparent)]
-#[allow(dead_code)] // only its TypeScript type is used
-pub struct ChannelId(String);
-
-/// The channel argument of an open command. In TypeScript it is a `ChannelId`: a `Channel<…>` would be typed as data the
-/// front end sends, where every optional field differs from the same field of the snapshot.
-pub struct SubscriptionChannel<T>(pub Channel<SubscriptionMessage<T>>);
-
-impl<T> Type for SubscriptionChannel<T> {
-    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
-        ChannelId::definition(types)
-    }
-}
-
-impl<'de, R: Runtime, T> CommandArg<'de, R> for SubscriptionChannel<T> {
-    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
-        Channel::from_command(command).map(Self)
-    }
-}
-
-impl<T: Serialize + Send + 'static> MessageSink<T> for SubscriptionChannel<T> {
-    fn send(&self, message: SubscriptionMessage<T>) -> bool {
-        self.0.send(message).is_ok()
-    }
 }
 
 #[cfg(test)]

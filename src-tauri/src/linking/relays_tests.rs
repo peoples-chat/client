@@ -72,3 +72,11 @@ fn a_shown_code_names_its_rendezvous_relays() {
     );
     assert!(device::shown_hints(&[]).is_empty());
 }
+
+/// The deployment's list is in the crate of the runtime, which does not know what a code can carry.
+#[test]
+fn every_rendezvous_relay_of_the_deployment_fits_a_code() {
+    for relay in crate::runtime::deployment::rendezvous_relays() {
+        assert!(super::qr::valid_hint(&relay), "{relay}");
+    }
+}

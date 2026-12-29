@@ -8,7 +8,7 @@ export const fakeRelays = {
   inbox: ["wss://relay.one.example", "wss://relay.two.example"],
 };
 
-/** The media servers of src-tauri/src/runtime/deployment.rs (`media_servers`). */
+/** The media servers of core/crates/marmot/src/runtime/deployment.rs (`media_servers`). */
 export const fakeMediaServers: OtherServers["media"] = [
   { url: "https://blossom.divine.video", chatMedia: true, groupPictures: true, profilePictures: false },
   { url: "https://blossom.ditto.pub", chatMedia: true, groupPictures: false, profilePictures: false },

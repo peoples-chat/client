@@ -24,7 +24,7 @@ use sha2::{Digest, Sha256};
 use super::storage_root;
 
 /// In the storage root.
-const DIRECTORY: &str = "development-secrets";
+pub const DIRECTORY: &str = "development-secrets";
 const JOURNAL: &str = "keychain-move.json";
 
 // MDK's, private in its `home.rs` (3fce954). The tests compare them with what MDK does.

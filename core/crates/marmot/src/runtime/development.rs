@@ -27,7 +27,7 @@ const DEBUG_SUFFIX: &str = ".debug";
 const DEBUG_KEYCHAIN_SERVICE: &str = "dk.alexandra.peoples.chat.debug";
 
 /// What the app opens, and where. The first start after #1041 takes over the data of the old id first.
-pub(super) fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConfig) {
+pub fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConfig) {
     let secrets = platform_secrets();
     if let Some(folder) = own_data(app_data.clone(), &secrets, true) {
         legacy_id::take_over_logged(&folder);
@@ -35,10 +35,9 @@ pub(super) fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConf
     placed(app_data, env::var_os(VARIABLE), secrets, true)
 }
 
-/// The same in a folder that is the build's own already, a test's: nothing is moved beside it.
-#[cfg(any(feature = "e2e", test))]
-#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
-pub(super) fn opened_in(folder: PathBuf) -> (Option<PathBuf>, RuntimeConfig) {
+/// The same in a folder that is the build's own already, a test's: nothing is moved beside it. In the app only the
+/// end-to-end tests' bridge calls it, which no release build has.
+pub fn opened_in(folder: PathBuf) -> (Option<PathBuf>, RuntimeConfig) {
     placed(
         Some(folder),
         env::var_os(VARIABLE),
@@ -295,10 +294,13 @@ mod tests {
     fn the_app_opens_with_the_choice_of_this_build() {
         let (_, config) = opened(None);
         let development = matches!(&config.secrets, SecretStorage::Development(_));
-        assert_eq!(development, cfg!(all(desktop, debug_assertions)));
+        assert_eq!(development, ON_A_COMPUTER && cfg!(debug_assertions));
     }
 
     const APP_DATA: &str = "/Support/dk.alexandra.peoples.chat";
+
+    /// What Tauri calls `desktop`, a name only the app's own crate is built with.
+    const ON_A_COMPUTER: bool = !cfg!(any(target_os = "ios", target_os = "android"));
 
     fn debug_secrets() -> SecretStorage {
         SecretStorage::Development(DevelopmentSecrets::platform(WriteTo::Files))
@@ -372,7 +374,7 @@ mod tests {
     #[test]
     fn the_app_opens_the_folder_of_this_build() {
         let (folder, config) = opened(Some(APP_DATA.into()));
-        let ours = cfg!(all(desktop, debug_assertions));
+        let ours = ON_A_COMPUTER && cfg!(debug_assertions);
         let expected = if ours {
             "/Support/dk.alexandra.peoples.chat.debug"
         } else {
