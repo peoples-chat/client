@@ -86,3 +86,27 @@ fn it_ends_when_its_input_closes_and_leaves_no_folder() {
     assert!(status.success(), "{status}");
     assert_eq!(kept(), 0, "the worlds' folders are removed");
 }
+
+/// With `--relay` the program's worlds are on that relay (docs/e2e.md). One that is not on this machine ends the
+/// program at once, and it says why: nothing a world does is published.
+#[test]
+fn it_refuses_a_relay_that_is_not_on_this_machine() {
+    let program = Command::new(env!("CARGO_BIN_EXE_pc-devhost"))
+        .args(["--port", "0", "--relay", "wss://relay.example"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the program runs");
+    assert!(!program.status.success(), "{:?}", program.status);
+    let said = String::from_utf8_lossy(&program.stderr);
+    assert_eq!(
+        said.trim(),
+        "pc-devhost: the dev host uses a relay on this machine only, not wss://relay.example"
+    );
+
+    // And a relay nobody named is not understood.
+    let program = Command::new(env!("CARGO_BIN_EXE_pc-devhost"))
+        .arg("--relay")
+        .output()
+        .expect("the program runs");
+    assert_eq!(program.status.code(), Some(2));
+}

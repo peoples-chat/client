@@ -5,6 +5,7 @@
 use std::{cell::RefCell, collections::VecDeque, future::Future};
 
 use pc_domain::chats::people::pictures;
+use pc_testkit::two_clients::TestRelay;
 use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, connect_async};
 
@@ -36,12 +37,18 @@ thread_local! {
 
 /// A dev host on a free port, until the test ends. Its port.
 async fn host() -> u16 {
+    host_on(None).await
+}
+
+/// The same, with its worlds on that relay if one is given.
+async fn host_on(relay: Option<&str>) -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listen");
     let port = listener.local_addr().expect("an address").port();
     let (end, ended) = tokio::sync::oneshot::channel::<()>();
-    let served = tokio::spawn(serve_until(listener, async {
+    let ended = async {
         let _ = ended.await;
-    }));
+    };
+    let served = tokio::spawn(serve_on(listener, ended, relay.map(str::to_owned)));
     HOSTS.with_borrow_mut(|hosts| hosts.push((end, served)));
     port
 }
@@ -1153,6 +1160,147 @@ fn an_option_the_dev_host_does_not_have_makes_no_world() {
         );
         let path = format!("/worlds/{id}");
         assert_eq!(request(port, "DELETE", &path, &[], "").await.status, 404);
+    });
+}
+
+/// A page's person signs up under that name and is ready for others to start a chat with. The profile ID, and the
+/// scope the page then acts in.
+async fn signed_up(page: &mut Page, name: &str) -> (String, Value) {
+    let profile = json!({ "name": name, "displayName": name });
+    let created = page
+        .ask("create_identity", json!({ "profile": profile }))
+        .await;
+    let account = json!({ "accountRef": created["account"]["label"] });
+    let published = async {
+        while page.ask("account_setup_readiness", account.clone()).await != "networkReady" {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), published)
+        .await
+        .unwrap_or_else(|_| panic!("{name}'s account is published in time"));
+    let scope = page.ask("activate_account_scope", account).await;
+    let npub = created["account"]["npub"].as_str().expect("a profile ID");
+    (npub.to_owned(), scope["scopeId"].clone())
+}
+
+/// What the end-to-end scenarios are made of (docs/e2e.md): a dev host for each person, with its world on the tests'
+/// relay and not on one of its own. Each world is one person alone, and the two reach each other over that relay.
+#[test]
+fn two_dev_hosts_on_the_tests_relay_have_a_person_each_who_reach_each_other() {
+    on_the_runtime(async {
+        let relay = TestRelay::start().await;
+        let id = "a-world-on-the-tests-relay";
+        let mut pages = Vec::new();
+        for _ in 0..2 {
+            let port = host_on(Some(relay.url())).await;
+            let asked = r#"{ "scenario": "alone" }"#;
+            let made = request(port, "PUT", &format!("/worlds/{id}"), &[], asked).await;
+            assert_eq!(made.status, 201, "{}", String::from_utf8_lossy(&made.body));
+            assert_eq!(made.json()["people"], json!([]));
+            assert_eq!(made.json()["me"]["npub"], Value::Null);
+            pages.push(Page::open(port, id).await);
+        }
+        let (mut bob, mut alice) = (pages.pop().expect("two"), pages.pop().expect("two"));
+        let (_, alices) = signed_up(&mut alice, "Alice").await;
+        let (bob_s_id, bobs) = signed_up(&mut bob, "Bob").await;
+
+        // Alice finds Bob's key package on the relay, though Bob is another dev host's.
+        let start =
+            json!({ "scopeId": alices, "memberRef": bob_s_id, "disappearingMessageSecs": 0 });
+        let chat = alice.ask("start_direct_conversation", start).await;
+        let hello = json!({
+            "scopeId": alices,
+            "groupIdHex": chat,
+            "text": "Hello from another dev host",
+            "tags": [],
+            "clientToken": "first",
+        });
+        alice.ask("send_text_with_client_token", hello).await;
+
+        // Bob's app has the invitation and, once he accepted, what Alice wrote.
+        let in_chat = json!({ "scopeId": bobs, "groupIdHex": chat });
+        let heard = async {
+            let mut accepted = false;
+            loop {
+                if !accepted {
+                    let accept = bob.call("accept_group_invite", in_chat.clone()).await;
+                    accepted = accept.is_ok();
+                }
+                let row = bob.call("presented_chat_list_row", in_chat.clone()).await;
+                let text = row.map(|row| row["row"]["lastMessage"]["plaintext"].clone());
+                if text.is_ok_and(|text| text == "Hello from another dev host") {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), heard)
+            .await
+            .expect("Alice's message reaches Bob");
+    });
+}
+
+/// The other scenarios put people on a relay of the world's own, and a snapshot keeps what that relay stored: a dev
+/// host on the tests' relay makes neither.
+#[test]
+fn a_dev_host_on_the_tests_relay_makes_only_a_person_alone_and_from_no_snapshot() {
+    on_the_runtime(async {
+        let relay = TestRelay::start().await;
+        let port = host_on(Some(relay.url())).await;
+        let path = "/worlds/a-world-that-is-not-made";
+        let refused = request(port, "PUT", path, &[], r#"{ "scenario": "new" }"#).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(
+            refused.json()["error"],
+            "a dev host on the tests' relay makes the scenario \"alone\" only, not \"new\""
+        );
+        let asked = r#"{ "scenario": "alone", "slot": 1 }"#;
+        let refused = request(port, "PUT", path, &[], asked).await;
+        assert_eq!(refused.status, 422);
+        assert_eq!(
+            refused.json()["error"],
+            "a dev host on the tests' relay has no snapshots"
+        );
+        assert_eq!(request(port, "DELETE", path, &[], "").await.status, 404);
+    });
+}
+
+/// Nothing a world does is published: a relay elsewhere is refused before anything listens for a page.
+#[test]
+fn a_relay_that_is_not_on_this_machine_is_refused() {
+    on_the_runtime(async {
+        for relay in [
+            "wss://relay.example",
+            "ws://relay.example:7777",
+            "ws://127.0.0.1.example:7777",
+            "127.0.0.1:7777",
+        ] {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("listen");
+            let refused = serve_on(listener, std::future::pending(), Some(relay.to_owned())).await;
+            let refused = refused.expect_err("refused");
+            assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{relay}");
+            assert_eq!(
+                refused.to_string(),
+                format!("the dev host uses a relay on this machine only, not {relay}")
+            );
+        }
+    });
+}
+
+/// A person alone is a scenario of any dev host: there the world has a relay of its own, with nobody else on it.
+#[test]
+fn a_person_alone_is_a_new_install_with_nobody_else() {
+    on_the_runtime(async {
+        let port = host().await;
+        let id = "a-world-of-one-person";
+        let asked = r#"{ "scenario": "alone" }"#;
+        let made = request(port, "PUT", &format!("/worlds/{id}"), &[], asked).await;
+        assert_eq!(made.status, 201, "{}", String::from_utf8_lossy(&made.body));
+        assert_eq!(made.json()["people"], json!([]));
+        let mut page = Page::open(port, id).await;
+        let accounts = page.ask("list_accounts", Value::Null).await;
+        assert_eq!(accounts["accounts"], json!([]), "{accounts}");
     });
 }
 

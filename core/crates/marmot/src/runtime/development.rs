@@ -29,21 +29,10 @@ const DEBUG_KEYCHAIN_SERVICE: &str = "dk.alexandra.peoples.chat.debug";
 /// What the app opens, and where. The first start after #1041 takes over the data of the old id first.
 pub fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConfig) {
     let secrets = platform_secrets();
-    if let Some(folder) = own_data(app_data.clone(), &secrets, true) {
+    if let Some(folder) = own_data(app_data.clone(), &secrets) {
         legacy_id::take_over_logged(&folder);
     }
-    placed(app_data, env::var_os(VARIABLE), secrets, true)
-}
-
-/// The same in a folder that is the build's own already, a test's: nothing is moved beside it. In the app only the
-/// end-to-end tests' bridge calls it, which no release build has.
-pub fn opened_in(folder: PathBuf) -> (Option<PathBuf>, RuntimeConfig) {
-    placed(
-        Some(folder),
-        env::var_os(VARIABLE),
-        platform_secrets(),
-        false,
-    )
+    placed(app_data, env::var_os(VARIABLE), secrets)
 }
 
 fn platform_secrets() -> SecretStorage {
@@ -61,10 +50,9 @@ fn placed(
     app_data: Option<PathBuf>,
     relay: Option<OsString>,
     secrets: SecretStorage,
-    beside: bool,
 ) -> (Option<PathBuf>, RuntimeConfig) {
     let own = matches!(secrets, SecretStorage::Development(_));
-    let app_data = own_data(app_data, &secrets, beside);
+    let app_data = own_data(app_data, &secrets);
     let (app_data, mut config) = chosen(app_data, relay);
     if own && config.deployment.keychain_service == deployment::KEYCHAIN_SERVICE {
         DEBUG_KEYCHAIN_SERVICE.clone_into(&mut config.deployment.keychain_service);
@@ -73,9 +61,9 @@ fn placed(
 }
 
 /// The data folder of this build, before a local relay's is chosen inside it.
-fn own_data(app_data: Option<PathBuf>, secrets: &SecretStorage, beside: bool) -> Option<PathBuf> {
+fn own_data(app_data: Option<PathBuf>, secrets: &SecretStorage) -> Option<PathBuf> {
     match app_data {
-        Some(folder) if beside && matches!(secrets, SecretStorage::Development(_)) => {
+        Some(folder) if matches!(secrets, SecretStorage::Development(_)) => {
             Some(debug_data(&folder))
         }
         other => other,
@@ -308,7 +296,7 @@ mod tests {
 
     #[test]
     fn debug_and_release_builds_choose_different_folders_and_keychain_services() {
-        let (release, config) = placed(Some(APP_DATA.into()), None, SecretStorage::Keychain, true);
+        let (release, config) = placed(Some(APP_DATA.into()), None, SecretStorage::Keychain);
         assert_eq!(release, Some(PathBuf::from(APP_DATA)));
         assert_eq!(
             config.deployment.keychain_service,
@@ -316,7 +304,7 @@ mod tests {
         );
         assert_eq!(config.deployment, deployment::deployment());
 
-        let (debug, config) = placed(Some(APP_DATA.into()), None, debug_secrets(), true);
+        let (debug, config) = placed(Some(APP_DATA.into()), None, debug_secrets());
         assert_eq!(
             debug,
             Some(PathBuf::from("/Support/dk.alexandra.peoples.chat.debug"))
@@ -340,12 +328,7 @@ mod tests {
     #[cfg(debug_assertions)]
     #[test]
     fn a_debug_build_keeps_the_local_relay_folder_inside_its_own() {
-        let (folder, config) = placed(
-            Some(APP_DATA.into()),
-            Some(RELAY.into()),
-            debug_secrets(),
-            true,
-        );
+        let (folder, config) = placed(Some(APP_DATA.into()), Some(RELAY.into()), debug_secrets());
         assert_eq!(
             folder,
             Some(PathBuf::from(
@@ -359,14 +342,8 @@ mod tests {
     }
 
     #[test]
-    fn a_test_folder_is_opened_where_it_is() {
-        let (folder, config) = placed(Some("/tmp/e2e".into()), None, debug_secrets(), false);
-        assert_eq!(folder, Some(PathBuf::from("/tmp/e2e")));
-        assert_eq!(
-            config.deployment.keychain_service,
-            "dk.alexandra.peoples.chat.debug"
-        );
-        let (none, _) = placed(None, None, debug_secrets(), true);
+    fn a_build_without_a_data_folder_opens_none() {
+        let (none, _) = placed(None, None, debug_secrets());
         assert_eq!(none, None);
     }
 
@@ -395,7 +372,7 @@ mod tests {
     fn the_app_opens_the_data_of_the_old_id_at_its_first_start() {
         let support = tempfile::tempdir().expect("temporary directory");
         let app_data = support.path().join(deployment::APP_ID);
-        let own = own_data(Some(app_data.clone()), &platform_secrets(), true).expect("a folder");
+        let own = own_data(Some(app_data.clone()), &platform_secrets()).expect("a folder");
         let old = legacy_id::legacy_folder(&own).join("Marmot");
         fs::create_dir_all(&old).expect("folder");
         fs::write(old.join("shared.sqlite3"), "old").expect("file");

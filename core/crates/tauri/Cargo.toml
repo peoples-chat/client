@@ -30,6 +30,8 @@ nostr = { workspace = true }
 pc-domain = { path = "../domain", features = ["test-support"] }
 # The runtime a test's core is over, and the stack its threads have (tests/dispatch_stack.rs).
 pc-marmot = { path = "../marmot", features = ["test-support"] }
+# A relay on this machine, for the account the page of tests/web_view.rs makes. Behind the kit's own feature.
+pc-testkit = { path = "../testkit", features = ["kit"] }
 serde_json = { workspace = true }
 # Writes bindings.ts (bindings.rs).
 specta-typescript = "=0.0.15"
@@ -40,4 +42,9 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", 
 # Needs a real web view, which macOS only makes on the main thread: one test, without the harness.
 [[test]]
 name = "dispatch_stack"
+harness = false
+
+# The same: a page in a real web view calls, subscribes and listens.
+[[test]]
+name = "web_view"
 harness = false

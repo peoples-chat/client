@@ -28,13 +28,15 @@ export const buildArguments = [
   PROFILE,
 ];
 
+/** Where the build puts the program: Cargo names a profile's folder after it. */
+export const hostProgram = join(root, "src-tauri/target", PROFILE, process.platform === "win32" ? "pc-devhost.exe" : "pc-devhost");
+
 /** Builds the dev host. The path of its program. */
 export function buildHost(): string {
   const { status, error } = spawnSync(process.execPath, [withTools, "cargo", ...buildArguments], { cwd: root, stdio: "inherit" });
   if (error) throw error;
   if (status !== 0) throw new Error("the dev host did not build");
-  // Cargo names a profile's folder after it.
-  return join(root, "src-tauri/target", PROFILE, process.platform === "win32" ? "pc-devhost.exe" : "pc-devhost");
+  return hostProgram;
 }
 
 /** The port in the line the dev host prints when it listens, or null for any other line. */

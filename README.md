@@ -147,7 +147,7 @@ core/crates/            The core library (docs/core-split/README.md): wire, rule
   tauri/                The core as Tauri has it: a command per entry, channels, events, schemes, bindings.ts
   fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
-tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps
+tests/                  browser/: Playwright on the fake back end. e2e/: two people's apps
 packaging/              Linux desktop files, and the check that opens a built package
 scripts/                Setup, dev, verify, build and release
 docs/                   One file per area
@@ -162,7 +162,7 @@ docs/                   One file per area
 | Rust | `npm run test:rust` | The back end, with two or more clients over an in-memory relay, fake radios and real call media |
 | Front end | `npm test` | Components and the fake back end (Vitest), and the project's own configuration |
 | Browser | `npm run test:browser` | Every screen on the fake back end (Playwright), at both widths, light and dark |
-| End to end | `npm run test:e2e` | Two whole apps over a local relay. Not part of verify: it builds the app twice |
+| End to end | `npm run test:e2e` | Two people's apps, each the real core in a program of its own, over a local relay. Not part of verify |
 | Radio lab | `npm run verify:radio` | The radio fallback on real radios, see [docs/radio-lab.md](docs/radio-lab.md) |
 
 ## Releases

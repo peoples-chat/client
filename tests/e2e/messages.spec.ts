@@ -109,10 +109,11 @@ test("message actions: reply, react, edit, delete and copy, as the other sees th
     await sees(bob, "Gone soon");
     await choose(alice.page, row(alice.page, "Gone soon"), "delete");
     await alice.page.getByTestId("delete-for-everyone").click();
-    // In a chat of two both are admins, and MDK sends an admin's delete as a removal, also of their own message: both
-    // apps say so, as White Noise does (docs/e2e.md). A member who is no admin: groups.spec.ts.
-    await expect(alice.page.getByTestId("deleted")).toHaveText("This message was deleted by an admin.");
-    await expect(bob.page.getByTestId("deleted")).toHaveText("This message was deleted by an admin.");
+    // In a chat of two both are admins. The message was Alice's own, and MDK takes back one's own message as its
+    // author, also for an admin (since v0.22.0; the core's mutations_tests.rs asks the same). An admin's delete of
+    // somebody else's message: safety.spec.ts.
+    await expect(alice.page.getByTestId("deleted")).toHaveText("You deleted this message.");
+    await expect(bob.page.getByTestId("deleted")).toHaveText("This message was deleted.");
     await expect(row(bob.page, "Gone soon")).toHaveCount(0);
     await expect(chatRow(bob.page, "Alice")).not.toContainText("Gone soon");
     await alice.shot("messages-6-deleted");

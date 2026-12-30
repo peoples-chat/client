@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What every end-to-end test gets: a relay of its own, and the apps `alice`, `bob` and `carol`
-// (started only for a test that asks for them), each a real app (its Rust back end,
-// its data and keys) with its front end in a Chromium page of its own. All of it ends with the test. See docs/e2e.md.
+// (started only for a test that asks for them), each the real core in a program of its own (a dev host, with its
+// data and keys) with the front end in a Chromium page of its own. All of it ends with the test. See docs/e2e.md.
 import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type Page, type TestInfo, test as base } from "@playwright/test";
@@ -60,7 +60,9 @@ async function person(
       consoleLog.write(`${((Date.now() - started) / 1000).toFixed(1)}s ${message.type()}: ${message.text()}\n`);
     });
     page.on("pageerror", (error) => consoleLog.write(`${((Date.now() - started) / 1000).toFixed(1)}s pageerror: ${error.message}\n`));
-    await page.goto(app.hub.url);
+    const served = testInfo.project.use.baseURL;
+    if (!served) throw new Error("playwright.e2e.config.ts names no address for the front end");
+    await page.goto(new URL(`/${app.search}`, served).href);
     // A new installation: the runtime starts, then Welcome. On a machine that is busy with other work this alone can
     // take a minute, which is not the test's to wait for.
     await page.getByTestId("welcome").waitFor({ timeout: START_TIMEOUT_MS });

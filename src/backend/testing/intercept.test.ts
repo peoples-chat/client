@@ -36,6 +36,34 @@ describe("a call that nothing is asked of", () => {
   });
 });
 
+describe("what the calls answered", () => {
+  it("is recorded for those that came back, whoever answered, and not for one that threw", async () => {
+    const { host } = over();
+    expect(host.answers("normalizeMemberRef")).toEqual([]);
+    await host.commands.normalizeMemberRef("ANA");
+    host.fail("normalizeMemberRef", { code: "RuntimeBusy" });
+    await host.commands.normalizeMemberRef("BEN");
+    host.refuse("normalizeMemberRef");
+    await expect(host.commands.normalizeMemberRef("CARLA")).rejects.toThrow();
+    expect(host.answers("normalizeMemberRef")).toEqual([
+      { status: "ok", data: "ana" },
+      { status: "error", error: { code: "RuntimeBusy" } },
+    ]);
+    expect(host.calls("normalizeMemberRef")).toHaveLength(3);
+  });
+
+  it("is not recorded while a call waits", async () => {
+    const { host } = over();
+    const gate = host.hold("appInfo");
+    const call = host.commands.appInfo();
+    await gate.reached;
+    expect(host.answers("appInfo")).toEqual([]);
+    gate.release();
+    await call;
+    expect(host.answers("appInfo")).toEqual([{ version: "1.2.3" }]);
+  });
+});
+
 describe("a command that is held", () => {
   it("waits until it is let go, and later calls pass", async () => {
     const { host, asked } = over();

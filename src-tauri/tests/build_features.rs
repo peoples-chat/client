@@ -59,7 +59,7 @@ fn a_plain_build_of_the_workspace_has_no_test_feature() {
             features
                 .split(',')
                 .map(str::trim)
-                .any(|feature| feature.contains("test") || feature == "e2e" || feature == "kit")
+                .any(|feature| feature.contains("test") || feature == "kit")
         })
         .collect();
     assert!(

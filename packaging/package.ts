@@ -98,7 +98,10 @@ function files(folder: string): string[] {
   return existsSync(folder) ? readdirSync(folder) : [];
 }
 
-/** The name the end-to-end tests' bridge reads (src-tauri/src/e2e.rs): only a debug build with the feature `e2e` has it. */
+/**
+ * The name the end-to-end tests' bridge read. The bridge is gone from the code (docs/e2e.md); a program that has the
+ * name was built from code that had it.
+ */
 export const BRIDGE_MARKER = "PEOPLES_CHAT_E2E";
 
 /** The app's own program in an unpacked package: an AppImage starts it through AppRun. */

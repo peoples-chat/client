@@ -60,7 +60,7 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
     await expect(sheet).toHaveCount(0);
     // The count has the account itself in it: Carol is a member from the invitation on.
     await expect(alice.page.getByTestId("chat-title")).toHaveText("Bakers");
-    await expect(alice.page.getByTestId("chat-secondary")).toContainText("2 members");
+    await expect(alice.page.getByTestId("chat-secondary")).toContainText("2 people");
 
     await expect(chatRow(carol.page, "Bakers")).toBeVisible();
     await chatRow(carol.page, "Bakers").click();
@@ -73,7 +73,7 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
   await test.step("a decline is a leave: Alice's app no longer counts Carol, and nothing reaches Carol", async () => {
     // Declining publishes Carol's leave, which Alice's app commits by itself (MDK's auto-committer), as in White Noise.
     await expect(alice.page.getByTestId("chat-title")).toHaveText("Bakers");
-    await expect(alice.page.getByTestId("chat-secondary")).toContainText("1 member");
+    await expect(alice.page.getByTestId("chat-secondary")).toContainText("1 person");
     await send(alice, "Anyone baking?");
     await expect(chatRow(carol.page, "Bakers")).toHaveCount(0);
     await alice.shot("requests-4-declined");
@@ -81,7 +81,7 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
     await alice.page.getByTestId("open-group-details").click();
     const details = alice.page.getByTestId("group-details");
     // The count under the name, as the design draws it since #984.
-    await expect(details.getByTestId("group-details-count")).toHaveText("1 member");
+    await expect(details.getByTestId("group-details-count")).toHaveText("1 person");
     await expect(details.getByTestId("group-members").locator('[data-testid^="member-"]')).toHaveCount(1);
     await alice.shot("requests-4-declined-details");
   });

@@ -4,6 +4,9 @@
 import { defineConfig } from "@playwright/test";
 import { systemChrome } from "./playwright.config.ts";
 
+// Beside the ports of the other browser tests, so that all can run from one folder.
+const port = Number(process.env.PC_TEST_PORT ?? 1421) + 3;
+
 export default defineConfig({
   testDir: "tests/e2e",
   outputDir: ".factory/e2e",
@@ -18,10 +21,20 @@ export default defineConfig({
   timeout: 1_200_000,
   expect: { timeout: 120_000 },
   use: {
+    // Where the front end is served. Each person's page names its own dev host in its address (tests/e2e/fixtures.ts).
+    baseURL: `http://localhost:${port}`,
     channel: systemChrome ? "chrome" : undefined,
     viewport: { width: 1280, height: 800 },
     colorScheme: "light",
     // A press on something that is not there fails here, and not at the end of the test.
     actionTimeout: 120_000,
+  },
+  // The front end as a release has it (dist/, which `npm run test:e2e` builds first), not the development server's:
+  // that one runs every effect twice, which closes what an effect's first run opened.
+  webServer: {
+    command: `node node_modules/vite/bin/vite.js preview --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
+    reuseExistingServer: false,
+    timeout: 180_000,
   },
 });

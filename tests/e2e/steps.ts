@@ -103,7 +103,10 @@ export async function ownNpub(person: Person): Promise<string> {
   return npub;
 }
 
-/** Calls a command of the person's app, through the same bridge and IPC as the front end. Fails on an error. */
+/**
+ * Calls a command of the person's app by the name the core has it under, over the page's socket to its dev host, as
+ * the front end's own calls go (src/backend/host.ts). Fails on an error.
+ */
 export async function command<T>(person: Person, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const answer = await person.page.evaluate(
     async ([cmd, args]) => {
@@ -123,7 +126,14 @@ export async function command<T>(person: Person, cmd: string, args: Record<strin
 
 /** The account scope the person's screens use. */
 export async function scopeOf(person: Person): Promise<string> {
-  const scope = await person.page.evaluate(() => (window as unknown as { __e2e: { scopeId: string | null } }).__e2e.scopeId);
+  // The scope the front end opened last: what its last `activateAccountScope` that came back answered.
+  const scope = await person.page.evaluate(() => {
+    type Opened = { status: "ok"; data: { scopeId: string } } | { status: "error" };
+    const { host } = window as unknown as { host: { answers(name: "activateAccountScope"): Opened[] } };
+    const opened = host.answers("activateAccountScope").filter((answer) => answer.status === "ok");
+    const last = opened[opened.length - 1];
+    return last?.status === "ok" ? last.data.scopeId : null;
+  });
   expect(scope, `${person.name} has an open account`).not.toBeNull();
   return scope as string;
 }

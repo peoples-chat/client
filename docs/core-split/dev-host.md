@@ -20,7 +20,7 @@ the browser tests test it.
 | Browser tests of the whole app (`tests/browser/*.spec.ts` that open `/`) | The fake, and `window.fake` to steer it | The dev host, and `window.host` to steer it |
 | Browser tests of one component (the 32 pages such as `tests/browser/gallery/index.html`) | The fake or a feature's `fixtures.ts` | The stub and recorded fixtures: no back end runs |
 | Unit tests (Vitest; 167 of the 261 test files import the fake) | `createFakeBackend()` | The stub and recorded fixtures, area by area in phase 4 |
-| End-to-end tests (`tests/e2e/`) | Two real apps, each driven through its hidden web view and a hub | A dev host process per person and the tests' relay in a process of its own (P3.8 in the README; the bridge goes in P3.9) |
+| End-to-end tests (`tests/e2e/`) | Two real apps, each driven through its hidden web view and a hub | Done (P3.8, P3.9): a dev host process per person and the tests' relay in a process of its own ([e2e.md](../e2e.md)). The bridge is gone |
 
 ## The program
 

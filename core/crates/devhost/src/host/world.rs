@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A world: everything one page talks to. The page's own core, the other people of its scenario with a core each,
 //! and the relay and the media server they share, which are in this process and the only ones any of them knows.
-//! Worlds share nothing.
+//! Worlds share nothing. The one exception is a world on the tests' relay ([`World::alone_on`]): one person, whose
+//! relay is in a process of its own and is other dev hosts' worlds' relay too.
 
 use std::{
     sync::{
@@ -95,9 +96,34 @@ impl EventSink for ToThePage {
     }
 }
 
+/// The relay of a world's people.
+enum Relay {
+    /// The world's own, in this process.
+    Own(Box<TestRelay>),
+    /// The tests', in a process of its own, at this address of this machine.
+    Tests(String),
+}
+
+impl Relay {
+    fn url(&self) -> &str {
+        match self {
+            Self::Own(relay) => relay.url(),
+            Self::Tests(url) => url,
+        }
+    }
+
+    /// What it stores now. Only a world's own can be asked.
+    async fn events(&self) -> Result<Vec<RelayEvent>, String> {
+        match self {
+            Self::Own(relay) => Ok(relay.events().await),
+            Self::Tests(_) => Err("the tests' relay is not a world's to copy".to_owned()),
+        }
+    }
+}
+
 /// What the people of a world share, and nobody else has.
 pub(crate) struct Shared {
-    relay: TestRelay,
+    relay: Relay,
     /// Where what they send with a file goes.
     media_server: MediaServer,
     /// What carries their calls to each other: nothing is heard, and no microphone is opened.
@@ -117,8 +143,18 @@ impl Shared {
         events: &[RelayEvent],
         blobs: Kept,
     ) -> Result<Self, String> {
+        let relay = Relay::Own(Box::new(TestRelay::start_with(relay, events).await));
+        Self::with(relay, media, blobs).await
+    }
+
+    /// With the tests' relay for its relay. The media server is still the world's own.
+    async fn on(relay: &str) -> Result<Self, String> {
+        Self::with(Relay::Tests(relay.to_owned()), 0, Kept::new()).await
+    }
+
+    async fn with(relay: Relay, media: u16, blobs: Kept) -> Result<Self, String> {
         Ok(Self {
-            relay: TestRelay::start_with(relay, events).await,
+            relay,
             media_server: MediaServer::start_with(media, blobs)
                 .await
                 .map_err(|error| format!("the world's media server did not start: {error}"))?,
@@ -352,9 +388,21 @@ impl World {
         Ok(world)
     }
 
+    /// A world of the scenario `alone` on the tests' relay, which is on this machine in a process of its own. The
+    /// worlds of other dev hosts are on it too: each is one person's app, as the end-to-end scenarios have them
+    /// (docs/e2e.md).
+    pub(crate) async fn alone_on(relay: &str, options: Options) -> Result<Self, String> {
+        let world = Self::filled(Shared::on(relay).await?, scenarios::ALONE, options).await?;
+        world.settle().await?;
+        Ok(world)
+    }
+
     /// The world in that state of a scenario, before the page's device has the settings its address names.
     async fn built(state: &str, options: Options) -> Result<Self, String> {
-        let shared = Shared::start().await?;
+        Self::filled(Shared::start().await?, state, options).await
+    }
+
+    async fn filled(shared: Shared, state: &str, options: Options) -> Result<Self, String> {
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
         let page = Person::start("me", &shared, told, options.clone()).await?;
@@ -407,7 +455,7 @@ impl World {
         let world = Self::built(state, Options::of_a_snapshot_s_builder()).await?;
         let shared = world.shared().take().ok_or("a world that ended")?;
         let ports = shared.ports()?;
-        let events = shared.relay.events().await;
+        let events = shared.relay.events().await?;
         let blobs = shared.media_server.kept();
         // Closed first: what an app keeps is whole on the disk once its runtime has shut down.
         for person in world.everybody() {

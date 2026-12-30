@@ -8,6 +8,9 @@
 //! | `GET /worlds/<id>/avatar/…`, `/sticker/…`, `/attachment/…` | What the three URI schemes answer in the app |
 //! | `DELETE /worlds/<id>` | Ends the world |
 //!
+//! A dev host that was started on the tests' relay ([`serve_on`]) makes worlds of the scenario `alone` only, each on
+//! that relay and not on one of its own, and from no snapshot.
+//!
 //! The page chooses the id, so that it knows the addresses of its pictures before the world is made. The id is the
 //! world's secret: who knows it is its page.
 
@@ -70,6 +73,8 @@ struct Host {
     worlds: Mutex<HashMap<String, Made>>,
     /// By a scenario's state and the slot's number.
     slots: Mutex<HashMap<(String, u64), Arc<Slot>>>,
+    /// The tests' relay, when every world is on it and none has its own.
+    relay: Option<String>,
 }
 
 impl Host {
@@ -96,9 +101,10 @@ impl Host {
         let world = made
             .get_or_init(|| async {
                 new = true;
-                let world = match slot {
-                    Some(slot) => self.of_slot(id, scenario, options, slot).await,
-                    None => World::make(scenario, options).await,
+                let world = match (&self.relay, slot) {
+                    (Some(relay), slot) => on_the_tests_relay(relay, scenario, options, slot).await,
+                    (None, Some(slot)) => self.of_slot(id, scenario, options, slot).await,
+                    (None, None) => World::make(scenario, options).await,
                 };
                 world.map(Arc::new)
             })
@@ -162,6 +168,26 @@ impl Host {
     }
 }
 
+/// A world of a dev host on the tests' relay. The other scenarios put people on a relay of the world's own, and a
+/// snapshot keeps what that relay stored.
+async fn on_the_tests_relay(
+    relay: &str,
+    scenario: &str,
+    options: Options,
+    slot: Option<u64>,
+) -> Result<World, String> {
+    if scenario != scenarios::ALONE {
+        return Err(format!(
+            "a dev host on the tests' relay makes the scenario \"{}\" only, not \"{scenario}\"",
+            scenarios::ALONE
+        ));
+    }
+    if slot.is_some() {
+        return Err("a dev host on the tests' relay has no snapshots".to_owned());
+    }
+    World::alone_on(relay, options).await
+}
+
 /// Serves until the listener fails. Give it a listener on this machine's own address.
 pub async fn serve(listener: TcpListener) -> io::Result<()> {
     serve_until(listener, std::future::pending()).await
@@ -169,7 +195,29 @@ pub async fn serve(listener: TcpListener) -> io::Result<()> {
 
 /// Serves until `ended` is, or the listener fails, and then ends every world.
 pub async fn serve_until(listener: TcpListener, ended: impl Future<Output = ()>) -> io::Result<()> {
-    let host = Arc::new(Host::default());
+    serve_on(listener, ended, None).await
+}
+
+/// The same, with every world on that relay when one is given: the tests' relay, `ws://127.0.0.1:<port>`, which is in
+/// a process of its own and has the worlds of other dev hosts on it too. That is how the end-to-end scenarios have
+/// two people (docs/e2e.md): a dev host each. A relay that is not on this machine is refused: nothing a world does
+/// is published.
+pub async fn serve_on(
+    listener: TcpListener,
+    ended: impl Future<Output = ()>,
+    relay: Option<String>,
+) -> io::Result<()> {
+    if let Some(relay) = &relay {
+        let local = relay.strip_prefix("ws://").is_some_and(is_this_machine);
+        if !local {
+            let why = format!("the dev host uses a relay on this machine only, not {relay}");
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+        }
+    }
+    let host = Arc::new(Host {
+        relay,
+        ..Host::default()
+    });
     let served = tokio::select! {
         served = accept(listener, host.clone()) => served,
         () = ended => Ok(()),

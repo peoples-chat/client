@@ -200,6 +200,7 @@
         "nostr",
         "pc-domain",
         "pc-marmot",
+        "pc-testkit",
         "serde_json",
         "specta-typescript",
         "tauri",
