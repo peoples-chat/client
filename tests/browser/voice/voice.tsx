@@ -67,7 +67,7 @@ function Pane({ scopeId }: { scopeId: string }) {
   const timeline = useRef<TimelineHandle>(null);
   const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: false });
   const actions = useMessageActions(acting.bubble);
-  const media = useMedia({ open: acting.open, scopeId, accountIdHex: self, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
+  const media = useMedia({ open: acting.open, scopeId, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const mediaEnabled = !params.has("no-media");
   const attachments = useAttachments({ composing, scopeId, groupIdHex, mediaEnabled });
   const showLatest = () => timeline.current?.showLatest();

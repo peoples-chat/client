@@ -32,7 +32,7 @@ async function show(events: FakeEvent[]) {
   const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, showMessage: vi.fn() });
+    const media = useMedia({ open, scopeId, groupIdHex, showMessage: vi.fn() });
     const { attachments, photos, text } = media;
     return (
       <>

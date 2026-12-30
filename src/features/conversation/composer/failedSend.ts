@@ -8,7 +8,6 @@ import { toasts } from "../../../ui";
 import { outgoingIdOf, type OutgoingStore } from "../attach/outgoing";
 import { type ComposerModel, isScopeClosed } from "./model";
 import { pendingIdOf } from "./optimistic";
-import { sendStatus } from "./sendStatus";
 
 export const deliveryAttempts = 6;
 export const deliveryDelay = 2500;
@@ -75,7 +74,7 @@ async function retryOutgoing({ outgoing, canSend }: Place, id: string) {
 
 function shownStatus({ messages }: Place, messageIdHex: string) {
   const row = messages().find(({ timeline }) => timeline.messageIdHex === messageIdHex);
-  return row && sendStatus(row.timeline);
+  return row?.timeline.delivery;
 }
 
 /** The status MDK has for it now, which the window may not show yet. Undefined for a row that is in neither. */
@@ -84,7 +83,7 @@ async function currentStatus(place: Place, messageIdHex: string) {
   try {
     const page = await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: tailLength }));
     const row = page.messages.find((message) => message.messageIdHex === messageIdHex);
-    if (row) return sendStatus(row);
+    if (row) return row.delivery;
   } catch {
     // The window still says something.
   }

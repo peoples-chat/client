@@ -10,7 +10,7 @@ import { singleLine } from "../../chats/text";
 import { Composer } from "../composer/Composer";
 import type { GroundKind } from "../page/ground";
 import { usePage } from "../page/usePage";
-import { isMine, mediaLabel, nameOf } from "../messages/rules";
+import { mediaLabel, nameOf } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { inThread, placementText, threadMessages } from "./rules";
@@ -21,8 +21,6 @@ const noIdentities: ReadonlyMap<string, ConversationIdentity> = new Map();
 
 export interface ThreadViewProps {
   threads: Threads & { current: string };
-  /** The account that looks: the bar names its own root "You". */
-  ownAccountIdHex: string;
   /** The messages as the timeline shows them. */
   open: OpenConversation;
   renderMessage: (row: TimelineRow) => ReactNode;
@@ -31,7 +29,7 @@ export interface ThreadViewProps {
   ground?: GroundKind;
 }
 
-export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage, renderRoot, ground = "direct" }: ThreadViewProps) {
+export function ThreadView({ threads, open, renderMessage, renderRoot, ground = "direct" }: ThreadViewProps) {
   const t = useT();
   const { current, placement, depth } = threads;
   const { window } = open.state;
@@ -118,7 +116,7 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
         </h2>
         {root && (
           <span className="thread-summary" data-testid="thread-summary">
-            {summary(root, identities, own, t)}
+            {summary(root, identities, t)}
           </span>
         )}
       </div>
@@ -148,11 +146,10 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
 function summary(
   root: ConversationMessage,
   identities: ReadonlyMap<string, ConversationIdentity>,
-  own: string,
   t: ReturnType<typeof useT>,
 ) {
   const { timeline } = root;
-  const name = isMine(timeline, own) ? t("chats.you") : nameOf(timeline.sender, identities, t);
+  const name = timeline.mine ? t("chats.you") : nameOf(timeline.sender, identities, t);
   if (timeline.deleted) return `${name}: ${t("messages.deleted")}`;
   const text = singleLine(timeline.plaintext.split(/[\n\r]/u).find((line) => line.trim() !== "") ?? "", 120);
   return `${name}: ${text || mediaLabel(timeline.media, t)}`;

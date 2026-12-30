@@ -11,7 +11,6 @@ import { Icon } from "../../../ui";
 import type { ExtraAction } from "../actions/useActing";
 import type { ComposerSource } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
-import { isMine } from "../messages/rules";
 import type { TimelineHandle, TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { createThreadComposer, type ThreadComposerModel, threadOutline } from "./model";
@@ -25,7 +24,6 @@ export interface ThreadsOptions {
   open: OpenConversation;
   scopeId: string;
   groupIdHex: string;
-  accountIdHex: string;
   timeline: RefObject<TimelineHandle | null>;
 }
 
@@ -50,7 +48,7 @@ export interface Threads {
   heading: RefObject<HTMLHeadingElement | null>;
 }
 
-export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex, timeline }: ThreadsOptions): Threads {
+export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: ThreadsOptions): Threads {
   const backend = useBackend();
   const [stack, setStack] = useState<readonly string[]>([]);
   /** The root of the thread that was left: it is shown, and its count of answers has the focus. */
@@ -133,7 +131,7 @@ export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex,
         if (button) chips.current.set(id, button);
         else chips.current.delete(id);
       };
-      return <RepliesChip row={row} count={count} mine={isMine(row, accountIdHex)} onOpen={() => push(id)} register={register} />;
+      return <RepliesChip row={row} count={count} mine={row.mine} onOpen={() => push(id)} register={register} />;
     },
     composer: {
       model,

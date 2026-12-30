@@ -3,11 +3,10 @@
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (the record of a staged send)
 // What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place. A media message on
 // its way (#1080) has its row here too.
-import type { ConversationMessage } from "../../../backend/backend";
+import type { ConversationMessage, MessageContent } from "../../../backend/backend";
 import type { ConversationState } from "../../../backend/conversation";
 import { type Outgoing, outgoingIdOf, outgoingRowId } from "../attach/outgoing";
 import { plainMessageBody } from "../messages/plainBody";
-import { sendStatus } from "./sendStatus";
 
 export type SendPhase =
   | "pending"
@@ -32,6 +31,8 @@ export interface PendingSend {
   /** Milliseconds, for its place among the media messages on their way (#1080). */
   order?: number;
   phase: SendPhase;
+  /** What its row shows until the core's takes its place: a place or a person that was shared, else a text. */
+  content?: MessageContent;
 }
 
 let lastOrder = 0;
@@ -110,6 +111,9 @@ function rowOf(
       body: plainMessageBody(send.shown),
       kind: 9,
       tags: [],
+      content: send.content ?? { type: "text" },
+      mine: true,
+      delivery: send.phase === "failed" ? "failed" : "sending",
       sticker: null,
       timelineAt: send.sentAt,
       receivedAt: send.sentAt,
@@ -122,6 +126,7 @@ function rowOf(
             plaintext: target.timeline.plaintext,
             body: target.timeline.body,
             kind: target.timeline.kind,
+            content: target.timeline.content,
             sticker: target.timeline.sticker,
             media: target.timeline.media,
             deleted: target.timeline.deleted,
@@ -166,7 +171,7 @@ export type Deliveries = ReadonlyMap<string, "sending" | "sent">;
 export function undelivered(deliveries: Deliveries, messages: readonly ConversationMessage[]): Deliveries {
   if (deliveries.size === 0) return deliveries;
   const sent = new Set(
-    messages.filter(({ timeline }) => sendStatus(timeline) === "sent").map(({ timeline }) => timeline.messageIdHex),
+    messages.filter(({ timeline }) => timeline.delivery === "sent").map(({ timeline }) => timeline.messageIdHex),
   );
   const left = new Map([...deliveries].filter(([id, status]) => status === "sending" || !sent.has(id)));
   return left.size === deliveries.size ? deliveries : left;
@@ -178,10 +183,16 @@ export function withDeliveries(window: ConversationState, deliveries: Deliveries
   const messages = window.messages.map((message) => {
     const { timeline } = message;
     const status = deliveries.get(timeline.messageIdHex);
-    if (status === undefined || sendStatus(timeline) === "sent") return message;
+    if (status === undefined || timeline.delivery === "sent") return message;
     return {
       ...message,
-      timeline: { ...timeline, invalidationStatus: null, sourceMessageIdHex: null, recipientConfirmed: status === "sent" },
+      timeline: {
+        ...timeline,
+        delivery: status,
+        invalidationStatus: null,
+        sourceMessageIdHex: null,
+        recipientConfirmed: status === "sent",
+      },
     };
   });
   return { ...window, messages };

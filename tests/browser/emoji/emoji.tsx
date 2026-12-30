@@ -44,9 +44,9 @@ function Pane({ scopeId }: { scopeId: string }) {
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
   const composer = useRef<ComposerHandle>(null);
-  const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing, composer });
+  const emoji = useEmoji({ scopeId, groupIdHex, composing, composer });
   const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: true, emojiPicker: emoji.emojiPicker });
-  const media = useMedia({ open: acting.open, scopeId, accountIdHex: self, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
+  const media = useMedia({ open: acting.open, scopeId, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const actions = useMessageActions(acting.bubble);
   const message = (row: TimelineRow) => (
     <Message

@@ -7,15 +7,12 @@ import { answeredError } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { asRuntimeError } from "../../../runtime/runtimeError";
-import { compareKeys, groupSystemKind, type OrderKey, orderKey } from "../timeline/downArrow";
+import { isText } from "../messages/rules";
+import { compareKeys, type OrderKey, orderKey } from "../timeline/downArrow";
 
 export const coalescingDelay = 100;
 /** A message just sent has no row to mark for a moment, and nothing else would try again. */
 export const maxFailedAttempts = 5;
-
-const chatKind = 9;
-const pollKind = 1068;
-const threadKind = 1111;
 
 interface Watermark {
   messageIdHex: string;
@@ -33,11 +30,11 @@ interface UnplacedMarker {
 /** An own message that was not delivered has no place in the order yet. */
 const isUndelivered = ([rank]: OrderKey) => rank === 2;
 
-/** Chat messages, polls, thread messages with a parent, and what the group system says. Not what is deleted. */
+/** Chat messages, polls, thread messages, and what the group system says. Not what is deleted. */
 export function canBeMarked({ timeline }: ConversationMessage): boolean {
   if (timeline.deleted || isUndelivered(orderKey(timeline))) return false;
-  if (timeline.kind === threadKind) return timeline.thread !== null;
-  return [chatKind, pollKind, groupSystemKind].includes(timeline.kind);
+  const { content } = timeline;
+  return isText(content) || content.type === "poll" || content.type === "system";
 }
 
 /** The newest of the messages that can be marked. */

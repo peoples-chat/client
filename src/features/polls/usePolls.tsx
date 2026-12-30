@@ -61,11 +61,10 @@ export function usePolls(options: PollsOptions): Polls {
         backend,
         scopeId,
         groupIdHex,
-        ownAccountIdHex: accountIdHex,
         messages: () => conversation.state().window?.messages ?? [],
         canSend: () => latest.current.canSend,
       }),
-    [backend, scopeId, groupIdHex, accountIdHex, conversation],
+    [backend, scopeId, groupIdHex, conversation],
   );
   const pending = useSyncExternalStore(model.subscribe, model.pending);
   const messages = composing.open.state.window?.messages;
@@ -105,7 +104,7 @@ export function usePolls(options: PollsOptions): Polls {
           poll={row.poll}
           members={composing.open.state.window?.header.memberCount ?? null}
           pending={pending.get(row.messageIdHex) ?? null}
-          onVote={canSend && reached(row, accountIdHex) ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
+          onVote={canSend && reached(row) ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
           onViewVotes={offersVotes(row) ? () => showVotes(row) : undefined}
         />
       ),

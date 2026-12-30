@@ -4,7 +4,13 @@
 // (restoring the draft, the Send tap, a refused size) and OutgoingSendSizeRejection.swift (ConversationSendRecovery)
 // What is written in one conversation, its draft in MDK, and the messages on their way. It outlives the screen: what was
 // sent is still sent when the reader leaves.
-import type { Backend, ConversationMessage, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../../backend/backend";
+import type {
+  Backend,
+  ConversationMessage,
+  MessageContent,
+  SelectedMessageDraft,
+  SelectedMessageDraftAttachment,
+} from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { presentError, t, userFacingError } from "../../../i18n";
@@ -353,9 +359,10 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
 
   const canStage = () => state.pending.filter(({ phase }) => phase !== "failed").length < maxPending;
 
-  function staged(text: string, shown: string, replyTo: string | null): PendingSend {
+  function staged(text: string, shown: string, replyTo: string | null, content?: MessageContent): PendingSend {
     const token = newToken();
     return {
+      ...(content && { content }),
       id: token,
       clientToken: token,
       text,
@@ -508,9 +515,9 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
      * Sends a text another feature made, as an answer to the message being answered, as White Noise's
      * `sendPreparedComposerText` does for a shared location. What is typed stays in the composer. False when nothing was sent.
      */
-    sendText(text: string, canSend: boolean): boolean {
+    sendText(text: string, canSend: boolean, content?: MessageContent): boolean {
       if (!canSend || state.draft === "loading" || !canStage() || text === "" || !admitsText(text)) return false;
-      const send = staged(text, text, state.replyTo);
+      const send = staged(text, text, state.replyTo, content);
       if (state.replyTo !== null) edited({ replyTo: null });
       set({ pending: [...state.pending, send] });
       void queue.enqueue(() => admit(send, false, () => sendDirectly(send)));

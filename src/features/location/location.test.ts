@@ -3,7 +3,7 @@
 // whitenoise-android/…/share/LocationShare.kt (the `Location: …maps?q=` form, which only Android parses)
 // What a shared location is on the wire, which messages are one, and where "Open in maps" goes.
 import { describe, expect, it } from "vitest";
-import { coordinateLine, locationText, mapsUrl, parseLocation } from "./location";
+import { coordinateLine, locationText, mapsUrl, parseLocation, placeOf } from "./location";
 
 const berlin = { latitude: 52.520008, longitude: 13.404954 };
 
@@ -21,7 +21,7 @@ describe("a shared location as sent", () => {
   });
 
   it("is said as its coordinates", () => {
-    expect(coordinateLine(berlin)).toBe("52.520008, 13.404954");
+    expect(coordinateLine(placeOf(berlin))).toBe("52.520008, 13.404954");
   });
 });
 
@@ -70,8 +70,8 @@ describe("a message that is a location", () => {
 
 describe("Open in maps", () => {
   it("opens Apple Maps on an iPhone, the chosen maps app on Android, and Google Maps on a computer", () => {
-    expect(mapsUrl(berlin, "ios")).toBe("https://maps.apple.com/?ll=52.520008,13.404954&q=52.520008,13.404954");
-    expect(mapsUrl(berlin, "android")).toBe("geo:52.520008,13.404954?q=52.520008,13.404954");
-    expect(mapsUrl(berlin, null)).toBe("https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954");
+    expect(mapsUrl(placeOf(berlin), "ios")).toBe("https://maps.apple.com/?ll=52.520008,13.404954&q=52.520008,13.404954");
+    expect(mapsUrl(placeOf(berlin), "android")).toBe("geo:52.520008,13.404954?q=52.520008,13.404954");
+    expect(mapsUrl(placeOf(berlin), null)).toBe("https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954");
   });
 });

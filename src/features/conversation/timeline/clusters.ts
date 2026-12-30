@@ -3,7 +3,6 @@
 // whitenoise-ios/whitenoise-ios/Conversation/TimelineItem.swift (MessageClusterProjection)
 // Where a message is in a run of messages from one person.
 import type { ConversationMessage } from "../../../backend/backend";
-import { groupSystemKind } from "./downArrow";
 import { startOfDay, timestampOf } from "./days";
 
 export interface ClusterPosition {
@@ -13,16 +12,10 @@ export interface ClusterPosition {
 
 /** Seconds. A longer pause starts a new run. */
 const longestGap = 5 * 60;
-const agentOperationKind = 1202;
 
-/** The line of a call that is over (#997). */
-const callKind = 10;
-
-const isGroupable = ({ timeline }: ConversationMessage) =>
-  timeline.groupSystem === null &&
-  timeline.kind !== groupSystemKind &&
-  timeline.kind !== agentOperationKind &&
-  timeline.kind !== callKind;
+/** A line (a change of the group, what an agent did, a call that is over) and what shows nothing are in no run. */
+const isGroupable = ({ timeline: { groupSystem, content } }: ConversationMessage) =>
+  groupSystem === null && !["system", "agentOperation", "call", "hidden"].includes(content.type);
 
 /** All own messages are from one author, also those of a linked device. */
 const authorOf = ({ timeline }: ConversationMessage) =>

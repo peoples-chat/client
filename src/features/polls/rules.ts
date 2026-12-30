@@ -5,7 +5,6 @@
 import type { PollProjection, PollType, TimelineMessageRecord } from "../../backend/backend";
 import type { Translate } from "../../i18n";
 import { isLocalRow } from "../conversation/composer/optimistic";
-import { deliveryState } from "../conversation/messages/rules";
 import { messageBody } from "../conversation/messages/sanitize";
 
 /** MDK says whether it is open when it reads the row. One on the screen still closes at its deadline. */
@@ -49,8 +48,8 @@ export function optionState(optionId: string, poll: PollProjection, pending: rea
 }
 
 /** Whether the row got to the group, so that it can be voted in. */
-export const reached = (row: TimelineMessageRecord, own: string | null) =>
-  !row.deleted && !isLocalRow(row.messageIdHex) && !["sending", "failed"].includes(deliveryState(row, own));
+export const reached = (row: TimelineMessageRecord) =>
+  !row.deleted && !isLocalRow(row.messageIdHex) && row.delivery !== "sending" && row.delivery !== "failed";
 
 /** Nobody who voted is nobody to show. */
 export const offersVotes = (row: TimelineMessageRecord) => !row.deleted && (row.poll?.participants ?? 0) > 0;

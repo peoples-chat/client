@@ -236,7 +236,7 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
       if (!row || outgoing === null || state.deleting.has(id) || !canEdit(row, viewer())) return false;
       if (outgoing === row.plaintext) return true;
       setEdit(id, { text: outgoing, body, after: row.edit?.latestEditMessageIdHex ?? null });
-      const token = pendingEditToken(row, ownAccountIdHex);
+      const token = pendingEditToken(row);
       try {
         if (token === null) await unwrap(commands.editMessage(scopeId, groupIdHex, id, outgoing));
         else await unwrap(commands.editLocalMessageWithClientToken(scopeId, groupIdHex, token, outgoing, [], newToken()));

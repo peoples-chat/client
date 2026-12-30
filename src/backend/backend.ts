@@ -15,6 +15,9 @@ import {
 import type { WallBackend } from "./wall";
 
 export type {
+  AgentOperation,
+  AgentStatus_Serialize as AgentStatus,
+  MessageContent_Serialize as MessageContent,
   AccountDevicesActivation,
   AccountDevicesBlock,
   AccountDevicesBlocker,
@@ -147,6 +150,7 @@ export type {
   CreatedIdentity_Serialize as CreatedIdentity,
   CreateGroupOptions_Deserialize as CreateGroupOptions,
   DefaultRelayLists,
+  Delivery,
   DeviceGroupMoveSibling,
   DeviceGroupMoveState,
   DeviceGroupMoveView,

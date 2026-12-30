@@ -271,7 +271,7 @@ pub async fn timeline_messages(
         let page = open.runtime.timeline_messages_with_query(account, query)?;
         let withheld = Withheld::read(&open.runtime, account, folder.as_deref(), &owner)?;
         // Parsing the Markdown is work for this thread too.
-        Ok(TimelinePage::withholding(page, &withheld))
+        Ok(TimelinePage::withholding(page, &withheld, &owner))
     })
     .await?;
     Ok(page)

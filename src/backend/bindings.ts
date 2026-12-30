@@ -1794,6 +1794,22 @@ export type AccountsChanged_Serialize = {
 	list: AccountList_Serialize,
 };
 
+/**  What kind of thing an agent did. */
+export type AgentOperation = "toolCall" | "approval" | "hook" | "handoff" | "delivery" | "other";
+
+/**  How far an agent got. */
+export type AgentStatus = AgentStatus_Serialize | AgentStatus_Deserialize;
+
+/**  How far an agent got. */
+export type AgentStatus_Deserialize = { state: "thinking" } | 
+/**  The status as the agent said it. */
+{ state: "working"; label?: string | null } | { state: "done" } | { state: "other"; label?: string | null };
+
+/**  How far an agent got. */
+export type AgentStatus_Serialize = { state: "thinking" } | 
+/**  The status as the agent said it. */
+{ state: "working"; label: string | null } | { state: "done" } | { state: "other"; label: string | null };
+
 /**  The airtime the app may use for the user's messages in any hour, and what it used in the last one. */
 export type AirtimeView = AirtimeView_Serialize | AirtimeView_Deserialize;
 
@@ -4022,6 +4038,9 @@ export type DefaultRelayLists = {
 
 /**  Who deleted a message. Means something only for a deleted one. */
 export type DeletionSource = "unknown" | "author" | "admin";
+
+/**  How far a message got. One that another device of the account sent is sent, unless it was invalidated. */
+export type Delivery = "received" | "sending" | "sent" | "failed";
 
 export type DesktopError = {
 	code: DesktopErrorCode,
@@ -6330,6 +6349,81 @@ export type MessageBody_Serialize = {
 	/**  The first public event the message names. */
 	previewReference: PreviewReference_Serialize | null,
 };
+
+/**  What a message is, as it is drawn. */
+export type MessageContent = MessageContent_Serialize | MessageContent_Deserialize;
+
+/**  What a message is, as it is drawn. */
+export type MessageContent_Deserialize = 
+/**  A text, with or without attachments or a sticker. Its words are in `body`. */
+{ type: "text" } | 
+/**  A text that is nothing but a place. The coordinates have a dot and six decimals. */
+{ type: "location"; latitude: string; longitude: string } | 
+/**  A text that is nothing but a person. */
+{ type: "contact"; accountIdHex: string; npub: string } | 
+/**  A text that is a GIF at GIPHY. It is loaded only when the reader asks for it. */
+{ type: "remoteGif"; url: string; 
+/**  Who made it. */
+attribution?: string | null; 
+/**  A film or WebP of an older app cannot be had without GIPHY's key. */
+playable: boolean } | 
+/**  Its question and answers are in `poll`; none there is a poll that cannot be shown. */
+{ type: "poll" } | 
+/**  What an agent does, in a bubble. */
+{ type: "agentActivity"; text: string; status: AgentStatus_Deserialize } | 
+/**  What an agent did, as a line. */
+{ type: "agentOperation"; text: string; label?: string | null; operation: AgentOperation } | 
+/**  A change of the group, as a line. What changed is in `groupSystem`. */
+{ type: "system" } | 
+/**  A call that is over, as a line, when the message has a `call`. */
+{ type: "call" } | 
+/**  An event of another app: a card that says so, and the event itself. */
+{ type: "unsupported"; kind: number; title?: string | null; summary?: string | null; 
+/**  The event as Nostr writes it, a tag on each line. It is not signed. */
+json: string } | 
+/**  What is no longer there to show. `deletionSource` says who took it away. */
+{ type: "deleted" } | 
+/**
+ *  Nothing is drawn: a reaction, a deletion or an edit is in another message, and an agent's event that cannot be read
+ *  says nothing.
+ */
+{ type: "hidden" };
+
+/**  What a message is, as it is drawn. */
+export type MessageContent_Serialize = 
+/**  A text, with or without attachments or a sticker. Its words are in `body`. */
+{ type: "text" } | 
+/**  A text that is nothing but a place. The coordinates have a dot and six decimals. */
+{ type: "location"; latitude: string; longitude: string } | 
+/**  A text that is nothing but a person. */
+{ type: "contact"; accountIdHex: string; npub: string } | 
+/**  A text that is a GIF at GIPHY. It is loaded only when the reader asks for it. */
+{ type: "remoteGif"; url: string; 
+/**  Who made it. */
+attribution: string | null; 
+/**  A film or WebP of an older app cannot be had without GIPHY's key. */
+playable: boolean } | 
+/**  Its question and answers are in `poll`; none there is a poll that cannot be shown. */
+{ type: "poll" } | 
+/**  What an agent does, in a bubble. */
+{ type: "agentActivity"; text: string; status: AgentStatus_Serialize } | 
+/**  What an agent did, as a line. */
+{ type: "agentOperation"; text: string; label: string | null; operation: AgentOperation } | 
+/**  A change of the group, as a line. What changed is in `groupSystem`. */
+{ type: "system" } | 
+/**  A call that is over, as a line, when the message has a `call`. */
+{ type: "call" } | 
+/**  An event of another app: a card that says so, and the event itself. */
+{ type: "unsupported"; kind: number; title: string | null; summary: string | null; 
+/**  The event as Nostr writes it, a tag on each line. It is not signed. */
+json: string } | 
+/**  What is no longer there to show. `deletionSource` says who took it away. */
+{ type: "deleted" } | 
+/**
+ *  Nothing is drawn: a reaction, a deletion or an edit is in another message, and an agent's event that cannot be read
+ *  says nothing.
+ */
+{ type: "hidden" };
 
 /**
  *  What a save does with one attachment the draft has. One it does not name stays. A save makes no new ones: their bytes
@@ -9143,6 +9237,11 @@ export type TimelineMessageRecord_Deserialize = {
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
+	/**  What the message is, as it is drawn. Read it, not `kind`. */
+	content: MessageContent_Deserialize,
+	/**  The account's own, also from another of its devices. */
+	mine: boolean,
+	delivery: Delivery,
 	sticker?: StickerRef | null,
 	timelineAt: number,
 	/**  When this device saw the message. */
@@ -9194,6 +9293,11 @@ export type TimelineMessageRecord_Serialize = {
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
+	/**  What the message is, as it is drawn. Read it, not `kind`. */
+	content: MessageContent_Serialize,
+	/**  The account's own, also from another of its devices. */
+	mine: boolean,
+	delivery: Delivery,
 	sticker: StickerRef | null,
 	timelineAt: number,
 	/**  When this device saw the message. */
@@ -9259,6 +9363,8 @@ export type TimelineReplyPreview_Deserialize = {
 	/**  What a bubble draws of the text. */
 	body: MessageBody_Deserialize,
 	kind: number,
+	/**  What the message is, as for the row itself. */
+	content: MessageContent_Deserialize,
 	sticker?: StickerRef | null,
 	media: MediaAttachmentOutcome_Deserialize[],
 	deleted: boolean,
@@ -9277,6 +9383,8 @@ export type TimelineReplyPreview_Serialize = {
 	/**  What a bubble draws of the text. */
 	body: MessageBody_Serialize,
 	kind: number,
+	/**  What the message is, as for the row itself. */
+	content: MessageContent_Serialize,
 	sticker: StickerRef | null,
 	media: MediaAttachmentOutcome_Serialize[],
 	deleted: boolean,

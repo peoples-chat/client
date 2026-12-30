@@ -7,11 +7,11 @@
 import { openMaps } from "../../backend/external";
 import { useT } from "../../i18n";
 import { Icon, toasts } from "../../ui";
-import { coordinateLine, mapsUrl, type SharedLocation } from "./location";
+import { coordinateLine, mapsUrl, type Place } from "./location";
 import "./location.css";
 import type { PhoneSystem } from "../../backend/backend";
 
-export function LocationCard({ location, phone }: { location: SharedLocation; phone: PhoneSystem | null }) {
+export function LocationCard({ location, phone }: { location: Place; phone: PhoneSystem | null }) {
   const t = useT();
   const open = async () => {
     if (!(await openMaps(mapsUrl(location, phone)))) toasts.error({ title: t("location.open-failed") });

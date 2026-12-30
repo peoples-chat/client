@@ -448,6 +448,7 @@ function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
     plaintext,
     body,
     kind,
+    content: timeline.content,
     sticker: null,
     media: [],
     deleted: false,
@@ -497,6 +498,10 @@ function message(
       body: plain(plaintext),
       kind: 9,
       tags: [],
+      // As the core says it: `viewed` (./content.ts) says it again when a window or a page is sent.
+      content: { type: "text" },
+      mine: sender === accountIdHex,
+      delivery: sender === accountIdHex ? "sent" : "received",
       sticker: null,
       timelineAt,
       receivedAt: timelineAt,

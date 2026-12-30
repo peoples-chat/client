@@ -8,7 +8,7 @@
 import type { ForwardedAttachment, MediaAttachmentOutcome, PresentedChatRow, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import { resolveEmoji } from "../../emoji/customEmoji";
-import { messageKind } from "../messages/rules";
+import { isText } from "../messages/rules";
 
 /** iOS: the most messages one forward takes. */
 export const maxForwardCount = 30;
@@ -28,7 +28,7 @@ export function contentMedia(row: Pick<TimelineMessageRecord, "media" | "tags">)
 /** Text, a captioned attachment and an attachment alone all forward. Not a poll, nor what was deleted. */
 export function canForward(row: TimelineMessageRecord): boolean {
   return (
-    messageKind(row) === "chat" &&
+    isText(row.content) &&
     !row.deleted &&
     isMessageId(row.messageIdHex) &&
     (row.plaintext.trim() !== "" || contentMedia(row).length > 0)

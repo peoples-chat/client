@@ -38,7 +38,7 @@ export function InfoSheet({
   }, [disappears]);
 
   // What is not known is left out, not called "Unknown".
-  const { delivery, route } = messageDetails(message, acting.viewer.ownAccountIdHex, locale, t);
+  const { delivery, route } = messageDetails(message, locale, t);
   const expiry = disappears ? expiryText(timeline, now, locale, t) : null;
   return (
     <Sheet title={t("messageActions.info-title")} onClose={onClose} data-testid="message-info">

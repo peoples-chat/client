@@ -30,7 +30,7 @@ export interface Composing {
   onVisible: (messageIds: string[]) => void;
   /** The scope's media messages on their way (#1080). */
   outgoing: OutgoingStore;
-  /** A message whose `sendStatus` is `failed`, by its id in `open`. */
+  /** A message whose `delivery` is `failed`, by its id in `open`. */
   retry: (messageIdHex: string) => Promise<void>;
   /** `deleteForMe` hides it here when it turns out to be no failed send any more. */
   discard: (messageIdHex: string, deleteForMe: (messageIdHex: string) => void) => Promise<void>;

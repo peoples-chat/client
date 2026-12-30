@@ -548,6 +548,7 @@ describe("what a blocked person wrote", () => {
             plaintext: "Buy cheap watches",
             body: tokens("Buy cheap watches"),
             kind: 9,
+            content: { type: "text" },
             sticker: null,
             media: [],
             deleted: false,

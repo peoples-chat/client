@@ -67,7 +67,7 @@ function Pane({ scopeId }: { scopeId: string }) {
         </h2>
       </PaneHeader>
       <div className="conversation" data-testid="conversation">
-        <ThreadView threads={threads} ownAccountIdHex={self} open={open} renderMessage={() => null} renderRoot={() => null} />
+        <ThreadView threads={threads} open={open} renderMessage={() => null} renderRoot={() => null} />
         <ThreadComposer threads={threads} />
       </div>
     </>

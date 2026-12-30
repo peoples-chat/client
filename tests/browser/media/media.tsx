@@ -97,7 +97,6 @@ function Pane({ scopeId }: { scopeId: string }) {
   const media = useMedia({
     open: acting.open,
     scopeId,
-    accountIdHex: self,
     groupIdHex,
     showMessage: (id) => timeline.current?.showMessage(id),
     deleteFlow: acting.deleteFlow,

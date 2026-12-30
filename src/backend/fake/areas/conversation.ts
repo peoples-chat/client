@@ -19,6 +19,7 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
+import { sayIn } from "../content";
 import { shownRows, withheldOf } from "../withheld";
 
 const FIRST_ROWS = 50;
@@ -68,7 +69,10 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
   /** A chat as the account sees it: without what it deleted for itself and what the people it blocked wrote. */
   const chatOf = (accountIdHex: string, groupIdHex: string): FakeConversation | undefined => {
     const known = conversations.of(accountIdHex, groupIdHex);
-    return known && { ...known, messages: shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex)) };
+    if (!known) return undefined;
+    const shown = shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex));
+    for (const { timeline } of shown) sayIn(timeline, accountIdHex);
+    return { ...known, messages: shown };
   };
 
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);

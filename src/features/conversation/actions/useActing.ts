@@ -292,7 +292,7 @@ export function useActing(options: ActingOptions): Acting {
     editLast: () => {
       // Without the end of the conversation the last one here is not the latest.
       if (open.state.window?.hasMoreAfter) return;
-      const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline, t) && canEdit(timeline, viewer));
+      const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline) && canEdit(timeline, viewer));
       if (last) editing.begin(last.timeline);
     },
     deleteFlow: (found) => {

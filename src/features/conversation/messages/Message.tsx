@@ -6,7 +6,7 @@
 // chips follow whitenoise-android ui/conversation/reactions/ReactionPills.kt (no count on a single reaction).
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
-import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
+import type { Delivery, MessageContent, MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
 import { callLineView } from "../../calls/line";
 import { waitingKey } from "../../radio/rules";
 import { useT } from "../../../i18n";
@@ -26,12 +26,9 @@ import {
   agentEvent,
   collapsedLength,
   deletedText,
-  type DeliveryState,
-  deliveryState,
-  isMine,
+  isText,
   type LoadedMessage,
   mediaLabel,
-  messageKind,
   nameOf,
   needsReader,
   plainBody,
@@ -82,15 +79,21 @@ export interface MessageProps extends TimelineRow {
 
 export function Message(props: MessageProps) {
   const { timeline } = props.message;
-  const kind = messageKind(timeline);
-  if (kind === "control") return null;
-  if (kind === "groupSystem") return <SystemRow {...props} />;
-  if (kind === "call") return <CallLineRow {...props} />;
+  const { content } = timeline;
+  if (content.type === "hidden") return null;
+  if (content.type === "system") return <SystemRow {...props} />;
+  if (content.type === "call") return <CallLineRow {...props} />;
   return (
     <MessageActionsContext value={props.actions}>
-      {kind === "agentOperation" ? <AgentOperation {...props} /> : <Bubble {...props} kind={kind} />}
+      {content.type === "agentOperation" ? <AgentOperation {...props} /> : <Bubble {...props} kind={bubbleKind(content)} />}
     </MessageActionsContext>
   );
+}
+
+/** A deleted message is a chat message's bubble that says so. */
+function bubbleKind(content: MessageContent): BubbleKind {
+  if (content.type === "poll" || content.type === "agentActivity" || content.type === "unsupported") return content.type;
+  return isText(content) || content.type === "deleted" ? "chat" : "unsupported";
 }
 
 function SystemRow({ message, identities, ownAccountIdHex }: MessageProps) {
@@ -121,7 +124,7 @@ function CallLineRow({ message, ownAccountIdHex }: MessageProps) {
 
 function AgentOperation({ message: { timeline }, identities }: MessageProps) {
   const t = useT();
-  const event = agentEvent(timeline, t);
+  const event = agentEvent(timeline.content, t);
   if (!event) return null;
   return (
     <div className="message-operation" data-testid="agent-operation">
@@ -142,7 +145,6 @@ function Bubble({
   cluster,
   identities,
   showMessage,
-  ownAccountIdHex,
   group,
   actions,
   parts,
@@ -155,11 +157,9 @@ function Bubble({
   const t = useT();
   const { timeline: row } = message;
   const markdown = useMarkdown(row.body, identities);
-  const mine = isMine(row, ownAccountIdHex);
-  const state = deliveryState(row, ownAccountIdHex);
-  const agent = useMemo(() => (kind === "agentActivity" ? agentEvent(row, t) : null), [kind, row, t]);
+  const { mine, delivery: state } = row;
+  const agent = useMemo(() => agentEvent(row.content, t), [row.content, t]);
   const [spills, setSpills] = useState(false);
-  if (kind === "agentActivity" && !agent && !row.deleted) return null;
   // It travelled by radio (#1032); one of the user's that went neither way waits for a relay.
   const radio = message.radio ?? null;
   const waits = mine && state === "sending" && offline && radio === null && !row.deleted;
@@ -172,7 +172,7 @@ function Bubble({
   const failed = state === "failed" && !row.deleted;
   const onFailed = failed ? actions.showFailed : undefined;
   // What came by radio says so below every bubble (m-chat-radio).
-  const footer = showsFooter(row, state, cluster) || radio !== null;
+  const footer = showsFooter(row, cluster) || radio !== null;
   // The notice takes the place of the time, but not of what else is said there.
   const saysTime = footer && (!onFailed || row.edit !== null || row.hasReports);
   const emoji = standaloneEmoji(kind, row, quote !== null, markdown);
@@ -516,7 +516,7 @@ function Footer({
   waits,
 }: {
   row: TimelineMessageRecord;
-  state: DeliveryState;
+  state: Delivery;
   mine: boolean;
   mark: boolean;
   visible: boolean;

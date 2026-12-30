@@ -125,7 +125,7 @@ fn read_everything(
                 .first()
                 .map(|row| (row.timeline_at, row.message_id_hex.clone()));
             let json =
-                serde_json::to_string(&TimelinePage::withholding(page, &Withheld::default()))
+                serde_json::to_string(&TimelinePage::withholding(page, &Withheld::default(), ""))
                     .expect("serialise");
             answer += started.elapsed();
             bytes += json.len();

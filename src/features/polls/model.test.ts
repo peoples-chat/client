@@ -31,7 +31,7 @@ async function open({ poll = fakePoll(), overrides = {} as Partial<Commands>, se
   conversation.start();
   const place = { canSend: true };
   const messages = () => conversation.state().window?.messages ?? [];
-  const model = createPollModel({ backend, scopeId, groupIdHex, ownAccountIdHex: self, messages, canSend: () => place.canSend });
+  const model = createPollModel({ backend, scopeId, groupIdHex, messages, canSend: () => place.canSend });
   conversation.subscribe(() => model.observe(messages()));
   await pass();
   const shown = () => messages().find(({ timeline }) => timeline.messageIdHex === id)?.timeline.poll;

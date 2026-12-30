@@ -10,7 +10,7 @@ import type { FakeEvent } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
 import { newKeys } from "../../../backend/fake/fixtures";
 import type { TimelineMessageRecord } from "../../../backend/backend";
-import { setLanguage, t } from "../../../i18n";
+import { setLanguage } from "../../../i18n";
 import { isBubble } from "../actions/rules";
 import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
@@ -650,7 +650,7 @@ describe("lines and cards", () => {
     for (const row of lines) {
       expect(row.closest("[data-testid=timeline-row]")?.querySelector("[data-testid=message]")).toBeNull();
     }
-    expect(isBubble({ kind: 10 } as TimelineMessageRecord, t)).toBe(false);
+    expect(isBubble({ content: { type: "call" } } as TimelineMessageRecord)).toBe(false);
   });
 
   it("show what is left of a message as other features draw it", async () => {

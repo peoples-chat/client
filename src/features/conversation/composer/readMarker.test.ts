@@ -160,11 +160,11 @@ test("what counts as read", async () => {
   const message = window().messages[0] as ConversationMessage;
   const like = (change: Partial<ConversationMessage["timeline"]>) => canBeMarked({ ...message, timeline: { ...message.timeline, ...change } });
   expect(like({})).toBe(true);
-  expect(like({ kind: 1068 })).toBe(true);
-  expect(like({ kind: 1210 })).toBe(true);
-  expect(like({ kind: 1111 })).toBe(false);
-  expect(like({ kind: 1111, thread: {} as never })).toBe(true);
-  expect(like({ kind: 1202 })).toBe(false);
+  expect(like({ content: { type: "location", latitude: "1.000000", longitude: "2.000000" } })).toBe(true);
+  expect(like({ content: { type: "poll" } })).toBe(true);
+  expect(like({ content: { type: "system" } })).toBe(true);
+  expect(like({ content: { type: "agentActivity", text: "", status: { state: "done" } } })).toBe(false);
+  expect(like({ content: { type: "hidden" } })).toBe(false);
   expect(like({ deleted: true })).toBe(false);
   expect(like({ sourceMessageIdHex: null, sourceEpoch: null })).toBe(false);
 });

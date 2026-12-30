@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 import type { ConversationMessage } from "../../../backend/backend";
 import { blockTarget, declinePlan, hasMessage, inviterId, inviterName, showsNotInContacts } from "./rules";
 
+/** A row of `kind`, with what the core says it is (conversation/content.rs). */
 const row = (kind: number) =>
-  ({ timeline: { kind, thread: null, body: { blocks: [], truncated: false, parsed: false, links: [], previewLinks: [], previewReference: null } } }) as unknown as ConversationMessage;
+  ({
+    timeline: { content: kind === 1210 ? { type: "system" } : kind === 1068 ? { type: "poll" } : { type: "text" } },
+  }) as unknown as ConversationMessage;
 
 describe("what there is to read", () => {
   it("is messages, and not lines about the group", () => {

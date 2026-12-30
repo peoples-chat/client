@@ -11,6 +11,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
+    content::{Delivery, MessageContent, Row, content, delivery, is_mine},
     markdown::{MessageBody, message_body},
     media::{MediaAttachmentOutcome, timeline_media_outcomes},
 };
@@ -107,6 +108,8 @@ pub struct TimelineReplyPreview {
     pub body: MessageBody,
     #[specta(type = u32)]
     pub kind: u64,
+    /// What the message is, as for the row itself.
+    pub content: MessageContent,
     pub sticker: Option<StickerRef>,
     pub media: Vec<MediaAttachmentOutcome>,
     pub deleted: bool,
@@ -119,8 +122,20 @@ redact!(TimelineReplyPreview);
 
 impl From<app::TimelineReplyPreview> for TimelineReplyPreview {
     fn from(value: app::TimelineReplyPreview) -> Self {
+        let body = message_body(value.kind, &value.tags, &value.plaintext);
         Self {
-            body: message_body(value.kind, &value.tags, &value.plaintext),
+            content: content(&Row {
+                kind: value.kind,
+                deleted: value.deleted,
+                plaintext: &value.plaintext,
+                tags: &value.tags,
+                in_thread: value.thread.is_some(),
+                parsed: body.parsed,
+                message_id_hex: &value.message_id_hex,
+                sender: &value.sender,
+                timeline_at: 0,
+            }),
+            body,
             media: timeline_media_outcomes(value.media.as_ref(), value.source_epoch),
             sticker: native_sticker(value.kind, &value.tags, value.deleted).map(presented_sticker),
             message_id_hex: value.message_id_hex,
@@ -248,6 +263,11 @@ pub struct TimelineMessageRecord {
     pub kind: u64,
     /// Of a custom event all tags, of a chat message the `emoji` tags, else none.
     pub tags: Vec<MessageTag>,
+    /// What the message is, as it is drawn. Read it, not `kind`.
+    pub content: MessageContent,
+    /// The account's own, also from another of its devices.
+    pub mine: bool,
+    pub delivery: Delivery,
     pub sticker: Option<StickerRef>,
     #[specta(type = u32)]
     pub timeline_at: u64,
@@ -316,14 +336,18 @@ pub(super) fn custom_tags(row: &app::TimelineMessageRecord) -> Cow<'_, [Vec<Stri
     )
 }
 
-/// `trusted`: MDK recorded the row's change of the group itself.
+/// `trusted`: MDK recorded the row's change of the group itself. `own`: the account that reads it.
 pub(super) fn presented(
     row: &app::TimelineMessageRecord,
     trusted: bool,
     body: MessageBody,
     sticker: Option<app::AppStickerRef>,
+    own: Option<&str>,
 ) -> TimelineMessageRecord {
     TimelineMessageRecord {
+        content: content(&Row::of(row, body.parsed)),
+        mine: is_mine(&row.direction, &row.sender, own),
+        delivery: delivery(row, own),
         client_token: row.client_token.clone(),
         has_reports: row.has_reports,
         poll: row.poll.clone().map(Into::into),
@@ -358,10 +382,14 @@ pub(super) fn presented(
     }
 }
 
-/// A row outside a window. Nothing vouches for what it says of the group's changes, as a window's page does.
-pub fn timeline_record(row: &app::TimelineMessageRecord) -> TimelineMessageRecord {
+/// A row outside a window, as `own` reads it. Nothing vouches for what it says of the group's changes, as a window's page
+/// does.
+pub fn timeline_record(
+    row: &app::TimelineMessageRecord,
+    own: Option<&str>,
+) -> TimelineMessageRecord {
     let body = message_body(row.kind, &row.tags, &row.plaintext);
-    presented(row, false, body, sticker(row))
+    presented(row, false, body, sticker(row), own)
 }
 
 #[cfg(test)]

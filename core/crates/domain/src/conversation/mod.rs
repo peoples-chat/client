@@ -3,6 +3,7 @@
 //! commands/conversation.rs. See docs/conversation.md.
 
 mod cache;
+pub mod content;
 pub mod emoji;
 pub mod forward;
 pub mod hidden;
@@ -18,6 +19,7 @@ mod timeline;
 mod window;
 pub mod withheld;
 
+pub use content::{AgentOperation, AgentStatus, Delivery, MessageContent};
 pub use markdown::{
     BodyBlock, BodyListItem, BodyMarker, BodyPart, BodyRun, LinkAction, LinkHost, LinkTarget,
     MarkdownAlignment, MarkdownAutolinkKind, MarkdownBlock, MarkdownCodeBlockKind,

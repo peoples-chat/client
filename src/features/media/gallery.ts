@@ -6,13 +6,13 @@
 import { AttachmentReadError } from "../../backend/attachments";
 import type { AttachmentEntry, AttachmentPageRead, Backend, ConversationMessage } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
-import { messageKind } from "../conversation/messages/rules";
+import { isText } from "../conversation/messages/rules";
 import { isGalleryItem, type MediaItem, slotOf, slotsOf } from "./rules";
 
 /** Oldest first. */
 export function windowItems(messages: readonly ConversationMessage[]): MediaItem[] {
   return messages.flatMap(({ timeline }) => {
-    if (timeline.deleted || messageKind(timeline) !== "chat") return [];
+    if (timeline.deleted || !isText(timeline.content)) return [];
     return slotsOf(timeline).flatMap((slot) => (slot.type === "item" && isGalleryItem(slot.item) ? [slot.item] : []));
   });
 }

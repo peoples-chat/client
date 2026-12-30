@@ -126,7 +126,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     openingFocus.current = false;
     return opening;
   }, []);
-  const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer });
+  const emoji = useEmoji({ scopeId, groupIdHex, composing, composer });
   const acting = useActing({
     composing,
     scopeId,
@@ -167,11 +167,10 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   // What is shown: with what was done to the messages. What the account does not see the core left out
   // (conversation/withheld.rs).
   const visible = acting.open;
-  const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
+  const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, timeline });
   const media = useMedia({
     open: visible,
     scopeId,
-    accountIdHex,
     groupIdHex,
     hidden: acting.hidden,
     showMessage,
@@ -210,8 +209,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
 
   const loaded = loadedIn(shown);
   const newest = useMemo(
-    () => newestOwnMessage(shown ?? [], accountIdHex, visible.state.window?.hasMoreAfter ?? false),
-    [shown, accountIdHex, visible.state.window?.hasMoreAfter],
+    () => newestOwnMessage(shown ?? [], visible.state.window?.hasMoreAfter ?? false),
+    [shown, visible.state.window?.hasMoreAfter],
   );
   // Every member's name a colour of its own, the same on each of their devices (U26).
   const memberKey = status.members.map(({ memberIdHex }) => memberIdHex).join();
@@ -319,7 +318,6 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const thread = threads.current === null ? null : (
     <ThreadView
       threads={{ ...threads, current: threads.current }}
-      ownAccountIdHex={accountIdHex}
       open={visible}
       renderMessage={(row) => (
         <ActionRow acting={acting} row={row}>

@@ -4,15 +4,11 @@
 // What an invitation says and how it is declined, without a screen.
 import type { ConversationMessage, GroupManagementState } from "../../../backend/backend";
 import { personName } from "../../chats/text";
-import { messageKind } from "../../conversation/messages/rules";
 import { declineRequiresStepDown } from "../memberResolution";
 
 /** A line about the group is no message: then the invitation is all there is to show. */
 export const hasMessage = (messages: readonly ConversationMessage[]) =>
-  messages.some(({ timeline }) => {
-    const kind = messageKind(timeline);
-    return kind !== "groupSystem" && kind !== "control";
-  });
+  messages.some(({ timeline: { content } }) => content.type !== "system" && content.type !== "hidden");
 
 /** An account id as it is compared. Null when nobody is recorded as having invited. */
 export const inviterId = (raw: string | null | undefined) => raw?.trim().toLowerCase() || null;

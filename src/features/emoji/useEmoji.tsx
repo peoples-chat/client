@@ -9,7 +9,6 @@ import { presentError, useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { IconButton, toasts } from "../../ui";
 import type { ComposerHandle, ComposerSource } from "../conversation/composer/Composer";
-import { isMine } from "../conversation/messages/rules";
 import { ComposerTray, type TrayTab } from "./ComposerTray";
 import { customEmojiText, inlineEmojiIndices } from "./CustomEmojiText";
 import { EmojiPickerSheet } from "./EmojiPicker";
@@ -21,7 +20,6 @@ import { useBackend } from "../../backend/context";
 
 export interface EmojiOptions {
   scopeId: string;
-  accountIdHex: string;
   groupIdHex: string;
   composing: Pick<ComposerSource, "state" | "availability"> & { model: Pick<ComposerSource["model"], "setText" | "setReply" | "state"> };
   /** The composer the tray types into, at its caret. */
@@ -48,7 +46,7 @@ export interface Emoji {
   layer: ReactNode;
 }
 
-export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer }: EmojiOptions): Emoji {
+export function useEmoji({ scopeId, groupIdHex, composing, composer }: EmojiOptions): Emoji {
   const t = useT();
   const backend = useBackend();
   const [open, setOpen] = useState<TrayTab | null>(null);
@@ -117,7 +115,7 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing, compose
     ),
     emojiPicker: ({ onPick, onClose }) => <EmojiPickerSheet scopeId={scopeId} onPick={onPick} onClose={onClose} />,
     sticker: (row) =>
-      row.sticker && <StickerMessage key={row.messageIdHex} scopeId={scopeId} sticker={row.sticker} mine={isMine(row, accountIdHex)} />,
+      row.sticker && <StickerMessage key={row.messageIdHex} scopeId={scopeId} sticker={row.sticker} mine={row.mine} />,
     text: (row) => customEmojiText(row, scopeId, groupIdHex),
     attachments: (row) => (row.media.length > 0 && inlineEmojiIndices(row).size === row.media.length ? <></> : null),
     layer: browsing && <StickerPacksBrowser scopeId={scopeId} onClose={() => setBrowsing(false)} />,

@@ -20,7 +20,7 @@ pub(in crate::conversation) fn record(id: &str) -> app::TimelineMessageRecord {
 /// The row as it is without a cache.
 fn fresh(row: &app::TimelineMessageRecord, trusted: bool) -> TimelineMessageRecord {
     let body = message_body(row.kind, &row.tags, &row.plaintext);
-    presented(row, trusted, body, sticker(row))
+    presented(row, trusted, body, sticker(row), None)
 }
 
 fn wire(row: &TimelineMessageRecord) -> Value {

@@ -6,16 +6,14 @@ import type { TimelineMessageRecord } from "../../../backend/backend";
 /** MDK's order of the history (`canonical_timeline_order_key`): the time alone goes back and forth across epochs. */
 export type OrderKey = readonly [rank: number, primary: bigint, phase: number, at: number, messageIdHex: string];
 
-export const groupSystemKind = 1210;
-
 export function orderKey(
-  row: Pick<TimelineMessageRecord, "sourceMessageIdHex" | "sourceEpoch" | "kind" | "timelineAt" | "messageIdHex">,
+  row: Pick<TimelineMessageRecord, "sourceMessageIdHex" | "sourceEpoch" | "content" | "timelineAt" | "messageIdHex">,
 ): OrderKey {
-  const { sourceMessageIdHex, sourceEpoch, kind, timelineAt, messageIdHex } = row;
+  const { sourceMessageIdHex, sourceEpoch, content, timelineAt, messageIdHex } = row;
   // Own messages that were not delivered stay at the end.
   const rank = sourceEpoch !== null ? 1 : sourceMessageIdHex === null ? 2 : 0;
   // What MDK recorded of the group comes first in its epoch.
-  const phase = kind === groupSystemKind && sourceMessageIdHex === null && sourceEpoch !== null ? 0 : 1;
+  const phase = content.type === "system" && sourceMessageIdHex === null && sourceEpoch !== null ? 0 : 1;
   return [rank, BigInt(sourceEpoch ?? timelineAt), phase, phase === 0 ? 0 : timelineAt, messageIdHex];
 }
 

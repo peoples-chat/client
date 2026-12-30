@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConversationReactions, TimelineMessageRecord, TimelineUserReaction } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
@@ -36,7 +37,7 @@ const hex = (byte: string) => byte.repeat(32);
 const [self, ana, ben] = fakePeople.map(({ accountIdHex }) => accountIdHex) as [string, string, string];
 
 function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord {
-  return {
+  const row: UnviewedRow = {
     clientToken: null,
     hasReports: false,
     poll: null,
@@ -70,6 +71,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     historyImportProvenance: null,
     ...change,
   };
+  return asViewed(row, self);
 }
 const own = (change: Partial<TimelineMessageRecord> = {}) => record({ direction: "sent", sender: self, ...change });
 const viewer: Viewer = { ownAccountIdHex: self, group: true, isAdmin: false, canSend: true };
@@ -99,9 +101,9 @@ describe("editing", () => {
   });
 
   it("goes by the token while the message may not be published", () => {
-    expect(pendingEditToken(own({ clientToken: "a", sourceMessageIdHex: null }), self)).toBe("a");
-    expect(pendingEditToken(own({ clientToken: "a" }), self)).toBeNull();
-    expect(pendingEditToken(own({ sourceMessageIdHex: null }), self)).toBeNull();
+    expect(pendingEditToken(own({ clientToken: "a", sourceMessageIdHex: null }))).toBe("a");
+    expect(pendingEditToken(own({ clientToken: "a" }))).toBeNull();
+    expect(pendingEditToken(own({ sourceMessageIdHex: null }))).toBeNull();
   });
 });
 
@@ -175,12 +177,12 @@ describe("the menu", () => {
   });
 
   it("is there for bubbles MDK knows", () => {
-    expect(hasActions(record(), t)).toBe(true);
-    expect(hasActions(record({ deleted: true }), t)).toBe(false);
-    expect(hasActions(own({ messageIdHex: "pending:1" }), t)).toBe(false);
-    for (const kind of [5, 7, 1009, 1202, 1210]) expect(isBubble(record({ kind }), t)).toBe(false);
-    expect(isBubble(record({ kind: 1201, plaintext: "no JSON" }), t)).toBe(false);
-    expect(isBubble(record({ kind: 1201, plaintext: '{"text":"Reading"}' }), t)).toBe(true);
+    expect(hasActions(record())).toBe(true);
+    expect(hasActions(record({ deleted: true }))).toBe(false);
+    expect(hasActions(own({ messageIdHex: "pending:1" }))).toBe(false);
+    for (const kind of [5, 7, 1009, 1202, 1210]) expect(isBubble(record({ kind }))).toBe(false);
+    expect(isBubble(record({ kind: 1201, plaintext: "no JSON" }))).toBe(false);
+    expect(isBubble(record({ kind: 1201, plaintext: '{"text":"Reading"}' }))).toBe(true);
     expect(canReply(record({ deleted: true }), viewer)).toBe(false);
   });
 });

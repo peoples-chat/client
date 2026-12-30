@@ -14,7 +14,7 @@ import type { Person } from "../../people/usePeople";
 import type { Composing } from "../composer/useComposer";
 import { ContactCard } from "./ContactCard";
 import { ContactPicker } from "./ContactPicker";
-import { contactShareText, sharedContact } from "./rules";
+import { contactShareText } from "./rules";
 
 export interface ContactShareOptions {
   composing: Composing;
@@ -69,7 +69,8 @@ export function useContactShare({
     setPicking(false);
     for (const person of people) {
       const { composing: now, canShare: allowed } = live.current;
-      if (!now.model.sendText(contactShareText(person.npub), allowed)) return;
+      const shared = { type: "contact" as const, accountIdHex: person.accountIdHex, npub: person.npub };
+      if (!now.model.sendText(contactShareText(person.npub), allowed, shared)) return;
       live.current.onSent?.();
     }
   };
@@ -80,8 +81,8 @@ export function useContactShare({
       if (canShare) setPicking(true);
     },
     part: (row) => {
-      const npub = sharedContact(row.plaintext);
-      if (npub === null) return null;
+      if (row.content.type !== "contact") return null;
+      const { npub } = row.content;
       return (
         <ContactCard
           npub={npub}

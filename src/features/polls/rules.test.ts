@@ -85,15 +85,15 @@ describe("the deadline and the results", () => {
       direction: "received",
       sender: "02",
       sourceMessageIdHex: "01",
-      recipientConfirmed: false,
-      invalidationStatus: null,
+      delivery: "received",
       deleted: false,
       poll: fakePoll({ participants: 1 }),
     } as TimelineMessageRecord;
-    expect(reached(row, "03")).toBe(true);
-    expect(reached({ ...row, deleted: true }, "03")).toBe(false);
-    expect(reached({ ...row, direction: "sent", sourceMessageIdHex: null }, "03")).toBe(false);
-    expect(reached({ ...row, direction: "sent", invalidationStatus: "local_publish_failed" }, "03")).toBe(false);
+    expect(reached(row)).toBe(true);
+    expect(reached({ ...row, deleted: true })).toBe(false);
+    expect(reached({ ...row, delivery: "sending" })).toBe(false);
+    expect(reached({ ...row, delivery: "failed" })).toBe(false);
+    expect(reached({ ...row, delivery: "sent" })).toBe(true);
     expect(offersVotes(row)).toBe(true);
     expect(offersVotes({ ...row, deleted: true })).toBe(false);
     expect(offersVotes({ ...row, poll: fakePoll() })).toBe(false);

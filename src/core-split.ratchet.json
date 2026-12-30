@@ -268,11 +268,10 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13293,
+  "fakeLines": 13511,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
-      "src/features/conversation/messages/rules.ts",
       "src/features/conversation/threads/rules.ts",
       "src/features/emoji/CustomEmojiText.tsx"
     ],
@@ -285,9 +284,7 @@
     "invalidationStatus": [
       "src/features/conversation/actions/rules.ts",
       "src/features/conversation/composer/optimistic.ts",
-      "src/features/conversation/composer/sendStatus.ts",
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/rules.ts",
       "src/features/search/text.ts"
     ],
     "errorDetails": [
@@ -297,11 +294,7 @@
     ],
     "nostrKind": [
       "src/features/conversation/composer/optimistic.ts",
-      "src/features/conversation/composer/readMarker.ts",
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/rules.ts",
-      "src/features/conversation/timeline/clusters.ts",
-      "src/features/conversation/timeline/downArrow.ts",
       "src/features/polls/fixtures.ts",
       "src/features/search/text.ts"
     ],

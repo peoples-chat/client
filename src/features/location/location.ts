@@ -21,8 +21,19 @@ export function locationText({ latitude, longitude }: SharedLocation): string {
   return `https://www.google.com/maps/search/?api=1&query=${coordinate(latitude)}%2C${coordinate(longitude)}`;
 }
 
+/** A place as a message names it: the coordinates with a dot and six decimals, as the core sends them. */
+export interface Place {
+  latitude: string;
+  longitude: string;
+}
+
+export const placeOf = ({ latitude, longitude }: SharedLocation): Place => ({
+  latitude: coordinate(latitude),
+  longitude: coordinate(longitude),
+});
+
 /** "52.520008, 13.404954", as Android's card shows it. */
-export const coordinateLine = ({ latitude, longitude }: SharedLocation) => `${coordinate(latitude)}, ${coordinate(longitude)}`;
+export const coordinateLine = ({ latitude, longitude }: Place) => `${latitude}, ${longitude}`;
 
 function inRange(latitudeText: string, longitudeText: string): SharedLocation | null {
   // Number("") is 0, and Number accepts what Swift's Double() does not ("0x1", " 1"): only plain decimals.
@@ -78,7 +89,10 @@ function iosLocation(text: string): SharedLocation | null {
 const androidForm =
   /^\s*(?:Location:\s*)?https:\/\/maps\.google\.com\/(?:maps)?\?q=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)\s*$/i;
 
-/** The location a message is, or null when it is anything else. Only a message that is nothing but the link is one. */
+/**
+ * The location a message is, or null when it is anything else. Only a message that is nothing but the link is one. The core
+ * says it of a message (`content`); the chat list's line reads it here until it does there too.
+ */
 export function parseLocation(text: string): SharedLocation | null {
   const trimmed = text.trim();
   if (trimmed === "" || trimmed.length > maxLength) return null;
@@ -92,9 +106,9 @@ export function parseLocation(text: string): SharedLocation | null {
  * Where "Open in maps" goes (Brian, 2026-12-02): the phone's own maps app, Google Maps in the browser on a computer. iOS opens
  * Apple Maps links in Maps; Android hands `geo:` to the maps app the user chose.
  */
-export function mapsUrl(location: SharedLocation, phone: PhoneSystem | null): string {
-  const at = `${coordinate(location.latitude)},${coordinate(location.longitude)}`;
+export function mapsUrl({ latitude, longitude }: Place, phone: PhoneSystem | null): string {
+  const at = `${latitude},${longitude}`;
   if (phone === "ios") return `https://maps.apple.com/?ll=${at}&q=${at}`;
   if (phone === "android") return `geo:${at}?q=${at}`;
-  return locationText(location);
+  return `https://www.google.com/maps/search/?api=1&query=${latitude}%2C${longitude}`;
 }

@@ -513,10 +513,11 @@ pub struct ConversationDiff {
 }
 
 impl ConversationDiff {
-    /// `drafts` gets the revisions of the drafts this sends.
-    pub fn new(drafts: DraftRevisions) -> Self {
+    /// `drafts` gets the revisions of the drafts this sends. `own` is the account that reads the window.
+    pub fn new(drafts: DraftRevisions, own: String) -> Self {
         Self {
             drafts,
+            cache: ConversionCache::for_account(Some(own)),
             ..Self::default()
         }
     }

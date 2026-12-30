@@ -17,6 +17,7 @@ import type {
   TimelineUserReaction,
 } from "../../backend";
 import { isLeft } from "../chats";
+import { viewed } from "../content";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversation } from "../conversations";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
@@ -254,7 +255,9 @@ export const mutations = ((context: FakeContext) => {
         const withheld = withheldOf(kept.hidden, safety, accountIdHex);
         const page = (read: TimelineMessageRecord[], hasMoreBefore: boolean, hasMoreAfter: boolean) =>
           ok<TimelinePage>({
-            messages: read.filter((row) => !withheld.hides(row.groupIdHex, row.messageIdHex, row.sender)),
+            messages: read
+              .filter((row) => !withheld.hides(row.groupIdHex, row.messageIdHex, row.sender))
+              .map((row) => viewed(row, accountIdHex)),
             hasMoreBefore,
             hasMoreAfter,
             oldest: read[0] ? { timelineAt: read[0].timelineAt, messageIdHex: read[0].messageIdHex } : null,

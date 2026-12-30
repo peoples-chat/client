@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatListRow, PresentedChatRow, TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { fakeReference } from "../../media/fixtures";
 import {
@@ -26,7 +27,7 @@ const hex = (byte: string) => byte.repeat(32);
 const [self, ana] = fakePeople.map(({ accountIdHex }) => accountIdHex) as [string, string];
 
 function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord {
-  return {
+  const row: UnviewedRow = {
     clientToken: null,
     hasReports: false,
     poll: null,
@@ -60,6 +61,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     historyImportProvenance: null,
     ...change,
   };
+  return asViewed(row, self);
 }
 
 const photo = fakeReference("photo.jpg", "image/jpeg");

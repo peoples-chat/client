@@ -16,7 +16,6 @@ export interface PollPlace {
   backend: Backend;
   scopeId: string;
   groupIdHex: string;
-  ownAccountIdHex: string;
   /** MDK's messages as they are now. */
   messages: () => readonly ConversationMessage[];
   canSend: () => boolean;
@@ -26,7 +25,7 @@ interface Attempt {
   selection: readonly string[];
 }
 
-export function createPollModel({ backend, scopeId, groupIdHex, ownAccountIdHex, messages, canSend }: PollPlace) {
+export function createPollModel({ backend, scopeId, groupIdHex, messages, canSend }: PollPlace) {
   const { commands } = backend;
   let pending: PendingSelections = new Map();
   const listeners = new Set<() => void>();
@@ -61,7 +60,7 @@ export function createPollModel({ backend, scopeId, groupIdHex, ownAccountIdHex,
   }
 
   const canVote = (row: TimelineMessageRecord) =>
-    canSend() && reached(row, ownAccountIdHex) && row.poll !== null && isOpen(row.poll, Date.now());
+    canSend() && reached(row) && row.poll !== null && isOpen(row.poll, Date.now());
 
   return {
     pending: () => pending,

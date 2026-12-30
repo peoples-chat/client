@@ -385,11 +385,11 @@ it("the divider is left out when what it stands for is on the screen anyway", ()
 });
 
 describe("the down arrow", () => {
-  const key = (timelineAt: number, change: { epoch?: string | null; id?: string; source?: string; kind?: number } = {}): OrderKey =>
+  const key = (timelineAt: number, change: { epoch?: string | null; id?: string; source?: string; system?: boolean } = {}): OrderKey =>
     orderKey({
       sourceMessageIdHex: change.source ?? null,
       sourceEpoch: change.epoch === undefined ? "10" : change.epoch,
-      kind: change.kind ?? 9,
+      content: { type: change.system ? "system" : "text" },
       timelineAt,
       messageIdHex: change.id ?? "m",
     });
@@ -421,7 +421,7 @@ describe("the down arrow", () => {
   it("has MDK's order", () => {
     const expected = [
       key(900, { epoch: null, source: "s" }),
-      key(500, { id: "z", kind: 1210 }),
+      key(500, { id: "z", system: true }),
       key(1, { id: "a" }),
       key(0, { epoch: "11" }),
       key(0, { epoch: "18446744073709551615" }),
@@ -479,6 +479,6 @@ describe("a run of messages", () => {
 
   it("is broken by the divider, and by what is no message", () => {
     expect(runs([from("a", "ana", 0), from("b", "ana", 1), from("c", "ana", 2)], "b")).toEqual(["alone", "first", "last"]);
-    expect(runs([from("a", "ana", 0), from("b", "ana", 1, { kind: 1210 }), from("c", "ana", 2)])).toEqual(["alone", "alone", "alone"]);
+    expect(runs([from("a", "ana", 0), from("b", "ana", 1, { content: { type: "system" } }), from("c", "ana", 2)])).toEqual(["alone", "alone", "alone"]);
   });
 });

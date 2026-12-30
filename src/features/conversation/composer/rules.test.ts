@@ -14,7 +14,6 @@ import { availabilityOf } from "./availability";
 import { deliveryAttempts, deliveryDelay, discardSend, retrySend } from "./failedSend";
 import { createComposer } from "./model";
 import { withDeliveries } from "./optimistic";
-import { sendStatus } from "./sendStatus";
 import { isSizeRejection, textOverage } from "./sizeLimit";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
@@ -88,15 +87,6 @@ test("size errors", () => {
   expect(isSizeRejection(new Error("too large"))).toBe(false);
 });
 
-test("how far an own message got", () => {
-  const row = { direction: "sent", sourceMessageIdHex: null, invalidationStatus: null, recipientConfirmed: false };
-  expect(sendStatus(row)).toBe("sending");
-  expect(sendStatus({ ...row, sourceMessageIdHex: "00" })).toBe("sent");
-  expect(sendStatus({ ...row, invalidationStatus: "local_publish_failed" })).toBe("failed");
-  expect(sendStatus({ ...row, invalidationStatus: "local_publish_failed", recipientConfirmed: true })).toBe("sent");
-  expect(sendStatus({ ...row, direction: "received" })).toBe("received");
-});
-
 describe("a message MDK could not deliver", () => {
   async function failed() {
     const opened = await open();
@@ -105,14 +95,14 @@ describe("a message MDK could not deliver", () => {
     opened.model.send(true);
     await pass(1);
     const row = opened.messages().at(-1);
-    expect(row && sendStatus(row.timeline)).toBe("failed");
+    expect(row?.timeline.delivery).toBe("failed");
     const id = row?.timeline.messageIdHex ?? "";
     /** As the bubble shows it. */
     const status = () => {
       const window = { ...opened.window, messages: [...opened.messages()] };
       const shown = withDeliveries(window, opened.model.state().deliveries).messages;
       const message = shown.find(({ timeline }) => timeline.messageIdHex === id);
-      return message && sendStatus(message.timeline);
+      return message?.timeline.delivery;
     };
     return { ...opened, id, status };
   }
@@ -145,7 +135,7 @@ describe("a message MDK could not deliver", () => {
     // Until MDK's row says it too.
     const row = messages().at(-1);
     if (!row) throw new Error("no row");
-    model.observe([{ ...row, timeline: { ...row.timeline, invalidationStatus: null, sourceMessageIdHex: id } }]);
+    model.observe([{ ...row, timeline: { ...row.timeline, invalidationStatus: null, sourceMessageIdHex: id, delivery: "sent" } }]);
     expect(model.state().deliveries.size).toBe(0);
   });
 
@@ -154,7 +144,7 @@ describe("a message MDK could not deliver", () => {
     const retried = retrySend(place, id);
     await pass();
     const row = messages().at(-1);
-    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null });
+    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null, delivery: "sent" });
     await pass(deliveryDelay);
     await retried;
     expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
@@ -224,7 +214,7 @@ describe("a message MDK could not deliver", () => {
       const answer = await timelineMessages(...args);
       if (answer.status === "error") return answer;
       const messages = answer.data.messages.map((row) =>
-        row.messageIdHex === id ? { ...row, invalidationStatus: null, sourceMessageIdHex: id } : row,
+        row.messageIdHex === id ? { ...row, invalidationStatus: null, sourceMessageIdHex: id, delivery: "sent" as const } : row,
       );
       return { ...answer, data: { ...answer.data, messages } };
     };
@@ -275,7 +265,7 @@ describe("a message MDK could not deliver", () => {
     const { place, messages, id } = await failed();
     // Delivered since: MDK's row is no failed send any more.
     const row = messages().at(-1);
-    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null });
+    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null, delivery: "sent" });
     const deleteForMe = vi.fn();
     await discardSend(place, id, deleteForMe);
     expect(deleteForMe).toHaveBeenCalledWith(id);

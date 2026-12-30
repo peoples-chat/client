@@ -122,7 +122,7 @@ pub async fn open_conversation_window(
     // The radio's messages of the chat lie over MDK's rows (#1030).
     let radio = radio::scope::overlay(&scope, &lease);
     drop(lease);
-    let mut diff = ConversationDiff::new(scope.drafts().clone());
+    let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
     let commands = ConversationCommands {
         window: source.window_handle(),
         generation: source.snapshot.revision.generation.clone(),

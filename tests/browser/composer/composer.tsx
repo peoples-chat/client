@@ -14,7 +14,6 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../../src/ba
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { Composer, type ComposerHandle, FailedSendDialog } from "../../../src/features/conversation/composer/Composer";
-import { sendStatus } from "../../../src/features/conversation/composer/sendStatus";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
@@ -83,7 +82,7 @@ function Bubble({
   onReply: (id: string) => void;
 }) {
   const { timeline } = message;
-  const status = sendStatus(timeline);
+  const status = timeline.delivery;
   const name = identities.get(timeline.sender)?.displayName;
   const block = timeline.body.blocks[0];
   const shown = block?.type === "paragraph" ? block.runs.map((run) => run.text).join("") : timeline.plaintext;

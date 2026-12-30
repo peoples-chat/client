@@ -13,6 +13,7 @@ import { fakeShare } from "../../backend/fake/areas/share";
 import { fakeGif } from "../../backend/fake/attachments";
 import { createTauriBackend } from "../../backend/tauri";
 import { seedChats } from "../../backend/fake/chats";
+import { asPreview } from "../../backend/fake/content";
 import type { FakeEvent } from "../../backend/fake/conversations";
 import { setLanguage } from "../../i18n";
 import { translations } from "../../i18n/language";
@@ -69,7 +70,7 @@ async function show(
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, hidden, showMessage, deleteFlow, forward });
+    const media = useMedia({ open, scopeId, groupIdHex, hidden, showMessage, deleteFlow, forward });
     return (
       <>
         <Timeline
@@ -612,7 +613,14 @@ describe("a GIF at GIPHY", () => {
     const quoted = { ...withMedia(ana, text).timeline };
     const row = {
       replyToMessageIdHex: "a".repeat(64),
-      replyPreview: { ...quoted, messageIdHex: "a".repeat(64), deleted: false, deletionSource: "unknown", sticker: null, kind: 9 },
+      replyPreview: asPreview({
+        ...quoted,
+        messageIdHex: "a".repeat(64),
+        deleted: false,
+        deletionSource: "unknown",
+        sticker: null,
+        kind: 9,
+      } as never),
     };
     const t = (key: string) => (key === "media.gif-from-giphy" ? "GIF via GIPHY" : key);
     const quote = quoteOf(row as never, new Map(), { mentionName: () => null } as never, t as never);

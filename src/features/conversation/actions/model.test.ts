@@ -214,7 +214,8 @@ describe("editing", () => {
     await pass();
     const row = shown(sent.messageIdHex)?.timeline;
     expect(row).toBeDefined();
-    if (row) row.sourceMessageIdHex = null;
+    // The core says so of a row without its source.
+    if (row) Object.assign(row, { sourceMessageIdHex: null, delivery: "sending" });
     expect(await model.edit(sent.messageIdHex, "Second", plainMessageBody("Second"))).toBe(true);
     const [call] = backend.calls("editLocalMessageWithClientToken");
     expect(call?.slice(2, 5)).toEqual(["token", "Second", []]);
