@@ -673,6 +673,16 @@ export const commands = {
 	 *  media/giphy.rs. Needs no key of GIPHY's.
 	 */
 	remoteGif: (url: string, options?: InvokeOptions) => typedError<RemoteGifLoad, CommandError>(__TAURI_INVOKE("remote_gif", { url }, options)),
+	/**
+	 *  Whether an attached GIF that is kept here plays: it moves, and playing it is no more work than a GIF may make
+	 *  (pc-media's `gif`). False also for one that is not here, or no longer what `reference` names: it stays a picture.
+	 */
+	attachedGifPlays: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, reference: string, options?: InvokeOptions) => typedError<boolean, CommandError>(__TAURI_INVOKE("attached_gif_plays", { scopeId, groupIdHex, target, reference }, options)),
+	/**
+	 *  What is in a text file or a contact that is kept here, made safe to show (media/read/document.rs). Null when it is
+	 *  not here, is longer than the app reads (64 KiB of text, 256 KiB of a contact), or is not what it says it is.
+	 */
+	documentPreview: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, reference: string, format: DocumentFormat, options?: InvokeOptions) => typedError<DocumentContent_Serialize | null, CommandError>(__TAURI_INVOKE("document_preview", { scopeId, groupIdHex, target, reference, format }, options)),
 	/**  What the screens refuse before reading a file: sizes and counts. */
 	mediaUploadLimits: (options?: InvokeOptions) => __TAURI_INVOKE<MediaUploadLimits>("media_upload_limits", undefined, options),
 	/**
@@ -4221,6 +4231,20 @@ export type DiscardFailedSendResult = {
 	/**  Discarded, but not yet wiped from the database's log. The next secure deletion in the group does that. */
 	erasurePending: boolean,
 };
+
+/**  What is in a file. */
+export type DocumentContent = DocumentContent_Serialize | DocumentContent_Deserialize;
+
+/**  What is in a file. */
+export type DocumentContent_Deserialize = { format: "text"; text: string } | { format: "contact"; contact: SharedContact_Deserialize };
+
+/**  What is in a file. */
+export type DocumentContent_Serialize = { format: "text"; text: string } | { format: "contact"; contact: SharedContact_Serialize };
+
+/**  What a file is read as. Which files are read at all is the page's to say, by their kind and name. */
+export type DocumentFormat = "text" | 
+/**  A vCard. */
+"contact";
 
 /**  An attachment to add to a draft. */
 export type DraftAttachmentRequest = DraftAttachmentRequest_Serialize | DraftAttachmentRequest_Deserialize;
@@ -7971,8 +7995,8 @@ export type RelayStatus =
 
 /**  What became of a GIF that was asked for. */
 export type RemoteGifLoad = 
-/**  The GIF, in base64. */
-{ type: "loaded"; data: string } | 
+/**  The GIF, in base64, and how large its pictures are. */
+{ type: "loaded"; data: string; width: number; height: number } | 
 /**  A verdict on the GIF itself: asking again gives the same. */
 { type: "unavailable" } | 
 /**  The network failed: asking again may work. */
@@ -8514,6 +8538,23 @@ export type ShareRequest_Serialize = {
 	leases: string[],
 	/**  Android's chooser shows it; iOS's sheet has none. */
 	title: string,
+};
+
+/**  One person of a vCard. */
+export type SharedContact = SharedContact_Serialize | SharedContact_Deserialize;
+
+/**  One person of a vCard. */
+export type SharedContact_Deserialize = {
+	name?: string | null,
+	emails: string[],
+	phones: string[],
+};
+
+/**  One person of a vCard. */
+export type SharedContact_Serialize = {
+	name: string | null,
+	emails: string[],
+	phones: string[],
 };
 
 /**  A chat with somebody. */

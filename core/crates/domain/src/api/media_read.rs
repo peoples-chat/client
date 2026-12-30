@@ -5,6 +5,7 @@
 //! command names the scope it is for, as those in messages.rs do. See docs/attachments.md.
 
 use marmot_app::{AppError, AttachmentAssetRef};
+use pc_media::gif::MAX_ATTACHED_GIF_BYTES;
 
 use super::messages::for_user;
 use crate::{
@@ -13,8 +14,8 @@ use crate::{
     media::{
         giphy,
         read::{
-            access::within_limit, auto_download::MediaNetwork, handoff, policy::Limits,
-            transfers::TransferSource,
+            access::within_limit, auto_download::MediaNetwork, document, handoff, policy::Limits,
+            serve, transfers::TransferSource,
         },
     },
     subscriptions::Opening,
@@ -29,8 +30,8 @@ pub use crate::{
             AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry, AttachmentHandoffOpening,
             AttachmentHandoffProgress, AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion,
             AttachmentLocalAsset, AttachmentLocalTarget, AttachmentPageRead,
-            AttachmentTransferSnapshot, AutomaticAttachmentRequest, MediaAutoDownloadLevel,
-            MediaAutoDownloadLevels, MediaAutoDownloadType,
+            AttachmentTransferSnapshot, AutomaticAttachmentRequest, DocumentContent,
+            DocumentFormat, MediaAutoDownloadLevel, MediaAutoDownloadLevels, MediaAutoDownloadType,
         },
     },
     subscriptions::{OpenError, OpenedSubscription},
@@ -129,6 +130,16 @@ crate::api! { $ media_read as media_read_api;
     /// A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
     /// media/giphy.rs. Needs no key of GIPHY's.
     async fn remote_gif(core, url: String) -> Result<RemoteGifLoad, CommandError>;
+
+    /// Whether an attached GIF that is kept here plays: it moves, and playing it is no more work than a GIF may make
+    /// (pc-media's `gif`). False also for one that is not here, or no longer what `reference` names: it stays a picture.
+    async fn attached_gif_plays(core, scope_id: U64Text, group_id_hex: String, target: AttachmentLocalTarget,
+        reference: String) -> Result<bool, CommandError>;
+
+    /// What is in a text file or a contact that is kept here, made safe to show (media/read/document.rs). Null when it is
+    /// not here, is longer than the app reads (64 KiB of text, 256 KiB of a contact), or is not what it says it is.
+    async fn document_preview(core, scope_id: U64Text, group_id_hex: String, target: AttachmentLocalTarget,
+        reference: String, format: DocumentFormat) -> Result<Option<DocumentContent>, CommandError>;
 }
 
 pub async fn attachment_local_assets(
@@ -470,6 +481,47 @@ pub async fn set_media_connectivity(core: &Core, online: bool) -> Result<(), Ope
 
 pub async fn remote_gif(core: &Core, url: String) -> Result<RemoteGifLoad, CommandError> {
     Ok(giphy::load(core.people().transport(), &url).await)
+}
+
+pub async fn attached_gif_plays(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+    reference: String,
+) -> Result<bool, CommandError> {
+    let bytes = serve::whole(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        group_id_hex,
+        target,
+        reference,
+        MAX_ATTACHED_GIF_BYTES,
+    )
+    .await;
+    Ok(bytes.is_some_and(|bytes| pc_media::gif::attached_gif_plays(&bytes)))
+}
+
+pub async fn document_preview(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+    reference: String,
+    format: DocumentFormat,
+) -> Result<Option<DocumentContent>, CommandError> {
+    let bytes = serve::whole(
+        core.runtime(),
+        core.session(),
+        scope_id,
+        group_id_hex,
+        target,
+        reference,
+        format.max_bytes(),
+    )
+    .await;
+    Ok(bytes.and_then(|bytes| document::read_document(&bytes, format)))
 }
 
 #[cfg(test)]

@@ -449,10 +449,6 @@
       "RESULT_LIMIT"
     ],
     [
-      "src/features/media/admission.ts",
-      "remoteGifBytes"
-    ],
-    [
       "src/features/voice/rules.ts",
       "waveformSampleCount"
     ],

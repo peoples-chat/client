@@ -75,6 +75,9 @@ export type {
   AttachmentKeepMedia,
   AttachmentLocalAsset_Serialize as AttachmentLocalAsset,
   AttachmentLocalTarget,
+  DocumentContent_Serialize as DocumentContent,
+  DocumentFormat,
+  SharedContact_Serialize as SharedContact,
   AttachmentMigrationState,
   AttachmentPageRead_Serialize as AttachmentPageRead,
   AttachmentRefusal,
@@ -514,6 +517,13 @@ export type EventName = keyof Payloads;
 export type EventPayload<Name extends EventName> = Payloads[Name];
 export type Unlisten = () => void;
 
+/** A GIF the core fetched and lets play. */
+export interface LoadedGif {
+  bytes: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+}
+
 export interface Backend {
   /** Calls to the back end: `await backend.commands.appInfo()`. */
   commands: Commands;
@@ -534,10 +544,10 @@ export interface Backend {
     mediaType: string,
   ): string;
   /**
-   * The bytes of a GIF at GIPHY, which learns of it. Only when the user asked for it, or chose to load all of them. No bytes:
-   * it may not be shown. Rejects when asking again may work.
+   * A GIF at GIPHY, which learns of it. Only when the user asked for it, or chose to load all of them. Null: it may not be
+   * shown. Rejects when asking again may work.
    */
-  remoteGif(url: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>>;
+  remoteGif(url: string, signal: AbortSignal): Promise<LoadedGif | null>;
   /** The walls on profiles. The app has none yet, and without it there is no wall anywhere (docs/wall-plan.md). */
   wall?: WallBackend;
 }

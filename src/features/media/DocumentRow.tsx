@@ -3,17 +3,33 @@
 // MessageDocumentPreview.swift (DocumentSharePresentation.openDocument, MessageDocumentPreviewSheet)
 // A file in a bubble, and what is in it when the app can read it.
 import { useEffect, useRef, useState } from "react";
-import { attachmentBytes, type AttachmentSource, tapDemand } from "../../backend/attachments";
+import { type AttachmentPlace, type AttachmentSource, tapDemand } from "../../backend/attachments";
+import type { Backend, DocumentContent, DocumentFormat, SharedContact } from "../../backend/backend";
+import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { saveExternal } from "../../backend/external";
 import { reportShare, shareAttachment } from "../share/shareOut";
 import { useShareCapability } from "../share/useShareCapability";
 import { useLanguage, useT } from "../../i18n";
 import { Button, Icon, Sheet, Spinner, toasts } from "../../ui";
-import { type Contact, documentFormat, documentLimits, type DocumentContent, parseDocument } from "./documents";
+import { documentFormat } from "./documents";
 import type { MediaPlace } from "./MediaAttachments";
 import { fileDetail, type MediaItem } from "./rules";
 import { useAttachment, useVisible } from "./useAttachment";
+
+/** What is in a file, as the core read it. Null also when it could not be asked. */
+async function readDocument(
+  { commands }: Backend,
+  { scopeId, groupIdHex, target }: AttachmentPlace,
+  { reference }: AttachmentSource,
+  format: DocumentFormat,
+): Promise<DocumentContent | null> {
+  try {
+    return await unwrap(commands.documentPreview(scopeId, groupIdHex, target, reference, format));
+  } catch {
+    return null;
+  }
+}
 
 export function DocumentRow({ item, place, extent }: { item: MediaItem; place: MediaPlace; extent: number }) {
   const t = useT();
@@ -32,6 +48,8 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
     visible,
   });
   const format = documentFormat(item);
+  const backend = useBackend();
+  const { target } = item;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -42,21 +60,19 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
 
   // A contact's row has the person's name once the file is here.
   useEffect(() => {
-    if (format !== "contact" || !source || source.byteCount > documentLimits.contact) return;
-    const controller = new AbortController();
-    attachmentBytes(source.url, documentLimits.contact, controller.signal).then(
-      (bytes) => {
-        const content = parseDocument(bytes, "contact");
-        if (!controller.signal.aborted && content?.format === "contact") setContactName(content.contact.name);
-      },
-      () => {},
-    );
-    return () => controller.abort();
-  }, [format, source]);
+    if (format !== "contact" || !source || !target) return;
+    let current = true;
+    void readDocument(backend, { scopeId, groupIdHex, target }, source, "contact").then((content) => {
+      if (current && content?.format === "contact") setContactName(content.contact.name);
+    });
+    return () => {
+      current = false;
+    };
+    // The target is the item's, and the source is of that target.
+  }, [backend, scopeId, groupIdHex, item.id, format, source]);
 
   const save = (from: AttachmentSource) => saveMedia(from, item, t);
   // Where there is a share sheet, a file goes to it, as White Noise iOS hands a document that it cannot show to it.
-  const backend = useBackend();
   const capability = useShareCapability();
   const [sharing, setSharing] = useState(false);
   const share = async () => {
@@ -78,14 +94,8 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
     try {
       const got = await load(tapDemand(failed));
       if (!got || !isCurrent()) return;
-      let content: DocumentContent | null = null;
-      if (format && got.byteCount <= documentLimits[format]) {
-        try {
-          content = parseDocument(await attachmentBytes(got.url, documentLimits[format]), format);
-        } catch {
-          // What cannot be read here can still be saved.
-        }
-      }
+      // What cannot be read here can still be saved.
+      const content = format && target ? await readDocument(backend, { scopeId, groupIdHex, target }, got, format) : null;
       if (!isCurrent()) return;
       if (content) setPreview({ content, source: got });
       else if (capability.share) await share();
@@ -156,7 +166,7 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
   );
 }
 
-function ContactCard({ contact: { name, emails, phones } }: { contact: Contact }) {
+function ContactCard({ contact: { name, emails, phones } }: { contact: SharedContact }) {
   return (
     <ul className="media-contact">
       {name && <li className="media-contact-name">{name}</li>}

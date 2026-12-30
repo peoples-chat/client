@@ -239,7 +239,6 @@ it today, so the slice adds the check.
 | Forwarded bytes, 50 MiB | `conversation/forward/rules.ts` | `forward/mod.rs` |
 | Forwarded messages, 30; chats, 5 | `conversation/forward/rules.ts` | TS only |
 | Search pages and results | `search/engine.ts` | `search/mod.rs` |
-| A remote GIF's bytes | `media/admission.ts` | `media/giphy.rs` |
 | Waveform samples and frames | `voice/rules.ts` | `media/write/waveform.rs` |
 | The voice bit rates | `media/quality.ts` | `media/write/quality.rs` |
 | The default relays | `onboarding/setup/defaultRelays.ts` | `runtime/deployment.rs` |

@@ -322,7 +322,7 @@ export function createFakeBackend(
     stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),
     attachmentUrl: fakeAttachmentUrl,
     async remoteGif() {
-      return fakeGif();
+      return { bytes: fakeGif(), width: 64, height: 36 };
     },
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,

@@ -4,6 +4,7 @@
 
 pub mod access;
 pub mod auto_download;
+pub mod document;
 pub mod handoff;
 pub mod history;
 pub mod policy;
@@ -12,6 +13,7 @@ pub mod transfers;
 
 pub use access::{AttachmentLocalAsset, AttachmentLocalTarget};
 pub use auto_download::{MediaAutoDownloadLevel, MediaAutoDownloadLevels, MediaAutoDownloadType};
+pub use document::{DocumentContent, DocumentFormat, SharedContact};
 pub use handoff::{
     AttachmentHandoff, AttachmentHandoffOpening, AttachmentHandoffProgress,
     AttachmentHandoffReleaseOutcome,

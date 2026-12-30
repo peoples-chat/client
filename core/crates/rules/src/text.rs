@@ -11,17 +11,19 @@ use url::{Host, Url};
 
 use crate::chars::is_invisible;
 use crate::hosts::is_non_public_v4;
-use crate::shown_text::text_run as strip_unsafe;
+use crate::shown_text::{SCALAR_BUDGET, grapheme_prefix, scalar_prefix, text_run as strip_unsafe};
 
 pub const MAX_NAME_LENGTH: usize = 80;
 pub const MAX_GROUP_NAME_LENGTH: usize = 100;
 pub const MAX_REACTION_LENGTH: usize = 8;
 pub const MAX_IMAGE_URL_LENGTH: usize = 2048;
 
-/// At most `max` characters. White Noise counts what a reader sees as one character (a grapheme) and caps the scalars
-/// at eight times that; without a grapheme table this counts scalars, which is never longer.
+/// At most `max` characters as a reader sees them, and no more than eight code points for each, as White Noise counts.
 fn bounded_prefix(value: &str, max: usize) -> String {
-    value.chars().take(max).collect()
+    let seen = grapheme_prefix(value, max).text;
+    scalar_prefix(seen, max.saturating_mul(SCALAR_BUDGET))
+        .0
+        .to_owned()
 }
 
 /// One line: unsafe characters gone, all white space one space, trimmed, capped. None when nothing shows.

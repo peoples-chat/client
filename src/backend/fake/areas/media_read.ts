@@ -23,7 +23,7 @@ import type {
   OpenCommandResult,
   OpenResult,
 } from "../../backend";
-import type { RemoteGifLoad } from "../../bindings";
+import type { DocumentContent_Serialize as DocumentContent, DocumentFormat, RemoteGifLoad } from "../../bindings";
 import { FAKE_ATTACHMENT_BYTES, fakeGif } from "../attachments";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
@@ -474,7 +474,16 @@ export const media_read = ((context: FakeContext) => {
         /^(media\d*|i)\.giphy\.com$/.test(address.hostname) &&
         /\.gif$/i.test(address.pathname);
       if (!gif) return ok<RemoteGifLoad>({ type: "unavailable" });
-      return ok<RemoteGifLoad>({ type: "loaded", data: btoa(String.fromCharCode(...fakeGif())) });
+      return ok<RemoteGifLoad>({ type: "loaded", data: btoa(String.fromCharCode(...fakeGif())), width: 64, height: 36 });
+    },
+    /** The fake's GIFs are all the same one, which moves. */
+    async attachedGifPlays() {
+      return ok(true);
+    },
+    /** Every text file and every contact of the fake's has the same in it. */
+    async documentPreview(_scope: string, _group: string, _target: AttachmentLocalTarget, _reference: string, format: DocumentFormat) {
+      const contact = { name: "Ella Stone", emails: ["ella@example.com"], phones: ["+45 12 34 56 78"] };
+      return ok<DocumentContent>(format === "text" ? { format, text: "Bread\nCheese\nTea" } : { format, contact });
     },
   };
 }) satisfies FakeArea;

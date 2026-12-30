@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules of media, without a screen.
 import { describe, expect, it } from "vitest";
-import { fakeGif } from "../../backend/fake/attachments";
-import { admitRemoteGif, attachedGifPlays, createPlaybackBudget, readGif } from "./admission";
-import { documentFormat, parseDocument } from "./documents";
+import { createPlaybackBudget } from "./admission";
+import { documentFormat } from "./documents";
 import { fakeReference } from "./fixtures";
 import { createHistory, joined } from "./gallery";
 import { isPlayable, isRemoteGifText, remoteGif } from "./giphy";
@@ -111,26 +110,7 @@ describe("how large it is drawn", () => {
 });
 
 describe("GIFs", () => {
-  it("are read from their blocks", () => {
-    expect(readGif(fakeGif(), true)).toEqual({ width: 64, height: 36, frames: 4, framePixels: 4 * 64 * 36 });
-    expect(readGif(new TextEncoder().encode("GIF89a"), false)).toBeNull();
-    expect(readGif(new Uint8Array([1, 2, 3]), false)).toBeNull();
-  });
-
-  it("play when attached only with more than one frame and within the limits", () => {
-    expect(attachedGifPlays(fakeGif())).toBe(true);
-    expect(attachedGifPlays(fakeGif(16, 16, 1))).toBe(false);
-    // An end that is cut off.
-    expect(attachedGifPlays(fakeGif().subarray(0, 900))).toBe(false);
-  });
-
-  it("from GIPHY must be whole, and nothing may follow them", () => {
-    const gif = fakeGif();
-    expect(admitRemoteGif(gif)).toMatchObject({ frames: 4 });
-    expect(admitRemoteGif(new Uint8Array([...gif, 0]))).toBeNull();
-    expect(attachedGifPlays(new Uint8Array([...gif, 0]))).toBe(true);
-  });
-
+  // Which may play is the core's to say: core/crates/media/src/gif.rs.
   it("play six at a time; the others wait their turn", () => {
     const budget = createPlaybackBudget(2);
     const played: number[] = [];
@@ -188,31 +168,13 @@ describe("a blurred picture", () => {
 });
 
 describe("documents", () => {
-  const bytes = (text: string) => new TextEncoder().encode(text);
-
   it("are read when they are text or a contact", () => {
     expect(documentFormat({ reference: fakeReference("a.txt", "text/plain") })).toBe("text");
     expect(documentFormat({ reference: fakeReference("a.vcf", "text/x-vcard") })).toBe("contact");
     expect(documentFormat({ reference: fakeReference("a.vcf", "application/octet-stream") })).toBe("contact");
     expect(documentFormat({ reference: fakeReference("a.pdf", "application/pdf") })).toBeNull();
   });
-
-  it("are made safe and bounded", () => {
-    expect(parseDocument(bytes("Hello‮ world"), "text")).toEqual({ format: "text", text: "Hello world" });
-    expect(parseDocument(new Uint8Array([0xff, 0xfe]), "text")).toBeNull();
-    expect(parseDocument(bytes("x".repeat(64 * 1024 + 1)), "text")).toBeNull();
-    expect(parseDocument(bytes(""), "text")).toBeNull();
-  });
-
-  it("have one person in a contact", () => {
-    const card = "BEGIN:VCARD\r\nN:Stone;Ella;;;\r\nitem1.EMAIL;TYPE=INTERNET:ella@\r\n example.com\r\nTEL:+45 1\r\nEND:VCARD";
-    expect(parseDocument(bytes(card), "contact")).toEqual({
-      format: "contact",
-      contact: { name: "Ella Stone", emails: ["ella@example.com"], phones: ["+45 1"] },
-    });
-    expect(parseDocument(bytes(`${card}\n${card}`), "contact")).toBeNull();
-    expect(parseDocument(bytes("BEGIN:VCARD\nEND:VCARD"), "contact")).toBeNull();
-  });
+  // What is in one, the core reads: core/crates/domain/src/media/read/document.rs.
 });
 
 describe("the gallery", () => {

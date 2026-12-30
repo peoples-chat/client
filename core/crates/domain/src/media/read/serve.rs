@@ -80,6 +80,34 @@ pub async fn respond(
         .unwrap_or_default()
 }
 
+/// The whole of an attachment that is kept here, for what the core reads of it itself. None when it is not here, when
+/// what is kept is no longer what `reference` names, and when it is longer than `max_bytes`.
+pub(crate) async fn whole(
+    runtime: &AppRuntime,
+    session: &SessionState,
+    scope: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+    reference: String,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    let address = Address {
+        scope,
+        group_id_hex,
+        target,
+        reference,
+        media_type: String::new(),
+    };
+    let length = address.length(runtime, session).await?;
+    if length > max_bytes as u64 {
+        return None;
+    }
+    assemble(0, length, |offset, limit| {
+        address.read(runtime, session, offset, limit)
+    })
+    .await
+}
+
 fn answer(status: StatusCode) -> http::response::Builder {
     Response::builder()
         .status(status)

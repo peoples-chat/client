@@ -533,7 +533,7 @@ describe("a GIF at GIPHY", () => {
   const text = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Ana";
 
   it("is not loaded until it is asked for, and never shows its address", async () => {
-    const remoteGif = vi.fn(async () => new Uint8Array());
+    const remoteGif = vi.fn(async () => null);
     await show([withMedia(ana, text)], { remoteGif });
     const gif = screen.getByTestId("remote-gif");
     expect(gif.textContent).toContain("via GIPHY · Ana");
@@ -566,7 +566,7 @@ describe("a GIF at GIPHY", () => {
     afterEach(() => clearMocks());
 
     it("loads through the back end's command, which needs no key of GIPHY's", async () => {
-      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()) }));
+      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()), width: 64, height: 36 }));
       await show([withMedia(ana, text)], { remoteGif });
       fireEvent.click(screen.getByTestId("load-gif"));
       await screen.findByTestId("remote-gif-playing");
