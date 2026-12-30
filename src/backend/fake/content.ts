@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/MessageSemantics.swift, AgentEventPresentation.swift, and
 // in Conversation/: TimelineStore.swift (durableRowStatus) and UnsupportedEventPresentation.swift
-// What core/crates/domain/src/conversation/content.rs says of a row: what it is, whose it is and how far it got. The page read
-// these from the row itself before the core said them (docs/core-split, P4.9).
-import type { AgentStatus, Delivery, MessageContent, TimelineMessageRecord, TimelineReplyPreview } from "../backend";
+// What core/crates/domain/src/conversation/content.rs and actions.rs say of a row: what it is, whose it is, how far it got
+// and what it allows. The page read these from the row itself before the core said them (docs/core-split, P4.9).
+import type {
+  AgentStatus,
+  Delivery,
+  MessageActions,
+  MessageContent,
+  TimelineMessageRecord,
+  TimelineReplyPreview,
+} from "../backend";
 import { singleLine } from "../../features/chats/text";
+import { resolveEmoji } from "../../features/emoji/customEmoji";
 import { sharedContact } from "../../features/conversation/contact/rules";
 import { publicKeyOf } from "../../features/conversation/messages/bech32";
 import { parseLocation, coordinate } from "../../features/location/location";
@@ -95,7 +103,37 @@ export function deliveryOf(row: TimelineMessageRecord, own: string | null): Deli
 /** What the core says of a row to `own`. */
 function said(row: TimelineMessageRecord, own: string | null): Partial<TimelineMessageRecord> {
   const preview = row.replyPreview && { ...row.replyPreview, content: previewContent(row.replyPreview) };
-  return { content: contentOf(row), mine: isMine(row, own), delivery: deliveryOf(row, own), replyPreview: preview };
+  const known = { ...row, content: contentOf(row), mine: isMine(row, own), delivery: deliveryOf(row, own) };
+  return { content: known.content, mine: known.mine, delivery: known.delivery, actions: actionsOf(known), replyPreview: preview };
+}
+
+// What a message allows (actions.rs)
+
+const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);
+export const noActions: MessageActions = { retry: false, reply: false, forward: false, copy: false, edit: false, delete: "none" };
+const isText = ({ type }: MessageContent) => ["text", "location", "contact", "remoteGif"].includes(type);
+
+export function actionsOf(row: TimelineMessageRecord): MessageActions {
+  const { content } = row;
+  const hasText = row.plaintext.trim() !== "";
+  const copy = !row.deleted && (hasText || content.type === "unsupported");
+  const retry = row.delivery === "failed";
+  if (row.deleted || !isMessageId(row.messageIdHex)) {
+    return { ...noActions, retry, copy };
+  }
+  const valid = row.invalidationStatus === null;
+  const chat = isText(content) && row.thread === null;
+  const unsent = row.direction === "sent" && row.invalidationStatus === "local_publish_failed" && !row.recipientConfirmed;
+  const inline = new Set(resolveEmoji(row.tags, row.media).values());
+  const media = row.media.some((_, index) => !inline.has(index));
+  return {
+    retry,
+    reply: row.thread === null,
+    forward: isText(content) && (hasText || media),
+    copy,
+    edit: row.mine && chat && valid,
+    delete: row.mine ? (unsent ? "discard" : "own") : chat && valid ? "moderated" : "forMe",
+  };
 }
 
 /** The row as the core sends it to `own`. */
@@ -189,13 +227,15 @@ function eventJson(row: Row): string {
 }
 
 /** A row as a test writes it: what the core says of it may be left out. */
-export type UnviewedRow = Omit<TimelineMessageRecord, "content" | "mine" | "delivery"> & Partial<TimelineMessageRecord>;
+export type UnviewedRow = Omit<TimelineMessageRecord, "content" | "mine" | "delivery" | "actions"> &
+  Partial<TimelineMessageRecord>;
 
 /** For a test's row: what the core would say of it, unless the test says it itself. */
 export function asViewed(row: UnviewedRow, own: string | null): TimelineMessageRecord {
-  const { content, mine, delivery } = row;
-  const said = viewed({ content: { type: "text" }, mine: false, delivery: "received", ...row }, own);
-  return { ...said, ...(content && { content }), ...(mine !== undefined && { mine }), ...(delivery && { delivery }) };
+  const { content, mine, delivery, actions } = row;
+  const said = viewed({ content: { type: "text" }, mine: false, delivery: "received", actions: noActions, ...row }, own);
+  const given = { ...said, ...(content && { content }), ...(mine !== undefined && { mine }), ...(delivery && { delivery }) };
+  return { ...given, actions: actions ?? actionsOf(given) };
 }
 
 /** A quote's preview for a test, with what the core would say it is. */

@@ -50,6 +50,9 @@ pub struct GroupEncryptedMedia {
     pub media_format: String,
     pub allowed_locator_kinds: Vec<String>,
     pub default_blob_endpoints: Vec<MediaEndpoint>,
+    /// This app can send attachments here: the group asks for encrypted media, of a version the app knows, kept where
+    /// the app can put it (White Noise: `ConversationViewModel.groupSupportsEncryptedMedia`).
+    pub takes_media: bool,
 }
 redact!(GroupEncryptedMedia);
 
@@ -64,7 +67,13 @@ impl From<app::AppGroupEncryptedMediaComponent> for GroupEncryptedMedia {
             V2 if value.required => Some(EncryptedMediaVersion::V2),
             _ => None,
         };
+        let takes_media = version.is_some()
+            && value
+                .allowed_locator_kinds
+                .iter()
+                .any(|kind| kind == "blossom-v1");
         Self {
+            takes_media,
             component_id: value.component_id.into(),
             component: value.component,
             required: value.required,
@@ -243,12 +252,18 @@ mod tests {
             };
             let media = GroupEncryptedMedia::from(native.clone());
             assert_eq!(media.version, expected);
+            assert_eq!(media.takes_media, expected.is_some());
             assert_eq!(
                 media.default_blob_endpoints[0].base_url,
                 "https://media.example/"
             );
+            let mut elsewhere = native.clone();
+            elsewhere.allowed_locator_kinds = vec!["other".into()];
+            assert!(!GroupEncryptedMedia::from(elsewhere).takes_media);
             native.required = false;
-            assert_eq!(GroupEncryptedMedia::from(native).version, None);
+            let media = GroupEncryptedMedia::from(native);
+            assert_eq!(media.version, None);
+            assert!(!media.takes_media);
         }
     }
 

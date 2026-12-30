@@ -39,7 +39,6 @@ import { useVoice } from "../voice/useVoice";
 import { ActionFooter, ActionLayer } from "./actions/ActionLayer";
 import { ActionRow } from "./actions/ActionRow";
 import { type ExtraAction, useActing } from "./actions/useActing";
-import { supportsMedia } from "./attach/options";
 import { useAttachments } from "./attach/useAttachments";
 import { Composer, type ComposerHandle } from "./composer/Composer";
 import { useContactShare } from "./contact/useContactShare";
@@ -132,7 +131,6 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     scopeId,
     accountIdHex,
     groupIdHex,
-    group,
     emojiPicker: emoji.emojiPicker,
     // Two features have actions of their own: View Votes after the edit history, Report and Block before Delete. It is
     // asked for when a menu opens, when the polls below are there.
@@ -148,7 +146,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const contacts = useContactShare({ composing, scopeId, accountIdHex, editing, onSent: showLatest });
 
   // Until the group is read nothing is known against media: what another app shared is not thrown away for that.
-  const mediaEnabled = status.group === null || supportsMedia(status.group.encryptedMedia);
+  const mediaEnabled = status.group === null || status.group.encryptedMedia.takesMedia;
   const attachments = useAttachments({
     composing,
     scopeId,

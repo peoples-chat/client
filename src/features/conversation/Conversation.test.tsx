@@ -16,7 +16,6 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/f
 import { seedChats } from "../../backend/fake/chats";
 import { fakeReference } from "../media/fixtures";
 import { toasts } from "../../ui";
-import { supportsMedia } from "./attach/options";
 import { composerOf } from "./composer/model";
 import { compactRetention, headerSecondary, memberSubtitle } from "./header";
 import { t } from "../../i18n";
@@ -597,15 +596,5 @@ describe("history another device brought", () => {
     const live = rows.find((row) => row.textContent?.includes("Great, see you then."));
     expect(live?.contains(divider)).toBe(true);
     expect(screen.getAllByTestId("imported-divider")).toHaveLength(1);
-  });
-});
-
-describe("whether a group takes media", () => {
-  const media = { required: true, version: "v2", allowedLocatorKinds: ["blossom-v1"] };
-  it("needs encrypted media of a known version, kept where the app can put it", () => {
-    expect(supportsMedia(media)).toBe(true);
-    expect(supportsMedia({ ...media, required: false })).toBe(false);
-    expect(supportsMedia({ ...media, version: null })).toBe(false);
-    expect(supportsMedia({ ...media, allowedLocatorKinds: ["other"] })).toBe(false);
   });
 });

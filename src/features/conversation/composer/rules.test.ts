@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What can be written, what a size error is, and messages that were not sent.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { CommandError } from "../../../backend/backend";
+import type { CommandError, ComposerClosed } from "../../../backend/backend";
 import { BackendError, unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
+import type { MessageKey } from "../../../i18n";
 import { en } from "../../../i18n/en";
 import { toasts } from "../../../ui";
 import { createOutgoing } from "../attach/outgoing";
@@ -52,28 +53,27 @@ describe("what can be written", () => {
     expect(availabilityOf((await open("Choir")).window)).toBeNull();
   });
 
-  type Header = ConversationState["header"];
-  const cases: [Partial<Omit<Header, "capabilities">>, Header["capabilities"]["participation"], keyof typeof en.composer | "rejoin" | null][] = [
-    [{}, "active", null],
-    [{ lifecycle: "disbanded" }, "active", "ended"],
-    [{ lifecycle: "disbanded", epoch: null }, "active", null],
-    [{}, "disbanded", "ended"],
-    [{ disbanding: true }, "leaving", "ending"],
-    [{}, "leaving", "leaving"],
-    [{ unrecoverable: true }, "left", "rejoin"],
-    [{}, "left", "left"],
-    [{}, "removed", "inactive"],
-    [{}, "deviceRemoved", "inactive"],
+  // Why is the core's (window.rs `composer`); the page says it.
+  const cases: [ComposerClosed, MessageKey][] = [
+    ["ended", "composer.ended"],
+    ["ending", "composer.ending"],
+    ["leaving", "composer.leaving"],
+    ["rejoinRequired", "errors.rejoin-required"],
+    ["left", "composer.left"],
+    ["inactive", "composer.inactive"],
   ];
-  test.each(cases)("%j %s", async (header, participation, text) => {
+  test.each(cases)("closed: %s", async (reason, text) => {
     const { window } = await open();
-    const capabilities = { ...window.header.capabilities, canSend: false, participation };
-    const shown = availabilityOf({ ...window, header: { ...window.header, ...header, capabilities } });
-    expect(shown).toEqual({
-      canSend: false,
-      inactive: text === null ? null : text === "rejoin" ? "errors.rejoin-required" : `composer.${text}`,
-      blocked: text === null ? "composer.getting-ready" : null,
-    });
+    const closed = { ...window, header: { ...window.header, composer: { state: "closed" as const, reason } } };
+    expect(availabilityOf(closed)).toEqual({ canSend: false, inactive: text, blocked: null });
+    expect(availabilityOf(closed, false)).toEqual({ canSend: false, inactive: text, blocked: null });
+  });
+
+  test("getting ready", async () => {
+    const { window } = await open();
+    const waiting = { ...window, header: { ...window.header, composer: { state: "gettingReady" as const } } };
+    expect(availabilityOf(waiting)).toEqual({ canSend: false, inactive: null, blocked: "composer.getting-ready" });
+    expect(availabilityOf(waiting, false)).toMatchObject({ inactive: "composer.waiting-for-pending" });
   });
 });
 

@@ -114,7 +114,7 @@ function Conversation({ scopeId, groupIdHex }: { scopeId: string; groupIdHex: st
   const header = open.state.window?.header;
   const group = header ? header.selected.peerId === null : true;
   const safety = useSafety({ scopeId, accountIdHex: self, groupIdHex, group });
-  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group, extraActions: safety.extraActions });
+  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, extraActions: safety.extraActions });
   const actions = useMessageActions(acting.bubble);
   const identities = acting.open.state.window?.identities ?? new Map();
   const isAdmin = header ? canReviewReports(header.capabilities) : false;

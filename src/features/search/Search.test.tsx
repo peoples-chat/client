@@ -335,7 +335,6 @@ describe("the shared media library", () => {
           scopeId={scopeId}
           accountIdHex={self}
           groupIdHex={group}
-          group
           onGoToMessage={(id) => went.push(id)}
         />
       </BackendProvider>,

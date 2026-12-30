@@ -3522,6 +3522,27 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
 
+/**  Whether something can be written in a chat. */
+export type Composer = { state: "open" } | 
+/**  An invitation, which is accepted or declined before anything can be written. */
+{ state: "invitation" } | 
+/**  Not yet: MDK does not have the group's live state, or the group is busy. */
+{ state: "gettingReady" } | 
+/**  Nothing can be written here; the composer gives way to why. */
+{ state: "closed"; reason: ComposerClosed };
+
+export type ComposerClosed = 
+/**  The group ended. */
+"ended" | 
+/**  An admin is ending it. */
+"ending" | 
+/**  The account asked to leave. */
+"leaving" | 
+/**  This device's copy is frozen until it joins again. */
+"rejoinRequired" | "left" | 
+/**  Removed, or the group is gone from this device. */
+"inactive";
+
 /**  Something that says that somebody else has the account's key. */
 export type CompromiseWarningItem = CompromiseWarningItem_Serialize | CompromiseWarningItem_Deserialize;
 
@@ -3639,6 +3660,8 @@ export type ConversationCapabilities = {
 	canCancelLeave: boolean,
 	canEnableDisbanding: boolean,
 	canDisband: boolean,
+	/**  An admin of a group, not of a chat of two, deletes others' chat messages for everyone (`Deletion::Moderated`). */
+	canModerate: boolean,
 };
 
 /**  An existing chat of two, also one with a name. */
@@ -3681,6 +3704,8 @@ export type ConversationHeader_Deserialize = {
 	disbanding: boolean,
 	unrecoverable: boolean,
 	capabilities: ConversationCapabilities,
+	/**  Whether something can be written here, and why not. */
+	composer: Composer,
 	avatarAsset?: AvatarAsset_Deserialize | null,
 };
 
@@ -3697,6 +3722,8 @@ export type ConversationHeader_Serialize = {
 	disbanding: boolean,
 	unrecoverable: boolean,
 	capabilities: ConversationCapabilities,
+	/**  Whether something can be written here, and why not. */
+	composer: Composer,
 	avatarAsset: AvatarAsset_Serialize | null,
 };
 
@@ -4035,6 +4062,22 @@ export type DefaultRelayLists = {
 	nip65: string[],
 	inbox: string[],
 };
+
+/**  How a message can be deleted. */
+export type Deletion = 
+/**  It is deleted already, or it is no message MDK has. */
+"none" | 
+/**  It never left this device: nobody has it, so it is discarded, not deleted. MDK discards no other row. */
+"discard" | 
+/**  From this device only. */
+"forMe" | 
+/**  The account's own: from this device, and for everyone where the account can send. */
+"own" | 
+/**
+ *  Somebody else's chat message that reached the group: from this device, and for everyone by an admin of a group
+ *  (MDK: `send_app_event_with_context`), where the account can send.
+ */
+"moderated";
 
 /**  Who deleted a message. Means something only for a deleted one. */
 export type DeletionSource = "unknown" | "author" | "admin";
@@ -4874,6 +4917,11 @@ export type GroupEncryptedMedia_Deserialize = {
 	mediaFormat: string,
 	allowedLocatorKinds: string[],
 	defaultBlobEndpoints: MediaEndpoint[],
+	/**
+	 *  This app can send attachments here: the group asks for encrypted media, of a version the app knows, kept where
+	 *  the app can put it (White Noise: `ConversationViewModel.groupSupportsEncryptedMedia`).
+	 */
+	takesMedia: boolean,
 };
 
 /**  Whether and where the group keeps encrypted media. */
@@ -4887,6 +4935,11 @@ export type GroupEncryptedMedia_Serialize = {
 	mediaFormat: string,
 	allowedLocatorKinds: string[],
 	defaultBlobEndpoints: MediaEndpoint[],
+	/**
+	 *  This app can send attachments here: the group asks for encrypted media, of a version the app knows, kept where
+	 *  the app can put it (White Noise: `ConversationViewModel.groupSupportsEncryptedMedia`).
+	 */
+	takesMedia: boolean,
 };
 
 /**  Why a stored group could not be opened. */
@@ -6313,6 +6366,19 @@ export type MeshContactsView = {
 	/**  `meshcore` or `meshtastic`. */
 	mesh: string,
 	contacts: number,
+};
+
+export type MessageActions = {
+	/**  It did not go out: it can be sent again. */
+	retry: boolean,
+	/**  Where the account can send. A thread message is answered in its thread, since a reply cannot carry its tags. */
+	reply: boolean,
+	/**  Text, a captioned attachment and an attachment alone. Not a poll, nor a sticker. */
+	forward: boolean,
+	copy: boolean,
+	/**  Where the account can send. MDK edits a chat message of its sender that reached the group, and no comment. */
+	edit: boolean,
+	delete: Deletion,
 };
 
 /**  What a bubble draws of a message's text. */
@@ -9242,6 +9308,8 @@ export type TimelineMessageRecord_Deserialize = {
 	/**  The account's own, also from another of its devices. */
 	mine: boolean,
 	delivery: Delivery,
+	/**  What can be done with it, as far as the message decides. */
+	actions: MessageActions,
 	sticker?: StickerRef | null,
 	timelineAt: number,
 	/**  When this device saw the message. */
@@ -9298,6 +9366,8 @@ export type TimelineMessageRecord_Serialize = {
 	/**  The account's own, also from another of its devices. */
 	mine: boolean,
 	delivery: Delivery,
+	/**  What can be done with it, as far as the message decides. */
+	actions: MessageActions,
 	sticker: StickerRef | null,
 	timelineAt: number,
 	/**  When this device saw the message. */

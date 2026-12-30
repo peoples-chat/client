@@ -94,7 +94,11 @@ describe("a message", () => {
     });
     expect(contentMedia(row)).toEqual([]);
     expect(canForward(row)).toBe(false);
-    const both = { ...row, media: [...row.media, { type: "accepted" as const, attachmentIndex: 1, reference: photo }] };
+    const both = record({
+      plaintext: " ",
+      tags: row.tags,
+      media: [...row.media, { type: "accepted", attachmentIndex: 1, reference: photo }],
+    });
     expect(contentMedia(both).map(({ attachmentIndex }) => attachmentIndex)).toEqual([1]);
     expect(canForward(both)).toBe(true);
   });

@@ -65,7 +65,7 @@ function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
-  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: false });
+  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex });
   const actions = useMessageActions(acting.bubble);
   const media = useMedia({ open: acting.open, scopeId, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const mediaEnabled = !params.has("no-media");

@@ -22,7 +22,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open({ title = "Book club", group = true, canSend = true } = {}) {
+async function open({ title = "Book club", canSend = true } = {}) {
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const groupIdHex = seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
@@ -38,9 +38,8 @@ async function open({ title = "Book club", group = true, canSend = true } = {}) 
       window,
       viewer: () => ({
         ownAccountIdHex: self,
-        group,
-        isAdmin: window()?.header.capabilities.isSelfAdmin ?? false,
         canSend,
+        canModerate: window()?.header.capabilities.canModerate ?? false,
       }),
     });
   const model = create();
@@ -109,7 +108,7 @@ describe("deleting for everyone", () => {
   it("goes by MDK's row: others' messages only as an admin of a group", async () => {
     const member = await open();
     expect(await member.model.deleteForEveryone(member.theirs)).toBe(false);
-    const direct = await open({ title: "Ana", group: false });
+    const direct = await open({ title: "Ana" });
     expect(await direct.model.deleteForEveryone(direct.theirs)).toBe(false);
     expect([...member.backend.calls("deleteMessage"), ...direct.backend.calls("deleteMessage")]).toEqual([]);
     const admin = await open({ title: "Neighbours" });
@@ -132,7 +131,7 @@ describe("deleting a message that is not loaded (the media viewer's)", () => {
       ownAccountIdHex: self,
       // None of the messages is loaded.
       window: () => null,
-      viewer: () => ({ ownAccountIdHex: self, group: true, isAdmin: false, canSend: true }),
+      viewer: () => ({ ownAccountIdHex: self, canSend: true, canModerate: false }),
     });
     const of = (direction: string) => rows.filter((row) => row.direction === direction).at(-1);
     return { backend, groupIdHex, model, mine: of("sent"), theirs: of("received") };

@@ -93,7 +93,7 @@ function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
-  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: true });
+  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex });
   const media = useMedia({
     open: acting.open,
     scopeId,

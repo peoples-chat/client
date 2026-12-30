@@ -39,16 +39,15 @@ const groupIdHex = seedChats(self).find(({ row }) => row.title === title)?.row.g
 Object.assign(window, { fake: backend, group: groupIdHex, people: fakePeople.map(({ accountIdHex }) => accountIdHex) });
 
 function Pane({ scopeId }: { scopeId: string }) {
-  const group = !params.has("direct");
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
+  const group = !params.has("direct");
   const acting = useActing({
     composing,
     scopeId,
     accountIdHex: self,
     groupIdHex,
-    group,
     emojiPicker: params.has("picker")
       ? ({ onPick, onClose }) => (
           <Sheet title="Emoji" onClose={onClose}>

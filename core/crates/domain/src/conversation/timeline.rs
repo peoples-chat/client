@@ -11,6 +11,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
+    actions::{MessageActions, actions_of},
     content::{Delivery, MessageContent, Row, content, delivery, is_mine},
     markdown::{MessageBody, message_body},
     media::{MediaAttachmentOutcome, timeline_media_outcomes},
@@ -268,6 +269,8 @@ pub struct TimelineMessageRecord {
     /// The account's own, also from another of its devices.
     pub mine: bool,
     pub delivery: Delivery,
+    /// What can be done with it, as far as the message decides.
+    pub actions: MessageActions,
     pub sticker: Option<StickerRef>,
     #[specta(type = u32)]
     pub timeline_at: u64,
@@ -344,7 +347,8 @@ pub(super) fn presented(
     sticker: Option<app::AppStickerRef>,
     own: Option<&str>,
 ) -> TimelineMessageRecord {
-    TimelineMessageRecord {
+    let mut record = TimelineMessageRecord {
+        actions: MessageActions::default(),
         content: content(&Row::of(row, body.parsed)),
         mine: is_mine(&row.direction, &row.sender, own),
         delivery: delivery(row, own),
@@ -379,7 +383,9 @@ pub(super) fn presented(
         recipient_confirmed: row.recipient_confirmed,
         imported_from: row.imported_from.clone().map(Into::into),
         history_import_provenance: row.history_import_provenance.clone().map(Into::into),
-    }
+    };
+    record.actions = actions_of(&record);
+    record
 }
 
 /// A row outside a window, as `own` reads it. Nothing vouches for what it says of the group's changes, as a window's page

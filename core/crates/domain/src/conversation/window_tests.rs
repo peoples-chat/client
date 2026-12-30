@@ -184,3 +184,137 @@ fn the_read_state_and_a_draft_keep_their_fields() {
         })
     );
 }
+
+#[test]
+fn the_composer_says_why_nothing_can_be_written() {
+    use ConversationParticipation as P;
+    let capabilities = |participation, can_send| ConversationCapabilities {
+        participation,
+        is_self_admin: false,
+        is_last_admin: false,
+        can_send,
+        can_invite: false,
+        can_edit_group: false,
+        can_leave: false,
+        requires_self_demote_before_leave: false,
+        can_cancel_leave: false,
+        can_enable_disbanding: false,
+        can_disband: false,
+        can_moderate: false,
+    };
+    let stable = GroupLifecycleState::Stable;
+    let closed = |reason| Composer::Closed { reason };
+    let active = capabilities(P::Active, true);
+    assert_eq!(
+        composer(&active, false, true, stable, false, false),
+        Composer::Open
+    );
+    assert_eq!(
+        composer(&active, true, true, stable, false, false),
+        Composer::Invitation
+    );
+    let invited = capabilities(P::PendingInvitation, false);
+    assert_eq!(
+        composer(&invited, false, true, stable, false, false),
+        Composer::Invitation
+    );
+    let waiting = capabilities(P::Active, false);
+    assert_eq!(
+        composer(&waiting, false, false, stable, false, false),
+        Composer::GettingReady
+    );
+    for (participation, live, lifecycle, disbanding, unrecoverable, expected) in [
+        (
+            P::Disbanded,
+            false,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Ended),
+        ),
+        (
+            P::Active,
+            true,
+            GroupLifecycleState::Disbanded,
+            false,
+            false,
+            closed(ComposerClosed::Ended),
+        ),
+        // Without the live state the lifecycle says nothing.
+        (
+            P::Active,
+            false,
+            GroupLifecycleState::Disbanded,
+            false,
+            false,
+            Composer::GettingReady,
+        ),
+        (
+            P::Active,
+            true,
+            stable,
+            true,
+            false,
+            closed(ComposerClosed::Ending),
+        ),
+        (
+            P::Leaving,
+            true,
+            stable,
+            false,
+            true,
+            closed(ComposerClosed::Leaving),
+        ),
+        (
+            P::Active,
+            true,
+            stable,
+            false,
+            true,
+            closed(ComposerClosed::RejoinRequired),
+        ),
+        (
+            P::Left,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Left),
+        ),
+        (
+            P::Removed,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+        (
+            P::DeviceRemoved,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+        (
+            P::Unavailable,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+    ] {
+        let state = capabilities(participation, false);
+        assert_eq!(
+            composer(&state, false, live, lifecycle, disbanding, unrecoverable),
+            expected,
+            "{participation:?} {lifecycle:?}"
+        );
+    }
+    assert_eq!(
+        wire(closed(ComposerClosed::RejoinRequired)),
+        json!({ "state": "closed", "reason": "rejoinRequired" })
+    );
+}

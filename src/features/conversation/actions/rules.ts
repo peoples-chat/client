@@ -4,28 +4,26 @@
 // MessageEditHistory.swift,
 // MessageDetailsSheets.swift (MessageInfoPresentation), ChatSurfacePresentation.swift (MessageSelectionPolicy.combinedCopyText),
 // ConversationViewModel.swift (deleteCapability) and ConversationView.swift (canReply, the selection bar), and
-// whitenoise-ios/whitenoise-ios/Core/MessagePreview.swift (canCopyFromMessageMenu, copyBody)
-// What can be done with a message, without a screen.
+// whitenoise-ios/whitenoise-ios/Core/MessagePreview.swift (copyBody)
+// What can be done with a message, without a screen: what the message allows, as the core says it, where the user may act.
 import type { TimelineEditVersion, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import { singleLine } from "../../chats/text";
 import { isLocalRow } from "../composer/optimistic";
-import { canForward } from "../forward/rules";
 import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
 import { isText, mediaLabel, pollTitle } from "../messages/rules";
-import { offersReply } from "../threads/rules";
 
-/** Who looks, and where. */
+/**
+ * Who looks, and what they may do in the chat (the window's header). A message says what it allows itself (its `actions`);
+ * the two together are what is offered.
+ */
 export interface Viewer {
   ownAccountIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
-  isAdmin: boolean;
   canSend: boolean;
+  /** An admin of a group deletes others' messages for everyone. */
+  canModerate: boolean;
 }
-
-const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);
 
 /** Whether a row is a bubble, which has actions and can be selected. The others are lines, or show nothing. */
 export function isBubble({ content }: TimelineMessageRecord): boolean {
@@ -35,27 +33,9 @@ export function isBubble({ content }: TimelineMessageRecord): boolean {
 /** A deleted message has none, and neither has one MDK does not know yet. */
 export const hasActions = (row: TimelineMessageRecord) => isBubble(row) && !row.deleted && !isLocalRow(row.messageIdHex);
 
-/**
- * A chat message as MDK edits it: not one of a thread, which is a comment (MDK reads the text of no other comment). Until the
- * core says what can be done with a message (P4.9b).
- */
-const isPlainChat = (row: TimelineMessageRecord) => isText(row.content) && row.thread === null;
+export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.reply;
 
-/** A thread message is answered in its thread (#917, whitenoise-linux/app/menus.odin): a reply cannot carry its tags. */
-export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) =>
-  canSend && !row.deleted && isMessageId(row.messageIdHex) && offersReply(row);
-
-export function canEdit(row: TimelineMessageRecord, { canSend }: Viewer): boolean {
-  return (
-    canSend &&
-    !row.deleted &&
-    row.invalidationStatus === null &&
-    isMessageId(row.messageIdHex) &&
-    row.mine &&
-    // MDK edits chat messages only.
-    isPlainChat(row)
-  );
-}
+export const canEdit = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.edit;
 
 /** The text an edit saves; null when it is blank or too long. It is never shortened. */
 export function editedText(text: string): string | null {
@@ -76,13 +56,11 @@ export interface DeleteCapability {
 
 const unavailable: DeleteCapability = { forMe: false, forEveryone: false };
 
-/** An admin may remove others' messages in a group, never in a chat of two. */
+/** `isHidden`: deleted for the user a moment ago, before the core says so. */
 export function deleteCapability(row: TimelineMessageRecord, viewer: Viewer, isHidden = false): DeleteCapability {
-  if (row.deleted || isHidden || !isMessageId(row.messageIdHex)) return unavailable;
-  // MDK v0.19.0, marmot-app/src/client/mod.rs, send_app_event_with_context: of others, an admin removes chat messages that are valid;
-  // what is one's own can always be retracted. But what nobody received is discarded (runtime/mod.rs, discard_failed_send).
-  const moderates = viewer.group && viewer.isAdmin && isPlainChat(row) && row.invalidationStatus === null;
-  const allowed = row.mine ? !isUnsent(row) : moderates;
+  const deletion = row.actions.delete;
+  if (isHidden || deletion === "none") return unavailable;
+  const allowed = deletion === "own" || (deletion === "moderated" && viewer.canModerate);
   return { forMe: true, forEveryone: viewer.canSend && allowed };
 }
 
@@ -94,8 +72,7 @@ export const deleteRows = ({ forEveryone }: DeleteCapability): "both" | "thisDev
 
 // Copying
 
-/** Unsupported events copy as a whole, also when their content is empty. */
-export const canCopy = (row: TimelineMessageRecord) => row.plaintext.trim() !== "" || row.content.type === "unsupported";
+export const canCopy = (row: TimelineMessageRecord) => row.actions.copy;
 
 /** The text as it was written, with the names of those mentioned. */
 export function copyText(row: TimelineMessageRecord, mentionName: MentionName, t: Translate): string {
@@ -135,12 +112,11 @@ export type ActionId = "retry" | "reply" | "forward" | "copy" | "edit" | "select
  * `delete` (report, block).
  */
 export function availableActions(row: TimelineMessageRecord, viewer: Viewer): ActionId[] {
-  const failed = isFailed(row);
   const { forMe, forEveryone } = deleteCapability(row, viewer);
   const all: [ActionId, boolean][] = [
-    ["retry", failed],
+    ["retry", row.actions.retry],
     ["reply", canReply(row, viewer)],
-    ["forward", canForward(row)],
+    ["forward", row.actions.forward],
     ["copy", canCopy(row)],
     ["edit", canEdit(row, viewer)],
     ["select", true],
@@ -150,11 +126,8 @@ export function availableActions(row: TimelineMessageRecord, viewer: Viewer): Ac
   return all.flatMap(([id, offered]) => (offered ? [id] : []));
 }
 
-const isFailed = (row: TimelineMessageRecord) => row.delivery === "failed";
-
 /** It never left this device, so it is discarded, not deleted: nobody has it. The only rows MDK discards. */
-export const isUnsent = (row: TimelineMessageRecord) =>
-  row.direction === "sent" && row.invalidationStatus === "local_publish_failed" && !row.recipientConfirmed;
+export const isUnsent = (row: TimelineMessageRecord) => row.actions.delete === "discard";
 
 // The edit history
 

@@ -114,6 +114,8 @@ function rowOf(
       content: send.content ?? { type: "text" },
       mine: true,
       delivery: send.phase === "failed" ? "failed" : "sending",
+      // A row of the page's own has no menu: the composer retries and discards it.
+      actions: { retry: false, reply: false, forward: false, copy: false, edit: false, delete: "none" },
       sticker: null,
       timelineAt: send.sentAt,
       receivedAt: send.sentAt,
@@ -192,6 +194,12 @@ export function withDeliveries(window: ConversationState, deliveries: Deliveries
         invalidationStatus: null,
         sourceMessageIdHex: null,
         recipientConfirmed: status === "sent",
+        // What is tried again has left this device, as the core says once the retries are its own (P4.11).
+        actions: {
+          ...timeline.actions,
+          retry: false,
+          delete: timeline.actions.delete === "discard" ? "own" : timeline.actions.delete,
+        },
       },
     };
   });

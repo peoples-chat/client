@@ -3,6 +3,7 @@
 // The messages of the fake's chats. Every account has its own.
 import type {
   ChatListRow,
+  Composer,
   ConversationHeader,
   ConversationIdentity,
   ConversationMessage,
@@ -19,6 +20,7 @@ import { plainMessageBody as plain, plainRun as run } from "../../features/conve
 import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
 import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
+import { noActions } from "./content";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeConversation {
@@ -502,6 +504,7 @@ function message(
       content: { type: "text" },
       mine: sender === accountIdHex,
       delivery: sender === accountIdHex ? "sent" : "received",
+      actions: noActions,
       sticker: null,
       timelineAt,
       receivedAt: timelineAt,
@@ -576,27 +579,51 @@ export function headerOf(
   const left = isLeft(row);
   const admin = live && !left ? management : null;
   const usable = live && !left && !row.pendingConfirmation;
+  const capabilities: ConversationHeader["capabilities"] = {
+    participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
+    isSelfAdmin: admin?.isSelfAdmin ?? false,
+    isLastAdmin: admin?.isLastAdmin ?? false,
+    canSend: usable,
+    canInvite: false,
+    canEditGroup: false,
+    canLeave: usable,
+    requiresSelfDemoteBeforeLeave: admin?.requiresSelfDemoteBeforeLeave ?? false,
+    canCancelLeave: false,
+    canEnableDisbanding: false,
+    canDisband: false,
+    canModerate: (admin?.isSelfAdmin ?? false) && presentation.peerId === null,
+  };
+  const lifecycle = live ? row.lifecycleState : "recovering";
   return {
     selected: presentation,
     memberCount: memberCount ?? (presentation.peerId ? 2 : 4),
     archived: row.archived,
     epoch: live ? "1" : null,
-    lifecycle: live ? row.lifecycleState : "recovering",
+    lifecycle,
     disbanding: false,
     unrecoverable: false,
-    capabilities: {
-      participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
-      isSelfAdmin: admin?.isSelfAdmin ?? false,
-      isLastAdmin: admin?.isLastAdmin ?? false,
-      canSend: usable,
-      canInvite: false,
-      canEditGroup: false,
-      canLeave: usable,
-      requiresSelfDemoteBeforeLeave: admin?.requiresSelfDemoteBeforeLeave ?? false,
-      canCancelLeave: false,
-      canEnableDisbanding: false,
-      canDisband: false,
-    },
+    capabilities,
+    composer: composerOf(capabilities, row.pendingConfirmation, live, lifecycle, false, false),
     avatarAsset: null,
   };
+}
+
+/** As core/crates/domain/src/conversation/window.rs says whether something can be written. */
+export function composerOf(
+  { participation, canSend }: ConversationHeader["capabilities"],
+  pendingConfirmation: boolean,
+  live: boolean,
+  lifecycle: ConversationHeader["lifecycle"],
+  disbanding: boolean,
+  unrecoverable: boolean,
+): Composer {
+  if (pendingConfirmation || participation === "pendingInvitation") return { state: "invitation" };
+  if (canSend) return { state: "open" };
+  const closed = (reason: Extract<Composer, { state: "closed" }>["reason"]): Composer => ({ state: "closed", reason });
+  if (participation === "disbanded" || (live && lifecycle === "disbanded")) return closed("ended");
+  if (disbanding) return closed("ending");
+  if (participation === "leaving") return closed("leaving");
+  if (unrecoverable) return closed("rejoinRequired");
+  if (participation === "left") return closed("left");
+  return participation === "active" ? { state: "gettingReady" } : closed("inactive");
 }

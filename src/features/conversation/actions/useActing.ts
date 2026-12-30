@@ -35,8 +35,6 @@ export interface ActingOptions {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
   extraActions?: (row: TimelineMessageRecord) => ExtraAction[];
   /** The emoji picker. Without it there are the quick reactions only. */
   emojiPicker?: (picker: { onPick: (emoji: string) => void; onClose: () => void }) => ReactNode;
@@ -104,14 +102,13 @@ export interface Acting {
 }
 
 export function useActing(options: ActingOptions): Acting {
-  const { composing, scopeId, accountIdHex, groupIdHex, group } = options;
+  const { composing, scopeId, accountIdHex, groupIdHex } = options;
   const backend = useBackend();
   const { open: conversation } = composing;
   const viewer: Viewer = {
     ownAccountIdHex: accountIdHex,
-    group,
-    isAdmin: conversation.state.window?.header.capabilities.isSelfAdmin ?? false,
     canSend: composing.availability?.canSend ?? false,
+    canModerate: conversation.state.window?.header.capabilities.canModerate ?? false,
   };
   const latest = useRef({ conversation, viewer });
   useLayoutEffect(() => {

@@ -8,7 +8,6 @@
 import type { ForwardedAttachment, MediaAttachmentOutcome, PresentedChatRow, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import { resolveEmoji } from "../../emoji/customEmoji";
-import { isText } from "../messages/rules";
 
 /** iOS: the most messages one forward takes. */
 export const maxForwardCount = 30;
@@ -17,23 +16,14 @@ export const maxDestinationCount = 5;
 /** What one forwarded message carries over, its attachments together: core/crates/domain/src/conversation/forward/ refuses more. */
 export const maxForwardedBytes = 50 * 1024 * 1024;
 
-const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);
-
 /** The message's attachments, less the pictures of custom emoji drawn in its text: those are not forwarded. */
 export function contentMedia(row: Pick<TimelineMessageRecord, "media" | "tags">): MediaAttachmentOutcome[] {
   const inline = new Set(resolveEmoji(row.tags, row.media).values());
   return row.media.filter((_, index) => !inline.has(index));
 }
 
-/** Text, a captioned attachment and an attachment alone all forward. Not a poll, nor what was deleted. */
-export function canForward(row: TimelineMessageRecord): boolean {
-  return (
-    isText(row.content) &&
-    !row.deleted &&
-    isMessageId(row.messageIdHex) &&
-    (row.plaintext.trim() !== "" || contentMedia(row).length > 0)
-  );
-}
+/** As the core says: text, a captioned attachment and an attachment alone. */
+export const canForward = (row: TimelineMessageRecord) => row.actions.forward;
 
 /** The selection forwards what can be forwarded in it, and is too large above 30. */
 export function canForwardSelection(rows: readonly TimelineMessageRecord[]): boolean {

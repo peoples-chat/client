@@ -9,7 +9,6 @@ import {
   inThread,
   isUnavailableParent,
   mainMessages,
-  offersReply,
   offersThread,
   placementOf,
   placementText,
@@ -32,6 +31,8 @@ function message(messageIdHex: string, root: string | null = null, parent = root
       tags: [],
       replyToMessageIdHex: parent,
       replyPreview: parent === null ? null : { messageIdHex: parent },
+      // As the core says it: a thread message is answered in its thread.
+      actions: { reply: thread === null },
       ...extra,
     },
   } as unknown as ConversationMessage;
@@ -90,9 +91,7 @@ describe("a thread", () => {
 
 describe("the actions", () => {
   it("offer Reply only outside a thread: a reply cannot carry the thread's tags", () => {
-    expect(offersReply(message(a).timeline)).toBe(true);
-    expect(offersReply(message(x, a).timeline)).toBe(false);
-    const viewer = { ownAccountIdHex: "", group: true, isAdmin: false, canSend: true };
+    const viewer = { ownAccountIdHex: "", canSend: true, canModerate: false };
     expect(canReply(message(x, a).timeline, viewer)).toBe(false);
     expect(canReply(message(a).timeline, viewer)).toBe(true);
   });

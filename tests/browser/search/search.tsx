@@ -119,7 +119,6 @@ function Conversation({ scopeId, id }: { scopeId: string; id: string }) {
           scopeId={scopeId}
           accountIdHex={self}
           groupIdHex={id}
-          group
           onGoToMessage={(messageId) => {
             setLibrary(false);
             requestAnimationFrame(() => timeline.current?.showMessage(messageId));

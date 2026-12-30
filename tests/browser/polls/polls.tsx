@@ -67,7 +67,6 @@ function Pane({ scopeId }: { scopeId: string }) {
     scopeId,
     accountIdHex: self,
     groupIdHex,
-    group: true,
     extraActions: polls.extraActions,
   });
   useEffect(() => setEditing(acting.edit !== null), [acting.edit]);

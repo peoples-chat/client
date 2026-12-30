@@ -130,6 +130,8 @@ pub struct ConversationCapabilities {
     pub can_cancel_leave: bool,
     pub can_enable_disbanding: bool,
     pub can_disband: bool,
+    /// An admin of a group, not of a chat of two, deletes others' chat messages for everyone (`Deletion::Moderated`).
+    pub can_moderate: bool,
 }
 redact!(ConversationCapabilities);
 
@@ -147,6 +149,7 @@ impl From<presentation::ConversationCapabilities> for ConversationCapabilities {
             can_cancel_leave: value.can_cancel_leave,
             can_enable_disbanding: value.can_enable_disbanding,
             can_disband: value.can_disband,
+            can_moderate: false,
         }
     }
 }
@@ -164,24 +167,109 @@ pub struct ConversationHeader {
     pub disbanding: bool,
     pub unrecoverable: bool,
     pub capabilities: ConversationCapabilities,
+    /// Whether something can be written here, and why not.
+    pub composer: Composer,
     pub avatar_asset: Option<AvatarAsset>,
 }
 redact!(ConversationHeader);
 
-impl From<presentation::ConversationHeader> for ConversationHeader {
-    fn from(value: presentation::ConversationHeader) -> Self {
-        Self {
-            selected: value.selected.into(),
-            member_count: value.member_count.map(count),
-            archived: value.archived,
-            epoch: value.epoch.map(U64Text),
-            lifecycle: lifecycle(value.lifecycle),
-            disbanding: value.disbanding,
-            unrecoverable: value.unrecoverable,
-            capabilities: value.capabilities.into(),
-            avatar_asset: value.avatar_asset.map(Into::into),
-        }
+/// Whether something can be written in a chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Composer {
+    Open,
+    /// An invitation, which is accepted or declined before anything can be written.
+    Invitation,
+    /// Not yet: MDK does not have the group's live state, or the group is busy.
+    GettingReady,
+    /// Nothing can be written here; the composer gives way to why.
+    Closed {
+        reason: ComposerClosed,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ComposerClosed {
+    /// The group ended.
+    Ended,
+    /// An admin is ending it.
+    Ending,
+    /// The account asked to leave.
+    Leaving,
+    /// This device's copy is frozen until it joins again.
+    RejoinRequired,
+    Left,
+    /// Removed, or the group is gone from this device.
+    Inactive,
+}
+
+/// What MDK says of a chat, with whether it is an invitation not answered yet (`pending_confirmation`).
+fn header(
+    value: presentation::ConversationHeader,
+    pending_confirmation: bool,
+) -> ConversationHeader {
+    let mut capabilities: ConversationCapabilities = value.capabilities.into();
+    // A chat of two has the other person (MDK's `presentation_peer`); every other chat is a group's.
+    capabilities.can_moderate = capabilities.is_self_admin && value.selected.peer_id.is_none();
+    let lifecycle = lifecycle(value.lifecycle);
+    let composer = composer(
+        &capabilities,
+        pending_confirmation,
+        value.epoch.is_some(),
+        lifecycle,
+        value.disbanding,
+        value.unrecoverable,
+    );
+    ConversationHeader {
+        selected: value.selected.into(),
+        member_count: value.member_count.map(count),
+        archived: value.archived,
+        epoch: value.epoch.map(U64Text),
+        lifecycle,
+        disbanding: value.disbanding,
+        unrecoverable: value.unrecoverable,
+        capabilities,
+        composer,
+        avatar_asset: value.avatar_asset.map(Into::into),
     }
+}
+
+/// White Noise: `ConversationViewModel.canSendMessages` and `inactiveGroupMessage` (whitenoise-ios).
+fn composer(
+    capabilities: &ConversationCapabilities,
+    pending_confirmation: bool,
+    live: bool,
+    lifecycle: GroupLifecycleState,
+    disbanding: bool,
+    unrecoverable: bool,
+) -> Composer {
+    use ConversationParticipation as P;
+    let participation = capabilities.participation;
+    if pending_confirmation || participation == P::PendingInvitation {
+        return Composer::Invitation;
+    }
+    if capabilities.can_send {
+        return Composer::Open;
+    }
+    // Without the live state the lifecycle says nothing.
+    let reason =
+        if participation == P::Disbanded || (live && lifecycle == GroupLifecycleState::Disbanded) {
+            ComposerClosed::Ended
+        } else if disbanding {
+            ComposerClosed::Ending
+        } else if participation == P::Leaving {
+            ComposerClosed::Leaving
+        } else if unrecoverable {
+            ComposerClosed::RejoinRequired
+        } else if participation == P::Left {
+            ComposerClosed::Left
+        } else if participation == P::Active {
+            return Composer::GettingReady;
+        } else {
+            ComposerClosed::Inactive
+        };
+    Composer::Closed { reason }
 }
 
 pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleState {
@@ -711,7 +799,7 @@ impl ConversationDiff {
 
         ConversationWindowUpdate {
             revision: snapshot.revision.into(),
-            header: snapshot.presentation.header.into(),
+            header: header(snapshot.presentation.header, snapshot.pending_confirmation),
             order,
             upserts,
             removed,

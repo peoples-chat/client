@@ -55,9 +55,6 @@ export function replyCounts(messages: readonly ConversationMessage[]): ReadonlyM
   return counts;
 }
 
-/** Whether a message's menu offers Reply: a thread message is answered in its thread, since a reply cannot carry its tags. */
-export const offersReply = (row: Pick<TimelineMessageRecord, "thread">) => parentOf(row) === null;
-
 /** Whether a message's menu offers Reply in thread: any message MDK has, but the root of the thread that is open. */
 export const offersThread = (row: Pick<TimelineMessageRecord, "messageIdHex">, open: string | null) =>
   isMessageId(row.messageIdHex) && row.messageIdHex !== open;

@@ -400,6 +400,10 @@ async fn a_window_shows_the_local_state_first_and_then_the_groups() {
     let first = serde_json::to_value(&opened.snapshot).expect("serialise");
     assert_eq!(first["header"]["epoch"], Value::Null);
     assert_eq!(first["header"]["capabilities"]["canSend"], false);
+    assert_eq!(
+        first["header"]["composer"],
+        json!({ "state": "gettingReady" })
+    );
     assert_eq!(first["anchor"], json!({ "kind": "latest", "index": 1 }));
     assert_eq!(first["hasMoreBefore"], true);
     assert_eq!(first["hasMoreAfter"], false);
@@ -430,6 +434,12 @@ async fn a_window_shows_the_local_state_first_and_then_the_groups() {
     let capabilities = &screen.state["header"]["capabilities"];
     assert_eq!(capabilities["canSend"], true);
     assert_eq!(capabilities["participation"], "active");
+    // The group's creator is its admin.
+    assert_eq!(capabilities["canModerate"], true);
+    assert_eq!(
+        screen.state["header"]["composer"],
+        json!({ "state": "open" })
+    );
     assert_eq!(screen.upserts(), 0, "no row changed");
     assert_eq!(screen.state["identityUpserts"], json!([]));
     assert_eq!(screen.texts(), texts);

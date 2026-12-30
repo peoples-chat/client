@@ -2,8 +2,10 @@
 //! Conversation windows: what their messages are on the wire, and what changed in a window. The commands are in
 //! commands/conversation.rs. See docs/conversation.md.
 
+pub mod actions;
 mod cache;
 pub mod content;
+pub mod custom_emoji;
 pub mod emoji;
 pub mod forward;
 pub mod hidden;
@@ -19,6 +21,7 @@ mod timeline;
 mod window;
 pub mod withheld;
 
+pub use actions::{Deletion, MessageActions};
 pub use content::{AgentOperation, AgentStatus, Delivery, MessageContent};
 pub use markdown::{
     BodyBlock, BodyListItem, BodyMarker, BodyPart, BodyRun, LinkAction, LinkHost, LinkTarget,
@@ -40,11 +43,11 @@ pub use timeline::{
 pub(crate) use window::lifecycle;
 pub use window::target_message;
 pub use window::{
-    ConversationAnchorKind, ConversationAnchorOutcome, ConversationCapabilities,
-    ConversationCommands, ConversationDiff, ConversationHeader, ConversationIdentity,
-    ConversationMessage, ConversationMessageReferences, ConversationOpenReadState,
-    ConversationOpenTarget, ConversationPageDirection, ConversationParticipation,
-    ConversationReaction, ConversationReactions, ConversationSystemReferences,
-    ConversationWindowRevision, ConversationWindowUpdate, SelectedMessageDraft,
-    SelectedMessageDraftAttachment, SelectedMessageDraftContent,
+    Composer, ComposerClosed, ConversationAnchorKind, ConversationAnchorOutcome,
+    ConversationCapabilities, ConversationCommands, ConversationDiff, ConversationHeader,
+    ConversationIdentity, ConversationMessage, ConversationMessageReferences,
+    ConversationOpenReadState, ConversationOpenTarget, ConversationPageDirection,
+    ConversationParticipation, ConversationReaction, ConversationReactions,
+    ConversationSystemReferences, ConversationWindowRevision, ConversationWindowUpdate,
+    SelectedMessageDraft, SelectedMessageDraftAttachment, SelectedMessageDraftContent,
 };

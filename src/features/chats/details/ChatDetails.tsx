@@ -108,7 +108,6 @@ function ChatDetails({ scope, chat, peer }: { scope: ChatScope; chat: PresentedC
           scopeId={scope.scopeId}
           accountIdHex={scope.accountIdHex}
           groupIdHex={groupIdHex}
-          group={false}
           onGoToMessage={goToMessage}
         />
       </>

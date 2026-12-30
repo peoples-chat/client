@@ -21,8 +21,6 @@ export interface LibraryPlace {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
 }
 
 type Open =
@@ -42,7 +40,7 @@ export interface LibraryActions {
   layer: ReactNode;
 }
 
-export function useLibraryActions({ scopeId, accountIdHex, groupIdHex, group }: LibraryPlace): LibraryActions {
+export function useLibraryActions({ scopeId, accountIdHex, groupIdHex }: LibraryPlace): LibraryActions {
   const t = useT();
   const backend = useBackend();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
@@ -54,9 +52,8 @@ export function useLibraryActions({ scopeId, accountIdHex, groupIdHex, group }: 
   const deleteFlow = (window: ConversationState | null) => (row: TimelineMessageRecord) => {
     const viewer = {
       ownAccountIdHex: accountIdHex,
-      group,
-      isAdmin: window?.header.capabilities.isSelfAdmin ?? false,
       canSend: availabilityOf(window)?.canSend ?? false,
+      canModerate: window?.header.capabilities.canModerate ?? false,
     };
     const capability = deleteCapability(row, viewer, hidden.has(row.messageIdHex));
     if (isUnsent(row) || !(capability.forMe || capability.forEveryone)) return null;

@@ -74,7 +74,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
   return asViewed(row, self);
 }
 const own = (change: Partial<TimelineMessageRecord> = {}) => record({ direction: "sent", sender: self, ...change });
-const viewer: Viewer = { ownAccountIdHex: self, group: true, isAdmin: false, canSend: true };
+const viewer: Viewer = { ownAccountIdHex: self, canSend: true, canModerate: false };
 const edited = { editCount: 2, latestEditMessageIdHex: hex("22"), editedAt: 5 };
 
 describe("editing", () => {
@@ -108,16 +108,15 @@ describe("editing", () => {
 });
 
 describe("deleting", () => {
+  // The core says whether the account moderates (an admin of a group, not of a chat of two): `canModerate`.
   it.each([
-    ["own, direct", true, false, false, true],
-    ["other's, direct", false, false, false, false],
-    ["other's, direct, admin", false, false, true, false],
-    ["own, group", true, true, false, true],
-    ["other's, group, admin", false, true, true, true],
-    ["other's, group", false, true, false, false],
-  ])("%s", (_, mine, group, isAdmin, forEveryone) => {
+    ["own", true, false, true],
+    ["own, moderating", true, true, true],
+    ["other's", false, false, false],
+    ["other's, moderating", false, true, true],
+  ])("%s", (_, mine, canModerate, forEveryone) => {
     const row = mine ? own() : record();
-    expect(deleteCapability(row, { ...viewer, group, isAdmin })).toEqual({ forMe: true, forEveryone });
+    expect(deleteCapability(row, { ...viewer, canModerate })).toEqual({ forMe: true, forEveryone });
   });
 
   it("is not offered for what is gone already or has no id", () => {
@@ -128,7 +127,7 @@ describe("deleting", () => {
   });
 
   it("lets an admin remove others' valid chat messages only", () => {
-    const admin = { ...viewer, isAdmin: true };
+    const admin = { ...viewer, canModerate: true };
     expect(deleteCapability(record({ kind: 1068 }), admin).forEveryone).toBe(false);
     expect(deleteCapability(record({ invalidationStatus: "Invalidated" }), admin).forEveryone).toBe(false);
   });
@@ -137,7 +136,8 @@ describe("deleting", () => {
     const unsent = own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null });
     expect(deleteCapability(unsent, viewer)).toEqual({ forMe: true, forEveryone: false });
     expect(isUnsent(unsent)).toBe(true);
-    for (const row of [own({ invalidationStatus: "Invalidated" }), { ...unsent, recipientConfirmed: true }]) {
+    const confirmed = own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null, recipientConfirmed: true });
+    for (const row of [own({ invalidationStatus: "Invalidated" }), confirmed]) {
       expect(deleteCapability(row, viewer).forEveryone).toBe(true);
       expect(isUnsent(row)).toBe(false);
     }
@@ -146,13 +146,13 @@ describe("deleting", () => {
   it("is for the user only where nothing can be sent", () => {
     const left = { ...viewer, canSend: false };
     expect(deleteCapability(own(), left)).toEqual({ forMe: true, forEveryone: false });
-    expect(deleteCapability(record(), { ...left, isAdmin: true })).toEqual({ forMe: true, forEveryone: false });
+    expect(deleteCapability(record(), { ...left, canModerate: true })).toEqual({ forMe: true, forEveryone: false });
   });
 
   it("offers both ways as rows, or one Delete for this device (5.2.20)", () => {
     expect(deleteRows({ forMe: true, forEveryone: true })).toBe("both");
     expect(deleteRows({ forMe: true, forEveryone: false })).toBe("thisDevice");
-    expect(deleteRows(deleteCapability(record(), { ...viewer, isAdmin: true }))).toBe("both");
+    expect(deleteRows(deleteCapability(record(), { ...viewer, canModerate: true }))).toBe("both");
     expect(deleteRows(deleteCapability(record(), viewer))).toBe("thisDevice");
   });
 });
