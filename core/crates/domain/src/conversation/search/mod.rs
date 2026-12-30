@@ -20,6 +20,7 @@ use serde::Serialize;
 use specta::Type;
 use unicode_normalization::UnicodeNormalization;
 
+use super::withheld::Withheld;
 use crate::ipc::redact;
 
 /// Messages read at once.
@@ -90,8 +91,11 @@ fn searchable(record: &TimelineMessageRecord) -> bool {
         && !record.plaintext.trim().is_empty()
 }
 
-fn found(record: &TimelineMessageRecord, words: &[String]) -> bool {
-    searchable(record) && matches(&fold(&record.plaintext), words)
+/// A message the account sees that has the words. What it does not see (`conversation/withheld.rs`) is never found.
+fn found(record: &TimelineMessageRecord, words: &[String], withheld: &Withheld) -> bool {
+    searchable(record)
+        && !withheld.hides(&record.group_id_hex, &record.message_id_hex, &record.sender)
+        && matches(&fold(&record.plaintext), words)
 }
 
 /// What MDK's own filter may narrow the pages to: the longest word, when it is ASCII letters and digits only.
@@ -253,6 +257,7 @@ pub fn search_messages<E>(
     turn: &SearchTurn,
     group_ids_hex: &[String],
     words: &[String],
+    withheld: &Withheld,
 ) -> Result<Vec<MessageSearchHit>, SearchError<E>> {
     let words = folded_words(words);
     if words.is_empty() {
@@ -267,7 +272,7 @@ pub fn search_messages<E>(
         }
         each_page(&mut read, turn, group, needle.as_deref(), |page| {
             for record in page.messages.iter().rev() {
-                if found(record, &words) {
+                if found(record, &words, withheld) {
                     retain_newest(hit(record), &mut hits);
                 }
             }
@@ -286,6 +291,7 @@ pub fn conversation_matches<E>(
     turn: &SearchTurn,
     group_id_hex: &str,
     words: &[String],
+    withheld: &Withheld,
 ) -> Result<Vec<ConversationSearchMatch>, SearchError<E>> {
     let words = folded_words(words);
     if words.is_empty() {
@@ -298,7 +304,10 @@ pub fn conversation_matches<E>(
         group_id_hex,
         needle(&words).as_deref(),
         |page| {
-            let matched = page.messages.iter().filter(|record| found(record, &words));
+            let matched = page
+                .messages
+                .iter()
+                .filter(|record| found(record, &words, withheld));
             let matched = matched.map(|record| ConversationSearchMatch {
                 message_id_hex: record.message_id_hex.clone(),
                 sender: record.sender.clone(),

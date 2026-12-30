@@ -5,6 +5,7 @@ import type { DeviceSettings } from "../../backend";
 import type { FakeArea } from "../context";
 import { nameGiven } from "./people";
 import { type FakeLockSettings, fakeLockSettings, graces } from "./lock";
+import { hide } from "../withheld";
 
 const timers = [0, 30, 5 * 60, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
 const imported: Record<string, (value: string) => Partial<DeviceSettings>> = {
@@ -54,10 +55,24 @@ export const settings = (({ erased, lockHears, kept: core }) => {
         const [owner, contact, more] = pair.toLowerCase().split(":");
         if (owner && contact && more === undefined && typeof name === "string" && !core.names.get(owner)?.has(contact)) nameGiven(core.names, owner, contact, name);
       }
+      // What was deleted for oneself, added to what is here (conversation/hidden.rs): `<length>:<account>:<chat>`.
+      const hidden = entries.find(({ key }) => key === "messages.hiddenMessageIdsByConversation");
+      for (const [key, ids] of Object.entries(read(hidden?.value))) {
+        const length = /^(\d+):/.exec(key);
+        const end = Number(length?.[1]);
+        const rest = length ? key.slice(length[0].length) : "";
+        const owner = rest.slice(0, end).trim();
+        const group = rest.slice(end + 1).trim().toLowerCase();
+        if (!length || rest[end] !== ":" || owner === "" || !/^([0-9a-f]{2})+$/.test(group)) continue;
+        for (const id of Array.isArray(ids) ? ids : []) {
+          if (typeof id === "string" && /^[0-9a-f]{64}$/i.test(id.trim())) hide(core.hidden, owner, group, id.trim());
+        }
+      }
       for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
-      return { status: "ok", data: [...taken, ...(names ? [names] : [])].map(({ key }) => key) };
+      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : []));
+      return { status: "ok", data: [...taken, ...others].map(({ key }) => key) };
     },
   };
 }) satisfies FakeArea;

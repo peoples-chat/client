@@ -19,6 +19,7 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
+import { shownRows, withheldOf } from "../withheld";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
@@ -60,9 +61,15 @@ interface Window {
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
 
-export const conversation = (({ subscriptions, runtime, conversations, groups }: FakeContext) => {
+export const conversation = (({ subscriptions, runtime, conversations, groups, safety, kept }: FakeContext) => {
   const windows = new Map<string, Window>();
   let generations = 0;
+
+  /** A chat as the account sees it: without what it deleted for itself and what the people it blocked wrote. */
+  const chatOf = (accountIdHex: string, groupIdHex: string): FakeConversation | undefined => {
+    const known = conversations.of(accountIdHex, groupIdHex);
+    return known && { ...known, messages: shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex)) };
+  };
 
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
 
@@ -102,7 +109,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
 
   /** Reads a window again and sends it when it changed, or when a command asked for it. */
   function replace(subId: string, window: Window, position: Position, commanded: boolean, live = window.shown.live) {
-    const known = conversations.of(window.accountIdHex, window.groupIdHex);
+    const known = chatOf(window.accountIdHex, window.groupIdHex);
     if (!known) return;
     const before = window.shown;
     const shown = read(known, position, before.messages, live);
@@ -117,7 +124,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     window.shown = shown;
     window.sequence += 1;
     if (moved) window.viewport = window.sequence;
-    const latest = () => sent(window, conversations.of(window.accountIdHex, window.groupIdHex) ?? known);
+    const latest = () => sent(window, chatOf(window.accountIdHex, window.groupIdHex) ?? known);
     subscriptions.sendUpdate(subId, { latest });
   }
 
@@ -136,6 +143,11 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
       }
     }
   });
+  safety.onBlockedChange((accountIdHex) => {
+    for (const [subId, window] of windows) {
+      if (isOpen(subId) && window.accountIdHex === accountIdHex) replace(subId, window, window.position, false);
+    }
+  });
 
   function command(
     subId: string,
@@ -152,7 +164,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     if (sequence < window.viewport || sequence > window.sequence) return fail({ code: "ConversationWindowStale" });
     const next = move(window, id);
     if ("code" in next) return fail(next);
-    const known = conversations.of(window.accountIdHex, window.groupIdHex);
+    const known = chatOf(window.accountIdHex, window.groupIdHex);
     if (known && read(known, next, window.shown.messages, true) === null) {
       return fail({ code: "ConversationWindowMessageNotRetained" });
     }
@@ -178,7 +190,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
       if (runtime.state().phase !== "running") return refused({ code: "runtimeUnavailable" });
       const limit = initialRows ?? FIRST_ROWS;
       if (limit < 1 || limit > MOST_ROWS) return refused({ code: "ConversationWindowInvalidLimit" });
-      const known = conversations.of(accountIdHex, group);
+      const known = chatOf(accountIdHex, group);
       if (!known) return refused({ code: "Runtime", details: "not found" });
       const position: Position = {
         target: target.type === "message" ? { type: "message", messageIdHex: id } : target,

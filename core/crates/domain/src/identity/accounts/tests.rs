@@ -370,6 +370,27 @@ async fn the_names_an_account_gave_to_others_go_with_it_and_no_other_s() {
     fixture.runtime.shut_down().await;
 }
 
+/// What an account deleted for itself is its own, as `MessageHideStore` keeps it: a sign-out keeps it, and it goes with
+/// the account. What another account hid stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_account_deleted_for_itself_goes_with_it_and_no_other_s() {
+    use crate::conversation::hidden::HiddenMessages;
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    let bob = fixture.add("bob");
+    let hidden = HiddenMessages::in_folder(fixture.app_data.path());
+    let (chat, message) = ("c0ffee", "ab".repeat(32));
+    hidden.hide(&alice, chat, &message).expect("kept");
+    hidden.hide(&bob, chat, &message).expect("kept");
+
+    fixture.sign_out("bob").await.expect("sign out");
+    assert_eq!(hidden.of(&bob, chat).len(), 1);
+    assert!(fixture.remove("bob").await.expect("remove").removed);
+    assert!(hidden.of(&bob, chat).is_empty());
+    assert_eq!(hidden.of(&alice, chat).len(), 1);
+    fixture.runtime.shut_down().await;
+}
+
 /// The back end never moves into another account, not even the only one left: the front end chooses (#23).
 #[tokio::test(flavor = "multi_thread")]
 async fn signing_out_leaves_the_choice_of_the_next_account_to_the_front_end() {
@@ -777,6 +798,10 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     names.set(&alice, &bob, "Bobby").expect("kept");
     // One whose account is no longer listed: only the erase itself takes it.
     names.set(&"dd".repeat(32), &bob, "Bob").expect("kept");
+    let hidden = crate::conversation::hidden::HiddenMessages::in_folder(fixture.app_data.path());
+    hidden
+        .hide(&alice, "c0ffee", &"ab".repeat(32))
+        .expect("kept");
     fixture.take_notices();
 
     let next = fixture
@@ -801,6 +826,14 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
         .path()
         .join(crate::people::nicknames::FILE_NAME);
     assert!(!names_file.exists(), "nobody's name for anybody stays");
+    let hidden_file = fixture
+        .app_data
+        .path()
+        .join(crate::conversation::hidden::FILE_NAME);
+    assert!(
+        !hidden_file.exists(),
+        "nor what anybody deleted for themselves"
+    );
     let records = std::fs::read_dir(root.join("accounts"))
         .map(|entries| entries.count())
         .unwrap_or(0);

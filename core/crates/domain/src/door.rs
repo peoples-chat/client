@@ -19,6 +19,7 @@ use crate::{
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
     connectivity::Connectivity,
+    conversation::withheld::HiddenChanges,
     devices::{
         events::{Told as DeviceTold, told as devices_told},
         requests::LinkRequests,
@@ -98,6 +99,8 @@ struct Parts {
     updates: UpdatesState,
     remote_signers: RemoteSigners,
     searches: AppSearches,
+    /// What was hidden, for the open windows (`conversation/withheld.rs`).
+    hidden_changes: HiddenChanges,
     /// The links by code of this app: one at a time.
     code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
@@ -537,6 +540,7 @@ impl CoreBuilder {
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
+            hidden_changes: HiddenChanges::default(),
             code_links,
             radio_ports,
             pasteboard,
@@ -865,6 +869,10 @@ impl Core {
 
     pub fn searches(&self) -> &AppSearches {
         &self.0.searches
+    }
+
+    pub fn hidden_changes(&self) -> &HiddenChanges {
+        &self.0.hidden_changes
     }
 
     pub fn code_links(&self) -> &Arc<CodeLinks> {

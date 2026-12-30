@@ -141,7 +141,6 @@ function Bubble({
   message,
   cluster,
   identities,
-  blockedAuthors,
   showMessage,
   ownAccountIdHex,
   group,
@@ -167,9 +166,8 @@ function Bubble({
   if (waits && row.media.length > 0) return <WaitingMedia row={row} />;
 
   const name = nameOf(row.sender, identities, t);
-  // As TimelineStore.replyPreview: a reply to somebody blocked stays, without their words.
-  const quotesBlocked = !!row.replyPreview && !!blockedAuthors?.has(row.replyPreview.sender.toLowerCase());
-  const quote = row.deleted || quotesBlocked ? null : quoteOf(row, identities, markdown.context, t, loaded);
+  // A reply to somebody blocked comes without their words (conversation/withheld.rs).
+  const quote = row.deleted ? null : quoteOf(row, identities, markdown.context, t, loaded);
   const reactions = row.deleted ? null : message.references.reactions;
   const failed = state === "failed" && !row.deleted;
   const onFailed = failed ? actions.showFailed : undefined;

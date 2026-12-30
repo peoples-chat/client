@@ -36,6 +36,8 @@ export const keptInTheWebView = [
   "marmot.appDataErasurePending",
   // The names given to others, which their copy on the page waits for (features/profile/nicknames.ts).
   "contacts.nicknamesByContactKey",
+  // What was deleted for oneself: an open window leaves it out once the core has it (conversation/withheld.rs).
+  "messages.hiddenMessageIdsByConversation",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

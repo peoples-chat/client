@@ -6,12 +6,10 @@
 // bringing the message on screen.
 import {
   type ConversationSearchEntry,
-  type ConversationSearchExclusions,
   conversationMatches,
   displayPosition,
   initialIndex,
   newerIndex,
-  noExclusions,
   olderIndex,
   reanchoredIndex,
 } from "./engine";
@@ -61,9 +59,8 @@ export function createConversationSearch({
 }: ConversationSearchOptions) {
   let state = closed;
   const listeners = new Set<() => void>();
-  /** What the current query found, before the exclusions; null until it was found. */
+  /** What the current query found; null until it was found. */
   let found: ConversationSearchEntry[] | null = null;
-  let exclusions: ConversationSearchExclusions = noExclusions;
   /** The search waiting or under way. A newer one replaces it, and `end` drops it, so a late answer never lands. */
   let pending: { timer: ReturnType<typeof setTimeout> | null } | null = null;
   /** The next result moves the reader to its newest match: after the query changed, not after a recount. */
@@ -139,7 +136,7 @@ export function createConversationSearch({
           pending = null;
           found = entries;
           set({ failed: false });
-          apply(conversationMatches(entries, exclusions));
+          apply(conversationMatches(entries));
         },
         () => {
           if (pending !== run) return;
@@ -210,13 +207,6 @@ export function createConversationSearch({
       set({ query });
       scrollsOnNextResult = true;
       find(queryDebounceMs, false);
-    },
-
-    /** What the conversation does not show. Changing it counts again without moving the reader. */
-    setExclusions(next: ConversationSearchExclusions) {
-      exclusions = next;
-      // A search under way leaves them out when it lands.
-      if (state.active && found !== null && pending === null) apply(conversationMatches(found, exclusions));
     },
 
     /** The chat's newest message changed. An open search looks again, a burst once, and counts again. */

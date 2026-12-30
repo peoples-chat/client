@@ -49,7 +49,8 @@ interface Shown {
 
 interface ShowOptions {
   online?: boolean;
-  blocked?: Set<string>;
+  /** Deleted for the user here: the core leaves it out from then on, what was read before may still have it. */
+  hidden?: Set<string>;
   remoteGif?: FakeBackend["remoteGif"];
   phone?: boolean | FakePhone;
   deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
@@ -58,7 +59,7 @@ interface ShowOptions {
 
 async function show(
   events: FakeEvent[],
-  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
+  { online = true, hidden = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
 ): Promise<Shown> {
   const backend = createFakeBackend({}, { phone: phone === true ? fakePhone() : phone || null });
   if (remoteGif) backend.remoteGif = remoteGif;
@@ -68,7 +69,7 @@ async function show(
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow, forward });
+    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, hidden, showMessage, deleteFlow, forward });
     return (
       <>
         <Timeline
@@ -430,14 +431,14 @@ describe("the viewer", () => {
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
   });
 
-  it("does not page past those that are hidden or of people who are blocked", async () => {
-    const shown = await show([withMedia(ana, "", photo("mine.jpg")), withMedia(ana, "", photo("theirs.jpg"))], {
-      blocked: new Set([ana]),
-    });
+  it("does not page to what was deleted for the user while it is still read", async () => {
+    const hidden = new Set<string>();
+    const shown = await show([withMedia(ana, "", photo("mine.jpg")), withMedia(ana, "", photo("theirs.jpg"))], { hidden });
     await waitFor(() => expect(stateOf()).toBe("ready"));
     expect(shown.ids).toHaveLength(2);
+    for (const id of shown.ids) hidden.add(id);
     fireEvent.click(tile());
-    // The person is blocked: there is nothing to show.
+    // Both were deleted for the user: there is nothing to show.
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
   });
 

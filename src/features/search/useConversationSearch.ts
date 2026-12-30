@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../../backend/context";
 import { createConversationSearch, type ConversationSearch, type ConversationSearchState } from "./conversationSearch";
-import { type ConversationSearchExclusions, findConversationMatches, noExclusions } from "./engine";
+import { findConversationMatches } from "./engine";
 import { onConversationSearchRequest, takeHandOff } from "./handOff";
 
 export interface ConversationSearchInput {
@@ -15,7 +15,6 @@ export interface ConversationSearchInput {
   navigate: (messageId: string) => void;
   /** The newest message of the chat: when it changes, an open search looks again. */
   latestMessageId?: string | null;
-  exclusions?: ConversationSearchExclusions;
 }
 
 export interface ConversationSearching {
@@ -28,7 +27,6 @@ export function useConversationSearch({
   groupIdHex,
   navigate,
   latestMessageId = null,
-  exclusions = noExclusions,
 }: ConversationSearchInput): ConversationSearching {
   const backend = useBackend();
   const latestNavigate = useRef(navigate);
@@ -43,8 +41,6 @@ export function useConversationSearch({
   );
   useEffect(() => () => search.dispose(), [search]);
   const state = useSyncExternalStore(search.subscribe, search.state);
-
-  useEffect(() => search.setExclusions(exclusions), [search, exclusions]);
 
   // Opened from a result of the search of all messages: the same query, on that message.
   useEffect(() => {

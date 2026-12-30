@@ -17,6 +17,9 @@ an `OpenError`.
 - `BlockListUnavailable`: the list on the relays could not be read, so nothing was changed. MDK never publishes over a list it
   has not read.
 - When the subscription ends or fails, keep the last list: somebody known to be blocked must not show meanwhile.
+- What a blocked person wrote the core leaves out of the conversation window, the search, `timelineMessages` and the gallery,
+  radio rows too, and an answer to them has no preview of their words (`core/crates/domain/src/conversation/withheld.rs`). An
+  open window is sent again when the list changes. MDK leaves them out of its own rows already.
 
 ## Reports
 

@@ -633,7 +633,8 @@ export const commands = {
 	openAttachmentTransfers: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AttachmentTransferSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_attachment_transfers", { scopeId, groupIdHex, targets, channel }, options)),
 	/**
 	 *  A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Filter by category
-	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded.
+	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded. Without those of messages the
+	 *  account does not see: deleted for itself, or of somebody it blocked.
 	 */
 	attachmentHistoryPage: (scopeId: U64Text, groupIdHex: string, limit: number, cursor: U64Text | null, options?: InvokeOptions) => typedError<AttachmentPageRead_Serialize, OpenError>(__TAURI_INVOKE("attachment_history_page", { scopeId, groupIdHex, limit, cursor }, options)),
 	/**  Whether a chat's attachments changed since a version. Compare with the one of the first page that is shown. */
@@ -798,6 +799,11 @@ export const commands = {
 	editMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, content: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("edit_message", { scopeId, groupIdHex, targetMessageIdHex, content }, options)),
 	/**  Marks a message as deleted for the whole group. Not for a send that failed: that is discarded. */
 	deleteMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("delete_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
+	/**
+	 *  Deletes a message for this account, on this device only: nothing is published, and signing out keeps it so. The
+	 *  windows of the chat, its search and its gallery leave it out from then on.
+	 */
+	hideMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("hide_message", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**  Adds a reaction: at most 64 characters, without control characters. */
 	reactToMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("react_to_message", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
 	/**  Takes all of the account's reactions to a message back. */
@@ -821,7 +827,8 @@ export const commands = {
 	messageEditHistory: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, beforeEditedAt: number | null, beforeMessageIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<TimelineEditHistoryPage, OpenError>(__TAURI_INVOKE("message_edit_history", { scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit }, options)),
 	/**
 	 *  Messages that were searched for, or a page of them: the last 50 that match, or as many as `limit` says, at most 200. For
-	 *  screens that are not a conversation; those open a window.
+	 *  screens that are not a conversation; those open a window. Without what the account does not see: page on from
+	 *  `oldest`.
 	 */
 	timelineMessages: (scopeId: U64Text, query: TimelineMessageQuery_Deserialize, options?: InvokeOptions) => typedError<TimelinePage_Serialize, OpenError>(__TAURI_INVOKE("timeline_messages", { scopeId, query }, options)),
 	/**  Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can. */
@@ -1324,7 +1331,7 @@ export const commands = {
 	/**
 	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
 	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers. The names
-	 *  given to others (`nicknames`) are among them.
+	 *  given to others (`nicknames`) and the messages deleted for oneself are among them.
 	 */
 	importWebStorage: (entries: WebStorageEntry[], options?: InvokeOptions) => typedError<string[], SettingsError>(__TAURI_INVOKE("import_web_storage", { entries }, options)),
 	/**
@@ -9216,16 +9223,28 @@ export type TimelinePage = TimelinePage_Serialize | TimelinePage_Deserialize;
 
 /**  A page of messages, oldest first. The flags speak of what is stored here. */
 export type TimelinePage_Deserialize = {
+	/**  Without what the account does not see (`conversation/withheld.rs`): a page can be empty while there is more. */
 	messages: TimelineMessageRecord_Deserialize[],
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  The oldest message that was read, also when it is not among `messages`: the page before this one ends there. */
+	oldest?: TimelinePosition | null,
 };
 
 /**  A page of messages, oldest first. The flags speak of what is stored here. */
 export type TimelinePage_Serialize = {
+	/**  Without what the account does not see (`conversation/withheld.rs`): a page can be empty while there is more. */
 	messages: TimelineMessageRecord_Serialize[],
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  The oldest message that was read, also when it is not among `messages`: the page before this one ends there. */
+	oldest: TimelinePosition | null,
+};
+
+/**  A message's place in its chat, as a page's `before` and `beforeMessageId` take it. */
+export type TimelinePosition = {
+	timelineAt: number,
+	messageIdHex: string,
 };
 
 /**  The message a reply quotes. */

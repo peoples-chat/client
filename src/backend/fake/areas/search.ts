@@ -5,6 +5,7 @@ import type { ConversationSearchMatch, MessageSearchHit, TimelineMessageRecord }
 import { isSearchableRecord, matchesSearchable, searchableText } from "../../../features/search/text";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { refused, scopedCommands } from "../scoped";
+import { withheldOf } from "../withheld";
 
 /** A search of all messages keeps this many of the newest matches. */
 const RESULT_LIMIT = 50;
@@ -25,10 +26,15 @@ const newestFirst = (a: TimelineMessageRecord, b: TimelineMessageRecord) =>
   b.timelineAt - a.timelineAt || (a.messageIdHex < b.messageIdHex ? 1 : a.messageIdHex > b.messageIdHex ? -1 : 0);
 
 export const search = ((context: FakeContext) => {
-  const { conversations } = context;
+  const { conversations, kept, safety } = context;
   const { inScope, inChat } = scopedCommands(context);
-  const records = (accountIdHex: string, group: string) =>
-    (conversations.of(accountIdHex, group)?.messages ?? []).map(({ timeline }) => timeline);
+  /** What the account sees of a chat: what it does not is never found (conversation/withheld.rs). */
+  const records = (accountIdHex: string, group: string) => {
+    const withheld = withheldOf(kept.hidden, safety, accountIdHex);
+    return (conversations.of(accountIdHex, group)?.messages ?? [])
+      .map(({ timeline }) => timeline)
+      .filter((row) => !withheld.hides(group, row.messageIdHex, row.sender));
+  };
 
   return {
     async searchMessages(scopeId: string, groupIdsHex: string[], words: string[]) {

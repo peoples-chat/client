@@ -41,7 +41,8 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
 - Cursors have two fields, which come together from the version, vote or message at the page's edge. Half a cursor and a
   limit out of range are `Runtime`.
 - `timelineMessages` is for search and lists. Conversations open a window. Its pages have no `groupSystem`: only a window
-  vouches for it.
+  vouches for it. Nor what the account does not see: a message deleted for it (`hideMessage`), or of somebody it blocked. A
+  page can be empty while there is more: the next one is before its `oldest`.
 
 ## Polls
 

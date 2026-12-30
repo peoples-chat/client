@@ -410,7 +410,8 @@ impl Accounts {
     }
 
     /// What this device keeps of an account outside MDK goes with it: its chats' notification modes here, the files
-    /// pictures were cut from, its names for others, and the front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll`
+    /// pictures were cut from, its names for others, what it deleted for itself, and the front end's own keys when it
+    /// hears `accountRemoved`. As `ChatMuteStore.clearAll`
     /// and the rest of White Noise's `completeAccountExit` for a destructive exit.
     fn forget(&self, runtime: &AppRuntime, account: &AccountItem) {
         if let Some(folder) = runtime.host().app_data() {
@@ -424,6 +425,9 @@ impl Accounts {
             let _ = crate::people::originals::OriginalPictures::in_folder(folder).clear();
             // Its names for others. What the accounts that stay call it is theirs.
             let _ = crate::people::nicknames::Nicknames::in_folder(folder)
+                .forget(&account.account_id_hex);
+            // What it deleted for itself (`MessageHideStore.clearAll`).
+            let _ = crate::conversation::hidden::HiddenMessages::in_folder(folder)
                 .forget(&account.account_id_hex);
         }
         (self.notify)(Notice::Removed(AccountRemoved {
@@ -591,11 +595,13 @@ async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), Co
 /// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
 fn erase_files(app_data: &Path) -> io::Result<()> {
     storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
-    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, and the names given to others.
+    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, the names given to others and
+    // what was deleted for oneself.
     for file in [
         notify::FILE_NAME,
         crate::link_previews::SETTINGS_FILE,
         crate::people::nicknames::FILE_NAME,
+        crate::conversation::hidden::FILE_NAME,
     ] {
         match fs::remove_file(app_data.join(file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

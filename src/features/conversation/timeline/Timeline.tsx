@@ -35,8 +35,6 @@ export interface TimelineRow {
   cluster: ClusterPosition;
   /** Everybody the messages refer to, by account id. An absent one is unknown. */
   identities: ReadonlyMap<string, ConversationIdentity>;
-  /** Whom the account blocked, in lower case: a quote of theirs is not shown. */
-  blockedAuthors?: ReadonlySet<string>;
   /** Shows another message, such as the one this one quotes. The down arrow then leads back to this one. */
   showMessage(messageIdHex: string): void;
 }
@@ -58,21 +56,9 @@ export interface TimelineProps {
   start?: ReactNode;
   /** The messages on the screen, once the opening position is reached, and whether the end is among them. */
   onVisible?: (messageIds: string[], isTail: boolean) => void;
-  /**
-   * Whom the account blocked, in lower case (`useBlockedAccountIds`). Their messages of every kind are left out, in a group
-   * as in a direct chat, and come back on an unblock; nothing is removed from the window.
-   */
-  blockedAuthors?: ReadonlySet<string>;
   ref?: Ref<TimelineHandle>;
 }
 
-const nobody: ReadonlySet<string> = new Set();
-
-/** The messages the reader sees: not those of somebody blocked. */
-export function shownMessages(messages: readonly ConversationMessage[], blocked: ReadonlySet<string>): ConversationMessage[] {
-  if (blocked.size === 0) return [...messages];
-  return messages.filter(({ timeline }) => !blocked.has(timeline.sender.toLowerCase()));
-}
 
 /** The start of today, also after midnight. */
 function useToday(): number {
@@ -164,7 +150,7 @@ function RowContent({ render, row }: { render: (row: TimelineRow) => ReactNode; 
 
 function Shown({ open, ...props }: TimelineProps) {
   const { conversation, state } = open;
-  if (state.window === null || shownMessages(state.window.messages, props.blockedAuthors ?? nobody).length === 0) {
+  if (state.window === null || state.window.messages.length === 0) {
     return <NoMessages open={open} empty={props.empty} start={props.start} />;
   }
   // Another conversation starts with nothing of this one's place.
@@ -215,13 +201,12 @@ const keyOf = ({ timeline }: ConversationMessage) => timeline.clientToken ?? tim
 const clusterGap = 10;
 const rowGap = 10;
 
-function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ground = "direct", start, ref }: Omit<TimelineProps, "empty">) {
+function Messages({ open, renderMessage, onVisible, ground = "direct", start, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();
   const { locale } = useLanguage();
   const today = useToday();
   const { conversation, state } = open;
-  const all = state.window?.messages;
-  const messages = useMemo(() => shownMessages(all ?? [], blockedAuthors), [all, blockedAuthors]);
+  const messages = useMemo(() => state.window?.messages ?? [], [state.window?.messages]);
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const { sheet, canvas, arrivals } = usePage(scroller, ground);
@@ -312,7 +297,6 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, gro
                             message,
                             cluster,
                             identities: state.window?.identities ?? new Map(),
-                            blockedAuthors,
                             showMessage: (target) => void viewport.showMessage(target, id),
                           }}
                         />

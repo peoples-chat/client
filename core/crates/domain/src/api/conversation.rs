@@ -3,7 +3,7 @@
 // deadlines) and commands/conversation_window.rs (opening).
 //! Conversation windows. See docs/conversation.md.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, future::Future, path::Path, sync::Arc, time::Duration};
 
 use marmot_app::{
     ConversationOpenQuery, ConversationWindowError, ConversationWindowHandle,
@@ -13,7 +13,12 @@ use tokio::sync::oneshot;
 
 use crate::{
     Core,
-    conversation::{ConversationCommands, ConversationDiff, target_message},
+    conversation::{
+        ConversationCommands, ConversationDiff,
+        hidden::HiddenMessages,
+        target_message,
+        withheld::{WindowWithheld, Withheld, Withholding},
+    },
     ids::group_id_from_hex,
     radio::{
         self,
@@ -74,6 +79,30 @@ pub async fn open_conversation_window(
     let (runtime, registry) = (core.runtime(), core.registry());
     let scope = core.session().scope(scope_id.into())?;
     let group = group_id_from_hex(&group_id_hex)?;
+    let chat = hex::encode(group.as_slice());
+    // What the account does not see of the chat, followed while the window is open: the people it blocked, and what it
+    // deleted for itself. Followed before it is read, so that no change falls between.
+    let hidden_changes = core.hidden_changes().follow();
+    let owner = scope.account().account_id_hex.clone();
+    let folder = runtime.host().app_data().map(Path::to_path_buf);
+    let (blocks, withheld) = {
+        let (owner, folder, chat) = (owner.clone(), folder.clone(), chat.clone());
+        super::messages::local(runtime, &scope, move |open, account| {
+            let blocks = open.runtime.subscribe_blocked_users(account)?;
+            let hidden = folder.map_or_else(Default::default, |folder| {
+                HiddenMessages::in_folder(&folder).of(&owner, &chat)
+            });
+            let blocked = blocks
+                .snapshot
+                .users
+                .iter()
+                .map(|user| user.public_key.clone());
+            let withheld = Withheld::new(BTreeMap::from([(chat, hidden)]), blocked);
+            Ok((blocks, withheld))
+        })
+        .await?
+    };
+    let withheld = WindowWithheld::new(withheld);
     let query = ConversationOpenQuery {
         target: target.try_into()?,
         limit: initial_rows.unwrap_or(FIRST_ROWS) as usize,
@@ -93,7 +122,6 @@ pub async fn open_conversation_window(
     // The radio's messages of the chat lie over MDK's rows (#1030).
     let radio = radio::scope::overlay(&scope, &lease);
     drop(lease);
-    let chat = hex::encode(group.as_slice());
     let mut diff = ConversationDiff::new(scope.drafts().clone());
     let commands = ConversationCommands {
         window: source.window_handle(),
@@ -102,7 +130,14 @@ pub async fn open_conversation_window(
     };
     let snapshot = source.snapshot.clone();
     let mut replay = Replay::new(snapshot.clone());
-    let source = RadioFed::new(source, Some(radio.updates()), Some(chat.clone()));
+    let source = Withholding::new(
+        RadioFed::new(source, Some(radio.updates()), Some(chat.clone())),
+        blocks,
+        hidden_changes,
+        (owner, chat.clone()),
+        folder,
+        withheld.clone(),
+    );
     registry.open(
         ticket,
         Opening {
@@ -110,7 +145,8 @@ pub async fn open_conversation_window(
             commands,
             source,
             convert: move |item| {
-                let update = diff.update_with(replay.take(item), &radio.chat(&chat));
+                let update =
+                    diff.update_with(replay.take(item), &radio.chat(&chat), &withheld.get());
                 radio.shown(&chat, diff.neighbors().clone());
                 update
             },

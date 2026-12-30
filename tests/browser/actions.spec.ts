@@ -350,7 +350,9 @@ test("a message is deleted for the user only, and stays so", async ({ page }, te
   await dialog.getByTestId("delete-for-me").click();
   await expect(row(page, "Are you coming?")).toHaveCount(0);
   expect(await page.evaluate(() => window.fake.calls("deleteMessage"))).toEqual([]);
-  expect(await page.evaluate(() => localStorage.getItem("messages.hiddenMessageIdsByConversation"))).toContain("[");
+  // The core keeps it hidden (conversation/withheld.rs); the web view keeps nothing of it.
+  expect(await page.evaluate(() => window.fake.calls("hideMessage"))).toHaveLength(1);
+  expect(await page.evaluate(() => localStorage.getItem("messages.hiddenMessageIdsByConversation"))).toBeNull();
 });
 
 test("an own message is deleted for everyone, and stays when that fails", async ({ page }, testInfo) => {

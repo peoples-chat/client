@@ -164,9 +164,11 @@ impl Side {
         let mdk_list = ChatListDiff::default().update(list.snapshot.clone());
         let mdk_list_unread = row_of(&mdk_list, &chat).map_or(0, |row| row.row.unread_count);
         Shown {
-            window: seen
-                .window
-                .update_with(window.snapshot.clone(), &self.overlay.chat(&chat)),
+            window: seen.window.update_with(
+                window.snapshot.clone(),
+                &self.overlay.chat(&chat),
+                &Default::default(),
+            ),
             list: seen
                 .list
                 .update_with(list.snapshot.clone(), &self.overlay.chats()),

@@ -742,6 +742,8 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
 async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
     let kit = Kit::new(2).await;
     let id = "ab".repeat(32);
+    // A key that has published nothing.
+    let sender = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
     let sent_at = (crate::radio::scope::now_seconds() + 5) * 1000;
     {
         let lease = kit.owner.lease().expect("lease");
@@ -751,7 +753,7 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
             chat_id: kit.group_hex(),
             id: id.clone(),
             outgoing: false,
-            sender: "cd".repeat(32),
+            sender: sender.to_owned(),
             text: Some("By radio".to_owned()),
             sent_at,
             key_number: Some(1),
@@ -819,6 +821,19 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
         Some(&id),
         "still there, until its relay copy comes"
     );
+
+    // MDK knows nothing of a radio row: the core leaves out the one of somebody blocked (conversation/withheld.rs),
+    // until the block is taken back.
+    let block = crate::api::safety::block_user(kit.core(), kit.id(), sender.to_uppercase());
+    block.await.expect("block");
+    while screen.order().contains(&id) {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let unblock = crate::api::safety::unblock_user(kit.core(), kit.id(), sender.to_owned());
+    unblock.await.expect("unblock");
+    while !screen.order().contains(&id) {
+        kit.next(&mut messages, &mut screen).await;
+    }
     kit.owner.shut_down().await;
 }
 

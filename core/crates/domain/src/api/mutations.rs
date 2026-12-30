@@ -4,14 +4,25 @@
 //! Edits, deletions, reactions and disappearing messages. Every command names the scope it is for, as those in messages.rs
 //! do. See docs/mutations.md.
 
+use std::path::Path;
+
 use super::messages::{for_user, local, message_id};
-use crate::{Core, error::CommandError, ids::group_id_from_hex, mutations::sweep};
+use crate::{
+    Core,
+    conversation::{
+        hidden::HiddenMessages,
+        withheld::{HiddenChange, Withheld},
+    },
+    error::CommandError,
+    ids::group_id_from_hex,
+    mutations::sweep,
+};
 pub use crate::{
     ipc::{TimelineMessageQuery, U64Text},
     messages::SendSummary,
     mutations::{
         RetentionSweepReport, SecureDeleteExpiredResult, TimelineEditHistoryPage, TimelinePage,
-        TimelineUserReaction,
+        TimelinePosition, TimelineUserReaction,
     },
     subscriptions::OpenError,
 };
@@ -25,6 +36,11 @@ crate::api! { $ mutations as mutations_api;
     /// Marks a message as deleted for the whole group. Not for a send that failed: that is discarded.
     async fn delete_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String)
         -> Result<SendSummary, OpenError>;
+
+    /// Deletes a message for this account, on this device only: nothing is published, and signing out keeps it so. The
+    /// windows of the chat, its search and its gallery leave it out from then on.
+    async fn hide_message(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
+        -> Result<(), OpenError>;
 
     /// Adds a reaction: at most 64 characters, without control characters.
     async fn react_to_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String,
@@ -54,7 +70,8 @@ crate::api! { $ mutations as mutations_api;
         -> Result<TimelineEditHistoryPage, OpenError>;
 
     /// Messages that were searched for, or a page of them: the last 50 that match, or as many as `limit` says, at most 200. For
-    /// screens that are not a conversation; those open a window.
+    /// screens that are not a conversation; those open a window. Without what the account does not see: page on from
+    /// `oldest`.
     async fn timeline_messages(core, scope_id: U64Text, query: TimelineMessageQuery) -> Result<TimelinePage, OpenError>;
 
     /// Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can.
@@ -99,6 +116,38 @@ pub async fn delete_message(
     let account = &scope.account().account_ref;
     let sent = lease.runtime.delete_message(account, &group, &target);
     Ok(sent.await?.into())
+}
+
+pub async fn hide_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_id_hex: String,
+) -> Result<(), OpenError> {
+    let group = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let message = message_id(message_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let owner = scope.account().account_id_hex.clone();
+    let not_kept = |details: String| CommandError::Runtime { details };
+    let folder = core
+        .runtime()
+        .host()
+        .app_data()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| not_kept("nowhere to keep it".to_owned()))?;
+    let change = HiddenChange {
+        account_id_hex: owner.clone(),
+        group_id_hex: group.clone(),
+    };
+    let hidden = tokio::task::spawn_blocking(move || {
+        HiddenMessages::in_folder(&folder).hide(&owner, &group, &message)
+    });
+    hidden
+        .await
+        .map_err(|error| not_kept(error.to_string()))?
+        .map_err(|error| not_kept(error.to_string()))?;
+    core.hidden_changes().tell(change);
+    Ok(())
 }
 
 pub async fn react_to_message(
@@ -216,10 +265,13 @@ pub async fn timeline_messages(
 ) -> Result<TimelinePage, OpenError> {
     let query = query.try_into()?;
     let scope = core.session().scope(scope_id.into())?;
+    let owner = scope.account().account_id_hex.clone();
+    let folder = core.runtime().host().app_data().map(Path::to_path_buf);
     let page = local(core.runtime(), &scope, move |open, account| {
         let page = open.runtime.timeline_messages_with_query(account, query)?;
+        let withheld = Withheld::read(&open.runtime, account, folder.as_deref(), &owner)?;
         // Parsing the Markdown is work for this thread too.
-        Ok(TimelinePage::from(page))
+        Ok(TimelinePage::withholding(page, &withheld))
     })
     .await?;
     Ok(page)

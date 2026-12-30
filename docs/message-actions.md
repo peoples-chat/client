@@ -14,7 +14,6 @@ reacted, copy, information, and choosing several. The bubbles ([bubbles.md](bubb
 | `useEditing.ts` | Editing in the composer |
 | `model.ts` | Deleting, editing and reacting: shown at once, taken back when MDK refuses |
 | `reactions.ts`, `rules.ts`, `quickReactions.ts` | The rules, without a screen |
-| `hiddenMessages.ts` | What was deleted for the user only, on this device |
 
 ## Using it
 
@@ -28,7 +27,8 @@ const message = (row) => <Message {...row} actions={actions} … />;
 <ActionLayer acting={acting} renderMessage={message} />
 ```
 
-- The timeline gets `acting.open`: without what is hidden, and with what is on its way. The composer keeps `composing`.
+- The timeline gets `acting.open`: with what is on its way, and without what was just deleted for the user, which the core's
+  window then leaves out too. The composer keeps `composing`.
 - `extraActions(row)` are other features' (votes #240, report and block #244): after the edit history, or before Delete.
 - `emojiPicker({ onPick, onClose })` is #239's. Without it there is no "More reactions". It also writes the user's own six
   reactions, a JSON list under `quickKey`.
@@ -44,8 +44,9 @@ const message = (row) => <Message {...row} actions={actions} … />;
   When the message is deleted meanwhile, the text stays and saving does nothing.
 - Deleting for everyone: where the user can send, own messages, and valid chat messages of others for an admin of a group. It goes
   by MDK's row of that moment.
-- Deleting for me hides the message on this device, for this account and conversation. Wiping the account forgets it; signing out
-  does not. A quote of it still shows.
+- Deleting for me is `hideMessage`: the core keeps it on this device, for this account and conversation, and leaves it out of the
+  window, the search and the gallery (`core/crates/domain/src/conversation/withheld.rs`). Wiping the account forgets it; signing
+  out does not. A quote of it still shows. 0.1.16 kept it in the web view, which hands it over once.
 - A message that never left the device (`local_publish_failed`) is discarded, not deleted.
 - Taking a reaction back takes all own ones of the message back. So a press does that only when it is the only one there can be;
   otherwise it opens who reacted, with "Remove all my reactions".

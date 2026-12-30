@@ -17,11 +17,15 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
     return answer();
   };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
-  /** As the core: the files pictures were cut from go with any account, the groups' too, and its names for others. */
+  /**
+   * As the core: the files pictures were cut from go with any account, the groups' too, its names for others and what it
+   * deleted for itself.
+   */
   const gone = (accountIdHex: string) => {
     state.remove(accountIdHex);
     kept.originals.clear();
     kept.names.delete(accountIdHex.toLowerCase());
+    kept.hidden.delete(accountIdHex.toLowerCase());
   };
 
   const add = (displayName: string | null) => {
@@ -125,6 +129,7 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
       if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
       for (const account of state.list().accounts) gone(account.accountIdHex);
       kept.names.clear();
+      kept.hidden.clear();
       for (const reset of erased) reset();
       return ok(state.finish());
     },

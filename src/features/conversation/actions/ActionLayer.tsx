@@ -80,7 +80,7 @@ function DeleteDialog({
     <DeleteSheet
       capability={capability}
       onForEveryone={() => void model.deleteForEveryone(messageIdHex, row)}
-      onForMe={() => model.deleteForMe(messageIdHex, row)}
+      onForMe={() => void model.deleteForMe(messageIdHex, row)}
       onClose={onClose}
     />
   );

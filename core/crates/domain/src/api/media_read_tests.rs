@@ -788,6 +788,17 @@ async fn the_history_is_paged_and_says_what_changed() {
     let fresh = kit.attachments(10, None).await;
     assert_eq!(fresh["entries"].as_array().map(Vec::len), Some(1));
 
+    // A message deleted for oneself has no place in the gallery (conversation/withheld.rs).
+    let left = fresh["entries"][0]["messageIdHex"].as_str().expect("an id");
+    let hidden =
+        crate::api::mutations::hide_message(kit.core(), kit.id(), kit.group_hex(), left.to_owned());
+    hidden.await.expect("hidden");
+    let none = kit.attachments(10, None).await;
+    assert_eq!(
+        (&none["type"], &none["entries"]),
+        (&json!("page"), &json!([]))
+    );
+
     // Cursors and versions mean nothing to the next runtime.
     kit.owner.suspend().await;
     kit.owner.resume().await.expect("resume");

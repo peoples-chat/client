@@ -898,3 +898,206 @@ async fn nothing_is_answered_while_the_runtime_is_not_open() {
     let answer = attachment_storage_usage(core(), scope).await;
     assert_eq!(code(answer), unavailable);
 }
+
+/// What a conversation window shows, put together from its updates as the front end does.
+#[derive(Default)]
+struct Shown {
+    order: Vec<String>,
+    rows: std::collections::HashMap<String, Value>,
+}
+
+impl Shown {
+    fn apply(&mut self, update: &Value) {
+        for upsert in update["upserts"].as_array().into_iter().flatten() {
+            let row = &upsert["timeline"];
+            let id = row["messageIdHex"].as_str().expect("an id").to_owned();
+            self.rows.insert(id, row.clone());
+        }
+        self.order = serde_json::from_value(update["order"].clone()).expect("the order");
+        self.rows.retain(|id, _| self.order.contains(id));
+    }
+
+    fn texts(&self) -> Vec<&str> {
+        let text = |id: &String| self.rows[id]["plaintext"].as_str().unwrap_or_default();
+        self.order.iter().map(text).collect()
+    }
+
+    fn row(&self, text: &str) -> &Value {
+        let found = self.rows.values().find(|row| row["plaintext"] == text);
+        found.expect("the row")
+    }
+}
+
+/// The people the account blocked and the messages it deleted for itself (conversation/withheld.rs) are left out of the
+/// window, the search and the pages, and an answer to somebody blocked keeps no quote of them. An unblock brings them back.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_the_pages() {
+    use crate::api::{conversation, mutations, search};
+
+    let kit = Kit::new().await;
+    let (alice, bob) = (kit.account().await, kit.account().await);
+    let runtime = kit.owner.lease().expect("lease").runtime.clone();
+    let (alice_id, bob_id) = (&alice.account_id_hex, &bob.account_id_hex);
+    let created = runtime
+        .create_group(alice_id, "Club", std::slice::from_ref(bob_id), None)
+        .await
+        .expect("create");
+    let group: GroupId = created.operation.expect("a group");
+    let group_hex = hex::encode(group.as_slice());
+    until(|| {
+        let row = runtime.chat_list_row(bob_id, &group_hex);
+        row.expect("read the row").is_some()
+    })
+    .await;
+    until_async(|| async { runtime.accept_group_invite(bob_id, &group).await.is_ok() }).await;
+    let sent = runtime.send_message(alice_id, &group, b"hello from alice".to_vec());
+    drop(sent.await.expect("send"));
+    let query = || marmot_app::TimelineMessageQuery {
+        group_id_hex: Some(group_hex.clone()),
+        search: Some("hello from alice".to_owned()),
+        ..Default::default()
+    };
+    let found = || {
+        let page = runtime.timeline_messages_with_query(bob_id, query());
+        let page = page.expect("read");
+        page.messages
+            .first()
+            .map(|message| message.message_id_hex.clone())
+    };
+    until(|| found().is_some()).await;
+    let hello = found().expect("the message");
+    // Messages are ordered by the second they were sent in.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    let answered = runtime.reply_to_message(bob_id, &group, &hello, "an answer");
+    drop(answered.await.expect("answer"));
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    let sent = runtime.send_message(bob_id, &group, b"more from bob".to_vec());
+    drop(sent.await.expect("send"));
+
+    let scope = kit.activate(&bob).await;
+    let (sink, mut messages) = channel();
+    let latest = serde_json::from_value(json!({ "type": "latest" })).expect("a target");
+    let opened = Box::pin(conversation::open_conversation_window(
+        kit.core(),
+        scope,
+        group_hex.clone(),
+        latest,
+        Some(50),
+        0,
+        Box::new(sink),
+    ))
+    .await
+    .expect("open");
+    let mut shown = Shown::default();
+    shown.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
+    let mut until_shown = async |shown: &mut Shown, wanted: &[&str]| {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while shown.texts() != wanted {
+                let message = next(&mut messages).await;
+                let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("id");
+                kit.registry().acknowledge(sub_id.into());
+                shown.apply(&message["data"]);
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{wanted:?} in time, not {:?}", shown.texts()));
+    };
+    until_shown(
+        &mut shown,
+        &["hello from alice", "an answer", "more from bob"],
+    )
+    .await;
+    assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
+
+    let searched = |words: &[&str]| {
+        let words = words.iter().map(|word| (*word).to_owned()).collect();
+        search::search_messages(kit.core(), scope, vec![group_hex.clone()], words)
+    };
+    let in_chat = |words: &[&str]| {
+        let words = words.iter().map(|word| (*word).to_owned()).collect();
+        search::conversation_search_matches(kit.core(), scope, group_hex.clone(), words)
+    };
+    let page = || {
+        let query = serde_json::from_value(json!({ "groupIdHex": group_hex })).expect("a query");
+        mutations::timeline_messages(kit.core(), scope, query)
+    };
+    let texts = |page: &mutations::TimelinePage| -> Vec<String> {
+        page.messages
+            .iter()
+            .map(|row| row.plaintext.clone())
+            .collect()
+    };
+    assert_eq!(searched(&["from"]).await.expect("search").len(), 2);
+
+    kit.block(scope, alice_id).await.expect("block");
+    until_shown(&mut shown, &["an answer", "more from bob"]).await;
+    let answer = shown.row("an answer");
+    assert_eq!(answer["replyPreview"], Value::Null, "{answer}");
+    let hits = searched(&["from"]).await.expect("search");
+    assert_eq!(
+        hits.iter()
+            .map(|hit| hit.plaintext.as_str())
+            .collect::<Vec<_>>(),
+        ["more from bob"]
+    );
+    assert!(in_chat(&["alice"]).await.expect("search").is_empty());
+    assert_eq!(
+        texts(&page().await.expect("a page")),
+        ["an answer", "more from bob"]
+    );
+
+    let more = shown.order[1].clone();
+    let refused = mutations::hide_message(kit.core(), scope, "xx".to_owned(), more.clone());
+    assert_eq!(code(refused.await), "InvalidHex");
+    let refused = mutations::hide_message(kit.core(), scope, group_hex.clone(), "ab".to_owned());
+    assert_eq!(code(refused.await), "InvalidHex");
+    let hidden = mutations::hide_message(
+        kit.core(),
+        scope,
+        group_hex.to_uppercase(),
+        more.to_uppercase(),
+    );
+    hidden.await.expect("hide");
+    until_shown(&mut shown, &["an answer"]).await;
+    assert!(searched(&["more"]).await.expect("search").is_empty());
+    assert!(in_chat(&["more"]).await.expect("search").is_empty());
+    assert_eq!(texts(&page().await.expect("a page")), ["an answer"]);
+
+    kit.unblock(scope, alice_id).await.expect("unblock");
+    until_shown(&mut shown, &["hello from alice", "an answer"]).await;
+    assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
+    assert_eq!(in_chat(&["alice"]).await.expect("search").len(), 1);
+
+    // A page that begins with what is not shown says where it began, for the page before it.
+    let hidden = mutations::hide_message(kit.core(), scope, group_hex.clone(), hello.clone());
+    hidden.await.expect("hide");
+    until_shown(&mut shown, &["an answer"]).await;
+    let read = page().await.expect("a page");
+    assert_eq!(texts(&read), ["an answer"]);
+    assert_eq!(read.oldest.expect("where it began").message_id_hex, hello);
+
+    // What 0.1.16 kept in the web view's storage (W-8) is the core's after the import, under its account and chat, and
+    // an open window leaves it out.
+    let answer = shown.order[0].clone();
+    let key = format!("{}:{bob_id}:{group_hex}", bob_id.len());
+    let kept = crate::api::settings::WebStorageEntry {
+        key: crate::conversation::hidden::WEB_STORAGE_KEY.to_owned(),
+        value: json!({ key: [answer] }).to_string(),
+    };
+    let taken = crate::api::settings::import_web_storage(kit.core(), vec![kept]).await;
+    assert_eq!(
+        taken.expect("taken"),
+        [crate::conversation::hidden::WEB_STORAGE_KEY]
+    );
+    assert!(page().await.expect("a page").messages.is_empty());
+    until_shown(&mut shown, &[]).await;
+
+    // Another account of the device sees what it sees: what Bob hid is Bob's.
+    let alices = kit.activate(&alice).await;
+    until_async(|| async {
+        let read = serde_json::from_value(json!({ "groupIdHex": group_hex })).expect("a query");
+        let read = mutations::timeline_messages(kit.core(), alices, read).await;
+        read.expect("a page").messages.len() == 3
+    })
+    .await;
+}

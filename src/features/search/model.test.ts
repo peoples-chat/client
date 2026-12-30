@@ -173,14 +173,18 @@ describe("the search of a conversation", () => {
     expect(search.state().query).toBe("morning");
   });
 
-  it("leaves out blocked people and hidden messages, and counts again when they change", async () => {
-    const { search } = await opened("Book club");
+  it("finds nothing the account does not see, and counts again when that changes", async () => {
+    const { backend, scopeId, groupIdHex, search } = await opened("Book club");
     search.activate();
     search.setQuery("morning");
     await pass(120);
-    const [first] = search.state().matches;
-    search.setExclusions({ blockedSenders: new Set(), hiddenMessageIds: new Set([first!]) });
-    expect(search.state().matches.length).toBe(1);
+    const [first, second] = search.state().matches;
+    expect(second).toBeDefined();
+    // The core leaves out what was deleted for oneself (conversation/withheld.rs); the conversation says it changed.
+    await unwrap(backend.commands.hideMessage(scopeId, groupIdHex, first!));
+    search.historyDidChange();
+    await pass(400);
+    expect(search.state().matches).toEqual([second]);
   });
 
   it("drops a read that lands after it was closed", async () => {

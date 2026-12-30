@@ -9,7 +9,6 @@ import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
 import { plainMessageBody } from "../messages/plainBody";
 import { createConversationWindow } from "../timeline/conversationWindow";
-import { hiddenMessages } from "./hiddenMessages";
 import { createActionModel, withActions } from "./model";
 import { quickReactions } from "./quickReactions";
 
@@ -54,31 +53,32 @@ async function open({ title = "Book club", group = true, canSend = true } = {}) 
   const idOf = (direction: string) =>
     window()?.messages.filter(({ timeline }) => timeline.direction === direction).at(-1)?.timeline.messageIdHex ?? "";
   const emojis = (id: string) => shown(id)?.references.reactions.items.filter((item) => item.viewerReacted).map(({ emoji }) => emoji);
-  return { backend, scopeId, groupIdHex, model, create, shown, mine: idOf("sent"), theirs: idOf("received"), emojis };
+  return { backend, scopeId, groupIdHex, window, model, create, shown, mine: idOf("sent"), theirs: idOf("received"), emojis };
 }
 
 const busy: CommandError = { code: "AccountWorkerBusy" };
 
 describe("deleting for oneself", () => {
-  it("hides the message here, publishes nothing and lasts", async () => {
-    const { backend, model, create, shown, theirs, groupIdHex } = await open();
-    expect(model.deleteForMe(theirs)).toBe(true);
+  it("hides the message at once, publishes nothing, and the core keeps it hidden", async () => {
+    const { backend, model, create, shown, window, theirs, groupIdHex } = await open();
+    const hiding = model.deleteForMe(theirs);
     expect(shown(theirs)).toBeUndefined();
+    expect(await hiding).toBe(true);
     expect(backend.calls("deleteMessage")).toEqual([]);
-    expect([...hiddenMessages(self, groupIdHex)]).toEqual([theirs]);
-    expect(create().state().hidden.has(theirs)).toBe(true);
-    expect(model.deleteForMe(theirs)).toBe(false);
+    expect(backend.calls("hideMessage").map(([, group, id]) => [group, id])).toEqual([[groupIdHex, theirs]]);
+    // The core's window leaves it out from then on (conversation/withheld.rs), for a model made later too.
+    await pass();
+    expect(window()?.messages.some(({ timeline }) => timeline.messageIdHex === theirs)).toBe(false);
+    expect(create().state().hidden.size).toBe(0);
+    expect(await model.deleteForMe(theirs)).toBe(false);
   });
 
-  it("says so when it cannot be kept", async () => {
-    const { model, shown, theirs } = await open();
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("full");
-    });
-    expect(model.deleteForMe(theirs)).toBe(false);
+  it("says so when it cannot be kept, and shows the message again", async () => {
+    const { backend, model, shown, theirs } = await open();
+    backend.fail("hideMessage", busy);
+    expect(await model.deleteForMe(theirs)).toBe(false);
     expect(shown(theirs)).toBeDefined();
     expect(toasts.active()?.title).toBe("Couldn't delete message");
-    vi.restoreAllMocks();
   });
 });
 
@@ -148,9 +148,9 @@ describe("deleting a message that is not loaded (the media viewer's)", () => {
     expect(await model.deleteForEveryone(mine.messageIdHex, mine)).toBe(true);
     expect(backend.calls("deleteMessage")).toHaveLength(1);
 
-    expect(model.deleteForMe(theirs.messageIdHex)).toBe(false);
-    expect(model.deleteForMe(theirs.messageIdHex, theirs)).toBe(true);
-    expect(hiddenMessages(self, groupIdHex).has(theirs.messageIdHex)).toBe(true);
+    expect(await model.deleteForMe(theirs.messageIdHex)).toBe(false);
+    expect(await model.deleteForMe(theirs.messageIdHex, theirs)).toBe(true);
+    expect(backend.calls("hideMessage").map(([, group, id]) => [group, id])).toEqual([[groupIdHex, theirs.messageIdHex]]);
   });
 });
 
@@ -201,8 +201,9 @@ describe("editing", () => {
 
   it("is saved when the message was hidden meanwhile", async () => {
     const { backend, model, mine } = await open();
-    expect(model.deleteForMe(mine)).toBe(true);
+    const hiding = model.deleteForMe(mine);
     expect(await model.edit(mine, "Better", plainMessageBody("Better"))).toBe(true);
+    expect(await hiding).toBe(true);
     expect(backend.calls("editMessage")).toHaveLength(1);
   });
 

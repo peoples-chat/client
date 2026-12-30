@@ -31,6 +31,7 @@ import type { FakeRuntime } from "./runtime";
 import type { FakeSafetyState } from "./safety";
 import type { FakeStorageState } from "./storage";
 import type { FakeSubscriptionState } from "./subscriptions";
+import type { HiddenBook } from "./withheld";
 
 export interface FakeContext {
   /** Sends an event to the listeners, as the Rust side would. */
@@ -55,10 +56,15 @@ export interface FakeContext {
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
   /**
-   * What the core keeps for the page: that an erase was begun, the files pictures were cut from, and the names the
-   * accounts gave to others, by account and then by person (areas/people.ts).
+   * What the core keeps for the page: that an erase was begun, the files pictures were cut from, the names the accounts
+   * gave to others, by account and then by person (areas/people.ts), and what they deleted for themselves (withheld.ts).
    */
-  kept: { erasing: boolean; originals: Map<string, OriginalPicture>; names: Map<string, Map<string, string>> };
+  kept: {
+    erasing: boolean;
+    originals: Map<string, OriginalPicture>;
+    names: Map<string, Map<string, string>>;
+    hidden: HiddenBook;
+  };
   /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
   lockSettings: FakeLockSettings;
   owner: FakeOwner;

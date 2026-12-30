@@ -8,7 +8,6 @@ import type { ConversationState } from "../../../backend/conversation";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { isScopeClosed, newToken } from "../composer/model";
-import { hiddenMessages, hideMessage } from "./hiddenMessages";
 import { addRecentReaction } from "./quickReactions";
 import { canRemoveAlone, isEmptyChange, noChange, ownEmojis, type ReactionChange, unconfirmed, withChange } from "./reactions";
 import { canEdit, deleteCapability, editedText, pendingEditToken, type Viewer } from "./rules";
@@ -21,7 +20,7 @@ export interface PendingEdit {
 }
 
 export interface ActionState {
-  /** Deleted for the user only. */
+  /** Deleted for the user only, until the window leaves them out: the core keeps them (conversation/hidden.rs). */
   hidden: ReadonlySet<string>;
   /** Being deleted for everyone. */
   deleting: ReadonlySet<string>;
@@ -44,7 +43,7 @@ type Pending = { type: "add"; emoji: string } | { type: "removeAll" };
 export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHex, window, viewer }: ActionPlace) {
   const { commands } = backend;
   let state: ActionState = {
-    hidden: hiddenMessages(ownAccountIdHex, groupIdHex),
+    hidden: new Set(),
     deleting: new Set(),
     edits: new Map(),
     reactions: new Map(),
@@ -198,17 +197,22 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
     capability,
     reactionsOf,
 
-    /** Here only: nothing is published. `found`: the row, looked up, of a message that is not loaded. */
-    deleteForMe(id: string, found?: TimelineMessageRecord): boolean {
+    /**
+     * Here only: nothing is published. It goes at once, and the core leaves it out of the window, the search and the
+     * gallery from then on. `found`: the row, looked up, of a message that is not loaded.
+     */
+    async deleteForMe(id: string, found?: TimelineMessageRecord): Promise<boolean> {
       const row = rowOf(id) ?? lookedUp(id, found);
       if (!row || !capability(row).forMe) return false;
-      const hidden = hideMessage(ownAccountIdHex, groupIdHex, id);
-      if (!hidden.has(id)) {
-        toasts.error({ title: t("messageActions.delete-failed") });
+      set({ hidden: new Set(state.hidden).add(id) });
+      try {
+        await unwrap(commands.hideMessage(scopeId, groupIdHex, id));
+        return true;
+      } catch (error) {
+        set({ hidden: without(state.hidden, id) });
+        failed(t("messageActions.delete-failed"), error);
         return false;
       }
-      set({ hidden });
-      return true;
     },
 
     async deleteForEveryone(id: string, found?: TimelineMessageRecord): Promise<boolean> {

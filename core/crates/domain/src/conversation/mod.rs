@@ -5,6 +5,7 @@
 mod cache;
 pub mod emoji;
 pub mod forward;
+pub mod hidden;
 pub mod link_previews;
 mod markdown;
 mod media;
@@ -15,6 +16,7 @@ pub mod search;
 pub mod stickers;
 mod timeline;
 mod window;
+pub mod withheld;
 
 pub use markdown::{
     BodyBlock, BodyListItem, BodyMarker, BodyPart, BodyRun, LinkAction, LinkHost, LinkTarget,

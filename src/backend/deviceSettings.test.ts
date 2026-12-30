@@ -117,6 +117,8 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "marmot.appDataErasurePending": "true",
       // The names given to others, which the page's copy of them asks the core for (features/profile/nicknames.ts).
       "contacts.nicknamesByContactKey": JSON.stringify({ "aa:bb": "Bestie" }),
+      // What was deleted for oneself, which the core leaves out of what it reads (conversation/withheld.rs).
+      "messages.hiddenMessageIdsByConversation": JSON.stringify({ "4:aa11:c0ffee": ["ab".repeat(32)] }),
       // The page's own.
       "appearance.theme": "dark",
     });

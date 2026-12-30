@@ -123,9 +123,6 @@ describe("what a search looks at", () => {
       { messageId: "3", sender: "ana" },
     ];
     expect(conversationMatches(entries)).toEqual(["1", "2", "3"]);
-    expect(
-      conversationMatches(entries, { blockedSenders: new Set(["ben"]), hiddenMessageIds: new Set(["3"]) }),
-    ).toEqual(["1"]);
     expect(conversationMatches([])).toEqual([]);
   });
 });

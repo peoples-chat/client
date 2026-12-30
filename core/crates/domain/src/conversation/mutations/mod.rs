@@ -11,7 +11,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    conversation::{TimelineMessageRecord, timeline_record},
+    conversation::{TimelineMessageRecord, timeline_record, withheld::Withheld},
     ipc::redact,
 };
 
@@ -48,16 +48,38 @@ impl From<app::TimelineUserReaction> for TimelineUserReaction {
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelinePage {
+    /// Without what the account does not see (`conversation/withheld.rs`): a page can be empty while there is more.
     pub messages: Vec<TimelineMessageRecord>,
     pub has_more_before: bool,
     pub has_more_after: bool,
+    /// The oldest message that was read, also when it is not among `messages`: the page before this one ends there.
+    pub oldest: Option<TimelinePosition>,
 }
 redact!(TimelinePage);
 
-impl From<app::TimelinePage> for TimelinePage {
-    fn from(value: app::TimelinePage) -> Self {
+/// A message's place in its chat, as a page's `before` and `beforeMessageId` take it.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelinePosition {
+    #[specta(type = u32)]
+    pub timeline_at: u64,
+    pub message_id_hex: String,
+}
+
+impl TimelinePage {
+    /// MDK's page without what `withheld` says the account does not see.
+    pub fn withholding(value: app::TimelinePage, withheld: &Withheld) -> Self {
         Self {
-            messages: value.messages.iter().map(timeline_record).collect(),
+            oldest: value.messages.first().map(|oldest| TimelinePosition {
+                timeline_at: oldest.timeline_at,
+                message_id_hex: oldest.message_id_hex.clone(),
+            }),
+            messages: value
+                .messages
+                .iter()
+                .filter(|row| !withheld.hides(&row.group_id_hex, &row.message_id_hex, &row.sender))
+                .map(timeline_record)
+                .collect(),
             has_more_before: value.has_more_before,
             has_more_after: value.has_more_after,
         }

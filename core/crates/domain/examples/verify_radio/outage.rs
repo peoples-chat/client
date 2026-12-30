@@ -426,7 +426,11 @@ async fn window(side: &Side, group: &GroupId) -> Result<ConversationWindowUpdate
         .await
         .map_err(|error| format!("{}: the conversation window: {error}", side.label))?;
     let chat = hex::encode(group.as_slice());
-    Ok(ConversationDiff::default().update_with(window.snapshot.clone(), &side.overlay.chat(&chat)))
+    Ok(ConversationDiff::default().update_with(
+        window.snapshot.clone(),
+        &side.overlay.chat(&chat),
+        &Default::default(),
+    ))
 }
 
 /// Where the message is in the window, which must hold it exactly once.
