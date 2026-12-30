@@ -10,9 +10,7 @@
 use serde::Serialize;
 use specta::Type;
 
-use super::{
-    MessageContent, content::Delivery, custom_emoji::pictures, timeline::TimelineMessageRecord,
-};
+use super::{MessageContent, content::Delivery, timeline::TimelineMessageRecord};
 
 /// MDK's word for a message that never left this device.
 const LOCAL_PUBLISH_FAILED: &str = "local_publish_failed";
@@ -69,11 +67,7 @@ fn is_text(content: &MessageContent) -> bool {
 
 /// An attachment that is not the picture of a custom emoji drawn in the text: those are not forwarded.
 fn has_content_media(record: &TimelineMessageRecord) -> bool {
-    let inline: Vec<usize> = pictures(&record.tags, &record.media)
-        .into_iter()
-        .map(|(_, index)| index)
-        .collect();
-    (0..record.media.len()).any(|index| !inline.contains(&index))
+    (0..record.media.len()).any(|index| !record.emoji_pictures.contains(&index))
 }
 
 /// What the message allows. `record` is complete but for its actions.

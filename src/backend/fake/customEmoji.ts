@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/CustomEmoji.swift (CustomEmojiShortcode,
 // CustomEmojiTag, CustomEmojiText.matches and tokens, CustomEmojiResolver.candidates)
-// NIP-30 custom emoji in a received message. The message names a picture with `["emoji", shortcode, url]`; in Marmot that
-// picture is an encrypted attachment of the same message whose locator is that url. The url is only a key: it is never loaded.
-import type { MediaAttachmentOutcome, MessageTag } from "../../backend/backend";
+// What core/crates/domain/src/conversation/custom_emoji.rs says of a message's custom emoji (NIP-30). The page read the
+// tags itself before the core said it (docs/core-split, P4.9).
+import type { MediaAttachmentOutcome, MessageTag, TextRun } from "../backend";
 
-export const shortcodeLimit = 64;
+const shortcodeLimit = 64;
 /** As long as an address of a picture may be. */
 const urlLimit = 2048;
 
 const shortcodeCharacter = /^[0-9A-Za-z_-]$/;
 const isShortcode = (raw: string) => raw.length >= 1 && raw.length <= shortcodeLimit && /^[0-9A-Za-z_-]+$/.test(raw);
 
-export interface CustomEmojiTag {
+interface CustomEmojiTag {
   shortcode: string;
   url: string;
 }
 
 /** `["emoji", shortcode, url]` and perhaps a set's address. Anything else is not one. */
-export function emojiTag({ values }: MessageTag): CustomEmojiTag | null {
+function emojiTag({ values }: MessageTag): CustomEmojiTag | null {
   if (values.length < 3 || values.length > 4 || values[0] !== "emoji") return null;
   const [, shortcode = "", url = ""] = values;
   if (!isShortcode(shortcode) || url === "" || url.length > urlLimit || url.trim() !== url) return null;
@@ -26,7 +26,7 @@ export function emojiTag({ values }: MessageTag): CustomEmojiTag | null {
 }
 
 /** The tags that are good, in order. The first for a shortcode counts, even when it names no attachment. */
-export function emojiTags(tags: readonly MessageTag[]): CustomEmojiTag[] {
+function emojiTags(tags: readonly MessageTag[]): CustomEmojiTag[] {
   const seen = new Set<string>();
   return tags.flatMap((tag) => {
     const parsed = emojiTag(tag);
@@ -52,16 +52,14 @@ export function resolveEmoji(tags: readonly MessageTag[], media: readonly MediaA
   return result;
 }
 
-export type EmojiToken = { type: "text"; text: string } | { type: "emoji"; shortcode: string };
-
 /**
- * The text cut at each `:shortcode:` that can be shown, from left to right. One that cannot does not use up its last colon,
- * so `:a:b:` still finds `:b:`.
+ * The text cut at each `:shortcode:` that has a picture, from left to right; null when it has none. One that has no picture
+ * does not use up its last colon, so `:a:b:` still finds `:b:`.
  */
-export function emojiTokens(text: string, resolvable: ReadonlySet<string>): EmojiToken[] {
-  if (resolvable.size === 0 || !text.includes(":")) return text === "" ? [] : [{ type: "text", text }];
+export function textRuns(text: string, pictures: ReadonlyMap<string, number>): TextRun[] | null {
+  if (pictures.size === 0 || !text.includes(":")) return null;
   const characters = [...text];
-  const tokens: EmojiToken[] = [];
+  const runs: TextRun[] = [];
   let cursor = 0;
   let index = 0;
   while (index < characters.length) {
@@ -72,15 +70,17 @@ export function emojiTokens(text: string, resolvable: ReadonlySet<string>): Emoj
     let end = index + 1;
     while (end < characters.length && end - index - 1 <= shortcodeLimit && shortcodeCharacter.test(characters[end] ?? "")) end += 1;
     const name = characters.slice(index + 1, end).join("");
-    if (end < characters.length && characters[end] === ":" && end > index + 1 && resolvable.has(name)) {
-      if (index > cursor) tokens.push({ type: "text", text: characters.slice(cursor, index).join("") });
-      tokens.push({ type: "emoji", shortcode: name });
+    const attachment = pictures.get(name);
+    if (end < characters.length && characters[end] === ":" && attachment !== undefined) {
+      if (index > cursor) runs.push({ type: "text", text: characters.slice(cursor, index).join("") });
+      runs.push({ type: "emoji", shortcode: name, attachment });
       cursor = end + 1;
       index = end + 1;
     } else {
       index += 1;
     }
   }
-  if (cursor < characters.length) tokens.push({ type: "text", text: characters.slice(cursor).join("") });
-  return tokens;
+  if (runs.length === 0) return null;
+  if (cursor < characters.length) runs.push({ type: "text", text: characters.slice(cursor).join("") });
+  return runs;
 }

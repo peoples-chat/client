@@ -19,6 +19,7 @@ export type {
   AgentStatus_Serialize as AgentStatus,
   MessageActions,
   MessageContent_Serialize as MessageContent,
+  TextRun,
   AccountDevicesActivation,
   AccountDevicesBlock,
   AccountDevicesBlocker,

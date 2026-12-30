@@ -13,6 +13,7 @@ use specta::Type;
 use super::{
     actions::{MessageActions, actions_of},
     content::{Delivery, MessageContent, Row, content, delivery, is_mine},
+    custom_emoji::{TextRun, pictures, runs},
     markdown::{MessageBody, message_body},
     media::{MediaAttachmentOutcome, timeline_media_outcomes},
 };
@@ -266,6 +267,11 @@ pub struct TimelineMessageRecord {
     pub tags: Vec<MessageTag>,
     /// What the message is, as it is drawn. Read it, not `kind`.
     pub content: MessageContent,
+    /// The text cut where it draws a custom emoji. None when it draws none: then the text is drawn as any other.
+    pub text_runs: Option<Vec<TextRun>>,
+    /// The places of the attachments that are pictures of custom emoji. They are not forwarded.
+    #[specta(type = Vec<u32>)]
+    pub emoji_pictures: Vec<usize>,
     /// The account's own, also from another of its devices.
     pub mine: bool,
     pub delivery: Delivery,
@@ -350,6 +356,8 @@ pub(super) fn presented(
     let mut record = TimelineMessageRecord {
         actions: MessageActions::default(),
         content: content(&Row::of(row, body.parsed)),
+        text_runs: None,
+        emoji_pictures: Vec::new(),
         mine: is_mine(&row.direction, &row.sender, own),
         delivery: delivery(row, own),
         client_token: row.client_token.clone(),
@@ -384,6 +392,11 @@ pub(super) fn presented(
         imported_from: row.imported_from.clone().map(Into::into),
         history_import_provenance: row.history_import_provenance.clone().map(Into::into),
     };
+    let found = pictures(&record.tags, &record.media);
+    if !record.deleted {
+        record.text_runs = runs(&record.plaintext, &found);
+    }
+    record.emoji_pictures = found.into_iter().map(|(_, index)| index).collect();
     record.actions = actions_of(&record);
     record
 }

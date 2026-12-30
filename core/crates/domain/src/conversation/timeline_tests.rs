@@ -158,6 +158,44 @@ fn a_broken_attachment_keeps_its_place_and_the_text() {
 }
 
 #[test]
+fn a_text_draws_the_pictures_of_its_custom_emoji_among_its_words() {
+    let mut row = record("id");
+    row.source_epoch = Some(7);
+    row.plaintext = "hi :wave: and :gone:".into();
+    let address = |byte: u8| format!("https://media.example/{}.bin", hex::encode([byte; 32]));
+    row.media = Some(json!({ "imeta": [
+        imeta_tag(0x11, "text/plain", "notes.txt"),
+        imeta_tag(0x22, "image/png", "wave.png"),
+        imeta_tag(0x33, "image/png", "party.png"),
+    ] }));
+    row.tags = [
+        ("wave", 0x22),
+        ("gone", 0x44),
+        ("notes", 0x11),
+        ("party", 0x33),
+    ]
+    .iter()
+    .map(|(shortcode, byte)| vec!["emoji".to_owned(), (*shortcode).to_owned(), address(*byte)])
+    .collect();
+    let value = shown(&row);
+    assert_eq!(
+        value["textRuns"],
+        json!([
+            { "type": "text", "text": "hi " },
+            { "type": "emoji", "shortcode": "wave", "attachment": 1 },
+            { "type": "text", "text": " and :gone:" },
+        ])
+    );
+    // A picture the text does not name is still an emoji's, and the file is no picture.
+    assert_eq!(value["emojiPictures"], json!([1, 2]));
+    row.deleted = true;
+    assert_eq!(shown(&row)["textRuns"], Value::Null);
+    row.deleted = false;
+    row.plaintext = "no emoji".into();
+    assert_eq!(shown(&row)["textRuns"], Value::Null);
+}
+
+#[test]
 fn a_sticker_is_of_a_live_chat_message_only() {
     for (kind, tags, deleted, expected) in [
         (9, sticker_tags("wave"), false, json!("wave")),

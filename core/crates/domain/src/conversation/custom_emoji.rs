@@ -3,9 +3,12 @@
 // CustomEmojiTag, CustomEmojiResolver.candidates)
 //! NIP-30 custom emoji in a received message. The message names a picture with `["emoji", shortcode, url]`; in Marmot
 //! that picture is an encrypted attachment of the same message whose locator is that url. The url is only a key: it is
-//! never loaded.
+//! never loaded. The core cuts the text where it draws a picture, so the page draws runs and reads no tag.
 
 use std::collections::HashSet;
+
+use serde::Serialize;
+use specta::Type;
 
 use super::media::MediaAttachmentOutcome;
 use crate::ipc::MessageTag;
@@ -16,10 +19,7 @@ pub const SHORTCODE_LIMIT: usize = 64;
 const URL_LIMIT: usize = 2048;
 
 fn is_shortcode(raw: &str) -> bool {
-    (1..=SHORTCODE_LIMIT).contains(&raw.len())
-        && raw
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    (1..=SHORTCODE_LIMIT).contains(&raw.len()) && raw.chars().all(is_shortcode_character)
 }
 
 /// What JavaScript's `trim` takes off: white space, and the byte order mark.
@@ -84,6 +84,77 @@ pub fn pictures<'a>(
         .collect()
 }
 
+/// A piece of a text that draws custom emoji.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TextRun {
+    Text {
+        text: String,
+    },
+    /// `:shortcode:`, drawn as the message's attachment at `attachment`.
+    Emoji {
+        shortcode: String,
+        #[specta(type = u32)]
+        attachment: usize,
+    },
+}
+
+fn is_shortcode_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || character == '_' || character == '-'
+}
+
+/// The text cut at each `:shortcode:` that has a picture, from left to right; `None` when it has none, and then the
+/// text is drawn as any other. One that has no picture does not use up its last colon, so `:a:b:` still finds `:b:`.
+pub fn runs(text: &str, pictures: &[(&str, usize)]) -> Option<Vec<TextRun>> {
+    if pictures.is_empty() || !text.contains(':') {
+        return None;
+    }
+    let characters: Vec<char> = text.chars().collect();
+    let piece = |from: usize, to: usize| characters[from..to].iter().collect::<String>();
+    let mut runs = Vec::new();
+    let (mut cursor, mut index) = (0, 0);
+    while index < characters.len() {
+        if characters[index] != ':' {
+            index += 1;
+            continue;
+        }
+        let mut end = index + 1;
+        while end < characters.len()
+            && end - index - 1 <= SHORTCODE_LIMIT
+            && is_shortcode_character(characters[end])
+        {
+            end += 1;
+        }
+        let name = piece(index + 1, end);
+        let picture = pictures.iter().find(|(shortcode, _)| *shortcode == name);
+        match picture {
+            Some(&(_, attachment)) if end < characters.len() && characters[end] == ':' => {
+                if index > cursor {
+                    runs.push(TextRun::Text {
+                        text: piece(cursor, index),
+                    });
+                }
+                runs.push(TextRun::Emoji {
+                    shortcode: name,
+                    attachment,
+                });
+                cursor = end + 1;
+                index = end + 1;
+            }
+            _ => index += 1,
+        }
+    }
+    if !runs.iter().any(|run| matches!(run, TextRun::Emoji { .. })) {
+        return None;
+    }
+    if cursor < characters.len() {
+        runs.push(TextRun::Text {
+            text: piece(cursor, characters.len()),
+        });
+    }
+    Some(runs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +203,52 @@ mod tests {
         ];
         let urls: Vec<_> = emoji_tags(&tags).iter().map(|tag| tag.url).collect();
         assert_eq!(urls, ["first", "other"]);
+    }
+
+    fn text(text: &str) -> TextRun {
+        TextRun::Text {
+            text: text.to_owned(),
+        }
+    }
+
+    fn emoji(shortcode: &str, attachment: usize) -> TextRun {
+        TextRun::Emoji {
+            shortcode: shortcode.to_owned(),
+            attachment,
+        }
+    }
+
+    #[test]
+    fn a_text_is_cut_at_each_shortcode_with_a_picture_from_left_to_right() {
+        let known = [("a", 0), ("b", 2)];
+        assert_eq!(
+            runs("x :a: y :b:", &known),
+            Some(vec![text("x "), emoji("a", 0), text(" y "), emoji("b", 2)])
+        );
+        // One that has no picture leaves its last colon to the next.
+        assert_eq!(runs(":c:b:", &known), Some(vec![text(":c"), emoji("b", 2)]));
+        assert_eq!(
+            runs("::a::", &known),
+            Some(vec![text(":"), emoji("a", 0), text(":")])
+        );
+        assert_eq!(
+            runs("ä :a: ö", &known),
+            Some(vec![text("ä "), emoji("a", 0), text(" ö")])
+        );
+    }
+
+    #[test]
+    fn a_text_without_a_shortcode_that_has_a_picture_is_no_runs() {
+        let known = [("a", 0)];
+        assert_eq!(runs("no :a: here", &[]), None);
+        assert_eq!(runs("no :b: here", &known), None);
+        assert_eq!(runs("no a here", &known), None);
+        assert_eq!(runs("", &known), None);
+        // The longest shortcode is found.
+        let long = "a".repeat(SHORTCODE_LIMIT);
+        assert_eq!(
+            runs(&format!(":{long}:"), &[(&long, 0)]),
+            Some(vec![emoji(&long, 0)])
+        );
     }
 }

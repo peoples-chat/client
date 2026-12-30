@@ -9214,6 +9214,11 @@ export type SuggestionView_Serialize = {
 	changes: boolean,
 };
 
+/**  A piece of a text that draws custom emoji. */
+export type TextRun = { type: "text"; text: string } | 
+/**  `:shortcode:`, drawn as the message's attachment at `attachment`. */
+{ type: "emoji"; shortcode: string; attachment: number };
+
 /**  The app's theme, as the system's own parts are to show it: the status bar, the keyboard, the cover. */
 export type ThemeChoice = 
 /**  The system's. */
@@ -9317,6 +9322,10 @@ export type TimelineMessageRecord_Deserialize = {
 	tags: MessageTag[],
 	/**  What the message is, as it is drawn. Read it, not `kind`. */
 	content: MessageContent_Deserialize,
+	/**  The text cut where it draws a custom emoji. None when it draws none: then the text is drawn as any other. */
+	textRuns?: TextRun[] | null,
+	/**  The places of the attachments that are pictures of custom emoji. They are not forwarded. */
+	emojiPictures: number[],
 	/**  The account's own, also from another of its devices. */
 	mine: boolean,
 	delivery: Delivery,
@@ -9375,6 +9384,10 @@ export type TimelineMessageRecord_Serialize = {
 	tags: MessageTag[],
 	/**  What the message is, as it is drawn. Read it, not `kind`. */
 	content: MessageContent_Serialize,
+	/**  The text cut where it draws a custom emoji. None when it draws none: then the text is drawn as any other. */
+	textRuns: TextRun[] | null,
+	/**  The places of the attachments that are pictures of custom emoji. They are not forwarded. */
+	emojiPictures: number[],
 	/**  The account's own, also from another of its devices. */
 	mine: boolean,
 	delivery: Delivery,

@@ -7,7 +7,6 @@
 // What can be forwarded, and where to, without a screen.
 import type { ForwardedAttachment, MediaAttachmentOutcome, PresentedChatRow, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
-import { resolveEmoji } from "../../emoji/customEmoji";
 
 /** iOS: the most messages one forward takes. */
 export const maxForwardCount = 30;
@@ -17,9 +16,8 @@ export const maxDestinationCount = 5;
 export const maxForwardedBytes = 50 * 1024 * 1024;
 
 /** The message's attachments, less the pictures of custom emoji drawn in its text: those are not forwarded. */
-export function contentMedia(row: Pick<TimelineMessageRecord, "media" | "tags">): MediaAttachmentOutcome[] {
-  const inline = new Set(resolveEmoji(row.tags, row.media).values());
-  return row.media.filter((_, index) => !inline.has(index));
+export function contentMedia(row: Pick<TimelineMessageRecord, "media" | "emojiPictures">): MediaAttachmentOutcome[] {
+  return row.media.filter((_, index) => !row.emojiPictures.includes(index));
 }
 
 /** As the core says: text, a captioned attachment and an attachment alone. */

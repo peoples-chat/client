@@ -502,6 +502,8 @@ function message(
       tags: [],
       // As the core says it: `viewed` (./content.ts) says it again when a window or a page is sent.
       content: { type: "text" },
+      textRuns: null,
+      emojiPictures: [],
       mine: sender === accountIdHex,
       delivery: sender === accountIdHex ? "sent" : "received",
       actions: noActions,

@@ -12,11 +12,11 @@ import type {
   TimelineReplyPreview,
 } from "../backend";
 import { singleLine } from "../../features/chats/text";
-import { resolveEmoji } from "../../features/emoji/customEmoji";
 import { sharedContact } from "../../features/conversation/contact/rules";
 import { publicKeyOf } from "../../features/conversation/messages/bech32";
 import { parseLocation, coordinate } from "../../features/location/location";
 import { remoteGif } from "../../features/media/giphy";
+import { resolveEmoji, textRuns } from "./customEmoji";
 
 type Row = Pick<
   TimelineMessageRecord,
@@ -103,8 +103,17 @@ export function deliveryOf(row: TimelineMessageRecord, own: string | null): Deli
 /** What the core says of a row to `own`. */
 function said(row: TimelineMessageRecord, own: string | null): Partial<TimelineMessageRecord> {
   const preview = row.replyPreview && { ...row.replyPreview, content: previewContent(row.replyPreview) };
-  const known = { ...row, content: contentOf(row), mine: isMine(row, own), delivery: deliveryOf(row, own) };
-  return { content: known.content, mine: known.mine, delivery: known.delivery, actions: actionsOf(known), replyPreview: preview };
+  const pictures = resolveEmoji(row.tags, row.media);
+  const known = {
+    ...row,
+    content: contentOf(row),
+    textRuns: row.deleted ? null : textRuns(row.plaintext, pictures),
+    emojiPictures: [...pictures.values()],
+    mine: isMine(row, own),
+    delivery: deliveryOf(row, own),
+  };
+  const { content, textRuns: runs, emojiPictures, mine, delivery } = known;
+  return { content, textRuns: runs, emojiPictures, mine, delivery, actions: actionsOf(known), replyPreview: preview };
 }
 
 // What a message allows (actions.rs)
@@ -124,8 +133,7 @@ export function actionsOf(row: TimelineMessageRecord): MessageActions {
   const valid = row.invalidationStatus === null;
   const chat = isText(content) && row.thread === null;
   const unsent = row.direction === "sent" && row.invalidationStatus === "local_publish_failed" && !row.recipientConfirmed;
-  const inline = new Set(resolveEmoji(row.tags, row.media).values());
-  const media = row.media.some((_, index) => !inline.has(index));
+  const media = row.media.some((_, index) => !row.emojiPictures.includes(index));
   return {
     retry,
     reply: row.thread === null,
@@ -227,13 +235,24 @@ function eventJson(row: Row): string {
 }
 
 /** A row as a test writes it: what the core says of it may be left out. */
-export type UnviewedRow = Omit<TimelineMessageRecord, "content" | "mine" | "delivery" | "actions"> &
+export type UnviewedRow = Omit<
+  TimelineMessageRecord,
+  "content" | "textRuns" | "emojiPictures" | "mine" | "delivery" | "actions"
+> &
   Partial<TimelineMessageRecord>;
 
 /** For a test's row: what the core would say of it, unless the test says it itself. */
 export function asViewed(row: UnviewedRow, own: string | null): TimelineMessageRecord {
   const { content, mine, delivery, actions } = row;
-  const said = viewed({ content: { type: "text" }, mine: false, delivery: "received", actions: noActions, ...row }, own);
+  const unsaid: Pick<TimelineMessageRecord, "content" | "textRuns" | "emojiPictures" | "mine" | "delivery" | "actions"> = {
+    content: { type: "text" },
+    textRuns: null,
+    emojiPictures: [],
+    mine: false,
+    delivery: "received",
+    actions: noActions,
+  };
+  const said = viewed({ ...unsaid, ...row }, own);
   const given = { ...said, ...(content && { content }), ...(mine !== undefined && { mine }), ...(delivery && { delivery }) };
   return { ...given, actions: actions ?? actionsOf(given) };
 }

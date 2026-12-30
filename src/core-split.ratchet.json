@@ -268,12 +268,10 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13601,
+  "fakeLines": 13708,
   "frontEndReadsProtocol": {
     "tags": [
-      "src/features/conversation/forward/rules.ts",
-      "src/features/conversation/threads/rules.ts",
-      "src/features/emoji/CustomEmojiText.tsx"
+      "src/features/conversation/threads/rules.ts"
     ],
     "sourceEpoch": [
       "src/features/conversation/composer/optimistic.ts",

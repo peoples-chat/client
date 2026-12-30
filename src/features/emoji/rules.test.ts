@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules of the picker, stickers, packs, sets and custom emoji, after White Noise's EmojiPicker.swift, Stickers.swift,
-// EmojiSets.swift, CustomEmoji.swift and QuickReactionChoices.swift.
+// The rules of the picker, stickers, packs and sets, after White Noise's EmojiPicker.swift, Stickers.swift,
+// EmojiSets.swift and QuickReactionChoices.swift. Custom emoji are the core's (conversation/custom_emoji.rs).
 import { describe, expect, it } from "vitest";
-import type { EmojiSet, MediaAttachmentOutcome, StickerPack } from "../../backend/backend";
+import type { EmojiSet, StickerPack } from "../../backend/backend";
 import { t } from "../../i18n";
 import { defaultReactions } from "../conversation/actions/quickReactions";
 import { accepted, fakeReference } from "../media/fixtures";
 import { categories, indexed, loadCatalog, searchCatalog, searchLimit } from "./catalog";
-import { emojiTag, emojiTags, emojiTokens, resolveEmoji } from "./customEmoji";
 import {
   discoverablePacks,
   discoverableSets,
@@ -247,52 +246,3 @@ describe("emoji sets", () => {
   });
 });
 
-describe("custom emoji", () => {
-  const tag = (...values: string[]) => ({ values });
-
-  it("are tags of a shortcode and an address, and the first one for a shortcode counts", () => {
-    expect(emojiTag(tag("emoji", "party", "https://x/1"))).toEqual({ shortcode: "party", url: "https://x/1" });
-    expect(emojiTag(tag("emoji", "party", "https://x/1", "30030:a:b"))).not.toBeNull();
-    expect(emojiTag(tag("emoji", "par ty", "https://x/1"))).toBeNull();
-    expect(emojiTag(tag("emoji", "x".repeat(65), "https://x/1"))).toBeNull();
-    expect(emojiTag(tag("emoji", "party", " https://x/1"))).toBeNull();
-    expect(emojiTag(tag("emoji", "party", ""))).toBeNull();
-    expect(emojiTag(tag("e", "party", "https://x/1"))).toBeNull();
-    expect(emojiTags([tag("emoji", "a", "1"), tag("emoji", "a", "2"), tag("emoji", "b", "3")])).toEqual([
-      { shortcode: "a", url: "1" },
-      { shortcode: "b", url: "3" },
-    ]);
-  });
-
-  it("are drawn from the message's own picture whose locator is the tag's address", () => {
-    const picture = fakeReference("party.png", "image/png");
-    const file = fakeReference("notes.txt", "text/plain");
-    const media: MediaAttachmentOutcome[] = [accepted(file, 0), accepted(picture, 1)];
-    const urlOf = (reference: typeof picture) => reference.locators[0]?.value ?? "";
-    const tags = [tag("emoji", "party", urlOf(picture)), tag("emoji", "notes", urlOf(file)), tag("emoji", "gone", "https://x")];
-    expect([...resolveEmoji(tags, media)]).toEqual([["party", 1]]);
-    expect(resolveEmoji(tags, []).size).toBe(0);
-    // The first tag counts even when it names nothing.
-    expect(resolveEmoji([tag("emoji", "party", "https://x"), tag("emoji", "party", urlOf(picture))], media).size).toBe(0);
-  });
-
-  it("are found from left to right, and one that cannot be shown leaves its colon", () => {
-    const known = new Set(["a", "b"]);
-    expect(emojiTokens("x :a: y", known)).toEqual([
-      { type: "text", text: "x " },
-      { type: "emoji", shortcode: "a" },
-      { type: "text", text: " y" },
-    ]);
-    expect(emojiTokens(":c:b:", known)).toEqual([
-      { type: "text", text: ":c" },
-      { type: "emoji", shortcode: "b" },
-    ]);
-    expect(emojiTokens("::a::", known)).toEqual([
-      { type: "text", text: ":" },
-      { type: "emoji", shortcode: "a" },
-      { type: "text", text: ":" },
-    ]);
-    expect(emojiTokens("no :a: here", new Set())).toEqual([{ type: "text", text: "no :a: here" }]);
-    expect(emojiTokens("", known)).toEqual([]);
-  });
-});

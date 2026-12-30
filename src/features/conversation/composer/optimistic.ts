@@ -112,6 +112,8 @@ function rowOf(
       kind: 9,
       tags: [],
       content: send.content ?? { type: "text" },
+      textRuns: null,
+      emojiPictures: [],
       mine: true,
       delivery: send.phase === "failed" ? "failed" : "sending",
       // A row of the page's own has no menu: the composer retries and discards it.
