@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 12988,
+  "fakeLines": 13015,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
@@ -322,7 +322,6 @@
       "src/features/emoji/StickerPacks.tsx",
       "src/features/emoji/rules.ts",
       "src/features/invites/invited.ts",
-      "src/features/lock/links.ts",
       "src/features/onboarding/InvitedHeader.tsx",
       "src/features/onboarding/setup/fakeSource.ts",
       "src/features/onboarding/setup/nsec.ts",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppLock.swift (what the system answers) and
-// whitenoise-android's ui/ChatLinkRoute.kt (accountsHoldingChat)
+// whitenoise-android's ui/ChatLinkRoute.kt (accountsHoldingChat, and the account a chat opens in)
 //! The system the app runs on: authentication, screen privacy, the camera's permission, opened links. The commands ask
 //! the ports `OwnerAuth` and `Platform`; in the app those are src-tauri/src/plugins/phone.rs. See
 //! plugins/phone/README.md.
@@ -10,6 +10,7 @@ pub use crate::{
     ports::platform::{
         Appearance, Biometry, CameraAccess, LockCapability, PhoneSystem, ScreenPrivacy, ThemeChoice,
     },
+    session::links::{ChatDestination, ResolvedLink},
     subscriptions::OpenError,
 };
 
@@ -37,8 +38,14 @@ crate::api! { $ phone as phone_api;
     /// The link the system opened the app with, once. `linkOpened` says there is one.
     fn take_opened_link(core) -> Option<String>;
 
-    /// The signed-in accounts that have a chat, by the names commands take.
-    async fn accounts_holding_chat(core, group_id_hex: String) -> Result<Vec<String>, OpenError>;
+    /// What a link names: one the system opened the app with, a scanned code or a pasted text. It is untrusted, and
+    /// nothing but the core reads one.
+    fn resolve_link(core, text: String) -> ResolvedLink;
+
+    /// The account a link to a chat opens it in: the active one when it has the chat, else the only one that has it;
+    /// several are for the user to choose among.
+    async fn chat_link_destination(core, group_id_hex: String, active_account_ref: Option<String>)
+        -> Result<ChatDestination, OpenError>;
 }
 
 pub fn phone_system(core: &Core) -> Option<PhoneSystem> {
@@ -69,6 +76,23 @@ pub fn take_opened_link(core: &Core) -> Option<String> {
     core.platform().take_opened_link()
 }
 
+pub fn resolve_link(_core: &Core, text: String) -> ResolvedLink {
+    crate::session::links::resolve(&text)
+}
+
+pub async fn chat_link_destination(
+    core: &Core,
+    group_id_hex: String,
+    active_account_ref: Option<String>,
+) -> Result<ChatDestination, OpenError> {
+    let holders = accounts_holding_chat(core, group_id_hex).await?;
+    Ok(crate::session::links::destination(
+        holders,
+        active_account_ref.as_deref(),
+    ))
+}
+
+/// The signed-in accounts that have a chat, by the names commands take.
 pub async fn accounts_holding_chat(
     core: &Core,
     group_id_hex: String,

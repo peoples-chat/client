@@ -12,7 +12,6 @@ import {
   pastedQuery,
   personLines,
   profileName,
-  referenceText,
   secondLines,
   shownAddress,
   usableName,
@@ -139,8 +138,6 @@ describe("what was typed", () => {
     }
     // The app's own web link (#1114), and only with a key after the host.
     expect(identifierShape(` https://on.peoples.chat/${bo.npub}\n`)).toBe("reference");
-    expect(referenceText(` https://on.peoples.chat/${bo.npub}\n`)).toBe(bo.npub);
-    expect(referenceText(`marmot://profile/${bo.npub}`)).toBe(`marmot://profile/${bo.npub}`);
     for (const text of ["https://on.peoples.chat/", "https://example.com/npub1x", `https://example.com/${bo.npub}`]) {
       expect(identifierShape(text), text).toBeNull();
     }

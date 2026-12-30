@@ -9,8 +9,10 @@ import type {
   NotificationPermission,
   NotificationRoute,
   PhoneSystem,
+  ResolvedLink,
   SystemAppearance,
 } from "../../backend";
+import { profileNpub } from "../../../features/conversation/messages/bech32";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { type FakeShare, fakeShare } from "./share";
 
@@ -94,6 +96,31 @@ export const computerCapability: Record<DesktopSystem, LockCapability> = {
   linux: { available: false, biometry: "none" },
 };
 
+/** The signed-in accounts that have a chat. */
+function holders({ accounts, seedChats }: Pick<FakeContext, "accounts" | "seedChats">, groupIdHex: string): string[] {
+  const has = (accountIdHex: string) => seedChats(accountIdHex).some(({ row }) => row.groupIdHex === groupIdHex.toLowerCase());
+  const signedIn = accounts.list().accounts.filter((account) => !account.signedOut);
+  return signedIn.filter(({ accountIdHex }) => has(accountIdHex)).map(({ label }) => label);
+}
+
+/**
+ * The links the fake knows, by their shape: to a chat, and to somebody by our web link (with an invite's token after
+ * the `#`), one of the app's schemes, `nostr:` or the bare reference. The core's reader is core/crates/rules/src/links.rs.
+ */
+function resolvedLink(text: string): ResolvedLink {
+  const link = text.trim();
+  const chat = /^(?:marmot|peopleschat):(?:\/\/)?chat(?:\/(.*))?$/i.exec(link);
+  if (chat) {
+    const groupIdHex = (chat[1] ?? "").toLowerCase();
+    return /^(?:[0-9a-f]{2}){1,255}$/.test(groupIdHex) ? { type: "chat", groupIdHex } : { type: "malformedChat" };
+  }
+  const person = /^(?:(https:\/\/on\.peoples\.chat\/)|(?:marmot|peopleschat):\/\/(?:profile\/)?|nostr:)?([0-9a-z]+)\/?(?:\?[^#]*)?(?:#(.*))?$/i;
+  const [, web, reference = "", token = ""] = person.exec(link) ?? [];
+  const npub = profileNpub(reference);
+  if (npub === null) return { type: "unsupported" };
+  return web && /^[A-Za-z0-9_-]{22}$/.test(token) ? { type: "invite", npub, token } : { type: "profile", npub };
+}
+
 export const phone = (({ accounts, seedChats, phone: own, computer }: FakeContext) => ({
   phoneSystem: async () => own?.system ?? null,
   lockCapability: async () => {
@@ -113,9 +140,12 @@ export const phone = (({ accounts, seedChats, phone: own, computer }: FakeContex
     if (own) own.link = null;
     return link;
   },
-  accountsHoldingChat: async (groupIdHex: string) => {
-    const has = (accountIdHex: string) => seedChats(accountIdHex).some(({ row }) => row.groupIdHex === groupIdHex.toLowerCase());
-    const signedIn = accounts.list().accounts.filter((account) => !account.signedOut);
-    return ok(signedIn.filter(({ accountIdHex }) => has(accountIdHex)).map(({ label }) => label));
+  resolveLink: async (text: string) => resolvedLink(text),
+  chatLinkDestination: async (groupIdHex: string, activeAccountRef: string | null) => {
+    const [first, ...more] = holders({ accounts, seedChats }, groupIdHex);
+    if (first === undefined) return ok({ type: "notFound" as const });
+    const active = [first, ...more].find((holder) => holder === activeAccountRef);
+    if (active !== undefined || more.length === 0) return ok({ type: "open" as const, accountRef: active ?? first });
+    return ok({ type: "choose" as const, accountRefs: [first, ...more] });
   },
 })) satisfies FakeArea;

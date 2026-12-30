@@ -316,7 +316,7 @@ describe("New call", () => {
     fireEvent.change(field, { target: { value: "bo@example.com" } });
     await waitFor(() => expect(backend.calls("resolveRecipient")).toEqual([["bo@example.com"]]));
     fireEvent.change(field, { target: { value: `https://on.peoples.chat/${ana.npub}` } });
-    await waitFor(() => expect(backend.calls("resolveRecipient").at(-1)).toEqual([ana.npub]));
+    await waitFor(() => expect(backend.calls("resolveRecipient").at(-1)).toEqual([`https://on.peoples.chat/${ana.npub}`]));
     await waitFor(() => expect(within(sheet).queryByRole("list", { name: "Contacts" })).toBeNull());
     fireEvent.click(await within(sheet).findByTestId(`person-${ana.accountIdHex}`));
     await waitFor(() => expect(backend.calls("startCall")).toHaveLength(1));

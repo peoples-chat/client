@@ -12,7 +12,7 @@ import { useT } from "../../../i18n";
 import { Button, EmptyState, Icon, LoadingState } from "../../../ui";
 import { ProfileSheet } from "../../profile/ProfileSheet";
 import { useOpenPerson } from "../../people/joinInvite";
-import { scannedPerson } from "../links";
+import { type PersonLink, personOf } from "../links";
 import "../lock.css";
 import { CameraError, type CameraFailure, closeCamera, failureMessage, openCamera, recoveryOf, watchCamera } from "./camera";
 import { readFrames } from "./frames";
@@ -43,17 +43,26 @@ export function ProfileScanner() {
   const [profile, setProfile] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const person = useOpenPerson(setProfile);
+  const { commands } = useBackend();
+  // The core reads a code. The camera sees the same one many times: it is asked about once.
+  const read = useRef<{ payload: string; person: Promise<PersonLink | null> } | null>(null);
+  const personIn = (payload: string) => {
+    if (read.current?.payload !== payload) {
+      read.current = { payload, person: commands.resolveLink(payload).then(personOf, () => null) };
+    }
+    return read.current.person;
+  };
   const scan = (payload: string) => {
-    const link = scannedPerson(payload);
-    if (!link) return;
     setJoining(true);
-    void person.open(link).finally(() => setJoining(false));
+    void personIn(payload)
+      .then((link) => link && person.open(link))
+      .finally(() => setJoining(false));
   };
   return (
     <>
       <CodeScanner
         paused={profile !== null || joining}
-        validate={(payload) => scannedPerson(payload) !== null}
+        validate={async (payload) => (await personIn(payload)) !== null}
         onScan={scan}
         hint={t("lock.scan-hint")}
         invalidHint={t("lock.not-a-profile")}
@@ -66,8 +75,8 @@ export function ProfileScanner() {
 export interface CodeScannerProps {
   /** While something that was scanned is shown. */
   paused?: boolean;
-  /** Whether a code is one this scanner is for. */
-  validate: (payload: string) => boolean;
+  /** Whether a code is one this scanner is for. One that the core reads answers later. */
+  validate: (payload: string) => boolean | Promise<boolean>;
   /** A code that `validate` took. */
   onScan: (payload: string) => void;
   hint: string;
@@ -117,9 +126,11 @@ function Camera({
   useEffect(() => {
     latest.current = { validate, onScan, onFailure };
   });
+  // What `validate` said of the codes in the frame that is being read.
+  const valid = useRef<ReadonlyMap<string, boolean>>(new Map());
   const [reader] = useState(() =>
     createReader({
-      validate: (payload) => latest.current.validate(payload),
+      validate: (payload) => valid.current.get(payload) === true,
       onScan: (payload) => {
         setInvalid(false);
         latest.current.onScan(payload);
@@ -151,7 +162,25 @@ function Camera({
       await element.play();
       if (!current) return;
       setStarted(true);
-      const stopReading = readFrames(element, (payloads) => reader.receiveFrame(payloads, performance.now()));
+      let asking = false;
+      const stopReading = readFrames(element, (payloads) => {
+        // A frame that comes while the last one's codes are asked about is left out: there are five a second.
+        if (asking) return;
+        const answers = payloads.map((payload) => latest.current.validate(payload));
+        const receive = (said: boolean[]) => {
+          if (!current) return;
+          valid.current = new Map(payloads.map((payload, index) => [payload, said[index] === true]));
+          reader.receiveFrame(payloads, performance.now());
+        };
+        if (answers.every((answer) => typeof answer === "boolean")) return receive(answers);
+        asking = true;
+        // Without an answer the frame says nothing about what is in front of the camera.
+        void Promise.all(answers)
+          .then(receive, () => {})
+          .finally(() => {
+            asking = false;
+          });
+      });
       const release = stop;
       stop = () => {
         stopReading();

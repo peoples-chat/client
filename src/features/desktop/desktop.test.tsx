@@ -173,10 +173,10 @@ describe("a click on a notification", () => {
         waiting = null;
         return taken;
       },
-      accountsHoldingChat: async () => ({ status: "ok", data: [id(0)] }),
+      chatLinkDestination: async () => ({ status: "ok", data: { type: "open", accountRef: id(0) } }),
     });
     await waitFor(() => expect(document.querySelector('[aria-current="true"]')).toBeTruthy());
-    expect(backend.calls("accountsHoldingChat")).toEqual([[chatOf(id(0))]]);
+    expect(backend.calls("chatLinkDestination")).toEqual([[chatOf(id(0)), id(0)]]);
     expect(screen.queryByText(t("desktop.notification-unavailable"))).toBeNull();
   });
 

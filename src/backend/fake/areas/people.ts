@@ -393,6 +393,8 @@ function canonicalMemberRef(memberRef: string): string {
     .trim()
     .replace(/^nostr:/, "")
     .replace(/^marmot:\/\/profile\//, "")
+    // The app's own web link (#1114).
+    .replace(/^https:\/\/on\.peoples\.chat\//i, "")
     .split(/[?#]/);
   return bare.replace(/^\/+|\/+$/g, "").trim();
 }

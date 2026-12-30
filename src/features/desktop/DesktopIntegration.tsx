@@ -155,10 +155,11 @@ function Integration({ system }: { system: DesktopSystem }) {
     // this again, which must not.
     asked.current += 1;
     const own = asked.current;
-    backend.commands.accountsHoldingChat(groupIdHex).then(
-      (holders) => {
+    backend.commands.chatLinkDestination(groupIdHex, activeAccountRef).then(
+      (leads) => {
         if (asked.current !== own) return;
-        if (holders.status === "ok" && holders.data.includes(activeAccountRef)) {
+        // In the active account only: a click on a notification moves to no other one.
+        if (leads.status === "ok" && leads.data.type === "open" && leads.data.accountRef === activeAccountRef) {
           presentChat({ groupIdHex, accountRef: activeAccountRef, messageIdHex: messageIdHex ?? undefined });
         } else unavailable();
       },

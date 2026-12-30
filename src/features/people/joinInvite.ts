@@ -38,9 +38,9 @@ export async function joinWithInvite(commands: Commands, scopeId: string, npub: 
 }
 
 /** Whether a person link leads to a chat at once: it has an invite, and is not the account's own. */
-export function joinsAChat(link: PersonLink, ownAccountIdHex: string | null): link is PersonLink & { token: string } {
+export function joinsAChat(link: PersonLink, ownAccountIdHex: string | null): link is Extract<PersonLink, { type: "invite" }> {
   const own = ownAccountIdHex === null ? null : profileNpub(ownAccountIdHex);
-  return link.token !== undefined && link.npub !== own;
+  return link.type === "invite" && link.npub !== own;
 }
 
 /**

@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
-import type { CommandName, Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
+import type { ChatDestination, CommandName, Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
@@ -379,7 +379,7 @@ describe("on a computer", () => {
 
 describe("a link that opened the app", () => {
   const visit = (link: string, overrides: Partial<Commands> = {}) => open(fakePhone({ link }), overrides);
-  const holders = (...accounts: string[]): Partial<Commands> => ({ accountsHoldingChat: async () => ok(accounts) });
+  const leads = (destination: ChatDestination): Partial<Commands> => ({ chatLinkDestination: async () => ok(destination) });
 
   it("to a person shows the profile", async () => {
     visit(`https://on.peoples.chat/${person?.npub}`);
@@ -492,13 +492,13 @@ describe("a link that opened the app", () => {
   });
 
   it("to a chat of another account moves there", async () => {
-    visit(`marmot://chat/${chatOf(id(2))}`, holders(id(2)));
+    visit(`marmot://chat/${chatOf(id(2))}`, leads({ type: "open", accountRef: id(2) }));
     await waitFor(() => expect(localStorage.getItem("marmot.activeAccountRef")).toBe(id(2)));
     expect(screen.queryByTestId("link-accounts")).toBeNull();
   });
 
   it("to a chat of several others asks in which", async () => {
-    visit(`marmot://chat/${chatOf(id(2))}`, holders(id(1), id(2)));
+    visit(`marmot://chat/${chatOf(id(2))}`, leads({ type: "choose", accountRefs: [id(1), id(2)] }));
     fireEvent.click(await screen.findByTestId(`link-account-${id(2)}`));
     await waitFor(() => expect(localStorage.getItem("marmot.activeAccountRef")).toBe(id(2)));
     expect(screen.queryByTestId("link-accounts")).toBeNull();
@@ -515,7 +515,7 @@ describe("a link that opened the app", () => {
 
   it("says when it could not be looked up, instead of that the chat is not there", async () => {
     visit(`marmot://chat/${chatOf(id(0))}`, {
-      accountsHoldingChat: async () => ({ status: "error", error: { code: "StorageBusy", details: "secret" } }),
+      chatLinkDestination: async () => ({ status: "error", error: { code: "StorageBusy", details: "secret" } }),
     });
     await waitFor(() => expect(toasts.active()).not.toBeNull());
     expect(toasts.active()?.title).not.toContain("You’re not in this chat");
@@ -528,10 +528,10 @@ describe("a link that opened the app", () => {
     const { backend } = open(phone);
     await waitFor(() => expect(backend.calls("takeOpenedLink").length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
-    expect(backend.calls("accountsHoldingChat")).toEqual([]);
+    expect(backend.calls("chatLinkDestination")).toEqual([]);
     phone.owner = "confirms";
     fireEvent.click(screen.getByTestId("unlock"));
-    await waitFor(() => expect(backend.calls("accountsHoldingChat")).toHaveLength(1));
+    await waitFor(() => expect(backend.calls("chatLinkDestination")).toHaveLength(1));
   });
 });
 

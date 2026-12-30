@@ -21,7 +21,6 @@ import {
   storedNickname,
   storeNickname,
 } from "./nicknames";
-import { parseLink, scannedProfile } from "../lock/links";
 import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
 import { qrArt } from "./qrArt";
 import {
@@ -338,16 +337,13 @@ describe("the code", () => {
     expect(scanned(qrModules(link) ?? [])).toBe(link);
   });
 
-  it("is the web link, which the app reads as the profile again, as written and as scanned (#1114)", () => {
-    const npub = npubOf(id("1"));
-    expect(parseLink(link)).toEqual({ kind: "profile", npub });
-    expect(scannedProfile(link)).toBe(npub);
-    const read = scanned(qrModules(link) ?? []);
-    expect(read).toBe(link);
-    expect(scannedProfile(read ?? "")).toBe(npub);
+  // The core reads it as the profile again (core/crates/rules/src/links_tests.rs).
+  it("is the web link, as written and as scanned (#1114)", () => {
+    expect(link).toBe(`https://on.peoples.chat/${npubOf(id("1"))}`);
+    expect(scanned(qrModules(link) ?? [])).toBe(link);
     for (const digit of "0123456789abcdef") {
       const other = npubOf(id(digit));
-      expect(scannedProfile(profileLink(other)), other).toBe(other);
+      expect(profileLink(other), other).toBe(`https://on.peoples.chat/${other}`);
     }
   });
 

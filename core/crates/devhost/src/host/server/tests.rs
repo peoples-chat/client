@@ -1044,14 +1044,20 @@ fn a_build_without_the_updater_says_why_and_a_phone_never_has_one() {
 fn a_page_takes_the_link_its_app_was_opened_with_once() {
     on_the_runtime(async {
         let port = host().await;
-        let link = "https://on.peoples.chat/npub1abc#AAAAAAAAAAAAAAAAAAAAAA";
+        let npub = "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg";
+        let token = "AAAAAAAAAAAAAAAAAAAAAA";
+        let link = &format!("https://on.peoples.chat/{npub}#{token}");
         for (number, device) in ["computer", "phone"].into_iter().enumerate() {
             let id = format!("a-world-opened-with-a-link-{number}");
             let options = json!({ device: "", "link": link });
             assert_eq!(make_world_as(port, &id, options).await.status, 201);
             let mut page = Page::open(port, &id).await;
             let taken = page.ask("take_opened_link", Value::Null).await;
-            assert_eq!(taken, link);
+            assert_eq!(taken, link.as_str());
+            // The core says what it names: the page reads no link.
+            let named = page.ask("resolve_link", json!({ "text": taken })).await;
+            let invite = json!({ "type": "invite", "npub": npub, "token": token });
+            assert_eq!(named, invite);
             // Also for a page that is loaded again: the system gave the link once.
             let mut again = Page::open(port, &id).await;
             let taken = again.ask("take_opened_link", Value::Null).await;

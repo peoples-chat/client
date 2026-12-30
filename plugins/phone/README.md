@@ -91,6 +91,7 @@ sensitive and clears it then, unless something else was copied since. The page h
 | `setAppearance({ theme, dark })` | The app's theme for what the system draws: iOS sets the windows' style (status bar, cover), Android the bars' icons by `dark`; a computer sets the window's theme (title bar) |
 | `cameraAccess()`, `openAppSettings()` | The camera's permission, and where to change it |
 | `takeOpenedLink()` | The link that waits, once |
-| `accountsHoldingChat(groupIdHex)` | The signed-in accounts that have a chat |
+| `resolveLink(text)` | What a link, a scanned code or a pasted text names: a profile, an invite, a chat, a chat that cannot be, or nothing of ours. The page reads no link |
+| `chatLinkDestination(groupIdHex, activeAccountRef)` | The account a link to a chat opens it in: the active one when it has the chat, else the only one that has it; several are for the user to choose among |
 
 Events: `scenePhaseChanged` (`{ change: { phase, atMs, cover } }`) and `linkOpened`.

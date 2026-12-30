@@ -6,14 +6,15 @@
 //! What a link in a message may be, what it does, and what a person is shown of it before it opens. The page draws a
 //! link and asks; it decides nothing about one.
 
-use nostr::prelude::{FromBech32, Nip19Profile, PublicKey, ToBech32};
 use serde::Serialize;
 use specta::Type;
 use url::Url;
 
 use pc_wire::redact;
 
+pub use crate::links::profile_npub;
 use crate::{
+    links::is_group_id,
     markdown::MarkdownLinkDestinationKind,
     punycode::decode_label,
     shown_text::{
@@ -32,7 +33,6 @@ const INTEROP: [&str; 4] = [
     "whitenoise-staging",
 ];
 const MAX_URL_LENGTH: usize = 2048;
-const MAX_REFERENCE_LENGTH: usize = 4096;
 /// How much of a link is shown where it is named.
 const MAX_DISPLAY: usize = 64;
 /// How much of a host and of an address is shown before it opens.
@@ -180,37 +180,6 @@ fn app_link(url: &Url) -> LinkAction {
         .map_or(LinkAction::Blocked, |npub| LinkAction::OpenProfile { npub })
 }
 
-/// MDK takes group ids of up to 255 bytes; those it makes have 16.
-fn is_group_id(id: &str) -> bool {
-    let hex = id
-        .bytes()
-        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-    hex && id.len().is_multiple_of(2) && (2..=510).contains(&id.len())
-}
-
-/// The `npub` of whom a reference names: hex, an `npub` or an `nprofile`. Relays it names are left out: nobody chose
-/// them. A wrong checksum names nobody.
-pub fn profile_npub(reference: &str) -> Option<String> {
-    let text = reference.trim();
-    if text.len() > MAX_REFERENCE_LENGTH {
-        return None;
-    }
-    let lower = text.to_ascii_lowercase();
-    let key = if lower.len() == 64 && lower.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        PublicKey::from_hex(&lower).ok()?
-    } else if text != lower && text != text.to_ascii_uppercase() {
-        // In one case or the other, never in both.
-        return None;
-    } else if lower.starts_with("npub1") {
-        PublicKey::from_bech32(&lower).ok()?
-    } else if lower.starts_with("nprofile1") {
-        Nip19Profile::from_bech32(&lower).ok()?.public_key
-    } else {
-        return None;
-    };
-    key.to_bech32().ok()
-}
-
 /// What copying a link is called: its host with path and query as they read, the middle left out of a long one.
 pub fn link_display(raw: &str) -> String {
     let named = Url::parse(raw).ok().and_then(|url| {
@@ -305,7 +274,6 @@ mod tests {
     use super::*;
 
     const NPUB: &str = "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg";
-    const KEY: &str = "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e";
 
     fn opens(npub: &str) -> LinkAction {
         LinkAction::OpenProfile {
@@ -324,33 +292,6 @@ mod tests {
         Some(LinkHost::Plain {
             host: host.to_owned(),
         })
-    }
-
-    #[test]
-    fn public_keys_are_read_with_their_checksum() {
-        assert_eq!(profile_npub(NPUB).as_deref(), Some(NPUB));
-        assert_eq!(profile_npub(&NPUB.to_uppercase()).as_deref(), Some(NPUB));
-        assert_eq!(profile_npub(KEY).as_deref(), Some(NPUB));
-        assert_eq!(profile_npub(&KEY.to_uppercase()).as_deref(), Some(NPUB));
-        assert_eq!(profile_npub(&format!(" {NPUB}\n")).as_deref(), Some(NPUB));
-        let mixed = format!("{}{}", &NPUB[..20], NPUB[20..].to_uppercase());
-        for nobody in [
-            format!("npub1{}", "q".repeat(58)),
-            format!("note1{}", "q".repeat(58)),
-            "npub1ü".to_owned(),
-            mixed,
-            String::new(),
-        ] {
-            assert_eq!(profile_npub(&nobody), None, "{nobody}");
-        }
-    }
-
-    #[test]
-    fn an_nprofile_s_key_comes_without_the_relays_it_names() {
-        let nprofile = "nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p";
-        let key = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
-        assert_eq!(profile_npub(nprofile), profile_npub(key));
-        assert!(profile_npub(nprofile).is_some());
     }
 
     #[test]

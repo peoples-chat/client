@@ -371,12 +371,12 @@ describe("an identifier", () => {
     expect(screen.queryByRole("img", { name: "Verified address" })).toBeNull();
   });
 
-  it("that is the shared web link names that person, and Rust is asked for the key (#1114)", async () => {
+  it("that is the shared web link names that person, and Rust reads the link (#1114)", async () => {
     show();
     await open();
     await type(`https://on.peoples.chat/${bo.npub}`);
     await waitFor(async () => expect((await person(bo)).textContent).toContain("Bo Marsh"));
-    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+    expect(backend.calls("resolveRecipient")).toEqual([[`https://on.peoples.chat/${bo.npub}`]]);
     expect(backend.calls("openUserSearch")).toEqual([]);
   });
 
@@ -462,7 +462,7 @@ describe("an identifier", () => {
     fireEvent.click(screen.getByRole("button", { name: "Paste" }));
     await waitFor(() => expect(field.value).toBe(`https://on.peoples.chat/${bo.npub}`));
     await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
-    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+    expect(backend.calls("resolveRecipient")).toEqual([[`https://on.peoples.chat/${bo.npub}`]]);
 
     // Paste is offered on an empty field.
     await type("");

@@ -1094,8 +1094,16 @@ export const commands = {
 	openAppSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_app_settings", undefined, options),
 	/**  The link the system opened the app with, once. `linkOpened` says there is one. */
 	takeOpenedLink: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_opened_link", undefined, options),
-	/**  The signed-in accounts that have a chat, by the names commands take. */
-	accountsHoldingChat: (groupIdHex: string, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("accounts_holding_chat", { groupIdHex }, options)),
+	/**
+	 *  What a link names: one the system opened the app with, a scanned code or a pasted text. It is untrusted, and
+	 *  nothing but the core reads one.
+	 */
+	resolveLink: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<ResolvedLink>("resolve_link", { text }, options),
+	/**
+	 *  The account a link to a chat opens it in: the active one when it has the chat, else the only one that has it;
+	 *  several are for the user to choose among.
+	 */
+	chatLinkDestination: (groupIdHex: string, activeAccountRef: string | null, options?: InvokeOptions) => typedError<ChatDestination, OpenError>(__TAURI_INVOKE("chat_link_destination", { groupIdHex, activeAccountRef }, options)),
 	/**
 	 *  Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
 	 *  `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
@@ -2709,6 +2717,13 @@ export type ChatAttachmentUsage = {
 };
 
 export type ChatConversationKind = "unknown" | "direct" | "group";
+
+/**  Where a link to a chat leads. */
+export type ChatDestination = 
+/**  No signed-in account has the chat. */
+{ type: "notFound" } | { type: "open"; accountRef: string } | 
+/**  Several accounts have it, and the active one does not: the user says in which. */
+{ type: "choose"; accountRefs: string[] };
 
 export type ChatHistoryImport = {
 	groupIdHex: string,
@@ -8115,6 +8130,19 @@ export type ReportDismissalPage_Serialize = {
 };
 
 export type ReportReason = "nudity" | "malware" | "profanity" | "illegal" | "spam" | "impersonation" | "other";
+
+/**  What a link the system opened the app with, a scanned code or a pasted text names. */
+export type ResolvedLink = 
+/**  Somebody's profile. */
+{ type: "profile"; npub: string } | 
+/**  A one-time invite: the chat with its person is started, and the token sent there. The token is a secret. */
+{ type: "invite"; npub: string; token: string } | 
+/**  A chat, for those who are in it already. */
+{ type: "chat"; groupIdHex: string } | 
+/**  It names a chat, but none that can be. It never opens another one. */
+{ type: "malformedChat" } | 
+/**  Nothing of ours. */
+{ type: "unsupported" };
 
 export type RetainedAttachmentSummary = {
 	groupIdHex: string,
