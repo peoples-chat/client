@@ -190,7 +190,7 @@ What plainly stays: `conversation/timeline/viewport.ts`, `bottom.ts`, `datePinni
 ## Web storage
 
 What the web view keeps today that is not about looks. Each moves to the core's store and is imported once
-([README.md](README.md#46-what-the-front-end-sees), C9). W-17 to W-22 and X-3 have moved (P4.1); each of the others moves with the slice of its logic.
+([README.md](README.md#46-what-the-front-end-sees), C9). W-17 to W-22 and X-3 have moved (P4.1), and W-3 to W-5 (P4.2); each of the others moves with the slice of its logic.
 
 | Id | Key | Set in | What it holds |
 | --- | --- | --- | --- |

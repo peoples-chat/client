@@ -675,10 +675,18 @@ fn a_world_is_the_device_its_address_says() {
                 lock,
                 "{options}"
             );
-            // The owner is there and confirms, where the system can ask.
-            let reason = json!({ "reason": "Show the key" });
-            let proved = page.ask("authenticate_owner", reason).await;
-            assert_eq!(proved, lock["available"], "{options}");
+            // The owner is there and confirms, where the system can ask: there the app lock can be turned on.
+            let turned_on = page
+                .call("set_app_lock_enabled", json!({ "enabled": true }))
+                .await
+                .expect("asked");
+            assert_eq!(turned_on["enabled"], lock["available"], "{options}");
+            // The lock asks the system for the owner, and says what it keeps from sight. A page has no command for
+            // either: one that could ask would be one that could leave the asking out.
+            for gone in ["authenticate_owner", "set_screen_privacy"] {
+                let refused = page.call(gone, json!({ "reason": "x" })).await;
+                assert_eq!(refused, Err(json!(format!("Command {gone} not found"))));
+            }
             // A computer has its shell: the user's choices can be read. A phone has none, and says so.
             let preferences = page.call("desktop_preferences", Value::Null).await;
             match preferences {

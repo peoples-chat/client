@@ -3,6 +3,7 @@
 // lives: the same defaults, the same refusal, and the same keys taken over from the web view's storage.
 import type { DeviceSettings } from "../../backend";
 import type { FakeArea } from "../context";
+import { type FakeLockSettings, fakeLockSettings, graces } from "./lock";
 
 const timers = [0, 30, 5 * 60, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
 const imported: Record<string, (value: string) => Partial<DeviceSettings>> = {
@@ -14,12 +15,17 @@ const imported: Record<string, (value: string) => Partial<DeviceSettings>> = {
   "wall.enabled": (value) => ({ wallEnabled: value === "true" }),
   "welcome.hasAcceptedTerms": () => ({ acceptedTerms: true }),
 };
+const importedLock: Record<string, (value: string) => Partial<FakeLockSettings>> = {
+  "marmot.appLock.enabled": (value) => ({ enabled: value === "true" }),
+  "marmot.appLock.gracePeriod": (value) => ({ graceSeconds: graces.includes(Number(value)) ? Number(value) : 0 }),
+  "marmot.blockScreenshots": (value) => ({ hideContent: value !== "false" }),
+};
 
 const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
-export const settings = (({ erased }) => {
+export const settings = (({ erased, lockHears }) => {
   let kept = untouched;
-  erased.push(() => (kept = untouched));
+  erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
     deviceSettings: async () => kept,
     setDeviceSettings: async (change) => {
@@ -29,8 +35,10 @@ export const settings = (({ erased }) => {
       return { status: "ok", data: kept };
     },
     importWebStorage: async (entries) => {
-      const taken = entries.filter(({ key }) => key in imported);
-      for (const { key, value } of taken) kept = { ...kept, ...imported[key]!(value) };
+      const taken = entries.filter(({ key }) => key in imported || key in importedLock);
+      for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
+      const lock = taken.filter(({ key }) => key in importedLock);
+      if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
       return { status: "ok", data: taken.map(({ key }) => key) };
     },
   };

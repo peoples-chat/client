@@ -82,6 +82,7 @@ named! {
     pc_domain::session::app::RuntimeStateChanged => "runtime-state-changed",
     pc_domain::session::app::AppFocusChanged => "app-focus-changed",
     pc_domain::session::app::ScenePhaseChanged => "scene-phase-changed",
+    pc_domain::session::lock::AppLockChanged => "app-lock-changed",
     pc_domain::session::app::LinkOpened => "link-opened",
 }
 
@@ -128,6 +129,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::RuntimeStateChanged(payload) => tell(app, payload),
             CoreEvent::AppFocusChanged(payload) => tell(app, payload),
             CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
+            CoreEvent::AppLockChanged(payload) => tell(app, payload),
             CoreEvent::LinkOpened(payload) => tell(app, payload),
             // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
             CoreEvent::RadioContactInRange(payload) => {
@@ -190,6 +192,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 29);
+        assert_eq!(seen, 30);
     }
 }

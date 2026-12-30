@@ -575,6 +575,29 @@ export const commands = {
 	 *  when the system refuses.
 	 */
 	openNotificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_notification_settings", undefined, options),
+	/**
+	 *  A page is there to draw the lock. `reason` is what the system's prompt says, in the user's language. The
+	 *  system is told what to keep from sight, and the owner is asked for when the app starts locked.
+	 */
+	openAppLock: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<AppLockState>("open_app_lock", { reason }, options),
+	/**  Asks for the owner with the system's prompt, when the app is locked. Answers when the prompt is over. */
+	requestUnlock: (options?: InvokeOptions) => __TAURI_INVOKE<AppLockState>("request_unlock", undefined, options),
+	/**
+	 *  Turns the lock on or off, once the owner is proven. Whoever is not proven changes nothing, which the answer
+	 *  shows.
+	 */
+	setAppLockEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_app_lock_enabled", { enabled }, options)),
+	/**  How long the app may stay unlocked after it was left, in seconds. A longer time needs the owner. */
+	setAppLockGrace: (seconds: number, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_app_lock_grace", { seconds }, options)),
+	/**  Whether the screens are kept out of the app switcher and of recordings. */
+	setHideContent: (hideContent: boolean, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_hide_content", { hideContent }, options)),
+	/**
+	 *  A screen that keeps itself from sight whatever the setting says is shown, such as a code to link. Answers the
+	 *  name to call `show_screen_again` with.
+	 */
+	hideScreenWhileShown: (options?: InvokeOptions) => __TAURI_INVOKE<number>("hide_screen_while_shown", undefined, options),
+	/**  That screen is gone. */
+	showScreenAgain: (hider: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("show_screen_again", { hider }, options),
 	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
 	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
 	/**
@@ -1048,10 +1071,6 @@ export const commands = {
 	 *  Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
 	 */
 	lockCapability: (options?: InvokeOptions) => __TAURI_INVOKE<LockCapability | null>("lock_capability", undefined, options),
-	/**  Asks the owner to prove who they are, with the system's own prompt. False when they did not. */
-	authenticateOwner: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("authenticate_owner", { reason }, options),
-	/**  What is to be kept from sight from now on. False when the system was not told. */
-	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
 	/**  The page shows what it may show since the change that `cover` names, so the app's cover can go. */
 	releaseCover: (cover: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("release_cover", { cover }, options),
 	/**
@@ -1231,7 +1250,7 @@ export const commands = {
 	setDeviceSettings: (change: DeviceSettingsChange_Deserialize, options?: InvokeOptions) => typedError<DeviceSettings_Serialize, SettingsError>(__TAURI_INVOKE("set_device_settings", { change }, options)),
 	/**
 	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
-	 *  core has now. The page deletes those.
+	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers.
 	 */
 	importWebStorage: (entries: WebStorageEntry[], options?: InvokeOptions) => typedError<string[], SettingsError>(__TAURI_INVOKE("import_web_storage", { entries }, options)),
 	/**
@@ -1360,6 +1379,7 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	appLockChanged: makeEvent<AppLockChanged, AppLockChanged>("app-lock-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
 	callAudioChanged: makeEvent<CallAudioChanged, CallAudioChanged>("call-audio-changed"),
@@ -1730,6 +1750,31 @@ export type AppInfo = {
 	mdkVersion: string,
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
+};
+
+/**  The lock changed. */
+export type AppLockChanged = {
+	state: AppLockState,
+};
+
+/**  The lock as the page draws it. */
+export type AppLockState = {
+	enabled: boolean,
+	/**  How long the app may stay unlocked after it was left: one of `GRACE_PERIODS`. */
+	graceSeconds: number,
+	locked: boolean,
+	/**  The owner is being asked. Nothing else is asked meanwhile. */
+	authenticating: boolean,
+	/**  The app is in use, as the system says. */
+	active: boolean,
+	/**  The setting: the screens are kept out of the app switcher and of recordings. */
+	hideContent: boolean,
+	shield: Shield,
+	/**
+	 *  Counts the changes. An answer and `appLockChanged` reach a page by different ways: of two states it draws
+	 *  the one with the higher number.
+	 */
+	revision: number,
 };
 
 /**  The theme, and whether it comes out dark: Android's bars are set by the outcome, not by the choice. */
@@ -5724,6 +5769,17 @@ export type LockCapability = {
 	biometry: Biometry,
 };
 
+export type LockError = {
+	code: LockErrorCode,
+};
+
+/**  Why a choice of the lock's was not taken. */
+export type LockErrorCode = 
+/**  The time is none the app may stay unlocked for. Nothing changed. */
+"unknownGrace" | 
+/**  The choice could not be written. Nothing changed. */
+"notSaved";
+
 export type MarkdownAlignment = "none" | "left" | "center" | "right";
 
 export type MarkdownAutolinkKind = "uri" | "email" | 
@@ -8133,16 +8189,6 @@ export type ScopeErrorCode =
 /**  The account is no longer the active one, or another switch came in between. Do not try again. */
 "scopeClosed";
 
-/**  What is to be kept from sight. */
-export type ScreenPrivacy = {
-	/**  In the app switcher and in recordings. */
-	hideContent: boolean,
-	/**  The app lock is on: the app is covered while it is not in use, and until `release_cover`. */
-	lock: boolean,
-	/**  The lock screen is shown. */
-	locked: boolean,
-};
-
 /**  What this side shares in the call `call_id`. */
 export type ScreenShare = {
 	callId: string,
@@ -8397,6 +8443,12 @@ export type SharedGroup_Serialize = {
 	memberCount: number,
 	isDirectMessage: boolean,
 };
+
+/**
+ *  What is over the app: nothing; the cover, which hides the screens while the app is not in use; or the lock screen,
+ *  which asks for the owner too.
+ */
+export type Shield = "hidden" | "cover" | "locked";
 
 /**  The notification the page asks to show, in its own words. */
 export type ShownNotification = {

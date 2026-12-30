@@ -21,12 +21,6 @@ crate::api! { $ phone as phone_api;
     /// Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
     async fn lock_capability(core) -> Option<LockCapability>;
 
-    /// Asks the owner to prove who they are, with the system's own prompt. False when they did not.
-    async fn authenticate_owner(core, reason: String) -> bool;
-
-    /// What is to be kept from sight from now on. False when the system was not told.
-    async fn set_screen_privacy(core, privacy: ScreenPrivacy) -> bool;
-
     /// The page shows what it may show since the change that `cover` names, so the app's cover can go.
     async fn release_cover(core, cover: u32);
 
@@ -53,14 +47,6 @@ pub fn phone_system(core: &Core) -> Option<PhoneSystem> {
 
 pub async fn lock_capability(core: &Core) -> Option<LockCapability> {
     core.owner_auth().capability().await
-}
-
-pub async fn authenticate_owner(core: &Core, reason: String) -> bool {
-    core.owner_auth().authenticate(reason).await
-}
-
-pub async fn set_screen_privacy(core: &Core, privacy: ScreenPrivacy) -> bool {
-    core.owner_auth().set_privacy(privacy).await
 }
 
 pub async fn release_cover(core: &Core, cover: u32) {
@@ -225,13 +211,13 @@ mod tests {
                 biometry: Biometry::FaceId,
             })
         );
-        assert!(authenticate_owner(&core, "Unlock peoples.chat".to_owned()).await);
+        // The lock is the one that asks it to keep the app from sight, and for the owner (`api::lock`).
         let privacy = ScreenPrivacy {
             hide_content: true,
-            lock: true,
+            lock: false,
             locked: false,
         };
-        assert!(set_screen_privacy(&core, privacy).await);
+        crate::api::lock::open_app_lock(&core, "Unlock peoples.chat".to_owned()).await;
         release_cover(&core, 7).await;
         let appearance = Appearance {
             theme: ThemeChoice::Dark,
@@ -247,7 +233,6 @@ mod tests {
         assert_eq!(
             *phone.asked.lock().expect("asked"),
             [
-                "authenticate: Unlock peoples.chat".to_owned(),
                 format!("privacy: {privacy:?}"),
                 "release cover 7".to_owned(),
                 format!("appearance: {appearance:?}"),
@@ -256,14 +241,12 @@ mod tests {
         );
     }
 
-    /// A core that was given no system: nothing proves the owner, so a lock that asks does not open.
+    /// A core that was given no system.
     #[tokio::test]
     async fn a_core_without_a_system_proves_no_owner_and_says_nothing() {
         let core = builder().build();
         assert_eq!(phone_system(&core), None);
         assert_eq!(lock_capability(&core).await, None);
-        assert!(!authenticate_owner(&core, "Unlock".to_owned()).await);
-        assert!(!set_screen_privacy(&core, ScreenPrivacy::default()).await);
         release_cover(&core, 1).await;
         assert!(!set_appearance(&core, Appearance::default()).await);
         assert_eq!(camera_access(&core).await, CameraAccess::NotDetermined);

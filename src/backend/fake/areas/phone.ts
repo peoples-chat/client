@@ -9,11 +9,17 @@ import type {
   NotificationPermission,
   NotificationRoute,
   PhoneSystem,
-  ScreenPrivacy,
   SystemAppearance,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { type FakeShare, fakeShare } from "./share";
+
+/** What the app lock told the system to keep from sight (core/crates/domain/src/ports/platform.rs, `ScreenPrivacy`). */
+export interface ScreenPrivacy {
+  hideContent: boolean;
+  lock: boolean;
+  locked: boolean;
+}
 
 export interface FakePhone {
   system: PhoneSystem;
@@ -82,7 +88,7 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
 });
 
 /** A computer's own prompt (src-tauri/src/desktop/owner.rs): Touch ID or the password on a Mac, Windows Hello, none on Linux. */
-const computerCapability: Record<DesktopSystem, LockCapability> = {
+export const computerCapability: Record<DesktopSystem, LockCapability> = {
   macos: { available: true, biometry: "touchId" },
   windows: { available: true, biometry: "none" },
   linux: { available: false, biometry: "none" },
@@ -93,12 +99,6 @@ export const phone = (({ accounts, seedChats, phone: own, computer }: FakeContex
   lockCapability: async () => {
     if (!own) return computerCapability[computer];
     return own.passcode === null ? null : { available: own.passcode, biometry: own.biometry };
-  },
-  // The owner of a computer confirms; a test that wants otherwise answers for it.
-  authenticateOwner: async () => (own ? own.owner === "confirms" : computerCapability[computer].available),
-  setScreenPrivacy: async (privacy: ScreenPrivacy) => {
-    if (own) own.privacy = privacy;
-    return own !== null;
   },
   releaseCover: async () => {},
   // A computer's window takes it too.

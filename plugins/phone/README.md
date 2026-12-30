@@ -12,7 +12,8 @@ that open the app.
 | `src-tauri/src/plugins/phone.rs` | What starts it, the opened link that waits for the page, and the system as the core asks it: a phone's through the plugin, a computer's through its own |
 | `core/crates/domain/src/api/phone.rs` | The commands |
 | `core/crates/domain/src/ports/platform.rs` | What the commands ask of the system (`OwnerAuth`, `Platform`), and the types the page sends and gets |
-| `src/features/lock/appLock.ts`, `LockScreen.tsx`, `PrivacyPage.tsx` | The lock's rules, its screen and its settings |
+| `core/crates/domain/src/session/lock.rs`, `api/lock.rs` | The app lock: its rules, and what a page asks of it. It hears of the scene from the system, asks for the owner, and tells the system what to keep from sight |
+| `src/features/lock/appLock.ts`, `LockScreen.tsx`, `PrivacyPage.tsx` | The page's copy of the lock, its screen and its settings |
 | `src/features/lock/links.ts`, `OpenedLinks.tsx` | What links mean, and opening them |
 | `src/features/lock/scanner/` | The scanner |
 
@@ -84,8 +85,8 @@ sensitive and clears it then, unless something else was copied since. The page h
 | --- | --- |
 | `phoneSystem()` | `ios`, `android`, or none on a computer |
 | `lockCapability()` | `{ available, biometry }`; none when the phone did not answer. A computer answers for its own prompt |
-| `authenticateOwner(reason)` | The phone's own prompt, or the computer's. False when the owner was not proven |
-| `setScreenPrivacy({ hideContent, lock, locked })` | What is to be kept from sight |
+| `openAppLock(reason)`, `requestUnlock()`, `setAppLockEnabled(enabled)`, `setAppLockGrace(seconds)`, `setHideContent(hide)` | The app lock (`api/lock.rs`). It asks the system for the owner with the phone's own prompt, or the computer's, and tells it what is to be kept from sight (`{ hideContent, lock, locked }`); a page cannot ask the system either |
+| `hideScreenWhileShown()`, `showScreenAgain(hider)` | A screen that keeps itself from sight whatever the setting says |
 | `releaseCover(cover)` | Takes away the cover of that change |
 | `setAppearance({ theme, dark })` | The app's theme for what the system draws: iOS sets the windows' style (status bar, cover), Android the bars' icons by `dark`; a computer sets the window's theme (title bar) |
 | `cameraAccess()`, `openAppSettings()` | The camera's permission, and where to change it |

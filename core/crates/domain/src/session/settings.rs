@@ -52,6 +52,41 @@ pub struct DeviceSettings {
     pub accepted_terms: bool,
 }
 
+/// How long the app may stay unlocked after it was left, in seconds.
+pub const GRACE_PERIODS: [u32; 4] = [0, 60, 300, 900];
+
+/// The app lock's part of the file. It is not among the settings a page may change as it likes: the lock changes it,
+/// once the owner is proven (`session::lock`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LockSettings {
+    pub enabled: bool,
+    /// One of `GRACE_PERIODS`.
+    pub grace_seconds: u32,
+    /// The screens are kept out of the app switcher and of recordings. On until turned off, as m-privacy draws it
+    /// (Brian, 2026-12-02: the design's defaults). White Noise starts it off.
+    pub hide_content: bool,
+}
+
+impl Default for LockSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            grace_seconds: 0,
+            hide_content: true,
+        }
+    }
+}
+
+/// The file: the settings at its top, as the first version wrote them, and the lock's beside them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Stored {
+    #[serde(flatten)]
+    settings: DeviceSettings,
+    app_lock: LockSettings,
+}
+
 /// What to change: every field that is given, and nothing else.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -95,43 +130,65 @@ pub struct WebStorageEntry {
     pub value: String,
 }
 
-/// Reads a value of the web view's storage into the settings.
-type Read = fn(&mut DeviceSettings, &str);
+/// Reads a value of the web view's storage into the file.
+type Read = fn(&mut Stored, &str);
 
 /// The keys of the web view's storage whose values are the core's now, each read as the front end read it.
-const IMPORTED: [(&str, Read); 7] = [
-    ("calls.enabled", |settings, value| {
-        settings.calls_enabled = value == "true";
+const IMPORTED: [(&str, Read); 10] = [
+    ("calls.enabled", |stored, value| {
+        stored.settings.calls_enabled = value == "true";
     }),
-    ("chats.defaultTimerSeconds", |settings, value| {
+    ("chats.defaultTimerSeconds", |stored, value| {
         // Anything but a time a new chat can start with was read as none.
         let seconds = value.parse().unwrap_or(0);
-        settings.default_timer_seconds = if DEFAULT_TIMERS.contains(&seconds) {
+        stored.settings.default_timer_seconds = if DEFAULT_TIMERS.contains(&seconds) {
             seconds
         } else {
             0
         };
     }),
-    ("chats.keepMutedArchived", |settings, value| {
-        settings.keep_muted_archived = value == "true";
+    ("chats.keepMutedArchived", |stored, value| {
+        stored.settings.keep_muted_archived = value == "true";
     }),
-    ("media.sendQuality", |settings, value| {
+    ("media.sendQuality", |stored, value| {
         // White Noise's older names stay readable: `original` is High, `low` Standard.
-        settings.send_quality = match value {
+        stored.settings.send_quality = match value {
             "high" | "original" => MediaQuality::High,
             _ => MediaQuality::Standard,
         };
     }),
-    ("media.automaticallyLoadRemoteGIFs", |settings, value| {
-        settings.loads_remote_gifs = value == "true";
+    ("media.automaticallyLoadRemoteGIFs", |stored, value| {
+        stored.settings.loads_remote_gifs = value == "true";
     }),
-    ("wall.enabled", |settings, value| {
-        settings.wall_enabled = value == "true";
+    ("wall.enabled", |stored, value| {
+        stored.settings.wall_enabled = value == "true";
     }),
-    ("welcome.hasAcceptedTerms", |settings, _| {
+    ("welcome.hasAcceptedTerms", |stored, _| {
         // That the key was there said it, whatever it held.
-        settings.accepted_terms = true;
+        stored.settings.accepted_terms = true;
     }),
+    ("marmot.appLock.enabled", |stored, value| {
+        stored.app_lock.enabled = value == "true";
+    }),
+    ("marmot.appLock.gracePeriod", |stored, value| {
+        // Anything unknown is the shortest.
+        let seconds = value.parse().unwrap_or(0);
+        stored.app_lock.grace_seconds = if GRACE_PERIODS.contains(&seconds) {
+            seconds
+        } else {
+            0
+        };
+    }),
+    ("marmot.blockScreenshots", |stored, value| {
+        stored.app_lock.hide_content = value != "false";
+    }),
+];
+
+/// The keys among them that are the app lock's: when one was taken over, the lock reads its part again.
+pub const LOCK_KEYS: [&str; 3] = [
+    "marmot.appLock.enabled",
+    "marmot.appLock.gracePeriod",
+    "marmot.blockScreenshots",
 ];
 
 /// One writer at a time: a change reads the file, changes it and writes it.
@@ -152,8 +209,23 @@ impl SettingsStore {
 
     /// A file that is not there or cannot be read is the defaults.
     pub fn read(&self) -> DeviceSettings {
-        let stored = self.path.as_ref().and_then(|path| fs::read(path).ok());
-        stored
+        self.stored().settings
+    }
+
+    /// The app lock's part. A file that cannot be read is a device without the lock: it could not be opened again
+    /// by a lock nobody can turn off.
+    pub fn lock(&self) -> LockSettings {
+        self.stored().app_lock
+    }
+
+    /// Changes the app lock's part, and answers it as it is then.
+    pub fn change_lock(&self, change: impl FnOnce(&mut LockSettings)) -> io::Result<LockSettings> {
+        Ok(self.write(|stored| change(&mut stored.app_lock))?.app_lock)
+    }
+
+    fn stored(&self) -> Stored {
+        let bytes = self.path.as_ref().and_then(|path| fs::read(path).ok());
+        bytes
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
@@ -167,7 +239,8 @@ impl SettingsStore {
                 code: SettingsErrorCode::UnknownTimer,
             });
         }
-        Ok(self.write(|settings| {
+        let changed = self.write(|stored| {
+            let settings = &mut stored.settings;
             let DeviceSettingsChange {
                 calls_enabled,
                 default_timer_seconds,
@@ -186,7 +259,8 @@ impl SettingsStore {
             settings.loads_remote_gifs = loads_remote_gifs.unwrap_or(settings.loads_remote_gifs);
             settings.wall_enabled = wall_enabled.unwrap_or(settings.wall_enabled);
             settings.accepted_terms = accepted_terms.unwrap_or(settings.accepted_terms);
-        })?)
+        })?;
+        Ok(changed.settings)
     }
 
     /// Takes over what the web view's storage holds of the settings, and answers the keys it has now: the page deletes
@@ -198,11 +272,11 @@ impl SettingsStore {
         if taken.is_empty() {
             return Ok(Vec::new());
         }
-        self.write(|settings| {
+        self.write(|stored| {
             for entry in &taken {
                 for (key, read) in IMPORTED {
                     if key == entry.key {
-                        read(settings, &entry.value);
+                        read(stored, &entry.value);
                     }
                 }
             }
@@ -223,10 +297,10 @@ impl SettingsStore {
         }
     }
 
-    fn write(&self, change: impl FnOnce(&mut DeviceSettings)) -> io::Result<DeviceSettings> {
+    fn write(&self, change: impl FnOnce(&mut Stored)) -> io::Result<Stored> {
         let path = self.path.as_ref().ok_or(io::ErrorKind::Unsupported)?;
         let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut settings = self.read();
+        let mut settings = self.stored();
         change(&mut settings);
         let bytes = serde_json::to_vec_pretty(&settings).map_err(io::Error::other)?;
         if let Some(folder) = path.parent() {

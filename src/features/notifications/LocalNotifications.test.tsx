@@ -10,7 +10,6 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
-import { enabledKey } from "../lock/appLock";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
@@ -89,7 +88,7 @@ describe("a tapped notification", () => {
   });
 
   it("waits while the app is locked", async () => {
-    localStorage.setItem(enabledKey, "true");
+    localStorage.setItem("marmot.appLock.enabled", "true");
     const phone = fakePhone({ owner: "cancels", notificationRoutes: [route(id(0))] });
     open(phone);
     expect(await screen.findByTestId("lock-screen")).toBeTruthy();

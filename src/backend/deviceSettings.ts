@@ -28,9 +28,14 @@ export const keptInTheWebView = [
   "media.automaticallyLoadRemoteGIFs",
   "wall.enabled",
   "welcome.hasAcceptedTerms",
+  // The app lock's, which the lock waits for before it says how it is (features/lock/appLock.ts).
+  "marmot.appLock.enabled",
+  "marmot.appLock.gracePeriod",
+  "marmot.blockScreenshots",
 ];
 
-type Source = Pick<Commands, "deviceSettings" | "setDeviceSettings" | "importWebStorage">;
+type Importer = Pick<Commands, "importWebStorage">;
+type Source = Importer & Pick<Commands, "deviceSettings" | "setDeviceSettings">;
 type KeptStorage = Pick<Storage, "getItem" | "removeItem">;
 
 let current = untouched;
@@ -58,8 +63,23 @@ function webStorage(): KeptStorage | null {
   }
 }
 
+/** The last hand-over: one page start hands the keys over once, whoever asks for it first. */
+let handing: { commands: Importer; storage: KeptStorage | null; done: Promise<void> } | null = null;
+
+/**
+ * What the web view kept is the core's, as far as the core took it. Never fails: a core that cannot be asked has what
+ * it has.
+ */
+export function handedOver(commands: Importer, storage: KeptStorage | null = webStorage()): Promise<void> {
+  if (handing?.commands !== commands || handing.storage !== storage) {
+    const done = storage ? handOver(commands, storage).catch(() => {}) : Promise.resolve();
+    handing = { commands, storage, done };
+  }
+  return handing.done;
+}
+
 /** Hands what the web view kept to the core, and deletes what the core took. What it did not take stays. */
-async function handOver(commands: Source, storage: KeptStorage) {
+async function handOver(commands: Importer, storage: KeptStorage) {
   const entries = keptInTheWebView.flatMap((key) => {
     const value = storage.getItem(key);
     return value === null ? [] : [{ key, value }];
@@ -77,7 +97,7 @@ export async function followDeviceSettings(commands: Source, storage: KeptStorag
   source = commands;
   const asked = changes;
   try {
-    if (storage) await handOver(commands, storage);
+    await handedOver(commands, storage);
     if (Object.keys(chosen).length > 0) {
       const changed = await commands.setDeviceSettings(chosen);
       if (changed.status === "ok" && source === commands) return show(changed.data);
@@ -133,6 +153,7 @@ export async function changeDeviceSettings(change: Partial<DeviceSettings>): Pro
 /** For a test: as a page that was just loaded. */
 export function forgetDeviceSettings() {
   source = null;
+  handing = null;
   chosen = {};
   changes = 0;
   show(untouched);

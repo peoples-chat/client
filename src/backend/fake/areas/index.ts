@@ -20,6 +20,7 @@ import { lifecycle } from "./lifecycle";
 import { link_previews } from "./link_previews";
 import { linking } from "./linking";
 import { local_notifications } from "./local_notifications";
+import { lock } from "./lock";
 import { media_read } from "./media_read";
 import { media_write } from "./media_write";
 import { messages } from "./messages";
@@ -61,6 +62,7 @@ const areas = {
   link_previews,
   linking,
   local_notifications,
+  lock,
   media_read,
   media_write,
   messages,

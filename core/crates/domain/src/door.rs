@@ -68,6 +68,7 @@ use crate::{
         Around, SessionState,
         app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
+        lock::AppLock,
     },
     search::AppSearches,
     stickers,
@@ -108,6 +109,8 @@ struct Parts {
     /// The phone's own call screen. None on a computer.
     phone_call_screen: Option<Arc<dyn PhoneCallScreen>>,
     owner_auth: Arc<dyn OwnerAuth>,
+    /// The app lock, which the scene feeds (`session::lock`).
+    app_lock: Arc<AppLock>,
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
     push_relay: Option<String>,
@@ -539,6 +542,11 @@ impl CoreBuilder {
             call_screen,
             phone_calls,
             phone_call_screen,
+            app_lock: AppLock::new(
+                device_folder.as_deref(),
+                Arc::clone(&owner_auth),
+                Arc::clone(&events),
+            ),
             owner_auth,
             platform,
             network,
@@ -750,6 +758,8 @@ impl Core {
     /// The app came or went, as the system says: a phone's scene, or a computer's window closed to the tray and back.
     /// The app lock hears it.
     pub fn scene_changed(&self, change: SceneChange) {
+        // First the lock, so that the page has heard of it when it hears of the scene and lets the cover go.
+        drop(self.0.app_lock.scene_changed(change));
         self.0
             .events
             .tell(CoreEvent::ScenePhaseChanged(ScenePhaseChanged { change }));
@@ -873,6 +883,10 @@ impl Core {
     /// What a phone's own call screen holds of the calls.
     pub fn phone_calls(&self) -> &PhoneCalls {
         &self.0.phone_calls
+    }
+
+    pub fn app_lock(&self) -> &Arc<AppLock> {
+        &self.0.app_lock
     }
 
     pub fn owner_auth(&self) -> &dyn OwnerAuth {

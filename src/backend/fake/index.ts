@@ -30,6 +30,7 @@ import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
 import { createFakeCalls, type FakeCallControl } from "./areas/calls";
 import { createFakeInvites, type FakeInviteControl } from "./areas/invites";
+import { type FakeOwner, fakeLockSettings } from "./areas/lock";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { type FakeShare, fakeShare } from "./areas/share";
 import { createFakeUpdates, type FakeUpdateAnswer, type FakeUpdatesControl } from "./areas/updates";
@@ -72,6 +73,8 @@ export interface FakeBackend
     FakeStorage {
   /** The photo picker, a phone's or the Mac's, or null where there is none: what it gives, and how long its copies take. */
   photosPicker: FakeShare | null;
+  /** Whoever holds the device, as the app lock asks for them: the reasons asked with, and an answer to give. */
+  owner: FakeOwner;
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -134,7 +137,11 @@ export function createFakeBackend(
   const gates = new Map<CommandName, Gate>();
   const failures = new Map<CommandName, { answer: () => unknown; times: number }[]>();
 
+  const lockHears: FakeContext["lockHears"] = {};
+  const owner: FakeOwner = { asked: [], confirms: null };
   const emit: FakeContext["emit"] = (name, payload) => {
+    // The system tells the core of the scene, and the lock hears it before any page does.
+    if (name === "scenePhaseChanged") lockHears.scene?.((payload as EventPayload<"scenePhaseChanged">).change);
     for (const handler of [...(listeners.get(name) ?? [])]) (handler as (value: typeof payload) => void)(payload);
   };
 
@@ -209,6 +216,9 @@ export function createFakeBackend(
     calling,
     invites,
     erased: [],
+    lockSettings: fakeLockSettings(),
+    owner,
+    lockHears,
     installs,
     outgoing,
     phone,
@@ -227,6 +237,7 @@ export function createFakeBackend(
   ) as unknown as Commands;
 
   return {
+    owner,
     commands,
     photosPicker: context.photosPicker,
     updates,

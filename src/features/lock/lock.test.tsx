@@ -13,14 +13,23 @@ import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
-import { enabledKey, hideContentKey } from "./appLock";
 
 const person = fakePeople[1];
 const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const chatOf = (accountIdHex: string) => seedChats(accountIdHex)[0]?.row.groupIdHex ?? "";
 
-function open(phone: ReturnType<typeof fakePhone> | null, overrides: Partial<Commands> = {}, computer: DesktopSystem = "macos") {
+/** 0.1.16 kept the lock's choices here; a launch with them there is a launch with the lock as they say. */
+const enabledKey = "marmot.appLock.enabled";
+
+function open(
+  phone: ReturnType<typeof fakePhone> | null,
+  overrides: Partial<Commands> = {},
+  computer: DesktopSystem = "macos",
+  /** Whether whoever sits at a computer confirms its prompt; a phone's owner is the phone's. */
+  confirms: boolean | null = null,
+) {
   const backend = createFakeBackend(overrides, { phone, computer });
+  backend.owner.confirms = confirms;
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
@@ -51,19 +60,25 @@ afterEach(() => {
 describe("the lock screen", () => {
   it("is there from the first moment of a launch, and goes when the owner is proven", async () => {
     localStorage.setItem(enabledKey, "true");
-    const { backend } = open(fakePhone());
-    expect(screen.getByTestId("lock-screen")).toBeTruthy();
+    const phone = fakePhone({ owner: "cancels" });
+    const { backend } = open(phone);
+    // Covered until the core has said how the lock is: nothing shows before.
+    expect(shield()).toBe("cover");
+    expect(await screen.findByTestId("lock-screen")).toBeTruthy();
     expect(shield()).toBe("locked");
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
+    phone.owner = "confirms";
+    fireEvent.click(screen.getByTestId("unlock"));
     await waitFor(() => expect(screen.queryByTestId("lock-screen")).toBeNull());
     expect(shield()).toBeUndefined();
-    expect(backend.calls("authenticateOwner")).toHaveLength(1);
+    expect(backend.owner.asked).toHaveLength(2);
   });
 
   it("stays after a cancel, and Unlock asks again", async () => {
     localStorage.setItem(enabledKey, "true");
     const phone = fakePhone({ owner: "cancels" });
     const { backend } = open(phone);
-    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(1));
+    await waitFor(() => expect(backend.owner.asked).toHaveLength(1));
     await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
     expect(screen.getByText("peoples.chat is locked")).toBeTruthy();
     phone.owner = "confirms";
@@ -112,7 +127,9 @@ describe("the lock screen", () => {
   it("keeps keys from what is behind it, and takes the focus", async () => {
     localStorage.setItem(enabledKey, "true");
     open(fakePhone({ owner: "cancels" }));
-    const lock = screen.getByTestId("lock-screen");
+    // The cover has the focus from the first moment, and keeps it as the lock screen.
+    expect(document.activeElement).toBe(screen.getByTestId("privacy-cover"));
+    const lock = await screen.findByTestId("lock-screen");
     expect(document.activeElement).toBe(lock);
     const heard = vi.fn();
     document.addEventListener("keydown", heard);
@@ -217,7 +234,7 @@ describe("the settings", () => {
     const { backend } = await openPrivacy(fakePhone({ owner: "cancels" }));
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
     fireEvent.click(lockSwitch());
-    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(1));
+    await waitFor(() => expect(backend.owner.asked).toHaveLength(1));
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
     expect(isOn(lockSwitch())).toBe(false);
   });
@@ -240,19 +257,17 @@ describe("the settings", () => {
     expect(isOn(hide)).toBe(true);
     await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: false, locked: false }));
     fireEvent.click(hide);
-    expect(isOn(screen.getByTestId("hide-content"))).toBe(false);
-    expect(localStorage.getItem(hideContentKey)).toBe("false");
+    await waitFor(() => expect(isOn(screen.getByTestId("hide-content"))).toBe(false));
     await waitFor(() => expect(phone.privacy).toEqual({ hideContent: false, lock: false, locked: false }));
     fireEvent.click(screen.getByTestId("hide-content"));
-    expect(localStorage.getItem(hideContentKey)).toBe("true");
     await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: false, locked: false }));
   });
 });
 
 // Design audit P12, d-settings (2.1.8): App security on a computer.
 describe("on a computer", () => {
-  async function openPrivacy(computer: DesktopSystem, overrides: Partial<Commands> = {}) {
-    const kit = open(null, overrides, computer);
+  async function openPrivacy(computer: DesktopSystem, overrides: Partial<Commands> = {}, confirms: boolean | null = null) {
+    const kit = open(null, overrides, computer, confirms);
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     await screen.findByTestId("hide-message-text");
@@ -282,23 +297,25 @@ describe("on a computer", () => {
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
     fireEvent.click(lockSwitch());
     await waitFor(() => expect(isOn(lockSwitch())).toBe(true));
-    expect(backend.calls("authenticateOwner")).toHaveLength(1);
-    expect(localStorage.getItem(enabledKey)).toBe("true");
+    expect(backend.owner.asked).toEqual(["Unlock peoples.chat"]);
+    expect(backend.calls("setAppLockEnabled")).toEqual([[true]]);
     expect(screen.queryByTestId("auto-lock")).toBeNull();
     cleanup();
 
-    const next = open(null, { authenticateOwner: async () => false });
-    expect(screen.getByTestId("lock-screen")).toBeTruthy();
-    await waitFor(() => expect(next.backend.calls("authenticateOwner")).toHaveLength(1));
+    // The core keeps the choice (core/crates/domain/src/session/lock.rs); this fake starts with what 0.1.16 kept.
+    localStorage.setItem(enabledKey, "true");
+    const next = open(null, {}, "macos", false);
+    expect(await screen.findByTestId("lock-screen")).toBeTruthy();
+    await waitFor(() => expect(next.backend.owner.asked).toHaveLength(1));
     await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
     expect(shield()).toBe("locked");
   });
 
   it("stays off when the owner cancels the computer's prompt", async () => {
-    const { backend } = await openPrivacy("windows", { authenticateOwner: async () => false });
+    const { backend } = await openPrivacy("windows", {}, false);
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
     fireEvent.click(lockSwitch());
-    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(1));
+    await waitFor(() => expect(backend.owner.asked).toHaveLength(1));
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
     expect(isOn(lockSwitch())).toBe(false);
   });
@@ -327,7 +344,7 @@ describe("on a computer", () => {
     scene("background");
     scene("active");
     expect(shield()).toBe("locked");
-    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(2));
+    await waitFor(() => expect(backend.owner.asked).toHaveLength(2));
     await waitFor(() => expect(shield()).toBeUndefined());
   });
 

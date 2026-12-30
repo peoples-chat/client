@@ -183,6 +183,7 @@ pub mod lifecycle;
 pub mod link_previews;
 pub mod linking;
 pub mod local_notifications;
+pub mod lock;
 pub mod media_read;
 pub mod media_write;
 pub mod messages;
@@ -243,6 +244,7 @@ areas! {
     link_previews,
     linking,
     local_notifications,
+    lock,
     media_read,
     media_write,
     messages,

@@ -66,7 +66,7 @@ go: a Rust test reads every fixture into the type it is a value of.
 [dev-host.md](dev-host.md#controls) has the table. What the reading adds to it:
 
 - **A test replaces a command** (`fake.commands.messageReactions = …`, `pollVotes` with pages of two, `takeOpenedLink`,
-  `authenticateOwner`): seven files, and an eighth wraps two commands to time them. `intercept.ts` needs "answer this command with …", beside hold, fail and refuse.
+  `lockCapability`): seven files, and an eighth wraps two commands to time them. `intercept.ts` needs "answer this command with …", beside hold, fail and refuse.
 - **`fake.receiveEvent` takes a row of any shape**, and seven pages fill a chat with it at the start. Where the row is
   what a person's app sends, it is a control (`world.as("Ana").send(…)` with a picture, a poll, a reply in a thread).
   Where it is a state (failed to publish, expires in five minutes, rejected), it is F.

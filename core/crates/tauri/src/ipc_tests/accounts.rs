@@ -229,9 +229,14 @@ fn accounts_are_driven_by_commands() {
         ..Default::default()
     };
     assert!(settings.change(calls_on).expect("saved").calls_enabled);
+    // So were the app lock's: the lock that is running forgets them too, and not only the file.
+    let lock = core.app_lock();
+    let shown = tauri::async_runtime::block_on(lock.set_hide_content(false)).expect("saved");
+    assert!(!shown.hide_content);
     let erased = call("erase_app_data", json!({})).expect("erase");
     assert_eq!(erased, json!({ "type": "onboarding" }));
     assert!(!settings.read().calls_enabled);
+    assert!(lock.state().hide_content);
     assert!(!root.join("left-behind").exists());
     assert!(
         !app_data

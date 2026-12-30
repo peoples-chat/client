@@ -78,7 +78,7 @@ Events: `desktopNotificationDue { presentation }`, `desktopNotificationOpened {}
 
 d-settings (2.1.8, design audit P12), on Privacy under App security. White Noise's Mac app has no lock (its
 `PrivacySecuritySettingsView.swift` leaves App Security out); this is the phone's lock (`plugins/phone/README.md`) with the
-computer's own prompt, in `src-tauri/src/desktop/owner.rs` behind `lockCapability` and `authenticateOwner`.
+computer's own prompt, in `src-tauri/src/desktop/owner.rs` behind `lockCapability` and the lock's commands.
 
 - **A Mac:** LocalAuthentication's `deviceOwnerAuthentication`: Touch ID or a paired watch where there is one, else the login
   password. No entitlement or Info.plist entry is needed.

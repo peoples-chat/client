@@ -14,7 +14,6 @@ import { useBackend } from "../../../backend/context";
 import { rereadDeviceSettings } from "../../../backend/deviceSettings";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
-import { appLockOf } from "../../lock/appLock";
 import { nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
 
@@ -206,7 +205,6 @@ export function createAccountExit({
         setLanguage("system");
         chatColourStore.reset();
         textSizeStore.reset();
-        appLockOf(backend).reset();
         clearPreferences([erasurePendingKey]);
         await rereadDeviceSettings();
         returnsToSettings = false;

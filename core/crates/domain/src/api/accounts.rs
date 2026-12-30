@@ -164,6 +164,8 @@ pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
         // The device's settings are a new device's again. A file that stays is the next erase's to remove: nothing
         // in it is anybody's secret.
         let _ = SettingsStore::in_folder(core.device_folder()).clear();
+        // The app lock's choices were in it: the lock is off, without asking (`AppLock.reset`).
+        core.app_lock().reset().await;
     }
     erased
 }

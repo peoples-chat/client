@@ -23,6 +23,7 @@ use crate::{
     radio::notice::RadioContactInRange,
     session::app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
     session::desktop::MenuCommandChosen,
+    session::lock::AppLockChanged,
     updates::UpdateStatusChanged,
 };
 
@@ -59,6 +60,7 @@ pub enum CoreEvent {
     RuntimeStateChanged(RuntimeStateChanged),
     AppFocusChanged(AppFocusChanged),
     ScenePhaseChanged(ScenePhaseChanged),
+    AppLockChanged(AppLockChanged),
     LinkOpened(LinkOpened),
 }
 

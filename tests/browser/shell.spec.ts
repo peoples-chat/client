@@ -67,7 +67,10 @@ test("starting, failed, retrying and started", async ({ page }, testInfo) => {
   await expect(page.getByRole("alert")).toContainText("Something went wrong. Please try again.");
   await fits(page);
   await shot(page, "failed", testInfo);
-  // With the keyboard: Retry is the first and only stop.
+  // With the keyboard: Retry is the first and only stop. The app is covered until the core has said how the app lock is:
+  // the alert is there to see once the cover is gone, and the keys start at the top of the page then, not where the
+  // cover was.
+  await expect(page.getByRole("alert")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("retry")).toBeFocused();
   await page.keyboard.press("Enter");

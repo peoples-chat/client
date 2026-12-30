@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the areas of the fake share.
-import type { CommandError, CommandResult, Commands, DesktopSystem, EventName, EventPayload } from "../backend";
+import type {
+  CommandError,
+  CommandResult,
+  Commands,
+  DesktopSystem,
+  EventName,
+  EventPayload,
+  SceneChange,
+} from "../backend";
 import type { FakeAccountState } from "./accounts";
 import type { FakeCallState } from "./areas/calls";
 import type { FakeInviteState } from "./areas/invites";
+import type { FakeLockSettings, FakeOwner } from "./areas/lock";
 import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
@@ -44,6 +53,10 @@ export interface FakeContext {
   invites: FakeInviteState;
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
+  /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
+  lockSettings: FakeLockSettings;
+  owner: FakeOwner;
+  lockHears: { scene?(change: SceneChange): void; settings?(next: Partial<FakeLockSettings>): void };
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */

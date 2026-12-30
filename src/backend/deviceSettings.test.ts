@@ -109,6 +109,10 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "media.automaticallyLoadRemoteGIFs": "true",
       "wall.enabled": "true",
       "welcome.hasAcceptedTerms": "true",
+      // The app lock's, which the core's lock takes (features/lock/appLock.test.ts).
+      "marmot.appLock.enabled": "false",
+      "marmot.appLock.gracePeriod": "60",
+      "marmot.blockScreenshots": "true",
       // The page's own.
       "appearance.theme": "dark",
     });

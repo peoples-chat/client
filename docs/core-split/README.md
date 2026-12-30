@@ -435,7 +435,7 @@ One slice per row of the table below. A slice does all of this, in one pull requ
 | Id | Slice | Inventory items | Why here |
 | --- | --- | --- | --- |
 | P4.1 | The core's settings store, and `import_web_storage` (C8, C9). **Done**: the store (`session/settings.rs`, a file in the device's folder), the import, and the settings with no logic of their own. A key that a state machine or a view model reads moves once, with the slice that moves that logic, through the same import: W-3 to W-5 with P4.2, W-6 with P4.6, W-7 with P4.7, W-8 with P4.8, W-1 and W-2 with P4.14, W-15 and W-16 with P4.15, W-14 with P4.17, W-9 and W-10 with P4.20, W-23 and W-24 with P4.22, W-11 to W-13 with P4.23 | W-17 to W-22, S-35, X-3 | every later slice stores something |
-| P4.2 | The app lock | S-1 | security |
+| P4.2 | The app lock. **Done**: `session/lock.rs` runs it, fed by the scene; the page draws its state; W-3 to W-5 are imported before the lock says how it is | S-1, W-3 to W-5 | security |
 | P4.3 | What came from others: sanitising text, the Markdown tree, links and their warnings, GIF admission, reading shared documents | C-8, C-9, C-23, C-35 | security |
 | P4.4 | Links into the app, QR codes, invite links: one `resolve_link` | S-13 | security |
 | P4.5 | Keys: formats, the export password, the clipboard | O-7, S-19 | security |
