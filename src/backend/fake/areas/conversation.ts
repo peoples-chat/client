@@ -7,6 +7,7 @@ import type {
   CommandError,
   ConversationAnchorKind,
   ConversationAnchorOutcome,
+  ConversationIdentity,
   ConversationMessage,
   ConversationOpenTarget,
   ConversationPageDirection,
@@ -55,6 +56,8 @@ interface Window {
   shown: Shown;
   /** What the front end was sent last: an update that waited goes out as the change from it. */
   sent: ConversationMessage[];
+  /** The people it was sent last. */
+  sentPeople: ConversationIdentity[];
   /** How many members the header counted when the window was read last. */
   members?: number;
 }
@@ -82,8 +85,9 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     const { messages, hasMoreBefore, hasMoreAfter, anchor, live } = window.shown;
     const order = messages.map(idOf);
     const earlier = new Map(before.map((message) => [idOf(message), JSON.stringify(message)]));
-    const people = identitiesOf(messages);
-    const knownPeople = new Set(identitiesOf(before).map((person) => person.accountIdHex));
+    const people = identitiesOf(messages, kept.names.get(window.accountIdHex.toLowerCase()));
+    const earlierPeople = new Map(window.sentPeople.map((person) => [person.accountIdHex, JSON.stringify(person)]));
+    const knownPeople = new Set(earlierPeople.keys());
     const { row, draft } = known;
     const group = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex);
     return {
@@ -92,7 +96,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       order,
       upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
       removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),
-      identityUpserts: people.filter((person) => !knownPeople.has(person.accountIdHex)),
+      identityUpserts: people.filter((person) => earlierPeople.get(person.accountIdHex) !== JSON.stringify(person)),
       identitiesRemoved: [...knownPeople].filter((id) => !people.some((person) => person.accountIdHex === id)),
       readState: {
         initialized: true,
@@ -136,6 +140,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
   function sent(window: Window, known: FakeConversation): ConversationWindowUpdate {
     const update = difference(window, known, window.sent);
     window.sent = window.shown.messages;
+    window.sentPeople = identitiesOf(window.sent, kept.names.get(window.accountIdHex.toLowerCase()));
     return update;
   }
 
@@ -145,6 +150,12 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       else if (window.accountIdHex === accountIdHex && window.groupIdHex === groupIdHex) {
         replace(subId, window, window.position, false);
       }
+    }
+  });
+  // What the account calls people names them in its windows (chats/people/nicknames.rs).
+  kept.namesChanged.push((owner) => {
+    for (const [subId, window] of windows) {
+      if (isOpen(subId) && window.accountIdHex.toLowerCase() === owner) replace(subId, window, window.position, true);
     }
   });
   safety.onBlockedChange((accountIdHex) => {
@@ -213,6 +224,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
         position: retained(position, shown),
         shown,
         sent: [],
+        sentPeople: [],
       };
       const opened = subscriptions.openSubscription(scopeId, channel, sent(window, known), WINDOW_IN_FLIGHT);
       if (opened.status === "ok") {

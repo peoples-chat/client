@@ -159,6 +159,22 @@ describe("a window", () => {
     expect(last().messages[4]?.references.reactions).toMatchObject({ totalCount: 2, items: [{ viewerReacted: true }] });
   });
 
+  it("names its people by what the account calls them, as soon as it calls them so", async () => {
+    const account = await signedIn();
+    const { last } = await open(account, "Book club", latest);
+    const sender = last().messages.find(({ timeline }) => timeline.sender !== alice.accountIdHex)?.timeline.sender ?? "";
+    const before = last().identities.get(sender)?.displayName;
+    expect(last().identities.get(sender)?.nickname).toBeNull();
+    // One of this device's own accounts has no nickname: the sender is somebody else's.
+    await data(account.backend.commands.removeAccount(sender));
+    await account.backend.commands.setNickname(alice.accountIdHex, sender, "Buddy");
+    await settle();
+    expect(last().identities.get(sender)).toMatchObject({ displayName: "Buddy", nickname: "Buddy" });
+    await account.backend.commands.setNickname(alice.accountIdHex, sender, "");
+    await settle();
+    expect(last().identities.get(sender)).toMatchObject({ displayName: before, nickname: null });
+  });
+
   it("opens at the first unread message, the latest one or the one asked for", async () => {
     const signed = await signedIn();
     const unread = await open(signed, "Book club", automatic);

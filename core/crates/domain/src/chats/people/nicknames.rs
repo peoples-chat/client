@@ -11,10 +11,11 @@ use std::{
     collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use pc_rules::text::display_name;
+use tokio::sync::broadcast;
 
 use crate::runtime::AppRuntime;
 
@@ -45,6 +46,16 @@ impl NicknameSnapshot {
         display_name(Some(name))
     }
 
+    /// What `owner` calls others, by their id in lowercase, made safe.
+    pub fn given_by(&self, owner: &str) -> BTreeMap<String, String> {
+        let names = part(owner).and_then(|owner| self.0.get(&owner));
+        names
+            .into_iter()
+            .flatten()
+            .filter_map(|(contact, name)| Some((contact.clone(), display_name(Some(name))?)))
+            .collect()
+    }
+
     /// Every name, made safe, without those `hidden` names: one of this device's own accounts has no nickname, whoever
     /// gave it one before it came here.
     pub fn book(&self, hidden: &[String]) -> NicknameBook {
@@ -61,6 +72,42 @@ impl NicknameSnapshot {
             .map(|(owner, names)| (owner.clone(), shown(names)))
             .filter(|(_, names)| !names.is_empty())
             .collect()
+    }
+}
+
+/// An account changed the names it gives: its id in hex. Its open windows name people again.
+#[derive(Clone)]
+pub struct NicknameChanges(broadcast::Sender<String>);
+
+impl Default for NicknameChanges {
+    fn default() -> Self {
+        Self(broadcast::channel(16).0)
+    }
+}
+
+impl NicknameChanges {
+    pub fn tell(&self, owner: &str) {
+        // No window is open: nobody to tell.
+        let _ = self.0.send(owner.to_owned());
+    }
+
+    pub fn follow(&self) -> broadcast::Receiver<String> {
+        self.0.subscribe()
+    }
+}
+
+/// The names one window's account gives, as its source last read them (`NicknameSnapshot::given_by`). Its conversion
+/// reads them.
+#[derive(Clone, Default)]
+pub struct WindowNames(Arc<Mutex<BTreeMap<String, String>>>);
+
+impl WindowNames {
+    pub fn new(first: BTreeMap<String, String>) -> Self {
+        Self(Arc::new(Mutex::new(first)))
+    }
+
+    pub fn get(&self) -> MutexGuard<'_, BTreeMap<String, String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

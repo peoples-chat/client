@@ -127,7 +127,11 @@ describe("a nickname", () => {
 
   it("goes before the published name in chats, messages and mentions", async () => {
     const peer = id("c");
-    const identities = new Map([[peer, { accountIdHex: peer, displayName: "Real Name", hasCachedProfile: true }]]) as never;
+    // A window's people come named by the core, what the account calls them first (conversation/window.rs).
+    const identities = () => {
+      const nickname = nicknameOf(peer);
+      return new Map([[peer, { accountIdHex: peer, displayName: nickname ?? "Real Name", nickname, hasCachedProfile: true }]]) as never;
+    };
     const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
     const named = presented(fakeChat({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } }, 1));
     const group = presented(fakeChat({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } }, 1));
@@ -137,8 +141,8 @@ describe("a nickname", () => {
       titleOf(direct, t),
       titleOf(named, t),
       previewOf(group, context).prefix,
-      nameOf(peer, identities, t),
-      mentionNames(identities)(mention),
+      nameOf(peer, identities(), t),
+      mentionNames(identities())(mention),
     ];
     expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
     await followNicknames(createFakeBackend().commands);

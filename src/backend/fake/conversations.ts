@@ -545,8 +545,11 @@ export function firstUnread({ row, messages }: FakeConversation): string | null 
   return (row.unreadCount > 0 && received.at(-row.unreadCount)?.timeline.messageIdHex) || null;
 }
 
-/** Everybody the messages refer to. */
-export function identitiesOf(messages: ConversationMessage[]): ConversationIdentity[] {
+/** Everybody the messages refer to, as the account calls them first (`given`, by id in lowercase). */
+export function identitiesOf(
+  messages: ConversationMessage[],
+  given: ReadonlyMap<string, string> = new Map(),
+): ConversationIdentity[] {
   const ids = messages.flatMap(({ references: { sender, replyAuthor, mentions, replyMentions, reactions } }) => [
     sender,
     replyAuthor,
@@ -559,7 +562,11 @@ export function identitiesOf(messages: ConversationMessage[]): ConversationIdent
     .sort()
     .map((accountIdHex) => ({
       accountIdHex,
-      displayName: names[fakePeople.findIndex((person) => person.accountIdHex === accountIdHex)] ?? "Somebody",
+      displayName:
+        given.get(accountIdHex.toLowerCase()) ??
+        names[fakePeople.findIndex((person) => person.accountIdHex === accountIdHex)] ??
+        "Somebody",
+      nickname: given.get(accountIdHex.toLowerCase()) ?? null,
       avatar: { type: "placeholder", stableSeed: accountIdHex, source: "peerFallback" },
       hasCachedProfile: true,
       avatarAsset: null,

@@ -51,9 +51,10 @@ const row = (change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord
     historyImportProvenance: null, ...change,
   } as TimelineMessageRecord, self);
 
-const identity = (accountIdHex: string, displayName: string, hasCachedProfile = true): ConversationIdentity => ({
+const identity = (accountIdHex: string, displayName: string, hasCachedProfile = true, nickname: string | null = null): ConversationIdentity => ({
   accountIdHex,
-  displayName,
+  displayName: nickname ?? displayName,
+  nickname,
   avatar: { type: "placeholder", stableSeed: accountIdHex, source: "peerFallback" },
   hasCachedProfile,
   avatarAsset: null,

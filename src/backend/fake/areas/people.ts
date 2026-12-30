@@ -200,6 +200,7 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     setNickname: async (accountIdHex, contactIdHex, name) => {
       const [owner, contact] = [accountIdHex.trim().toLowerCase(), contactIdHex.trim().toLowerCase()];
       if (!ownIds().includes(contact)) nameGiven(kept.names, owner, contact, name);
+      for (const tell of kept.namesChanged) tell(owner);
       return { status: "ok", data: nicknameBook() };
     },
 

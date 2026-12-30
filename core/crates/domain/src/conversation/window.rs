@@ -290,18 +290,24 @@ pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleSta
 #[serde(rename_all = "camelCase")]
 pub struct ConversationIdentity {
     pub account_id_hex: String,
+    /// The name to show them under: what the account calls them, else MDK's (their profile's, this device's label for
+    /// one of its accounts, or a made-up name).
     pub display_name: String,
+    /// What the account calls them, which goes before what anybody else says of them.
+    pub nickname: Option<String>,
     pub avatar: SelectedAvatar,
     pub has_cached_profile: bool,
     pub avatar_asset: Option<AvatarAsset>,
 }
 redact!(ConversationIdentity);
 
-impl From<presentation::ConversationIdentity> for ConversationIdentity {
-    fn from(value: presentation::ConversationIdentity) -> Self {
+impl ConversationIdentity {
+    /// MDK's identity, as the account calls them (`nickname`).
+    pub fn named(value: presentation::ConversationIdentity, nickname: Option<String>) -> Self {
         Self {
             account_id_hex: value.account_id_hex,
-            display_name: value.display_name,
+            display_name: nickname.clone().unwrap_or(value.display_name),
+            nickname,
             avatar: value.avatar.into(),
             has_cached_profile: value.has_cached_profile,
             avatar_asset: value.avatar_asset.map(Into::into),
@@ -594,7 +600,7 @@ type Shown = (
 pub struct ConversationDiff {
     cache: ConversionCache,
     references: HashMap<String, Shown>,
-    identities: BTreeMap<String, presentation::ConversationIdentity>,
+    identities: BTreeMap<String, ConversationIdentity>,
     drafts: DraftRevisions,
     /// MDK's rows around each radio row of the last update.
     neighbors: HashMap<String, Neighbors>,
@@ -614,18 +620,25 @@ impl ConversationDiff {
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
     ) -> ConversationWindowUpdate {
-        self.update_with(snapshot, &ChatOverlay::default(), &Withheld::default())
+        self.update_with(
+            snapshot,
+            &ChatOverlay::default(),
+            &Withheld::default(),
+            &BTreeMap::new(),
+        )
     }
 
     /// MDK's rows of the chat with the radio's laid over them (`radio`): a received radio message MDK doesn't have yet
     /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
     /// passes it. What the account does not see (`withheld`) is left out: a message it deleted for itself, and those of
-    /// the people it blocked, whose words an answer to them does not quote either.
+    /// the people it blocked, whose words an answer to them does not quote either. People are named by what the account
+    /// calls them first (`names`, by their id in lowercase).
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
         radio: &ChatOverlay,
         withheld: &Withheld,
+        names: &BTreeMap<String, String>,
     ) -> ConversationWindowUpdate {
         let kept;
         let radio = if radio
@@ -760,6 +773,13 @@ impl ConversationDiff {
         self.cache
             .retain(&order.iter().map(String::as_str).collect::<HashSet<_>>());
 
+        let identities: BTreeMap<String, ConversationIdentity> = identities
+            .into_iter()
+            .map(|(id, identity)| {
+                let nickname = names.get(&id.to_lowercase()).cloned();
+                (id, ConversationIdentity::named(identity, nickname))
+            })
+            .collect();
         let identities_removed = self
             .identities
             .keys()
@@ -769,7 +789,7 @@ impl ConversationDiff {
         let identity_upserts = identities
             .iter()
             .filter(|(id, identity)| self.identities.get(*id) != Some(*identity))
-            .map(|(_, identity)| identity.clone().into())
+            .map(|(_, identity)| identity.clone())
             .collect();
         self.identities = identities;
 

@@ -3733,7 +3733,13 @@ export type ConversationIdentity = ConversationIdentity_Serialize | Conversation
 /**  A person the window's messages refer to. Not a list of members. */
 export type ConversationIdentity_Deserialize = {
 	accountIdHex: string,
+	/**
+	 *  The name to show them under: what the account calls them, else MDK's (their profile's, this device's label for
+	 *  one of its accounts, or a made-up name).
+	 */
 	displayName: string,
+	/**  What the account calls them, which goes before what anybody else says of them. */
+	nickname?: string | null,
 	avatar: SelectedAvatar_Deserialize,
 	hasCachedProfile: boolean,
 	avatarAsset?: AvatarAsset_Deserialize | null,
@@ -3742,7 +3748,13 @@ export type ConversationIdentity_Deserialize = {
 /**  A person the window's messages refer to. Not a list of members. */
 export type ConversationIdentity_Serialize = {
 	accountIdHex: string,
+	/**
+	 *  The name to show them under: what the account calls them, else MDK's (their profile's, this device's label for
+	 *  one of its accounts, or a made-up name).
+	 */
 	displayName: string,
+	/**  What the account calls them, which goes before what anybody else says of them. */
+	nickname: string | null,
 	avatar: SelectedAvatar_Serialize,
 	hasCachedProfile: boolean,
 	avatarAsset: AvatarAsset_Serialize | null,

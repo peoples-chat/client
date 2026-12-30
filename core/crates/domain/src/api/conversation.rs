@@ -13,6 +13,7 @@ use tokio::sync::oneshot;
 
 use crate::{
     Core,
+    chats::people::nicknames::{Nicknames, WindowNames},
     conversation::{
         ConversationCommands, ConversationDiff,
         hidden::HiddenMessages,
@@ -83,6 +84,7 @@ pub async fn open_conversation_window(
     // What the account does not see of the chat, followed while the window is open: the people it blocked, and what it
     // deleted for itself. Followed before it is read, so that no change falls between.
     let hidden_changes = core.hidden_changes().follow();
+    let name_changes = core.nickname_changes().follow();
     let owner = scope.account().account_id_hex.clone();
     let folder = runtime.host().app_data().map(Path::to_path_buf);
     let (blocks, withheld) = {
@@ -130,6 +132,10 @@ pub async fn open_conversation_window(
     };
     let snapshot = source.snapshot.clone();
     let mut replay = Replay::new(snapshot.clone());
+    // What the account calls people, read after it is followed, as what is withheld.
+    let names = WindowNames::new(folder.as_deref().map_or_else(Default::default, |folder| {
+        Nicknames::in_folder(folder).snapshot().given_by(&owner)
+    }));
     let source = Withholding::new(
         RadioFed::new(source, Some(radio.updates()), Some(chat.clone())),
         blocks,
@@ -137,7 +143,8 @@ pub async fn open_conversation_window(
         (owner, chat.clone()),
         folder,
         withheld.clone(),
-    );
+    )
+    .naming(name_changes, names.clone());
     registry.open(
         ticket,
         Opening {
@@ -145,8 +152,12 @@ pub async fn open_conversation_window(
             commands,
             source,
             convert: move |item| {
-                let update =
-                    diff.update_with(replay.take(item), &radio.chat(&chat), &withheld.get());
+                let update = diff.update_with(
+                    replay.take(item),
+                    &radio.chat(&chat),
+                    &withheld.get(),
+                    &names.get(),
+                );
                 radio.shown(&chat, diff.neighbors().clone());
                 update
             },

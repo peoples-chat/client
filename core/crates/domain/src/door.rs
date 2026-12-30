@@ -18,6 +18,7 @@ use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
+    chats::people::nicknames::NicknameChanges,
     connectivity::Connectivity,
     conversation::withheld::HiddenChanges,
     devices::{
@@ -101,6 +102,8 @@ struct Parts {
     searches: AppSearches,
     /// What was hidden, for the open windows (`conversation/withheld.rs`).
     hidden_changes: HiddenChanges,
+    /// Whose names changed, for the open windows (`chats/people/nicknames.rs`).
+    nickname_changes: NicknameChanges,
     /// The links by code of this app: one at a time.
     code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
@@ -541,6 +544,7 @@ impl CoreBuilder {
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
             hidden_changes: HiddenChanges::default(),
+            nickname_changes: NicknameChanges::default(),
             code_links,
             radio_ports,
             pasteboard,
@@ -873,6 +877,10 @@ impl Core {
 
     pub fn hidden_changes(&self) -> &HiddenChanges {
         &self.0.hidden_changes
+    }
+
+    pub fn nickname_changes(&self) -> &NicknameChanges {
+        &self.0.nickname_changes
     }
 
     pub fn code_links(&self) -> &Arc<CodeLinks> {

@@ -168,6 +168,7 @@ impl Side {
                 window.snapshot.clone(),
                 &self.overlay.chat(&chat),
                 &Default::default(),
+                &Default::default(),
             ),
             list: seen
                 .list

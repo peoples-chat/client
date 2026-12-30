@@ -396,6 +396,7 @@ pub async fn set_nickname(
     name: String,
 ) -> Result<NicknameBook, SettingsError> {
     let own = core.accounts().listed_ids().await;
+    let owner = account_id_hex.clone();
     let book = names(core, move |store| {
         let contact = contact_id_hex.trim();
         if !own.iter().any(|id| id.eq_ignore_ascii_case(contact)) {
@@ -403,7 +404,9 @@ pub async fn set_nickname(
         }
         Ok(store.snapshot().book(&own))
     });
-    Ok(book.await?)
+    let book = book.await?;
+    core.nickname_changes().tell(&owner);
+    Ok(book)
 }
 
 pub async fn is_following(

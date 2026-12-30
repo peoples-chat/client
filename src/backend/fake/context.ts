@@ -63,6 +63,8 @@ export interface FakeContext {
     erasing: boolean;
     originals: Map<string, OriginalPicture>;
     names: Map<string, Map<string, string>>;
+    /** Told the account whose names changed: its open windows name people again. */
+    namesChanged: ((owner: string) => void)[];
     hidden: HiddenBook;
   };
   /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */

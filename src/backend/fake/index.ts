@@ -164,7 +164,7 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
-  const kept: FakeContext["kept"] = { erasing: false, originals: new Map(), names: new Map(), hidden: new Map() };
+  const kept: FakeContext["kept"] = { erasing: false, originals: new Map(), names: new Map(), namesChanged: [], hidden: new Map() };
   const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer, kept.names);
   const calling = createFakeCalls(
     subscriptions,

@@ -24,7 +24,6 @@ import { RADIO_TEXT_BYTES, radioBytes } from "../../radio/rules";
 import { noDistinction, secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { personName, singleLine } from "../../chats/text";
-import { nicknameOf } from "../../profile/nicknames";
 import "./composer.css";
 import { activeQuery, matching, type MentionCandidate } from "./mentions";
 import type { ComposerModel } from "./model";
@@ -511,8 +510,7 @@ function ReplyBanner({ composing, messageIdHex }: { composing: ComposerSource; m
   const t = useT();
   const { window } = composing.open.state;
   const message = window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex);
-  const name =
-    message && (nicknameOf(message.timeline.sender) ?? personName(window?.identities.get(message.timeline.sender)?.displayName));
+  const name = message && personName(window?.identities.get(message.timeline.sender)?.displayName);
   const body = message ? singleLine(message.timeline.plaintext, replyLength) : null;
   return (
     <div className="composer-reply" data-testid="composer-reply">

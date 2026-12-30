@@ -904,10 +904,21 @@ async fn nothing_is_answered_while_the_runtime_is_not_open() {
 struct Shown {
     order: Vec<String>,
     rows: std::collections::HashMap<String, Value>,
+    /// The people, by id.
+    people: std::collections::HashMap<String, Value>,
+    /// Somebody's id and the name they are to be shown under before what is shown is as wanted.
+    awaited_name: Option<(String, String)>,
 }
 
 impl Shown {
     fn apply(&mut self, update: &Value) {
+        for person in update["identityUpserts"].as_array().into_iter().flatten() {
+            let id = person["accountIdHex"].as_str().expect("an id").to_owned();
+            self.people.insert(id, person.clone());
+        }
+        for gone in update["identitiesRemoved"].as_array().into_iter().flatten() {
+            self.people.remove(gone.as_str().expect("an id"));
+        }
         for upsert in update["upserts"].as_array().into_iter().flatten() {
             let row = &upsert["timeline"];
             let id = row["messageIdHex"].as_str().expect("an id").to_owned();
@@ -920,6 +931,14 @@ impl Shown {
     fn texts(&self) -> Vec<&str> {
         let text = |id: &String| self.rows[id]["plaintext"].as_str().unwrap_or_default();
         self.order.iter().map(text).collect()
+    }
+
+    fn named_as_awaited(&self) -> bool {
+        self.awaited_name.as_ref().is_none_or(|(id, name)| {
+            self.people
+                .get(id)
+                .is_some_and(|person| person["displayName"] == **name)
+        })
     }
 
     fn row(&self, text: &str) -> &Value {
@@ -992,7 +1011,7 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     shown.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
     let mut until_shown = async |shown: &mut Shown, wanted: &[&str]| {
         tokio::time::timeout(Duration::from_secs(30), async {
-            while shown.texts() != wanted {
+            while shown.texts() != wanted || !shown.named_as_awaited() {
                 let message = next(&mut messages).await;
                 let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("id");
                 kit.registry().acknowledge(sub_id.into());
@@ -1067,6 +1086,43 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     until_shown(&mut shown, &["hello from alice", "an answer"]).await;
     assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
     assert_eq!(in_chat(&["alice"]).await.expect("search").len(), 1);
+
+    // What Bob calls Alice names her in the window, at once, and before what her profile says.
+    let profile_name = shown.people[&**alice_id]["displayName"].clone();
+    assert_eq!(shown.people[&**alice_id]["nickname"], Value::Null);
+    let named = crate::api::people::set_nickname(
+        kit.core(),
+        bob_id.clone(),
+        alice_id.clone(),
+        " Ally ".to_owned(),
+    );
+    named.await.expect("named");
+    shown.awaited_name = Some((alice_id.clone(), "Ally".to_owned()));
+    until_shown(&mut shown, &["hello from alice", "an answer"]).await;
+    assert_eq!(shown.people[&**alice_id]["nickname"], "Ally");
+    // Another account's names are not Bob's.
+    let other = crate::api::people::set_nickname(
+        kit.core(),
+        alice_id.clone(),
+        bob_id.clone(),
+        "B".to_owned(),
+    );
+    other.await.expect("named");
+    let removed = crate::api::people::set_nickname(
+        kit.core(),
+        bob_id.clone(),
+        alice_id.clone(),
+        String::new(),
+    );
+    removed.await.expect("removed");
+    shown.awaited_name = Some((
+        alice_id.clone(),
+        profile_name.as_str().expect("a name").to_owned(),
+    ));
+    until_shown(&mut shown, &["hello from alice", "an answer"]).await;
+    assert_eq!(shown.people[&**alice_id]["nickname"], Value::Null);
+    assert!(shown.people[&**bob_id]["nickname"].is_null());
+    shown.awaited_name = None;
 
     // A page that begins with what is not shown says where it began, for the page before it.
     let hidden = mutations::hide_message(kit.core(), scope, group_hex.clone(), hello.clone());
