@@ -1055,6 +1055,19 @@ async fn keys_are_exported_raw_and_encrypted() {
         export(&alice, "").await.expect_err("refused").code(),
         "EmptyPassphrase"
     );
+    // Twelve characters as a reader counts them: an emoji is one, however many code points it is made of.
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+    for short in ["a", "eleven char", &family.repeat(11)] {
+        let refused = export(&alice, short).await.expect_err("refused");
+        assert_eq!(
+            serde_json::to_value(&refused).expect("JSON"),
+            serde_json::json!({ "code": "PassphraseTooShort", "minimum": 12 })
+        );
+    }
+    for long_enough in ["twelve chars", &family.repeat(12)] {
+        let encrypted = export(&alice, long_enough).await.expect("export");
+        assert!(encrypted.0.starts_with("ncryptsec1"));
+    }
     assert_eq!(
         export("nobody", "long and unique")
             .await

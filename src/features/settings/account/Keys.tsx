@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { AccountItem } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
+import { useLoad } from "../../../backend/hooks";
 import { type MessageKey, useLanguage, useT } from "../../../i18n";
 import {
   Button,
@@ -25,7 +26,7 @@ import {
 } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
 import { backupText, markBackedUp, useBackup } from "./backup";
-import { isKeyPasswordLongEnough, keyExportError, keyFileMessage } from "./rules";
+import { keyExportError, keyFileMessage, keyPasswordLength } from "./rules";
 
 type RawAction = "reveal" | "copy";
 
@@ -311,8 +312,11 @@ function ExportKey({ account }: { account: AccountItem }) {
     }
   };
 
-  const ready = isKeyPasswordLongEnough(password);
-  const short = password !== "" && !ready;
+  // The shortest password is the core's to say. Until it has, none is long enough.
+  const limits = useLoad(commands.limits).state;
+  const minimum = limits.status === "ready" ? limits.data.keyPasswordMinimum : null;
+  const ready = minimum !== null && keyPasswordLength(password) >= minimum;
+  const short = password !== "" && minimum !== null && !ready;
   return (
     <section className="key-export" aria-label={t("accountSettings.export-account-key")} data-testid="key-export">
       {/* Neutral, not a warning: backing up is offered, not alarmed about (#410). */}
@@ -326,13 +330,13 @@ function ExportKey({ account }: { account: AccountItem }) {
         ref={field}
         kind="secure"
         label={t("accountSettings.password")}
-        placeholder={t("accountSettings.password-placeholder")}
+        placeholder={minimum === null ? undefined : t("accountSettings.password-placeholder", { minimum })}
         value={password}
         onChange={setPassword}
         autoComplete="new-password"
         enterKeyHint="done"
         disabled={busy !== null}
-        helper={t(short ? "accountSettings.password-too-short" : "accountSettings.password-helper")}
+        helper={short ? t("accountSettings.password-too-short", { minimum }) : t("accountSettings.password-helper")}
         data-testid="password"
       />
       {error && (

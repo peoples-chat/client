@@ -102,6 +102,7 @@ const general: Record<Exclude<ErrorCode, keyof typeof specific>, ErrorKey> = {
   SecretNotFound: "errors.secret-not-found",
   KeystoreUnavailable: "errors.keystore-unavailable",
   EmptyPassphrase: "errors.empty-passphrase",
+  PassphraseTooShort: "errors.passphrase-too-short",
   EncryptionFailed: "errors.encryption-failed",
   Io: "errors.io",
   ExternalSignerUnavailable: "errors.signer-unavailable",

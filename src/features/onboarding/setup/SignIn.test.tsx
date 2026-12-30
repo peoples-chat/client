@@ -71,6 +71,11 @@ function show() {
 }
 
 const press = async (testId: string) => fireEvent.click(await screen.findByTestId(testId));
+/** The button can be pressed once the core said what the field holds. */
+const submitKey = async () => {
+  await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("submit-key").disabled).toBe(false));
+  fireEvent.click(screen.getByTestId("submit-key"));
+};
 const field = () => screen.getByTestId<HTMLInputElement>("key");
 const type = (value: string) => fireEvent.change(field(), { target: { value } });
 const button = (testId: string) => screen.getByTestId<HTMLButtonElement>(testId);
@@ -87,7 +92,7 @@ async function openForm(beside = false) {
 
 async function submit(value = exampleNsec) {
   type(value);
-  await press("submit-key");
+  await submitKey();
 }
 
 /** The app starts with this setup under way. */
@@ -149,16 +154,20 @@ describe("the key's field", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/Private Key|It starts with nsec/)).toBeNull();
     expect(button("submit-key").disabled).toBe(true);
+    // What the field holds is the core's to say: nothing is called wrong before it answered.
     for (const wrong of ["nsec1wrong", person.npub, id]) {
       type(wrong);
-      expect(screen.getByRole("alert").textContent).toBe("That profile key isn't valid. Check it and try again.");
+      expect(button("submit-key").disabled).toBe(true);
+      await waitFor(() => expect(backend.calls("classifyKeyInput").at(-1)).toEqual([wrong, "field"]));
+      expect((await screen.findByRole("alert")).textContent).toBe("That profile key isn't valid. Check it and try again.");
       expect(button("submit-key").disabled).toBe(true);
     }
     fireEvent.keyDown(field(), { key: "Enter" });
+    await act(async () => {});
     expect(backend.calls("beginOnboarding")).toEqual([]);
     type(exampleNsec);
+    await waitFor(() => expect(button("submit-key").disabled).toBe(false));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(button("submit-key").disabled).toBe(false);
   });
 
   it("shows the key on request, and hides the next one", async () => {
@@ -200,6 +209,7 @@ describe("the key's field", () => {
     await openForm();
     const gate = backend.hold("beginOnboarding");
     type(exampleNsec);
+    await waitFor(() => expect(button("submit-key").disabled).toBe(false));
     const form = field().closest("form") as HTMLFormElement;
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -226,20 +236,22 @@ describe("the key's field", () => {
       await openForm();
       await press("key-paste");
       await waitFor(() => expect(field().value).toBe(exampleNsec));
-      await press("submit-key");
+      await submitKey();
       await screen.findByTestId("account-setup");
       await waitFor(() => expect(backend.clipboard.text).toBeNull());
-      expect(backend.calls("clearPastedKey")).toEqual([[1]]);
+      // The core was told of the paste before the sign-in began, and cleared by it: the page did not ask for it.
+      expect(backend.calls("keyPasteMade")).toEqual([[exampleNsec]]);
     });
 
-    it("after the sign-in, pasted with the keyboard, also when it failed", async () => {
+    // That it goes when the sign-in failed too is the core's
+    // (the_sign_in_that_used_a_pasted_key_takes_it_off_the_clipboard_however_it_ended).
+    it("after the sign-in, pasted with the keyboard", async () => {
       copied();
-      backend.fail("beginOnboarding", { code: "Publish", details: "" } as CommandError);
       await openForm();
       fireEvent.paste(field());
       type(exampleNsec);
-      await press("submit-key");
-      await waitFor(() => expect(button("submit-key").getAttribute("aria-busy")).toBeNull());
+      await submitKey();
+      await screen.findByTestId("account-setup");
       await waitFor(() => expect(backend.clipboard.text).toBeNull());
     });
 
@@ -260,7 +272,7 @@ describe("the key's field", () => {
       await waitFor(() => expect(field().value).toBe(exampleNsec));
       await act(async () => {});
       backend.clipboard.copy("https://example.com/some-link");
-      await press("submit-key");
+      await submitKey();
       await screen.findByTestId("account-setup");
       await act(async () => {});
       expect(backend.clipboard.text).toBe("https://example.com/some-link");
@@ -272,11 +284,11 @@ describe("the key's field", () => {
       backend.clipboard.copy(exampleNsec);
       await openForm();
       type(exampleNsec);
-      await press("submit-key");
+      await submitKey();
       await screen.findByTestId("account-setup");
       await act(async () => {});
       expect(backend.clipboard.text).toBe(exampleNsec);
-      expect(backend.calls("clearPastedKey")).toEqual([]);
+      expect(backend.calls("keyPasteMade")).toEqual([]);
       cleanup();
 
       backend = createFakeBackend();
@@ -287,7 +299,7 @@ describe("the key's field", () => {
       fireEvent.paste(field());
       type("not a key");
       type(exampleNsec);
-      await press("submit-key");
+      await submitKey();
       await screen.findByTestId("account-setup");
       await act(async () => {});
       expect(backend.clipboard.text).toBe("not a key");
@@ -1054,9 +1066,9 @@ describe("the password-protected copy of a key (#1010)", () => {
     await openForm();
     type(` ${fakeProtectedKey.slice(0, 80)}\n${fakeProtectedKey.slice(80)} `);
     expect(field().value).toBe(fakeProtectedKey);
-    expect(screen.getByText("Protected with a password. You enter it next.")).toBeTruthy();
+    expect(await screen.findByText("Protected with a password. You enter it next.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    await press("submit-key");
+    await submitKey();
     await screen.findByTestId("key-password-step");
     expect(title()).toBe("Enter the password");
     // A profile key, not an account key (#1002).
@@ -1075,7 +1087,7 @@ describe("the password-protected copy of a key (#1010)", () => {
   it("stays at the password when it is wrong, and signs in with the right one", async () => {
     await openForm();
     type(fakeProtectedKey);
-    await press("submit-key");
+    await submitKey();
     await screen.findByTestId("key-password-step");
     typePassword("not the password");
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
@@ -1104,7 +1116,7 @@ describe("the password-protected copy of a key (#1010)", () => {
   it("is busy once while it opens", async () => {
     await openForm();
     type(fakeProtectedKey);
-    await press("submit-key");
+    await submitKey();
     await screen.findByTestId("key-password-step");
     const gate = backend.hold("openProtectedKey");
     typePassword(fakeKeyPassword);
@@ -1122,7 +1134,8 @@ describe("the password-protected copy of a key (#1010)", () => {
   it("goes back to the key from the password", async () => {
     await openForm();
     type(fakeProtectedKey);
-    await press("submit-key");
+    await submitKey();
+    await screen.findByTestId("key-password-step");
     await press("onboarding-back");
     expect(await screen.findByTestId("sign-in-screen")).toBeTruthy();
     expect(title()).toBe("Welcome back");
@@ -1139,7 +1152,7 @@ describe("the password-protected copy of a key (#1010)", () => {
       signIn = createSignIn({ backend });
       await openForm();
       type(fakeProtectedKey);
-      await press("submit-key");
+      await submitKey();
       await screen.findByTestId("key-password-step");
       typePassword("a password");
       await press("submit-password");
@@ -1156,7 +1169,7 @@ describe("the password-protected copy of a key (#1010)", () => {
   it("the fake's copy that asks too much of the device is not opened", async () => {
     await openForm();
     type(fakeCostlyKey);
-    await press("submit-key");
+    await submitKey();
     await screen.findByTestId("key-password-step");
     typePassword(fakeKeyPassword);
     await press("submit-password");

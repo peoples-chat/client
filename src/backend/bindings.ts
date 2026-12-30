@@ -41,6 +41,8 @@ export const commands = {
 	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  The limits of what the user types. They do not change while the app runs. */
+	limits: (options?: InvokeOptions) => __TAURI_INVOKE<Limits>("limits", undefined, options),
 	/**  The device's background connection. Unavailable everywhere but on Android. */
 	backgroundConnection: (options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("background_connection", undefined, options)),
 	/**
@@ -944,23 +946,38 @@ export const commands = {
 	/**  Forgets the token and waits for a new one, ten seconds at most. */
 	refreshPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("refresh_push_token", undefined, options)),
 	/**
-	 *  The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
-	 *  count the clipboard's changes. The clipboard's text is not read.
+	 *  What the text of the key form is: a private key, its password-protected copy, a link to a remote signer, or none
+	 *  of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
+	 *  kept.
 	 */
-	pastedKeyGeneration: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("pasted_key_generation", undefined, options),
+	classifyKeyInput: (text: string, from: KeyInputFrom, options?: InvokeOptions) => __TAURI_INVOKE<KeyInput>("classify_key_input", { text, from }, options),
+	/**
+	 *  A paste into the key field begins: the clipboard's generation is taken now (`SensitiveClipboard.capture`), before
+	 *  the paste's text is used. The clipboard's text is not read.
+	 */
+	keyPasteBegan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("key_paste_began", undefined, options),
+	/**
+	 *  The key field's text after the paste that began. When it is a private key, the core keeps it with the paste's
+	 *  generation, and `begin_onboarding` takes it off the clipboard once it was used.
+	 */
+	keyPasteMade: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("key_paste_made", { text }, options),
+	/**
+	 *  The key form is left without a sign-in: a pasted key goes from the clipboard too, when the clipboard has not
+	 *  changed since the paste (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+	 */
+	keyFormLeft: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("key_form_left", undefined, options),
 	/**
 	 *  Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
 	 *  the copy, the password nor the key is logged or kept.
 	 */
 	openProtectedKey: (text: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<ProtectedKeyOutcome>("open_protected_key", { text, password }, options),
-	/**
-	 *  Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
-	 *  (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
-	 */
-	clearPastedKey: (generation: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("clear_pasted_key", { generation }, options),
 	/**  The accounts that cannot be used yet: their setup is not finished, or cannot be read. */
 	listOnboarding: (options?: InvokeOptions) => typedError<AccountOnboarding_Serialize[], OpenError>(__TAURI_INVOKE("list_onboarding", undefined, options)),
-	/**  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. */
+	/**
+	 *  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. When the
+	 *  key is the one a paste put in the key field, it is taken off the clipboard afterwards, however the sign-in ended
+	 *  and only while the clipboard has not changed since.
+	 */
 	beginOnboarding: (nsec: string, options?: InvokeOptions) => typedError<BegunOnboarding_Serialize, OpenError>(__TAURI_INVOKE("begin_onboarding", { nsec }, options)),
 	/**  The saved setup, or none when the account needs none. */
 	onboardingSnapshot: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize | null, OpenError>(__TAURI_INVOKE("onboarding_snapshot", { accountRef }, options)),
@@ -1426,7 +1443,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -3391,7 +3408,9 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  This account has no private key here. */
 { code: "SecretNotFound"; details: string } | 
 /**  The platform's key store is locked or unavailable. */
-{ code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
+{ code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | 
+/**  Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them. */
+{ code: "PassphraseTooShort"; minimum: number } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
 /**  Prompt the user to reconnect their signer. */
 { code: "ExternalSignerUnavailable"; account: string } | 
 /**  The signer is for another account. Not retryable. */
@@ -5586,6 +5605,25 @@ export type KeyFileOutcome =
 /**  It could not be written, or the sheet did not open. Nothing is left behind. */
 { type: "failed" };
 
+/**  What a text is to the key form. */
+export type KeyInput = 
+/**  A private key as NIP-19 writes it (`nsec1…`), in lower case and without what was around it. */
+{ type: "privateKey"; nsec: string } | 
+/**
+ *  A password-protected copy of one (NIP-49, `ncryptsec1…`), in lower case and without spaces, line breaks and a
+ *  `nostr:` before it. Only its shape was looked at: whether it opens is `open_protected_key`'s to say.
+ */
+{ type: "protectedKey"; copy: string } | 
+/**  A NIP-46 `bunker://` link: the remote signer's flow takes it. */
+{ type: "bunkerLink" } | { type: "none" };
+
+/**  Where the text is from. */
+export type KeyInputFrom = 
+/**  The key field, as it stands: a space in it is the user's to see. */
+"field" | 
+/**  A scanned code or a file: it can be wrapped over lines, and can have `nostr:` before the key. */
+"read";
+
 /**  Somebody the account has a chat with. */
 export type KnownPerson = KnownPerson_Serialize | KnownPerson_Deserialize;
 
@@ -5652,6 +5690,12 @@ export type LegalView_Serialize =
 { kind: "abovePower"; band: string; maxPowerDbm: number | null } | 
 /**  No country, or no legal bands for it in the list. */
 { kind: "unknown" };
+
+/**  The numbers the page needs while the user types. The core checks each again when the command comes. */
+export type Limits = {
+	/**  The shortest password a protected copy of a key takes, in characters as a reader counts them. */
+	keyPasswordMinimum: number,
+};
 
 export type LinkAction = LinkAction_Serialize | LinkAction_Deserialize;
 

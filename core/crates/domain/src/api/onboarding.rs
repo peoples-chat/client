@@ -15,28 +15,41 @@ pub use crate::{
     ipc::U64Text,
     onboarding::{
         AccountOnboarding, BegunOnboarding, CancelledOnboarding, OnboardingSnapshot,
-        OnboardingStep, RecoveredOnboarding, protected_key::ProtectedKeyOutcome,
+        OnboardingStep, RecoveredOnboarding,
+        key_input::{KeyInput, KeyInputFrom},
+        protected_key::ProtectedKeyOutcome,
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ onboarding as onboarding_api;
-    /// The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
-    /// count the clipboard's changes. The clipboard's text is not read.
-    fn pasted_key_generation(core) -> Option<u32>;
+    /// What the text of the key form is: a private key, its password-protected copy, a link to a remote signer, or none
+    /// of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
+    /// kept.
+    fn classify_key_input(core, text: String, from: KeyInputFrom) -> KeyInput;
+
+    /// A paste into the key field begins: the clipboard's generation is taken now (`SensitiveClipboard.capture`), before
+    /// the paste's text is used. The clipboard's text is not read.
+    fn key_paste_began(core);
+
+    /// The key field's text after the paste that began. When it is a private key, the core keeps it with the paste's
+    /// generation, and `begin_onboarding` takes it off the clipboard once it was used.
+    fn key_paste_made(core, text: String);
+
+    /// The key form is left without a sign-in: a pasted key goes from the clipboard too, when the clipboard has not
+    /// changed since the paste (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+    fn key_form_left(core) -> bool;
 
     /// Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
     /// the copy, the password nor the key is logged or kept.
     async fn open_protected_key(core, text: String, password: String) -> ProtectedKeyOutcome;
 
-    /// Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
-    /// (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
-    fn clear_pasted_key(core, generation: u32) -> bool;
-
     /// The accounts that cannot be used yet: their setup is not finished, or cannot be read.
     async fn list_onboarding(core) -> Result<Vec<AccountOnboarding>, OpenError>;
 
-    /// Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet.
+    /// Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. When the
+    /// key is the one a paste put in the key field, it is taken off the clipboard afterwards, however the sign-in ended
+    /// and only while the clipboard has not changed since.
     async fn begin_onboarding(core, nsec: String) -> Result<BegunOnboarding, OpenError>;
 
     /// The saved setup, or none when the account needs none.
@@ -125,6 +138,10 @@ pub async fn list_onboarding(core: &Core) -> Result<Vec<AccountOnboarding>, Open
 }
 
 pub async fn begin_onboarding(core: &Core, nsec: String) -> Result<BegunOnboarding, OpenError> {
+    let _pasted = ClearedAfter {
+        core,
+        generation: core.pasted_keys().used_for(&nsec),
+    };
     Box::pin(onboarding::begin(
         core.runtime(),
         core.session(),
@@ -373,14 +390,43 @@ pub async fn recover_onboarding(
     .await
 }
 
-pub fn pasted_key_generation(core: &Core) -> Option<u32> {
-    core.pasteboard()
-        .map(|pasteboard| clipboard::capture(pasteboard.as_ref()))
+pub fn classify_key_input(_core: &Core, text: String, from: KeyInputFrom) -> KeyInput {
+    onboarding::key_input::classify(&Zeroizing::new(text), from)
 }
 
-pub fn clear_pasted_key(core: &Core, generation: u32) -> bool {
-    core.pasteboard()
-        .is_some_and(|pasteboard| clipboard::clear_matching(pasteboard.as_ref(), generation))
+pub fn key_paste_began(core: &Core) {
+    core.pasted_keys()
+        .began(core.pasteboard().map(AsRef::as_ref));
+}
+
+pub fn key_paste_made(core: &Core, text: String) {
+    core.pasted_keys().made(&Zeroizing::new(text));
+}
+
+pub fn key_form_left(core: &Core) -> bool {
+    clear_pasted(core, core.pasted_keys().left())
+}
+
+/// Empties the clipboard when it still holds what was pasted at `generation`.
+fn clear_pasted(core: &Core, generation: Option<clipboard::Generation>) -> bool {
+    match (core.pasteboard(), generation) {
+        (Some(pasteboard), Some(generation)) => {
+            clipboard::clear_matching(pasteboard.as_ref(), generation)
+        }
+        _ => false,
+    }
+}
+
+/// Takes the pasted key off the clipboard when the sign-in that used it ends, however it ends.
+struct ClearedAfter<'a> {
+    core: &'a Core,
+    generation: Option<clipboard::Generation>,
+}
+
+impl Drop for ClearedAfter<'_> {
+    fn drop(&mut self) {
+        clear_pasted(self.core, self.generation.take());
+    }
 }
 
 pub async fn open_protected_key(

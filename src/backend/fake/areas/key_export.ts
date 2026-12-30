@@ -3,7 +3,9 @@
 // the name it was offered; the fake phone hands the file to its share sheet (`phone.share.shared`) and answers as the
 // sheet does. The clipboard is the browser's, where it lets the page write; the fake keeps the last copy for tests.
 import type { CommandError, CopySecretOutcome, KeyFileOutcome, ProtectedKeyOutcome, RuntimeError } from "../../backend";
+import type { KeyInput, KeyInputFrom } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { fakeLimits } from "./app";
 
 /**
  * The protected copy the fake makes: as long as a real one (NIP-49 is 162 characters), of its letters, and plainly not a
@@ -19,6 +21,23 @@ export const fakeOpenedKey = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af893
 
 /** As the back end: spaces, a `nostr:` in front and the case do not matter. */
 const copyIn = (text: string) => text.replace(/\s+/g, "").toLowerCase().replace(/^nostr:/, "");
+const protectedShape = /^ncryptsec1[ac-hj-np-z02-9]{50,300}$/;
+
+/** What a text of the key form is (`classifyKeyInput`), by its shape only: the fake checks no key's checksum. */
+export function fakeKeyInput(text: string, from: KeyInputFrom): KeyInput {
+  const copy = copyIn(text);
+  const nsec = from === "field" ? text.trim().toLowerCase() : copy;
+  if (/^nsec1[ac-hj-np-z02-9]{58}$/.test(nsec)) return { type: "privateKey", nsec };
+  if (protectedShape.test(copy)) return { type: "protectedKey", copy };
+  return from === "field" && /^bunker:\/\//i.test(text.trim()) ? { type: "bunkerLink" } : { type: "none" };
+}
+
+/** As the back end refuses a password for a protected copy. The fake counts letters, not what a reader sees as one. */
+export function tooShort(passphrase: string) {
+  if (passphrase === "") return fail({ code: "EmptyPassphrase" });
+  const minimum = fakeLimits.keyPasswordMinimum;
+  return [...passphrase].length < minimum ? fail({ code: "PassphraseTooShort", minimum }) : null;
+}
 
 /** As the back end names the file: no folders, not hidden, `.txt` at the end. */
 export function fakeKeyFileName(offered: string): string {
@@ -45,7 +64,8 @@ export const key_export = (({ accounts: state, runtime, phone }: FakeContext) =>
     saveAccountKey: async (accountRef: string, passphrase: string, fileName: string, title: string) =>
       whileOpen(() => {
         if (!state.find(accountRef)) return fail({ code: "UnknownAccount", accountRef });
-        if (passphrase === "") return fail({ code: "EmptyPassphrase" });
+        const refused = tooShort(passphrase);
+        if (refused) return refused;
         const name = fakeKeyFileName(fileName);
         if (!phone) return ok<KeyFileOutcome>({ type: "saved", fileName: name });
         const sheet = phone.share;
@@ -58,7 +78,7 @@ export const key_export = (({ accounts: state, runtime, phone }: FakeContext) =>
     /** Opens only its own copy; any other one is "made with another password". */
     openProtectedKey: async (text: string, password: string): Promise<ProtectedKeyOutcome> => {
       const copy = copyIn(text);
-      if (!/^ncryptsec1[ac-hj-np-z02-9]{50,300}$/.test(copy)) return { type: "notAKey" };
+      if (!protectedShape.test(copy)) return { type: "notAKey" };
       if (copy === fakeCostlyKey) return { type: "unsupported" };
       if (copy === fakeProtectedKey && password === fakeKeyPassword) return { type: "opened", nsec: fakeOpenedKey };
       return { type: "wrongPassword" };

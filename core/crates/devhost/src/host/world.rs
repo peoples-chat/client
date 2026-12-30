@@ -739,7 +739,17 @@ mod tests {
             .unwrap_or_else(|_| panic!("{what}"))
     }
 
-    /// The page signs up and starts a chat with Ana, who accepts it. The page's scope, Ana's, and the chat.
+    /// The private key NIP-19 gives as its example.
+    const NSEC: &str = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+
+    /// The key on the clipboard is pasted into the sign-in's form, and the form is left: whether the key was taken off
+    /// the clipboard.
+    async fn pasted_key_cleared(me: &Person) -> Result<Value, String> {
+        me.ask("key_paste_began", json!({})).await?;
+        me.ask("key_paste_made", json!({ "text": NSEC })).await?;
+        me.ask("key_form_left", json!({})).await
+    }
+
     async fn a_chat_with_ana(world: &World) -> (Value, Value, Value) {
         let (me, ana) = (&world.page, &world.others[0]);
         let ana_s = ana.account.clone().expect("Ana's account");
@@ -1669,23 +1679,29 @@ mod tests {
             let label = &created["account"]["label"];
 
             let copy = |text: &str| me.ask("copy_secret_text", json!({ "text": text }));
-            let count = || me.ask("pasted_key_generation", json!({}));
-            let clear = |count: &Value| me.ask("clear_pasted_key", json!({ "generation": count }));
-            assert_eq!(count().await, Ok(json!(0)));
+            let paste = || async {
+                me.ask("key_paste_began", json!({})).await.expect("begun");
+                me.ask("key_paste_made", json!({ "text": NSEC }))
+                    .await
+                    .expect("made");
+            };
+            let leave = || me.ask("key_form_left", json!({}));
             let copied = json!({ "type": "copied", "seconds": 120 });
-            assert_eq!(copy("nsec1first").await, Ok(copied.clone()));
-            let first = count().await.expect("a count");
-            assert_eq!(first, 1);
-            // Something else is copied since: the count is another, and nothing is taken off.
+            assert_eq!(copy(NSEC).await, Ok(copied.clone()));
+            paste().await;
+            // Something else is copied since the paste: nothing is taken off.
             assert_eq!(copy("nsec1second").await, Ok(copied));
-            assert_eq!(clear(&first).await, Ok(json!(false)));
-            let second = count().await.expect("a count");
-            assert_eq!(clear(&second).await, Ok(json!(true)));
-            // It is empty now.
-            let third = count().await.expect("a count");
-            assert_eq!(third, 3);
-            assert_eq!(clear(&third).await, Ok(json!(false)));
+            assert_eq!(leave().await, Ok(json!(false)));
+            paste().await;
+            assert_eq!(leave().await, Ok(json!(true)));
+            // It is empty now, and there is no paste any more.
+            assert_eq!(leave().await, Ok(json!(false)));
+            paste().await;
+            assert_eq!(leave().await, Ok(json!(false)));
 
+            // The shortest password of a key's protected copy is among the limits a page reads.
+            let limits = me.ask("limits", json!({})).await;
+            assert_eq!(limits, Ok(json!({ "keyPasswordMinimum": 12 })));
             let saving = json!({
                 "accountRef": label, "passphrase": "correct horse battery", "fileName": "My key",
                 "title": "Save your key",
@@ -1726,13 +1742,12 @@ mod tests {
             let me = &world.page;
             let (mine, _, group) = a_chat_with_ana(&world).await;
             let chat = json!({ "scopeId": mine, "groupIdHex": group });
-            let count = me.ask("pasted_key_generation", json!({})).await;
-            assert_eq!(count, Ok(Value::Null));
             let copied = me
-                .ask("copy_secret_text", json!({ "text": "nsec1first" }))
+                .ask("copy_secret_text", json!({ "text": NSEC }))
                 .await
                 .expect("an answer");
             assert_eq!(copied["type"], "copied", "{copied}");
+            assert_eq!(pasted_key_cleared(me).await, Ok(json!(false)));
 
             let draft = me
                 .ask("selected_message_draft", chat.clone())
@@ -1784,12 +1799,9 @@ mod tests {
                     .ask("create_identity", json!({ "profile": null }))
                     .await
                     .expect("an account");
-                let copied = me
-                    .ask("copy_secret_text", json!({ "text": "nsec1first" }))
-                    .await;
+                let copied = me.ask("copy_secret_text", json!({ "text": NSEC })).await;
                 assert_eq!(copied, Ok(json!({ "type": "copied", "seconds": 120 })));
-                let count = me.ask("pasted_key_generation", json!({})).await;
-                assert_eq!(count, Ok(if counts { json!(1) } else { Value::Null }));
+                assert_eq!(pasted_key_cleared(me).await, Ok(json!(counts)), "{phone}");
                 let saving = json!({
                     "accountRef": created["account"]["label"], "passphrase": "correct horse battery",
                     "fileName": "My key", "title": "Save your key",

@@ -18,6 +18,7 @@ pub use types::*;
 use std::{fs, future::Future, io, path::Path, sync::Arc};
 
 use marmot_app::{AccountSetupRequest, SignOutOptions};
+use unicode_segmentation::UnicodeSegmentation;
 use zeroize::Zeroizing;
 
 use self::roster::{AccountRoster, Change};
@@ -690,12 +691,25 @@ pub async fn reveal_nsec(
     .await
 }
 
+/// The shortest password a protected copy of a key takes, in characters as a reader counts them (the design's
+/// `m-key-export`; White Noise asks for none).
+pub const KEY_PASSWORD_MINIMUM: u32 = 12;
+
 /// The private key encrypted with a password (NIP-49).
 pub async fn export_encrypted_secret_key(
     open: &OpenRuntime,
     account_ref: String,
     passphrase: Zeroizing<String>,
 ) -> Result<SecretText, CommandError> {
+    // An empty one is MDK's to refuse, with its own answer.
+    let characters = passphrase
+        .graphemes(true)
+        .take(KEY_PASSWORD_MINIMUM as usize);
+    if !passphrase.is_empty() && characters.count() < KEY_PASSWORD_MINIMUM as usize {
+        return Err(CommandError::PassphraseTooShort {
+            minimum: KEY_PASSWORD_MINIMUM,
+        });
+    }
     let account = find(roster::read(open).await?, &account_ref)?;
     let runtime = open.runtime.clone();
     blocking(move || {

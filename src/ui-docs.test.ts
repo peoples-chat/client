@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pageParents } from "./features/settings/account/pageIds";
 import { settingsPages } from "./features/settings/account/pages";
-import { keyPasswordMinimum } from "./features/settings/account/rules";
+import { fakeLimits } from "./backend/fake/areas/app";
 import { en } from "./i18n/en";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -119,7 +119,7 @@ describe("docs/ui-decisions.md (#437)", () => {
   });
 
   it("says what the key export is now (29 to 31, since #976 and #1052)", () => {
-    expect(update(doc, 29)).toContain(`at least ${keyPasswordMinimum} characters, typed once`);
+    expect(update(doc, 29)).toContain(`at least ${fakeLimits.keyPasswordMinimum} characters, typed once`);
     expect(update(doc, 29)).toContain(english("accountSettings.password-helper"));
     expect(update(doc, 30)).toContain(`${english("accountSettings.key-file-name")}.txt`);
     expect(update(doc, 31)).toContain(english("accountSettings.copied-for-a-while"));
@@ -139,7 +139,7 @@ describe("docs/key-export.md (#437)", () => {
 
   it("names the file, the password rule and the two buttons as the build has them", () => {
     expect(doc).toContain(`\`${english("accountSettings.key-file-name")}.txt\``);
-    expect(doc).toContain(`at least ${keyPasswordMinimum} characters`);
+    expect(doc).toContain(`at least ${fakeLimits.keyPasswordMinimum} characters`);
     for (const key of [
       "accountSettings.save-as-file",
       "accountSettings.show-as-qr",

@@ -8,6 +8,7 @@ import type {
   AccountOnboarding,
   ChannelId,
   CommandError,
+  KeyInputFrom,
   OnboardingAction,
   OnboardingRelayRepair,
   OnboardingSnapshot,
@@ -20,6 +21,7 @@ import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { newKeys, npub } from "../fixtures";
+import { fakeKeyInput } from "./key_export";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
 
 type Failed = { status: "error"; error: CommandError | RuntimeError };
@@ -206,15 +208,34 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
     accounts.change(account.accountIdHex, { signedOut: true, running: false });
   };
 
+  // As the core's `PastedKeys`: the paste that put a private key in the field, with the clipboard's count at it; and
+  // as on an Apple system, a clear only while the count is the same (SensitiveClipboard).
+  let began: number | null = null;
+  let paste: { generation: number; nsec: string } | null = null;
+  /** The paste is used up. `nsec`: the key a sign-in began with, which clears only when it is the pasted one. */
+  const clearPasted = (nsec?: string) => {
+    const [pasted, { clipboard }] = [paste, state];
+    paste = null;
+    const mine = pasted !== null && (nsec === undefined || nsec.trim().toLowerCase() === pasted.nsec);
+    if (!mine || clipboard.changes !== pasted.generation || clipboard.text === null) return false;
+    clipboard.text = null;
+    clipboard.changes += 1;
+    return true;
+  };
+
   return {
-    // As on an Apple system: the clipboard's change count, and a clear only while it is the same (SensitiveClipboard).
-    pastedKeyGeneration: async (): Promise<number | null> => state.clipboard.changes,
-    clearPastedKey: async (generation: number) => {
-      const { clipboard } = state;
-      if (clipboard.changes !== generation || clipboard.text === null) return false;
-      clipboard.text = null;
-      clipboard.changes += 1;
-      return true;
+    classifyKeyInput: async (text: string, from: KeyInputFrom) => fakeKeyInput(text, from),
+    keyPasteBegan: async () => {
+      began = state.clipboard.changes;
+    },
+    keyPasteMade: async (text: string) => {
+      const input = fakeKeyInput(text, "field");
+      if (began !== null) paste = input.type === "privateKey" ? { generation: began, nsec: input.nsec } : null;
+      began = null;
+    },
+    keyFormLeft: async () => {
+      began = null;
+      return clearPasted();
     },
     listOnboarding: async () =>
       whileOpen(() =>
@@ -230,6 +251,8 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
     /** The fake cannot read keys: one is for the account whose setup was cancelled or reset, or else for a new one. */
     beginOnboarding: async (nsec: string) =>
       whileOpen(() => {
+        // The pasted key goes from the clipboard when the sign-in ends, however it ends.
+        clearPasted(nsec);
         if (!/^nsec1/i.test(nsec.trim())) return fail({ code: "InvalidIdentity", details: "not a private key" });
         const all = accounts.list().accounts;
         const back = all.filter((account) => account.signedOut && state.wasEnded(account.accountIdHex)).at(-1);

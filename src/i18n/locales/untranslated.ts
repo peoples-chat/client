@@ -461,6 +461,7 @@ export const untranslated: Missing = {
   "errors.consent-required": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.secret-not-found": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.empty-passphrase": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "errors.passphrase-too-short": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.encryption-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.io": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.signer-mismatch": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

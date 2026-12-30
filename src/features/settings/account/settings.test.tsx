@@ -945,6 +945,32 @@ describe("the keys", () => {
     expect(screen.getByTestId("show-key-qr").textContent).toBe("Show as a QR code");
   });
 
+  it("take the shortest password from the core, and none is long enough before it said", async () => {
+    const gate = createFakeBackend({ limits: async () => ({ keyPasswordMinimum: 14 }) });
+    const held = gate.hold("limits");
+    await openKeys(1, { backend: gate });
+    type("password", "a password that is long");
+    expect(screen.getByTestId("password").getAttribute("placeholder")).toBeNull();
+    for (const button of ["save-key-file", "show-key-qr"]) expect(screen.getByTestId(button)).toHaveProperty("disabled", true);
+    held.release();
+    await waitFor(() => expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", false));
+    expect(screen.getByTestId("password").getAttribute("placeholder")).toBe("At least 14 characters");
+    type("password", "thirteen char");
+    expect(screen.getByText("Use at least 14 characters. You need it to open the copy.")).toBeTruthy();
+    expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", true);
+  });
+
+  it("say what the core says of a password it refuses", async () => {
+    const backend = await openKeys(1);
+    backend.fail("saveAccountKey", { code: "PassphraseTooShort", minimum: 16 });
+    type("password", "long enough for the page");
+    await waitFor(() => expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", false));
+    press("save-key-file");
+    expect((await screen.findByTestId("export-error")).textContent).toBe(
+      "Use at least 16 characters. You need it to open the copy.",
+    );
+  });
+
   it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openKeys(1);
     // "Profile key", not "account key", in the export's name and the file's name (#1051).
