@@ -293,7 +293,7 @@ async fn signing_out_keeps_the_account() {
     let id = scope.id();
 
     let left = fixture.sign_out("alice").await.expect("sign out");
-    assert!(left.outcome.is_some());
+    assert!(left.signed_out && left.outcome.is_some());
     assert_eq!(left.next, AccountNext::Onboarding);
     assert_eq!(fixture.active(), None);
     assert!(fixture.session.scope(id).is_err());
@@ -304,7 +304,42 @@ async fn signing_out_keeps_the_account() {
     assert!(fixture.list().await.accounts[0].signed_out);
 
     let again = fixture.sign_out("alice").await.expect("sign out again");
-    assert!(again.outcome.is_none());
+    assert!(again.signed_out && again.outcome.is_none());
+    fixture.runtime.shut_down().await;
+}
+
+/// The file a picture was cut from, as the page hands it over.
+fn original() -> crate::people::originals::OriginalPicture {
+    use crate::people::originals::{Crop, CropOffset, OriginalPicture};
+    OriginalPicture {
+        data: "b3JpZ2luYWw=".to_owned(),
+        media_type: "image/jpeg".to_owned(),
+        crop: Crop {
+            side: 320.0,
+            zoom: 1.0,
+            offset: CropOffset { x: 0.0, y: 0.0 },
+        },
+        src: None,
+        pending: false,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_files_pictures_were_cut_from_stay_at_a_sign_out_and_all_go_with_an_account() {
+    use crate::people::originals::OriginalPictures;
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    fixture.add("bob");
+    let originals = OriginalPictures::in_folder(fixture.app_data.path());
+    let group = format!("group:{alice}");
+    originals.keep(&alice, &original()).expect("kept");
+    originals.keep(&group, &original()).expect("kept");
+
+    fixture.sign_out("bob").await.expect("sign out");
+    assert!(originals.kept(&alice).is_some() && originals.kept(&group).is_some());
+    // A group's cannot be told apart by account, so every one goes: nothing that was cut away stays behind.
+    assert!(fixture.remove("bob").await.expect("remove").removed);
+    assert!(originals.kept(&alice).is_none() && originals.kept(&group).is_none());
     fixture.runtime.shut_down().await;
 }
 
@@ -709,6 +744,8 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     let root = fixture.app_data.path().join("Marmot");
     std::fs::write(root.join("left-behind"), "x").expect("a file in the root");
     let lock = std::fs::metadata(root.join(MARMOT_ROOT_RUNTIME_LOCK_FILE)).expect("lock");
+    let originals = crate::people::originals::OriginalPictures::in_folder(fixture.app_data.path());
+    originals.keep(&alice, &original()).expect("kept");
     fixture.take_notices();
 
     let next = fixture
@@ -727,6 +764,7 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     // Nothing of either account, nor anything else that was in the folder.
     assert!(!fixture.has_secret(&alice) && !fixture.has_secret(&bob));
     assert!(!root.join("left-behind").exists());
+    assert!(originals.kept(&alice).is_none());
     let records = std::fs::read_dir(root.join("accounts"))
         .map(|entries| entries.count())
         .unwrap_or(0);

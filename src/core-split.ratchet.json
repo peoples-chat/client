@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13061,
+  "fakeLines": 13098,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
@@ -366,13 +366,13 @@
     "domain": [
       "src/app/session.ts",
       "src/backend/deviceSettings.ts",
+      "src/backend/originals.ts",
       "src/features/chats/ChatFilter.tsx",
       "src/features/conversation/actions/hiddenMessages.ts",
       "src/features/invites/invited.ts",
       "src/features/invites/joined.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
-      "src/features/onboarding/originalPhoto.ts",
       "src/features/onboarding/signUpDraft.ts",
       "src/features/profile/nicknames.ts",
       "src/features/radio/settingsCheck.ts",
@@ -382,7 +382,6 @@
     "domainKeys": [
       "marmot.activeAccountRef",
       "marmot.chooseProfileAfterSignOut",
-      "marmot.appDataErasurePending",
       "contacts.nicknamesByContactKey",
       "messages.hiddenMessageIdsByConversation",
       "invites.joinedChats",
@@ -555,6 +554,9 @@
     },
     "core/crates/domain/src/chats/people/fetch.rs": {
       "LOOKUPS": "How many name lookups run at a time in the process, whichever core asks."
+    },
+    "core/crates/domain/src/chats/people/originals.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/conversation/link_previews/settings.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."

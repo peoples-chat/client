@@ -8,7 +8,7 @@ import { fakeProtectedKey, tooShort } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
-export const accounts = (({ accounts: state, runtime, subscriptions, erased }: FakeContext) => {
+export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   /** As a lease of the runtime, which comes back from the background for what the user asked for. */
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
@@ -17,6 +17,11 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased }: F
     return answer();
   };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
+  /** As the core: the files pictures were cut from go with any account, the groups' too. */
+  const gone = (accountIdHex: string) => {
+    state.remove(accountIdHex);
+    kept.originals.clear();
+  };
 
   const add = (displayName: string | null) => {
     const used = new Set(state.list().accounts.map((account) => account.accountIdHex));
@@ -79,13 +84,13 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased }: F
           ? null
           : { keyPackagesDeleted: 1, keyPackageFailures: [], localCleanup: cleaned };
         state.change(account.accountIdHex, { signedOut: true, running: false });
-        return ok({ outcome, next: state.finish() });
+        return ok({ signedOut: true, outcome, next: state.finish() });
       }),
     removeAccount: async (accountRef: string) =>
       whileOpen(() => {
         const account = state.find(accountRef);
         const wiped = account && (!account.signedOut || account.unlinked);
-        if (account) state.remove(account.accountIdHex);
+        if (account) gone(account.accountIdHex);
         return ok({
           removed: true,
           outcome: wiped
@@ -105,13 +110,19 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased }: F
     removeAccountLocally: async (accountRef: string) =>
       whileOpen(() => {
         const account = state.find(accountRef);
-        if (account) state.remove(account.accountIdHex);
+        if (account) gone(account.accountIdHex);
         return ok({ removed: true, outcome: null, next: state.finish() });
       }),
+    // As the core: owed from the erase's start until the page says its own storage is empty too.
+    appDataErasurePending: async () => kept.erasing,
+    finishAppDataErasure: async () => {
+      kept.erasing = false;
+    },
     eraseAppData: async () => {
+      kept.erasing = true;
       // As the back end, which starts a runtime that failed: it needs one to remove the accounts.
       if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
-      for (const account of state.list().accounts) state.remove(account.accountIdHex);
+      for (const account of state.list().accounts) gone(account.accountIdHex);
       for (const reset of erased) reset();
       return ok(state.finish());
     },

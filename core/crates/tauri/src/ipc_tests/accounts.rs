@@ -113,6 +113,8 @@ fn accounts_are_driven_by_commands() {
             table::remove_account,
             table::remove_account_locally,
             table::erase_app_data,
+            table::app_data_erasure_pending,
+            table::finish_app_data_erasure,
             table::reveal_nsec,
             table::export_encrypted_secret_key,
             table::open_account_attention,
@@ -233,9 +235,21 @@ fn accounts_are_driven_by_commands() {
     let lock = core.app_lock();
     let shown = tauri::async_runtime::block_on(lock.set_hide_content(false)).expect("saved");
     assert!(!shown.hide_content);
+    assert_eq!(
+        call("app_data_erasure_pending", json!({})),
+        Ok(json!(false))
+    );
     let erased = call("erase_app_data", json!({})).expect("erase");
     assert_eq!(erased, json!({ "type": "onboarding" }));
     assert!(!settings.read().calls_enabled);
+    // It is owed until the page says it emptied what the web view keeps, also over a restart: the mark is in the file.
+    assert_eq!(call("app_data_erasure_pending", json!({})), Ok(json!(true)));
+    assert!(settings.erasing());
+    assert_eq!(call("finish_app_data_erasure", json!({})), Ok(Value::Null));
+    assert_eq!(
+        call("app_data_erasure_pending", json!({})),
+        Ok(json!(false))
+    );
     assert!(lock.state().hide_content);
     assert!(!root.join("left-behind").exists());
     assert!(

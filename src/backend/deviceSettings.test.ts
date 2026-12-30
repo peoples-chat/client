@@ -113,10 +113,13 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "marmot.appLock.enabled": "false",
       "marmot.appLock.gracePeriod": "60",
       "marmot.blockScreenshots": "true",
+      // That an erase of everything was begun, which the exit asks the core for (features/settings/account/exit.ts).
+      "marmot.appDataErasurePending": "true",
       // The page's own.
       "appearance.theme": "dark",
     });
     await followDeviceSettings(commands, storage);
+    expect(await commands.appDataErasurePending()).toBe(true);
     expect(deviceSettings()).toEqual({
       callsEnabled: true,
       defaultTimerSeconds: 86_400,

@@ -366,10 +366,17 @@ test("erasing everything", async ({ page }, testInfo) => {
   await expect(page.getByTestId("erase-failed")).toBeVisible();
   await shot(page, "erase-failed", testInfo);
   await shot942(page, "erase-failed", testInfo);
+  // The core remembers over a restart that an erase was begun (core/crates/domain/src/session/settings.rs); a page
+  // that is loaded again here has another back end. What 0.1.16 kept of it in the web view is handed over at a start,
+  // and the erase is owed again.
+  const owed = () => page.evaluate(() => localStorage.setItem("marmot.appDataErasurePending", "true"));
+  await owed();
   await page.reload();
   await expect(page.getByTestId("erase-failed")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("marmot.appDataErasurePending"))).toBeNull();
 
   // A read-only profile is erased like any other: Retry finishes the erasure.
+  await owed();
   await page.goto("/tests/browser/settings/index.html?readonly");
   await page.getByTestId("erase").click();
   await expect(page.getByTestId("welcome")).toBeVisible();

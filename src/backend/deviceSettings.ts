@@ -32,6 +32,8 @@ export const keptInTheWebView = [
   "marmot.appLock.enabled",
   "marmot.appLock.gracePeriod",
   "marmot.blockScreenshots",
+  // That an erase of everything was begun, which the exit waits for (features/settings/account/exit.ts).
+  "marmot.appDataErasurePending",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

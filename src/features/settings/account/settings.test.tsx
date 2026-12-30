@@ -20,8 +20,6 @@ import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
 import { backupOf, markBackedUp, markRealChat } from "./backup";
-import { erasurePendingKey } from "./exit";
-import { loadOriginal, saveOriginal } from "../../onboarding/originalPhoto";
 import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
@@ -277,15 +275,6 @@ describe("the profile page", () => {
     markRealChat(id(0));
     forgetAccount({ label: "emil", accountIdHex: id(0) });
     expect(backupOf(id(0))).toEqual({});
-  });
-
-  it("forgets the uncropped photos kept for re-cropping when the profile leaves the device, the groups' too", async () => {
-    const kept = { blob: new Blob(["uncropped"]), crop: { side: 200, zoom: 2, offset: { x: 0, y: 0 } }, src: null, pending: false };
-    await saveOriginal(id(0), kept);
-    await saveOriginal("group:abc", kept);
-    forgetAccount({ label: "emil", accountIdHex: id(0) });
-    expect(await loadOriginal(id(0))).toBeNull();
-    expect(await loadOriginal("group:abc")).toBeNull();
   });
 
   it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {
@@ -1149,6 +1138,7 @@ describe("signing out", () => {
       signOut: async () => ({
         status: "ok",
         data: {
+          signedOut: false,
           outcome: { keyPackagesDeleted: 0, keyPackageFailures: [], localCleanup: { completed: false, reason: "secret" } },
           next: { type: "stay" },
         },
@@ -1442,16 +1432,31 @@ describe("erasing everything", () => {
     );
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByTestId("erase-sheet")).toBeTruthy();
-    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+    // The core keeps that it was begun, and the web view nothing of it.
+    expect(await backend.commands.appDataErasurePending()).toBe(true);
+    expect(Object.keys(localStorage)).not.toContain("marmot.appDataErasurePending");
 
     cleanup();
-    const restarted = await open(2);
+    await open(2, { backend });
     expect(await screen.findByTestId("erase-failed")).toBeTruthy();
     expect(screen.queryByTestId("erase-input")).toBeNull();
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    expect(restarted.calls("eraseAppData")).toHaveLength(1);
-    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+    expect(backend.calls("eraseAppData")).toHaveLength(2);
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
+  });
+
+  it("is tried again after the update from 0.1.16, which kept in the web view that it was begun", async () => {
+    localStorage.setItem("marmot.appDataErasurePending", "true");
+    const backend = await open(2);
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(localStorage.getItem("marmot.appDataErasurePending")).toBeNull();
+    // Nothing else may begin while it is owed.
+    expect(screen.queryByTestId("erase-input")).toBeNull();
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect((await unwrap(backend.commands.listAccounts())).accounts).toEqual([]);
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
   });
 
   it("is offered with a read-only profile here too, and erases it", async () => {
@@ -1485,7 +1490,7 @@ describe("erasing everything", () => {
     press("erase");
     expect(await screen.findByTestId("erase-failed")).toBeTruthy();
     expect(localStorage.getItem(chatColourKey)).toBeNull();
-    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+    expect(await backend.commands.appDataErasurePending()).toBe(true);
 
     cleanup();
     broken = false;
@@ -1494,7 +1499,7 @@ describe("erasing everything", () => {
     expect(screen.getByTestId("erase").textContent).toBe("Retry");
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
   });
 
   it("can be thought better of", async () => {
@@ -1503,7 +1508,7 @@ describe("erasing everything", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("erase-sheet")).toBeNull();
     expect(backend.calls("eraseAppData")).toEqual([]);
-    expect(localStorage.getItem(erasurePendingKey)).toBeNull();
+    expect(await backend.commands.appDataErasurePending()).toBe(false);
   });
 });
 

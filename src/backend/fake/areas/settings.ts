@@ -20,10 +20,11 @@ const importedLock: Record<string, (value: string) => Partial<FakeLockSettings>>
   "marmot.appLock.gracePeriod": (value) => ({ graceSeconds: graces.includes(Number(value)) ? Number(value) : 0 }),
   "marmot.blockScreenshots": (value) => ({ hideContent: value !== "false" }),
 };
+const erasureKey = "marmot.appDataErasurePending";
 
 const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
-export const settings = (({ erased, lockHears }) => {
+export const settings = (({ erased, lockHears, kept: core }) => {
   let kept = untouched;
   erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
@@ -35,7 +36,8 @@ export const settings = (({ erased, lockHears }) => {
       return { status: "ok", data: kept };
     },
     importWebStorage: async (entries) => {
-      const taken = entries.filter(({ key }) => key in imported || key in importedLock);
+      const taken = entries.filter(({ key }) => key in imported || key in importedLock || key === erasureKey);
+      if (taken.some(({ key }) => key === erasureKey)) core.erasing = true;
       for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));

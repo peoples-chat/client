@@ -38,7 +38,7 @@ const idle: FollowAvailabilityRefreshStatus = {
   truncated: false,
 };
 
-export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
+export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext) => {
   const profiles = seedProfiles();
   const follows = new Map<string, Set<string>>();
   const refreshes = new Map<string, FollowAvailabilityRefreshStatus>();
@@ -129,7 +129,22 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
     });
   }
 
+  /** As the core's keys (chats/people/originals.rs): an account's id or `group:` and a group's, never anything else. */
+  const pictureKey = (key: string) => (/^(group:)?[0-9a-f]{1,128}$/i.test(key) ? key.toLowerCase() : null);
+
   return {
+    keepOriginalPicture: async (key, picture) => {
+      const name = pictureKey(key);
+      if (name) kept.originals.set(name, { ...picture, src: picture.src ?? null });
+      return name !== null;
+    },
+    originalPicture: async (key) => kept.originals.get(pictureKey(key) ?? "") ?? null,
+    originalPicturePublished: async (key, src) => {
+      const picture = kept.originals.get(pictureKey(key) ?? "");
+      if (picture?.pending) Object.assign(picture, { src, pending: false });
+    },
+    forgetOriginalPicture: async (key) => void kept.originals.delete(pictureKey(key) ?? ""),
+
     normalizeMemberRef: async (memberRef: string) => {
       const known = findPerson(memberRef);
       return known ? ok(known) : invalidIdentity;

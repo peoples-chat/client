@@ -10,6 +10,7 @@ use crate::{
     people::{
         self,
         directory::blocking,
+        originals::OriginalPictures,
         search::{self, SearchAggregate, SearchItem, UserSearchSource},
     },
     runtime::AppRuntime,
@@ -23,6 +24,7 @@ pub use crate::{
     error::CommandError,
     ids::MemberRef,
     ipc::U64Text,
+    people::originals::{Crop, CropOffset, OriginalPicture},
     people::{
         CachedIdentity, FollowAvailabilityPage, FollowAvailabilityRefreshStatus, GroupsWithPerson,
         KnownPerson, Nip05Verification, PersonProfile, RecipientResolution, UserSearchResult,
@@ -80,6 +82,21 @@ crate::api! { $ people as people_api;
     /// Uploads a picture (base64) for a profile, and answers with its address. Anybody can see it.
     async fn upload_profile_image(core, account_ref: String, data: String, media_type: String)
         -> Result<String, OpenError>;
+
+    /// Keeps the file a profile's or a group's picture was cut from, with the cut, on this device: the picture can be
+    /// framed again without choosing the file again. `key` is the account's id, or `group:` and the group's. What was
+    /// kept for it before goes. False when it was not kept. All of them go when an account leaves the device.
+    async fn keep_original_picture(core, key: String, picture: OriginalPicture) -> bool;
+
+    /// The file kept for `key`, with its cut. Null when none is.
+    async fn original_picture(core, key: String) -> Option<OriginalPicture>;
+
+    /// The cut picture that was on its way is published at `src`: the kept file is that picture's. Only the first
+    /// address is taken: a picture another device published since is not this file's.
+    async fn original_picture_published(core, key: String, src: String);
+
+    /// Forgets the file kept for `key`.
+    async fn forget_original_picture(core, key: String);
 
     /// The ids of everybody the account follows, as last known here.
     async fn account_follows(core, scope_id: U64Text) -> Result<Vec<String>, OpenError>;
@@ -298,6 +315,36 @@ pub async fn upload_profile_image(
         details: "the image server answered with an address that cannot be used".to_owned(),
     })?;
     Ok(url.into())
+}
+
+/// Reads or writes the files pictures were cut from, off the thread that answers the page. None without a folder for
+/// them, or when the work stopped.
+async fn originals<T: Send + 'static>(
+    core: &Core,
+    work: impl FnOnce(OriginalPictures) -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let pictures = OriginalPictures::in_folder(core.runtime().host().app_data()?);
+    tokio::task::spawn_blocking(move || work(pictures))
+        .await
+        .ok()
+        .flatten()
+}
+
+pub async fn keep_original_picture(core: &Core, key: String, picture: OriginalPicture) -> bool {
+    let kept = originals(core, move |pictures| pictures.keep(&key, &picture).ok());
+    kept.await.is_some()
+}
+
+pub async fn original_picture(core: &Core, key: String) -> Option<OriginalPicture> {
+    originals(core, move |pictures| pictures.kept(&key)).await
+}
+
+pub async fn original_picture_published(core: &Core, key: String, src: String) {
+    originals(core, move |pictures| pictures.published(&key, &src).ok()).await;
+}
+
+pub async fn forget_original_picture(core: &Core, key: String) {
+    originals(core, move |pictures| pictures.forget(&key).ok()).await;
 }
 
 pub async fn account_follows(core: &Core, scope_id: U64Text) -> Result<Vec<String>, OpenError> {

@@ -30,9 +30,17 @@ export const commands = {
 	removeAccountLocally: (accountRef: string, options?: InvokeOptions) => typedError<RemovedAccount_Serialize, OpenError>(__TAURI_INVOKE("remove_account_locally", { accountRef }, options)),
 	/**
 	 *  Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
-	 *  runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+	 *  runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure. From its start
+	 *  the erase is pending, also over a restart, until `finish_app_data_erasure`.
 	 */
 	eraseAppData: (options?: InvokeOptions) => typedError<AccountNext, OpenError>(__TAURI_INVOKE("erase_app_data", undefined, options)),
+	/**
+	 *  Whether an erase of everything was begun and is not finished (`AppDataErasureState`). While it is, nothing else
+	 *  may begin: the accounts that are left are not for use, and the erase is tried again.
+	 */
+	appDataErasurePending: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("app_data_erasure_pending", undefined, options),
+	/**  The erase is finished: `erase_app_data` answered, and the page has emptied what the web view keeps. */
+	finishAppDataErasure: (options?: InvokeOptions) => __TAURI_INVOKE<void>("finish_app_data_erasure", undefined, options),
 	/**  The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good. */
 	revealNsec: (accountRef: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("reveal_nsec", { accountRef }, options)),
 	/**  The private key encrypted with a password (NIP-49, `ncryptsec1…`). */
@@ -1066,6 +1074,21 @@ export const commands = {
 	publishUserProfile: (accountRef: string, profile: UserProfile_Deserialize, options?: InvokeOptions) => typedError<UserProfile_Serialize, OpenError>(__TAURI_INVOKE("publish_user_profile", { accountRef, profile }, options)),
 	/**  Uploads a picture (base64) for a profile, and answers with its address. Anybody can see it. */
 	uploadProfileImage: (accountRef: string, data: string, mediaType: string, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("upload_profile_image", { accountRef, data, mediaType }, options)),
+	/**
+	 *  Keeps the file a profile's or a group's picture was cut from, with the cut, on this device: the picture can be
+	 *  framed again without choosing the file again. `key` is the account's id, or `group:` and the group's. What was
+	 *  kept for it before goes. False when it was not kept. All of them go when an account leaves the device.
+	 */
+	keepOriginalPicture: (key: string, picture: OriginalPicture_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("keep_original_picture", { key, picture }, options),
+	/**  The file kept for `key`, with its cut. Null when none is. */
+	originalPicture: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<OriginalPicture_Serialize | null>("original_picture", { key }, options),
+	/**
+	 *  The cut picture that was on its way is published at `src`: the kept file is that picture's. Only the first
+	 *  address is taken: a picture another device published since is not this file's.
+	 */
+	originalPicturePublished: (key: string, src: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("original_picture_published", { key, src }, options),
+	/**  Forgets the file kept for `key`. */
+	forgetOriginalPicture: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("forget_original_picture", { key }, options),
 	/**  The ids of everybody the account follows, as last known here. */
 	accountFollows: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("account_follows", { scopeId }, options)),
 	/**  Whether the account follows somebody, as last known here. */
@@ -3929,6 +3952,19 @@ export type CreatedIdentity_Serialize = {
 	/**  What setup publishes. Not what was asked for when MDK resumed an earlier setup. */
 	profile: UserProfile_Serialize,
 	readiness: AccountSetupReadiness,
+};
+
+/**  Where a picture lies under the crop circle: scaled to cover a square of `side`, then zoomed, then moved. */
+export type Crop = {
+	side: number | null,
+	zoom: number | null,
+	offset: CropOffset,
+};
+
+/**  From the middle, in the crop square's pixels. */
+export type CropOffset = {
+	x: number | null,
+	y: number | null,
 };
 
 /**  What a new account's lists have, to restore them. */
@@ -7022,6 +7058,33 @@ export type OpenedSubscription<T> = {
 	snapshot: T,
 };
 
+/**  What is kept of one picture. */
+export type OriginalPicture = OriginalPicture_Serialize | OriginalPicture_Deserialize;
+
+/**  What is kept of one picture. */
+export type OriginalPicture_Deserialize = {
+	/**  The file as it was chosen, in base64. */
+	data: string,
+	mediaType: string,
+	crop: Crop,
+	/**  The address the cut picture was published at. None before it was published. */
+	src?: string | null,
+	/**  The cut picture is on its way: its address is still to come (`published`). */
+	pending: boolean,
+};
+
+/**  What is kept of one picture. */
+export type OriginalPicture_Serialize = {
+	/**  The file as it was chosen, in base64. */
+	data: string,
+	mediaType: string,
+	crop: Crop,
+	/**  The address the cut picture was published at. None before it was published. */
+	src: string | null,
+	/**  The cut picture is on its way: its address is still to come (`published`). */
+	pending: boolean,
+};
+
 /**  The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's. */
 export type OtherServers = OtherServers_Serialize | OtherServers_Deserialize;
 
@@ -8713,12 +8776,22 @@ export type SignedInAccount_Serialize = {
 export type SignedOutAccount = SignedOutAccount_Serialize | SignedOutAccount_Deserialize;
 
 export type SignedOutAccount_Deserialize = {
+	/**
+	 *  False when the cleanup stopped before the account was signed out: it is still signed in here, and signing out
+	 *  can be tried again.
+	 */
+	signedOut: boolean,
 	/**  None when another device had signed it out already. */
 	outcome?: SignOutOutcome_Deserialize | null,
 	next: AccountNext,
 };
 
 export type SignedOutAccount_Serialize = {
+	/**
+	 *  False when the cleanup stopped before the account was signed out: it is still signed in here, and signing out
+	 *  can be tried again.
+	 */
+	signedOut: boolean,
 	/**  None when another device had signed it out already. */
 	outcome: SignOutOutcome_Serialize | null,
 	next: AccountNext,

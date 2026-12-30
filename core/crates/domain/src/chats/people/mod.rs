@@ -6,6 +6,7 @@ use pc_rules::address;
 pub mod directory;
 mod fetch;
 mod nip05;
+pub mod originals;
 pub mod pictures;
 mod recipient;
 mod refresh;

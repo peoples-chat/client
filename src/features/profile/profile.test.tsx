@@ -14,7 +14,6 @@ import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople, ok } from
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
-import { forgetOriginals } from "../onboarding/originalPhoto";
 import { browserPhotos } from "../onboarding/photo";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
@@ -87,7 +86,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  forgetOriginals();
   act(() => toasts.dismiss());
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");

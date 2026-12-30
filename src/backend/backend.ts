@@ -225,6 +225,7 @@ export type {
   KeyInputFrom,
   KnownPerson_Serialize as KnownPerson,
   Limits,
+  OriginalPicture_Serialize as OriginalPicture,
   LinkChatProgress,
   LinkedDevice_Serialize as LinkedDevice,
   LinkedDeviceChat,

@@ -252,6 +252,9 @@ redact!(WipeOutcome);
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SignedOutAccount {
+    /// False when the cleanup stopped before the account was signed out: it is still signed in here, and signing out
+    /// can be tried again.
+    pub signed_out: bool,
     /// None when another device had signed it out already.
     pub outcome: Option<SignOutOutcome>,
     pub next: AccountNext,

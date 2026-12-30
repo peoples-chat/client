@@ -222,10 +222,16 @@ impl Accounts {
                 }
             }
         };
-        let change = Change::SignedOut(account.account_id_hex);
+        let change = Change::SignedOut(account.account_id_hex.clone());
         let list = self.roster.settle(&lease, change).await;
+        // MDK's cleanup can stop before the account is signed out: then it is still signed in, and can be tried again.
+        let signed_out = !list.is_signed_in(&account.account_id_hex);
         let next = self.finish(session, &list).await;
-        Ok(SignedOutAccount { outcome, next })
+        Ok(SignedOutAccount {
+            signed_out,
+            outcome,
+            next,
+        })
     }
 
     /// Removes an account and its data from this device. A signed-in one first leaves its chats, or leaves that to the
@@ -398,9 +404,9 @@ impl Accounts {
         Ok(())
     }
 
-    /// What this device keeps of an account outside MDK goes with it: its chats' notification modes here, and the
-    /// front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll` and the rest of White Noise's
-    /// `completeAccountExit` for a destructive exit.
+    /// What this device keeps of an account outside MDK goes with it: its chats' notification modes here, the files
+    /// pictures were cut from, and the front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll`
+    /// and the rest of White Noise's `completeAccountExit` for a destructive exit.
     fn forget(&self, runtime: &AppRuntime, account: &AccountItem) {
         if let Some(folder) = runtime.host().app_data() {
             // The modes of a file that cannot be written name chats that nothing here reads again.
@@ -408,6 +414,9 @@ impl Accounts {
             // Its invite tokens too: they could only ever accept chats of an account that is gone.
             let _ = crate::invites::InviteStore::in_folder(folder)
                 .clear_account(&account.account_id_hex);
+            // The files its pictures were cut from, and every group's, which no account can be told from: nothing
+            // the user cut away stays behind an account.
+            let _ = crate::people::originals::OriginalPictures::in_folder(folder).clear();
         }
         (self.notify)(Notice::Removed(AccountRemoved {
             label: account.label.clone(),
@@ -581,7 +590,8 @@ fn erase_files(app_data: &Path) -> io::Result<()> {
             _ => {}
         }
     }
-    Ok(())
+    // The files pictures were cut from: with no account left, none took them along.
+    crate::people::originals::OriginalPictures::in_folder(app_data).clear()
 }
 
 fn info(scope: &AccountScope) -> AccountScopeInfo {

@@ -85,6 +85,8 @@ struct Stored {
     #[serde(flatten)]
     settings: DeviceSettings,
     app_lock: LockSettings,
+    /// An erase of everything was begun, and is not finished (`AppDataErasureState`).
+    erasing: bool,
 }
 
 /// What to change: every field that is given, and nothing else.
@@ -134,7 +136,7 @@ pub struct WebStorageEntry {
 type Read = fn(&mut Stored, &str);
 
 /// The keys of the web view's storage whose values are the core's now, each read as the front end read it.
-const IMPORTED: [(&str, Read); 10] = [
+const IMPORTED: [(&str, Read); 11] = [
     ("calls.enabled", |stored, value| {
         stored.settings.calls_enabled = value == "true";
     }),
@@ -181,6 +183,10 @@ const IMPORTED: [(&str, Read); 10] = [
     }),
     ("marmot.blockScreenshots", |stored, value| {
         stored.app_lock.hide_content = value != "false";
+    }),
+    ("marmot.appDataErasurePending", |stored, _| {
+        // That the key was there said it, whatever it held.
+        stored.erasing = true;
     }),
 ];
 
@@ -284,12 +290,35 @@ impl SettingsStore {
         Ok(taken.into_iter().map(|entry| entry.key.clone()).collect())
     }
 
-    /// Every setting is as on a new device again: the file goes, as White Noise's `eraseAppData` resets its
-    /// preferences.
+    /// Whether an erase of everything was begun and is not finished. A file that cannot be read says none was.
+    pub fn erasing(&self) -> bool {
+        self.stored().erasing
+    }
+
+    /// An erase of everything begins, or is finished.
+    pub fn set_erasing(&self, erasing: bool) -> io::Result<()> {
+        if !erasing && !self.erasing() {
+            // Nothing to write: a device without a file keeps none.
+            return Ok(());
+        }
+        self.write(|stored| stored.erasing = erasing).map(drop)
+    }
+
+    /// Every setting is as on a new device again, as White Noise's `eraseAppData` resets its preferences: the file
+    /// goes. Only that an erase is under way stays, until the erase is finished.
     pub fn clear(&self) -> io::Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
         };
+        if self.erasing() {
+            let erasing = |stored: &mut Stored| {
+                *stored = Stored {
+                    erasing: true,
+                    ..Stored::default()
+                };
+            };
+            return self.write(erasing).map(drop);
+        }
         let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -368,6 +397,46 @@ mod tests {
         assert_eq!(store.read(), DeviceSettings::default());
         assert!(!folder.path().join(FILE_NAME).exists());
         SettingsStore::in_folder(None).clear().expect("no folder");
+    }
+
+    #[test]
+    fn an_erase_that_was_begun_stays_owed_over_a_restart_and_a_clear_until_it_is_finished() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        assert!(!store.erasing());
+        // Finishing none writes nothing.
+        store.set_erasing(false).expect("nothing to write");
+        assert!(!folder.path().join(FILE_NAME).exists());
+
+        let change = DeviceSettingsChange {
+            calls_enabled: Some(true),
+            ..DeviceSettingsChange::default()
+        };
+        store.change(change).expect("saved");
+        store.set_erasing(true).expect("marked");
+        assert!(SettingsStore::in_folder(Some(folder.path())).erasing());
+        assert!(store.read().calls_enabled);
+        // The erase makes the settings a new device's, and is still owed.
+        store.clear().expect("cleared");
+        assert_eq!(store.read(), DeviceSettings::default());
+        assert_eq!(store.lock(), LockSettings::default());
+        assert!(SettingsStore::in_folder(Some(folder.path())).erasing());
+        store.set_erasing(false).expect("finished");
+        assert!(!store.erasing());
+
+        // 0.1.16 kept the mark in the web view's storage: that the key was there said it.
+        let mark = [entry("marmot.appDataErasurePending", "true")];
+        assert_eq!(
+            store.import(&mark).expect("imported"),
+            ["marmot.appDataErasurePending"]
+        );
+        assert!(store.erasing());
+
+        // A core without a folder keeps no mark.
+        let nowhere = SettingsStore::in_folder(None);
+        assert!(nowhere.set_erasing(true).is_err());
+        nowhere.set_erasing(false).expect("nothing to write");
+        assert!(!nowhere.erasing());
     }
 
     #[test]

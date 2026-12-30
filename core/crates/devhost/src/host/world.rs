@@ -1732,6 +1732,58 @@ mod tests {
         });
     }
 
+    /// The file a picture was cut from is the core's to keep: a page hands it over with the cut, reads it again, and it
+    /// goes with an account that leaves the device.
+    #[test]
+    fn a_page_s_file_a_picture_was_cut_from_is_kept_by_the_core_and_goes_with_an_account() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let id = &created["account"]["accountIdHex"];
+            let picture = json!({
+                "data": "b3JpZ2luYWw=", "mediaType": "image/jpeg",
+                "crop": { "side": 320.0, "zoom": 1.5, "offset": { "x": -12.0, "y": 4.5 } },
+                "src": null, "pending": true,
+            });
+            let kept = |key: Value| me.ask("original_picture", json!({ "key": key }));
+            assert_eq!(kept(id.clone()).await, Ok(Value::Null));
+            let keeping = json!({ "key": id, "picture": picture });
+            assert_eq!(
+                me.ask("keep_original_picture", keeping).await,
+                Ok(json!(true))
+            );
+            assert_eq!(kept(id.clone()).await, Ok(picture.clone()));
+            // A key that names no account and no group keeps nothing.
+            let elsewhere = json!({ "key": "../elsewhere", "picture": picture });
+            assert_eq!(
+                me.ask("keep_original_picture", elsewhere).await,
+                Ok(json!(false))
+            );
+
+            let published = json!({ "key": id, "src": "https://example.com/me.jpg" });
+            me.ask("original_picture_published", published)
+                .await
+                .expect("written");
+            let now = kept(id.clone()).await.expect("kept");
+            assert_eq!(now["src"], "https://example.com/me.jpg");
+            assert_eq!(now["pending"], false);
+
+            let removed = me
+                .ask("remove_account_locally", json!({ "accountRef": id }))
+                .await
+                .expect("removed");
+            assert_eq!(removed["removed"], true);
+            assert_eq!(kept(id.clone()).await, Ok(Value::Null));
+            world.end().await;
+        });
+    }
+
     /// With "Always ask where to save" the save panel is asked for every file, and its user agrees to the name and the
     /// folder it offers. A computer that is no Mac does not count the changes of its clipboard.
     #[test]

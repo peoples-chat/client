@@ -216,6 +216,7 @@ export function createFakeBackend(
     calling,
     invites,
     erased: [],
+    kept: { erasing: false, originals: new Map() },
     lockSettings: fakeLockSettings(),
     owner,
     lockHears,
@@ -251,7 +252,12 @@ export function createFakeBackend(
     },
     emit,
     calls: <Name extends CommandName>(name: Name) => [...(calls.get(name) ?? [])] as Parameters<Commands[Name]>[],
-    fail: (name, error, times = 1) => failNext(name, times, () => fail(error)),
+    fail: (name, error, times = 1) =>
+      failNext(name, times, () => {
+        // As the core, which keeps that an erase was begun before anything of it can fail.
+        if (name === "eraseAppData") context.kept.erasing = true;
+        return fail(error);
+      }),
     refuse: (name, times = 1) =>
       failNext(name, times, () => {
         throw new Error("The back end refused the call.");
