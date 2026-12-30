@@ -2,7 +2,10 @@
 //! What a person of a scenario does, each a command of their core as their page would call it, and each done when the
 //! others' apps could know of it: a scenario's next step does not have to wait for the last.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -259,22 +262,65 @@ impl Person {
     }
 
     /// Makes a group with `members`, who are invited and have not answered.
+    ///
+    /// MDK makes a group without those whose relays did not answer its lookup in time, and says so only in what it
+    /// answers (`MemberResolutionStatus::Incomplete`). The lookup has seconds to spare on a machine with nothing else
+    /// to do and none on a loaded one, so they are invited again, as the group's maker would do it in the app.
     pub(super) async fn group(&self, name: &str, members: &[&Person]) -> Result<String, String> {
-        let members = members
-            .iter()
-            .map(|member| member.npub())
-            .collect::<Result<Vec<_>, _>>()?;
-        let create = json!({
-            "scopeId": self.scope().await?,
-            "name": name,
-            "memberRefs": members,
-            "options": { "description": null, "initialImage": null, "disappearingMessageSecs": 0 },
-        });
-        let made = self.ask("create_group", create).await?;
-        made["created"]["groupIdHex"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| format!("{} could not make the group {name}: {made}", self.name))
+        let tried_since = tokio::time::Instant::now();
+        let mut chat = None;
+        let mut waiting = members.to_vec();
+        loop {
+            let refs = waiting
+                .iter()
+                .map(|member| member.npub())
+                .collect::<Result<Vec<_>, _>>()?;
+            let outcomes = match &chat {
+                None => {
+                    let create = json!({
+                        "scopeId": self.scope().await?,
+                        "name": name,
+                        "memberRefs": refs,
+                        "options": { "description": null, "initialImage": null, "disappearingMessageSecs": 0 },
+                    });
+                    let mut made = self.ask("create_group", create).await?;
+                    chat = made["created"]["groupIdHex"].as_str().map(str::to_owned);
+                    made["memberOutcomes"].take()
+                }
+                Some(chat) => {
+                    let more = json!({ "memberRefs": refs, "initialAdminRefs": [] });
+                    let mut invited = self.in_chat(chat, "invite_members", more).await?;
+                    invited["invite"]["memberOutcomes"].take()
+                }
+            };
+            // In the order of the request.
+            let outcomes = outcomes.as_array().map_or(&[][..], Vec::as_slice);
+            let mut left_out = Vec::new();
+            for (at, member) in waiting.iter().enumerate() {
+                match outcomes
+                    .get(at)
+                    .and_then(|outcome| outcome["status"].as_str())
+                {
+                    Some("selected") => {}
+                    Some("incomplete") if tried_since.elapsed() < REACHED_WITHIN => {
+                        left_out.push(*member);
+                    }
+                    why => {
+                        return Err(format!(
+                            "{} could not add {} to the group {name}: {}",
+                            self.name,
+                            member.name,
+                            why.unwrap_or("nothing said")
+                        ));
+                    }
+                }
+            }
+            if left_out.is_empty() {
+                return chat
+                    .ok_or_else(|| format!("{} could not make the group {name}", self.name));
+            }
+            waiting = left_out;
+        }
     }
 
     /// The chat as the person's chat list has it, once it is there.
@@ -293,11 +339,17 @@ impl Person {
 
     /// Accepts the invitation to a chat, once it is there.
     pub(super) async fn accept(&self, chat: &str) -> Result<(), String> {
+        // What the last try was refused with says why, when it never happens.
+        let refused = Mutex::new(String::new());
         until(
-            || format!("{} accepting an invitation", self.name),
+            || {
+                let why = refused.lock().map(|why| why.clone()).unwrap_or_default();
+                format!("{} accepting an invitation ({why})", self.name)
+            },
             || async {
-                self.in_chat(chat, "accept_group_invite", json!({}))
-                    .await
+                let accepted = self.in_chat(chat, "accept_group_invite", json!({})).await;
+                accepted
+                    .map_err(|why| refused.lock().map(|mut last| *last = why))
                     .ok()
             },
         )
