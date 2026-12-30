@@ -89,6 +89,16 @@ export function notificationText(text: NotificationText, t: Translate = current)
       return t("notificationText.voice-call");
     case "videoCall":
       return t("notificationText.video-call");
+    case "incomingCall":
+      return t("calls.incoming-call");
+    case "appVoiceCall":
+      return t("calls.kind-voice");
+    case "appVideoCall":
+      return t("calls.kind-video");
+    case "contactInRange":
+      return t("radio.in-range-title", { name: text.name ?? t("radio.in-range-someone") });
+    case "sendByRadio":
+      return t("radio.in-range-body");
   }
 }
 

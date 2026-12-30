@@ -28,7 +28,6 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         MessagesExpired => "messagesExpired",
         AttachmentPermissionChanged => "attachmentPermissionChanged",
         UpdateStatusChanged => "updateStatusChanged",
-        RadioContactInRange => "radioContactInRange",
         CodeLinkChanged => "codeLinkChanged",
         OutgoingMediaChanged => "outgoingMediaChanged",
         MediaPickChosen => "mediaPickChosen",
@@ -106,6 +105,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 30);
+        assert_eq!(seen, 29);
     }
 }

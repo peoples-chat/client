@@ -298,7 +298,7 @@ mod tests {
     /// Alice and a group of hers, over a running runtime and a relay in this process.
     struct Home {
         _turn: tokio::sync::MutexGuard<'static, ()>,
-        _app_data: tempfile::TempDir,
+        app_data: tempfile::TempDir,
         _relay: MockRelay,
         runtime: AppRuntime,
         alice: String,
@@ -337,7 +337,7 @@ mod tests {
                 .expect("group");
             Self {
                 _turn: turn,
-                _app_data: app_data,
+                app_data,
                 _relay: relay,
                 runtime,
                 alice: account.account_id_hex,
@@ -439,6 +439,8 @@ mod tests {
         // A computer's core is given the same two, and its page is.
         let due: Arc<Mutex<Vec<String>>> = Arc::default();
         let heard = Arc::clone(&due);
+        let titles: Arc<Mutex<Vec<String>>> = Arc::default();
+        let named = Arc::clone(&titles);
         let about = AppInfo {
             version: "1.0.0".to_owned(),
             mdk_version: "1.0.0".to_owned(),
@@ -446,8 +448,8 @@ mod tests {
         };
         let sink = Arc::new(move |event: CoreEvent| {
             if let CoreEvent::DesktopNotificationDue(due) = event {
-                let route = due.presentation.route;
-                heard.lock().expect("due").push(route.group_id_hex);
+                named.lock().expect("titles").push(due.title.english());
+                heard.lock().expect("due").push(due.identifier);
             }
         });
         let computer = Core::builder(home.runtime.clone(), about, sink)
@@ -466,9 +468,61 @@ mod tests {
             due.lock().expect("due").len() == 2
         })
         .await;
-        let group = home.group.as_str();
-        assert_eq!(*due.lock().expect("due"), [group, group]);
+        // A contact within radio range is the computer's to tell, by the name the account gave them; a phone, which
+        // pairs no radio, has no notice of it.
+        let contact = crate::notify::fixtures::ALICE;
+        let names = crate::people::nicknames::Nicknames::in_folder(home.app_data.path());
+        let me = receiver().account_id_hex;
+        names.set(&me, contact, "Ali").expect("kept");
+        let arrival = crate::radio::InRange {
+            contact: contact.to_uppercase(),
+            chat_id: None,
+        };
+        notices.contact_in_range(receiver(), arrival);
+        until("the page is given the contact in range", || {
+            due.lock().expect("due").len() == 3
+        })
+        .await;
+        let told = due.lock().expect("due").clone();
+        assert!(told[0].ends_with(&home.group), "{told:?}");
+        let call = crate::notify::calls::missed_call_identifier(
+            &receiver().account_ref,
+            &missed().call_id,
+        );
+        assert_eq!(told[1], call);
+        assert_eq!(told[2], format!("radio-in-range:{me}:{contact}"));
+        assert_eq!(
+            *titles.lock().expect("titles").last().expect("a title"),
+            "Ali is within radio range"
+        );
         assert!(system.shown().len() == 2, "nothing more on the phone");
+
+        // Not while the account's notifications are off: the next that is told is the one after they are on again.
+        let open = home.runtime.lease().expect("lease").runtime.clone();
+        let label = home.label.clone();
+        let switch = move |on: bool| {
+            open.set_local_notifications_enabled(&label, on)
+                .expect("the switch");
+        };
+        let arrives = |contact: &str| crate::radio::InRange {
+            contact: contact.to_owned(),
+            chat_id: None,
+        };
+        switch(false);
+        notices.contact_in_range(receiver(), arrives(contact));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        switch(true);
+        notices.contact_in_range(receiver(), arrives(fixtures::ME));
+        until("the page is given the next contact in range", || {
+            due.lock().expect("due").len() == 4
+        })
+        .await;
+        let told = due.lock().expect("due").clone();
+        assert_eq!(told[3], format!("radio-in-range:{me}:{}", fixtures::ME));
+        assert_eq!(
+            *titles.lock().expect("titles").last().expect("a title"),
+            "A contact is within radio range"
+        );
         home.runtime.shut_down().await;
     }
 

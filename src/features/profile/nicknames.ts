@@ -1,87 +1,67 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Shared/ContactNicknameStore.swift, whitenoise-ios/whitenoise-ios/Core/
 // AppState+Profiles.swift (contactNicknameOwner) and whitenoise-mac/whitenoise-mac/Core/WorkspaceState+ContactNicknames.swift
-// Names an account gives to others. Only on this device, and never published.
-import { useLayoutEffect, useSyncExternalStore } from "react";
+// Names an account gives to others. Only on this device, and never published. The core keeps them
+// (core/crates/domain/src/chats/people/nicknames.rs) and removes them with their account; this is the page's copy.
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { useSession } from "../../app/context";
-import { deviceStorage } from "../../app/session";
-import { personName } from "../chats/text";
+import type { Commands } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
+import { handedOver } from "../../backend/deviceSettings";
 
-export const nicknamesKey = "contacts.nicknamesByContactKey";
+type Source = Pick<Commands, "nicknames" | "setNickname" | "importWebStorage">;
+/** By the account that gave the names, then by whom it named: both ids in lowercase. */
+type Book = Awaited<ReturnType<Commands["nicknames"]>>;
 
-const part = (raw: string) => {
-  const id = raw.trim().toLowerCase();
-  return id === "" || id.includes(":") ? null : id;
-};
-
-/** `null` for what names nobody. A separator inside would make one pair look like another. */
-export function nicknameKey(owner: string, contact: string): string | null {
-  const [ownerPart, contactPart] = [part(owner), part(contact)];
-  return ownerPart === null || contactPart === null ? null : `${ownerPart}:${contactPart}`;
-}
+const part = (raw: string) => raw.trim().toLowerCase();
 
 /** Whose nicknames count for a contact: the active account's, but none for one of this device's own accounts. */
 export function nicknameOwner(active: string | null, local: readonly string[], contact: string): string | null {
-  const id = contact.trim().toLowerCase();
+  const id = part(contact);
   if (!active || id === "") return null;
   return local.some((own) => own.toLowerCase() === id) ? null : active;
 }
 
-const storage = deviceStorage();
 const listeners = new Set<() => void>();
 let version = 0;
 let current: { active: string | null; local: readonly string[] } = { active: null, local: [] };
-let read: { raw: string | null; names: Readonly<Record<string, unknown>> } = { raw: null, names: {} };
+/** The page's copy of what the core keeps, which every screen reads at once. */
+let book: Book = {};
+let source: Source | null = null;
+/** How many times the core was asked: an answer to an earlier question is older than what is shown. */
+let asked = 0;
 
 function notify() {
   version += 1;
   for (const listener of [...listeners]) listener();
 }
 
-/** What is stored; it is only parsed again when it is another text. */
-function stored(): Readonly<Record<string, unknown>> {
-  const raw = storage.getItem(nicknamesKey);
-  if (raw !== read.raw) {
-    let names: unknown = null;
-    try {
-      names = JSON.parse(raw ?? "{}");
-    } catch {
-      // Nothing that could be read is no nicknames.
-    }
-    read = { raw, names: typeof names === "object" && names !== null ? { ...names } : {} };
-  }
-  return read.names;
-}
-
-function write(names: Record<string, unknown>) {
-  if (Object.keys(names).length === 0) storage.removeItem(nicknamesKey);
-  else storage.setItem(nicknamesKey, JSON.stringify(names));
+function show(names: Book) {
+  book = names;
   notify();
 }
 
-/** Made safe again: what is stored could have been changed. */
+/**
+ * Reads the names from this back end, which then is the one a new name goes to. What 0.1.16 kept in the web view is
+ * handed over first. A back end that does not answer leaves the page with what it has.
+ */
+export async function followNicknames(commands: Source): Promise<void> {
+  if (source !== commands) book = {};
+  source = commands;
+  asked += 1;
+  const mine = asked;
+  try {
+    await handedOver(commands);
+    const names = await commands.nicknames();
+    if (mine === asked && source === commands) show(names);
+  } catch {
+    // Nothing to tell: a person is shown under their own name.
+  }
+}
+
+/** What an account of this device calls somebody, as the core keeps it: made safe there. */
 export function storedNickname(owner: string, contact: string): string | null {
-  const key = nicknameKey(owner, contact);
-  const name = key === null ? null : stored()[key];
-  return typeof name === "string" ? personName(name) : null;
-}
-
-/** Nothing that is left of a name removes the nickname. */
-export function storeNickname(raw: string, owner: string, contact: string) {
-  const key = nicknameKey(owner, contact);
-  if (key === null) return;
-  const { [key]: _, ...names } = stored();
-  const name = personName(raw);
-  write(name === null ? names : { ...names, [key]: name });
-}
-
-/** The account is gone, and its names for others with it. */
-export function clearNicknames(owner: string) {
-  const id = part(owner);
-  if (id === null) return;
-  const names = Object.entries(stored());
-  const left = names.filter(([key]) => !key.startsWith(`${id}:`));
-  if (left.length < names.length) write(Object.fromEntries(left));
+  return book[part(owner)]?.[part(contact)] ?? null;
 }
 
 /** The active account, and all of this device. */
@@ -101,10 +81,20 @@ export function nicknameOf(contact: string | null | undefined): string | null {
   return owner === null ? null : storedNickname(owner, contact);
 }
 
-/** For the active account. */
-export function setNickname(raw: string, contact: string) {
+/**
+ * For the active account. Nothing that is left of a name removes the nickname. Shown when the core has it; false when
+ * the core did not keep it.
+ */
+export async function setNickname(raw: string, contact: string): Promise<boolean> {
   const owner = currentNicknameOwner(contact);
-  if (owner !== null) storeNickname(raw, owner, contact);
+  if (owner === null || source === null) return false;
+  const commands = source;
+  asked += 1;
+  const mine = asked;
+  const answered = await commands.setNickname(owner, contact, raw).catch(() => null);
+  if (answered?.status !== "ok") return false;
+  if (mine === asked && source === commands) show(answered.data);
+  return true;
 }
 
 const subscribe = (listener: () => void) => {
@@ -117,11 +107,16 @@ const subscribe = (listener: () => void) => {
 /** Draws the component again when a nickname changes. The number is another one then, for what is kept between drawings. */
 export const useNicknames = (): number => useSyncExternalStore(subscribe, () => version);
 
-/** Once, at the root: says whose nicknames they are, and draws everything again when one changes. */
+/**
+ * Once, at the root: says whose nicknames they are, reads them from the core, and draws everything again when one
+ * changes. The core leaves out this device's own accounts as it last listed them, so it is asked again when they change.
+ */
 export function useNicknameAccounts() {
+  const { commands } = useBackend();
   const { accounts, activeAccountRef } = useSession();
   const active = accounts.find(({ accountRef }) => accountRef === activeAccountRef)?.accountIdHex ?? null;
   const local = accounts.map(({ accountIdHex }) => accountIdHex).join();
   useLayoutEffect(() => setNicknameAccounts(active, local === "" ? [] : local.split(",")), [active, local]);
+  useEffect(() => void followNicknames(commands), [commands, local]);
   useNicknames();
 }

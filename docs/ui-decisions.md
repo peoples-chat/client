@@ -1029,7 +1029,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #254 (reviewer), #909.
 
 ### 107. Text of notifications
-- **Built:** notifications on phones are in English only. Times inside previews show as `2026-12-02 14:05 UTC`, whatever the user's time zone. Senders are named by profile name or short npub, never by nickname.
+- **Built:** notifications on phones are in English only. Times inside previews show as `2026-12-02 14:05 UTC`, whatever the user's time zone. Senders are named by the account's nickname for them, else by profile name or short npub.
 - **White Noise:** iOS uses the device's language, locale and time zone.
 - **Design:** not drawn.
 - **Question for Brian:** acceptable for now?

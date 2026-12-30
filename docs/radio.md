@@ -828,12 +828,12 @@ on and no relay is reachable (the internet as reach counts it, [above](#reach-pa
 while the internet is up is used up, and the internet going later while the contact stays in range tells nothing.
 **Nothing goes on the air for it:** the path only listens ([what the app sends](#what-the-app-sends-and-when-52)).
 
-**The notice.** The path calls its `on_contact_in_range` hook, which the account's scope points at `radio::notice`: it
-sends the page `radioContactInRange { accountIdHex, contactIdHex, groupIdHex }`. On a computer the page
-(`DesktopIntegration`, `src/features/radio/inRangeNotice.ts`) names the contact (the account's nickname, else the name this
-device knows, else "A contact"), says "{name} is within radio range / You can send them short texts by radio while the
-internet is down", and shows it through `showDesktopNotification`, one per contact under the id
-`radio-in-range:{account}:{contact}`. Not shown while the account's notifications are off. A click brings the window to
+**The notice.** The path calls its `on_contact_in_range` hook, which the account's scope points at the core's notices
+(`notify::notices`). On a computer the core (`notify::desktop_follow::contact_in_range`) names the contact (the
+account's nickname, else the name this device knows, else "A contact") and gives the page `desktopNotificationDue`
+with "{name} is within radio range / You can send them short texts by radio while the internet is down", which the page
+words and shows through `showDesktopNotification`, one per contact under the id `radio-in-range:{account}:{contact}`.
+Not told while the account's notifications are off. A click brings the window to
 the front.
 
 **Left out:** (phones pair over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and
@@ -885,8 +885,8 @@ is the same code as MDK's notifications:
   ([below](#the-radio-in-the-background-on-an-iphone-1069)). The notifying code is the same; nothing here is Android's
   only.
 
-**Left out:** a radio text received while the app was closed (a radio is heard only while the app runs), the sender's
-picture, and the user's nickname for the sender (the page's, as for MDK's notifications on a phone).
+**Left out:** a radio text received while the app was closed (a radio is heard only while the app runs), and the
+sender's picture.
 
 **Tests.** `radio::path` (`a_radio_text_is_handed_on_to_be_notified_once`, also when the same packet comes again;
 `a_radio_text_whose_relay_copy_came_first_is_not_handed_on`); `notify::radio` (the update, the mark in each preview mode,

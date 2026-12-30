@@ -13,7 +13,7 @@ import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { unwrap } from "../../../backend/call";
 import { hiddenMessages, hideMessage } from "../../conversation/actions/hiddenMessages";
-import { storedNickname, storeNickname } from "../../profile/nicknames";
+import { storedNickname } from "../../profile/nicknames";
 import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
@@ -1272,17 +1272,20 @@ describe("wiping", () => {
   it("forgets what the app kept of the profile, and nothing of another profile", async () => {
     const group = "ab".repeat(16);
     const contact = "cd".repeat(32);
+    const backend = createFakeBackend();
     for (const index of [0, 1]) {
       hideMessage(id(index), group, "11".repeat(32));
-      storeNickname(`Name ${index}`, id(index), contact);
+      await backend.commands.setNickname(id(index), contact, `Name ${index}`);
       setDeveloperMode(id(index), true);
     }
-    await openSettings(2);
+    await openSettings(2, { backend });
+    await waitFor(() => expect(storedNickname(id(1), contact)).toBe("Name 1"));
     await fill("Emil Dahl");
     press("leave-confirm");
     await screen.findByTestId("profile-selection");
     expect([0, 1].map((index) => hiddenMessages(id(index), group).size)).toEqual([0, 1]);
-    expect([0, 1].map((index) => storedNickname(id(index), contact))).toEqual([null, "Name 1"]);
+    // The names an account gave go with it in the core, and the page reads them again.
+    await waitFor(() => expect([0, 1].map((index) => storedNickname(id(index), contact))).toEqual([null, "Name 1"]));
     expect([0, 1].map((index) => developerMode(id(index)))).toEqual([false, true]);
   });
 

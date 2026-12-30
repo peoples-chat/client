@@ -45,7 +45,7 @@ another account meanwhile, or the page was replaced.
 | --- | --- | --- |
 | `accountsChanged` | `{ list }` | An account was added, removed, signed in or signed out, here or by another device |
 | `accountScopeChanged` | `{ scope }` | A command above or an unlink changed the active account: a new one, the same one in a new scope after a failed change, or none when it was left. Not sent for `activateAccountScope` and `deactivateAccountScope`, which answer their caller |
-| `accountRemoved` | `{ label, accountIdHex }` | An account left the device by any of the three commands. Rust has forgotten its chats' notification modes; the app root forgets the front end's keys for it (`forgetAccount`: hidden messages, nicknames, developer mode) |
+| `accountRemoved` | `{ label, accountIdHex }` | An account left the device by any of the three commands. Rust has forgotten its chats' notification modes and the names it gave to others; the app root forgets the front end's keys for it (`forgetAccount`: hidden messages, developer mode) |
 
 ## Who chooses the active account
 

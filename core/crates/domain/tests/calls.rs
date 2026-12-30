@@ -884,7 +884,9 @@ mod phone {
     /// Whether `name` is how the system's screen may name `peer` at `client`: by the name this device knows them by,
     /// or by a short npub while it knows none yet. Never by their key.
     async fn names(name: &str, client: &Client, peer: &Client) -> bool {
-        let known = pc_domain::calls::notice::known_name(client.owner(), peer.account()).await;
+        let known =
+            pc_domain::calls::notice::known_name(client.owner(), client.account(), peer.account())
+                .await;
         let short_npub = name.starts_with("npub1") && name.contains('…') && name.len() < 30;
         name != peer.account() && (known.as_deref() == Some(name) || short_npub)
     }
@@ -1152,6 +1154,149 @@ mod phone {
                 }
             );
             bob_phone.holds(false).await;
+        })
+        .await;
+    }
+}
+
+/// A computer's core, its window in front or behind, and the notifications it gives its page to word.
+mod computer {
+    use std::sync::{Arc, Mutex};
+
+    use pc_domain::{
+        Core,
+        api::{
+            app::AppInfo, calls as commands, notifications::set_notification_preview_mode,
+            people::set_nickname, subscriptions::activate_account_scope,
+        },
+        calls::fake_media::FakeMedia,
+        notify::NotificationPreviewMode,
+        ports::{CoreEvent, desktop::testing::Scripted},
+    };
+
+    use super::*;
+
+    /// A call that rings while the window is not in front is told by the system, once, under the id its missed call
+    /// gets: at once when it starts ringing behind the window, else when the window goes behind while it rings. The
+    /// preview mode decides whether it names the caller, who is named as the account named them; with "Notify me
+    /// about calls" off nothing is told. The page words it and decides nothing.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_call_that_rings_while_the_window_is_not_in_front_is_told_once() {
+        scenario(async {
+            let relay = TestRelay::start().await;
+            let alice = Client::with_account(&relay).await;
+            let bob = Client::with_account(&relay).await;
+            let group = hex(&group_of_two(&alice, &bob).await);
+            let about = AppInfo {
+                version: "1.0.0".into(),
+                mdk_version: "1.0.0".into(),
+                mdk_commit: "0000000".into(),
+            };
+            // What the page is given: the id, and the English of the title and the body.
+            let due: Arc<Mutex<Vec<[String; 3]>>> = Arc::default();
+            let heard = Arc::clone(&due);
+            let events = Arc::new(move |event: CoreEvent| {
+                if let CoreEvent::DesktopNotificationDue(due) = event {
+                    let words = [due.identifier, due.title.english(), due.body.english()];
+                    heard.lock().expect("due").push(words);
+                }
+            });
+            let core = Core::builder(bob.owner().clone(), about, events)
+                .desktop_shell(Arc::new(Scripted::default()))
+                .media_engine(FakeMedia::network().engine())
+                .build();
+            core.start();
+            let scope = activate_account_scope(&core, bob.account().to_owned())
+                .await
+                .expect("the account's scope")
+                .scope_id;
+            let bob_calls =
+                commands::service(scope, core.runtime(), core.session()).expect("calls");
+            let alice_calls = calls_of(&alice);
+            let id_of = |call_id: &str| format!("call:{}:{call_id}", bob_calls.account().0);
+            // The notices of calls that ring: a missed call's has other words.
+            let rings = || -> Vec<[String; 3]> {
+                let rang = |words: &&[String; 3]| {
+                    words[2] == "Incoming call" || words[2].starts_with("peoples.chat ")
+                };
+                let due = due.lock().expect("due");
+                due.iter().filter(rang).cloned().collect()
+            };
+            let said = |words: [&str; 3]| words.map(str::to_owned);
+
+            // It rings with the window in front: nothing. The window goes behind while it rings: told, in the words
+            // of a device that never chose what to show. In front and behind again: not again.
+            core.focus_changed(true);
+            let first = alice_calls
+                .start_call(&group, false)
+                .await
+                .expect("start")
+                .call_id;
+            wait_for(&bob_calls, &first, CallState::Ringing).await;
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            assert_eq!(rings(), Vec::<[String; 3]>::new());
+            core.focus_changed(false);
+            wait_until("the ringing call is told", || rings().len() == 1).await;
+            let generic = said([&id_of(&first), "peoples.chat", "Incoming call"]);
+            assert_eq!(rings(), std::slice::from_ref(&generic));
+            core.focus_changed(true);
+            core.focus_changed(false);
+            // Alice stops it: the missed call is told under the same id, and replaces it where the system can.
+            alice_calls.end_call(&first).await.expect("end");
+            let missed = said([&id_of(&first), "peoples.chat", "Missed call"]);
+            wait_until("the missed call is told", || {
+                due.lock().expect("due").contains(&missed)
+            })
+            .await;
+            assert_eq!(rings(), std::slice::from_ref(&generic), "once");
+
+            // The device shows who it is, and Bob named Alice: a call that starts ringing behind the window is told at
+            // once, by that name.
+            set_notification_preview_mode(&core, NotificationPreviewMode::SenderOnly)
+                .await
+                .expect("the choice");
+            let named = set_nickname(
+                &core,
+                bob.account().to_owned(),
+                alice.account().to_owned(),
+                "Ali".to_owned(),
+            );
+            named.await.expect("the name");
+            let second = alice_calls
+                .start_call(&group, true)
+                .await
+                .expect("start")
+                .call_id;
+            wait_until("the second call is told", || rings().len() == 2).await;
+            let by_name = said([&id_of(&second), "Ali", "peoples.chat video call"]);
+            assert_eq!(rings()[1], by_name);
+            alice_calls.end_call(&second).await.expect("end");
+            wait_for(&bob_calls, &second, ended("user_hangup")).await;
+
+            // "Notify me about calls" off: the next call rings in the app only. On again: the one after it is told.
+            let choices = pc_domain::notify::state::store(bob.owner()).expect("the choices");
+            choices
+                .set_call_notifications(bob.account(), false)
+                .expect("write the choice");
+            let quiet = alice_calls
+                .start_call(&group, false)
+                .await
+                .expect("start")
+                .call_id;
+            wait_for(&bob_calls, &quiet, CallState::Ringing).await;
+            alice_calls.end_call(&quiet).await.expect("end");
+            wait_for(&bob_calls, &quiet, ended("user_hangup")).await;
+            choices
+                .set_call_notifications(bob.account(), true)
+                .expect("write the choice");
+            let last = alice_calls
+                .start_call(&group, false)
+                .await
+                .expect("start")
+                .call_id;
+            wait_until("the last call is told", || rings().len() == 3).await;
+            let told = said([&id_of(&last), "Ali", "peoples.chat voice call"]);
+            assert_eq!(rings(), [generic, by_name, told]);
         })
         .await;
     }

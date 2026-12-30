@@ -33,7 +33,6 @@ mod collect_tests;
 #[doc(hidden)]
 pub mod fake_state;
 mod inbox;
-pub mod notice;
 #[cfg(test)]
 mod on_air_tests;
 pub mod overlay;

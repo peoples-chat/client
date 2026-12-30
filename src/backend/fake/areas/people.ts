@@ -38,6 +38,16 @@ const idle: FollowAvailabilityRefreshStatus = {
   truncated: false,
 };
 
+/** One line of at most 80 characters, or no name: the core makes it safe besides (pc-rules' text.rs). */
+export function nameGiven(names: FakeContext["kept"]["names"], owner: string, contact: string, raw: string) {
+  const name = raw.split(/\s+/u).filter(Boolean).join(" ").slice(0, 80);
+  const given = names.get(owner) ?? new Map<string, string>();
+  if (name === "") given.delete(contact);
+  else given.set(contact, name);
+  if (given.size > 0) names.set(owner, given);
+  else names.delete(owner);
+}
+
 export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext) => {
   const profiles = seedProfiles();
   const follows = new Map<string, Set<string>>();
@@ -129,6 +139,13 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     });
   }
 
+  const ownIds = () => accounts.list().accounts.map(({ accountIdHex }) => accountIdHex.toLowerCase());
+  /** As the core (chats/people/nicknames.rs): every name, without those for this device's own accounts. */
+  const nicknameBook = () => {
+    const shown = [...kept.names].map(([owner, names]) => [owner, [...names].filter(([contact]) => !ownIds().includes(contact))] as const);
+    return Object.fromEntries(shown.filter(([, names]) => names.length > 0).map(([owner, names]) => [owner, Object.fromEntries(names)]));
+  };
+
   /** As the core's keys (chats/people/originals.rs): an account's id or `group:` and a group's, never anything else. */
   const pictureKey = (key: string) => (/^(group:)?[0-9a-f]{1,128}$/i.test(key) ? key.toLowerCase() : null);
 
@@ -144,6 +161,13 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
       if (picture?.pending) Object.assign(picture, { src, pending: false });
     },
     forgetOriginalPicture: async (key) => void kept.originals.delete(pictureKey(key) ?? ""),
+
+    nicknames: async () => nicknameBook(),
+    setNickname: async (accountIdHex, contactIdHex, name) => {
+      const [owner, contact] = [accountIdHex.trim().toLowerCase(), contactIdHex.trim().toLowerCase()];
+      if (!ownIds().includes(contact)) nameGiven(kept.names, owner, contact, name);
+      return { status: "ok", data: nicknameBook() };
+    },
 
     normalizeMemberRef: async (memberRef: string) => {
       const known = findPerson(memberRef);

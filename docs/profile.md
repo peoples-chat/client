@@ -23,7 +23,8 @@ sheet over what is there. The title of a chat with one person does that.
 - `nicknameOf(accountIdHex)` goes before every published name where a name is shown. Never put it into anything that is
   sent. The whole app is drawn again when one changes (`useNicknameAccounts` in `App.tsx`); what is kept in a `useMemo` needs
   `useNicknames()` among its dependencies.
-- They are the active account's, in the device's storage, and go when the account is deleted. Signing out keeps them.
+- They are the account's, kept by the core on this device (`chats/people/nicknames.rs`; the page has a copy to draw
+  from), and go when the account leaves the device. Signing out keeps them. Notifications name a sender by them.
 - This device's own accounts have none.
 
 ## Rules of the own profile

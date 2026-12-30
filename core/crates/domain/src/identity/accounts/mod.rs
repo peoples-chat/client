@@ -87,6 +87,11 @@ impl Accounts {
 
     /// The accounts. An active account that is not signed in is left: another device unlinked it while nobody heard of
     /// it, or a switch to it was under way when it was signed out or removed.
+    /// The ids of this device's accounts, signed in or not, as the page was last told (`list`).
+    pub async fn listed_ids(&self) -> Vec<String> {
+        self.roster.listed_ids().await
+    }
+
     pub async fn list(
         &self,
         runtime: &AppRuntime,
@@ -405,7 +410,7 @@ impl Accounts {
     }
 
     /// What this device keeps of an account outside MDK goes with it: its chats' notification modes here, the files
-    /// pictures were cut from, and the front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll`
+    /// pictures were cut from, its names for others, and the front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll`
     /// and the rest of White Noise's `completeAccountExit` for a destructive exit.
     fn forget(&self, runtime: &AppRuntime, account: &AccountItem) {
         if let Some(folder) = runtime.host().app_data() {
@@ -417,6 +422,9 @@ impl Accounts {
             // The files its pictures were cut from, and every group's, which no account can be told from: nothing
             // the user cut away stays behind an account.
             let _ = crate::people::originals::OriginalPictures::in_folder(folder).clear();
+            // Its names for others. What the accounts that stay call it is theirs.
+            let _ = crate::people::nicknames::Nicknames::in_folder(folder)
+                .forget(&account.account_id_hex);
         }
         (self.notify)(Notice::Removed(AccountRemoved {
             label: account.label.clone(),
@@ -583,8 +591,12 @@ async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), Co
 /// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
 fn erase_files(app_data: &Path) -> io::Result<()> {
     storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
-    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`.
-    for file in [notify::FILE_NAME, crate::link_previews::SETTINGS_FILE] {
+    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, and the names given to others.
+    for file in [
+        notify::FILE_NAME,
+        crate::link_previews::SETTINGS_FILE,
+        crate::people::nicknames::FILE_NAME,
+    ] {
         match fs::remove_file(app_data.join(file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}

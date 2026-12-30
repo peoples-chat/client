@@ -165,12 +165,13 @@ pub struct InRange {
     pub chat_id: Option<String>,
 }
 
-/// What the app does when a contact comes within radio range: in the app, a local notification (radio/notice.rs).
+/// What the app does when a contact comes within radio range: in the app, a notification on a computer
+/// (notify/desktop_follow.rs).
 /// Nothing goes on the air for it.
 pub type ContactInRange = Arc<dyn Fn(InRange) + Send + Sync>;
 
 /// What the app does with a text the radio brought that MDK doesn't have yet: in the app, the notification of a message
-/// (radio/notice.rs, #1047).
+/// (notify/notices.rs, #1047).
 pub type TextReceived = Arc<dyn Fn(&ReceivedText) + Send + Sync>;
 
 /// What the app does when the radio starts or stops carrying the messages ([`RadioPath::carries_messages`]): in the app,

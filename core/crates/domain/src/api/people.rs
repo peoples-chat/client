@@ -10,6 +10,7 @@ use crate::{
     people::{
         self,
         directory::blocking,
+        nicknames::Nicknames,
         originals::OriginalPictures,
         search::{self, SearchAggregate, SearchItem, UserSearchSource},
     },
@@ -24,12 +25,14 @@ pub use crate::{
     error::CommandError,
     ids::MemberRef,
     ipc::U64Text,
+    people::nicknames::NicknameBook,
     people::originals::{Crop, CropOffset, OriginalPicture},
     people::{
         CachedIdentity, FollowAvailabilityPage, FollowAvailabilityRefreshStatus, GroupsWithPerson,
         KnownPerson, Nip05Verification, PersonProfile, RecipientResolution, UserSearchResult,
         UserSearchState,
     },
+    session::settings::SettingsError,
     subscriptions::{OpenError, OpenedSubscription},
 };
 
@@ -97,6 +100,16 @@ crate::api! { $ people as people_api;
 
     /// Forgets the file kept for `key`.
     async fn forget_original_picture(core, key: String);
+
+    /// The names the accounts of this device gave to others, by the account's id and then by the person's, in
+    /// lowercase hex. They are on this device only and never published, and go with the account that gave them. None is
+    /// in it for one of this device's own accounts, as they were last listed.
+    async fn nicknames(core) -> NicknameBook;
+
+    /// From now on `account_id_hex` calls `contact_id_hex` what is left of `name` once it is made safe; nothing left
+    /// removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
+    async fn set_nickname(core, account_id_hex: String, contact_id_hex: String, name: String)
+        -> Result<NicknameBook, SettingsError>;
 
     /// The ids of everybody the account follows, as last known here.
     async fn account_follows(core, scope_id: U64Text) -> Result<Vec<String>, OpenError>;
@@ -345,6 +358,42 @@ pub async fn original_picture_published(core: &Core, key: String, src: String) {
 
 pub async fn forget_original_picture(core: &Core, key: String) {
     originals(core, move |pictures| pictures.forget(&key).ok()).await;
+}
+
+/// Reads or writes the names given to others, off the thread that answers the page. Without a folder for them there
+/// are none, and none can be kept.
+async fn names<T: Send + 'static>(
+    core: &Core,
+    work: impl FnOnce(Nicknames) -> std::io::Result<T> + Send + 'static,
+) -> std::io::Result<T> {
+    let nowhere = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let store = Nicknames::in_folder(core.runtime().host().app_data().ok_or_else(nowhere)?);
+    tokio::task::spawn_blocking(move || work(store))
+        .await
+        .map_err(std::io::Error::other)?
+}
+
+pub async fn nicknames(core: &Core) -> NicknameBook {
+    let own = core.accounts().listed_ids().await;
+    let book = names(core, move |store| Ok(store.snapshot().book(&own)));
+    book.await.unwrap_or_default()
+}
+
+pub async fn set_nickname(
+    core: &Core,
+    account_id_hex: String,
+    contact_id_hex: String,
+    name: String,
+) -> Result<NicknameBook, SettingsError> {
+    let own = core.accounts().listed_ids().await;
+    let book = names(core, move |store| {
+        let contact = contact_id_hex.trim();
+        if !own.iter().any(|id| id.eq_ignore_ascii_case(contact)) {
+            store.set(&account_id_hex, contact, &name)?;
+        }
+        Ok(store.snapshot().book(&own))
+    });
+    Ok(book.await?)
 }
 
 pub async fn account_follows(core: &Core, scope_id: U64Text) -> Result<Vec<String>, OpenError> {

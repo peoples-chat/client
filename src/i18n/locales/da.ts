@@ -2140,6 +2140,7 @@ export const da: Translation = {
   "profile.set-nickname": "Angiv kaldenavn",
   "profile.edit-nickname": "Rediger kaldenavn",
   "profile.nickname-hint": "Kun du kan se det, og kun på denne enhed. Fjerner du det, vises personens profilnavn igen.",
+  "profile.nickname-not-saved": "Kaldenavnet kunne ikke gemmes. Prøv igen.",
   "profile.remove": "Fjern",
   "profile.save": "Gem",
   "profile.follow-failed": "Kunne ikke opdatere, om du følger",

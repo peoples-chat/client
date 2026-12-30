@@ -12,7 +12,7 @@ import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Button, Dialog, EmptyState, ErrorState, Icon, ListRow, LoadingState, Sheet, Spinner, TextField } from "../../ui";
+import { Button, Dialog, EmptyState, ErrorState, Icon, ListRow, LoadingState, Sheet, Spinner, TextField, toasts } from "../../ui";
 import { type ChatScope, useChatRow, useChatScope } from "../chats/useChats";
 import { ChatNotificationsRow } from "../notifications/ChatNotifications";
 import { personName } from "../chats/text";
@@ -258,7 +258,11 @@ export function NicknameRow({ accountIdHex, published }: { accountIdHex: string;
           key={owner}
           nickname={nickname}
           published={published}
-          onSave={(text) => setNickname(text, accountIdHex)}
+          onSave={(text) =>
+            void setNickname(text, accountIdHex).then((kept) => {
+              if (!kept) toasts.error({ title: t("profile.nickname-not-saved") });
+            })
+          }
           onClose={() => setEditing(false)}
         />
       )}

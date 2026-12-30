@@ -14,7 +14,7 @@ import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp as makeSignUp } from "../onboarding/signUp";
-import { storeNickname } from "../profile/nicknames";
+import { followNicknames } from "../profile/nicknames";
 import { backendAccounts } from "../settings/account/rules";
 import { desktopLabels, menuState } from "./menu";
 import { wordNotification } from "./words";
@@ -54,6 +54,12 @@ const presentation = (changes: Partial<NotificationPresentation> = {}): Notifica
   ...changes,
 });
 
+/** What the core gives the page of it when it is due: its id and its two texts. */
+const due = () => {
+  const { identifier, title, body } = presentation();
+  return { identifier, title, body };
+};
+
 const shell = () => screen.getByTestId("shell");
 
 beforeEach(() => {
@@ -68,18 +74,18 @@ afterEach(() => {
 });
 
 describe("a notification's words", () => {
-  it("are the language's, with the receiving account's nickname for the sender", () => {
+  // The names in it are chosen by the core, the receiving account's nickname for the sender first
+  // (core/crates/domain/src/notify/desktop.rs): the page words it and puts no name of its own in.
+  it("are the language's, with the names the core chose", async () => {
     expect(wordNotification(presentation(), t)).toEqual({
       identifier: "foreground-chat:2:me:g1",
       title: "Climbers",
-      body: expect.stringContaining("see you at the wall"),
+      body: "Alice: see you at the wall",
     });
-    storeNickname("Rope buddy", id(0), alice);
-    const named = wordNotification(presentation(), t);
-    expect(named.body).toContain("Rope buddy");
-    expect(named.body).not.toContain("Alice");
-    // Another account's nickname is not this one's.
-    expect(wordNotification(presentation({ accountIdHex: id(1) }), t).body).toContain("Alice");
+    const backend = createFakeBackend();
+    await backend.commands.setNickname(id(0), alice, "Rope buddy");
+    await followNicknames(backend.commands);
+    expect(wordNotification(presentation(), t).body).toBe("Alice: see you at the wall");
   });
 
   it("of a generic notification name nobody", () => {
@@ -98,7 +104,7 @@ describe("notifications on a computer", () => {
     const backend = open();
     await screen.findByTestId("shell");
     await waitFor(() => expect(backend.calls("setDesktopLabels").length).toBeGreaterThan(0));
-    act(() => backend.emit("desktopNotificationDue", { presentation: presentation() }));
+    act(() => backend.emit("desktopNotificationDue", due()));
     await waitFor(() => expect(backend.calls("showDesktopNotification")).toHaveLength(1));
     const [shown] = backend.calls("showDesktopNotification")[0] ?? [];
     expect(shown).toMatchObject({ identifier: "foreground-chat:2:me:g1", title: "Climbers" });
@@ -109,14 +115,14 @@ describe("notifications on a computer", () => {
       showDesktopNotification: async () => ({ status: "error", error: { code: "notificationFailed" } }),
     });
     await screen.findByTestId("shell");
-    act(() => backend.emit("desktopNotificationDue", { presentation: presentation() }));
+    act(() => backend.emit("desktopNotificationDue", due()));
     expect(await screen.findByText(t("desktop.notification-failed"))).toBeTruthy();
   });
 
   it("are not the page's business on a phone", async () => {
     const backend = open({}, fakePhone());
     await screen.findByTestId("shell");
-    act(() => backend.emit("desktopNotificationDue", { presentation: presentation() }));
+    act(() => backend.emit("desktopNotificationDue", due()));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(backend.calls("showDesktopNotification")).toHaveLength(0);
     expect(backend.calls("setDesktopLabels")).toHaveLength(0);

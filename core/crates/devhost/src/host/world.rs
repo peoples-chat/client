@@ -1784,6 +1784,68 @@ mod tests {
         });
     }
 
+    /// The names an account gives to others are the core's to keep: what 0.1.16 kept in the web view is taken over, a
+    /// page reads and sets them, and they go with the account.
+    #[test]
+    fn the_names_given_to_others_are_kept_by_the_core_and_go_with_the_account() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let id = created["account"]["accountIdHex"]
+                .as_str()
+                .expect("an id")
+                .to_owned();
+            me.ask("list_accounts", json!({})).await.expect("listed");
+            let (ana, bo) = ("aa".repeat(32), "bb".repeat(32));
+            assert_eq!(me.ask("nicknames", json!({})).await, Ok(json!({})));
+
+            // Its own account has no nickname, whoever gave it one.
+            let kept = json!({
+                format!("{id}:{ana}"): " Ana  B ", format!("{id}:{id}"): "Me",
+            });
+            let entries = json!({ "entries": [
+                { "key": "contacts.nicknamesByContactKey", "value": kept.to_string() },
+                { "key": "appearance.theme", "value": "dark" },
+            ] });
+            assert_eq!(
+                me.ask("import_web_storage", entries).await,
+                Ok(json!(["contacts.nicknamesByContactKey"]))
+            );
+            let mine = |names: Value| json!({ id.clone(): names });
+            assert_eq!(
+                me.ask("nicknames", json!({})).await,
+                Ok(mine(json!({ ana.clone(): "Ana B" })))
+            );
+
+            let named = json!({ "accountIdHex": id, "contactIdHex": bo, "name": "Bo\nfrom work" });
+            assert_eq!(
+                me.ask("set_nickname", named).await,
+                Ok(mine(
+                    json!({ ana.clone(): "Ana B", bo.clone(): "Bo from work" })
+                ))
+            );
+            let unnamed = json!({ "accountIdHex": id, "contactIdHex": ana, "name": " " });
+            assert_eq!(
+                me.ask("set_nickname", unnamed).await,
+                Ok(mine(json!({ bo.clone(): "Bo from work" })))
+            );
+
+            let removed = me
+                .ask("remove_account_locally", json!({ "accountRef": id }))
+                .await
+                .expect("removed");
+            assert_eq!(removed["removed"], true);
+            assert_eq!(me.ask("nicknames", json!({})).await, Ok(json!({})));
+            world.end().await;
+        });
+    }
+
     /// With "Always ask where to save" the save panel is asked for every file, and its user agrees to the name and the
     /// folder it offers. A computer that is no Mac does not count the changes of its clipboard.
     #[test]

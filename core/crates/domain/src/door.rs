@@ -753,6 +753,10 @@ impl Core {
             .tell(CoreEvent::AppFocusChanged(AppFocusChanged { focused }));
         // The chat on screen is quiet only while the window has the focus (`notify::desktop`).
         self.0.desktop.app_active.store(focused, Ordering::SeqCst);
+        // A call that rings is told once the window is not in front.
+        if !focused && self.0.desktop_shell.is_some() {
+            desktop_follow::tell_rings(self);
+        }
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }

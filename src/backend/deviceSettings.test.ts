@@ -115,11 +115,14 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "marmot.blockScreenshots": "true",
       // That an erase of everything was begun, which the exit asks the core for (features/settings/account/exit.ts).
       "marmot.appDataErasurePending": "true",
+      // The names given to others, which the page's copy of them asks the core for (features/profile/nicknames.ts).
+      "contacts.nicknamesByContactKey": JSON.stringify({ "aa:bb": "Bestie" }),
       // The page's own.
       "appearance.theme": "dark",
     });
     await followDeviceSettings(commands, storage);
     expect(await commands.appDataErasurePending()).toBe(true);
+    expect(await commands.nicknames()).toEqual({ aa: { bb: "Bestie" } });
     expect(deviceSettings()).toEqual({
       callsEnabled: true,
       defaultTimerSeconds: 86_400,

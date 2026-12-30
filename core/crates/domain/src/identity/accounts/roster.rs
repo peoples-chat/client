@@ -66,6 +66,13 @@ impl AccountRoster {
         self.changing.try_lock().ok()
     }
 
+    /// The ids of the accounts as they were last listed. None before the first list.
+    pub async fn listed_ids(&self) -> Vec<String> {
+        let installed = self.installed.lock().await;
+        let ids = installed.accounts.iter();
+        ids.map(|account| account.account_id_hex.clone()).collect()
+    }
+
     /// Reads and installs the list. A failed read installs nothing.
     pub async fn reload(&self, open: &OpenRuntime) -> Result<AccountList, CommandError> {
         let mut installed = self.installed.lock().await;

@@ -124,6 +124,17 @@ pub enum NotificationText {
     VoiceCall,
     /// "Video call".
     VideoCall,
+    /// "Incoming call": a call rings, and the generic preview mode does not say whose (board 1.7.2).
+    IncomingCall,
+    /// "peoples.chat voice call": a call rings.
+    AppVoiceCall,
+    /// "peoples.chat video call".
+    AppVideoCall,
+    /// "{name} is within radio range", and "A contact is within radio range" of somebody this device has no name for
+    /// (#1046; White Noise has no radio).
+    ContactInRange { name: Option<String> },
+    /// "You can send them short texts by radio while the internet is down."
+    SendByRadio,
 }
 
 /// The app's name, as `src/i18n/en/app.ts` has it.
@@ -198,6 +209,16 @@ impl NotificationText {
             Self::MissedCall => "Missed call".to_owned(),
             Self::VoiceCall => "Voice call".to_owned(),
             Self::VideoCall => "Video call".to_owned(),
+            Self::IncomingCall => "Incoming call".to_owned(),
+            Self::AppVoiceCall => format!("{APP_NAME} voice call"),
+            Self::AppVideoCall => format!("{APP_NAME} video call"),
+            Self::ContactInRange { name } => format!(
+                "{} is within radio range",
+                name.as_deref().unwrap_or("A contact")
+            ),
+            Self::SendByRadio => {
+                "You can send them short texts by radio while the internet is down.".to_owned()
+            }
         }
     }
 }
@@ -258,6 +279,23 @@ mod tests {
                 "9 more messages",
             ),
             (NotificationText::NewMessages { count: 3 }, "3 new messages"),
+            (NotificationText::IncomingCall, "Incoming call"),
+            (NotificationText::AppVoiceCall, "peoples.chat voice call"),
+            (NotificationText::AppVideoCall, "peoples.chat video call"),
+            (
+                NotificationText::ContactInRange {
+                    name: Some("Ali".into()),
+                },
+                "Ali is within radio range",
+            ),
+            (
+                NotificationText::ContactInRange { name: None },
+                "A contact is within radio range",
+            ),
+            (
+                NotificationText::SendByRadio,
+                "You can send them short texts by radio while the internet is down.",
+            ),
             (
                 NotificationText::ByRadio {
                     text: Box::new(NotificationText::Person {

@@ -13,7 +13,7 @@ use pc_domain::{
     identity::{accounts, devices, linking},
     media,
     ports::{CoreEvent, EventSink},
-    radio, updates,
+    updates,
 };
 
 /// An event whose payload an area defines without Tauri. tauri-specta's `Event` can be implemented here only for a type
@@ -57,7 +57,6 @@ named! {
     media::write::outbox::OutgoingMediaChanged => "outgoing-media-changed",
     media::share::MediaPickChosen => "media-pick-chosen",
     media::share::ShareReceived => "share-received",
-    radio::notice::RadioContactInRange => "radio-contact-in-range",
     updates::UpdateStatusChanged => "update-status-changed",
     devices::events::DevicesChanged => "devices-changed",
     devices::events::DeviceUnlinked => "device-unlinked",
@@ -131,13 +130,6 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
             CoreEvent::AppLockChanged(payload) => tell(app, payload),
             CoreEvent::LinkOpened(payload) => tell(app, payload),
-            // The page shows it as a notification (#1046), on a computer: only a computer can pair a radio.
-            CoreEvent::RadioContactInRange(payload) => {
-                // Said by the systems' names: Tauri's build script gives the name `desktop` to the app's crate only.
-                if cfg!(not(any(target_os = "android", target_os = "ios"))) {
-                    tell(app, payload);
-                }
-            }
         }
     }
 }
@@ -192,6 +184,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 30);
+        assert_eq!(seen, 29);
     }
 }

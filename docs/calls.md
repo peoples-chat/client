@@ -930,10 +930,12 @@ allowing it needs a person at System Settings.
 - **"Notify me about calls"** (board 1.8.8, Settings › Notifications › Calls): the account's choice, on until turned off,
   kept in `notification-preferences.json` beside the device's notification choices (`calls_off`, forgotten when the
   account signs out). Commands `callNotifications` and `setCallNotifications`. Shown only in a build that can make calls.
-- **A call that rings while a computer's window is behind others** (board 1.7.2): the page shows a system notification
-  with `showDesktopNotification` (`src/features/calls/incomingNotice.ts`), once per call: the caller's name and
-  "peoples.chat voice call", or "peoples.chat" and "Incoming call" in the generic preview mode. A click brings the window
-  to the front, where the incoming call screen is.
+- **A call that rings while a computer's window is behind others** (board 1.7.2): the core follows each account's calls
+  (`calls/notice.rs`) and tells of a ringing one once, when it starts ringing while the window is not in front or when
+  the window goes behind while it rings (`notify/calls.rs`, `notify/desktop_follow.rs`): the caller's name (the
+  account's nickname for them first) and "peoples.chat voice call", or "peoples.chat" and "Incoming call" in the generic
+  preview mode. The page words it (`desktopNotificationDue`) and shows it. A click brings the window to the front, where
+  the incoming call screen is.
 - **A missed call**, on every platform: an incoming call that rang here and ended without being taken because it rang
   out (`timeout`) or the caller stopped it (`user_hangup`), the page machine's `missed` (`calls/missed.rs`). The back
   end follows each account's calls from their start (`calls/notice.rs`) and hands each missed call to the notifications

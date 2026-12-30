@@ -1006,6 +1006,7 @@ export const untranslated: Missing = {
   "polls.votes-visible": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "profile.npub": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "profile.view-photo": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "profile.nickname-not-saved": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "profile.adding": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "profile.saved": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "profile.address": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

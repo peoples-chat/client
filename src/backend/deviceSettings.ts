@@ -34,6 +34,8 @@ export const keptInTheWebView = [
   "marmot.blockScreenshots",
   // That an erase of everything was begun, which the exit waits for (features/settings/account/exit.ts).
   "marmot.appDataErasurePending",
+  // The names given to others, which their copy on the page waits for (features/profile/nicknames.ts).
+  "contacts.nicknamesByContactKey",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

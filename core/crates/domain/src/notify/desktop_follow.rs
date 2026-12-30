@@ -14,21 +14,24 @@ use std::{
 use marmot_app::{NotificationTrigger, NotificationUpdate};
 
 use super::{
+    calls::incoming_call_notice,
     desktop::{
-        ChatState, DesktopNotificationDue, DesktopNotificationOpened, Reads, Scheduled,
-        ShownNotification, chat_verdict,
+        ChatState, DesktopNotificationOpened, Reads, Scheduled, ShownNotification, chat_verdict,
     },
-    radio::Receiver,
+    preferences::PreferencesSnapshot,
+    radio::{Receiver, in_range_notice},
     state as notify_state,
 };
 use crate::{
     Core,
-    calls::missed::MissedCall,
+    calls::{missed::MissedCall, notice::known_name},
     executor,
+    people::nicknames,
     ports::{
         CoreEvent,
         desktop::{DesktopShell, OnClicked},
     },
+    radio::InRange,
     session::desktop::{DesktopError, DesktopErrorCode, lock},
     subscriptions::{Received, SubscriptionSource},
 };
@@ -83,6 +86,7 @@ async fn consider(core: &Core, update: NotificationUpdate, by_radio: bool) {
     let (Ok(lease), Ok(store)) = (runtime.lease(), notify_state::store(runtime)) else {
         return;
     };
+    let names = nicknames::snapshot_of(runtime);
     let read = executor::spawn_blocking(move || {
         let open = &lease.runtime;
         let enabled = open
@@ -113,6 +117,7 @@ async fn consider(core: &Core, update: NotificationUpdate, by_radio: bool) {
             local_notifications_enabled: enabled,
             verdict: chat_verdict(update.trigger, chat),
             notify_mode,
+            names,
         };
         (update, reads, store.snapshot())
     })
@@ -196,6 +201,75 @@ pub async fn missed_call(
     }
 }
 
+/// The calls that ring for the account `receiver` changed.
+pub fn ringing(core: &Core, receiver: &Receiver, calls: Vec<MissedCall>) {
+    lock(&core.desktop().rings).set(receiver, calls);
+    tell_rings(core);
+}
+
+/// Tells of each call that rings while the window is not in front, once: as it starts ringing, and as the window goes
+/// behind while it rings (design audit P3, boards 1.7.2 and 1.8.8). A click brings the window to the front, where the
+/// incoming call is.
+pub fn tell_rings(core: &Core) {
+    let desktop = core.desktop();
+    let due = lock(&desktop.rings).due(desktop.app_active.load(Ordering::SeqCst));
+    for (receiver, call) in due {
+        executor::spawn(incoming_call(core.clone(), receiver, call));
+    }
+}
+
+/// Unless the account turned "Notify me about calls" off: the page is given the notice, which names the caller as the
+/// preview mode allows, by the name the account knows them by on this device.
+async fn incoming_call(core: Core, receiver: Receiver, call: MissedCall) {
+    let runtime = core.runtime();
+    // Choices that cannot be read: the calls are told, and nothing is said about the caller.
+    let preferences = match notify_state::store(runtime) {
+        Ok(store) => executor::spawn_blocking(move || store.snapshot())
+            .await
+            .unwrap_or(PreferencesSnapshot(None)),
+        Err(_) => PreferencesSnapshot(None),
+    };
+    if !preferences.call_notifications(&receiver.account_id_hex) {
+        return;
+    }
+    let preview_mode = preferences.preview_mode();
+    let name = if preview_mode.reveals_sender_identity() {
+        known_name(runtime, &receiver.account_id_hex, &call.peer_account_id_hex).await
+    } else {
+        None
+    };
+    let notice = incoming_call_notice(&receiver, &call, name.as_deref(), preview_mode);
+    core.events()
+        .tell(CoreEvent::DesktopNotificationDue(Box::new(notice)));
+}
+
+/// A contact came within radio range while the internet is down (#1046; the radio path decided when). Told unless the
+/// account's notifications are off, under the name the account knows the contact by on this device: its nickname for
+/// them first. A click brings the window to the front.
+pub async fn contact_in_range(core: Core, receiver: Receiver, arrival: InRange) {
+    let runtime = core.runtime();
+    // A switch that cannot be read is on: it is about attention, as docs/notifications.md says.
+    let on = match runtime.lease() {
+        Ok(lease) => {
+            let account_ref = receiver.account_ref.clone();
+            let read = executor::spawn_blocking(move || {
+                let settings = lease.runtime.notification_settings(&account_ref);
+                settings.map_or(true, |settings| settings.local_notifications_enabled)
+            });
+            read.await.unwrap_or(true)
+        }
+        Err(_) => true,
+    };
+    if !on {
+        return;
+    }
+    let (account, contact) = (&receiver.account_id_hex, &arrival.contact);
+    let name = known_name(runtime, account, contact).await;
+    let notice = in_range_notice(account, contact, name.as_deref());
+    core.events()
+        .tell(CoreEvent::DesktopNotificationDue(Box::new(notice)));
+}
+
 /// Gives the page the notification when its batch window ends, unless a newer one of its chat came meanwhile.
 fn schedule(core: &Core, scheduled: Scheduled) {
     let core = core.clone();
@@ -206,9 +280,7 @@ fn schedule(core: &Core, scheduled: Scheduled) {
         if due {
             core.events()
                 .tell(CoreEvent::DesktopNotificationDue(Box::new(
-                    DesktopNotificationDue {
-                        presentation: scheduled.presentation,
-                    },
+                    scheduled.presentation.into(),
                 )));
         }
     });

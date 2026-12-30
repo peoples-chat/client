@@ -9,7 +9,7 @@ import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Icon, SectionHeading, SwitchRow } from "../../ui";
 import { useCallsAvailable } from "./entry";
-import { callNotificationsOn } from "./incomingNotice";
+import { callNotificationsOn } from "./callNotifications";
 import "../settings/system/system.css";
 
 export function CallNotificationsSetting() {

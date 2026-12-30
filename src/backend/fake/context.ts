@@ -54,8 +54,11 @@ export interface FakeContext {
   invites: FakeInviteState;
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
-  /** What the core keeps for the page: that an erase was begun, and the files pictures were cut from (areas/people.ts). */
-  kept: { erasing: boolean; originals: Map<string, OriginalPicture> };
+  /**
+   * What the core keeps for the page: that an erase was begun, the files pictures were cut from, and the names the
+   * accounts gave to others, by account and then by person (areas/people.ts).
+   */
+  kept: { erasing: boolean; originals: Map<string, OriginalPicture>; names: Map<string, Map<string, string>> };
   /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
   lockSettings: FakeLockSettings;
   owner: FakeOwner;

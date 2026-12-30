@@ -3,6 +3,7 @@
 // lives: the same defaults, the same refusal, and the same keys taken over from the web view's storage.
 import type { DeviceSettings } from "../../backend";
 import type { FakeArea } from "../context";
+import { nameGiven } from "./people";
 import { type FakeLockSettings, fakeLockSettings, graces } from "./lock";
 
 const timers = [0, 30, 5 * 60, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
@@ -21,6 +22,15 @@ const importedLock: Record<string, (value: string) => Partial<FakeLockSettings>>
   "marmot.blockScreenshots": (value) => ({ hideContent: value !== "false" }),
 };
 const erasureKey = "marmot.appDataErasurePending";
+/** What cannot be read is nothing. */
+function read(text = "{}"): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null ? { ...value } : {};
+  } catch {
+    return {};
+  }
+}
 
 const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
@@ -38,10 +48,16 @@ export const settings = (({ erased, lockHears, kept: core }) => {
     importWebStorage: async (entries) => {
       const taken = entries.filter(({ key }) => key in imported || key in importedLock || key === erasureKey);
       if (taken.some(({ key }) => key === erasureKey)) core.erasing = true;
+      // The names given to others, which a pair that has one here keeps (chats/people/nicknames.rs).
+      const names = entries.find(({ key }) => key === "contacts.nicknamesByContactKey");
+      for (const [pair, name] of Object.entries(read(names?.value))) {
+        const [owner, contact, more] = pair.toLowerCase().split(":");
+        if (owner && contact && more === undefined && typeof name === "string" && !core.names.get(owner)?.has(contact)) nameGiven(core.names, owner, contact, name);
+      }
       for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
-      return { status: "ok", data: taken.map(({ key }) => key) };
+      return { status: "ok", data: [...taken, ...(names ? [names] : [])].map(({ key }) => key) };
     },
   };
 }) satisfies FakeArea;

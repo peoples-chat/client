@@ -1089,6 +1089,17 @@ export const commands = {
 	originalPicturePublished: (key: string, src: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("original_picture_published", { key, src }, options),
 	/**  Forgets the file kept for `key`. */
 	forgetOriginalPicture: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("forget_original_picture", { key }, options),
+	/**
+	 *  The names the accounts of this device gave to others, by the account's id and then by the person's, in
+	 *  lowercase hex. They are on this device only and never published, and go with the account that gave them. None is
+	 *  in it for one of this device's own accounts, as they were last listed.
+	 */
+	nicknames: (options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: { [key in string]: string } }>("nicknames", undefined, options),
+	/**
+	 *  From now on `account_id_hex` calls `contact_id_hex` what is left of `name` once it is made safe; nothing left
+	 *  removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
+	 */
+	setNickname: (accountIdHex: string, contactIdHex: string, name: string, options?: InvokeOptions) => typedError<{ [key in string]: { [key in string]: string } }, SettingsError>(__TAURI_INVOKE("set_nickname", { accountIdHex, contactIdHex, name }, options)),
 	/**  The ids of everybody the account follows, as last known here. */
 	accountFollows: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("account_follows", { scopeId }, options)),
 	/**  Whether the account follows somebody, as last known here. */
@@ -1308,7 +1319,8 @@ export const commands = {
 	setDeviceSettings: (change: DeviceSettingsChange_Deserialize, options?: InvokeOptions) => typedError<DeviceSettings_Serialize, SettingsError>(__TAURI_INVOKE("set_device_settings", { change }, options)),
 	/**
 	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
-	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers.
+	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers. The names
+	 *  given to others (`nicknames`) are among them.
 	 */
 	importWebStorage: (entries: WebStorageEntry[], options?: InvokeOptions) => typedError<string[], SettingsError>(__TAURI_INVOKE("import_web_storage", { entries }, options)),
 	/**
@@ -1458,7 +1470,6 @@ export const events = {
 	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
-	radioContactInRange: makeEvent<RadioContactInRange_Serialize, RadioContactInRange_Deserialize>("radio-contact-in-range"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
@@ -4011,17 +4022,32 @@ export type DesktopLabels = {
 	hideInfo: string,
 };
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue = DesktopNotificationDue_Serialize | DesktopNotificationDue_Deserialize;
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue_Deserialize = {
-	presentation: NotificationPresentation_Deserialize,
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	title: NotificationText_Deserialize,
+	body: NotificationText_Deserialize,
 };
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue_Serialize = {
-	presentation: NotificationPresentation_Serialize,
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	title: NotificationText_Serialize,
+	body: NotificationText_Serialize,
 };
 
 /**  The user clicked a notification. `takeOpenedNotification` has where it goes. */
@@ -6605,8 +6631,8 @@ export type NotificationPresentation_Deserialize = {
 	identifier: string,
 	/**  Notifications of one conversation are grouped under this. */
 	threadIdentifier: string,
-	title: NotificationText,
-	body: NotificationText,
+	title: NotificationText_Deserialize,
+	body: NotificationText_Deserialize,
 	route: NotificationRoute_Deserialize,
 	timestamp: EpochMs,
 	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
@@ -6628,8 +6654,8 @@ export type NotificationPresentation_Serialize = {
 	identifier: string,
 	/**  Notifications of one conversation are grouped under this. */
 	threadIdentifier: string,
-	title: NotificationText,
-	body: NotificationText,
+	title: NotificationText_Serialize,
+	body: NotificationText_Serialize,
 	route: NotificationRoute_Serialize,
 	timestamp: EpochMs,
 	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
@@ -6718,7 +6744,10 @@ export type NotificationSettings = {
 };
 
 /**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
-export type NotificationText = 
+export type NotificationText = NotificationText_Serialize | NotificationText_Deserialize;
+
+/**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
+export type NotificationText_Deserialize = 
 /**  The app's name. */
 { key: "appName" } | 
 /**  "New encrypted message": also what is shown when nothing more may be. */
@@ -6764,7 +6793,7 @@ export type NotificationText =
 /**  "{count} new messages": what came into one chat while the app was open. */
 { key: "newMessages"; count: number } | 
 /**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
-{ key: "byRadio"; text: NotificationText } | 
+{ key: "byRadio"; text: NotificationText_Deserialize } | 
 /**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
 { key: "missedCallFrom"; name: NotificationName } | 
 /**  "Missed call": the generic preview mode does not say from whom. */
@@ -6772,7 +6801,90 @@ export type NotificationText =
 /**  "Voice call". */
 { key: "voiceCall" } | 
 /**  "Video call". */
-{ key: "videoCall" };
+{ key: "videoCall" } | 
+/**  "Incoming call": a call rings, and the generic preview mode does not say whose (board 1.7.2). */
+{ key: "incomingCall" } | 
+/**  "peoples.chat voice call": a call rings. */
+{ key: "appVoiceCall" } | 
+/**  "peoples.chat video call". */
+{ key: "appVideoCall" } | 
+/**
+ *  "{name} is within radio range", and "A contact is within radio range" of somebody this device has no name for
+ *  (#1046; White Noise has no radio).
+ */
+{ key: "contactInRange"; name?: string | null } | 
+/**  "You can send them short texts by radio while the internet is down." */
+{ key: "sendByRadio" };
+
+/**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
+export type NotificationText_Serialize = 
+/**  The app's name. */
+{ key: "appName" } | 
+/**  "New encrypted message": also what is shown when nothing more may be. */
+{ key: "newEncryptedMessage" } | 
+/**  "Group invite". */
+{ key: "groupInvite" } | 
+/**  "Request to join {group}". */
+{ key: "invitationTo"; group: string } | 
+/**  "Open peoples.chat to view the invite". */
+{ key: "openToViewInvite" } | 
+/**  "You were removed from this chat." */
+{ key: "removedFromChat" } | 
+/**  "You are now an admin." */
+{ key: "nowAdmin" } | 
+/**  "You are no longer an admin." */
+{ key: "noLongerAdmin" } | 
+/**  "Group message": a group without a name. */
+{ key: "groupMessage" } | 
+/**  A group's name. */
+{ key: "groupName"; name: string } | 
+/**  A person. */
+{ key: "person"; name: NotificationName } | 
+/**  The preview alone, in a direct chat. */
+{ key: "preview"; preview: NotificationPreview } | 
+/**  "{sender} mentioned you: {preview}". */
+{ key: "mentionedYouWith"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} mentioned you". */
+{ key: "mentionedYou"; sender: NotificationName } | 
+/**  "{sender}: {preview}". */
+{ key: "senderSaid"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} sent a message". */
+{ key: "sentAMessage"; sender: NotificationName } | 
+/**  "Reacted {emoji} to: “{target}”". */
+{ key: "reactedTo"; emoji: string; target: NotificationPreview } | 
+/**  "Reacted {emoji}". */
+{ key: "reacted"; emoji: string } | 
+/**  "{sender} reacted {emoji} to: “{target}”". */
+{ key: "senderReactedTo"; sender: NotificationName; emoji: string; target: NotificationPreview } | 
+/**  "{sender} reacted {emoji}". */
+{ key: "senderReacted"; sender: NotificationName; emoji: string } | 
+/**  "{count} more messages": what a wake had no room to show one by one. */
+{ key: "moreMessages"; count: number } | 
+/**  "{count} new messages": what came into one chat while the app was open. */
+{ key: "newMessages"; count: number } | 
+/**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
+{ key: "byRadio"; text: NotificationText_Serialize } | 
+/**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
+{ key: "missedCallFrom"; name: NotificationName } | 
+/**  "Missed call": the generic preview mode does not say from whom. */
+{ key: "missedCall" } | 
+/**  "Voice call". */
+{ key: "voiceCall" } | 
+/**  "Video call". */
+{ key: "videoCall" } | 
+/**  "Incoming call": a call rings, and the generic preview mode does not say whose (board 1.7.2). */
+{ key: "incomingCall" } | 
+/**  "peoples.chat voice call": a call rings. */
+{ key: "appVoiceCall" } | 
+/**  "peoples.chat video call". */
+{ key: "appVideoCall" } | 
+/**
+ *  "{name} is within radio range", and "A contact is within radio range" of somebody this device has no name for
+ *  (#1046; White Noise has no radio).
+ */
+{ key: "contactInRange"; name: string | null } | 
+/**  "You can send them short texts by radio while the internet is down." */
+{ key: "sendByRadio" };
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;
@@ -7664,29 +7776,6 @@ export type RadioConfirmation =
 "confirmed" | 
 /**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
 "timedOut";
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange = RadioContactInRange_Serialize | RadioContactInRange_Deserialize;
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange_Deserialize = {
-	/**  The account whose contact it is. */
-	accountIdHex: string,
-	/**  The contact's account key. */
-	contactIdHex: string,
-	/**  The direct chat with them, when there is exactly one. */
-	groupIdHex?: string | null,
-};
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange_Serialize = {
-	/**  The account whose contact it is. */
-	accountIdHex: string,
-	/**  The contact's account key. */
-	contactIdHex: string,
-	/**  The direct chat with them, when there is exactly one. */
-	groupIdHex: string | null,
-};
 
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
 export type RadioContactsView = RadioContactsView_Serialize | RadioContactsView_Deserialize;

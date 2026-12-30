@@ -38,6 +38,12 @@ describe("notificationText", () => {
       [{ key: "moreMessages", count: 9 }, "9 more messages"],
       [{ key: "newMessages", count: 3 }, "3 new messages"],
       [{ key: "byRadio", text: { key: "person", name: alice } }, "Alice · by radio"],
+      [{ key: "incomingCall" }, "Incoming call"],
+      [{ key: "appVoiceCall" }, "peoples.chat voice call"],
+      [{ key: "appVideoCall" }, "peoples.chat video call"],
+      [{ key: "contactInRange", name: "Ali" }, "Ali is within radio range"],
+      [{ key: "contactInRange", name: null }, "A contact is within radio range"],
+      [{ key: "sendByRadio" }, "You can send them short texts by radio while the internet is down."],
     ];
     for (const [text, english] of cases) expect(notificationText(text)).toBe(english);
   });

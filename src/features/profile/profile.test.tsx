@@ -290,8 +290,13 @@ describe("a nickname", () => {
     expect(value("nickname-field")).toBe("Bestie");
     expect(isDisabled("nickname-save")).toBe(true);
     await press("nickname-remove");
-    expect(screen.getByTestId("profile-name").textContent).toBe("Bo Marsh");
+    // Shown when the core has it.
+    await waitFor(() => expect(screen.getByTestId("profile-name").textContent).toBe("Bo Marsh"));
     expect(screen.getByTestId("chats").textContent).not.toContain("Bestie");
+    expect(backend.calls("setNickname")).toEqual([
+      [self.accountIdHex, bo.accountIdHex, " Bestie "],
+      [self.accountIdHex, bo.accountIdHex, ""],
+    ]);
   });
 
   it("finds the person in the picker", async () => {

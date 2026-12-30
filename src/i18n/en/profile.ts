@@ -19,6 +19,7 @@ export const profile = {
   "set-nickname": "Set nickname",
   "edit-nickname": "Edit nickname",
   "nickname-hint": "Only you see this on this device. Clearing it restores their profile name.",
+  "nickname-not-saved": "Couldn’t save the nickname. Try again.",
   remove: "Remove",
   save: "Save",
 

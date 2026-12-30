@@ -343,6 +343,33 @@ async fn the_files_pictures_were_cut_from_stay_at_a_sign_out_and_all_go_with_an_
     fixture.runtime.shut_down().await;
 }
 
+/// The names an account gave to others are its own (C8): a sign-out keeps them, and they go with the account, whether
+/// or not a page is there. What the accounts that stay call it is theirs.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_names_an_account_gave_to_others_go_with_it_and_no_other_s() {
+    use crate::people::nicknames::Nicknames;
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    let bob = fixture.add("bob");
+    let names = Nicknames::in_folder(fixture.app_data.path());
+    let carol = "cc".repeat(32);
+    names.set(&alice, &carol, "Caz").expect("kept");
+    names.set(&bob, &carol, "Carol from work").expect("kept");
+    names.set(&alice, &bob, "Bobby").expect("kept");
+
+    fixture.sign_out("bob").await.expect("sign out");
+    assert_eq!(
+        names.snapshot().of(&bob, &carol).as_deref(),
+        Some("Carol from work")
+    );
+    assert!(fixture.remove("bob").await.expect("remove").removed);
+    let left = names.snapshot();
+    assert_eq!(left.of(&bob, &carol), None);
+    assert_eq!(left.of(&alice, &carol).as_deref(), Some("Caz"));
+    assert_eq!(left.of(&alice, &bob).as_deref(), Some("Bobby"));
+    fixture.runtime.shut_down().await;
+}
+
 /// The back end never moves into another account, not even the only one left: the front end chooses (#23).
 #[tokio::test(flavor = "multi_thread")]
 async fn signing_out_leaves_the_choice_of_the_next_account_to_the_front_end() {
@@ -746,6 +773,10 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     let lock = std::fs::metadata(root.join(MARMOT_ROOT_RUNTIME_LOCK_FILE)).expect("lock");
     let originals = crate::people::originals::OriginalPictures::in_folder(fixture.app_data.path());
     originals.keep(&alice, &original()).expect("kept");
+    let names = crate::people::nicknames::Nicknames::in_folder(fixture.app_data.path());
+    names.set(&alice, &bob, "Bobby").expect("kept");
+    // One whose account is no longer listed: only the erase itself takes it.
+    names.set(&"dd".repeat(32), &bob, "Bob").expect("kept");
     fixture.take_notices();
 
     let next = fixture
@@ -765,6 +796,11 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     assert!(!fixture.has_secret(&alice) && !fixture.has_secret(&bob));
     assert!(!root.join("left-behind").exists());
     assert!(originals.kept(&alice).is_none());
+    let names_file = fixture
+        .app_data
+        .path()
+        .join(crate::people::nicknames::FILE_NAME);
+    assert!(!names_file.exists(), "nobody's name for anybody stays");
     let records = std::fs::read_dir(root.join("accounts"))
         .map(|entries| entries.count())
         .unwrap_or(0);

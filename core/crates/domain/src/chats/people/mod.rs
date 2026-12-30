@@ -5,6 +5,7 @@
 use pc_rules::address;
 pub mod directory;
 mod fetch;
+pub mod nicknames;
 mod nip05;
 pub mod originals;
 pub mod pictures;
