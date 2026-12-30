@@ -14,7 +14,7 @@ import type { Composing } from "../composer/useComposer";
 import type { TimelineHandle, TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { createThreadComposer, type ThreadComposerModel, threadOutline } from "./model";
-import { mainMessages, offersThread, type Placement, placementOf, replyCounts } from "./rules";
+import { mainMessages, offersThread, type Placement, placementOf } from "./rules";
 import "./threads.css";
 
 export interface ThreadsOptions {
@@ -59,7 +59,6 @@ export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: T
   const chips = useRef(new Map<string, HTMLButtonElement>());
   const { window, error } = open.state;
   const messages = window?.messages;
-  const counts = useMemo(() => replyCounts(messages ?? []), [messages]);
   const main = useMemo((): OpenConversation => {
     if (!window) return open;
     const kept = mainMessages(window.messages);
@@ -123,8 +122,7 @@ export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: T
       offersThread(row, current)
         ? [{ id: "thread", label: t("threads.reply-in-thread"), icon: "message", place: "middle", onSelect: () => push(row.messageIdHex) }]
         : [],
-    chip: ({ message: { timeline: row } }) => {
-      const count = counts.get(row.messageIdHex) ?? 0;
+    chip: ({ message: { timeline: row, replies: count } }) => {
       if (count === 0 || row.messageIdHex === current) return null;
       const id = row.messageIdHex;
       const register = (button: HTMLButtonElement | null) => {

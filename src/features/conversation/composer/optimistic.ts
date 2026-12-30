@@ -114,6 +114,7 @@ function rowOf(
       content: send.content ?? { type: "text" },
       textRuns: null,
       emojiPictures: [],
+      quotesInThread: false,
       mine: true,
       delivery: send.phase === "failed" ? "failed" : "sending",
       // A row of the page's own has no menu: the composer retries and discards it.
@@ -165,6 +166,8 @@ function rowOf(
     // A send this device has not stored yet: nothing went by radio.
     radio: null,
     call: null,
+    replies: 0,
+    threaded: false,
   };
 }
 

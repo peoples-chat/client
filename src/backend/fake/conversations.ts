@@ -185,6 +185,8 @@ export function createFakeConversations(
               references: reactions ? { ...message.references, reactions } : message.references,
               radio: radio === undefined ? message.radio : radio,
               call: message.call ?? null,
+              replies: message.replies,
+              threaded: message.threaded,
             }
           : message,
       ),
@@ -360,6 +362,8 @@ export function createFakeConversations(
           references: { ...event.references, ...references },
           radio,
           call,
+          replies: 0,
+          threaded: false,
         },
       ];
       changed();
@@ -504,6 +508,7 @@ function message(
       content: { type: "text" },
       textRuns: null,
       emojiPictures: [],
+      quotesInThread: false,
       mine: sender === accountIdHex,
       delivery: sender === accountIdHex ? "sent" : "received",
       actions: noActions,
@@ -538,6 +543,9 @@ function message(
     // The fake back end has no radio.
     radio: null,
     call: null,
+    // A window counts them (./threads.ts).
+    replies: 0,
+    threaded: false,
   };
 }
 

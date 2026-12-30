@@ -287,6 +287,9 @@ pub struct TimelineMessageRecord {
     pub reply_to_message_id_hex: Option<String>,
     pub reply_preview: Option<TimelineReplyPreview>,
     pub thread: Option<TimelineThreadRef>,
+    /// In its thread it quotes what it answers, as it names it in a `q` tag. One that does not quotes nothing there;
+    /// outside its thread it quotes `replyToMessageIdHex`, as a client without threads does.
+    pub quotes_in_thread: bool,
     pub media: Vec<MediaAttachmentOutcome>,
     /// Only when MDK itself recorded the change of the group, never what a member says.
     pub group_system: Option<GroupSystemEvent>,
@@ -345,6 +348,16 @@ pub(super) fn custom_tags(row: &app::TimelineMessageRecord) -> Cow<'_, [Vec<Stri
     )
 }
 
+/// It names what it answers in a `q` tag.
+fn quotes(row: &app::TimelineMessageRecord) -> bool {
+    let quoted = row
+        .tags
+        .iter()
+        .find(|tag| tag.len() >= 2 && tag[0] == "q")
+        .map(|tag| tag[1].as_str());
+    quoted.is_some() && quoted == row.reply_to_message_id_hex.as_deref()
+}
+
 /// `trusted`: MDK recorded the row's change of the group itself. `own`: the account that reads it.
 pub(super) fn presented(
     row: &app::TimelineMessageRecord,
@@ -381,6 +394,7 @@ pub(super) fn presented(
         reply_to_message_id_hex: row.reply_to_message_id_hex.clone(),
         reply_preview: row.reply_preview.clone().map(Into::into),
         thread: row.thread.clone().map(Into::into),
+        quotes_in_thread: row.thread.is_some() && quotes(row),
         media: timeline_media_outcomes(row.media.as_ref(), row.source_epoch),
         group_system: row.group_system.clone().filter(|_| trusted).map(Into::into),
         edit: row.edit.clone().map(Into::into),

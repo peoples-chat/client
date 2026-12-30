@@ -109,11 +109,19 @@ function said(row: TimelineMessageRecord, own: string | null): Partial<TimelineM
     content: contentOf(row),
     textRuns: row.deleted ? null : textRuns(row.plaintext, pictures),
     emojiPictures: [...pictures.values()],
+    quotesInThread: row.thread !== null && quotes(row),
     mine: isMine(row, own),
     delivery: deliveryOf(row, own),
   };
-  const { content, textRuns: runs, emojiPictures, mine, delivery } = known;
-  return { content, textRuns: runs, emojiPictures, mine, delivery, actions: actionsOf(known), replyPreview: preview };
+  const { content, textRuns: runs, emojiPictures, quotesInThread, mine, delivery } = known;
+  const actions = actionsOf(known);
+  return { content, textRuns: runs, emojiPictures, quotesInThread, mine, delivery, actions, replyPreview: preview };
+}
+
+/** It names what it answers in a `q` tag (timeline.rs). */
+function quotes({ tags, replyToMessageIdHex }: TimelineMessageRecord): boolean {
+  const quoted = tags.find(({ values }) => values[0] === "q" && values.length >= 2)?.values[1] ?? null;
+  return quoted !== null && quoted === replyToMessageIdHex;
 }
 
 // What a message allows (actions.rs)
@@ -237,17 +245,21 @@ function eventJson(row: Row): string {
 /** A row as a test writes it: what the core says of it may be left out. */
 export type UnviewedRow = Omit<
   TimelineMessageRecord,
-  "content" | "textRuns" | "emojiPictures" | "mine" | "delivery" | "actions"
+  "content" | "textRuns" | "emojiPictures" | "quotesInThread" | "mine" | "delivery" | "actions"
 > &
   Partial<TimelineMessageRecord>;
 
 /** For a test's row: what the core would say of it, unless the test says it itself. */
 export function asViewed(row: UnviewedRow, own: string | null): TimelineMessageRecord {
   const { content, mine, delivery, actions } = row;
-  const unsaid: Pick<TimelineMessageRecord, "content" | "textRuns" | "emojiPictures" | "mine" | "delivery" | "actions"> = {
+  const unsaid: Pick<
+    TimelineMessageRecord,
+    "content" | "textRuns" | "emojiPictures" | "quotesInThread" | "mine" | "delivery" | "actions"
+  > = {
     content: { type: "text" },
     textRuns: null,
     emojiPictures: [],
+    quotesInThread: false,
     mine: false,
     delivery: "received",
     actions: noActions,

@@ -34,6 +34,13 @@ impl Kit {
             self.next(messages, screen).await;
         }
     }
+
+    /// Follows the window until the row `id` has `count` answers.
+    async fn replies(&self, messages: &mut Messages, screen: &mut Screen, id: &str, count: u32) {
+        while screen.rows.get(id).map(|row| &row["replies"]) != Some(&json!(count)) {
+            self.next(messages, screen).await;
+        }
+    }
 }
 
 fn sent_one(answer: Sent) -> String {
@@ -61,6 +68,10 @@ async fn a_thread_message_names_its_root_and_parent_at_any_depth() {
         row["timeline"]["thread"],
         json!({ "rootMessageIdHex": root, "parentMessageIdHex": root })
     );
+    // It is in the thread of a message the window has, which counts it, and quotes nothing there.
+    assert_eq!(row["threaded"], true);
+    assert_eq!(row["timeline"]["quotesInThread"], false);
+    kit.replies(&mut messages, &mut screen, &root, 1).await;
 
     // A thread in the thread: its root stays the first one's.
     let nested = sent_one(kit.thread(&first, "nested answer", Vec::new()).await);
@@ -75,6 +86,19 @@ async fn a_thread_message_names_its_root_and_parent_at_any_depth() {
     // What a screen without threads quotes: the parent.
     assert_eq!(row["timeline"]["replyToMessageIdHex"], first);
     assert_eq!(row["timeline"]["replyPreview"]["messageIdHex"], first);
+    // The answers of a message are those whose parent it is.
+    kit.replies(&mut messages, &mut screen, &first, 1).await;
+    assert_eq!(screen.rows[&root]["replies"], 1);
+    assert_eq!(screen.rows[&nested]["replies"], 0);
+
+    // One that names its parent in a `q` tag quotes it in the thread too.
+    let quoting = vec![vec!["q".to_owned(), first.clone()]];
+    sent_one(kit.thread(&first, "quoting answer", quoting).await);
+    let row = kit
+        .row_with(&mut messages, &mut screen, "quoting answer")
+        .await;
+    assert_eq!(row["timeline"]["quotesInThread"], true);
+    kit.replies(&mut messages, &mut screen, &first, 2).await;
     kit.owner.shut_down().await;
 }
 

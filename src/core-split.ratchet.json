@@ -268,11 +268,9 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13708,
+  "fakeLines": 13752,
   "frontEndReadsProtocol": {
-    "tags": [
-      "src/features/conversation/threads/rules.ts"
-    ],
+    "tags": [],
     "sourceEpoch": [
       "src/features/conversation/composer/optimistic.ts",
       "src/features/conversation/timeline/downArrow.ts",

@@ -21,6 +21,7 @@ import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../c
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { sayIn } from "../content";
+import { withThreads } from "../threads";
 import { shownRows, withheldOf } from "../withheld";
 
 const FIRST_ROWS = 50;
@@ -329,7 +330,7 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
     end = Math.min(messages.length, start + limit);
     start = Math.max(0, end - limit);
   }
-  const rows = messages.slice(start, end);
+  const rows = withThreads(messages.slice(start, end));
   return {
     messages: rows,
     hasMoreBefore: start > 0,

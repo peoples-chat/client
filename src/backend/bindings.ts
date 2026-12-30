@@ -3805,6 +3805,16 @@ export type ConversationMessage_Deserialize = {
 	radio?: MessageRadio_Deserialize | null,
 	/**  The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out. */
 	call?: CallLine_Deserialize | null,
+	/**
+	 *  How many answers in its thread the window has. Counted from what is loaded, so it is too few while answers are
+	 *  not; a deleted answer stays in the thread and is not counted.
+	 */
+	replies: number,
+	/**
+	 *  It answers a message the window has in a thread, so it is shown in that thread and not in the conversation. One
+	 *  whose parent is not loaded is shown where it is, as the reply it also is.
+	 */
+	threaded: boolean,
 };
 
 /**  The message with what it refers to. */
@@ -3818,6 +3828,16 @@ export type ConversationMessage_Serialize = {
 	radio: MessageRadio_Serialize | null,
 	/**  The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out. */
 	call: CallLine_Serialize | null,
+	/**
+	 *  How many answers in its thread the window has. Counted from what is loaded, so it is too few while answers are
+	 *  not; a deleted answer stays in the thread and is not counted.
+	 */
+	replies: number,
+	/**
+	 *  It answers a message the window has in a thread, so it is shown in that thread and not in the conversation. One
+	 *  whose parent is not loaded is shown where it is, as the reply it also is.
+	 */
+	threaded: boolean,
 };
 
 export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;
@@ -9339,6 +9359,11 @@ export type TimelineMessageRecord_Deserialize = {
 	replyToMessageIdHex?: string | null,
 	replyPreview?: TimelineReplyPreview_Deserialize | null,
 	thread?: TimelineThreadRef | null,
+	/**
+	 *  In its thread it quotes what it answers, as it names it in a `q` tag. One that does not quotes nothing there;
+	 *  outside its thread it quotes `replyToMessageIdHex`, as a client without threads does.
+	 */
+	quotesInThread: boolean,
 	media: MediaAttachmentOutcome_Deserialize[],
 	/**  Only when MDK itself recorded the change of the group, never what a member says. */
 	groupSystem?: GroupSystemEvent_Deserialize | null,
@@ -9401,6 +9426,11 @@ export type TimelineMessageRecord_Serialize = {
 	replyToMessageIdHex: string | null,
 	replyPreview: TimelineReplyPreview_Serialize | null,
 	thread: TimelineThreadRef | null,
+	/**
+	 *  In its thread it quotes what it answers, as it names it in a `q` tag. One that does not quotes nothing there;
+	 *  outside its thread it quotes `replyToMessageIdHex`, as a client without threads does.
+	 */
+	quotesInThread: boolean,
 	media: MediaAttachmentOutcome_Serialize[],
 	/**  Only when MDK itself recorded the change of the group, never what a member says. */
 	groupSystem: GroupSystemEvent_Serialize | null,

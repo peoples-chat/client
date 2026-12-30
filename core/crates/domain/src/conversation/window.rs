@@ -557,6 +557,12 @@ pub struct ConversationMessage {
     pub radio: Option<MessageRadio>,
     /// The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out.
     pub call: Option<CallLine>,
+    /// How many answers in its thread the window has. Counted from what is loaded, so it is too few while answers are
+    /// not; a deleted answer stays in the thread and is not counted.
+    pub replies: u32,
+    /// It answers a message the window has in a thread, so it is shown in that thread and not in the conversation. One
+    /// whose parent is not loaded is shown where it is, as the reply it also is.
+    pub threaded: bool,
 }
 redact!(ConversationMessage);
 
@@ -586,13 +592,14 @@ pub struct ConversationWindowUpdate {
 }
 redact!(ConversationWindowUpdate);
 
-/// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, and whether the
-/// quote it has is of somebody blocked, and is left out.
+/// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, whether the
+/// quote it has is of somebody blocked, and is left out, and its place in the threads (`replies`, `threaded`).
 type Shown = (
     presentation::ConversationMessageReferences,
     Option<MessageRadio>,
     Option<CallLine>,
     bool,
+    (u32, bool),
 );
 
 /// What a window's front end has. Every snapshot is given to it once, in order.
@@ -702,6 +709,8 @@ impl ConversationDiff {
             .map(|&index| page.messages[index].message_id_hex.as_str())
             .collect();
         self.neighbors = neighbors(&slots, &ids, &radio.rows);
+        let replies = replies(visible.iter().map(|&index| &page.messages[index]));
+        let loaded: HashSet<&str> = ids.iter().copied().collect();
         let identities = snapshot.presentation.identities;
         let mut native_references: Vec<Option<presentation::ConversationMessageReferences>> =
             snapshot
@@ -751,7 +760,12 @@ impl ConversationDiff {
                 .reply_preview
                 .as_ref()
                 .is_some_and(|quote| withheld.blocks(&quote.sender));
-            let shown = (references, mark, call, unquoted);
+            let threaded = row
+                .thread
+                .as_ref()
+                .is_some_and(|thread| loaded.contains(thread.parent_message_id_hex.as_str()));
+            let thread = (replies.get(id.as_str()).copied().unwrap_or(0), threaded);
+            let shown = (references, mark, call, unquoted, thread);
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 let mut timeline = timeline.clone();
@@ -763,6 +777,8 @@ impl ConversationDiff {
                     references: shown.0.clone().into(),
                     radio: shown.1.clone(),
                     call: shown.2.clone(),
+                    replies: thread.0,
+                    threaded: thread.1,
                 });
             }
             order.push(id.clone());
@@ -838,6 +854,22 @@ impl ConversationDiff {
     pub fn neighbors(&self) -> &HashMap<String, Neighbors> {
         &self.neighbors
     }
+}
+
+/// How many answers each message has in its thread, by its id, of `rows`. A deleted answer, another's or one's own,
+/// stays in the thread and is not counted: threads.odin leaves the loop for a deleted record before it counts.
+fn replies<'a>(
+    rows: impl Iterator<Item = &'a app::TimelineMessageRecord>,
+) -> HashMap<&'a str, u32> {
+    let mut counts = HashMap::new();
+    for row in rows.filter(|row| !row.deleted) {
+        if let Some(thread) = &row.thread {
+            *counts
+                .entry(thread.parent_message_id_hex.as_str())
+                .or_insert(0) += 1;
+        }
+    }
+    counts
 }
 
 /// A received radio message as a row of MDK's: a plain text (kind 9) without tags, at its sender's time, that no relay

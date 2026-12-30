@@ -318,3 +318,27 @@ fn the_composer_says_why_nothing_can_be_written() {
         json!({ "state": "closed", "reason": "rejoinRequired" })
     );
 }
+
+#[test]
+fn a_message_counts_the_answers_whose_parent_it_is_and_not_those_deleted() {
+    let row = |id: &str, parent: Option<&str>, deleted: bool| {
+        let mut row = crate::conversation::timeline::tests::record(id);
+        row.deleted = deleted;
+        row.thread = parent.map(|parent| app::TimelineThreadRef {
+            root_message_id_hex: "root".to_owned(),
+            parent_message_id_hex: parent.to_owned(),
+        });
+        row
+    };
+    let rows = [
+        row("root", None, false),
+        row("a", Some("root"), false),
+        row("b", Some("root"), true),
+        row("c", Some("a"), false),
+        row("d", Some("root"), false),
+    ];
+    let counts = replies(rows.iter());
+    assert_eq!(counts.get("root"), Some(&2));
+    assert_eq!(counts.get("a"), Some(&1));
+    assert_eq!(counts.get("c"), None);
+}
