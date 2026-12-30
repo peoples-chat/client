@@ -72,14 +72,12 @@ afterEach(() => {
 describe("while calls are off on this device (#508)", () => {
   beforeEach(() => setCallsEnabled(false));
 
-  it("are off until turned on, and kept on the device", () => {
-    localStorage.clear();
+  it("are off until turned on", () => {
     expect(callsEnabled()).toBe(false);
     setCallsEnabled(true);
-    expect(localStorage.getItem("calls.enabled")).toBe("true");
     expect(callsEnabled()).toBe(true);
     setCallsEnabled(false);
-    expect(localStorage.getItem("calls.enabled")).toBeNull();
+    expect(callsEnabled()).toBe(false);
   });
 
   it("the section says so in place of the log, without New call, on a phone and a computer", async () => {

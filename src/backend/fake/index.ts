@@ -208,6 +208,7 @@ export function createFakeBackend(
     radio,
     calling,
     invites,
+    erased: [],
     installs,
     outgoing,
     phone,

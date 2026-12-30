@@ -42,6 +42,8 @@ export interface FakeContext {
   calling: FakeCallState;
   /** The accounts' one-time invites on this device (areas/invites.ts). */
   invites: FakeInviteState;
+  /** What else an erase of everything resets (areas/settings.ts). */
+  erased: (() => void)[];
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */

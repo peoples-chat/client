@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The page's copy of the device's settings, over the fake's commands, which keep them as the core does
+// (core/crates/domain/src/session/settings.rs has the rules and their tests).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Commands, DeviceSettings } from "./backend";
+import {
+  changeDeviceSettings,
+  deviceSettings,
+  followDeviceSettings,
+  forgetDeviceSettings,
+  keptInTheWebView,
+} from "./deviceSettings";
+import { createFakeBackend } from "./fake";
+
+const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false };
+
+function storageOf(kept: Record<string, string>) {
+  const items = new Map(Object.entries(kept));
+  return {
+    items,
+    getItem: (key: string) => items.get(key) ?? null,
+    removeItem: (key: string) => void items.delete(key),
+  };
+}
+
+beforeEach(() => forgetDeviceSettings());
+
+describe("the device's settings in the page", () => {
+  it("are every one off until the core has answered, and then the core's", async () => {
+    const { commands } = createFakeBackend();
+    await commands.setDeviceSettings({ callsEnabled: true, sendQuality: "high" });
+    expect(deviceSettings()).toEqual(untouched);
+    await followDeviceSettings(commands, storageOf({}));
+    expect(deviceSettings()).toEqual({ ...untouched, callsEnabled: true, sendQuality: "high" });
+  });
+
+  it("change at once, and the core keeps the change", async () => {
+    const { commands } = createFakeBackend();
+    await followDeviceSettings(commands, storageOf({}));
+    const changed = changeDeviceSettings({ keepMutedArchived: true });
+    expect(deviceSettings().keepMutedArchived).toBe(true);
+    expect(await changed).toBe(true);
+    expect(await commands.deviceSettings()).toEqual({ ...untouched, keepMutedArchived: true });
+  });
+
+  it("go back to what they were when the core refuses, and only what that change set", async () => {
+    const { commands } = createFakeBackend();
+    await followDeviceSettings(commands, storageOf({}));
+    const refused = changeDeviceSettings({ defaultTimerSeconds: 45 });
+    expect(deviceSettings().defaultTimerSeconds).toBe(45);
+    const other = changeDeviceSettings({ callsEnabled: true });
+    expect(await refused).toBe(false);
+    expect(await other).toBe(true);
+    expect(deviceSettings()).toEqual({ ...untouched, callsEnabled: true });
+  });
+
+  it("go back when the core cannot be reached", async () => {
+    const { commands } = createFakeBackend();
+    const unreachable: Pick<Commands, "deviceSettings" | "setDeviceSettings" | "importWebStorage"> = {
+      ...commands,
+      setDeviceSettings: () => Promise.reject(new Error("gone")),
+    };
+    await followDeviceSettings(unreachable, storageOf({}));
+    expect(await changeDeviceSettings({ loadsRemoteGifs: true })).toBe(false);
+    expect(deviceSettings()).toEqual(untouched);
+  });
+
+  it("that were changed before the core answered are sent to it then", async () => {
+    const { commands } = createFakeBackend();
+    expect(await changeDeviceSettings({ callsEnabled: true })).toBe(true);
+    expect(deviceSettings().callsEnabled).toBe(true);
+    await followDeviceSettings(commands, storageOf({}));
+    expect(deviceSettings().callsEnabled).toBe(true);
+    expect((await commands.deviceSettings()).callsEnabled).toBe(true);
+  });
+
+  it("keep a change made while the core's first answer was on its way", async () => {
+    const { commands } = createFakeBackend();
+    const answers: ((settings: DeviceSettings) => void)[] = [];
+    const slow = { ...commands, deviceSettings: () => new Promise<DeviceSettings>((resolve) => answers.push(resolve)) };
+    const followed = followDeviceSettings(slow, storageOf({}));
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await changeDeviceSettings({ loadsRemoteGifs: true });
+    answers[0]?.(untouched);
+    await followed;
+    expect(deviceSettings().loadsRemoteGifs).toBe(true);
+  });
+
+  it("stay as the page has them when the back end answers nothing", async () => {
+    const silent = {
+      deviceSettings: () => Promise.reject(new Error("not stubbed")),
+      setDeviceSettings: () => Promise.reject(new Error("not stubbed")),
+      importWebStorage: () => Promise.reject(new Error("not stubbed")),
+    };
+    await followDeviceSettings(silent, storageOf({ "calls.enabled": "true" }));
+    expect(deviceSettings()).toEqual(untouched);
+  });
+});
+
+describe("what 0.1.16 kept in the web view's storage", () => {
+  it("is handed to the core once, and what the core took is deleted there", async () => {
+    const { commands } = createFakeBackend();
+    const hand = vi.spyOn(commands, "importWebStorage");
+    const storage = storageOf({
+      "calls.enabled": "true",
+      "chats.defaultTimerSeconds": "86400",
+      "chats.keepMutedArchived": "true",
+      "media.sendQuality": "original",
+      "media.automaticallyLoadRemoteGIFs": "true",
+      // The page's own.
+      "appearance.theme": "dark",
+    });
+    await followDeviceSettings(commands, storage);
+    expect(deviceSettings()).toEqual({
+      callsEnabled: true,
+      defaultTimerSeconds: 86_400,
+      keepMutedArchived: true,
+      sendQuality: "high",
+      loadsRemoteGifs: true,
+    });
+    expect([...storage.items.keys()]).toEqual(["appearance.theme"]);
+    // The next start has nothing to hand over, and asks nothing.
+    await followDeviceSettings(commands, storage);
+    expect(hand).toHaveBeenCalledTimes(1);
+    expect(hand.mock.calls[0]![0].map(({ key }) => key)).toEqual(keptInTheWebView);
+  });
+
+  it("stays there when the core did not take it", async () => {
+    const { commands } = createFakeBackend();
+    const storage = storageOf({ "calls.enabled": "true" });
+    const kept = { ...commands, importWebStorage: async () => ({ status: "error" as const, error: { code: "notSaved" as const } }) };
+    await followDeviceSettings(kept, storage);
+    expect(storage.getItem("calls.enabled")).toBe("true");
+    expect(deviceSettings().callsEnabled).toBe(false);
+  });
+});

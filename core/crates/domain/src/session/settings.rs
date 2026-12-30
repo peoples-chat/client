@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/MediaQuality.swift (MediaQualityStore),
+// whitenoise-ios/whitenoise-ios/Conversation/GiphyRemoteMedia.swift (RemoteGIFLoadingStore) and
+// whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift (RetentionPresetPickerView: the times a new chat can
+// start with)
+//! The device's settings that change what the app does, in `settings.json` beside MDK's folder
+//! (docs/core-split/README.md, C8). They are the device's, for every profile on it, and they outlive the page: the
+//! core can read them, which it cannot while the web view's storage has them. Until 0.1.16 that storage had them, and
+//! `import` takes them over from it once (C9).
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+};
+
+use pc_media::quality::MediaQuality;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+const FILE_NAME: &str = "settings.json";
+
+/// The times a new chat can start with, in seconds: off, and the new group's presets.
+pub const DEFAULT_TIMERS: [u32; 8] = [
+    0,
+    30,
+    5 * 60,
+    3600,
+    8 * 3600,
+    86_400,
+    7 * 86_400,
+    30 * 86_400,
+];
+
+/// The device's settings. Each is off, or at its lowest, until the user chooses otherwise.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeviceSettings {
+    /// Calls can be started here. A call from somebody else rings either way.
+    pub calls_enabled: bool,
+    /// The disappearing time new chats and groups start with: one of `DEFAULT_TIMERS`. 0: none.
+    pub default_timer_seconds: u32,
+    /// A chat that is muted is archived too.
+    pub keep_muted_archived: bool,
+    /// How much the pictures and the sound the user sends are compressed.
+    pub send_quality: MediaQuality,
+    /// GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown.
+    pub loads_remote_gifs: bool,
+}
+
+/// What to change: every field that is given, and nothing else.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeviceSettingsChange {
+    pub calls_enabled: Option<bool>,
+    pub default_timer_seconds: Option<u32>,
+    pub keep_muted_archived: Option<bool>,
+    pub send_quality: Option<MediaQuality>,
+    pub loads_remote_gifs: Option<bool>,
+}
+
+/// Why a setting was not changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsErrorCode {
+    /// The time is none a new chat can start with. Nothing changed.
+    UnknownTimer,
+    /// The settings could not be written. Nothing changed.
+    NotSaved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SettingsError {
+    pub code: SettingsErrorCode,
+}
+
+impl From<io::Error> for SettingsError {
+    fn from(_: io::Error) -> Self {
+        Self {
+            code: SettingsErrorCode::NotSaved,
+        }
+    }
+}
+
+/// One thing the web view's storage holds: a key and its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WebStorageEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// Reads a value of the web view's storage into the settings.
+type Read = fn(&mut DeviceSettings, &str);
+
+/// The keys of the web view's storage whose values are the core's now, each read as the front end read it.
+const IMPORTED: [(&str, Read); 5] = [
+    ("calls.enabled", |settings, value| {
+        settings.calls_enabled = value == "true";
+    }),
+    ("chats.defaultTimerSeconds", |settings, value| {
+        // Anything but a time a new chat can start with was read as none.
+        let seconds = value.parse().unwrap_or(0);
+        settings.default_timer_seconds = if DEFAULT_TIMERS.contains(&seconds) {
+            seconds
+        } else {
+            0
+        };
+    }),
+    ("chats.keepMutedArchived", |settings, value| {
+        settings.keep_muted_archived = value == "true";
+    }),
+    ("media.sendQuality", |settings, value| {
+        // White Noise's older names stay readable: `original` is High, `low` Standard.
+        settings.send_quality = match value {
+            "high" | "original" => MediaQuality::High,
+            _ => MediaQuality::Standard,
+        };
+    }),
+    ("media.automaticallyLoadRemoteGIFs", |settings, value| {
+        settings.loads_remote_gifs = value == "true";
+    }),
+];
+
+/// One writer at a time: a change reads the file, changes it and writes it.
+static WRITER: Mutex<()> = Mutex::new(());
+
+/// The settings' file. A core without a folder for the device keeps none: it answers the defaults, and a change is
+/// not saved.
+pub struct SettingsStore {
+    path: Option<PathBuf>,
+}
+
+impl SettingsStore {
+    pub fn in_folder(folder: Option<&Path>) -> Self {
+        Self {
+            path: folder.map(|folder| folder.join(FILE_NAME)),
+        }
+    }
+
+    /// A file that is not there or cannot be read is the defaults.
+    pub fn read(&self) -> DeviceSettings {
+        let stored = self.path.as_ref().and_then(|path| fs::read(path).ok());
+        stored
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// Changes what `change` names, and answers the settings as they are then.
+    pub fn change(&self, change: DeviceSettingsChange) -> Result<DeviceSettings, SettingsError> {
+        if let Some(seconds) = change.default_timer_seconds
+            && !DEFAULT_TIMERS.contains(&seconds)
+        {
+            return Err(SettingsError {
+                code: SettingsErrorCode::UnknownTimer,
+            });
+        }
+        Ok(self.write(|settings| {
+            let DeviceSettingsChange {
+                calls_enabled,
+                default_timer_seconds,
+                keep_muted_archived,
+                send_quality,
+                loads_remote_gifs,
+            } = change;
+            settings.calls_enabled = calls_enabled.unwrap_or(settings.calls_enabled);
+            settings.default_timer_seconds =
+                default_timer_seconds.unwrap_or(settings.default_timer_seconds);
+            settings.keep_muted_archived =
+                keep_muted_archived.unwrap_or(settings.keep_muted_archived);
+            settings.send_quality = send_quality.unwrap_or(settings.send_quality);
+            settings.loads_remote_gifs = loads_remote_gifs.unwrap_or(settings.loads_remote_gifs);
+        })?)
+    }
+
+    /// Takes over what the web view's storage holds of the settings, and answers the keys it has now: the page deletes
+    /// those, and keeps every other. A key that is handed over again is taken again, so a page that was closed before
+    /// it deleted loses nothing.
+    pub fn import(&self, entries: &[WebStorageEntry]) -> Result<Vec<String>, SettingsError> {
+        let known = |entry: &&WebStorageEntry| IMPORTED.iter().any(|(key, _)| *key == entry.key);
+        let taken: Vec<_> = entries.iter().filter(known).collect();
+        if taken.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.write(|settings| {
+            for entry in &taken {
+                for (key, read) in IMPORTED {
+                    if key == entry.key {
+                        read(settings, &entry.value);
+                    }
+                }
+            }
+        })?;
+        Ok(taken.into_iter().map(|entry| entry.key.clone()).collect())
+    }
+
+    /// Every setting is as on a new device again: the file goes, as White Noise's `eraseAppData` resets its
+    /// preferences.
+    pub fn clear(&self) -> io::Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    fn write(&self, change: impl FnOnce(&mut DeviceSettings)) -> io::Result<DeviceSettings> {
+        let path = self.path.as_ref().ok_or(io::ErrorKind::Unsupported)?;
+        let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut settings = self.read();
+        change(&mut settings);
+        let bytes = serde_json::to_vec_pretty(&settings).map_err(io::Error::other)?;
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        // Written beside it and moved over it, so a crash leaves the old file or the new one.
+        let partial = path.with_extension("json.partial");
+        fs::write(&partial, bytes)?;
+        fs::rename(&partial, path)?;
+        Ok(settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(key: &str, value: &str) -> WebStorageEntry {
+        WebStorageEntry {
+            key: key.to_owned(),
+            value: value.to_owned(),
+        }
+    }
+
+    #[test]
+    fn everything_is_off_until_chosen_and_a_choice_is_kept() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        assert_eq!(store.read(), DeviceSettings::default());
+        assert_eq!(store.read().send_quality, MediaQuality::Standard);
+        let change = DeviceSettingsChange {
+            calls_enabled: Some(true),
+            default_timer_seconds: Some(3600),
+            ..DeviceSettingsChange::default()
+        };
+        let changed = store.change(change).expect("saved");
+        assert!(changed.calls_enabled && changed.default_timer_seconds == 3600);
+        // Another change leaves those alone.
+        let change = DeviceSettingsChange {
+            send_quality: Some(MediaQuality::High),
+            ..DeviceSettingsChange::default()
+        };
+        store.change(change).expect("saved");
+        let again = SettingsStore::in_folder(Some(folder.path())).read();
+        let expected = DeviceSettings {
+            calls_enabled: true,
+            default_timer_seconds: 3600,
+            send_quality: MediaQuality::High,
+            ..DeviceSettings::default()
+        };
+        assert_eq!(again, expected);
+    }
+
+    #[test]
+    fn cleared_they_are_a_new_device_s_and_clearing_nothing_is_no_failure() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        store.clear().expect("nothing to clear");
+        let change = DeviceSettingsChange {
+            loads_remote_gifs: Some(true),
+            ..DeviceSettingsChange::default()
+        };
+        store.change(change).expect("saved");
+        store.clear().expect("cleared");
+        assert_eq!(store.read(), DeviceSettings::default());
+        assert!(!folder.path().join(FILE_NAME).exists());
+        SettingsStore::in_folder(None).clear().expect("no folder");
+    }
+
+    #[test]
+    fn a_time_no_new_chat_can_start_with_is_refused_and_nothing_changes() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        let change = DeviceSettingsChange {
+            calls_enabled: Some(true),
+            default_timer_seconds: Some(45),
+            ..DeviceSettingsChange::default()
+        };
+        let refused = store.change(change).expect_err("refused");
+        assert_eq!(refused.code, SettingsErrorCode::UnknownTimer);
+        assert_eq!(store.read(), DeviceSettings::default());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_the_defaults_and_is_replaced() {
+        let folder = tempfile::tempdir().expect("folder");
+        fs::write(folder.path().join(FILE_NAME), b"{not json").expect("write");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        assert_eq!(store.read(), DeviceSettings::default());
+        let change = DeviceSettingsChange {
+            keep_muted_archived: Some(true),
+            ..DeviceSettingsChange::default()
+        };
+        store.change(change).expect("saved");
+        assert!(store.read().keep_muted_archived);
+    }
+
+    #[test]
+    fn a_core_without_a_folder_answers_the_defaults_and_saves_nothing() {
+        let store = SettingsStore::in_folder(None);
+        assert_eq!(store.read(), DeviceSettings::default());
+        let change = DeviceSettingsChange {
+            calls_enabled: Some(true),
+            ..DeviceSettingsChange::default()
+        };
+        let refused = store.change(change).expect_err("not saved");
+        assert_eq!(refused.code, SettingsErrorCode::NotSaved);
+    }
+
+    /// Each key of 0.1.16's storage, with the values the front end wrote and read (C9).
+    #[test]
+    fn what_the_web_view_kept_is_taken_over_as_the_front_end_read_it() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        let kept = [
+            entry("calls.enabled", "true"),
+            entry("chats.defaultTimerSeconds", "86400"),
+            entry("chats.keepMutedArchived", "true"),
+            entry("media.sendQuality", "original"),
+            entry("media.automaticallyLoadRemoteGIFs", "true"),
+            // The page's own, which stay there.
+            entry("appearance.theme", "dark"),
+            entry("marmot.activeAccountRef", "npub1"),
+        ];
+        let taken = store.import(&kept).expect("taken");
+        let keys: Vec<_> = kept[..5].iter().map(|entry| entry.key.clone()).collect();
+        assert_eq!(taken, keys);
+        let expected = DeviceSettings {
+            calls_enabled: true,
+            default_timer_seconds: 86_400,
+            keep_muted_archived: true,
+            send_quality: MediaQuality::High,
+            loads_remote_gifs: true,
+        };
+        assert_eq!(store.read(), expected);
+    }
+
+    #[test]
+    fn a_value_the_front_end_read_as_off_is_taken_as_off() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        let kept = [
+            entry("calls.enabled", "yes"),
+            entry("chats.defaultTimerSeconds", "45"),
+            entry("media.sendQuality", "low"),
+        ];
+        assert_eq!(store.import(&kept).expect("taken").len(), 3);
+        assert_eq!(store.read(), DeviceSettings::default());
+    }
+
+    #[test]
+    fn nothing_of_the_settings_in_the_storage_writes_nothing() {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = SettingsStore::in_folder(Some(folder.path()));
+        let kept = [entry("appearance.theme", "dark")];
+        assert_eq!(store.import(&kept), Ok(Vec::new()));
+        assert!(!folder.path().join(FILE_NAME).exists());
+        // Without a folder there is nowhere to take them to, and the page keeps them.
+        let nowhere = SettingsStore::in_folder(None);
+        let refused = nowhere.import(&[entry("calls.enabled", "true")]);
+        assert_eq!(refused.expect_err("kept").code, SettingsErrorCode::NotSaved);
+    }
+}

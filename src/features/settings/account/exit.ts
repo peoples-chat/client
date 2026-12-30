@@ -11,6 +11,7 @@ import { themeStore } from "../../../app/theme/theme";
 import type { AccountItem, Backend } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
+import { rereadDeviceSettings } from "../../../backend/deviceSettings";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { appLockOf } from "../../lock/appLock";
@@ -207,6 +208,7 @@ export function createAccountExit({
         textSizeStore.reset();
         appLockOf(backend).reset();
         clearPreferences([erasurePendingKey]);
+        await rereadDeviceSettings();
         returnsToSettings = false;
         await session.refreshAccounts();
         storage.removeItem(erasurePendingKey);

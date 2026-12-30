@@ -8,6 +8,7 @@ use crate::{
     Core,
     accounts::{self},
     error::CommandError,
+    session::settings::SettingsStore,
     subscriptions::Opening,
 };
 pub use crate::{
@@ -159,6 +160,11 @@ pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
     }
     // The pages it kept, and its choice of previews, which the files went with (LinkPreviewLoader.clearCache).
     core.link_previews().clear();
+    if erased.is_ok() {
+        // The device's settings are a new device's again. A file that stays is the next erase's to remove: nothing
+        // in it is anybody's secret.
+        let _ = SettingsStore::in_folder(core.device_folder()).clear();
+    }
     erased
 }
 

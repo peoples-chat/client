@@ -2,48 +2,23 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift (RetentionPresetPickerView:
 // the times a new chat can start with). The device's own choices about chats that need no protocol, drawn on m-privacy
 // (1.8.9, "Default timer for new chats") and m-storage (1.8.10, "Keep muted chats archived"); White Noise has neither.
-// Kept on the device, for every profile on it, as the other device choices are (`media.sendQuality`).
-import { useSyncExternalStore } from "react";
-import { deviceStorage, type SessionStorage } from "../../app/session";
+// Kept on the device, for every profile on it, by the core (src/backend/deviceSettings.ts), which also refuses a time
+// that is none of the presets.
+import { changeDeviceSettings, deviceSettings, useDeviceSettings } from "../../backend/deviceSettings";
 import { retentionPresets } from "../groups/new/rules";
 
-export const defaultTimerKey = "chats.defaultTimerSeconds";
-export const keepMutedArchivedKey = "chats.keepMutedArchived";
+/** The time new chats and groups start with: one of the new group's presets, or off. */
+export const defaultTimerSeconds = (): number => deviceSettings().defaultTimerSeconds;
 
-type Reader = Pick<SessionStorage, "getItem">;
-type Writer = Pick<SessionStorage, "setItem" | "removeItem">;
+/** Anything but a preset is off, as the picker offers nothing else. */
+export const setDefaultTimerSeconds = (seconds: number) =>
+  void changeDeviceSettings({ defaultTimerSeconds: retentionPresets.includes(seconds) ? seconds : 0 });
 
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-
-/** The time new chats and groups start with: one of the new group's presets, and off for anything else. */
-export function defaultTimerSeconds(storage: Reader = deviceStorage()): number {
-  const seconds = Number(storage.getItem(defaultTimerKey));
-  return retentionPresets.includes(seconds) ? seconds : 0;
-}
-
-export function setDefaultTimerSeconds(seconds: number, storage: Writer = deviceStorage()) {
-  if (seconds === 0 || !retentionPresets.includes(seconds)) storage.removeItem(defaultTimerKey);
-  else storage.setItem(defaultTimerKey, String(seconds));
-  changed();
-}
-
-export const useDefaultTimerSeconds = (): number => useSyncExternalStore(subscribe, () => defaultTimerSeconds());
+export const useDefaultTimerSeconds = (): number => useDeviceSettings().defaultTimerSeconds;
 
 /** Off unless it was turned on, as the board draws it. */
-export const keepsMutedArchived = (storage: Reader = deviceStorage()): boolean =>
-  storage.getItem(keepMutedArchivedKey) === "true";
+export const keepsMutedArchived = (): boolean => deviceSettings().keepMutedArchived;
 
-export function setKeepMutedArchived(on: boolean, storage: Writer = deviceStorage()) {
-  if (on) storage.setItem(keepMutedArchivedKey, "true");
-  else storage.removeItem(keepMutedArchivedKey);
-  changed();
-}
+export const setKeepMutedArchived = (on: boolean) => void changeDeviceSettings({ keepMutedArchived: on });
 
-export const useKeepMutedArchived = (): boolean => useSyncExternalStore(subscribe, () => keepsMutedArchived());
+export const useKeepMutedArchived = (): boolean => useDeviceSettings().keepMutedArchived;

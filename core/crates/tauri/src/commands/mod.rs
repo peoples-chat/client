@@ -197,6 +197,7 @@ pub mod polls;
 pub mod radio;
 pub mod safety;
 pub mod search;
+pub mod settings;
 pub mod share;
 pub mod stickers;
 pub mod storage;
@@ -256,6 +257,7 @@ areas! {
     radio,
     safety,
     search,
+    settings,
     share,
     stickers,
     storage,

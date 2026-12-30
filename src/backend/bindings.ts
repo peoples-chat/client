@@ -1225,6 +1225,15 @@ export const commands = {
 	searchMessages: (scopeId: U64Text, groupIdsHex: string[], words: string[], options?: InvokeOptions) => typedError<MessageSearchHit[], OpenError>(__TAURI_INVOKE("search_messages", { scopeId, groupIdsHex, words }, options)),
 	/**  Every message of one chat that has every word, in order, oldest first. As `search_messages` otherwise. */
 	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, words: string[], options?: InvokeOptions) => typedError<ConversationSearchMatch[], OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, words }, options)),
+	/**  The device's settings, for every profile on it. */
+	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
+	/**  Changes the settings that are given, and answers them all. */
+	setDeviceSettings: (change: DeviceSettingsChange_Deserialize, options?: InvokeOptions) => typedError<DeviceSettings_Serialize, SettingsError>(__TAURI_INVOKE("set_device_settings", { change }, options)),
+	/**
+	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
+	 *  core has now. The page deletes those.
+	 */
+	importWebStorage: (entries: WebStorageEntry[], options?: InvokeOptions) => typedError<string[], SettingsError>(__TAURI_INVOKE("import_web_storage", { entries }, options)),
 	/**
 	 *  What the system offers: a share sheet and a photo picker on phones; the open panel on a computer, and on a Mac with
 	 *  macOS 13 or later the Photos picker besides (#1078).
@@ -3973,6 +3982,58 @@ export type DeviceLinkSnapshot_Serialize = {
 	/**  This device cannot catch up with the others: offer `resetDeviceGroupForRepair` and a new link. */
 	deviceGroupStalled: boolean,
 	chatProgress: LinkChatProgress[],
+};
+
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings = DeviceSettings_Serialize | DeviceSettings_Deserialize;
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange = DeviceSettingsChange_Serialize | DeviceSettingsChange_Deserialize;
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange_Deserialize = {
+	callsEnabled?: boolean | null,
+	defaultTimerSeconds?: number | null,
+	keepMutedArchived?: boolean | null,
+	sendQuality?: MediaQuality | null,
+	loadsRemoteGifs?: boolean | null,
+};
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange_Serialize = {
+	callsEnabled: boolean | null,
+	defaultTimerSeconds: number | null,
+	keepMutedArchived: boolean | null,
+	sendQuality: MediaQuality | null,
+	loadsRemoteGifs: boolean | null,
+};
+
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings_Deserialize = {
+	/**  Calls can be started here. A call from somebody else rings either way. */
+	callsEnabled?: boolean,
+	/**  The disappearing time new chats and groups start with: one of `DEFAULT_TIMERS`. 0: none. */
+	defaultTimerSeconds?: number,
+	/**  A chat that is muted is archived too. */
+	keepMutedArchived?: boolean,
+	/**  How much the pictures and the sound the user sends are compressed. */
+	sendQuality?: MediaQuality,
+	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
+	loadsRemoteGifs?: boolean,
+};
+
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings_Serialize = {
+	/**  Calls can be started here. A call from somebody else rings either way. */
+	callsEnabled: boolean,
+	/**  The disappearing time new chats and groups start with: one of `DEFAULT_TIMERS`. 0: none. */
+	defaultTimerSeconds: number,
+	/**  A chat that is muted is archived too. */
+	keepMutedArchived: boolean,
+	/**  How much the pictures and the sound the user sends are compressed. */
+	sendQuality: MediaQuality,
+	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
+	loadsRemoteGifs: boolean,
 };
 
 /**
@@ -8238,6 +8299,17 @@ export type SentDraftMedia_Serialize = {
 	draft: SelectedMessageDraft_Serialize,
 };
 
+export type SettingsError = {
+	code: SettingsErrorCode,
+};
+
+/**  Why a setting was not changed. */
+export type SettingsErrorCode = 
+/**  The time is none a new chat can start with. Nothing changed. */
+"unknownTimer" | 
+/**  The settings could not be written. Nothing changed. */
+"notSaved";
+
 /**  What the system offers here. */
 export type ShareCapability = {
 	/**  The system's share sheet. */
@@ -9145,6 +9217,12 @@ export type WakeReport_Serialize = {
 	/**  The generic words, for the alert when `primary` is absent. */
 	fallbackTitle: string,
 	fallbackBody: string,
+};
+
+/**  One thing the web view's storage holds: a key and its text. */
+export type WebStorageEntry = {
+	key: string,
+	value: string,
 };
 
 /**

@@ -7,6 +7,7 @@ pub mod app;
 mod around;
 pub mod desktop;
 pub mod lifecycle;
+pub mod settings;
 
 pub use account::{AccountScope, AccountScopeInfo, CancellationId, ScopeAccount};
 pub use active::{SessionState, SwitchRequest};

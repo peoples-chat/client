@@ -98,6 +98,7 @@ fn accounts_are_driven_by_commands() {
     let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
     let core = Core::builder(owner.clone(), crate::testing::about(), told)
         .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
+        .device_folder(Some(app_data.path().join("device")))
         .build();
     let notifications = core.local_notifications().clone();
     let registry = core.registry();
@@ -221,8 +222,16 @@ fn accounts_are_driven_by_commands() {
     previews
         .set_enabled(app_data.path(), true)
         .expect("turn on");
+    // The device's settings were changed: erasing makes them a new device's.
+    let settings = pc_domain::session::settings::SettingsStore::in_folder(core.device_folder());
+    let calls_on = pc_domain::session::settings::DeviceSettingsChange {
+        calls_enabled: Some(true),
+        ..Default::default()
+    };
+    assert!(settings.change(calls_on).expect("saved").calls_enabled);
     let erased = call("erase_app_data", json!({})).expect("erase");
     assert_eq!(erased, json!({ "type": "onboarding" }));
+    assert!(!settings.read().calls_enabled);
     assert!(!root.join("left-behind").exists());
     assert!(
         !app_data

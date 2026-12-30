@@ -434,7 +434,7 @@ One slice per row of the table below. A slice does all of this, in one pull requ
 
 | Id | Slice | Inventory items | Why here |
 | --- | --- | --- | --- |
-| P4.1 | The core's settings store, and `import_web_storage` (C8, C9) | W-1 to W-24, S-35, X-3 | every later slice stores something |
+| P4.1 | The core's settings store, and `import_web_storage` (C8, C9). **a**, done: the store (`session/settings.rs`, a file in the device's folder), the import, and W-18 to W-22 with S-35 | W-1 to W-24, S-35, X-3 | every later slice stores something |
 | P4.2 | The app lock | S-1 | security |
 | P4.3 | What came from others: sanitising text, the Markdown tree, links and their warnings, GIF admission, reading shared documents | C-8, C-9, C-23, C-35 | security |
 | P4.4 | Links into the app, QR codes, invite links: one `resolve_link` | S-13 | security |

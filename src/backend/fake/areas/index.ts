@@ -34,6 +34,7 @@ import { polls } from "./polls";
 import { radio } from "./radio";
 import { safety } from "./safety";
 import { search } from "./search";
+import { settings } from "./settings";
 import { share } from "./share";
 import { stickers } from "./stickers";
 import { storage } from "./storage";
@@ -74,6 +75,7 @@ const areas = {
   radio,
   safety,
   search,
+  settings,
   share,
   stickers,
   storage,

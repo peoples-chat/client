@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import type { Backend } from "./backend";
+import { followDeviceSettings } from "./deviceSettings";
 
 const BackendContext = createContext<Backend | null>(null);
 
 export function BackendProvider({ backend, children }: { backend: Backend; children: ReactNode }) {
+  // The device's settings are this back end's from here on: every screen under it reads them.
+  useEffect(() => void followDeviceSettings(backend.commands), [backend]);
   return <BackendContext value={backend}>{children}</BackendContext>;
 }
 

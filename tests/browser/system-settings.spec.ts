@@ -380,11 +380,11 @@ test.describe("chats and storage", () => {
 
     await page.getByTestId("subpage-back").click();
     await page.getByTestId("remote-gifs").click();
-    expect(await page.evaluate(() => localStorage.getItem("media.automaticallyLoadRemoteGIFs"))).toBe("true");
+    expect(await calls(page, "setDeviceSettings")).toEqual([[{ loadsRemoteGifs: true }]]);
   });
 
   // whitenoise-ios/whitenoise-ios/Settings/DataAndStorageView.swift (Sent Media, SentMediaQualityView)
-  test("the Sent Media Quality: Standard until High is chosen, kept on the device", async ({ page }, testInfo) => {
+  test("the Sent Media Quality: Standard until High is chosen, which the core keeps", async ({ page }, testInfo) => {
     const evidence = (name: string) =>
       page.screenshot({ path: `evidence/962/${name}-${testInfo.project.name}.png`, animations: "disabled", fullPage: true });
     await openPage(page, testInfo, "storage");
@@ -407,15 +407,12 @@ test.describe("chats and storage", () => {
     await choices.getByRole("radio", { name: /High/ }).click();
     // Saved at once, and the list stays open with the tick on the choice.
     await expect(choices.getByRole("radio", { name: /High/ })).toHaveAttribute("aria-checked", "true");
-    expect(await page.evaluate(() => localStorage.getItem("media.sendQuality"))).toBe("high");
+    expect(await calls(page, "setDeviceSettings")).toEqual([[{ sendQuality: "high" }]]);
     await fits(page);
     await evidence("sent-media-quality");
     await page.keyboard.press("Escape");
+    // That it is there after a restart is the store's to show (core/crates/domain/src/session/settings.rs).
     await expect(row).toContainText("High");
-
-    await page.reload();
-    await openPage(page, testInfo, "storage");
-    await expect(page.getByTestId("sent-media-quality")).toContainText("High");
   });
 
   test("manage storage: figures, chats, a chat, the largest, removing", async ({ page }, testInfo) => {

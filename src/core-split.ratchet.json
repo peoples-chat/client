@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 12800,
+  "fakeLines": 12805,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
@@ -370,15 +370,12 @@
     ],
     "domain": [
       "src/app/session.ts",
-      "src/features/calls/enabled.ts",
+      "src/backend/deviceSettings.ts",
       "src/features/chats/ChatFilter.tsx",
-      "src/features/chats/preferences.ts",
       "src/features/conversation/actions/hiddenMessages.ts",
       "src/features/invites/invited.ts",
       "src/features/invites/joined.ts",
       "src/features/lock/appLock.ts",
-      "src/features/media/giphy.ts",
-      "src/features/media/quality.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
       "src/features/onboarding/Onboarding.tsx",
@@ -388,7 +385,6 @@
       "src/features/radio/settingsCheck.ts",
       "src/features/settings/account/backup.ts",
       "src/features/settings/account/exit.ts",
-      "src/features/settings/system/StoragePage.tsx",
       "src/features/wall/enabled.ts"
     ],
     "domainKeys": [
@@ -609,6 +605,9 @@
       "LOCK": "One reader or writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/session/desktop/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/session/settings.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/updates/store.rs": {

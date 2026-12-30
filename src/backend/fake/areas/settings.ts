@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The device's settings as the core keeps them (core/crates/domain/src/session/settings.rs), for as long as this fake
+// lives: the same defaults, the same refusal, and the same keys taken over from the web view's storage.
+import type { DeviceSettings } from "../../backend";
+import type { FakeArea } from "../context";
+
+const timers = [0, 30, 5 * 60, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
+const imported: Record<string, (value: string) => Partial<DeviceSettings>> = {
+  "calls.enabled": (value) => ({ callsEnabled: value === "true" }),
+  "chats.defaultTimerSeconds": (value) => ({ defaultTimerSeconds: timers.includes(Number(value)) ? Number(value) : 0 }),
+  "chats.keepMutedArchived": (value) => ({ keepMutedArchived: value === "true" }),
+  "media.sendQuality": (value) => ({ sendQuality: value === "high" || value === "original" ? "high" : "standard" }),
+  "media.automaticallyLoadRemoteGIFs": (value) => ({ loadsRemoteGifs: value === "true" }),
+};
+
+const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false };
+
+export const settings = (({ erased }) => {
+  let kept = untouched;
+  erased.push(() => (kept = untouched));
+  return {
+    deviceSettings: async () => kept,
+    setDeviceSettings: async (change) => {
+      if (!timers.includes(change.defaultTimerSeconds ?? 0)) return { status: "error", error: { code: "unknownTimer" } };
+      const given = Object.entries(change).filter(([, value]) => value !== null && value !== undefined);
+      kept = { ...kept, ...Object.fromEntries(given) };
+      return { status: "ok", data: kept };
+    },
+    importWebStorage: async (entries) => {
+      const taken = entries.filter(({ key }) => key in imported);
+      for (const { key, value } of taken) kept = { ...kept, ...imported[key]!(value) };
+      return { status: "ok", data: taken.map(({ key }) => key) };
+    },
+  };
+}) satisfies FakeArea;

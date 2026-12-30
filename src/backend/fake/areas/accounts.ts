@@ -8,7 +8,7 @@ import { fakeProtectedKey } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
-export const accounts = (({ accounts: state, runtime, subscriptions }: FakeContext) => {
+export const accounts = (({ accounts: state, runtime, subscriptions, erased }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   /** As a lease of the runtime, which comes back from the background for what the user asked for. */
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
@@ -112,6 +112,7 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
       // As the back end, which starts a runtime that failed: it needs one to remove the accounts.
       if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
       for (const account of state.list().accounts) state.remove(account.accountIdHex);
+      for (const reset of erased) reset();
       return ok(state.finish());
     },
     revealNsec: async (accountRef: string) =>

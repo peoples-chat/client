@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TimelineMessageRecord } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
+import { changeDeviceSettings, forgetDeviceSettings } from "../../backend/deviceSettings";
 import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
 import type { FakePhone } from "../../backend/fake/areas/phone";
 import { fakeShare } from "../../backend/fake/areas/share";
@@ -21,7 +22,7 @@ import { quoteOf } from "../conversation/messages/rules";
 import { Timeline } from "../conversation/timeline/Timeline";
 import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
 import { ana, fakeReference, self, withMedia } from "./fixtures";
-import { automaticKey, requestedGifs } from "./giphy";
+import { requestedGifs } from "./giphy";
 import { slotsOf } from "./rules";
 import { useMedia } from "./useMedia";
 import { Viewer } from "./Viewer";
@@ -30,6 +31,7 @@ const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?
 const actions = { openProfile: vi.fn(), openChat: vi.fn(), openExternal: vi.fn() };
 
 afterEach(() => {
+  forgetDeviceSettings();
   cleanup();
   toasts.dismiss();
   localStorage.clear();
@@ -595,7 +597,7 @@ describe("a GIF at GIPHY", () => {
     await show([withMedia(self, text)]);
     expect(screen.queryByTestId("load-gif")).toBeNull();
     cleanup();
-    localStorage.setItem(automaticKey, "true");
+    await changeDeviceSettings({ loadsRemoteGifs: true });
     await show([withMedia(ana, text)]);
     expect(screen.queryByTestId("load-gif")).toBeNull();
   });

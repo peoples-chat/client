@@ -3,7 +3,7 @@
 // whitenoise-ios/whitenoise-ios/Conversation/GiphyRemoteMedia.swift (RemoteGIFLoadingStore)
 // A GIF at GIPHY, which is sent as text: its address, and a line of credit. It is loaded only when the reader asks for it, since
 // GIPHY learns of it.
-import { deviceStorage } from "../../app/session";
+import { deviceSettings } from "../../backend/deviceSettings";
 import { graphemePrefix } from "../conversation/messages/sanitize";
 import { singleLine } from "../chats/text";
 
@@ -54,12 +54,8 @@ export function isRemoteGifText(text: string): boolean {
 /** Films and WebP of old messages need GIPHY's search service to find the GIF, which needs a key. */
 export const isPlayable = ({ url }: RemoteGif) => /\.gif$/i.test(new URL(url).pathname);
 
-export const automaticKey = "media.automaticallyLoadRemoteGIFs";
-
-type Storage = Pick<ReturnType<typeof deviceStorage>, "getItem">;
-
-/** Off at first. */
-export const loadsAutomatically = (storage: Storage = deviceStorage()) => storage.getItem(automaticKey) === "true";
+/** Off at first. The core keeps the choice (src/backend/deviceSettings.ts). */
+export const loadsAutomatically = (): boolean => deviceSettings().loadsRemoteGifs;
 
 /** The GIFs that were asked for since the app was started. Never stored: a press is for one GIF, now. */
 export const requestedGifs = new Set<string>();

@@ -7,6 +7,7 @@ import { App } from "../../../app/App";
 import { profileSelectionKey } from "../../../app/session";
 import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
+import { changeDeviceSettings, deviceSettings } from "../../../backend/deviceSettings";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone, fakeRemoteSignerStatus } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
@@ -1381,6 +1382,7 @@ describe("erasing everything", () => {
     localStorage.setItem("onboarding.acceptedTerms", "true");
     act(() => chatColourStore.set("plum"));
     act(() => textSizeStore.set(5));
+    await act(() => changeDeviceSettings({ callsEnabled: true, sendQuality: "high" }));
     press("erase-app-data");
     expect(screen.getByTestId("erase")).toHaveProperty("disabled", true);
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -1392,6 +1394,9 @@ describe("erasing everything", () => {
     expect(backend.calls("signOut")).toEqual([]);
     expect(backend.calls("removeAccount")).toEqual([]);
     expect(Object.keys(localStorage)).toEqual([]);
+    // The device's settings the core keeps are a new device's, here and there.
+    await waitFor(() => expect(deviceSettings()).toMatchObject({ callsEnabled: false, sendQuality: "standard" }));
+    expect(await backend.commands.deviceSettings()).toMatchObject({ callsEnabled: false, sendQuality: "standard" });
     // The chat colour and the text size are back to the design's, on the page too.
     expect(chatColourStore.get()).toBe("moss");
     expect(textSizeStore.get()).toBe(3);

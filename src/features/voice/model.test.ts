@@ -11,7 +11,7 @@ import { toasts } from "../../ui";
 import { createAttachments } from "../conversation/attach/model";
 import { createOutgoing } from "../conversation/attach/outgoing";
 import { createComposer } from "../conversation/composer/model";
-import { qualityKey, setSendQuality } from "../media/quality";
+import { setSendQuality } from "../media/quality";
 import { spokenWav } from "./fixtures";
 import { createVoice, draftsKept, recordingFailureText, sendsOnFinish, voiceFileName } from "./model";
 import { RecordingFailure, type VoiceRecording } from "./recorder";
@@ -135,7 +135,7 @@ describe("a recording", () => {
       const [, , request] = backend.calls("stageDraftAttachment").at(-1) ?? [];
       expect(request).toMatchObject({ voice: true, quality: "high" });
     } finally {
-      localStorage.removeItem(qualityKey);
+      setSendQuality("standard");
     }
   });
 
