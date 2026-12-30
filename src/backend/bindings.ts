@@ -3997,6 +3997,8 @@ export type DeviceSettingsChange_Deserialize = {
 	keepMutedArchived?: boolean | null,
 	sendQuality?: MediaQuality | null,
 	loadsRemoteGifs?: boolean | null,
+	wallEnabled?: boolean | null,
+	acceptedTerms?: boolean | null,
 };
 
 /**  What to change: every field that is given, and nothing else. */
@@ -4006,6 +4008,8 @@ export type DeviceSettingsChange_Serialize = {
 	keepMutedArchived: boolean | null,
 	sendQuality: MediaQuality | null,
 	loadsRemoteGifs: boolean | null,
+	wallEnabled: boolean | null,
+	acceptedTerms: boolean | null,
 };
 
 /**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
@@ -4020,6 +4024,10 @@ export type DeviceSettings_Deserialize = {
 	sendQuality?: MediaQuality,
 	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
 	loadsRemoteGifs?: boolean,
+	/**  The profile wall, which is still being built, shows here (docs/wall-plan.md). */
+	wallEnabled?: boolean,
+	/**  The terms were agreed to, for every profile of this installation. */
+	acceptedTerms?: boolean,
 };
 
 /**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
@@ -4034,6 +4042,10 @@ export type DeviceSettings_Serialize = {
 	sendQuality: MediaQuality,
 	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
 	loadsRemoteGifs: boolean,
+	/**  The profile wall, which is still being built, shows here (docs/wall-plan.md). */
+	wallEnabled: boolean,
+	/**  The terms were agreed to, for every profile of this installation. */
+	acceptedTerms: boolean,
 };
 
 /**

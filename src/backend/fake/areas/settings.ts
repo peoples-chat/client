@@ -11,9 +11,11 @@ const imported: Record<string, (value: string) => Partial<DeviceSettings>> = {
   "chats.keepMutedArchived": (value) => ({ keepMutedArchived: value === "true" }),
   "media.sendQuality": (value) => ({ sendQuality: value === "high" || value === "original" ? "high" : "standard" }),
   "media.automaticallyLoadRemoteGIFs": (value) => ({ loadsRemoteGifs: value === "true" }),
+  "wall.enabled": (value) => ({ wallEnabled: value === "true" }),
+  "welcome.hasAcceptedTerms": () => ({ acceptedTerms: true }),
 };
 
-const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false };
+const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
 export const settings = (({ erased }) => {
   let kept = untouched;

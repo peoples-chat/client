@@ -23,6 +23,11 @@ async function openOwnProfile(page: Page, info: TestInfo) {
   await page.getByTestId("settings-profile").click();
   await expect(page.getByTestId("own-profile")).toBeVisible();
 }
+/** From wherever the settings or a chat's details led, back to the chats, without loading the page again. */
+async function toChats(page: Page, info: TestInfo) {
+  if (info.project.name.startsWith("desktop")) await page.getByTestId("rail-chats").click();
+  else while (!(await page.getByTestId("chats").isVisible())) await page.locator('[data-testid$="back"]:visible').first().click();
+}
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
 }
@@ -56,20 +61,22 @@ test("turning Profile wall (experimental) on in Developer tools shows the wall, 
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
-  expect(await page.evaluate(() => localStorage.getItem("wall.enabled"))).toBe("true");
+  // The core keeps the choice for the device, and the web view nothing of it.
+  expect(await page.evaluate(() => window.fake.calls("setDeviceSettings"))).toEqual([[{ wallEnabled: true }]]);
+  expect(await page.evaluate(() => localStorage.getItem("wall.enabled"))).toBeNull();
 
-  await page.goto("/");
+  await toChats(page, info);
   await openDetails(page, "Ana");
   await expect(page.getByTestId("somebodys-wall")).toBeVisible();
 
-  await page.goto("/");
+  await toChats(page, info);
   await toSettings(page, info.project.name.startsWith("desktop"));
   await page.getByTestId("settings-advanced").click();
   await page.getByTestId("settings-developer").click();
   await page.getByTestId("wall-experimental").click();
   await expect(page.getByTestId("wall-experimental")).not.toBeChecked();
 
-  await page.goto("/");
+  await toChats(page, info);
   await openDetails(page, "Ana");
   await expect(page.getByTestId("somebodys-wall")).toHaveCount(0);
 });

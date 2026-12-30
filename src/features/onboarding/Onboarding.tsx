@@ -3,7 +3,7 @@
 // (UI spec P0, card 9) is ours: White Noise has no invite links.
 import { type ComponentType, useState } from "react";
 import { useApp, useSession } from "../../app/context";
-import { deviceStorage } from "../../app/session";
+import { changeDeviceSettings, useDeviceSettings } from "../../backend/deviceSettings";
 import { useT } from "../../i18n";
 import { twoColumnsFrom, useWindowWidth } from "../../shell/layout";
 import { BackButton, Button, LiveArt } from "../../ui";
@@ -16,7 +16,7 @@ import { LinkThisDevice, type LinkThisDeviceProps } from "./link/LinkThisDevice"
 import "./onboarding.css";
 import type { IdentityAccount } from "./service";
 import { SignInScreen } from "./setup/SignInScreen";
-import { acceptedTermsKey, type Terms, terms as ourTerms } from "./terms";
+import { type Terms, terms as ourTerms } from "./terms";
 import { type OtherWayIn, WelcomeBack } from "./WelcomeBack";
 
 export interface OnboardingProps {
@@ -62,7 +62,8 @@ export function Onboarding({
     // A setup that was under way goes on. Adding a profile starts at the welcome, and signing in leads to it.
     return signIn?.setup() && !addingProfile ? "signIn" : "welcome";
   });
-  const [accepted, setAccepted] = useState(() => deviceStorage().getItem(acceptedTermsKey) !== null);
+  // For all the profiles of this installation, which the core keeps (whitenoise-ios: WelcomeView, hasAcceptedTerms).
+  const accepted = useDeviceSettings().acceptedTerms;
   const { state: signUpState } = useSignUpModel();
   // Not for another profile beside those there are, whose links open at once.
   const invite = addingProfile ? null : (signUpState.draft.invite ?? null);
@@ -160,10 +161,7 @@ export function Onboarding({
     <Welcome
       keyMissing={addingProfile ? [] : keyMissing}
       terms={toAgree}
-      onAccept={() => {
-        deviceStorage().setItem(acceptedTermsKey, "true");
-        setAccepted(true);
-      }}
+      onAccept={() => void changeDeviceSettings({ acceptedTerms: true })}
       onClose={addingProfile?.onClose}
       onSignIn={SignIn && (() => setRoute(existing))}
       onSignUp={() => setRoute("signUp")}

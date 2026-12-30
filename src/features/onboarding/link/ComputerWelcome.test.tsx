@@ -6,14 +6,14 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectedApp } from "../../../app/ConnectedApp";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePhone } from "../../../backend/fake";
-import { acceptedTermsKey } from "../terms";
 import { codeShownFor } from "./LinkThisDevice";
+import { changeDeviceSettings } from "../../../backend/deviceSettings";
 
 let backend: FakeBackend;
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem(acceptedTermsKey, "true");
+  void changeDeviceSettings({ acceptedTerms: true });
 });
 
 afterEach(() => {

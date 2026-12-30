@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The device's settings that change what the app does: calls, the time new chats start with, muted chats, how much is
-// compressed, GIPHY. The core keeps them (core/crates/domain/src/session/settings.rs); this is the page's copy of
+// compressed, GIPHY, the wall, the terms. The core keeps them (core/crates/domain/src/session/settings.rs); this is the page's copy of
 // them, which every screen reads at once and which changes when the core says it has the change.
 //
 // 0.1.16 kept them in the web view's storage. The first start after it hands those keys to the core and deletes the
@@ -15,6 +15,8 @@ const untouched: DeviceSettings = {
   keepMutedArchived: false,
   sendQuality: "standard",
   loadsRemoteGifs: false,
+  wallEnabled: false,
+  acceptedTerms: false,
 };
 
 /** The keys 0.1.16 kept these settings under, offered to the core once. */
@@ -24,6 +26,8 @@ export const keptInTheWebView = [
   "chats.keepMutedArchived",
   "media.sendQuality",
   "media.automaticallyLoadRemoteGIFs",
+  "wall.enabled",
+  "welcome.hasAcceptedTerms",
 ];
 
 type Source = Pick<Commands, "deviceSettings" | "setDeviceSettings" | "importWebStorage">;

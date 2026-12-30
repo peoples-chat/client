@@ -87,8 +87,14 @@ test("welcome with terms, and when another profile is added", async ({ page }, t
   await shot(page, "welcome-terms", testInfo);
   await page.getByTestId("agree").click();
   await expect(page.getByTestId("create-account")).toBeFocused();
+  // The core keeps that it was agreed to, and the web view nothing. A device that agreed with 0.1.16 has it in the web
+  // view's storage, which the core takes over: it is not asked again.
+  expect(await page.evaluate(() => localStorage.getItem("welcome.hasAcceptedTerms"))).toBeNull();
+  await page.addInitScript(() => localStorage.setItem("welcome.hasAcceptedTerms", "true"));
   await page.reload();
   await expect(page.getByTestId("create-account")).toBeVisible();
+  await expect(page.getByTestId("terms")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("welcome.hasAcceptedTerms"))).toBeNull();
   await page.goto(address("?adding"));
   await expect(page.getByTestId("onboarding-back")).toBeVisible();
   await fits(page);

@@ -12,7 +12,7 @@ import {
 } from "./deviceSettings";
 import { createFakeBackend } from "./fake";
 
-const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false };
+const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
 function storageOf(kept: Record<string, string>) {
   const items = new Map(Object.entries(kept));
@@ -107,6 +107,8 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "chats.keepMutedArchived": "true",
       "media.sendQuality": "original",
       "media.automaticallyLoadRemoteGIFs": "true",
+      "wall.enabled": "true",
+      "welcome.hasAcceptedTerms": "true",
       // The page's own.
       "appearance.theme": "dark",
     });
@@ -117,6 +119,8 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       keepMutedArchived: true,
       sendQuality: "high",
       loadsRemoteGifs: true,
+      wallEnabled: true,
+      acceptedTerms: true,
     });
     expect([...storage.items.keys()]).toEqual(["appearance.theme"]);
     // The next start has nothing to hand over, and asks nothing.

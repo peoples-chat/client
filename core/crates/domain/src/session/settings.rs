@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/MediaQuality.swift (MediaQualityStore),
-// whitenoise-ios/whitenoise-ios/Conversation/GiphyRemoteMedia.swift (RemoteGIFLoadingStore) and
+// whitenoise-ios/whitenoise-ios/Conversation/GiphyRemoteMedia.swift (RemoteGIFLoadingStore),
 // whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift (RetentionPresetPickerView: the times a new chat can
-// start with)
+// start with) and whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift (hasAcceptedTerms)
 //! The device's settings that change what the app does, in `settings.json` beside MDK's folder
 //! (docs/core-split/README.md, C8). They are the device's, for every profile on it, and they outlive the page: the
 //! core can read them, which it cannot while the web view's storage has them. Until 0.1.16 that storage had them, and
@@ -46,6 +46,10 @@ pub struct DeviceSettings {
     pub send_quality: MediaQuality,
     /// GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown.
     pub loads_remote_gifs: bool,
+    /// The profile wall, which is still being built, shows here (docs/wall-plan.md).
+    pub wall_enabled: bool,
+    /// The terms were agreed to, for every profile of this installation.
+    pub accepted_terms: bool,
 }
 
 /// What to change: every field that is given, and nothing else.
@@ -57,6 +61,8 @@ pub struct DeviceSettingsChange {
     pub keep_muted_archived: Option<bool>,
     pub send_quality: Option<MediaQuality>,
     pub loads_remote_gifs: Option<bool>,
+    pub wall_enabled: Option<bool>,
+    pub accepted_terms: Option<bool>,
 }
 
 /// Why a setting was not changed.
@@ -93,7 +99,7 @@ pub struct WebStorageEntry {
 type Read = fn(&mut DeviceSettings, &str);
 
 /// The keys of the web view's storage whose values are the core's now, each read as the front end read it.
-const IMPORTED: [(&str, Read); 5] = [
+const IMPORTED: [(&str, Read); 7] = [
     ("calls.enabled", |settings, value| {
         settings.calls_enabled = value == "true";
     }),
@@ -118,6 +124,13 @@ const IMPORTED: [(&str, Read); 5] = [
     }),
     ("media.automaticallyLoadRemoteGIFs", |settings, value| {
         settings.loads_remote_gifs = value == "true";
+    }),
+    ("wall.enabled", |settings, value| {
+        settings.wall_enabled = value == "true";
+    }),
+    ("welcome.hasAcceptedTerms", |settings, _| {
+        // That the key was there said it, whatever it held.
+        settings.accepted_terms = true;
     }),
 ];
 
@@ -161,6 +174,8 @@ impl SettingsStore {
                 keep_muted_archived,
                 send_quality,
                 loads_remote_gifs,
+                wall_enabled,
+                accepted_terms,
             } = change;
             settings.calls_enabled = calls_enabled.unwrap_or(settings.calls_enabled);
             settings.default_timer_seconds =
@@ -169,6 +184,8 @@ impl SettingsStore {
                 keep_muted_archived.unwrap_or(settings.keep_muted_archived);
             settings.send_quality = send_quality.unwrap_or(settings.send_quality);
             settings.loads_remote_gifs = loads_remote_gifs.unwrap_or(settings.loads_remote_gifs);
+            settings.wall_enabled = wall_enabled.unwrap_or(settings.wall_enabled);
+            settings.accepted_terms = accepted_terms.unwrap_or(settings.accepted_terms);
         })?)
     }
 
@@ -330,12 +347,14 @@ mod tests {
             entry("chats.keepMutedArchived", "true"),
             entry("media.sendQuality", "original"),
             entry("media.automaticallyLoadRemoteGIFs", "true"),
+            entry("wall.enabled", "true"),
+            entry("welcome.hasAcceptedTerms", "true"),
             // The page's own, which stay there.
             entry("appearance.theme", "dark"),
             entry("marmot.activeAccountRef", "npub1"),
         ];
         let taken = store.import(&kept).expect("taken");
-        let keys: Vec<_> = kept[..5].iter().map(|entry| entry.key.clone()).collect();
+        let keys: Vec<_> = kept[..7].iter().map(|entry| entry.key.clone()).collect();
         assert_eq!(taken, keys);
         let expected = DeviceSettings {
             calls_enabled: true,
@@ -343,6 +362,8 @@ mod tests {
             keep_muted_archived: true,
             send_quality: MediaQuality::High,
             loads_remote_gifs: true,
+            wall_enabled: true,
+            accepted_terms: true,
         };
         assert_eq!(store.read(), expected);
     }
@@ -353,10 +374,11 @@ mod tests {
         let store = SettingsStore::in_folder(Some(folder.path()));
         let kept = [
             entry("calls.enabled", "yes"),
+            entry("wall.enabled", "1"),
             entry("chats.defaultTimerSeconds", "45"),
             entry("media.sendQuality", "low"),
         ];
-        assert_eq!(store.import(&kept).expect("taken").len(), 3);
+        assert_eq!(store.import(&kept).expect("taken").len(), 4);
         assert_eq!(store.read(), DeviceSettings::default());
     }
 

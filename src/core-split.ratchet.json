@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 12805,
+  "fakeLines": 12807,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
@@ -378,14 +378,12 @@
       "src/features/lock/appLock.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
-      "src/features/onboarding/Onboarding.tsx",
       "src/features/onboarding/originalPhoto.ts",
       "src/features/onboarding/signUpDraft.ts",
       "src/features/profile/nicknames.ts",
       "src/features/radio/settingsCheck.ts",
       "src/features/settings/account/backup.ts",
-      "src/features/settings/account/exit.ts",
-      "src/features/wall/enabled.ts"
+      "src/features/settings/account/exit.ts"
     ],
     "domainKeys": [
       "marmot.activeAccountRef",
@@ -404,15 +402,8 @@
       "profile.backup",
       "onboarding.signUpDraft",
       "onboarding.bringPeople",
-      "welcome.hasAcceptedTerms",
-      "calls.enabled",
-      "chats.defaultTimerSeconds",
-      "chats.keepMutedArchived",
-      "media.sendQuality",
-      "media.automaticallyLoadRemoteGIFs",
       "peoples.radio.country",
-      "peoples.radio.settings-seen",
-      "wall.enabled"
+      "peoples.radio.settings-seen"
     ]
   },
   "numbersKeptTwice": [

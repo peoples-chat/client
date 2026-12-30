@@ -14,7 +14,7 @@ import { type CropSource, PhotoError, type PhotoTools } from "./photo";
 import { createSignUp } from "./signUp";
 import { stampPhoto } from "./stampPhoto";
 import { createSignUpDraftStore, draftKey, newDraft } from "./signUpDraft";
-import { acceptedTermsKey } from "./terms";
+import { deviceSettings } from "../../backend/deviceSettings";
 
 // jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
 vi.mock("./stampPhoto", () => ({
@@ -158,7 +158,7 @@ describe("welcome", () => {
     expect(screen.queryByTestId("create-account")).toBeNull();
     fireEvent.click(agree);
     expect(document.activeElement).toBe(screen.getByTestId("create-account"));
-    expect(localStorage.getItem(acceptedTermsKey)).toBe("true");
+    expect(deviceSettings().acceptedTerms).toBe(true);
     cleanup();
     show({ terms: agreements });
     await screen.findByTestId("create-account");
