@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const fits = async (page: Page) =>
@@ -42,7 +43,8 @@ for (const [language, settings, loading, retry] of languages) {
       const desktop = project.name.startsWith("desktop");
       await openSettings(page, "?hold=appInfo", desktop);
       await expect(page.getByTestId("version-loading")).toHaveText(loading);
-      await expect(page.getByRole("status").filter({ hasText: loading })).toBeVisible();
+      // By its id: the real core's answers take a moment, in which the page beside it says "Loading…" too.
+      await expect(page.getByTestId("version-loading")).toHaveRole("status");
       await fits(page);
       await shot(page, "loading", project.name);
 

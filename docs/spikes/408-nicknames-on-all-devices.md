@@ -2,7 +2,7 @@
 
 Can a nickname set on one device reach the account's other devices without anyone else seeing it? UI spec U37 and E3;
 part of the epic "UI spec P1 to P3". No app code ships from this card. The proof of the one route that works today is
-a test, `src-tauri/tests/nickname_spike.rs`.
+a test, `core/crates/domain/tests/nickname_spike.rs`.
 
 **In short**
 
@@ -13,7 +13,7 @@ a test, `src-tauri/tests/nickname_spike.rs`.
   devices and already carries "small state" (read, pin, mute, archive) between them. Its message kinds are a closed list
   inside MDK, and the app never sees the group.
 - **The card's gap is smaller than it says.** `AccountHome::load_signing_keys` is public. It gives the app the account
-  key without the insecure mark that `reveal_nsec` sets, and the app already calls it (`src-tauri/src/radio/store.rs:85`).
+  key without the insecure mark that `reveal_nsec` sets, and the app already calls it (`core/crates/domain/src/radio/store.rs:85`).
   So the app can sign a NIP-78 event (kind 30078) itself, with the nicknames NIP-44 encrypted to the account. The proof
   shows that another device reads it and a stranger cannot. It works only for accounts whose key is on the device, not
   for remote-signer accounts, and the app would own a merge rule, a size limit and a format no other Marmot app reads.
@@ -35,7 +35,7 @@ a test, `src-tauri/tests/nickname_spike.rs`.
 | The private block list | `crates/marmot-app/src/user_blocks.rs:283-293` (NIP-44 to the account's own key, through MDK's own signer) |
 | App events in a chat | `crates/marmot-app/src/runtime/mod.rs:3699-3719` (`send_custom_event`) |
 | MDK main | `~/factory/repos/marmot-protocol/mdk` at `37f31a67` (9 December 2026), `0.23.0-dev`. The one change since v0.22.0 near this topic is recovery key v2 (`changelog.d/3975-recovery-key-v2.md`), which changes how the pointer is addressed and encrypted, not who may write it |
-| The proof | `src-tauri/tests/nickname_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml --test nickname_spike --no-capture` |
+| The proof | `core/crates/domain/tests/nickname_spike.rs`; run it with `npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml -p pc-domain --test nickname_spike --no-capture` |
 
 MDK paths are in its v0.22.0 checkout (tag `v0.22.0`, `6ef5a34`). The NIP texts are not among the reference checkouts;
 what this note says about NIP-78 and NIP-44 is the common reading of them, and the size limits are measured below, not
@@ -73,7 +73,7 @@ Right for MDK's **app** layer, wrong for the **account** layer:
 - `marmot-account` exports `AccountHome`, and `AccountHome::load_signing_keys(account_ref)` returns the account's
   `nostr::Keys`. It does not touch the security byte: `reveal_nsec` calls it and then marks the key
   (`home.rs:2423-2430`); `load_signing_keys` alone does not. The app already uses it to derive the radio store's key and
-  to tell a signed-out account (`src-tauri/src/runtime/host.rs:164`).
+  to tell a signed-out account (`core/crates/marmot/src/runtime/host.rs:164`).
 - For an account with an external or remote (NIP-46) signer it returns `SecretNotFound` (`home.rs:2372-2374`). MDK
   signs for those accounts through the remote signer, but that path is crate-private too. So the app can sign for
   accounts whose key is on the device, and for no others.
@@ -108,7 +108,7 @@ the account fetch it from the account relays, decrypt it, and merge it.
 }
 ```
 
-What the proof shows (`src-tauri/tests/nickname_spike.rs`, against rust-nostr's relay in the test's process; nothing was
+What the proof shows (`core/crates/domain/tests/nickname_spike.rs`, against rust-nostr's relay in the test's process; nothing was
 published to a public relay; run on 10 December 2026):
 
 | Test | What it shows |

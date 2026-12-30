@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the halves of the notify plugin (plugins/notify) promise about the app icon's badge. Checked as text, so it runs
-// without Xcode and Gradle. The rules of when a count is written are tested in src-tauri/src/plugins/notify/badge.rs.
+// without Xcode and Gradle. The rules of when a count is written are tested in
+// core/crates/domain/src/notify/local/badge.rs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +12,10 @@ const plugin = read("plugins/notify/android/src/main/java/chat/peoples/notify/No
 const posting = read("plugins/notify/android/src/main/java/chat/peoples/notify/Posting.kt");
 const kotlin = `${plugin}\n${posting}`;
 const rust = read("plugins/notify/src/lib.rs");
+// The plugin as the core's phone, what the core does with it, and where the app gives it to the core.
 const backEnd = read("src-tauri/src/plugins/notify/mod.rs");
+const core = read("core/crates/domain/src/notify/local/mod.rs");
+const appLaunch = read("src-tauri/src/launch.rs");
 
 /** The body of a Swift method, to the next one. */
 function method(name: string): string {
@@ -46,11 +50,15 @@ describe("the app icon's badge", () => {
   });
 
   it("is followed from the launch on a phone", () => {
-    expect(backEnd).toMatch(/if cfg!\(desktop\) \{\s+return;\s+\}[\s\S]*spawn\(badge::follow\(app\.clone\(\)\)\)/);
+    expect(appLaunch).toMatch(
+      /if cfg!\(mobile\) \{[\s\S]*?builder\.notifier\(Arc::new\(crate::plugins::notify::Phone\(app\.notify\(\)\)\)\)/,
+    );
+    expect(core).toMatch(/pub\(crate\) fn launch\([\s\S]*?executor::spawn\(badge::follow\(/);
+    expect(backEnd).toContain("self.0.set_badge_count(count).await.is_ok()");
   });
 });
 
-// The rules of the actions are tested in src-tauri/src/plugins/notify/actions_tests.rs and src-tauri/tests/
+// The rules of the actions are tested in core/crates/domain/src/notify/actions_tests.rs and core/crates/domain/tests/
 // notification_actions.rs; these check what the native halves promise.
 describe("a message notification's actions", () => {
   const manifest = read("plugins/notify/android/src/main/AndroidManifest.xml");
@@ -69,9 +77,11 @@ describe("a message notification's actions", () => {
   });
 
   it("are registered by the back end before it listens, so the first notification has them", () => {
-    expect(backEnd).toMatch(
-      /register_actions\(actions::action_titles\(\)\)\s*\.await;\s+(\/\/.*\s+)*let _ = handle\.notify\(\)\.listen\(on_event\)\.await;/,
+    expect(core).toMatch(
+      /notifier\.register_actions\(actions::action_titles\(\)\)\.await;\s+(\/\/.*\s+)*notifier\.listen\(heard\)\.await;/,
     );
+    expect(backEnd).toMatch(/\.register_actions\(convert::titles_to_native\(titles\)\)\s+\.await;/);
+    expect(backEnd).toContain("let _ = self.0.listen(on_event).await;");
   });
 
   it("hold the system's time on iOS until the back end is done, and complete then", () => {
@@ -136,7 +146,7 @@ describe("a message notification's actions", () => {
   });
 });
 
-// The rules are tested in src-tauri/src/plugins/notify/process_tests.rs and the Kotlin PostingTest.kt.
+// The rules are tested in core/crates/domain/src/notify/local/process_tests.rs and the Kotlin PostingTest.kt.
 describe("notifications without the page on Android", () => {
   const jni = read("src-tauri/src/plugins/notify/android.rs");
   const service = read("src-tauri/src/plugins/background/android.rs");
@@ -160,11 +170,13 @@ describe("notifications without the page on Android", () => {
   it("are followed from the service's start of the runtime, once for the process", () => {
     // In `prepare_process`, which the service's start and a push's try (#1091) both go through.
     expect(service).toMatch(
-      /crate::plugins::notify::android::attach\(env, context\);\s+crate::plugins::notify::LocalNotifications::process\(\)\.follow_once\(owner\.clone\(\)\);/,
+      /crate::plugins::notify::android::attach\(env, context\);\s+crate::plugins::notify::process\(\)\.follow_once\(owner\.clone\(\)\);/,
     );
     expect(service).toMatch(/BackgroundNative_startRuntime[\s\S]*?prepare_process\(&mut env, &context, &data_dir\)/);
     expect(read("src-tauri/src/push/wake/android.rs")).toContain("background::android::prepare_process(");
-    expect(read("src-tauri/src/lib.rs")).toContain(".manage(plugins::notify::LocalNotifications::process())");
-    expect(backEnd).toContain("handle.state::<LocalNotifications>().follow_once(runtime);");
+    // The app's core is built with the process's, and follows them unless the service does already.
+    expect(read("src-tauri/src/lib.rs")).toContain(".manage(plugins::notify::process())");
+    expect(appLaunch).toContain(".local_notifications(crate::plugins::notify::process())");
+    expect(core).toContain("notifications.follow_once(runtime);");
   });
 });

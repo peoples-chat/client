@@ -1,7 +1,7 @@
 # Notifications: what they say, which are shown, and the wake collector
 
-`src-tauri/src/notify/` decides what a notification of MDK becomes and whether it is shown. `src-tauri/src/wake/` is the
-wake collector the iOS notification extension calls. Nothing here shows a notification: the desktop (task 50), the
+`core/crates/domain/src/notify/` decides what a notification of MDK becomes and whether it is shown. `core/crates/domain/src/notify/wake/` is the
+wake collector the iOS notification extension calls, through the C functions of `src-tauri/src/wake/ffi.rs`. Nothing here shows a notification: the desktop (task 50), the
 phone plugin [notify](../plugins/notify/README.md) and the notification extension (task 54) do, with what this gives
 them. Translated from White Noise iOS's `Shared/` folder.
 
@@ -9,8 +9,8 @@ them. Translated from White Noise iOS's `Shared/` folder.
 | --- | --- | --- |
 | `notify/projection.rs` | `make_presentation`: one `NotificationUpdate` becomes a `NotificationPresentation` (title, body, route, thread, category, sender) | `LocalNotificationProjection.swift`, `NotificationActionCategory.swift` |
 | `notify/text.rs` | `NotificationText`: titles and bodies as data, and their English for the wake | the same, and `Localizable.xcstrings` |
-| `notify/sanitize.rs` | One-line previews (240 characters), names (80), group names (100), reactions (8), `https` pictures of public hosts, short npubs, GIF envelopes, `<t:…>` times | `ContentSanitizer.swift`, `IdentityPresentation.swift`, `RemoteGiphyMedia.swift`, `MarkdownTimestampTokenText.swift` |
-| `notify/shared.rs` | A message that is only a shared location or person: its preview is "Location" or "Contact: {nickname}", never the maps link or key (#1060) | `SharedLocationPresentation.swift`; Android's `LocationShare.kt`, `UserShare.kt` |
+| `text.rs` of the crate `pc-rules` (`core/crates/rules/src/`), as `notify::sanitize` | One-line previews (240 characters), names (80), group names (100), reactions (8), `https` pictures of public hosts, short npubs, GIF envelopes, `<t:…>` times | `ContentSanitizer.swift`, `IdentityPresentation.swift`, `RemoteGiphyMedia.swift`, `MarkdownTimestampTokenText.swift` |
+| `content.rs` of `pc-rules`, as `notify::shared` | A message that is only a shared location or person: its preview is "Location" or "Contact: {nickname}", never the maps link or key (#1060) | `SharedLocationPresentation.swift`; Android's `LocationShare.kt`, `UserShare.kt` |
 | `notify/policy.rs` | `should_present`, the per-chat gate, a wake's decision, ordering, eight additional and eight summaries | `NotificationPresentationPolicy.swift` |
 | `notify/batch.rs` | Two-second windows per chat while the app runs: "3 new messages", taken away on read | `Core/ForegroundNotificationBatch.swift` |
 | `notify/service.rs` | A wake's budget (18 s, waits 8 s, at least 250 ms), archived keys, one read per account | `NotificationServiceProjection.swift` |
@@ -83,8 +83,8 @@ Tokio runtime (`executor::install`, then a spawned task), whose threads have the
 from one of Apple's threads, with 512 KiB, where MDK's start would overflow (review finding F6; the test
 `plain_launch::the_wake_collector_runs_from_a_thread_of_apples_size` overflows without it).
 
-Rust callers use `wake::collect(WakeOptions)`. Tests: `src-tauri/src/wake/tests.rs` (decisions over fake reads, a real
-runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
+Rust callers use `wake::collect(WakeOptions)`. Tests: `core/crates/domain/src/notify/wake/tests.rs` (decisions over fake reads, a real
+runtime on an empty folder, a held folder, an exhausted budget) and `core/crates/domain/tests/wake.rs` (two clients over a local
 relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).
 
 ## The notification extension (#1092)
@@ -127,7 +127,7 @@ which `wake::tests::the_extensions_swift_test_decodes_what_the_collector_answers
 person at the simulator, after `npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json`:
 
 1. Start the other side, which runs a relay on this Mac and is Alice:
-   `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test wake simulator_peer -- --ignored --nocapture`.
+   `npm run cargo -- test --manifest-path src-tauri/Cargo.toml -p pc-domain --test wake simulator_peer -- --ignored --nocapture`.
    It prints the relay's address and writes it to `.factory/wake-proof/relay`.
 2. Give the extension the relay too, which it reads from its environment in a debug build:
    `xcrun simctl spawn <udid> launchctl setenv PEOPLES_CHAT_RELAY <relay>`.

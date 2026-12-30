@@ -8,7 +8,7 @@ server ([Builds with push](#builds-with-push)).
 | | Without the feature | With it |
 | --- | --- | --- |
 | `tauri-plugin-push` (Swift, Kotlin, Firebase) | Not a dependency, so not linked | Linked and registered |
-| At launch | `push::leave_out`: the commands' state, and nothing that runs | `push::launch` |
+| At launch (`push::of_build`) | The core is given the system's question only, and nothing runs | The core is given the plugin as its push device; `push::launch` tells it the tokens |
 | `pushStatus()` | `unavailable`: `notConfigured` on phones, `unsupported` on desktop systems | As the device is |
 | The other commands about push | Fail with `pushUnavailable` | As in the README |
 | `notificationSettings`, `setLocalNotificationsEnabled` | Read and write the choice. Turning it on asks the user first, on phones, through the notify plugin | As in the README |
@@ -41,11 +41,11 @@ not otherwise:
 | Setting | What it is | Rules |
 | --- | --- | --- |
 | `PC_PUSH_SERVER_PUBKEY_HEX` | The server's Nostr public key, which Transponder prints when it makes its key | 64 hexadecimal characters |
-| `PC_PUSH_RELAY_HINT` | The relay the server reads what senders leave for it | `wss://`, no user, no fragment, and one of `INBOX_RELAYS` in `src-tauri/src/runtime/deployment.rs`. Ours: `wss://relay.peoples.chat` |
+| `PC_PUSH_RELAY_HINT` | The relay the server reads what senders leave for it | `wss://`, no user, no fragment, and one of `INBOX_RELAYS` in `core/crates/marmot/src/runtime/deployment.rs`. Ours: `wss://relay.peoples.chat` |
 
 **Android**, `npm run build:android`: with neither setting, the APK is built as before, without the feature, and cargo
 gets both settings empty, so nothing of the build machine's environment reaches the app. With both, it adds
-`--features push` and passes them to cargo, which compiles them into the app (`src-tauri/src/push/config.rs`). It refuses to
+`--features push` and passes them to cargo, which compiles them into the app (`src-tauri/src/push/mod.rs`). It refuses to
 build when only one is set, when either breaks its rule, or when `src-tauri/gen/android/app/google-services.json` is
 missing or has no Android client for `dk.alexandra.peoples.chat`. That file comes from the Firebase project (Brian's item 4 in
 [push-plan.md](push-plan.md#5-what-brian-must-provide)), on the build machine or as a CI secret; git ignores it, and the

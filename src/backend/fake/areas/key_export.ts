@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The account key as a file and on the clipboard (src-tauri/src/commands/key_export.rs). A computer "saves" under the name it
-// was offered; the fake phone hands the file to its share sheet (`phone.share.shared`) and answers as the sheet does. The
-// clipboard is the browser's, where it lets the page write; the fake keeps the last copy for tests.
+// The account key as a file and on the clipboard (core/crates/domain/src/api/key_export.rs). A computer "saves" under
+// the name it was offered; the fake phone hands the file to its share sheet (`phone.share.shared`) and answers as the
+// sheet does. The clipboard is the browser's, where it lets the page write; the fake keeps the last copy for tests.
 import type { CommandError, CopySecretOutcome, KeyFileOutcome, ProtectedKeyOutcome, RuntimeError } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 

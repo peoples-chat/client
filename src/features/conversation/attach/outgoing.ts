@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (stage: the bubble is parked at
 // the Send tap; submitMedia and settleRejectedSubmission: a failed media send stays as a failed bubble and is told) and
 // MediaFileUpload.swift (MediaUploadProgressStore: progress four times a second)
-// The media messages of a scope on their way (#1080): sent from the outbox in the back end (src-tauri/src/media/write/outbox.rs),
+// The media messages of a scope on their way (#1080): sent from the outbox in the back end (core/crates/domain/src/media/write/outbox.rs),
 // shown in their chat until MDK's row is there, also while another chat is open.
 import type { Backend, OutgoingAttachment, OutgoingMedia } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";

@@ -1,0 +1,43 @@
+[package]
+name = "pc-linking"
+version = "0.1.0"
+description = "The device-linking protocol of peoples.chat: the QR code, the key schedule, sealed frames, the two flows"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[features]
+# The fake relay of the flows' tests (src/testing.rs), for the app's tests of its device module. Never in the app.
+test-support = []
+
+[dependencies]
+base64 = "0.22"
+# The handshake and sealed frames (docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and HMAC over SHA-256,
+# X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already link.
+chacha20poly1305 = "0.10"
+data-encoding = "2.11"
+getrandom = "0.4"
+hex = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+# A session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
+# client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor.
+nostr = { workspace = true }
+nostr-sdk = { workspace = true }
+# `sdk`: the proxy-aware constructor is behind it. marmot-app turns it on in the app; with it here this crate also
+# builds alone.
+transport-nostr-adapter = { workspace = true, features = ["sdk"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+url = "2.5"
+zeroize = "1"
+
+[dev-dependencies]
+# The seven emoji of flow B are compared by MDK's numbers (docs/device-linking-protocol.md 6.7).
+marmot-pairing = { workspace = true }
+nostr-sdk = { workspace = true, features = ["local-relay"] }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

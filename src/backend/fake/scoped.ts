@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What the fake's commands that name a scope have in common, as src-tauri/src/commands/messages.rs has for Rust's.
+// What the fake's commands that name a scope have in common, as core/crates/domain/src/api/messages.rs has for Rust's.
 import type { CommandError, OpenCommandResult, OpenError, SendSummary } from "../backend";
 import { type FakeContext, fail } from "./context";
 import type { FakeConversation } from "./conversations";
@@ -60,7 +60,7 @@ export function badTags(tags: string[][], owned: string[] = []): { error: OpenEr
   return undefined;
 }
 
-/** As `message_id` in src-tauri/src/commands/messages.rs. */
+/** As `message_id` in core/crates/domain/src/api/messages.rs. */
 export function parsedId(messageIdHex: string): string | CommandError {
   const id = messageIdHex.trim().toLowerCase();
   if (id === "") return { code: "InvalidHex", details: "message id is required" };

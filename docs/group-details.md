@@ -42,5 +42,5 @@ desktop, in its place otherwise. Translated from White Noise iOS `Group/GroupDet
 
 `rules.test.ts`, `GroupDetails.test.tsx` (the app with the fake back end), and `tests/browser/group-details.spec.ts`
 (screenshots in `evidence/232/`; `?members=many` gives the groups eight more members). Add members: the "adding members"
-tests of `GroupDetails.test.tsx`, `members_are_added_to_an_existing_group` in `src-tauri/src/groups/command_tests.rs`,
+tests of `GroupDetails.test.tsx`, `members_are_added_to_an_existing_group` in `core/crates/domain/src/api/groups_tests.rs`,
 and `tests/browser/add-members.spec.ts` (screenshots in `evidence/924/`).

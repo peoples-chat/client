@@ -5,7 +5,7 @@
 //! on Windows. Linux is not offered the lock: see docs/desktop.md, "App lock". Behind `lock_capability` and
 //! `authenticate_owner` on a computer.
 
-use tauri_plugin_phone::{Biometry, LockCapability};
+use pc_domain::ports::platform::{Biometry, LockCapability};
 
 /// What a system without a prompt of its own answers.
 const NONE: LockCapability = LockCapability {
@@ -38,7 +38,7 @@ mod system {
         runtime::{AnyClass, AnyObject, Bool},
     };
     use objc2_foundation::{NSError, NSString};
-    use tauri_plugin_phone::{Biometry, LockCapability};
+    use pc_domain::ports::platform::{Biometry, LockCapability};
 
     use super::NONE;
 
@@ -106,7 +106,7 @@ mod system {
 
 #[cfg(windows)]
 mod system {
-    use tauri_plugin_phone::{Biometry, LockCapability};
+    use pc_domain::ports::platform::{Biometry, LockCapability};
     use windows::{
         Security::Credentials::UI::{
             UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
@@ -137,7 +137,7 @@ mod system {
 /// rather than for whoever sits at the computer.
 #[cfg(not(any(target_os = "macos", windows)))]
 mod system {
-    use tauri_plugin_phone::LockCapability;
+    use pc_domain::ports::platform::LockCapability;
 
     use super::NONE;
 

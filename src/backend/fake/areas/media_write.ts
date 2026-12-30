@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of src-tauri/src/media/write/ (after whitenoise-ios/whitenoise-ios/Conversation/MediaFileUpload.swift
+// The rules are those of core/crates/domain/src/media/write/ (after whitenoise-ios/whitenoise-ios/Conversation/MediaFileUpload.swift
 // and MessageMediaAttachment.swift) and of MDK v0.19.0: crates/marmot-app/src/runtime/draft_files.rs.
 // The fake decodes nothing: a picture keeps its bytes, but is named and typed as the JPEG it would become.
 import type {
@@ -218,7 +218,7 @@ export const media_write = ((context: FakeContext) => {
   /** What the open panel gave, by handle, until it is staged or given back. */
   const chosen = new Map<string, FakeChosen>();
   let lastChosen = 0;
-  /** The media messages on their way, failed or just sent, in the order they were sent in (src-tauri/src/media/write/outbox.rs). */
+  /** The media messages on their way, failed or just sent, in the order they were sent in (core/crates/domain/src/media/write/outbox.rs). */
   const outbox: FakeOutgoing[] = [];
   /** The end of each chat's line: what its next message waits for. */
   const lines = new Map<string, Promise<void>>();

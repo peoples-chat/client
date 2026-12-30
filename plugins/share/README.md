@@ -10,8 +10,9 @@ videos for the attach sheet, its photo library to save to, and on Android what o
 | `plugins/share/Package.swift`, `macos/Picker/PhotosPicker.swift` | The Mac's Photos picker (#1078), a Swift package that `build.rs` builds and links for macOS only, with the iOS picker's configuration and copies |
 | `plugins/share/src/macos.rs` | Rust's side of it: one C function; what was chosen as it closes, then its answer in the iOS plugin's JSON (`follow_pick`). `copy_as_picked` hands files through the same copies, for tests |
 | `plugins/share/ios/Sources/Shrink/VideoShrink.swift`, `src/shrink.rs` | A video made at most 720p and about 2.5 Mbit/s with AVFoundation before it is staged (#1084, see [uploads](../../docs/uploads.md)): one Swift file that both packages build, and one C function for Rust. `macos/Picker/SampleVideos.swift` makes and looks at films for the back end's tests |
-| `src-tauri/src/plugins/share.rs` | What a share must have and the type it names; the picked copies |
-| `src-tauri/src/commands/share.rs` | The commands |
+| `core/crates/domain/src/media/share.rs` | What a share must have and the type it names; the picked copies |
+| `core/crates/domain/src/api/share.rs` | The commands |
+| `core/crates/domain/src/ports/picker.rs`, `src-tauri/src/plugins/share.rs` | What the core asks the system (`Picker`), and the plugin behind it for the app |
 | `src/features/share/shareOut.ts` | An attachment or a text to the sheet, and what the user is told |
 | `src/features/share/pickMedia.ts` | The picker, and its files as the composer takes them |
 | `src/features/share/useShareCapability.ts`, `useShareText.ts` | Whether there is a sheet and a picker; a text to the sheet |
@@ -50,7 +51,7 @@ Photos picker, and `?dialog&computer=windows` only the open panel.
   sheet. The page lends a copy (`openAttachmentHandoff`) and names it by its lease, as for the sheet; the copy is released
   when the library or the sheet has answered.
 - Only what the photo libraries of both systems show goes there: JPEG, PNG, GIF, HEIC, HEIF and WebP pictures, MP4,
-  QuickTime and M4V films (`PHOTO_LIBRARY_TYPES` in `src-tauri/src/commands/share.rs`). Anything else answers
+  QuickTime and M4V films (`PHOTO_LIBRARY_TYPES` in `core/crates/domain/src/api/share.rs`). Anything else answers
   `unsupported` before the system is asked.
 - iOS: add-only access (`PHPhotoLibrary.requestAuthorization(for: .addOnly)`), which the system asks for at the first save,
   with `NSPhotoLibraryAddUsageDescription`. The app cannot see the library. The file is copied in as a photo or video

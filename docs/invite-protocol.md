@@ -66,7 +66,7 @@ this app over a local relay.
   what is sent to it; "pending" is a flag on the device.
 - `marmot-app/src/runtime/mod.rs:3463-3471`: `accept_group_invite(account_ref, group_id)` is a method of the runtime,
   callable without the interface. The app's back end already calls it (`acceptGroupInvite` in `docs/groups.md`).
-- Test: `a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted` in `src-tauri/tests/two_clients.rs`. The
+- Test: `a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted` in `core/crates/domain/tests/two_clients.rs`. The
   joiner starts a direct chat; the inviter's chat is a request; the joiner sends a kind-9910 message; the inviter's
   device reads it, with the joiner as sender, while the chat is still a request; then the app accepts it.
 
@@ -85,7 +85,7 @@ this app over a local relay.
 - `marmot-app/src/client/push.rs:1248-1271` (`event_wakes_members`): a custom event wakes no one by push, unless it is
   a thread message (and not an agent's comment under its own item).
 - The joiner's side: the joiner created the chat, so it is accepted there and the joiner can send at once, as
-  call signals of kind 10 are sent with `send_custom_event` in `src-tauri/tests/calls.rs`.
+  call signals of kind 10 are sent with `send_custom_event` in `core/crates/domain/tests/calls.rs`.
 - The same test proves it: the token arrives, the request's preview is not the token and its unread count stays 0,
   while a chat message of the same request is counted.
 
@@ -105,7 +105,7 @@ this app over a local relay.
 - **Made** from 16 bytes of the operating system's random source (`getrandom`, already a dependency), so 128 bits. Written
   as unpadded base64url (RFC 4648 §5): 22 characters, short enough for the QR code to stay easy to scan.
 - **Kept** only on the inviter's device that made it, per account, in `invites.json` in the app's data folder, beside
-  MDK's folder, as `notification-preferences.json` is (`src-tauri/src/notify/preferences.rs`). Not in MDK, not on a
+  MDK's folder, as `notification-preferences.json` is (`core/crates/domain/src/notify/preferences.rs`). Not in MDK, not on a
   relay, not in a backup. Each record: the token, the account, when it was made (Unix seconds), whom it is for (the
   inviter's own note, optional), and its state: `open`, `used` (by which account, in which chat, when) or `off` (when).
   "Expired" is not stored: it is 7 days after "made".
@@ -172,11 +172,11 @@ turned off: it is spent.
 
 | Where | Today, for kind 10 (call signals) | For kind 9910 |
 | --- | --- | --- |
-| Conversation | `calls::is_call_signal` keeps them out of the window (`src-tauri/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
+| Conversation | `calls::is_call_signal` keeps them out of the window (`core/crates/domain/src/conversation/window.rs`) | The same filter, extended to 9910, on both sides |
 | Chat list preview | MDK leaves custom kinds out (`chat_list.rs:1308-1331`) | The same, by MDK |
 | Unread count | The same, by MDK | The same, by MDK; the test asserts it |
-| Search | Only kind 9 is searched (`src-tauri/src/search/mod.rs`) | The same |
-| Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `src-tauri/src/notify/` if one does |
+| Search | Only kind 9 is searched (`core/crates/domain/src/conversation/search/mod.rs`) | The same |
+| Notification and push | A custom event wakes no one by push (`push.rs:1248-1271`) | The same; the card that builds it tests that no local notification shows either, and filters in `core/crates/domain/src/notify/` if one does |
 | Call history | `calls/history.rs` reads only kind 10 | Not concerned |
 
 The request itself may still have notified the inviter ("wants to chat") before the token was read: the welcome comes
@@ -223,7 +223,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 - Kind 9910 is filtered as kind 10 is (section 7), with tests for each row of that table.
 - The interface: Bring your people, Invite one person, and the joiner's line (the design's `m-invite` and `invite-*`).
 
-**Built in #391** (the back end; no screen): `src-tauri/src/invites/` and `src-tauri/src/commands/invites.rs`.
+**Built in #391** (the back end; no screen): `core/crates/domain/src/chats/invites/` and `core/crates/domain/src/api/invites.rs`.
 
 | What | Where |
 | --- | --- |
@@ -231,7 +231,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | The token, the link, the message | `invites/token.rs`: 22 characters of base64url, `{"v":1,"token":…}`, kind 9910 |
 | Commands | `makeInvite(scopeId, forName)` answers the invite with its `link`; `invites(scopeId)` the newest first, each `open`, `used`, `off` or `expired`; `turnOffInvite(scopeId, token)` (`inviteSpent` for a used one); `sendInviteToken(scopeId, groupIdHex, token)` after `startDirectConversation`, once per chat (it answers false when the account sent one there before) |
 | Accepting | `invites/accept.rs`: the first token message of the chat's other person counts; `invites::follow` checks every request of every account when a runtime opens, then each token message as it arrives, and tells `inviteJoined` (`accountIdHex`, `groupIdHex`, `joinerAccountIdHex`, `forName`). Accepting is tried again for 20 seconds while MDK answers `AccountWorkerBusy`, as it does for a few seconds after a start. The message's time is its `recorded_at` (the sender's signed time), so that a token sent in time counts when the app opens later |
-| Hidden | The conversation window leaves kind 9910 out (`conversation/window.rs`); MDK leaves it out of the preview, the unread count and notifications, which `tests/invites.rs` asserts |
+| Hidden | The conversation window leaves kind 9910 out (`conversation/window.rs`); MDK leaves it out of the preview, the unread count and notifications, which `core/crates/domain/tests/invites.rs` asserts |
 | The fake back end | `src/backend/fake/areas/invites.ts`; `backend.inviting.invite(forName)` makes a link of the active account and answers its token, `backend.inviting.join(token, joinerIdHex)` makes somebody join, as the Rust side does when their token arrives, and `backend.inviting.age(token, ms)` ages an invite |
 
 **Built in #394** (the inviter's side of somebody joining; boards 7.1.9 and 7.1.10): `src/features/invites/`.
@@ -250,7 +250,7 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | Reading the link | `parseLink` and `inviteOf` in `src/features/lock/links.ts`: the token of section 2, on the web link only |
 | With a profile | `src/features/lock/OpenedLinks.tsx`: once the app is unlocked and the account's scope is open, `joinByInvite` (`src/features/invites/invited.ts`) starts or reuses the direct chat, sends the token with `sendInviteToken`, and opens the chat. A token that cannot be sent leaves a request on the inviter's side; a chat that cannot be started opens the profile and says why. An invite of one of the device's own profiles opens that profile |
 | Before a profile | The link goes into the sign-up draft (`invite` in `src/features/onboarding/signUpDraft.ts`), kept over a restart even before anything is submitted. Onboarding opens at the inviter's welcome (`CreateProfile` with `invite`, `InvitedHeader.tsx`) in place of Welcome. After the name, or after signing in with "I already have a profile", the chat opens as above, and the draft lets go of the invite |
-| The inviter before an account | `personProfile`, then `refreshProfile`, which asks the runtime's relays when no account is active; the picture through `avatar://localhost/welcome/picture/<address>`, which the back end answers only while no account's scope is open (`src-tauri/src/people/pictures.rs`) |
+| The inviter before an account | `personProfile`, then `refreshProfile`, which asks the runtime's relays when no account is active; the picture through `avatar://localhost/welcome/picture/<address>`, which the back end answers only while no account's scope is open (`core/crates/domain/src/chats/people/pictures.rs`) |
 | The chat | `invitedChats` (`invites.invitedChats` on the device) marks it; `JoinedConversation.tsx` shows "Emil invited you. Say hello." (section 8.3) above the encryption line, and "Hi Emil!" and "I am here" until the account sends anything |
 
 **Built in #392** ("Add someone who is here"): `parseLink` reads the token (`src/features/lock/links.ts`); a scanned code
@@ -267,7 +267,7 @@ again, and makes a new one after `inviteJoined` (`src/features/profile/useHereIn
 | MDK | `marmot-app` v0.22.0, commit `6ef5a348`; files and lines in [section 3](#3-confirmed-in-mdk) |
 | The Marmot spec | `marmot-protocol/marmot` at `03f0cff2`: `foundation/registries.md`, `foundation/application-messages.md` |
 | rust-nostr | The `nostr` crate 0.44.8, `nostr/src/event/kind.rs` |
-| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `src-tauri/src/calls/mod.rs`, `src-tauri/src/conversation/window.rs`, `src-tauri/src/search/mod.rs`, `src-tauri/src/notify/preferences.rs`, `src-tauri/tests/two_clients.rs` |
+| This app | `src/features/lock/links.ts`, `src/features/profile/rules.ts`, `core/crates/calls/src/lib.rs`, `core/crates/domain/src/conversation/window.rs`, `core/crates/domain/src/conversation/search/mod.rs`, `core/crates/domain/src/notify/preferences.rs`, `core/crates/domain/tests/two_clients.rs` |
 | White Noise | No invite links. Unknown kinds: as listed in [presence-protocol.md](presence-protocol.md) |
 
 ## 11. Group links (#418)

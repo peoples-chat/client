@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The call the screens show (boards 1.7.2 Incoming call and 1.7.3 Voice call), as a pure state machine: what comes in
-// is the back end's call list (`openCallChanges`, src-tauri/src/calls/machine.rs, docs/calls.md), the answer to
+// is the back end's call list (`openCallChanges`, core/crates/calls/src/machine.rs, docs/calls.md), the answer to
 // `startCall`, and what the media engine says (#996). No clocks and no I/O: every event carries its time.
 // The back end's states and reasons are Pika's (`CallStatus` and `call.end`/`call.reject`, rust/src/core/call_control.rs
 // at dd226e2); White Noise has no calls.
@@ -41,7 +41,7 @@ export interface CallInfo {
   group: boolean;
 }
 
-/** As `MAX_IN_CALL` in src-tauri/src/calls/machine.rs: how many people can be in one call. */
+/** As `MAX_IN_CALL` in core/crates/calls/src/machine.rs: how many people can be in one call. */
 export const MAX_IN_CALL = 4;
 
 export type CallMachine =

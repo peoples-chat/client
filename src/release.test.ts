@@ -801,8 +801,10 @@ describe("the updater", () => {
         dependencies: { name: string; kind: string | null; optional: boolean; target: string | null }[];
       }[];
     };
-    expect(metadata.packages.map((p) => p.name)).toEqual(["peoples-chat"]);
-    const app = metadata.packages[0] ?? { name: "", features: {}, dependencies: [] };
+    // The workspace's other members are the core library's crates (docs/core-split/README.md): the app is the one that
+    // may link the plugin, and Cargo.lock below shows that no other package does.
+    const app = metadata.packages.find((p) => p.name === "peoples-chat") ?? { name: "", features: {}, dependencies: [] };
+    expect(app.name).toBe("peoples-chat");
     const plugin = "tauri-plugin-updater";
 
     // Nothing else in the build depends on the plugin: the app is the only package in Cargo.lock that lists it.

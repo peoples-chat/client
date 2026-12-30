@@ -1,6 +1,6 @@
 # Accounts
 
-`src-tauri/src/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
+`core/crates/domain/src/identity/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
 keys and counts what is unread. Which account is active is the session's (`src/app/session.ts`), and only the session's:
 see [Who chooses the active account](#who-chooses-the-active-account) and [subscriptions.md](subscriptions.md).
 
@@ -98,9 +98,9 @@ Where the badge is written, always in Rust and never for a total that is not kno
 
 | System | Where | What |
 | --- | --- | --- |
-| macOS | `desktop/shell.rs` | The Dock's badge, when it changes |
-| Windows, Linux | `desktop/shell.rs` | The window's title, "(3) peoples.chat" |
-| iOS | `plugins/notify/badge.rs`, `setBadgeCount` of the notify plugin | The icon's number: every total as it comes, one write after the other; a refusal (badges off) is no error |
+| macOS | `desktop/shell.rs`, when the core says (`session/desktop/attention.rs`) | The Dock's badge, when it changes |
+| Windows, Linux | the same | The window's title, "(3) peoples.chat" |
+| iOS | the core's `notify/local/badge.rs`, `setBadgeCount` of the notify plugin | The icon's number: every total as it comes, one write after the other; a refusal (badges off) is no error |
 | Android | nothing | There is no number to set: the launcher marks the icon while the app has notifications, and a read takes them away |
 
 The own avatar that leads to the settings shows what is unread in the signed-in profiles other than the active one

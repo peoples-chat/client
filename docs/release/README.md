@@ -13,7 +13,7 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 ## Builds to install by hand
 
 Two commands make a release build with the front end inside the app: no dev server, the public relays of
-`src-tauri/src/runtime/deployment.rs` (`PEOPLES_CHAT_RELAY` is ignored), and account secrets in the macOS keychain or the
+`core/crates/marmot/src/runtime/deployment.rs` (`PEOPLES_CHAT_RELAY` is ignored), and account secrets in the macOS keychain or the
 Android Keystore. They write to `dist-app/` (ignored by git), with the version in the file name, and replace what is there.
 `src/build-config.test.ts` checks what they build.
 

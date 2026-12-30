@@ -30,7 +30,7 @@ struct PendingWrite {
 /// One radio's link, for as long as Rust uses it: once the peripheral is connected, finds MeshCore's service and its two
 /// characteristics, turns the TX characteristic's notifications on (iOS shows its PIN dialog here the first time, as the
 /// radio wants an encrypted link), and then moves values both ways. It only moves bytes: what they mean is Rust's
-/// (src-tauri/src/radio/ble.rs). Connecting and letting go of the peripheral are the plugin's. Everything runs on the
+/// (core/crates/meshcore/src/ble.rs). Connecting and letting go of the peripheral are the plugin's. Everything runs on the
 /// plugin's queue, the central's.
 final class RadioConnection: NSObject, CBPeripheralDelegate {
   let peripheral: CBPeripheral

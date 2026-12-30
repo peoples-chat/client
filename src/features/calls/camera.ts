@@ -2,7 +2,7 @@
 // The camera of a video call (#998), as the web view gives it. Why it does not is the scanner's (translated from
 // whitenoise-ios/whitenoise-ios/Profile/QRScannerFailure.swift, in ../lock/scanner/camera.ts), with the call's own
 // sentence for a refusal. White Noise has no calls; the media engine that sends the pictures is the back end's
-// (src-tauri/src/calls/video.rs, docs/calls.md "Video").
+// (core/crates/calls/src/video.rs, docs/calls.md "Video").
 import type { CameraAccess } from "../../backend/backend";
 import type { MessageKey } from "../../i18n";
 import { CameraError, type CameraFailure, failureMessage, openFailure, preflight } from "../lock/scanner/camera";

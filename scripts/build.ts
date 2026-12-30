@@ -59,7 +59,7 @@ export const NO_DEV_URL = { build: { devUrl: null } };
 // verifyProductionFirebaseConfig, isValidProductionPushRelayHint): a build that is to carry push must have a valid server
 // identity and Firebase's file, or it fails, rather than ship without push unnoticed.
 
-/** The push server's Nostr public key and the relay it reads: src-tauri/src/push/config.rs reads both at compile time. */
+/** The push server's Nostr public key and the relay it reads: src-tauri/src/push/mod.rs reads both at compile time. */
 export const PUSH_KEY = "PC_PUSH_SERVER_PUBKEY_HEX";
 export const PUSH_RELAY = "PC_PUSH_RELAY_HINT";
 /** Firebase's file for the Android app, from the build machine or a CI secret. The Gradle project applies Google's plugin
@@ -73,11 +73,11 @@ export interface Push {
   env: Record<string, string>;
 }
 
-/** The relays a hint may name: the inbox relays of src-tauri/src/runtime/deployment.rs. Any other the app would replace. */
+/** The relays a hint may name: the inbox relays of core/crates/marmot/src/runtime/deployment.rs. Any other the app would replace. */
 export function pushRelays(root: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] {
-  const source = read(join(root, "src-tauri/src/runtime/deployment.rs"));
+  const source = read(join(root, "core/crates/marmot/src/runtime/deployment.rs"));
   const list = /pub const INBOX_RELAYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(source)?.[1];
-  if (!list) throw new DevError("src-tauri/src/runtime/deployment.rs has no INBOX_RELAYS");
+  if (!list) throw new DevError("core/crates/marmot/src/runtime/deployment.rs has no INBOX_RELAYS");
   return [...list.matchAll(/"([^"]+)"/g)].map(([, relay]) => relay!);
 }
 

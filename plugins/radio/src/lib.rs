@@ -6,7 +6,7 @@
 //! own bridge (`macos`). On Android also a radio on the phone's USB port, by cable (#1072). See README.md.
 //!
 //! The page has no command here: the back end calls `RadioLink` (src-tauri/src/plugins/radio.rs), and everything but
-//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). Windows and Linux have no link here, and never call it.
+//! moving bytes is in Rust (core/crates/meshcore/src/ble.rs). Windows and Linux have no link here, and never call it.
 
 use serde::Deserialize;
 use tauri::{
@@ -230,7 +230,7 @@ impl<R: Runtime> RadioLink<R> {
 }
 
 /// A radio on an Android phone's USB port, by cable (#1072): USB host and CDC-ACM, in `UsbSerial.kt`. Only bytes move
-/// here; the framing is Rust's (src-tauri/src/radio/cable.rs). An iPhone gives apps no way to a USB serial device.
+/// here; the framing is Rust's (core/crates/meshcore/src/cable.rs). An iPhone gives apps no way to a USB serial device.
 #[cfg(target_os = "android")]
 impl<R: Runtime> RadioLink<R> {
     /// The USB devices plugged in now that have a CDC-ACM serial interface. Asks nothing.

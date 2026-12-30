@@ -72,7 +72,7 @@ describe("the invite protocol note", () => {
     expect(token).toContain("`invites.json`");
     expect(token).toContain("RFC 3986");
     expect(token).toContain("must not read `location.hash`");
-    expect(existsSync("src-tauri/src/notify/preferences.rs")).toBe(true);
+    expect(existsSync("core/crates/domain/src/notify/preferences.rs")).toBe(true);
   });
 
   it("sends the token as a message of kind 9910, which nothing in Marmot or MDK claims", () => {
@@ -84,7 +84,7 @@ describe("the invite protocol note", () => {
     expect(free).toContain("`marmot/foundation/registries.md:109-144` at `03f0cff2`");
     expect(free).toContain("#349 registers it with Marmot");
     // The app's own kinds today: call signals are 10.
-    expect(readFileSync("src-tauri/src/calls/signal.rs", "utf8")).toMatch(/pub const KIND: u16 = 10;/);
+    expect(readFileSync("core/crates/calls/src/signal.rs", "utf8")).toMatch(/pub const KIND: u16 = 10;/);
   });
 
   it("confirms both MDK facts with file and line, and names the test that proves them, which exists", () => {
@@ -97,8 +97,8 @@ describe("the invite protocol note", () => {
     expect(mdk).toContain("`marmot-app/src/messages/intents.rs:729-758`");
     expect(mdk).toContain("`storage-sqlite/src/app/chat_list.rs:1308-1331`");
     const test = "a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted";
-    expect(mdk).toContain(`\`${test}\` in \`src-tauri/tests/two_clients.rs\``);
-    expect(readFileSync("src-tauri/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
+    expect(mdk).toContain(`\`${test}\` in \`core/crates/domain/tests/two_clients.rs\``);
+    expect(readFileSync("core/crates/domain/tests/two_clients.rs", "utf8")).toContain(`async fn ${test}()`);
     // The pinned MDK is the one cited.
     expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.24.0#17ed8861");
   });
@@ -122,8 +122,8 @@ describe("the invite protocol note", () => {
       expect(hidden).toContain(row);
     }
     expect(hidden).toContain("`calls::is_call_signal`");
-    expect(readFileSync("src-tauri/src/conversation/window.rs", "utf8")).toContain("crate::calls::is_call_signal(");
-    expect(readFileSync("src-tauri/src/search/mod.rs", "utf8")).toContain("record.kind == CHAT_MESSAGE_KIND");
+    expect(readFileSync("core/crates/domain/src/conversation/window.rs", "utf8")).toContain("crate::calls::is_call_signal(");
+    expect(readFileSync("core/crates/domain/src/conversation/search/mod.rs", "utf8")).toContain("record.kind == CHAT_MESSAGE_KIND");
   });
 
   it("answers each of the four limits, or asks Brian", () => {

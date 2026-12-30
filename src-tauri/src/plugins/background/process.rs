@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt (one app state
 // per process, which the service and the activity share) and state/AppState.kt (noteUsableValidatedInternetSnapshot,
-// the network's returns, which the recovery in src/connectivity follows)
+// the network's returns, which the recovery in ../core/crates/domain/src/network/connectivity follows)
 //! What belongs to the process rather than to Tauri: on Android the service can start the process, and the runtime in it,
 //! before there is an activity, and Tauri only starts with the activity. Both then use the one runtime kept here.
 
@@ -10,12 +10,22 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use pc_domain::{
+    network::connectivity::Connectivity,
+    notify::background::network::{NetworkEvent, NetworkState, NetworkTracker},
+};
+use pc_marmot::runtime::AppRuntime;
 use tokio::sync::watch;
 
-use super::network::{NetworkEvent, NetworkState, NetworkTracker};
-use crate::{connectivity, runtime::AppRuntime};
-
 static OWNER: OnceLock<AppRuntime> = OnceLock::new();
+
+/// The process's recovery of the connection, which the service can start before there is a core.
+static CONNECTIVITY: LazyLock<Connectivity> = LazyLock::new(Connectivity::default);
+
+/// The process's recovery of the connection: the core is built with it, and `follow_network` tells it.
+pub(crate) fn connectivity() -> Connectivity {
+    CONNECTIVITY.clone()
+}
 
 /// The process's runtime owner: the one made first, by the service or by Tauri's setup. It outlives the activity:
 /// `runtime::launch::RuntimeKeeper` keeps the process, and the runtime running, when the activity goes.
@@ -142,14 +152,15 @@ pub(crate) fn follow_network(runtime: AppRuntime) {
     if STARTED.set(()).is_err() {
         return;
     }
-    connectivity::follow(runtime);
+    let connectivity = connectivity();
+    connectivity.follow(runtime);
     let mut states = networks();
     tauri::async_runtime::spawn(async move {
         let mut seen = 0;
         loop {
             let restored = states.borrow_and_update().restored;
             if returned(restored, &mut seen) {
-                connectivity::network_returned();
+                connectivity.network_returned();
             }
             if states.changed().await.is_err() {
                 return;

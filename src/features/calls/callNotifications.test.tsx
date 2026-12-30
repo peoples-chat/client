@@ -2,8 +2,8 @@
 // "Notify me about calls" and the notifications of calls (design audit P3; boards 1.8.8, 1.7.2, 2.1.6), over the fake
 // back end: the switch on the Notifications page, the notice of a call that rings while the computer's window is behind
 // others, the app's own ringing when the switch is off on a phone, and the words of a missed call. Which calls are
-// missed, the gates and the phone's call screen are tested in Rust (src-tauri/src/calls/missed.rs, notify/calls.rs,
-// calls/system_tests.rs, plugins/notify/presenter_tests.rs). White Noise has no calls.
+// missed, the gates and the phone's call screen are tested in Rust (core/crates/calls/src/missed.rs, notify/calls.rs,
+// calls/system_tests.rs, notify/presenter_tests.rs). White Noise has no calls.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
@@ -136,7 +136,7 @@ describe("the notice of a call that rings while the window is behind others", ()
       title: "peoples.chat",
       body: "Incoming call",
     });
-    // The missed-call notification of the same call replaces it (src-tauri/src/notify/calls.rs).
+    // The missed-call notification of the same call replaces it (core/crates/domain/src/notify/calls.rs).
     expect(incomingIdentifier("me", "c1")).toBe("call:me:c1");
   });
 

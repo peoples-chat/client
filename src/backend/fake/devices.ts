@@ -98,14 +98,14 @@ export function fakeSignIn(slotIdHex: string, change: Partial<UnrecognizedSignIn
   };
 }
 
-/** One chat as the fake keeps it: its state comes from the devices, as in src-tauri/src/devices/chats.rs. */
+/** One chat as the fake keeps it: its state comes from the devices, as in core/crates/domain/src/identity/devices/chats.rs. */
 export interface FakeLinkedDeviceChat {
   groupIdHex: string;
   devicesHere: number;
   closed?: { reason: ClosedChatReason; activation: AccountDevicesActivation };
 }
 
-/** As `linked_device_chats` in src-tauri/src/devices/chats.rs. */
+/** As `linked_device_chats` in core/crates/domain/src/identity/devices/chats.rs. */
 export function fakeLinkedDeviceChats(linkedDevices: LinkedDevice[], chats: FakeLinkedDeviceChat[]): LinkedDeviceChats {
   const devices = linkedDevices.filter(({ status, removalPending }) => status === "active" && !removalPending).length;
   const list: LinkedDeviceChats = { devices, chats: [], arrived: 0, waiting: 0, closed: 0 };
@@ -123,7 +123,7 @@ export function fakeLinkedDeviceChats(linkedDevices: LinkedDevice[], chats: Fake
 /** What an event says about. The rest is read with the devices. */
 const parts: Partial<Record<keyof FakeDeviceState, DevicesPart[]>> = {
   snapshot: ["link"],
-  // As src-tauri/src/devices/events.rs: the chats are measured against the devices.
+  // As core/crates/domain/src/identity/devices/events.rs: the chats are measured against the devices.
   linkedDevices: ["devices", "chats"],
   signIns: ["signIns"],
   compromise: ["compromise"],
@@ -166,7 +166,7 @@ export function createFakeDevices(
     },
     hearUnlink(accountIdHex) {
       accounts.unlinkAccount(accountIdHex);
-      // As `leave_unlinked` in src-tauri/src/accounts/mod.rs.
+      // As `leave_unlinked` in core/crates/domain/src/identity/accounts/mod.rs.
       if (subscriptions.active()?.accountIdHex === accountIdHex) accounts.finish();
       else accounts.announce();
       emit("deviceUnlinked", { accountIdHex });

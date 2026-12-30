@@ -270,7 +270,7 @@ describe("iOS: libwebrtc's Objective-C categories without -ObjC", () => {
   });
 
   it("refers to the anchor from the engine's code on iOS", () => {
-    const engine = readFileSync("src-tauri/src/calls/webrtc.rs", "utf8");
+    const engine = readFileSync("core/crates/calls/src/webrtc.rs", "utf8");
     expect(engine).toMatch(/#\[cfg\(target_os = "ios"\)\]\s*unsafe extern "C" \{\s*static PC_WEBRTC_OBJC_CATEGORIES: u8;/);
     expect(engine).toContain("black_box(&raw const PC_WEBRTC_OBJC_CATEGORIES)");
   });

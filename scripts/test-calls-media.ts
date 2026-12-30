@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs the app's call tests on Google's libwebrtc (docs/calls.md): the two-client call (src-tauri/tests/call_media_webrtc.rs),
-// the symbol check (src-tauri/tests/ssl_symbols.rs) and the rest of the call tests. The feature `calls-media` is on by
+// Runs the call tests on Google's libwebrtc (docs/calls.md): the two-client call
+// (core/crates/domain/tests/call_media_webrtc.rs), the symbol check of the app's link (src-tauri/tests/ssl_symbols.rs)
+// and the rest of the core's call tests (call_media.rs, calls.rs). The feature `calls-media` is on by
 // default, so `npm run verify` runs them too; this runs only them.
 //
 //   npm run test:calls-media [-- <nextest filters and flags>]

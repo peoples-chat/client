@@ -11,7 +11,7 @@ fn main() {
     // The call media engine (feature `calls-media`, docs/calls.md): libwebrtc's Objective-C categories link only with
     // `-ObjC`, which webrtc-sys asks for on iOS only and a dependency cannot pass to the final binary anyway. On iOS
     // `-ObjC` would load every Tauri plugin's copy of Tauri's Swift code too, and Xcode links the app there: the engine's
-    // copy joins the categories to a symbol src/calls/webrtc.rs refers to instead (scripts/webrtc-engine.ts).
+    // copy joins the categories to a symbol pc-calls' src/webrtc.rs refers to instead (scripts/webrtc-engine.ts).
     let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if env::var_os("CARGO_FEATURE_CALLS_MEDIA").is_some() {
         if os == "macos" {

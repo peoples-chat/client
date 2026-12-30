@@ -65,7 +65,7 @@ extension NotificationServiceWakeEnvironment {
 }
 
 /// The folder the app keeps its data in: `peoples.chat` in the App Group's container, which the app finds the same way
-/// (src-tauri/src/plugins/lifecycle/app_group.rs).
+/// (core/crates/domain/src/session/lifecycle/app_group.rs).
 enum AppContainer {
   static let productDirectory = "peoples.chat"
 

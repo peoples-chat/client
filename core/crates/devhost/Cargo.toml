@@ -1,0 +1,81 @@
+[package]
+name = "pc-devhost"
+version = "0.1.0"
+description = "The core of peoples.chat without the app: its commands by name with JSON, for a front end in a plain browser"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+# The program and its server are behind `host`, as the test kit is behind `kit` (core/crates/testkit/Cargo.toml): a
+# plain build of the workspace, which is how the app is built for a release, selects this crate too, and must get
+# neither MDK's test features nor a program it does not ship. `npm run dev:host` asks for the feature.
+[features]
+host = [
+    "dep:async-trait",
+    "dep:futures-util",
+    "dep:http-body-util",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:pc-marmot",
+    "dep:pc-testkit",
+    "dep:tempfile",
+    "dep:tokio",
+    "dep:tokio-tungstenite",
+    "dep:zeroize",
+    "pc-domain/test-support",
+]
+
+[[bin]]
+name = "pc-devhost"
+required-features = ["host"]
+
+# The program's own test: it starts the program.
+[[test]]
+name = "program"
+required-features = ["host"]
+
+# The program's SQLite, in a process of its own: the option it sets is the process's.
+[[test]]
+name = "sqlite"
+required-features = ["host"]
+
+[dependencies]
+# With `host` also its feature `test-support`: the scripted doubles of its ports, which a world's page is given.
+pc-domain = { path = "../domain" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The server: HTTP for making a world and for its pictures, a WebSocket for the page's calls. All of these are in the
+# lockfile already, at these versions, for the relays MDK talks to.
+# The ports of the core that a world's doubles answer are async traits.
+async-trait = { version = "0.1", optional = true }
+futures-util = { version = "0.3", optional = true }
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+# The runtime a world's cores are over, opened as a test opens it: no keychain, a relay on this machine.
+pc-marmot = { path = "../marmot", features = ["test-support"], optional = true }
+# A world's relay.
+pc-testkit = { path = "../testkit", features = ["kit"], optional = true }
+tempfile = { version = "3.27.0", optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"], optional = true }
+# The port of a phone's clipboard takes a key as `Zeroizing<String>`, so its double names the type. `pc-domain` has it
+# at this version.
+zeroize = { version = "1", optional = true }
+
+[dev-dependencies]
+cgka-traits = { workspace = true }
+hex = "0.4"
+marmot-app = { workspace = true }
+# The runtime a test's core is over.
+pc-marmot = { path = "../marmot" }
+# The server's tests run it.
+pc-devhost = { path = ".", features = ["host"] }
+# A relay on this machine and a runtime's configuration for a test.
+pc-testkit = { path = "../testkit", features = ["kit"] }
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+# The page's side of the socket, in the server's tests.
+tokio-tungstenite = { version = "0.28", features = ["connect"] }

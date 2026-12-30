@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // #1039: the app in Danish, chosen in Settings > Appearance > Language, or the system's language.
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { da } from "../../src/i18n/locales/da";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const desktop = (testInfo: TestInfo) => testInfo.project.name.startsWith("desktop");

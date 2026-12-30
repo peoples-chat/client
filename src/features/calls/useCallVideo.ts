@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The video of a call (#998): the camera, as the web view gives it, goes picture by picture to the back end's media
 // engine (`setCallCamera`, `sendCallPicture`), and the other side's pictures come back (`openCallPictures`). The engine
-// is Google's libwebrtc in the back end (src-tauri/src/calls/webrtc.rs, docs/calls.md "Video"); White Noise has no calls.
+// is Google's libwebrtc in the back end (core/crates/calls/src/webrtc.rs, docs/calls.md "Video"); White Noise has no calls.
 import { useEffect, useState } from "react";
 import { useBackend } from "../../backend/context";
 import type { CallPicture } from "../../backend/backend";

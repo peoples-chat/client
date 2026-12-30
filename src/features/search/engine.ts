@@ -4,7 +4,7 @@
 // whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift (GlobalMessageSearchEngine) and
 // whitenoise-mac/whitenoise-mac/Core/GlobalMessageSearchSelection.swift
 // Finding the matches of a conversation and the newest of all chats, and the cursors that step through them. The pages
-// are read and matched in Rust (src-tauri/src/search/), where the Mac reads them in its own process: across IPC they were
+// are read and matched in Rust (core/crates/domain/src/conversation/search/), where the Mac reads them in its own process: across IPC they were
 // 61.8 MB for 50,000 messages. What is shown is made here: the sender's name, the snippet, what the conversation hides.
 import type { Backend, TimelineMessageRecord, TimelinePage } from "../../backend/backend";
 import { unwrap } from "../../backend/call";

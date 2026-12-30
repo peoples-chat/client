@@ -1,20 +1,28 @@
 # The computer: notifications, badge, tray, menus, links, launch at login, downloads
 
-`src-tauri/src/desktop/` is what the app does with macOS, Windows and Linux; `src/features/desktop/` is the page's side. On a
-phone the state is there and every command answers `unsupported` (or nothing). Translated from White Noise for Mac (the
+The files below are the computer's integration, in the core: its rules, its state, its commands, and what follows
+MDK for it. The system itself is behind the core's port `DesktopShell`, which `src-tauri/src/desktop/` implements for
+macOS, Windows and Linux; `src/features/desktop/` is the page's side. A phone's core is given no shell: the state is
+there and every command answers `unsupported` (or nothing). Translated from White Noise for Mac (the
 notifications, the badge, launch at login, the menus, the download folder) and for Linux (the tray, closing to it, starting in
 it, the title's count).
 
 | File | What it holds | White Noise source |
 | --- | --- | --- |
-| `desktop/notifications.rs` | Which of MDK's notifications are shown while the app runs, batched, and where a click goes | `mac/Core/WorkspaceState+Notifications.swift`, with `src-tauri/src/notify` (iOS `Shared/`) |
-| `desktop/badge.rs` | The unread total: the Dock's badge, the window's title elsewhere, the tray's tooltip | `mac/Core/Notifications/DockBadgeController.swift`, `ApplicationBadgeCountProjection.swift`; `lin/main.odin`, `lin/shell.odin` (`tray_tick`) |
-| `desktop/menu.rs` | The menu bar's commands, what they need, their words | `mac/Features/Conversation/MessengerCommands.swift` |
-| `desktop/links.rs` | Links in a launch's arguments | `lin/main.odin`, `mac/Core/MarmotProfileLink.swift` |
-| `desktop/launch_at_login.rs` | Turning it on and off | `mac/Core/LaunchAtLogin.swift`, `lin/settings_pages.odin` (`apply_autostart`) |
-| `desktop/save.rs` | Names for saved files, and writing them | `mac/Core/Media/MediaFileDownloader.swift`, `MediaDownloadWriter.swift`, `MediaDownloadDestination.swift` |
-| `desktop/preferences.rs` | `desktop-preferences.json` beside MDK's folder | `lin/settings.odin`, `MediaDownloadDestination.swift` |
-| `desktop/shell.rs` | The window, the tray, the menu bar, the system's notifications and panels | `lin/tray.c`, `lin/sdlrl/sdlrl.odin`, `mac/Core/Notifications/MacLocalNotificationCenter.swift`, `MediaDownloadPanels.swift` |
+| `core/crates/domain/src/notify/desktop.rs` | Which of MDK's notifications are shown while the app runs, batched, and where a click goes | `mac/Core/WorkspaceState+Notifications.swift`, with `core/crates/domain/src/notify` (iOS `Shared/`) |
+| `core/crates/domain/src/session/desktop/badge.rs` | The unread total: the Dock's badge, the window's title elsewhere, the tray's tooltip | `mac/Core/Notifications/DockBadgeController.swift`, `ApplicationBadgeCountProjection.swift`; `lin/main.odin`, `lin/shell.odin` (`tray_tick`) |
+| `core/crates/domain/src/session/desktop/menu.rs` | The menu bar's commands, what they need, their words | `mac/Features/Conversation/MessengerCommands.swift` |
+| `core/crates/rules/src/links.rs` | Links in a launch's arguments | `lin/main.odin`, `mac/Core/MarmotProfileLink.swift` |
+| `core/crates/domain/src/session/desktop/launch_at_login.rs` | Turning it on and off | `mac/Core/LaunchAtLogin.swift`, `lin/settings_pages.odin` (`apply_autostart`) |
+| `core/crates/rules/src/files.rs`, `core/crates/domain/src/session/desktop/save.rs` | Names for saved files, and writing them | `mac/Core/Media/MediaFileDownloader.swift`, `MediaDownloadWriter.swift`, `MediaDownloadDestination.swift` |
+| `core/crates/domain/src/session/desktop/preferences.rs` | `desktop-preferences.json` beside MDK's folder | `lin/settings.odin`, `MediaDownloadDestination.swift` |
+| `core/crates/domain/src/session/desktop/mod.rs` | The state, and what the tray and the menu bar show: the tray while a choice wants it, a window hidden in it only while it is there | `lin/tray.c`, `lin/sdlrl/sdlrl.odin`, `mac/Session/NotificationResponseRouter.swift` |
+| `core/crates/domain/src/session/desktop/attention.rs` | MDK's unread totals followed: the badge when it changes, the tray's tooltip | `mac/Core/Notifications/DockBadgeController.swift`, `lin/shell.odin` |
+| `core/crates/domain/src/session/desktop/download.rs` | A save: where it goes, which panel asks, the copy from the attachment server | `mac/Core/Media/MediaFileDownloader.swift`, `MediaDownloadDestination.swift`, `MediaDownloadPanels.swift` |
+| `core/crates/domain/src/notify/desktop_follow.rs` | MDK's notifications followed, what decides about each read, the due ones given to the page, a click kept for it | `mac/Core/WorkspaceState+Notifications.swift`, `MacLocalNotificationCenter.swift` |
+| `core/crates/domain/src/api/desktop.rs` | The commands | |
+| `core/crates/domain/src/ports/desktop.rs` | The port `DesktopShell`: what the core asks of the computer, and a scripted one for tests | |
+| `src-tauri/src/desktop/shell.rs` | The port for this computer: the window, the tray, the menu bar, the system's notifications and panels, the login items | `lin/tray.c`, `lin/sdlrl/sdlrl.odin`, `mac/Core/Notifications/MacLocalNotificationCenter.swift`, `MediaDownloadPanels.swift` |
 | `src/features/desktop/` | Words a notification, opens a clicked one, does the menu's commands, the Desktop settings | `mac/Session/NotificationResponseRouter.swift` |
 
 `mac/` is `whitenoise-mac/whitenoise-mac/`, `lin/` is `whitenoise-linux/app/`.

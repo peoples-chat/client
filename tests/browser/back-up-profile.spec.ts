@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Back up your profile" (#410, UI spec U8; boards 7.9.2 and 7.9.3), in the app as main.tsx starts it: the chat list's card
 // after the first real chat, once more a week later; the row in Profile with the backup's state; the page in neutral colours.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");

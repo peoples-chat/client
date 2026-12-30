@@ -67,7 +67,7 @@ describe("a registration that failed", () => {
 
 describe("the fake", () => {
   it("is a build without push, where everything about it answers that there is none", async () => {
-    // As src-tauri/src/push/off.rs: a computer has no push service, a phone no server.
+    // As core/crates/domain/src/notify/push/off.rs: a computer has no push service, a phone no server.
     const computer = await createFakeBackend().commands.pushStatus();
     expect(computer.status === "ok" && computer.data.unavailable).toBe("unsupported");
     const { commands } = createFakeBackend({}, { phone: fakePhone() });

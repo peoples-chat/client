@@ -29,7 +29,7 @@ function classify(endpoint: string): RelayEndpointClassification {
   return policy("allowed", url.href.replace(/\/+$/, ""));
 }
 
-/** As `endpoints` in src-tauri/src/ids.rs. */
+/** As `endpoints` in core/crates/marmot/src/ids.rs. */
 const endpoints = (relays: string[]) => [...new Set(relays.map((relay) => relay.trim()).filter((relay) => relay !== ""))];
 
 export const network = ((context: FakeContext) => {

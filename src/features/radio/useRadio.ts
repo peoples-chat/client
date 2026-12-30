@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The radio of the active account, as src-tauri/src/commands/radio.rs tells it: read on opening and again on each `radio`
+// The radio of the active account, as core/crates/domain/src/api/radio.rs tells it: read on opening and again on each `radio`
 // change of `openRadioChanges`. White Noise has no radio.
 import { useCallback, useEffect, useState } from "react";
 import { useActiveScopeId } from "../../app/context";

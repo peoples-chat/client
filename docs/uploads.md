@@ -1,7 +1,8 @@
 # Attachments: sending
 
-`src-tauri/src/commands/media_write.rs` has the commands, `src-tauri/src/media/write/` what they do, and
-`src/backend/uploads.ts` what screens do with them. Reading attachments is in [attachments.md](attachments.md).
+`core/crates/domain/src/api/media_write.rs` has the commands, `core/crates/domain/src/media/write/` what they do, and
+`src/backend/uploads.ts` what screens do with them. What is done to an attachment's bytes before it goes (its kind, the
+smaller picture, the ThumbHash, the waveform, a video's size, the limits) is the crate `pc-media`, `core/crates/media/src/`. Reading attachments is in [attachments.md](attachments.md).
 
 An attachment goes into the conversation's draft first, made ready as White Noise iOS makes it. When the user sends, the
 draft's attachments are uploaded, and the draft is sent with them and its text. MDK copies each attachment into its own
@@ -60,7 +61,7 @@ sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWi
 
 ## Sending behind the screen (#1080)
 
-`src-tauri/src/media/write/outbox.rs` is each account's outbox, in `<app data>/MediaOutbox/<account id>/`. Its commands:
+`core/crates/domain/src/media/write/outbox.rs` is each account's outbox, in `<app data>/MediaOutbox/<account id>/`. Its commands:
 
 | Command | What it does |
 | --- | --- |
@@ -92,7 +93,7 @@ base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's 
 
 On a Mac with macOS 13 or later, Photos and Videos opens the Photos picker instead (#1078, see
 [share](../plugins/share/README.md)); Files keeps the open panel, and Windows and Linux use it for both.
-The open panel (`src-tauri/src/media/write/chosen.rs`) is the Mac's `.fileImporter`: several files; Photos and Videos offers
+The open panel (`core/crates/domain/src/media/write/chosen.rs`) is the Mac's `.fileImporter`: several files; Photos and Videos offers
 pictures and films (`jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`, `heif`, `bmp`, `tif`, `tiff`, `svg`, `mov`, `mp4`, `m4v`),
 Files those and sound (`m4a`, `mp3`, `wav`, `aac`) and the documents above. The back end opens it and keeps each regular file
 that can be opened under a handle; a folder or a file that cannot be read counts as `failed`. The page names only the handle,
@@ -120,7 +121,7 @@ it is `photo-`, `audio-`, `attachment-` or `voice-` and the time.
 
 MDK encrypts a whole file and uploads it in one request, which a large film does not survive. So on Android a video picked
 (`{ type: "picked" }`: the photo picker, the recent strip, or another app's share) is encoded again before it goes into the
-draft, by Media3's Transformer in the share plugin (`plugins/share/android/.../VideoShrink.kt`, `src-tauri/src/media/write/shrink.rs`):
+draft, by Media3's Transformer in the share plugin (`plugins/share/android/.../VideoShrink.kt`, `core/crates/domain/src/media/write/shrink.rs`):
 
 - at most 1280 px on its long side as shown (720p), the aspect ratio kept, never larger than it was, both sides even;
 - H.264 at 2.5 Mbit/s and AAC sound, in MP4: the name ends in `.mp4`, the type is `video/mp4`;

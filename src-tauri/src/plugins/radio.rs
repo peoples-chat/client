@@ -2,7 +2,7 @@
 // New for this app (#1043, #1044, #1045, #1072). White Noise has no radio.
 //! MeshCore radios over Bluetooth on phones and Macs: the system's Bluetooth (`plugins/radio`: Android's, CoreBluetooth on
 //! iOS and macOS) as the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in
-//! `radio/ble.rs`. On an Android phone also its USB port, by cable, as the `UsbHost` of `radio/cable.rs` (#1072). On
+//! `core/crates/meshcore/src/ble.rs`. On an Android phone also its USB port, by cable, as the `UsbHost` of `core/crates/meshcore/src/cable.rs` (#1072). On
 //! Windows and Linux nothing here runs: they pair over USB.
 
 // Only phones and Macs call most of this; the tests run the error mapping on every system.
@@ -10,32 +10,31 @@
 
 use tauri::AppHandle;
 
-use crate::radio::RadioError;
-use crate::radio::ble::BluetoothProblem;
+use pc_domain::radio::RadioError;
+use pc_domain::radio::ble::BluetoothProblem;
+use pc_domain::radio::scope::RadioPortsState;
 
-/// Where radios are paired on this device, managed in the setup before anything asks: the phone's Bluetooth; on a Mac
-/// its USB serial ports and its Bluetooth (#1045). (The setup runs on the main thread, where waiting for the plugin to
-/// say whether the phone has Bluetooth Low Energy could hang; a phone without it is told so when it scans.) Nothing
-/// here touches Bluetooth: the system asks for it when the user first looks for radios. On Windows and Linux the state
-/// was managed with the app (`RadioPortsState::system`).
-pub(crate) fn launch(app: &AppHandle) {
+/// Where radios are paired on this device, made in the setup for the core, before anything asks: the phone's
+/// Bluetooth; on a Mac its USB serial ports and its Bluetooth (#1045); on Windows and Linux the USB serial ports
+/// (`RadioPortsState::system`). (The setup runs on the main thread, where waiting for the plugin to say whether the
+/// phone has Bluetooth Low Energy could hang; a phone without it is told so when it scans.) Nothing here touches
+/// Bluetooth: the system asks for it when the user first looks for radios.
+pub(crate) fn launch(app: &AppHandle) -> RadioPortsState {
     // The radio's modules write the radio log from now on (#498).
-    crate::radio::radio_log::install();
+    crate::radio::install_radio_log();
     #[cfg(any(mobile, target_os = "macos"))]
-    {
+    let ports = {
         use std::sync::Arc;
 
-        use tauri::Manager;
         use tauri_plugin_radio::RadioLinkExt;
 
-        use crate::radio::ble::BluetoothPorts;
-        use crate::radio::scope::RadioPortsState;
+        use pc_domain::radio::ble::BluetoothPorts;
 
         // Each line to the system's log too, in order: logcat under `PeoplesRadio` on Android, the unified log under
         // `chat.peoples.radio` on iOS and macOS. A line the system's log didn't take is not written about: that line
         // would be one more for it.
         let (lines, mut mirrored) = tokio::sync::mpsc::unbounded_channel::<String>();
-        crate::radio::radio_log::set_mirror(move |line| {
+        pc_domain::radio::radio_log::set_mirror(move |line| {
             let _ = lines.send(line.to_owned());
         });
         let mirror = app.clone();
@@ -50,23 +49,27 @@ pub(crate) fn launch(app: &AppHandle) {
         ))));
         // An Android phone also takes a radio on its USB port (#1072); an iPhone gives apps no way to one.
         #[cfg(target_os = "android")]
-        app.manage(RadioPortsState(Some(Arc::new(
-            crate::radio::ComputerPorts::new(
-                Arc::new(crate::radio::cable::CablePorts::new(Arc::new(
-                    plugin::PluginUsb(app.clone()),
-                ))),
-                bluetooth,
-            ),
+        let ports = RadioPortsState(Some(Arc::new(pc_domain::radio::ComputerPorts::new(
+            Arc::new(pc_domain::radio::cable::CablePorts::new(Arc::new(
+                plugin::PluginUsb(app.clone()),
+            ))),
+            bluetooth,
         ))));
         #[cfg(target_os = "ios")]
-        app.manage(RadioPortsState(Some(bluetooth)));
+        let ports = RadioPortsState(Some(bluetooth));
         #[cfg(target_os = "macos")]
-        app.manage(RadioPortsState(Some(Arc::new(
-            crate::radio::ComputerPorts::new(Arc::new(crate::radio::SerialPorts), bluetooth),
+        let ports = RadioPortsState(Some(Arc::new(pc_domain::radio::ComputerPorts::new(
+            Arc::new(pc_domain::radio::SerialPorts),
+            bluetooth,
         ))));
-    }
+        ports
+    };
     #[cfg(not(any(mobile, target_os = "macos")))]
-    let _ = app;
+    let ports = {
+        let _ = app;
+        RadioPortsState::system()
+    };
+    ports
 }
 
 /// The radio error for what the native side refused with: its code (plugins/radio/android/…/RadioPolicy.kt,
@@ -93,8 +96,8 @@ mod plugin {
     use tauri_plugin_radio::{Error, Found, LinkMessage, RadioLinkExt};
     use tokio::sync::mpsc;
 
-    use crate::radio::RadioError;
-    use crate::radio::ble::{BleCentral, LinkEvent, Nearby, WANTED_MTU};
+    use pc_domain::radio::RadioError;
+    use pc_domain::radio::ble::{BleCentral, LinkEvent, Nearby, WANTED_MTU};
 
     /// The phone's or the Mac's Bluetooth, through the plugin.
     pub(super) struct PluginCentral(pub(super) AppHandle);
@@ -182,12 +185,12 @@ mod plugin {
 
     #[cfg(target_os = "android")]
     #[async_trait]
-    impl crate::radio::cable::UsbHost for PluginUsb {
-        async fn devices(&self) -> Result<Vec<crate::radio::cable::UsbDevice>, RadioError> {
+    impl pc_domain::radio::cable::UsbHost for PluginUsb {
+        async fn devices(&self) -> Result<Vec<pc_domain::radio::cable::UsbDevice>, RadioError> {
             let found = self.0.radio_link().usb_devices().await.map_err(error)?;
             Ok(found
                 .into_iter()
-                .map(|found| crate::radio::cable::UsbDevice {
+                .map(|found| pc_domain::radio::cable::UsbDevice {
                     name: found.name,
                     product: found.product,
                     manufacturer: found.manufacturer,

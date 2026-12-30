@@ -20,6 +20,6 @@ priority = 50
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'test(/shrink_apple::tests::/) | test(/a_1080p_video_goes_into_the_draft_made_720p_on_a_mac/)'
+filter = 'test(/shrink_apple::tests::/) | test(/media::write::draft_tests::/)'
 test-group = 'avfoundation'
 priority = 40

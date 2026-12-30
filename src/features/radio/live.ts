@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): the radio status and the chats' reach its state kept
 // (src/state, `radio` and `Chat.reach`). Brian allowed taking the radio code from main (2026-12-03). White Noise has no radio.
-// What the chat list, the banner and a chat show of the radio (#1032), as src-tauri/src/commands/radio.rs tells it: one
+// What the chat list, the banner and a chat show of the radio (#1032), as core/crates/domain/src/api/radio.rs tells it: one
 // `openRadioChanges` per account while anything shows it, `radioState` and `radioContacts` on each `radio` change, and the
 // reach of the chats on screen, asked once with `chatReach` and then followed by its `reach` changes.
 import { useEffect, useSyncExternalStore } from "react";

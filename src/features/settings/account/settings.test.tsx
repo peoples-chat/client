@@ -771,7 +771,7 @@ describe("switching", () => {
 });
 
 describe("a profile whose private key is not on this device", () => {
-  // As the back end lists an account the start signed out for its missing key (src-tauri/src/runtime/host.rs).
+  // As the back end lists an account the start signed out for its missing key (core/crates/marmot/src/runtime/host.rs).
   const missing = { signedOut: true, running: false, keyMissing: true } satisfies Partial<AccountItem>;
 
   async function withMissing(count: number) {

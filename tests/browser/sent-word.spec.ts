@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Sent" in a word under the user's newest message (UI spec U10, #412), in a chat of two and a group (boards 7.5.1 and
 // 7.7.3), at both widths, light and dark; on radio the line stays m-chat-radio's (7.5.7).
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/412/${name}-${project.name}.png`, animations: "disabled" });

@@ -17,6 +17,7 @@ use jni::{
     objects::{JClass, JObject, JString, JValue},
     sys::{JNI_FALSE, JNI_TRUE, jboolean, jint},
 };
+use pc_marmot::runtime::{AppRuntime, RuntimePhase};
 
 use super::{
     Dispatch, Priority, WorkResult,
@@ -25,10 +26,7 @@ use super::{
     store::WakeStore,
     work, work_request,
 };
-use crate::{
-    plugins::{background, notify::LocalNotifications},
-    runtime::{AppRuntime, RuntimePhase},
-};
+use crate::plugins::{background, notify};
 
 /// The Kotlin object the decisions call back.
 const PUSH_WAKE: &str = "chat/peoples/push/PushWake";
@@ -268,7 +266,7 @@ pub extern "system" fn Java_chat_peoples_push_PushWakeNative_work<'local>(
 async fn try_once_async(runtime: AppRuntime, store: &WakeStore) -> Result<bool, attempt::Failed> {
     let recovery = ProcessRecovery {
         runtime,
-        handled: LocalNotifications::process().handled(),
+        handled: notify::process().handled(),
     };
     attempt::run(store, &recovery, now_ms).await
 }

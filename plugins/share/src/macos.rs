@@ -2,7 +2,7 @@
 // Translated from whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift, as the back end sees the picker
 //! The Mac's way to the Photos picker (macos/Picker/PhotosPicker.swift, #1078): a limit goes in; what was chosen comes back
 //! as soon as the user pressed Add, then one answer once the copies are made, in the JSON the iOS plugin answers with
-//! (`follow_pick`, `chosen_from` and `picked_from_answer`, tested in src-tauri/src/commands/share.rs). The radio plugin's
+//! (`follow_pick`, `chosen_from` and `picked_from_answer`, tested in src-tauri/src/plugins/share.rs). The radio plugin's
 //! src/macos.rs does the same for its commands.
 
 use std::ffi::{CStr, c_char, c_void};

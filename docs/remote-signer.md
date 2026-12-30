@@ -1,14 +1,14 @@
 # Remote signer (NIP-46)
 
 An account can sign with a remote signer: an app or service that holds the key and signs on request, over relays. MDK
-owns all of it: the session, its transport, its credentials and the grants it asks for. `src-tauri/src/commands/nip46.rs`
-has the commands, `src-tauri/src/nip46/` their types and the pairings under way.
+owns all of it: the session, its transport, its credentials and the grants it asks for. `core/crates/domain/src/api/nip46.rs`
+has the commands, `core/crates/domain/src/identity/nip46/` their types and the pairings under way.
 
 | File | What it holds |
 | --- | --- |
 | `nip46/mod.rs` | What crosses the boundary, the pairings under way, and an account's status as White Noise shows it |
 | `nip46/tests.rs` | Over a real runtime, with a fake signer on a relay in the test process |
-| `nip46/command_tests.rs` | The commands on the wire |
+| `core/crates/tauri/src/ipc_tests/nip46.rs` | The commands on the wire, through Tauri |
 
 Translated from White Noise for Android (`state/RemoteSignerStatus.kt`, `RemoteSignerAccounts.kt`,
 `AppStateRemoteSigners.kt`, `AppStateExternalSigners.kt`; `ui/onboarding/remotesigner/RemoteSignerPairing.kt`,

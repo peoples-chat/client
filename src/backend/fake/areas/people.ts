@@ -387,7 +387,7 @@ export function findPerson(memberRef: string): MemberRef | undefined {
   return fakePeople.find((p) => p.npub === canonical || p.accountIdHex === canonical.toLowerCase());
 }
 
-/** As `canonical_member_ref` in src-tauri/src/ids.rs. */
+/** As `canonical_member_ref` in core/crates/marmot/src/ids.rs. */
 function canonicalMemberRef(memberRef: string): string {
   const [bare = ""] = memberRef
     .trim()
@@ -397,13 +397,13 @@ function canonicalMemberRef(memberRef: string): string {
   return bare.replace(/^\/+|\/+$/g, "").trim();
 }
 
-/** As `profile_address` in src-tauri/src/people/address.rs, as far as the fake needs it. */
+/** As `profile_address` in core/crates/rules/src/address.rs, as far as the fake needs it. */
 function profileAddress(text: string): string | null {
   const address = text.trim().toLowerCase();
   return /^[a-z0-9._+-]{1,64}@([a-z0-9][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(address) ? address : null;
 }
 
-/** As `public_query` in src-tauri/src/commands/people.rs. */
+/** As `public_query` in core/crates/domain/src/api/people.rs. */
 const isSecret = (text: string) => /^\s*(nostr:\s*)?nsec/i.test(text);
 
 const pictureUrl = (profile: UserProfile | null) =>

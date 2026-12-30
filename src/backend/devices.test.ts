@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The devices area of the fake, which answers as src-tauri/src/commands/devices.rs does.
+// The devices area of the fake, which answers as core/crates/domain/src/api/devices.rs does.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { DeviceLinkPrompt, DevicesPart, EventPayload, LinkedDevice } from "./backend";
@@ -135,7 +135,7 @@ describe("linked devices", () => {
       linked[0],
       { ...linked[1], label: "Tablet", bringHistory: false, removalPending: true },
     ]);
-    // As src-tauri/src/devices/events.rs: the chats are read again with the devices.
+    // As core/crates/domain/src/identity/devices/events.rs: the chats are read again with the devices.
     expect(parts()).toEqual(["devices", "chats", "devices", "chats", "devices", "chats", "devices", "chats"]);
   });
 

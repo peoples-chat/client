@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no calls. Design audit P3 (boards 1.7.2 and 1.8.8): on a computer, a call that rings while the window
 // is not in front is told by the system's notification, unless the account turned "Notify me about calls" off. A click
-// brings the window to the front (src-tauri/src/desktop/shell.rs, `notification_clicked`), where the incoming call
+// brings the window to the front (src-tauri/src/desktop/shell.rs, `show_notification`), where the incoming call
 // screen is. The words are board 1.7.2's ("peoples.chat voice call"); the preview mode decides whether it names the
 // caller, as it does for a message. The app rings in any case (sounds.ts).
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ export interface CallAccount {
 
 /**
  * The notification's id: the same as the back end gives the missed-call notification of the call
- * (src-tauri/src/notify/calls.rs), which replaces this one where the system can.
+ * (core/crates/domain/src/notify/calls.rs), which replaces this one where the system can.
  */
 export const incomingIdentifier = (accountRef: string, callId: string) => `call:${accountRef}:${callId}`;
 

@@ -3,7 +3,7 @@
 // (MediaVideoMetadataStripper), as the back end sees it
 //! Rust's way to the video shrinking of a Mac and an iPhone (ios/Sources/Shrink/VideoShrink.swift): a request goes in as
 //! JSON; progress comes back while it encodes, and Rust's answer to it can stop it; then one answer. The bounds are the back
-//! end's (src-tauri/src/media/write/shrink.rs). On a Mac the films the back end's tests use are made and looked at here too
+//! end's (core/crates/domain/src/media/write/shrink.rs). On a Mac the films the back end's tests use are made and looked at here too
 //! (`sample`, macos/Picker/SampleVideos.swift).
 
 use std::ffi::{CStr, CString, c_char, c_void};

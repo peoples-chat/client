@@ -1,0 +1,31 @@
+# Adapted from the earlier peoples.chat client (origin/main): core/fuzz/Cargo.toml.
+# The fuzz target of the radio packet format (docs/radio-format-v0.md), for cargo fuzz, which needs a nightly toolchain:
+#
+#   cargo install cargo-fuzz
+#   cd core/crates/meshcore && cargo +nightly fuzz run radio_packet --sanitizer none fuzz/corpus/radio_packet fuzz/seeds/radio_packet
+#
+# Not part of the app's build, and not a member of its workspace. pc-meshcore is safe Rust, so what the fuzzer looks for
+# is panics. It links none of MDK's C and Odin code: the only MDK crate it names is cgka-traits.
+
+[package]
+name = "peoples-chat-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pc-meshcore = { path = ".." }
+
+[[bin]]
+name = "radio_packet"
+path = "fuzz_targets/radio_packet.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

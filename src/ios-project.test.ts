@@ -759,7 +759,7 @@ describe("the notification extension (#1092)", () => {
   });
 
   it("opens the folder the app opens in the App Group's container", () => {
-    const product = /const PRODUCT_DIRECTORY: &str = "([^"]+)";/.exec(read("src-tauri/src/plugins/lifecycle/app_group.rs"))?.[1];
+    const product = /const PRODUCT_DIRECTORY: &str = "([^"]+)";/.exec(read("core/crates/domain/src/session/lifecycle/app_group.rs"))?.[1];
     expect(swift("NotificationService.swift")).toContain(`static let productDirectory = "${product}"`);
     expect(swift("NotificationService.swift")).toContain('Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier")');
   });

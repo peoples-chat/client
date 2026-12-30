@@ -4,14 +4,19 @@ How commands, errors, ids and numbers cross the boundary. `docs/architecture.md`
 
 ## Commands
 
-One module per area in `src-tauri/src/commands/`, each with its list right after its commands:
+One module per area in `core/crates/domain/src/api/`, each with the table of its commands before the functions the
+table names:
 
 ```rust
-area_commands!($ people [normalize_member_ref]);
+crate::api! { $ app as app_api;
+    /// The versions of the app and of MDK.
+    fn app_info(core) -> AppInfo;
+}
 ```
 
-A new command touches its area's module only. A new area is a new file plus its name in `areas!` in `commands/mod.rs`
-(a test compares them). Two commands may not have the same name, in any area.
+A new command touches its area's module only. A new area is a new file there, and in `pc-tauri` a file of two lines in
+`core/crates/tauri/src/commands/` plus its name in `areas!` in `commands/mod.rs` (a test compares them). Two commands
+may not have the same name, in any area.
 
 | Area | Commands |
 | --- | --- |
@@ -69,7 +74,7 @@ main thread.
 
 ## Errors
 
-A command that can fail returns `Result<T, CommandError>` (`src-tauri/src/error.rs`). `AppError`,
+A command that can fail returns `Result<T, CommandError>` (`core/crates/marmot/src/error.rs`, the crate `pc-marmot`). `AppError`,
 `DirectoryError`, `Nip46Error`, `ChatListQueryError` and the two window errors of `marmot-app` convert with `?`.
 
 The front end gets a value, not an exception:
@@ -92,11 +97,12 @@ Privacy:
 
 - Never show `details` to the user: choose the text by `code`.
 - Never log an error's fields or its `Display`. Log `error.code()`. `{:?}` prints the code only.
-- Types with text, keys, paths or bytes get `redact!(Type)` (`src-tauri/src/ipc.rs`) instead of `derive(Debug)`.
+- Types with text, keys, paths or bytes get `redact!(Type)` (`core/crates/wire/src/lib.rs`, named in the app through
+  `core/crates/marmot/src/wire.rs`, `ipc` in the app) instead of `derive(Debug)`.
 
 ## Ids and addresses
 
-Parse what the front end sends with `src-tauri/src/ids.rs`:
+Parse what the front end sends with `core/crates/marmot/src/ids.rs`:
 
 | Function | Takes | Gives |
 | --- | --- | --- |

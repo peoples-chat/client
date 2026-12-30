@@ -1,6 +1,6 @@
 # The space attachments take
 
-`src-tauri/src/commands/storage.rs` has the commands, `src-tauri/src/storage/` their types. Every command takes the scope's id
+`core/crates/domain/src/api/storage.rs` has the commands, `core/crates/domain/src/media/storage/` their types. Every command takes the scope's id
 and fails with an `OpenError`.
 
 | Command | What it does |

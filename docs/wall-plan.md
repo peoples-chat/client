@@ -72,6 +72,14 @@ links `https` only; a cover's type and size. The front end makes covers small be
 
 ## 5. A way to build it
 
+**Where.** In the core library, not in the app's shell: [core-split/README.md](core-split/README.md) is the plan for the
+library. The wall is an area of `pc-domain` under `core/crates/domain/src/chats/`, and each call of section 3 is an entry of
+the command table, from which `src/backend/bindings.ts` and the dev host's answers are both made. So the wall needs no
+interface written by hand and no fake: `src/backend/wall.ts` and `src/backend/fake/wall.ts` go when the entries are in
+the bindings. The rules of section 4 are the core's, each with a test there. The limits (five things, the longest title)
+come to the front end as data. If the wall is built before the command table exists, it is built as an area of the core
+all the same, with its commands moved into the table with the others.
+
 **Sharing.** One small message per person or chat that holds the whole wall, replaced by the next one, is simplest: at most
 five pieces, so there is nothing to merge. Text and covers are too much for one Nostr event, so the covers go as
 encrypted media, as attachments do, and only when they changed. It must not show up as a message, count as unread or notify.
@@ -83,8 +91,9 @@ What MDK offers for this has not been looked into.
 - a scheme like `avatar:`, which must then answer with `Access-Control-Allow-Origin`. No scheme of ours does today. The new
   one also goes in `img-src` of the CSP in `src-tauri/tauri.conf.json`.
 
-**Looking up links.** Fetch with `src-tauri/src/people/fetch.rs`, which refuses private addresses, and read the page as
-`src-tauri/src/link_previews/metadata.rs` does: title and picture from its `og:` tags. JSON-LD (`byArtist`, `director`,
+**Looking up links.** Fetch as the core fetches a person's picture (`fetch.rs` of the area `people`), which refuses
+private addresses, and read the page as the link previews do (`metadata.rs` of `link_previews`): title and picture from its
+`og:` tags. JSON-LD (`byArtist`, `director`,
 `author`, `creator`) names the maker. Then fetch the picture the same way. Some sites say more, or better, when asked their own way.
 These worked in our mockup in December 2026; read each one's terms before it ships:
 
@@ -130,7 +139,8 @@ takes its cover's shape.
 
 ## 8. Turn it on
 
-1. Build the commands in Rust with their tests, run `npm run bindings`, and write `src/backend/wall.ts` as a thin layer over them.
+1. Build the commands in the core with their tests (section 5, "Where") and run `npm run bindings`. The front end then calls
+   them as it calls every other command, and `src/backend/wall.ts` goes.
 2. Set `wall` in `createTauriBackend`. The wall is then testable on real devices by turning on **Profile wall (experimental)**
    in Developer tools.
 3. When it is ready for everybody, remove the Developer tools toggle (`src/features/wall/enabled.ts`), the `off` test in

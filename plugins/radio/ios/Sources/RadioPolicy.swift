@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for this app (#1044). White Noise has no radio. The UUIDs are meshcore-rs 0.2.0's (src/meshcore/ble.rs), from
-// MeshCore's companion firmware; src-tauri/src/radio/ble.rs and the Android side's RadioPolicy.kt have the same.
+// MeshCore's companion firmware; core/crates/meshcore/src/ble.rs and the Android side's RadioPolicy.kt have the same.
 
 import CoreBluetooth
 import Foundation

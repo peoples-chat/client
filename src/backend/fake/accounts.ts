@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The accounts, as src-tauri/src/accounts/ keeps them. Where the app goes next is decided by the same rules.
+// The accounts, as core/crates/domain/src/identity/accounts/ keeps them. Where the app goes next is decided by the same rules.
 import type { AccountItem, AccountList, AccountNext, AccountScopeInfo } from "../backend";
 import type { FakeContext } from "./context";
 import { fakePeople } from "./fixtures";

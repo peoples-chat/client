@@ -22,6 +22,8 @@ import {
   bridgeProblems,
   checkPackage,
   excluded,
+  HOST_MARKER,
+  hostProblems,
   isolated,
   kindOf,
   launchCommand,
@@ -191,6 +193,21 @@ describe("the end-to-end tests' bridge", () => {
   });
 });
 
+describe("the dev host", () => {
+  it("fails a program that has it, and passes one without", () => {
+    put("with", `binary ${HOST_MARKER}http://127.0.0.1:1 binary`);
+    put("without", "binary pc-devhost binary");
+    expect(hostProblems(join(root, "with"))).toEqual(["with: has the dev host"]);
+    expect(hostProblems(join(root, "without"))).toEqual([]);
+  });
+
+  it("is what the dev host says when it listens, and only with its feature", () => {
+    const host = readFileSync("core/crates/devhost/src/host/mod.rs", "utf8");
+    expect(host).toContain(`pub const LISTENING: &str = "${HOST_MARKER}";`);
+    expect(readFileSync("core/crates/devhost/src/lib.rs", "utf8")).toMatch(/#\[cfg\(feature = "host"\)\]\s+pub mod host;/);
+  });
+});
+
 describe("the report", () => {
   it("passes when all worked", () => expect(reportProblems(JSON.stringify(good), "0.1.0")).toEqual([]));
 
@@ -257,6 +274,11 @@ describe("the check of a whole package", () => {
   it.runIf(canRun)("fails on a program with the end-to-end tests' bridge", async () => {
     const problems = await checkPackage(appImage({ "usr/bin/peoples-chat": `\0${BRIDGE_MARKER}_DATA\0` }), "0.1.0");
     expect(problems).toEqual(["peoples-chat: has the end-to-end tests' bridge"]);
+  });
+
+  it.runIf(canRun)("fails on a program with the dev host", async () => {
+    const problems = await checkPackage(appImage({ "usr/bin/peoples-chat": `\0${HOST_MARKER}\0` }), "0.1.0");
+    expect(problems).toEqual(["peoples-chat: has the dev host"]);
   });
 
   it.runIf(canRun)("fails when the app in the package does, and removes the folder", async () => {

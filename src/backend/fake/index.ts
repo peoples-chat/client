@@ -22,7 +22,7 @@ import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { createFakeDevices, type FakeDevices } from "./devices";
-import { type Gate, openGate } from "./gate";
+import { type Gate, openGate } from "../testing/gate";
 import { createFakeGroups, type FakeGroups, seedGroups } from "./groups";
 import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
@@ -53,7 +53,7 @@ export { FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakeRadio } from "./areas/radio";
 export { fail, ok } from "./context";
 export { type FakeLinkedDeviceChat, fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
 export { fakePeople } from "./fixtures";
-export type { Gate } from "./gate";
+export type { Gate } from "../testing/gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
 export { fakeNip46Permissions, fakeRemoteSignerStatus } from "./remoteSigners";
 

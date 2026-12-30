@@ -58,7 +58,7 @@ describe("spike #418: group links under the one-time rule", () => {
     expect(part(spike, "## Sources")).toContain("`marmot-protocol/marmot` at `487afcd1`");
     expect(readFileSync("src-tauri/Cargo.lock", "utf8")).toContain("mdk?tag=v0.24.0#17ed8861");
     // The app refuses a non-admin's Add before MDK does.
-    expect(readFileSync("src-tauri/src/commands/groups.rs", "utf8")).toContain("asked.check(&group_id, rules::ensure_group_admin)");
+    expect(readFileSync("core/crates/domain/src/api/groups.rs", "utf8")).toContain("asked.check(&group_id, rules::ensure_group_admin)");
   });
 
   it("puts the card's reading to Brian: a one-time group invite adds, a group link leads to a request, no approval switch", () => {

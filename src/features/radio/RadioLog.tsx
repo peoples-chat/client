@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for this app (#498). White Noise has no radio, and the design has no radio log: the page is laid out as This radio
 // (ThisRadio.tsx), its lines in the app's monospace, as the design's copyable values.
-// The radio log: This radio → Advanced → Radio log. What src-tauri/src/radio/radio_log.rs keeps, the newest line first,
+// The radio log: This radio → Advanced → Radio log. What core/crates/meshcore/src/radio_log.rs keeps, the newest line first,
 // read again while the page is shown; "Copy" puts it on the clipboard, "Share" hands it to the system's share sheet, so a
 // person can send it to whoever helps them.
 import { useEffect, useState } from "react";

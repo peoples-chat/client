@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for peoples.chat (#487). White Noise has no radio. The words for the check of the paired radio's settings that
-// src-tauri/src/radio/settings.rs makes (#486, docs/radio.md, "Checking the radio's settings"), and what the screens
+// core/crates/meshcore/src/settings.rs makes (#486, docs/radio.md, "Checking the radio's settings"), and what the screens
 // keep of it on this device: the country chosen in place of the device's region, and the suggestion last seen per
 // radio, so that a change of the contacts' consensus is told once, quietly, on This radio.
 import { useSyncExternalStore } from "react";

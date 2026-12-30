@@ -16,16 +16,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use pc_marmot::runtime::{
+    AppRuntime, MarmotHost, RuntimePhase, RuntimeState,
+    testing::{self, MemorySecretStore},
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::{
-    executor,
-    runtime::{
-        AppRuntime, MarmotHost, RuntimePhase, RuntimeState,
-        testing::{self, MemorySecretStore},
-    },
-};
+use crate::executor;
 
 const VARIABLE: &str = "PEOPLES_CHAT_SMOKE";
 const WINDOW: &str = "main";

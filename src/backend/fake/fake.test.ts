@@ -19,9 +19,11 @@ describe("the fake's areas", () => {
       .sort();
 
   it("are Rust's areas", () => {
-    expect(existsSync("src-tauri/src/commands")).toBe(true);
+    // The areas as Tauri has them: one file each, made from the core's tables (core/crates/domain/src/api/).
+    const rust = "core/crates/tauri/src/commands";
+    expect(existsSync(rust)).toBe(true);
     const areas = files("src/backend/fake/areas", ".ts", "index");
-    expect(areas).toEqual(files("src-tauri/src/commands", ".rs", "mod"));
+    expect(areas).toEqual(files(rust, ".rs", "mod"));
     const index = readFileSync("src/backend/fake/areas/index.ts", "utf8");
     expect(areas.filter((area) => !index.includes(`from "./${area}"`) || !index.includes(`\n  ${area},`))).toEqual([]);
   });
@@ -29,7 +31,7 @@ describe("the fake's areas", () => {
 
 describe("the fake's people", () => {
   it("have the address of their key", () => {
-    // From src-tauri/src/commands/people.rs.
+    // From core/crates/domain/src/api/people.rs.
     expect(npub("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")).toBe(
       "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d",
     );

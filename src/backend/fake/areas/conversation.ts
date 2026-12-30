@@ -329,7 +329,7 @@ function retained(position: Position, { messages, anchor }: Shown): Position {
   };
 }
 
-/** As `target_message` in src-tauri/src/conversation/window.rs. */
+/** As `target_message` in core/crates/domain/src/conversation/window.rs. */
 function parsed(messageIdHex: string): string | CommandError {
   const id = messageIdHex.trim().toLowerCase();
   if (id === "") return { code: "ConversationWindowInvalidTarget" };

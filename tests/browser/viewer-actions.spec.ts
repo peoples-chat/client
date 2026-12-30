@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // #1058: Forward in the media viewer's bar, Delete and Forward in the viewer opened from the media library, and no Block in
 // the message menu (1.5.3, 1.5.5), over the fake, at both widths, light and dark.
-import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/1058/${name}-${project.name}.png`, animations: "disabled" });

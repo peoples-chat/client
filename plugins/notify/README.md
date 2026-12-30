@@ -10,9 +10,12 @@ channels from its `LocalNotificationPresenter*`.
 | --- | --- |
 | `plugins/notify/src/lib.rs` | `Notify`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/notify/ios`, `plugins/notify/android` | Show (now or after a delay), replace, take away pending and delivered ones, list the delivered ones, taps |
-| `src-tauri/src/plugins/notify/presenter.rs` | The rules: which update becomes which notification, what a read takes away, the taps that wait |
-| `src-tauri/src/plugins/notify/mod.rs` | The subscription to MDK's notifications, and carrying the rules out |
-| `src-tauri/src/commands/local_notifications.rs` | The commands |
+| `core/crates/domain/src/notify/presenter.rs` | The rules: which update becomes which notification, what a read takes away, the taps that wait |
+| `core/crates/domain/src/ports/notifier.rs` | The port `Notifier`: what the core asks of the phone, what a notification is made of, and what the phone says about one |
+| `core/crates/domain/src/notify/local/` | The subscription to MDK's notifications, carrying the rules out, the actions (`act.rs`) and the badge (`badge.rs`) |
+| `core/crates/domain/src/api/local_notifications.rs` | The commands |
+| `src-tauri/src/plugins/notify/mod.rs` | The plugin as the core's `Notifier`, and the notifications of the process |
+| `src-tauri/src/plugins/notify/convert.rs` | The plugin's types and the core's, each way |
 | `src/features/notifications/LocalNotifications.tsx` | Opens a tapped notification's chat, tells the back end which chat is on screen, the toasts |
 
 The page cannot call the plugin. It also asks the user to allow notifications, and says whether they are: where and why the
@@ -30,8 +33,9 @@ instead ([push](../push/README.md)).
 - **While the runtime runs** the back end follows MDK's notifications, and subscribes again after a failure, after one
   second and then twice as long each time, up to a minute. The first failure is told once, "Notifications unavailable", until
   an update comes again. On iOS the runtime is closed in the background, so the notification extension (task 54) shows
-  what comes then. **Once per process**: the notifications' state is the process's (`LocalNotifications::process`), and
-  whoever starts following first, the page or Android's background connection, follows for both.
+  what comes then. **Once per process**: the notifications' state is the process's (`plugins::notify::process`, which
+  the app's core is built with), and whoever starts following first, the page or Android's background connection,
+  follows for both.
 - **Without the page** (Android, a process the background connection started after a restart or an update, as White
   Noise's service does with `ensureNotificationRuntimeStarted`): the same rules decide on the process's own runtime and
   preferences, and the back end posts over JNI through `ProcessNotifications` (`android/…/Posting.kt`), with the
@@ -88,14 +92,14 @@ page's translation.
 A message's notification offers **Reply** (a text field: "Message", button "Send") and **Mark as read**, neither of which
 opens the app. Translated from White Noise iOS's `Core/AppState+NotificationActions.swift`, `Core/NotificationActionRouting.swift`,
 `Shared/NotificationActionCategory.swift` and `Core/AppNotifications.swift`, with Android's `notifications/NotificationAction.kt`
-and `NotificationActionReceiver.kt` for its native half. The rules are in `src-tauri/src/plugins/notify/actions.rs`; `mod.rs`
-carries them out.
+and `NotificationActionReceiver.kt` for its native half. The rules are in `core/crates/domain/src/notify/actions.rs`;
+`core/crates/domain/src/notify/local/act.rs` carries them out.
 
 | Where | What it holds |
 | --- | --- |
 | `plugins/notify/ios` | The category `dm_message_actions` with `dm_action_reply` (a `UNTextInputNotificationAction`) and `dm_action_mark_read`, both without `.foreground`; a response holds a background task until the back end is done |
 | `plugins/notify/android` | Both actions on a message's notification, sent to `NotifyActionReceiver` (not exported); the reply's text through `RemoteInput`; the receiver's `goAsync` for at most eight seconds |
-| `src-tauri/src/plugins/notify/actions.rs` | Which response is which operation, the time budget, what is done with MDK, the failure notices |
+| `core/crates/domain/src/notify/actions.rs` | Which response is which operation, the time budget, what is done with MDK, the failure notices |
 
 ### Rules (as White Noise's)
 
@@ -139,7 +143,7 @@ carries them out.
 - **The deadline tightened when the app goes to the background during an action** (`setNotificationActionBackgroundEntryHandler`),
   and one shared cutoff for responses queued together at a start without a screen: each action has its own budget, and iOS's
   expiration of the background task still ends it.
-- **Desktop**: White Noise's Mac and Linux apps offer no actions, and the desktop notifications here (`desktop/notifications.rs`)
+- **Desktop**: White Noise's Mac and Linux apps offer no actions, and the desktop notifications here (`core/crates/domain/src/notify/desktop.rs`)
   have none to offer.
 
 ## Commands and events
@@ -164,11 +168,14 @@ markRead, openChatToTryAgain })`; the event `{ type: "action", id, kind: "reply"
 
 ## Tests
 
-`src-tauri/src/plugins/notify/actions_tests.rs` (the actions' rules, MDK scripted), `src-tauri/tests/notification_actions.rs`
+`core/crates/domain/src/notify/actions_tests.rs` (the actions' rules, MDK scripted), `core/crates/domain/tests/notification_actions.rs`
 (a reply on a frozen runtime while the app's is suspended, and Mark as read on the running one, over a relay on this
 machine), `src/notify-plugin.test.ts` (what the native halves promise, read as text),
-`src-tauri/src/plugins/notify/presenter_tests.rs` (the rules, without a phone),
-`src-tauri/src/plugins/notify/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
+`core/crates/domain/src/notify/presenter_tests.rs` (the rules, without a phone),
+`core/crates/domain/src/api/local_notifications.rs` (the commands and the flows over a scripted phone: the order at the
+start, a tap, a read, a refusal, an action that fails, and a missed call and a text over the radio),
+`src-tauri/src/plugins/notify/convert.rs` (what the native halves read and write, field for field),
+`core/crates/domain/src/notify/local/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
 process's poster, the rules, one follower per process), `android/src/test/…/PostingTest.kt` (the waiting ones, and the
 JNI signature both sides hold to), `LocalNotifications.test.tsx` (the page,
 with the fake back end: `fakePhone({ notificationRoutes })` holds taps, `notificationFocus` what the page said). The native

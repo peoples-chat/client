@@ -1,0 +1,50 @@
+[package]
+name = "pc-testkit"
+version = "0.1.0"
+description = "What the tests of peoples.chat share: a relay on this machine, clients over it, and the test doubles of the core's crates"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+# Nothing of this crate is in the app: only tests, the example relay and, later, the dev host depend on it. So it turns
+# on the test features of what it names, but only for who asks for the kit. A plain `cargo build` of the workspace,
+# which is how Tauri builds the app for a release, selects every member, and the app's program is then compiled with
+# whatever feature any selected member asks of MDK. Without `kit` this crate is empty, depends on nothing and asks
+# for no feature (src-tauri/tests/build_features.rs holds that).
+[features]
+kit = [
+    "dep:cgka-traits",
+    "dep:hex",
+    "dep:marmot-app",
+    "dep:nostr-relay-builder",
+    "dep:pc-calls",
+    "dep:pc-marmot",
+    "dep:pc-meshcore",
+    "dep:storage-sqlite",
+    "dep:tempfile",
+    "dep:tokio",
+    "marmot-app/test-support",
+    "pc-marmot/test-support",
+    "storage-sqlite/test-support",
+]
+
+[dependencies]
+cgka-traits = { workspace = true, optional = true }
+hex = { version = "0.4", optional = true }
+marmot-app = { workspace = true, optional = true }
+# The relay of the two-client tests, as in MDK's own tests.
+nostr-relay-builder = { version = "0.44", optional = true }
+pc-calls = { path = "../calls", optional = true }
+pc-marmot = { path = "../marmot", optional = true }
+pc-meshcore = { path = "../meshcore", optional = true }
+# In a test process that asks for it, databases skip SQLCipher's memory locking and the full fsync per commit
+# (two_clients::scenario), as MDK's own tests do.
+storage-sqlite = { workspace = true, optional = true }
+tempfile = { version = "3.27.0", optional = true }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"], optional = true }
+
+# The crate's own example, the relay as a program, is built with the kit.
+[dev-dependencies]
+pc-testkit = { path = ".", features = ["kit"] }

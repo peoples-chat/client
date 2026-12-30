@@ -1,7 +1,7 @@
 # Attachments: reading
 
-`src-tauri/src/commands/media_read.rs` has the commands, `src-tauri/src/media/read/` what they take and answer, and
-`src/backend/attachments.ts` what screens do with them. MDK downloads, checks, decrypts and keeps the bytes; nothing is kept
+`core/crates/domain/src/api/media_read.rs` has the commands, `core/crates/domain/src/media/read/` what they take and
+answer, and `src/backend/attachments.ts` what screens do with them. MDK downloads, checks, decrypts and keeps the bytes; nothing is kept
 beside them. Commands name the scope's id and fail with an `OpenError`, as those in [messages.md](messages.md). Uploads are not
 here.
 
@@ -77,7 +77,7 @@ and says no more than that. Only a started download counts an `attempt`, so the 
 that is `retryScheduled` or `failed` with `attempt` 0. The bubble then says "Can't open this photo on this device" on the
 blur (`noKey`); a press asks once more (`retry`), as an explicit download also derives what it can. A download that failed for
 the network offers "Try again". The two-device test is `pictures_from_before_a_link_open_on_the_new_device_or_say_they_have_no_key`
-in `src-tauri/src/devices/command_tests.rs`.
+in `core/crates/domain/src/api/devices_tests.rs`.
 
 ## Automatic downloads
 

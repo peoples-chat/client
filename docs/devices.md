@@ -1,6 +1,6 @@
 # Linked devices
 
-`src-tauri/src/commands/devices.rs` has the commands, `src-tauri/src/devices/` their types and what watches. MDK owns all of
+`core/crates/domain/src/api/devices.rs` has the commands, `core/crates/domain/src/identity/devices/` their types and what watches. MDK owns all of
 it: the code, the account's device group, the sign-ins, the warning.
 
 | File | What it holds |
@@ -46,12 +46,12 @@ Reads do not bring a suspended runtime back, what the user does brings it back.
 
 **MDK's pairing is the back end's, not a screen's.** Devices link by QR code only (Brian, 10 December 2026): a link by
 code, and a join of a device that signed in with the key (spike #474), make MDK's request, check its emoji with the other
-device and confirm or link it in `src-tauri/src/linking/device.rs` (6.7 step 4 of
+device and confirm or link it in `core/crates/domain/src/identity/linking/device.rs` (6.7 step 4 of
 [device-linking-protocol.md](device-linking-protocol.md)). So no screen calls `startDeviceLink`, `confirmDeviceLinkMatch`,
 `cancelDeviceLink` or `linkDevice`, and nobody is asked to compare emoji; the commands are still there, as MDK has them.
 A request that comes from outside a link by code (White Noise, an
 older peoples.chat) is shown as a sign-in to review, and is linked only by scanning its code. The new device's ways in are
-`showJoinCode` and `scanJoinCode` (`commands/linking.rs`); `tests/e2e/linking.spec.ts` runs them end to end, with a third
+`showJoinCode` and `scanJoinCode` (`core/crates/domain/src/api/linking.rs`); `tests/e2e/linking.spec.ts` runs them end to end, with a third
 device (#485).
 
 ## Events

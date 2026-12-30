@@ -93,8 +93,8 @@ One Tauri 2 app: a React front end in the system web view, and a Rust back end o
 
 1. A screen calls `useBackend().commands.…`. In the app that is `src/backend/tauri.ts`; in a plain browser it is the
    fake in `src/backend/fake/`, which answers from memory.
-2. The command arrives in its area's module in `src-tauri/src/commands/`, which leases the one `marmot-app` runtime
-   (`src-tauri/src/runtime/`) and calls it.
+2. The command arrives in its area's module in `core/crates/domain/src/api/`, which leases the one `marmot-app` runtime
+   (`core/crates/marmot/src/runtime/`) and calls it.
 3. `marmot-app` encrypts the message with MLS, stores it, and publishes it to the account's relays. Attachments go
    encrypted to a Blossom server.
 4. What changed comes back as events and live subscriptions: windows over the chat list and the open conversation.
@@ -116,7 +116,7 @@ in the chat. A public STUN server helps find the path.
   the fake back end lacks a command.
 - **The web view reaches no network.** The release build's content security policy allows it the back end only; relays,
   media, link previews and calls are handled in Rust.
-- **One place for the deployment.** Every relay, server and identifier is in `src-tauri/src/runtime/deployment.rs`.
+- **One place for the deployment.** Every relay, server and identifier is in `core/crates/marmot/src/runtime/deployment.rs`.
 - **Every screen** works at phone width (390 px) and desktop width (1280 px), in light and dark, and takes its text
   from `src/i18n/`.
 
@@ -131,16 +131,21 @@ src/                    Front end
   ui/, styles/          The design system and its tokens
   i18n/                 The translation layer, English first
 src-tauri/              Back end
-  src/commands/         One module per area: the contract with the front end
-  src/runtime/          The owner of the marmot-app runtime, and the deployment
-  src/subscriptions/    Live data; src/scope/ is the active account's lifetime
-  src/calls/            Call signalling, the call state machine and the media engine
-  src/radio/            The radio fallback
-  src/…/                One folder per area: accounts, groups, messages, media, people, …
-  tests/                Two back ends over a relay on this machine
+  src/runtime/          The marmot-app runtime's start and end with the app
+  src/launch.rs         Builds the core over the runtime with what this app has for it
+  src/calls/            The phone's call screen
+  src/radio/            The radio's ports on this device
+  src/…/                Per area, what still names Tauri
+  tests/                The app's start and link
   gen/                  The iOS and Android projects
 plugins/                Tauri plugins for phones: phone, background, share, notify, call, radio, push (off)
-fake-radio/             Fake MeshCore radios, for tests
+core/crates/            The core library (docs/core-split/README.md): wire, rules, meshcore, calls, linking, media, marmot
+  domain/               What the app does, area by area: identity, chats, conversation, media, calls, radio, …
+                        Its one handle is Core (src/door.rs); what it asks of the app is in src/ports/;
+                        the commands are src/api/, one table per area: the contract with the front end
+                        tests/: two back ends over a relay on this machine
+  tauri/                The core as Tauri has it: a command per entry, channels, events, schemes, bindings.ts
+  fake-radio/           Fake MeshCore radios, for tests
 calls-spike/            The spike the call engine came from, outside the app
 tests/                  browser/: Playwright on the fake back end. e2e/: two whole apps
 packaging/              Linux desktop files, and the check that opens a built package

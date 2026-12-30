@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The onboarding area of the fake, which answers as src-tauri/src/onboarding/ does. Partly translated from
+// The onboarding area of the fake, which answers as core/crates/domain/src/identity/onboarding/ does. Partly translated from
 // whitenoise-mac/whitenoise-macTests/OnboardingCoordinatorTests.swift.
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { OnboardingFinding, OnboardingSnapshot, OnboardingStep, OpenError } from "./backend";

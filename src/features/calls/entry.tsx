@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Where a call starts (#997, design audit P6): the voice and video buttons of a chat of two's header (m-chat 1.5.1,
 // d-chats 2.1.1) and the Voice and Video round buttons of its details (m-contact 1.6.1, d-details 2.1.2). White Noise has
-// no calls; the rules are those of the back end's `startCall` (src-tauri/src/calls/machine.rs, Pika's call_control.rs at
+// no calls; the rules are those of the back end's `startCall` (core/crates/calls/src/machine.rs, Pika's call_control.rs at
 // dd226e2): one live call at a time; a group's call is a mesh of up to four (#1013), started from its header (m-group-chat
 // 1.5.7) and details (m-group-details). The call itself is the overlay's (CallScreen.tsx).
 import { useEffect, useState } from "react";

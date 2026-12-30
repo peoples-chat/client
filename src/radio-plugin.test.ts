@@ -11,7 +11,7 @@ const plugin = kotlin("RadioPlugin");
 const policy = kotlin("RadioPolicy");
 const connection = kotlin("RadioConnection");
 const rust = read("plugins/radio/src/lib.rs");
-const ble = read("src-tauri/src/radio/ble.rs");
+const ble = read("core/crates/meshcore/src/ble.rs");
 const glue = read("src-tauri/src/plugins/radio.rs");
 const attribute = (element: Element, name: string) => element.getAttribute(`android:${name}`);
 const manifest = new DOMParser().parseFromString(
@@ -140,14 +140,14 @@ describe("Kotlin and Rust", () => {
     expect(usb).toContain("RadioPolicy.CDC_SET_LINE_CODING");
     expect(usb).toContain("RadioPolicy.CDC_SET_CONTROL_LINE_STATE");
     expect(policy).toContain("const val BAUD_RATE = 115_200");
-    expect(read("src-tauri/src/radio/meshcore.rs")).toContain("const BAUD_RATE: u32 = 115_200;");
+    expect(read("core/crates/meshcore/src/meshcore.rs")).toContain("const BAUD_RATE: u32 = 115_200;");
     // What the cable brings, as the Bluetooth link sends it; and the end when the cable comes out.
     expect(usb).toContain('event.put("type", "notified")');
     expect(usb).toContain('event.put("type", "closed")');
     expect(usb).toContain("UsbManager.ACTION_USB_DEVICE_DETACHED");
     // An Android phone pairs by both, an iPhone by Bluetooth alone.
-    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(Arc::new\(\n\s+crate::radio::ComputerPorts::new\(/);
-    expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(bluetooth\)\)\);/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+let ports = RadioPortsState\(Some\(Arc::new\(pc_domain::radio::ComputerPorts::new\(\n\s+Arc::new\(pc_domain::radio::cable::CablePorts::new\(/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+let ports = RadioPortsState\(Some\(bluetooth\)\);/);
   });
 
   // The radio log (#498): the link's own steps go to Rust with what the link brings, and every line comes back to logcat.
@@ -161,7 +161,7 @@ describe("Kotlin and Rust", () => {
     }
     expect(rust).toMatch(/Step \{ step: String \}/);
     expect(glue).toContain('LinkMessage::Step { step } => log::info!("{step}")');
-    expect(glue).toContain("crate::radio::radio_log::set_mirror(");
+    expect(glue).toContain("pc_domain::radio::radio_log::set_mirror(");
   });
 
   it("bond before connecting, so that the system shows its PIN dialog", () => {

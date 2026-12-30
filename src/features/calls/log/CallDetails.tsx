@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The pane of the call log on a computer (board 2.1.6, d-calls), and the page a row opens on a phone: the person, Voice
 // call, Video call and Message, and the Recent calls with them. White Noise has no calls; the rows come from
-// src-tauri/src/calls/history.rs (after Pika's crates/pika-marmot-runtime/src/call.rs at dd226e2).
+// core/crates/domain/src/calls/history.rs (after Pika's crates/pika-marmot-runtime/src/call.rs at dd226e2).
 import type { ReactNode } from "react";
 import { useApp } from "../../../app/context";
 import type { PresentedChatRow } from "../../../backend/backend";

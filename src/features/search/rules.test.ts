@@ -107,7 +107,7 @@ const record = (change: Partial<TimelineMessageRecord>): TimelineMessageRecord =
   }) as TimelineMessageRecord;
 
 describe("what a search looks at", () => {
-  // Rust has the same rule (src-tauri/src/search/tests.rs); this one is the fake's.
+  // Rust has the same rule (core/crates/domain/src/conversation/search/tests.rs); this one is the fake's.
   it("is a chat message that stands", () => {
     expect(isSearchableRecord(record({}))).toBe(true);
     expect(isSearchableRecord(record({ deleted: true }))).toBe(false);

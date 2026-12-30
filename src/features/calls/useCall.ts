@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The account's call for the screens of #995: the back end's `callChanged` subscription feeds the machine (machine.ts),
-// with what the media engine in the back end says in each call's `media` (src-tauri/src/calls/media.rs), and the user's
-// actions go to the call commands (src-tauri/src/commands/calls.rs, docs/calls.md). Speaker goes to the phone's call
+// with what the media engine in the back end says in each call's `media` (core/crates/calls/src/media.rs), and the user's
+// actions go to the call commands (core/crates/domain/src/api/calls.rs, docs/calls.md). Speaker goes to the phone's call
 // plugin through the back end (plugins/call/README.md).
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { unwrap } from "../../backend/call";

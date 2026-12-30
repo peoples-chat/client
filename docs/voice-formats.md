@@ -73,7 +73,7 @@ So a recording that is not AAC fails only on White Noise's iPhone and Mac. It st
 play, and on the Mac there is no error.
 
 This app sends only the audio types White Noise's iOS app lets a user pick (`SUPPORTED_AUDIO_MEDIA_TYPES` in
-`src-tauri/src/media/write/kinds.rs`, from `MessageMediaAttachment.swift:46-53`). A WebM or Ogg recording is refused before it
+`core/crates/media/src/kinds.rs`, from `MessageMediaAttachment.swift:46-53`). A WebM or Ogg recording is refused before it
 is sent, so on a platform that records only WebM, voice messages cannot be sent at all.
 
 ## Still to measure

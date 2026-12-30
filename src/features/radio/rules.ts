@@ -14,7 +14,7 @@ import type {
 import type { MessageKey, Translate } from "../../i18n";
 import { kindOf } from "../media/rules";
 
-/** The longest text that goes by radio, in UTF-8 bytes: `MAX_RADIO_TEXT_BYTES` in src-tauri/src/radio/format.rs. */
+/** The longest text that goes by radio, in UTF-8 bytes: `MAX_RADIO_TEXT_BYTES` in core/crates/meshcore/src/format.rs. */
 export const RADIO_TEXT_BYTES = 96;
 
 const encoder = new TextEncoder();

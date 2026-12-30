@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Typing in an open conversation (#952): the composer follows each key, and the timeline stays where it is while the draft is
 // saved. That the rows are not drawn again is counted in src/features/conversation/typing.test.tsx.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/952/${name}-${project.name}.png`, animations: "disabled" });

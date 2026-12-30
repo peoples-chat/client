@@ -40,7 +40,7 @@ internal class PendingWrite(
 /**
  * One radio's link: bonds (the system shows its PIN dialog), connects over LE, asks for the MTU, finds MeshCore's service,
  * turns the TX characteristic's notifications on, and then moves values both ways. It only moves bytes: what they mean is
- * Rust's (src-tauri/src/radio/ble.rs). Permissions are checked by the plugin before a connection is made.
+ * Rust's (core/crates/meshcore/src/ble.rs). Permissions are checked by the plugin before a connection is made.
  */
 @SuppressLint("MissingPermission")
 internal class RadioConnection(

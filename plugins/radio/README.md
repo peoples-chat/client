@@ -16,7 +16,7 @@ Macs only (`src-tauri/src/lib.rs`, `cfg(any(mobile, target_os = "macos"))`).
 | `…/RadioPolicy.kt` | The pure rules: the UUIDs, what to ask for on which Android, what a radio is, the refusal codes, which USB interfaces are serial (#1072) |
 | `…/UsbSerial.kt` | A radio on the USB port (#1072): the USB dialog, the CDC-ACM line, reads and writes |
 | `src-tauri/src/plugins/radio.rs` | Rust: the plugin as the radio path's `BleCentral`, and the refusal codes as radio errors |
-| `src-tauri/src/radio/ble.rs` | Rust: `BluetoothPorts`, the link meshcore-rs talks over, and joining frames split across notifications |
+| `core/crates/meshcore/src/ble.rs` | Rust: `BluetoothPorts`, the link meshcore-rs talks over, and joining frames split across notifications |
 
 ## The link
 
@@ -106,7 +106,7 @@ and Rust calls them through one C function.
 ## By USB cable on Android (#1072)
 
 `usbDevices`, `usbOpen`, `usbWrite` and `usbClose` (`…/UsbSerial.kt`): a radio on the phone's USB port, by USB host and
-CDC-ACM, after the system's USB dialog. Only bytes move here; Rust frames them (`src-tauri/src/radio/cable.rs`). Not
+CDC-ACM, after the system's USB dialog. Only bytes move here; Rust frames them (`core/crates/meshcore/src/cable.rs`). Not
 possible on iOS. See [docs/radio.md](../../docs/radio.md#a-radio-by-usb-cable-on-android-1072).
 
 ## What is not here

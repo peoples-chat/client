@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The computer's integration in the app over the fake back end: notifications in the user's words, a click that opens its
 // chat on its account, the menu bar's commands and keys, and the Desktop settings. The rules on the Rust side are tested
-// there (src-tauri/src/desktop).
+// there (core/crates/domain/src/api/desktop.rs).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";

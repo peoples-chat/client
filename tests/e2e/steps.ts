@@ -218,7 +218,7 @@ export async function openChat(person: Person, name: string) {
 /**
  * Writes in the composer of the open chat and sends with Enter; the message is then on the sender's screen, as `shown`
  * where formatting makes that differ from what was typed. Sends follow each other without a pause: the app keeps the order
- * of messages of one second (`src-tauri/src/messages/order.rs`).
+ * of messages of one second (`core/crates/domain/src/conversation/messages/order.rs`).
  */
 export async function send(person: Person, text: string, shown = text) {
   const field = person.page.getByTestId("composer-text");

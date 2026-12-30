@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The call log of boards 1.7.1 and 2.1.6, read from the back end's `callLog` (src-tauri/src/calls/history.rs) page by page,
+// The call log of boards 1.7.1 and 2.1.6, read from the back end's `callLog` (core/crates/domain/src/calls/history.rs) page by page,
 // and read again whenever `callLogChanged` says signals were stored. White Noise has no calls: the rows' rules are those of
 // the signals, Pika's (crates/pika-marmot-runtime/src/call.rs at dd226e2).
 import { useCallback, useEffect, useRef, useState } from "react";

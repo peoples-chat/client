@@ -12,9 +12,9 @@ use jni::{
     JNIEnv, JavaVM,
     objects::{GlobalRef, JClass, JObject, JValue},
 };
-use tauri_plugin_notify::LocalNotification;
+use pc_domain::ports::notifier::{LocalNotification, ProcessPoster};
 
-use super::{LocalNotifications, PROCESS_SHOW_SIGNATURE as SHOW_SIGNATURE, ProcessPoster};
+use super::PROCESS_SHOW_SIGNATURE as SHOW_SIGNATURE;
 
 const CLASS: &str = "chat.peoples.notify.ProcessNotifications";
 
@@ -37,7 +37,7 @@ pub(crate) fn attach(env: &mut JNIEnv<'_>, context: &JObject<'_>) {
     let found = find(env, context);
     clear_exception(env);
     if let Some(poster) = found {
-        let _ = LocalNotifications::process().attach_process_poster(Arc::new(poster));
+        let _ = super::process().attach_process_poster(Arc::new(poster));
     }
 }
 

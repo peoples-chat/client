@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Subscriptions and the account scope, as src-tauri/src/subscriptions/ and scope/ keep them.
+// Subscriptions and the account scope, as core/crates/marmot/src/subscriptions/ and scope/ keep them.
 import type { AccountScopeInfo, ChannelId, CommandError, OpenResult, SubscriptionMessage } from "../backend";
 import type { FakeRuntime } from "./runtime";
 
@@ -9,7 +9,7 @@ import type { FakeRuntime } from "./runtime";
  */
 export type FakeUpdate<T> = T | { latest: () => T };
 
-/** As `WINDOW_IN_FLIGHT` in src-tauri/src/subscriptions/source.rs: a window's next update waits for the last answer. */
+/** As `WINDOW_IN_FLIGHT` in core/crates/marmot/src/subscriptions/source.rs: a window's next update waits for the last answer. */
 export const WINDOW_IN_FLIGHT = 1;
 
 /** What tests and the areas' fake open commands do with subscriptions. */

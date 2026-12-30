@@ -23,7 +23,7 @@ use super::{
     background_task::{BackgroundTasks, ExpirationHandler},
     scene::{Lifecycle, ScenePhase},
 };
-use crate::runtime::{AppRuntime, MarmotHost};
+use pc_marmot::runtime::{AppRuntime, MarmotHost};
 
 /// The App Group of this build: the `AppGroupIdentifier` key of its Info.plist.
 pub(super) fn app_group_identifier() -> Option<String> {
@@ -76,8 +76,9 @@ pub(super) fn launch(app: &AppHandle) {
     let executor = tauri::async_runtime::handle().inner().clone();
     // A call that rings in CallKit or goes on keeps the runtime open in the background (#1065). While a radio carries
     // the messages, it stays open too, for as long as iOS gives time (#1069).
-    let calls = crate::plugins::call::held();
-    let radio = crate::radio::background::carriers().any();
+    let core = app.state::<pc_domain::Core>();
+    let calls = core.phone_calls().held();
+    let radio = core.carriers().any();
     let lifecycle = Lifecycle::new(owner, UiKit, calls, radio, executor);
 
     // SAFETY: constants of UIKit.

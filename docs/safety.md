@@ -1,6 +1,6 @@
 # Blocks, reports, notices and the diagnostics consent
 
-`src-tauri/src/commands/safety.rs` has the commands, `src-tauri/src/safety/` their types and the two live sources. MDK
+`core/crates/domain/src/api/safety.rs` has the commands, `core/crates/domain/src/chats/safety/` their types and the two live sources. MDK
 keeps all state. Every command about an account takes the scope's id ([subscriptions.md](subscriptions.md)) and fails with
 an `OpenError`.
 

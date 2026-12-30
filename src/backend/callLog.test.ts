@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The call log over the fake, and what the real commands send. The rules are those of src-tauri/src/calls/history.rs
+// The call log over the fake, and what the real commands send. The rules are those of core/crates/domain/src/calls/history.rs
 // (#999), whose own tests are history_tests.rs and tests/calls.rs.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -1,253 +1,241 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no calls; see plugins/call/README.md.
-//! The plugin `call`: the phone's own call screen follows every account's calls from the moment they start, also while
-//! the page is away, and what the user does there reaches the calls. The rules are `calls/system.rs`.
+//! The plugin `call` as the core's ports: the phone's own call screen (`PhoneCallScreen`), which the core tells of
+//! every account's calls and listens to (`pc_domain::calls::phone`), and what the commands ask the system at a call
+//! (`CallScreen`). The core's types of a report and of what the user did are turned into the plugin's and back here,
+//! case by case.
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
+use tauri::{AppHandle, Wry};
+use tauri_plugin_call::{Error, SystemCall};
 
-use tauri::{AppHandle, Manager};
-use tauri_plugin_call::{Error, Report, SystemCallExt, SystemEvent};
-use tauri_specta::Event;
-use tokio::sync::{mpsc, watch};
+use pc_domain::ports::call_screen as core;
 
-use crate::{
-    calls::{
-        self, CallService, CallState,
-        system::{Action, SystemCalls, Taken, named},
-    },
-    events::CallAudioChanged,
-    notify::sanitize::{PersonName, person_name},
-    people::{directory::blocking, types::cached_identities},
-    runtime::AppRuntime,
-};
+/// The phone's own call screen, for the core.
+pub(crate) struct Phone(pub(crate) SystemCall<Wry>);
 
-/// Whether the system holds a call: it rings on the system's screen or goes on (`Taken`).
-static HELD: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::Sender::new(false));
-
-/// Follows whether the system holds a call. On iOS the runtime stays open in the background while it does
-/// (`plugins/lifecycle`).
-#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
-pub(crate) fn held() -> watch::Receiver<bool> {
-    HELD.subscribe()
-}
-
-/// One account's calls, and what the system was told about them.
-struct Followed {
-    service: Weak<CallService>,
-    system: Arc<Mutex<SystemCalls>>,
-}
-
-/// The system's side of the calls of every account that has started them.
-pub(crate) struct SystemCallBridge {
-    app: AppHandle,
-    reports: mpsc::UnboundedSender<Report>,
-    followed: Mutex<Vec<Followed>>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-impl SystemCallBridge {
-    /// The account's "Notify me about calls". A file that cannot be read says yes, as the notifications read it.
-    fn calls_on(&self, account_id_hex: &str) -> bool {
-        crate::notify::state::store(self.app.state::<AppRuntime>().inner()).map_or(true, |store| {
-            store.snapshot().call_notifications(account_id_hex)
-        })
-    }
-
-    /// The account whose calls the system holds `call_id` of.
-    fn holder(&self, call_id: &str) -> Option<(Arc<CallService>, Arc<Mutex<SystemCalls>>)> {
-        lock(&self.followed).iter().find_map(|followed| {
-            let service = followed.service.upgrade()?;
-            lock(&followed.system)
-                .holds(call_id)
-                .then(|| (service, Arc::clone(&followed.system)))
-        })
-    }
-
-    fn tell(&self, reports: Vec<Report>) {
-        for report in reports {
-            let _ = self.reports.send(report);
-        }
-    }
-
-    /// The user's action on the system's screen.
-    fn heard(&self, app: &AppHandle, event: SystemEvent) {
-        let call_id = match &event {
-            SystemEvent::Answer { call_id }
-            | SystemEvent::End { call_id }
-            | SystemEvent::Muted { call_id, .. }
-            | SystemEvent::Route { call_id, .. } => call_id.clone(),
-        };
-        let Some((service, system)) = self.holder(&call_id) else {
-            return;
-        };
-        let out = lock(&system).heard(event, &service.calls());
-        act(&service, out.actions);
-        if let Some(audio) = out.audio {
-            let _ = CallAudioChanged { audio }.emit(app);
-        }
-    }
-
-    /// The loudspeaker of a call the system holds, on or off. The system answers with the route it took.
-    pub(crate) fn set_speaker(&self, call_id: &str, speaker: bool) {
-        if self.holder(call_id).is_some() {
-            self.tell(vec![Report::Speaker {
-                call_id: call_id.to_owned(),
-                speaker,
-            }]);
-        }
-    }
-
-    /// Follows `service` until the scope ends: the system is told of each change of its calls and of its microphone.
-    fn attach(self: &Arc<Self>, service: &Arc<CallService>) -> Box<dyn FnOnce() + Send> {
-        let system = Arc::new(Mutex::new(SystemCalls::default()));
-        lock(&self.followed).push(Followed {
-            service: Arc::downgrade(service),
-            system: Arc::clone(&system),
-        });
-        let (bridge, following, weak) = (
-            Arc::clone(self),
-            Arc::clone(&system),
-            Arc::downgrade(service),
-        );
-        let (mut calls, mut muted) = (service.changes(), service.muted_changes());
-        let task = tokio::spawn(async move {
-            loop {
-                let Some(service) = weak.upgrade() else {
-                    return;
-                };
-                let list = calls.borrow_and_update().clone();
-                let off = muted.borrow_and_update().clone();
-                // "Notify me about calls" (design audit P3), read as a call starts ringing: off, only the app rings.
-                if list
-                    .calls
-                    .iter()
-                    .any(|call| call.state == CallState::Ringing)
-                {
-                    let quiet = !bridge.calls_on(&service.account().1);
-                    lock(&following).set_quiet(quiet);
-                }
-                let out = lock(&following).follow(&list, off.as_deref());
-                bridge.tell(out.reports);
-                act(&service, out.actions);
-                drop(service);
-                tokio::select! {
-                    changed = calls.changed() => if changed.is_err() { return },
-                    changed = muted.changed() => if changed.is_err() { return },
-                }
+#[async_trait::async_trait]
+impl pc_domain::ports::PhoneCallScreen for Phone {
+    async fn report(&self, report: core::Report) -> Result<(), core::ReportError> {
+        let report = report_of(report);
+        match self.0.report(&report).await {
+            Ok(()) => Ok(()),
+            // Do Not Disturb, a blocked caller: the app's own screen rings alone.
+            Err(Error::Refused) => Err(core::ReportError::Refused),
+            Err(_) => {
+                log::warn!("the system's call screen failed ({})", report.command());
+                Err(core::ReportError::Failed)
             }
-        });
-        let bridge = Arc::clone(self);
-        Box::new(move || {
-            task.abort();
-            lock(&bridge.followed).retain(|followed| !Arc::ptr_eq(&followed.system, &system));
-            let closed = lock(&system).close();
-            bridge.tell(closed);
-        })
-    }
-}
-
-/// Does what the system's screen asked of the account's calls. A refusal (the call changed meanwhile) changes nothing.
-fn act(service: &Arc<CallService>, actions: Vec<Action>) {
-    for action in actions {
-        if let Action::Mute(call_id, muted) = &action {
-            let _ = service.set_muted(call_id, *muted);
-            continue;
         }
-        let service = Arc::clone(service);
-        tauri::async_runtime::spawn(async move {
-            let went = match &action {
-                Action::Accept(call_id) => service.accept_call(call_id).await,
-                Action::Decline(call_id) => service.decline_call(call_id).await,
-                Action::End(call_id) => service.end_call(call_id).await,
-                Action::Mute(..) => Ok(()),
-            };
-            if went.is_err() {
-                log::warn!("a call action from the system's call screen was refused");
-            }
-        });
+    }
+
+    async fn listen(&self, heard: core::HeardOnScreen) -> bool {
+        self.0
+            .listen(move |event| heard(event_of(event)))
+            .await
+            .is_ok()
     }
 }
 
-/// How the system's call screen names the other person: their name or the user's label for them, else a short npub. As
-/// a notification names a sender (notify/sanitize.rs).
-async fn name_of(app: &AppHandle, peer: &str) -> String {
-    let known = async {
-        let lease = app.state::<AppRuntime>().lease().ok()?;
-        let native = lease.app.clone();
-        let ids = vec![peer.to_owned()];
-        let found = blocking(move || cached_identities(&native, &ids))
-            .await
-            .ok()?;
-        found.into_iter().next()?.resolved_name
-    }
-    .await;
-    match person_name(peer, known.as_deref()) {
-        PersonName::Name(name) | PersonName::Npub(name) => name,
-        PersonName::Someone => String::new(),
+/// The core's report in the plugin's words.
+fn report_of(report: core::Report) -> tauri_plugin_call::Report {
+    use tauri_plugin_call::Report;
+    match report {
+        core::Report::Incoming {
+            call_id,
+            caller,
+            video,
+        } => Report::Incoming {
+            call_id,
+            caller,
+            video,
+        },
+        core::Report::Outgoing {
+            call_id,
+            callee,
+            video,
+        } => Report::Outgoing {
+            call_id,
+            callee,
+            video,
+        },
+        core::Report::Answered { call_id } => Report::Answered { call_id },
+        core::Report::Connecting { call_id } => Report::Connecting { call_id },
+        core::Report::Connected { call_id } => Report::Connected { call_id },
+        core::Report::Ended { call_id, reason } => Report::Ended {
+            call_id,
+            reason: end_reason_of(reason),
+        },
+        core::Report::Muted { call_id, muted } => Report::Muted { call_id, muted },
+        core::Report::Speaker { call_id, speaker } => Report::Speaker { call_id, speaker },
     }
 }
 
-/// On a phone: the system's call screen follows every account's calls from now on.
-pub(crate) fn launch(app: &AppHandle) {
-    if cfg!(desktop) {
-        return;
+fn end_reason_of(reason: core::EndReason) -> tauri_plugin_call::EndReason {
+    use tauri_plugin_call::EndReason;
+    match reason {
+        core::EndReason::RemoteEnded => EndReason::RemoteEnded,
+        core::EndReason::Unanswered => EndReason::Unanswered,
+        core::EndReason::Failed => EndReason::Failed,
+        core::EndReason::AnsweredElsewhere => EndReason::AnsweredElsewhere,
+        core::EndReason::DeclinedElsewhere => EndReason::DeclinedElsewhere,
     }
-    let (reports, mut queue) = mpsc::unbounded_channel::<Report>();
-    let bridge = Arc::new(SystemCallBridge {
-        app: app.clone(),
-        reports,
-        followed: Mutex::new(Vec::new()),
-    });
-    app.manage(Arc::clone(&bridge));
-    let attaching = Arc::clone(&bridge);
-    calls::on_service_started(move |service| attaching.attach(service));
+}
 
-    let (plugin, handle, hearing) = (app.system_call(), app.clone(), Arc::clone(&bridge));
-    tauri::async_runtime::spawn(async move {
-        let heard = handle.clone();
-        // Without it the system's buttons do nothing, and the app's own call screen still works.
-        if plugin
-            .listen(move |event| hearing.heard(&heard, event))
-            .await
-            .is_err()
+/// What the plugin heard on the system's screen, in the core's words.
+fn event_of(event: tauri_plugin_call::SystemEvent) -> core::SystemEvent {
+    use tauri_plugin_call::SystemEvent;
+    match event {
+        SystemEvent::Answer { call_id } => core::SystemEvent::Answer { call_id },
+        SystemEvent::End { call_id } => core::SystemEvent::End { call_id },
+        SystemEvent::Muted { call_id, muted } => core::SystemEvent::Muted { call_id, muted },
+        SystemEvent::Route { call_id, route } => core::SystemEvent::Route {
+            call_id,
+            route: route_of(route),
+        },
+    }
+}
+
+fn route_of(route: tauri_plugin_call::AudioRoute) -> core::AudioRoute {
+    use tauri_plugin_call::AudioRoute;
+    match route {
+        AudioRoute::Earpiece => core::AudioRoute::Earpiece,
+        AudioRoute::Speaker => core::AudioRoute::Speaker,
+        AudioRoute::Bluetooth => core::AudioRoute::Bluetooth,
+        AudioRoute::Wired => core::AudioRoute::Wired,
+    }
+}
+
+/// The system's side of a call for the core's commands (`ports::CallScreen`).
+pub(crate) struct Screen(pub(crate) AppHandle);
+
+/// System Settings, Privacy & Security, Screen & System Audio Recording.
+#[cfg(target_os = "macos")]
+const SCREEN_ACCESS_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
+#[async_trait::async_trait]
+impl pc_domain::ports::CallScreen for Screen {
+    /// Android asks with its own dialog, once. iOS and a computer ask by themselves when the call opens the microphone:
+    /// the plugin answers `Unsupported` there, which is none here, as when the phone did not answer.
+    async fn ask_microphone(&self) -> Option<bool> {
+        use tauri_plugin_phone::PhoneExt;
+        self.0.phone().ask_microphone().await.ok()
+    }
+
+    fn open_screen_access_settings(&self) -> bool {
+        #[cfg(target_os = "macos")]
         {
-            log::warn!("the system's call screen does not listen");
+            tauri_plugin_opener::open_url(SCREEN_ACCESS_SETTINGS, None::<&str>).is_ok()
         }
-        let mut taken = Taken::default();
-        // One after another, in order: the system must hear of a call before it hears that it was answered.
-        while let Some(report) = queue.recv().await {
-            let peer = match &report {
-                Report::Incoming { caller: peer, .. } | Report::Outgoing { callee: peer, .. } => {
-                    Some(peer.clone())
-                }
-                _ => None,
-            };
-            let report = match peer {
-                Some(peer) => {
-                    let name = name_of(&handle, &peer).await;
-                    named(report, |_| name)
-                }
-                None => report,
-            };
-            let went = plugin.report(&report).await;
-            match &went {
-                Ok(()) => {}
-                // Do Not Disturb, a blocked caller: the app's own screen rings alone.
-                Err(Error::Refused) => log::warn!("the system did not take a call"),
-                Err(_) => log::warn!("the system's call screen failed ({})", report.command()),
-            }
-            let held = taken.after(&report, went.is_ok());
-            HELD.send_if_modified(|was| std::mem::replace(was, held) != held);
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
         }
-    });
+    }
 }
 
-/// What the page's Speaker asks of the system. Nothing on a computer: its sound goes where its settings say.
-pub(crate) fn set_speaker(app: &AppHandle, call_id: &str, speaker: bool) {
-    if let Some(bridge) = app.try_state::<Arc<SystemCallBridge>>() {
-        bridge.set_speaker(call_id, speaker);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A report of the core reaches the native side by the plugin's command, with the plugin's fields; what the native
+    /// side sends is heard in the core's words.
+    #[test]
+    fn reports_reach_the_native_side_by_command_with_camel_case_fields() {
+        let report = report_of(core::Report::Ended {
+            call_id: "c".into(),
+            reason: core::EndReason::AnsweredElsewhere,
+        });
+        assert_eq!(report.command(), "reportEnded");
+        assert_eq!(
+            serde_json::to_value(&report).unwrap(),
+            serde_json::json!({"type": "ended", "callId": "c", "reason": "answeredElsewhere"})
+        );
+        let speaker = report_of(core::Report::Speaker {
+            call_id: "c".into(),
+            speaker: true,
+        });
+        assert_eq!(speaker.command(), "setSpeaker");
+        assert_eq!(speaker.call_id(), "c");
+        let event: tauri_plugin_call::SystemEvent =
+            serde_json::from_str(r#"{"type":"route","callId":"c","route":"bluetooth"}"#).unwrap();
+        assert_eq!(
+            event_of(event),
+            core::SystemEvent::Route {
+                call_id: "c".into(),
+                route: core::AudioRoute::Bluetooth
+            }
+        );
+    }
+
+    /// Each of the core's reports is the plugin's of the same name, and each route and reason keeps its own.
+    #[test]
+    fn every_report_reason_and_route_keeps_its_name() {
+        let id = || "c".to_owned();
+        let commands = [
+            (
+                core::Report::Incoming {
+                    call_id: id(),
+                    caller: "Ada".into(),
+                    video: true,
+                },
+                "reportIncoming",
+            ),
+            (
+                core::Report::Outgoing {
+                    call_id: id(),
+                    callee: "Ada".into(),
+                    video: false,
+                },
+                "reportOutgoing",
+            ),
+            (core::Report::Answered { call_id: id() }, "reportAnswered"),
+            (
+                core::Report::Connecting { call_id: id() },
+                "reportConnecting",
+            ),
+            (core::Report::Connected { call_id: id() }, "reportConnected"),
+            (
+                core::Report::Muted {
+                    call_id: id(),
+                    muted: true,
+                },
+                "setMuted",
+            ),
+        ];
+        for (report, command) in commands {
+            assert_eq!(report_of(report).command(), command);
+        }
+        assert_eq!(
+            serde_json::to_value(report_of(core::Report::Incoming {
+                call_id: id(),
+                caller: "Ada".into(),
+                video: true,
+            }))
+            .unwrap(),
+            serde_json::json!({"type": "incoming", "callId": "c", "caller": "Ada", "video": true})
+        );
+        let reasons = [
+            (core::EndReason::RemoteEnded, "remoteEnded"),
+            (core::EndReason::Unanswered, "unanswered"),
+            (core::EndReason::Failed, "failed"),
+            (core::EndReason::AnsweredElsewhere, "answeredElsewhere"),
+            (core::EndReason::DeclinedElsewhere, "declinedElsewhere"),
+        ];
+        for (reason, name) in reasons {
+            assert_eq!(
+                serde_json::to_value(end_reason_of(reason)).unwrap(),
+                serde_json::json!(name)
+            );
+        }
+        // A route is told to the page by the core's type, and comes from the native side as the plugin's.
+        for name in ["earpiece", "speaker", "bluetooth", "wired"] {
+            let route: tauri_plugin_call::AudioRoute =
+                serde_json::from_value(serde_json::json!(name)).unwrap();
+            assert_eq!(
+                serde_json::to_value(route_of(route)).unwrap(),
+                serde_json::json!(name)
+            );
+        }
     }
 }

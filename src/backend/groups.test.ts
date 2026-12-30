@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The groups area of the fake, which answers as src-tauri/src/commands/groups.rs does.
+// The groups area of the fake, which answers as core/crates/domain/src/api/groups.rs does.
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { CreateGroupOptions, GroupConversationSnapshot, MemberResolutionStatus, SendSummary } from "./backend";
 import { unwrap } from "./call";

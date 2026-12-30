@@ -2,7 +2,8 @@
 // One way out (#428, UI spec U24; boards 7.9.12 and 7.9.11), in the app as main.tsx starts it: Sign out on Profile with
 // the chats kept or removed as two choices in words, "Back up first" while there is no backup, and Delete my profile on
 // Advanced. After whitenoise-ios Settings/SignOutForm.swift.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");

@@ -14,7 +14,7 @@ import { messageKind } from "../messages/rules";
 export const maxForwardCount = 30;
 /** iOS: the most chats one forward goes to. */
 export const maxDestinationCount = 5;
-/** What one forwarded message carries over, its attachments together: src-tauri/src/forward/ refuses more. */
+/** What one forwarded message carries over, its attachments together: core/crates/domain/src/conversation/forward/ refuses more. */
 export const maxForwardedBytes = 50 * 1024 * 1024;
 
 const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);

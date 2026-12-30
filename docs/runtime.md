@@ -1,6 +1,6 @@
 # The runtime owner
 
-`src-tauri/src/runtime/` owns the one `marmot-app` runtime: its configuration, opening, starting, suspending and closing.
+`core/crates/marmot/src/runtime/` owns the one `marmot-app` runtime: its configuration, opening, starting, suspending and closing.
 Other back-end code gets the runtime from it and never opens its own.
 
 | File | What it holds |
@@ -13,7 +13,7 @@ Other back-end code gets the runtime from it and never opens its own.
 | `state.rs`, `error.rs` | What the front end sees |
 | `development.rs` | Debug builds only: one local relay instead of ours, see [development.md](development.md#without-public-relays), and where the secrets are |
 | `development_secrets.rs` | Debug builds on computers only: secrets in files, and the move out of the keychain, see [development.md](development.md#where-the-keys-are) |
-| `launch.rs` | What the app does at launch and exit. The commands are in `src-tauri/src/commands/lifecycle.rs` |
+| `launch.rs` | What the app does at launch and exit. The commands are in `core/crates/domain/src/api/lifecycle.rs` |
 | `testing.rs` | `MemorySecretStore` and a configuration for tests and the smoke open. The app never uses it on the user's data |
 
 ## Using the runtime in a command
@@ -58,8 +58,8 @@ Background maintenance the user did not ask for, such as the retention sweep (`m
 
 ## Threads
 
-Everything asynchronous, MDK's tasks included, runs on the Tokio runtime of `src-tauri/src/executor.rs`, which the app makes
-and hands to Tauri before anything else. Its threads have a stack of `STACK_SIZE`: Tokio's 2 MiB are not enough for MDK's
+Everything asynchronous, MDK's tasks included, runs on the Tokio runtime of `core/crates/marmot/src/executor.rs`, which the
+app makes and hands to Tauri before anything else (`src-tauri/src/executor.rs`). Its threads have a stack of `STACK_SIZE`: Tokio's 2 MiB are not enough for MDK's
 futures in a build without optimization, and the app ended with SIGBUS as soon as it opened an account.
 
 | Build | Needed by a launch, an account, a group and messages | `STACK_SIZE` |
@@ -93,10 +93,10 @@ was 172 kB, 3,765 KiB.
 Two things keep it small:
 
 - A command's future is `MAX_FUTURE` (32 KiB) at most, which `every_commands_future_is_small` in
-  `src-tauri/src/dispatch.rs` checks from the types. A command over it awaits its work in memory of its own:
+  `core/crates/tauri/src/dispatch.rs` checks from the types. A command over it awaits its work in memory of its own:
   `Box::pin(work).await`, as `open_conversation_window` does. Then the future of the work is in the heap and the
   command's holds a pointer.
-- `src-tauri/src/dispatch.rs` stands before Tauri's handler:
+- `core/crates/tauri/src/dispatch.rs` stands before Tauri's handler:
 
 - A command that is an `async fn` is put in a queue, and one task on the runtime's threads calls Tauri's handler for each,
   in the order they arrived. Its future is made on a stack of `STACK_SIZE`. The thread it arrived on only looks its name up.
@@ -105,10 +105,11 @@ Two things keep it small:
   frame is there.
 - `area_commands!` tells the two apart from the function's type. Nothing is declared, and a test compares with the source.
 
-`src-tauri/tests/dispatch_stack.rs` calls every command through a real web view and measures the stack each call uses:
+`core/crates/tauri/tests/dispatch_stack.rs` calls every command through a real web view and measures the stack each call uses:
 where it arrives, half of Android's 1 MiB at most; where the runtime dispatches it, half of `STACK_SIZE` at most. It
 runs in the profile it is built with: `npm run verify` measures a build without optimization, and
-`npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml --test dispatch_stack` a release build.
+`npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml -p pc-tauri --test dispatch_stack` a release
+build.
 
 | Build | Where a call arrives, at most | Tauri's handler alone, at most | On the runtime's thread, at most |
 | --- | --- | --- | --- |
@@ -123,14 +124,15 @@ Tauri's handler alone needed 1,314 KiB in a debug build and 3,765 KiB in a relea
 ## iOS
 
 iOS kills an app it suspends while it holds a file lock in the App Group container (`0xdead10cc`).
-`src-tauri/src/plugins/lifecycle/` keeps that from happening. It has no commands: the front end sees the phases above.
+`core/crates/domain/src/session/lifecycle/` keeps that from happening, told of the phases by UIKit
+(`src-tauri/src/plugins/lifecycle/ios.rs`). It has no commands: the front end sees the phases above.
 
 | File | What it holds |
 | --- | --- |
 | `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing; a call the system holds keeps the runtime in the background until it ends; while a radio carries the messages the background keeps the runtime, for as long as iOS gives time ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)) |
 | `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over; a task can do something first when the time is over |
 | `app_group.rs` | Where the files are: `peoples.chat/Marmot` in the container of the App Group the Info.plist names |
-| `ios.rs` | UIKit and Foundation. The only file that needs iOS; the others are tested on every system |
+| `ios.rs` (in the app) | UIKit and Foundation. The only file that needs iOS; the others are the core's and are tested on every system |
 
 - Without an App Group container nothing opens (`storageRootUnavailable`). There is no other place: the notification
   extension and the app must share one store.
@@ -142,7 +144,7 @@ iOS kills an app it suspends while it holds a file lock in the App Group contain
 - A notification extension opens its own short-lived runtime on the same root, with a frozen cursor. Until the app's has
   closed it gets `runtimeBusy`.
 - **Calls (#1065).** While the system holds a call (it rings in CallKit, or is placed, taken or connected there; one the
-  system refused does not count: `calls::system::Taken`, published by `plugins/call.rs` as `held()`), the background
+  system refused does not count: `calls::system::Taken`, published by the core's `calls::phone` as `held()`), the background
   does not suspend the runtime, and what the page or CallKit's Answer opens stays open: the call's signals and media run
   on it. So a call goes on with the app in the background, and a call that rings with the phone locked can be answered
   on the lock screen. The `audio` background mode and CallKit's audio session keep the app running during the call; a

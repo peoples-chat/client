@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // #414 (UI spec U12, U14, U17): "Search by name" in New chat, New call and the contact picker, where a pasted link or
 // address still finds the person (boards 7.6.1, 7.6.4); the titles of Welcome back (7.3.1); Create profile (7.1.2).
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 import { fakePeople } from "../../src/backend/fake/fixtures";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Calls over the fake, and what the real commands send. The rules are those of src-tauri/src/calls/machine.rs (#993).
+// Calls over the fake, and what the real commands send. The rules are those of core/crates/calls/src/machine.rs (#993).
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userFacingError } from "../i18n/userFacingError";

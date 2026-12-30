@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // White Noise has no radio. Design audit P22, board 1.8.8: "A contact comes within radio range".
 // The page's side of the notice that a contact came within radio range (#1046). The back end decided when
-// (src-tauri/src/radio/notice.rs: once per arrival, only while the internet is down, with the switch on); the page names
+// (core/crates/domain/src/radio/notice.rs: once per arrival, only while the internet is down, with the switch on); the page names
 // the contact as it does elsewhere (the account's nickname, then the name this device knows) and shows it on a computer
 // as it shows MDK's notifications, unless the account's notifications are off.
 import type { Backend, RadioContactInRange, ShownNotification } from "../../backend/backend";

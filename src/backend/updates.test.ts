@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The updater of the direct downloads over the fake, and what the real commands send. The rules are those of
-// src-tauri/src/updates/ (docs/updates.md, #379).
+// core/crates/domain/src/updates/ (docs/updates.md, #379).
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { UpdatePhase, UpdateStatus } from "./backend";

@@ -53,3 +53,20 @@ fn the_window_has_no_other_plugins_commands() {
         ]
     );
 }
+
+/// The policy of the app's page lets it load what the scheme `attachment` serves (pc-tauri's `schemes`).
+#[test]
+fn the_web_view_may_load_pictures_films_and_sounds_from_the_scheme_attachment() {
+    let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).expect("JSON");
+    let policy = config["app"]["security"]["csp"].as_str().expect("a policy");
+    for kind in ["connect-src", "img-src", "media-src"] {
+        let directive = policy
+            .split(';')
+            .find(|directive| directive.trim().starts_with(kind))
+            .expect("a directive");
+        // Windows and Android have the second form.
+        for source in [" attachment:", " http://attachment.localhost"] {
+            assert!(directive.contains(source), "{kind}{source}");
+        }
+    }
+}

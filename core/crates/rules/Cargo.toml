@@ -1,0 +1,29 @@
+[package]
+name = "pc-rules"
+version = "0.1.0"
+description = "Rules of peoples.chat that need no account and do no I/O: text from other people made safe, which addresses may be used, what a message is besides text, Markdown"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+# The workspace's root is the app (docs/core-split/README.md, phase 1): Cargo.lock and target/ stay there.
+workspace = "../../../src-tauri"
+
+[features]
+# A message's Markdown (src/markdown.rs). MDK's parser builds a library with the Odin compiler (scripts/setup.sh), which
+# a crate that only wants the other rules should not need: the app turns this on.
+markdown = ["dep:marmot-markdown", "dep:pc-wire", "dep:serde", "dep:specta"]
+
+[dependencies]
+# Only with `markdown`: MDK's parser, which names nothing else of MDK, and what puts the parsed text on the wire.
+marmot-markdown = { workspace = true, optional = true }
+pc-wire = { path = "../wire", optional = true }
+serde = { workspace = true, optional = true }
+specta = { workspace = true, optional = true }
+# NIP-19: a person's key as it is shown and as it is shared (src/text.rs, src/content.rs).
+nostr = { workspace = true }
+# What a reader sees as one character (src/preview_text.rs).
+unicode-segmentation = "1.13"
+url = "2.5"
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -18,8 +18,9 @@ media) are in [docs/calls.md](../../docs/calls.md).
 | `…/CallActionReceiver.kt` | Decline and End call on the notifications |
 | `…/CallRoutes.kt` | The pure rules: route names, Speaker off back to a Bluetooth headset first, the proximity lock |
 | `…/CallRegistry.kt` | The calls Telecom holds, the events to the back end, the proximity lock, the lock screen |
-| `src-tauri/src/calls/system.rs` | The rules: what the system is told as the call list changes, and what its buttons do |
-| `src-tauri/src/plugins/call.rs` | Follows every account's calls from their start (also with the page away), and passes reports and events on |
+| `core/crates/domain/src/calls/system.rs` | The rules: what the system is told as the call list changes, and what its buttons do |
+| `core/crates/domain/src/calls/phone.rs` | Follows every account's calls from their start (also with the page away), and passes reports and events on, through the port `PhoneCallScreen` |
+| `src-tauri/src/plugins/call.rs` | The plugin as that port: the core's reports in the plugin's words, and back |
 
 ## What the system is told
 
@@ -37,7 +38,7 @@ the account's calls start, so this works while the page is away:
 | muted in the app | `CXSetMutedCallAction` | noted (Telecom lets no app set it) |
 
 - The other person is named as a notification names a sender: their name or the user's label for them, else a short npub
-  (`notify/sanitize.rs`).
+  (`pc-rules`, `text.rs`).
 - A call that is taken before the system heard of it (the call that won a glare, accepted at once) goes in as an outgoing
   call, so that it never rings.
 - A call whose connection failed is ended by the back end too, so that the other side hears it while the page is away.
@@ -70,7 +71,7 @@ the account's calls start, so this works while the page is away:
   package cannot import them, so they are reached through the Objective-C runtime. When the system refuses a call, the
   engine runs its audio by itself. Calls are left out of the Phone app's Recents (`includesCallsInRecents`), so they
   are not in iCloud's call history either. The `audio` background mode keeps a call's sound going in the background.
-  While CallKit holds a call the runtime is not suspended in the background (#1065, `plugins/lifecycle/scene.rs`), so a
+  While CallKit holds a call the runtime is not suspended in the background (#1065, `session/lifecycle/scene.rs` in the core), so a
   call goes on when the app is left, and one that rings on a locked phone can be answered there.
 - **iOS queues:** `CallCenter` is `@MainActor`. The provider's delegate runs on main (`setDelegate(self, queue: nil)`),
   but `CXCallController` calls its completions on a private queue, and `reportNewIncomingCall` promises none. Each of

@@ -44,13 +44,13 @@ describe("the backups plan", () => {
     }
     expect(plan).toContain("roster_unsupported");
     // The condition the review saw as a blocker is met: the runtime has device groups on.
-    expect(readFileSync("src-tauri/src/runtime/config.rs", "utf8")).toContain("assert!(config.device_groups);");
+    expect(readFileSync("core/crates/marmot/src/runtime/config.rs", "utf8")).toContain("assert!(config.device_groups);");
   });
 
   it("answers who keeps the backups (#328) and how a closed phone runs once a day", () => {
     expect(plan).toContain("#328");
     expect(plan).toContain("new_group_media_endpoints");
-    const deployment = readFileSync("src-tauri/src/runtime/deployment.rs", "utf8");
+    const deployment = readFileSync("core/crates/marmot/src/runtime/deployment.rs", "utf8");
     for (const server of ["blossom.divine.video", "blossom.ditto.pub"]) {
       expect(deployment).toContain(server);
       expect(plan).toContain(server);
@@ -85,7 +85,7 @@ describe("the backups plan", () => {
   });
 
   it("names files of this repository that exist", () => {
-    const named = [...plan.matchAll(/`((?:src-tauri|plugins|scripts|src\/features)\/[\w./-]+\.\w+)(?::[\d-]+)?`/g)].map((match) => match[1] ?? "");
+    const named = [...plan.matchAll(/`((?:src-tauri|core|plugins|scripts|src\/features)\/[\w./-]+\.\w+)(?::[\d-]+)?`/g)].map((match) => match[1] ?? "");
     expect(named.length).toBeGreaterThan(5);
     expect(named.filter((path) => !existsSync(path))).toEqual([]);
     const linked = [...plan.matchAll(/\]\(([\w-]+\.md)(?:#[\w-]+)?\)/g)].map((match) => `docs/${match[1] ?? ""}`);

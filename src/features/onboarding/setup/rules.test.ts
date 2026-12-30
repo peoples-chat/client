@@ -124,7 +124,7 @@ describe("a password-protected copy of a key (#1010)", () => {
 
 describe("the default relays shown", () => {
   it("are those the back end uses", () => {
-    const rust = readFileSync("src-tauri/src/runtime/deployment.rs", "utf8");
+    const rust = readFileSync("core/crates/marmot/src/runtime/deployment.rs", "utf8");
     const list = (name: string) => {
       const body = new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1] ?? "";
       return [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);

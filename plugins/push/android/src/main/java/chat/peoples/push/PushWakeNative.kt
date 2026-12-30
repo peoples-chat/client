@@ -5,7 +5,7 @@ import android.content.Context
 
 /**
  * The app's Rust library, reached without Tauri: a push can come to a process without an activity. The decisions are
- * there (src-tauri/src/push/wake/), and so is the try; `PushWake` carries out what they ask for.
+ * there (core/crates/domain/src/notify/push/wake/), and so is the try; `PushWake` carries out what they ask for.
  */
 internal object PushWakeNative {
     init {

@@ -32,7 +32,7 @@ from this card. It extends [`docs/device-linking-protocol.md`](../device-linking
 | --- | --- |
 | The card | `.factory/issue.md` (#474) |
 | The handover and its device-group step | [`docs/device-linking-protocol.md`](../device-linking-protocol.md) 6.1 to 6.7, 6.10 to 6.12, sections 5 and 8 |
-| The step as built | `src-tauri/src/linking/device.rs`: `target_link` (961-1030), `source_link` (1290-1381), `emoji_numbers` (1088-1100); the tag in `src-tauri/src/linking/schedule.rs` (`bind_tag`, 213) |
+| The step as built | `src-tauri/src/linking/device.rs`: `target_link` (961-1030), `source_link` (1290-1381), `emoji_numbers` (1088-1100); the tag in `core/crates/linking/src/schedule.rs` (`bind_tag`, 213) |
 | The emoji screens today | `src/features/devices/NewDeviceLinkSheet.tsx`, `ApprovalSheet.tsx`, `NewDeviceOffer.tsx` (from White Noise iOS `Devices/NewDeviceLinkView.swift`, `Devices/DeviceLinkApprovalView.swift`, `Chats/ChatsListView.swift`) |
 | MDK's pairing | MDK v0.22.0 (tag `v0.22.0`, `6ef5a34`, the version in `src-tauri/Cargo.lock`): `crates/marmot-pairing/` (`README.md`, `src/sas.rs`, `src/new_device.rs`, `src/existing_device.rs`, `src/session.rs`, `src/code.rs`, `src/message.rs`) |
 | What the app sees of it | MDK v0.22.0 `crates/marmot-app/src/client/device_pairing.rs` and `device_pairing/live.rs` |

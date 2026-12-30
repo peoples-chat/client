@@ -11,16 +11,39 @@ default-run = "peoples-chat"
 name = "peoples_chat_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# The app is the root of a workspace whose other members are the core library's crates (docs/core-split/README.md):
+# Cargo.lock and target/ stay here, and every command that names this manifest covers them through `default-members`.
+# A crate of the core says `workspace = "../../../src-tauri"`, since it is not under this folder.
+[workspace]
+members = ["../core/crates/*"]
+default-members = [".", "../core/crates/*"]
+
+# One place for what the app and the core's crates must agree on: the tag of MDK, the revision of nostr MDK uses, and
+# the versions that put data on the wire.
+[workspace.dependencies]
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
+nostr-sdk = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
 [features]
 # Push: off until there is a push server and what docs/push.md names is fixed.
 push = ["dep:tauri-plugin-push"]
 # The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
 e2e = []
 default = ["calls-media"]
-# The call media engine, Google's libwebrtc (src/calls/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
+# The call media engine, Google's libwebrtc (pc-calls' src/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
 # call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does
 # not collide with SQLCipher's OpenSSL: scripts/webrtc-engine.ts prepares it, build.rs checks it (docs/calls.md).
-calls-media = ["dep:libwebrtc", "dep:tokio-stream"]
+calls-media = ["pc-calls/calls-media", "pc-domain/calls-media"]
 # The updater of the direct downloads (docs/updates.md): only the jobs that build the .dmg, the Windows installer and the
 # AppImage may pass it, never the Mac App Store's or a phone's. Off by default, so a forgotten flag leaves it out. A release
 # build with it does not compile while tauri.updater.conf.json has the placeholder key (build.rs, #511).
@@ -34,49 +57,26 @@ toml = "0.9"
 # The radio transport's trait is held as `dyn Radio`, of one mesh or another (src/radio/). MDK and Tauri link the version.
 async-trait = "0.1"
 base64 = "0.22"
-cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
-# Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
-# HMAC over SHA-256, X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already
-# link: no new crate in the lockfile.
-chacha20poly1305 = "0.10"
-data-encoding = "2.11"
-getrandom = "0.4"
-hkdf = "0.12"
-hmac = "0.12"
-x25519-dalek = { version = "3", features = ["static_secrets"] }
-# A linking session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
-# client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor. The revision and tag MDK uses.
-nostr-sdk = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
-transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+# What a scheme answers the web view with. Tauri speaks in this crate's types and links this version already.
+http = "1"
+# The updater asks MDK's adapter whether a proxy is set (src/updates/plugin.rs), as pc-linking's sessions do.
+transport-nostr-adapter = { workspace = true }
 hex = "0.4"
-# Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
-# Tauri already link: no new crate.
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
-# What the radio adapter notes about a radio that misbehaves (src/radio/meshcore.rs), as meshcore-rs itself does. The
-# version Tauri and meshcore-rs link.
+# What the radio's modules note (src/radio/), as pc-meshcore and meshcore-rs themselves do. The version Tauri and
+# meshcore-rs link.
 log = "0.4"
-# Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
-# the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
-libwebrtc = { version = "=0.4.2", optional = true }
-marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
-marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
-# Parses the Markdown of messages. marmot-app links it too, but does not export its types.
-marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
-# Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
-# marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
-marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
-# The fork and revision MDK uses: marmot-account's secret store trait names its key type.
-nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8" }
-percent-encoding = "2.3"
-# The client and TLS that MDK builds with, for fetches from addresses that were checked.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.154"
-# The ids MDK gives secrets that are not an account's own key. MDK links it too.
-sha2 = "0.10"
-specta = { version = "=2.0.0-rc.28", features = ["derive"] }
-# Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
-storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0" }
+# Calls without an account (../core/crates/calls, docs/calls.md): the signals, the state machine, the media engine.
+# pc-domain's calls/ sends and hears the signals for an account; the feature of the engine is chosen here.
+pc-calls = { path = "../core/crates/calls" }
+# What the app is to MDK, and nothing of an area (../core/crates/marmot): errors, ids, what several areas put on the
+# wire.
+pc-marmot = { path = "../core/crates/marmot" }
+# What the app does, area by area. The areas come there one group at a time (docs/core-split/README.md, P1.9).
+pc-domain = { path = "../core/crates/domain" }
+# The core as Tauri has it: the commands, the channels, the events and the schemes (../core/crates/tauri).
+pc-tauri = { path = "../core/crates/tauri" }
+serde = { workspace = true }
+serde_json = { workspace = true }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # "Open link": the system's browser, on every platform. Tauri's own plugin; its scope allows http and https only
 # (capabilities/main.json).
@@ -93,15 +93,7 @@ tauri-plugin-push = { path = "../plugins/push", optional = true }
 tauri-plugin-share = { path = "../plugins/share" }
 # The phone's own call screen and call audio (CallKit, Android's ConnectionService): see plugins/call/README.md.
 tauri-plugin-call = { path = "../plugins/call" }
-tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
-thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-# Only with `calls-media`: decoded call audio arrives as a stream, measured in tests. The version libwebrtc links.
-tokio-stream = { version = "0.1", optional = true }
-# A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
-unicode-segmentation = "1.13"
-# A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
-unicode-normalization = "0.1.26"
 url = "2.5"
 zeroize = "1"
 
@@ -117,19 +109,12 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # Only with the feature `updater`: Tauri's own updater, which checks a minisign signature against the built-in key before
 # it installs (docs/updates.md). Desktop only, as the plugin is.
 tauri-plugin-updater = { version = "2", optional = true }
-# The radio fallback (src/radio/, docs/radio.md): MeshCore's companion protocol, MIT, pinned exactly as in the earlier
-# client. On computers it reaches radios over USB serial, which brings in `serialport` (MPL-2.0, per file), and over TCP,
-# which is how the radio lab reaches a Bluetooth radio through a bridge. Phones build it without a link of its own.
-meshcore-rs = { version = "=0.2.0", default-features = false, features = ["serial", "tcp"] }
-# Lists the USB serial ports a radio can be paired on. meshcore-rs uses the same crate.
-tokio-serial = { version = "5.5", default-features = false }
 
 # The app lock asks for Windows Hello (src/desktop/owner.rs). The version Tauri's webview already links.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Security_Credentials_UI"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-meshcore-rs = { version = "=0.2.0", default-features = false }
 # MeshCore radios over Bluetooth on phones: see plugins/radio/README.md. Android (#1043) and iOS (#1044).
 tauri-plugin-radio = { path = "../plugins/radio" }
 
@@ -192,6 +177,18 @@ opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 
+# The dev host as `npm run dev:host` and `npm run test:host` build it (scripts/dev-host.ts): the workspace's own crates
+# as in `dev`, MDK and every other dependency optimized. Spike S2 (docs/core-split/README.md, section 10) measured a
+# world ready in half the time and a message between two of its people across in a quarter. A profile of its own,
+# because with this in `dev` every test program's dependencies are built again: the `rust` check took 49 minutes
+# against 38.
+[profile.host]
+inherits = "dev"
+
+[profile.host.package."*"]
+opt-level = 3
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
@@ -208,41 +205,15 @@ split-debuginfo = "packed"
 strip = "symbols"
 
 [dev-dependencies]
-# MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full
-# fsync per commit, which made up most of the test time here. Nothing happens in the app: it never calls it.
-storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0", features = ["test-support"] }
-marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.24.0", features = ["test-support"] }
-# A relay in the test's own process. MDK builds the same crate with the same feature.
-nostr-sdk = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["local-relay"] }
-# The relay of the two-client tests, as in MDK's own tests.
-nostr-relay-builder = "0.44"
-# The sticker packs' format, as MDK links it, to publish packs in tests.
-sonar-stickers = "0.1"
-specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
-# To open an account's database in the two-device test of #466 and take a chat's media secrets away, as on a device that
-# never kept them. MDK links the same version (SQLCipher through its patched libsqlite3-sys): no new crate in the lockfile.
-rusqlite = { version = "0.41.1", default-features = false }
-# Fake MeshCore companion radios over TCP (../fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
-# platform the tests build for. Nothing of this is in the app.
-peoples-chat-fake-radio = { path = "../fake-radio" }
-meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
-# `signal`: the radio lab run (examples/verify_radio) lets go of the lab lock on Ctrl-C, SIGTERM and SIGHUP. It brings in
-# signal-hook-registry, which the lockfile has already.
-tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "signal", "test-util"] }
-# The radio lab run reads ~/factory/radios.toml. The version the build script uses already.
-toml = "0.9"
-
-# `npm run verify:radio`: the lab run on real radios (docs/radio-lab.md). `test = true` has `npm run test:rust` run its
-# tests, against fake radios.
-[[example]]
-name = "verify_radio"
-test = true
-
-# One test with a real web view, which needs the main thread: see the file.
-[[test]]
-name = "dispatch_stack"
-harness = false
+# Tests that open a runtime relax its databases (runtime::testing::config), as MDK's own tests do, and those of
+# subscriptions read from a scripted one (subscriptions::testing).
+pc-marmot = { path = "../core/crates/marmot", features = ["test-support"] }
+# A client of the two-client tests, for a Mac's picker and encoder into a draft (media/write/draft_tests.rs).
+pc-testkit = { path = "../core/crates/testkit", features = ["kit"] }
+# A chat row as MDK gives it, for the tests of the areas that are still here.
+pc-domain = { path = "../core/crates/domain", features = ["test-support"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }

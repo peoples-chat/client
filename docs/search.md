@@ -1,7 +1,7 @@
 # Search and shared media
 
 `src/features/search/` is searching in a conversation, searching all messages of the account, and a chat's shared media.
-The commands are `searchMessages` and `conversationSearchMatches` (`src-tauri/src/search/`), `timelineMessages` for the
+The commands are `searchMessages` and `conversationSearchMatches` (`core/crates/domain/src/api/search.rs`, over `core/crates/domain/src/conversation/search/`), `timelineMessages` for the
 links of the library ([mutations.md](mutations.md)), and `attachmentHistoryPage`, `attachmentHistoryVersion`
 ([attachments.md](attachments.md)). Nothing is kept outside MDK: every search reads the history again.
 
@@ -9,7 +9,7 @@ links of the library ([mutations.md](mutations.md)), and `attachmentHistoryPage`
 | --- | --- |
 | `text.ts` | The words of a query, matching (for the fake), snippets, the marked ranges |
 | `engine.ts` | The two search commands, the cursor through a conversation's matches, names and snippets of the newest 50 |
-| `src-tauri/src/search/` | Reading the pages and matching them, where they are stored |
+| `core/crates/domain/src/conversation/search/` | Reading the pages and matching them, where they are stored |
 | `conversationSearch.ts`, `useConversationSearch.ts` | The search of an open conversation, and its hook (⌘F, ⌘G, ⇧⌘G) |
 | `ConversationSearchBar.tsx`, `highlight.ts` | The strip under the header, and the marked words of the current match |
 | `useGlobalSearch.ts`, `GlobalSearch.tsx` | Search all messages: the button above the chat list and its dialog (a page on a phone) |
@@ -69,7 +69,7 @@ From White Noise Mac (`ConversationSearch*`, `SidebarGlobalSearch*`, `WorkspaceS
 
 The Mac reads MDK's pages of 200 full records in its own process. Here each page crossed IPC as JSON and was parsed in
 the web view, and a query with fewer than 50 matches read every page of every chat. Timed over 50,000 messages in 20
-chats (`src-tauri/examples/search_timing.rs`, then `node scripts/search-timing.ts`; optimised build on an M-series Mac), a search
+chats (`core/crates/domain/examples/search_timing.rs`, then `node scripts/search-timing.ts`; optimised build on an M-series Mac), a search
 without a match took:
 
 | Part | Then | Now |

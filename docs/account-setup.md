@@ -6,8 +6,8 @@ MDK keeps the setup on disk, so it goes on after a restart. The welcome and crea
 
 | File | What it holds |
 | --- | --- |
-| `src-tauri/src/onboarding/mod.rs` | The commands' work, what is done without a screen, and the subscription |
-| `src-tauri/src/onboarding/types.rs` | What crosses the boundary |
+| `core/crates/domain/src/identity/onboarding/mod.rs` | The commands' work, what is done without a screen, and the subscription |
+| `core/crates/domain/src/identity/onboarding/types.rs` | What crosses the boundary |
 | `src/backend/fake/onboarding.ts` | The fake's saved setups |
 
 ## Commands

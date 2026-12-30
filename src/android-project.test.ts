@@ -122,7 +122,7 @@ describe("backups", () => {
   it("leave out MDK's folder, which is in the data directory itself", () => {
     // Tauri's PathPlugin.kt answers Context.getDataDir(), Android's "root"; White Noise's folder is in "file".
     expect(read("src-tauri/src/runtime/launch.rs")).toContain("app.path().app_data_dir()");
-    expect(read("src-tauri/src/runtime/storage_root.rs")).toContain("app_data.join(MARMOT_DIRECTORY)");
+    expect(read("core/crates/marmot/src/runtime/storage_root.rs")).toContain("app_data.join(MARMOT_DIRECTORY)");
     expect(excluded(xml(`${main}/res/xml/backup_rules.xml`))).toContain("root");
   });
 });
@@ -426,7 +426,9 @@ describe("Take photo opens the camera (#1094)", () => {
 
 describe("calls (#1050)", () => {
   const engine = read(`${main}/java/chat/peoples/calls/CallEngine.kt`);
-  const rust = read("src-tauri/src/calls/android.rs");
+  // The function Kotlin calls by name is in the app's library; what it does is in the crate pc-calls.
+  const shim = read("src-tauri/src/calls/android.rs");
+  const rust = read("core/crates/calls/src/android.rs");
 
   it("starts the call engine in the activity, after Tauri's start, which loads the library and gives tao the context", () => {
     const activity = read(`${main}/java/${idPath}/MainActivity.kt`);
@@ -438,7 +440,9 @@ describe("calls (#1050)", () => {
 
   it("calls Rust and is called from Rust by the same names and signatures", () => {
     expect(engine).toMatch(/@JvmStatic\s+private external fun startEngine\(context: Context\): Boolean/);
-    expect(rust).toContain('pub extern "system" fn Java_chat_peoples_calls_CallEngine_startEngine<');
+    expect(shim).toContain('pub extern "system" fn Java_chat_peoples_calls_CallEngine_startEngine<');
+    expect(shim).toContain("pc_calls::android::start_engine(");
+    expect(rust).toContain("pub fn start_engine(");
     expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun beginCall\(\): Boolean/);
     expect(rust).toContain('Self::call("beginCall", "()Z"');
     expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun endCall\(\)/);
@@ -477,12 +481,17 @@ describe("calls (#1050)", () => {
     );
     expect(phone).toContain('requestPermissionForAlias(MICROPHONE, invoke, "microphoneAnswered")');
     expect(phone).toMatch(/@PermissionCallback\s+fun microphoneAnswered\(invoke: Invoke\)/);
-    const commands = read("src-tauri/src/commands/calls.rs");
+    // The core's commands ask its port, which in the app is the phone plugin.
+    const commands = read("core/crates/domain/src/api/calls.rs");
+    const asks = "microphone_allows(core.call_screen().ask_microphone().await)?";
     for (const command of ["start_call", "accept_call"]) {
       const body = commands.slice(commands.indexOf(`pub async fn ${command}(`));
-      expect(body.indexOf("ask_microphone(&app).await?")).toBeGreaterThan(0);
-      expect(body.indexOf("ask_microphone(&app).await?")).toBeLessThan(body.indexOf(`calls.${command}(`));
+      expect(body.indexOf(asks)).toBeGreaterThan(0);
+      expect(body.indexOf(asks)).toBeLessThan(body.indexOf(`calls.${command}(`));
     }
+    const screen = read("src-tauri/src/plugins/call.rs");
+    expect(screen).toContain("self.0.phone().ask_microphone().await.ok()");
+    expect(read("src-tauri/src/launch.rs")).toContain(".call_screen(Arc::new(crate::plugins::call::Screen(app.clone())))");
   });
 
   it("keeps the classes native code reaches by name out of R8's reach in release builds", () => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Thread messages over the fake, and what the real command sends. After the rules of MDK v0.19.0's send_thread_message, as
-// src-tauri/src/conversation/threads_tests.rs pins them.
+// core/crates/domain/src/api/threads_tests.rs pins them.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import type { Commands, ConversationWindowUpdate, OpenCommandResult, OpenError, SendSummary } from "./backend";

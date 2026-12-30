@@ -4,10 +4,9 @@
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use tauri_specta::Event;
 
-use super::{AppRuntime, MarmotHost, RuntimeOwner, RuntimeStateChanged, development};
 use crate::plugins::lifecycle;
+use pc_marmot::runtime::{AppRuntime, MarmotHost, RuntimeOwner, development};
 
 /// The host over the user's own data, or a debug build's data for a local relay. It opens nothing yet.
 pub(crate) fn host(app: &AppHandle) -> MarmotHost {
@@ -35,25 +34,17 @@ pub(crate) fn host_in(folder: std::path::PathBuf) -> MarmotHost {
 /// The folder and configuration a notification wake opens, as the app would: see `crate::wake`.
 pub(crate) fn wake_config(
     app_data: std::path::PathBuf,
-) -> (std::path::PathBuf, super::RuntimeConfig) {
+) -> (std::path::PathBuf, pc_marmot::runtime::RuntimeConfig) {
     let (chosen, config) = development::opened(Some(app_data.clone()));
     (chosen.unwrap_or(app_data), config)
 }
 
-/// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.
+/// Puts the runtime in the app's hands and starts it. Call it on the main thread. Its state reaches the front end from
+/// the core, which is built next and follows the runtime from then on (`launch::core`).
 pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
     // On Android the background connection may have made it already, in this process, before there was an activity.
     let owner: AppRuntime = crate::plugins::background::process::owner(|| RuntimeOwner::new(host));
     app.manage(owner.clone());
-    let mut states = owner.subscribe();
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        while states.changed().await.is_ok() {
-            let state = *states.borrow_and_update();
-            // The only failure is a window that is closing, which needs no event.
-            let _ = RuntimeStateChanged { state }.emit(&handle);
-        }
-    });
     // In the background nothing is opened: the lifecycle plugin does when the app is active.
     if !lifecycle::launched_in_background() {
         // A failure is in the state.
@@ -100,9 +91,9 @@ fn exit_requested_by<R: tauri::Runtime>(
 ) -> bool {
     let keep = keeper.keeps_process(code);
     if keep
-        && let Some(notifications) = app.try_state::<crate::plugins::notify::LocalNotifications>()
+        && let Some(notifications) = app.try_state::<pc_domain::notify::local::LocalNotifications>()
     {
-        notifications.set_focus(crate::notify::NotificationFocus::default());
+        notifications.set_focus(pc_domain::notify::NotificationFocus::default());
     }
     keep
 }
@@ -131,7 +122,7 @@ pub(crate) fn exit(app: &AppHandle) {
     }
 }
 
-async fn close_at_exit<H: super::RuntimeHost>(owner: &RuntimeOwner<H>) {
+async fn close_at_exit<H: pc_marmot::runtime::RuntimeHost>(owner: &RuntimeOwner<H>) {
     let _ = tokio::time::timeout(EXIT_TIMEOUT, owner.shut_down()).await;
 }
 
@@ -139,14 +130,11 @@ async fn close_at_exit<H: super::RuntimeHost>(owner: &RuntimeOwner<H>) {
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use pc_domain::notify::{NotificationFocus, local::LocalNotifications};
+    use pc_marmot::runtime::{RuntimeError, RuntimeErrorCode, RuntimeHost, RuntimePhase};
     use tauri::test::{mock_builder, mock_context, noop_assets};
 
     use super::*;
-    use crate::{
-        notify::NotificationFocus,
-        plugins::notify::LocalNotifications,
-        runtime::{RuntimeError, RuntimeErrorCode, RuntimeHost, RuntimePhase},
-    };
 
     /// Opens runtimes and says what happened to them.
     #[derive(Clone, Default)]

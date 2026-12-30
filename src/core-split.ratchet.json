@@ -1,0 +1,630 @@
+{
+  "crates": {
+    "wire": {
+      "dependencies": [
+        "serde",
+        "specta"
+      ],
+      "devDependencies": [
+        "serde_json"
+      ]
+    },
+    "rules": {
+      "dependencies": [
+        "marmot-markdown",
+        "nostr",
+        "pc-wire",
+        "serde",
+        "specta",
+        "unicode-segmentation",
+        "url"
+      ],
+      "devDependencies": [
+        "serde_json"
+      ]
+    },
+    "meshcore": {
+      "dependencies": [
+        "async-trait",
+        "base64",
+        "cgka-traits",
+        "chacha20poly1305",
+        "getrandom",
+        "hex",
+        "log",
+        "meshcore-rs",
+        "serde",
+        "serde_json",
+        "specta",
+        "thiserror",
+        "tokio",
+        "tokio-serial",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "tempfile",
+        "tokio"
+      ]
+    },
+    "calls": {
+      "dependencies": [
+        "async-trait",
+        "getrandom",
+        "hex",
+        "image",
+        "jni",
+        "libwebrtc",
+        "log",
+        "pc-wire",
+        "serde",
+        "serde_json",
+        "specta",
+        "tokio",
+        "tokio-stream"
+      ],
+      "devDependencies": [
+        "tokio"
+      ]
+    },
+    "linking": {
+      "dependencies": [
+        "base64",
+        "chacha20poly1305",
+        "data-encoding",
+        "getrandom",
+        "hex",
+        "hkdf",
+        "hmac",
+        "nostr",
+        "nostr-sdk",
+        "sha2",
+        "thiserror",
+        "tokio",
+        "transport-nostr-adapter",
+        "url",
+        "x25519-dalek",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "marmot-pairing",
+        "nostr-sdk",
+        "tokio"
+      ]
+    },
+    "media": {
+      "dependencies": [
+        "base64",
+        "image",
+        "pc-wire",
+        "serde",
+        "specta"
+      ],
+      "devDependencies": [
+        "tempfile"
+      ]
+    },
+    "marmot": {
+      "dependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-account",
+        "marmot-app",
+        "nostr",
+        "objc2-foundation",
+        "pc-wire",
+        "serde",
+        "serde_json",
+        "sha2",
+        "specta",
+        "storage-sqlite",
+        "thiserror",
+        "tokio",
+        "url"
+      ],
+      "devDependencies": [
+        "marmot-app",
+        "storage-sqlite",
+        "tempfile",
+        "tokio"
+      ]
+    },
+    "domain": {
+      "dependencies": [
+        "async-trait",
+        "base64",
+        "cgka-traits",
+        "chacha20poly1305",
+        "getrandom",
+        "hex",
+        "hkdf",
+        "http",
+        "log",
+        "marmot-account",
+        "marmot-app",
+        "marmot-pairing",
+        "nostr",
+        "pc-calls",
+        "pc-linking",
+        "pc-marmot",
+        "pc-media",
+        "pc-meshcore",
+        "pc-rules",
+        "pc-wire",
+        "percent-encoding",
+        "reqwest",
+        "serde",
+        "serde_json",
+        "sha2",
+        "specta",
+        "storage-sqlite",
+        "thiserror",
+        "tokio",
+        "unicode-normalization",
+        "unicode-segmentation",
+        "url",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "image",
+        "meshcore-rs",
+        "nostr-relay-builder",
+        "nostr-sdk",
+        "pc-domain",
+        "pc-linking",
+        "pc-marmot",
+        "pc-media",
+        "pc-testkit",
+        "peoples-chat-fake-radio",
+        "rusqlite",
+        "sonar-stickers",
+        "storage-sqlite",
+        "tempfile",
+        "tokio",
+        "tokio-serial",
+        "toml"
+      ]
+    },
+    "tauri": {
+      "dependencies": [
+        "http",
+        "pc-domain",
+        "serde",
+        "specta",
+        "tauri",
+        "tauri-specta",
+        "tokio"
+      ],
+      "devDependencies": [
+        "marmot-account",
+        "marmot-app",
+        "nostr",
+        "pc-domain",
+        "pc-marmot",
+        "serde_json",
+        "specta-typescript",
+        "tauri",
+        "tempfile",
+        "tokio"
+      ]
+    },
+    "testkit": {
+      "dependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-app",
+        "nostr-relay-builder",
+        "pc-calls",
+        "pc-marmot",
+        "pc-meshcore",
+        "storage-sqlite",
+        "tempfile",
+        "tokio"
+      ],
+      "devDependencies": [
+        "pc-testkit"
+      ]
+    },
+    "fake-radio": {
+      "dependencies": [
+        "hex",
+        "rand",
+        "sha2",
+        "tokio"
+      ],
+      "devDependencies": []
+    },
+    "devhost": {
+      "dependencies": [
+        "async-trait",
+        "futures-util",
+        "http-body-util",
+        "hyper",
+        "hyper-util",
+        "pc-domain",
+        "pc-marmot",
+        "pc-testkit",
+        "serde",
+        "serde_json",
+        "tempfile",
+        "tokio",
+        "tokio-tungstenite",
+        "zeroize"
+      ],
+      "devDependencies": [
+        "cgka-traits",
+        "hex",
+        "marmot-app",
+        "pc-devhost",
+        "pc-marmot",
+        "pc-testkit",
+        "tempfile",
+        "tokio",
+        "tokio-tungstenite"
+      ]
+    }
+  },
+  "shell": {
+    "rustLines": 7000,
+    "filesNamingProtocolCrates": 0
+  },
+  "fakeLines": 12800,
+  "frontEndReadsProtocol": {
+    "tags": [
+      "src/features/conversation/forward/rules.ts",
+      "src/features/conversation/messages/rules.ts",
+      "src/features/conversation/threads/rules.ts",
+      "src/features/emoji/CustomEmojiText.tsx"
+    ],
+    "sourceEpoch": [
+      "src/features/conversation/composer/optimistic.ts",
+      "src/features/conversation/timeline/downArrow.ts",
+      "src/features/media/fixtures.ts",
+      "src/features/media/rules.ts"
+    ],
+    "invalidationStatus": [
+      "src/features/conversation/actions/rules.ts",
+      "src/features/conversation/composer/optimistic.ts",
+      "src/features/conversation/composer/sendStatus.ts",
+      "src/features/conversation/messages/fixtures.ts",
+      "src/features/conversation/messages/rules.ts",
+      "src/features/search/text.ts"
+    ],
+    "errorDetails": [
+      "src/features/conversation/composer/sizeLimit.ts",
+      "src/features/conversation/threads/rules.ts",
+      "src/i18n/userFacingError.ts"
+    ],
+    "nostrKind": [
+      "src/features/conversation/composer/optimistic.ts",
+      "src/features/conversation/composer/readMarker.ts",
+      "src/features/conversation/messages/fixtures.ts",
+      "src/features/conversation/messages/rules.ts",
+      "src/features/conversation/timeline/clusters.ts",
+      "src/features/conversation/timeline/downArrow.ts",
+      "src/features/polls/fixtures.ts",
+      "src/features/search/text.ts"
+    ],
+    "bech32": [
+      "src/features/chats/ChatRow.tsx",
+      "src/features/conversation/actions/ReactionsSheet.tsx",
+      "src/features/conversation/actions/rules.ts",
+      "src/features/conversation/composer/mentions.ts",
+      "src/features/conversation/composer/model.ts",
+      "src/features/conversation/contact/ContactCard.tsx",
+      "src/features/conversation/contact/rules.ts",
+      "src/features/conversation/messages/Message.tsx",
+      "src/features/conversation/messages/bech32.ts",
+      "src/features/conversation/messages/fixtures.ts",
+      "src/features/conversation/messages/links.ts",
+      "src/features/conversation/messages/markdown.ts",
+      "src/features/conversation/messages/rules.ts",
+      "src/features/conversation/previews/fixtures.ts",
+      "src/features/conversation/previews/targets.ts",
+      "src/features/emoji/EmojiSets.tsx",
+      "src/features/emoji/StickerPacks.tsx",
+      "src/features/emoji/rules.ts",
+      "src/features/invites/invited.ts",
+      "src/features/lock/links.ts",
+      "src/features/onboarding/InvitedHeader.tsx",
+      "src/features/onboarding/setup/fakeSource.ts",
+      "src/features/onboarding/setup/nsec.ts",
+      "src/features/people/contacts.ts",
+      "src/features/people/identity.ts",
+      "src/features/people/joinInvite.ts",
+      "src/features/profile/AddSomeoneHere.tsx",
+      "src/features/radio/RadioPage.tsx",
+      "src/features/safety/BlockedUsersPage.tsx",
+      "src/features/safety/GroupReports.tsx",
+      "src/i18n/userFacingError.ts"
+    ]
+  },
+  "timers": {
+    "screen": [
+      "src/features/calls/CallScreen.tsx",
+      "src/features/calls/sounds.ts",
+      "src/features/conversation/actions/InfoSheet.tsx",
+      "src/features/radio/ChannelList.tsx",
+      "src/features/voice/recorder.ts",
+      "src/features/voice/usePlayback.ts"
+    ],
+    "polling": [
+      "src/backend/uploads.ts",
+      "src/features/conversation/attach/outgoing.ts",
+      "src/features/emoji/library.ts",
+      "src/features/radio/RadioLog.tsx",
+      "src/features/search/SharedMediaLibrary.tsx",
+      "src/features/settings/account/RemoteSigner.tsx"
+    ]
+  },
+  "storage": {
+    "looks": [
+      "src/app/theme/appearance.ts",
+      "src/app/theme/theme.ts",
+      "src/features/conversation/actions/quickReactions.ts",
+      "src/features/emoji/EmojiPicker.tsx",
+      "src/features/emoji/rules.ts",
+      "src/features/settings/system/rules.ts",
+      "src/i18n/language.ts",
+      "src/shell/chatListWidth.ts"
+    ],
+    "domain": [
+      "src/app/session.ts",
+      "src/features/calls/enabled.ts",
+      "src/features/chats/ChatFilter.tsx",
+      "src/features/chats/preferences.ts",
+      "src/features/conversation/actions/hiddenMessages.ts",
+      "src/features/invites/invited.ts",
+      "src/features/invites/joined.ts",
+      "src/features/lock/appLock.ts",
+      "src/features/media/giphy.ts",
+      "src/features/media/quality.ts",
+      "src/features/notifications/NotificationsOffCard.tsx",
+      "src/features/notifications/question.ts",
+      "src/features/onboarding/Onboarding.tsx",
+      "src/features/onboarding/originalPhoto.ts",
+      "src/features/onboarding/signUpDraft.ts",
+      "src/features/profile/nicknames.ts",
+      "src/features/radio/settingsCheck.ts",
+      "src/features/settings/account/backup.ts",
+      "src/features/settings/account/exit.ts",
+      "src/features/settings/system/StoragePage.tsx",
+      "src/features/wall/enabled.ts"
+    ],
+    "domainKeys": [
+      "marmot.activeAccountRef",
+      "marmot.chooseProfileAfterSignOut",
+      "marmot.appLock.enabled",
+      "marmot.appLock.gracePeriod",
+      "marmot.blockScreenshots",
+      "marmot.appDataErasurePending",
+      "contacts.nicknamesByContactKey",
+      "messages.hiddenMessageIdsByConversation",
+      "invites.joinedChats",
+      "invites.invitedChats",
+      "invites.sentOwed",
+      "notifications.questionOwed",
+      "notifications.offCardSeen",
+      "profile.backup",
+      "onboarding.signUpDraft",
+      "onboarding.bringPeople",
+      "welcome.hasAcceptedTerms",
+      "calls.enabled",
+      "chats.defaultTimerSeconds",
+      "chats.keepMutedArchived",
+      "media.sendQuality",
+      "media.automaticallyLoadRemoteGIFs",
+      "peoples.radio.country",
+      "peoples.radio.settings-seen",
+      "wall.enabled"
+    ]
+  },
+  "numbersKeptTwice": [
+    [
+      "src/features/conversation/composer/sizeLimit.ts",
+      "maxMessageLength"
+    ],
+    [
+      "src/features/conversation/messages/sanitize.ts",
+      "maxMessageLength"
+    ],
+    [
+      "src/features/radio/rules.ts",
+      "RADIO_TEXT_BYTES"
+    ],
+    [
+      "src/features/calls/machine.ts",
+      "MAX_IN_CALL"
+    ],
+    [
+      "src/features/onboarding/relays/address.ts",
+      "maxRelays"
+    ],
+    [
+      "src/features/voice/model.ts",
+      "maxAttachmentCount"
+    ],
+    [
+      "src/features/conversation/forward/rules.ts",
+      "maxForwardCount"
+    ],
+    [
+      "src/features/conversation/forward/rules.ts",
+      "maxDestinationCount"
+    ],
+    [
+      "src/features/conversation/forward/rules.ts",
+      "maxForwardedBytes"
+    ],
+    [
+      "src/features/search/engine.ts",
+      "PAGE_LIMIT"
+    ],
+    [
+      "src/features/search/engine.ts",
+      "RESULT_LIMIT"
+    ],
+    [
+      "src/features/conversation/previews/targets.ts",
+      "maxCandidates"
+    ],
+    [
+      "src/features/media/admission.ts",
+      "remoteGifBytes"
+    ],
+    [
+      "src/features/voice/rules.ts",
+      "waveformSampleCount"
+    ],
+    [
+      "src/features/voice/rules.ts",
+      "maxAnalyzedFrames"
+    ],
+    [
+      "src/features/media/quality.ts",
+      "voiceBitrate"
+    ],
+    [
+      "src/features/onboarding/setup/defaultRelays.ts",
+      "inboxRelays"
+    ],
+    [
+      "src/features/onboarding/setup/defaultRelays.ts",
+      "accountRelays"
+    ],
+    [
+      "src/features/settings/system/rules.ts",
+      "defaultLevels"
+    ],
+    [
+      "src/backend/chatList.ts",
+      "PAGE_ROWS"
+    ],
+    [
+      "src/backend/chatListQuery.ts",
+      "MAX_SHOWN_MATCHES"
+    ],
+    [
+      "src/backend/chatListQuery.ts",
+      "MAX_SEARCH_BYTES"
+    ],
+    [
+      "src/backend/chatListQuery.ts",
+      "SEARCH_WINDOW_ROWS"
+    ],
+    [
+      "src/features/devices/codeLink.ts",
+      "codePrefix"
+    ],
+    [
+      "src/features/devices/codeLink.ts",
+      "codeShownFor"
+    ],
+    [
+      "src/features/onboarding/remoteSigner/pairing.ts",
+      "isBunkerLink"
+    ],
+    [
+      "src/features/settings/account/rules.ts",
+      "keyPasswordMinimum"
+    ],
+    [
+      "src/features/polls/rules.ts",
+      "minOptions"
+    ],
+    [
+      "src/features/polls/rules.ts",
+      "maxOptions"
+    ],
+    [
+      "src/features/polls/rules.ts",
+      "maxQuestionBytes"
+    ],
+    [
+      "src/features/polls/rules.ts",
+      "maxOptionBytes"
+    ],
+    [
+      "src/features/groups/details/rules.ts",
+      "minCustomSeconds"
+    ],
+    [
+      "src/features/groups/details/rules.ts",
+      "maxCustomSeconds"
+    ],
+    [
+      "src/features/groups/new/rules.ts",
+      "maxDescriptionLength"
+    ],
+    [
+      "src/features/onboarding/sanitize.ts",
+      "maxNameLength"
+    ],
+    [
+      "src/features/onboarding/sanitize.ts",
+      "maxAboutLength"
+    ],
+    [
+      "src/features/safety/rules.ts",
+      "explanationLimit"
+    ],
+    [
+      "src/features/devices/presentation.ts",
+      "maxLabelBytes"
+    ]
+  ],
+  "coreStatics": {
+    "core/crates/calls/src/android.rs": {
+      "JAVA": "The Java VM and the application context of the process, for the media engine.",
+      "START": "The start of the media engine, which the process has one of."
+    },
+    "core/crates/calls/src/media.rs": {
+      "ENGINE": "The media engine: libwebrtc has one factory, one microphone and one loudspeaker in a process."
+    },
+    "core/crates/calls/src/webrtc.rs": {
+      "PC_WEBRTC_OBJC_CATEGORIES": "A symbol of the linked libwebrtc, not state."
+    },
+    "core/crates/domain/src/chats/invites/store.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/chats/people/fetch.rs": {
+      "LOOKUPS": "How many name lookups run at a time in the process, whichever core asks."
+    },
+    "core/crates/domain/src/conversation/link_previews/settings.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/identity/accounts/mod.rs": {
+      "TURN": "For tests only (feature test-support): tests that open a runtime take turns."
+    },
+    "core/crates/domain/src/notify/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/notify/push/wake/attempt.rs": {
+      "ONE": "One try at what an Android push owes at a time in the process: its service, its job and its app start the same runtime."
+    },
+    "core/crates/domain/src/notify/push/wake/mod.rs": {
+      "SCHEDULE": "One query of Android's job queue and its enqueue at a time. A process has one queue, whichever core asks."
+    },
+    "core/crates/domain/src/notify/push/wake/store.rs": {
+      "LOCK": "One reader or writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/session/desktop/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/updates/store.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/marmot/src/executor.rs": {
+      "HANDLE": "The runtime that tasks are started on. A process has one.",
+      "OWN": "The same for a test, which names none."
+    },
+    "core/crates/meshcore/src/radio_log.rs": {
+      "ALSO": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "BRIDGE": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "CURRENT": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only.",
+      "MIRROR": "The log crate has one logger per process, and a line does not say whose it is: the lines go to the log of the radio path opened last, as with several accounts in one app. Diagnostics only."
+    },
+    "core/crates/meshcore/src/settings.rs": {
+      "BUNDLED": "The radio presets that come with the build, read once. They never change."
+    }
+  }
+}

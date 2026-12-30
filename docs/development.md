@@ -125,13 +125,47 @@ before anything starts, and names what holds it: `port 1430 is in use by node (p
 That is two checkouts. Within one, Vite allows one dev server whatever the port: a second one ends with `Found another
 Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the one that runs.
 
+## In a browser with the real back end
+
+`npm run dev:host` is `npm run dev` with the Rust back end in place of the fake one. It builds the dev host
+(`core/crates/devhost`, the back end in a program of its own, without Tauri), starts it on a free port of this computer,
+and starts Vite at http://localhost:1420. The page gets a world of its own: a new install, a relay on this computer, and
+Ana on that relay to start a chat with. With `?scenario=default` it is Ava's app after a while of use: her account, and
+chats with Ana, Ben and Carla (unread, pinned, muted, archived, left, an invitation, a draft). Their apps make all of that
+when the world is made, which takes about a quarter of a minute. `?scenario=call-incoming`, `call-answered` and
+`call-failed` are the same with a call between her and Ana that begins when the page is there (turn calls on first, in
+Developer tools). Nothing leaves the computer: the back end knows that relay alone, and what it
+would fetch from the internet (who a Nostr address names, a GIF, a link's preview) fails as without a
+network. A relay you name yourself, in the settings or in a remote signer's link, it does contact. Photos and files
+you send go to a media server of the world, on this computer. Nobody has a picture there, and a group has none: the back
+end takes those only from a public server over HTTPS, so setting one fails (a picture's address that a test's own command
+puts into a profile is fetched from where it says). Another tab is another world; loading a page again
+is the same one, by the `world=` in its address. The address says which device it is, in the fake's words: a Mac at
+first, `?computer=linux` or `windows`, `?phone` or `?phone=android`, and on a phone `&notifications=denied` or
+`granted`, and `&pushBuild` for a build with push; on a computer `?update=0.2.0` for a newer version to find, and
+`?link=` for the link the app was opened with. Calls connect between the people of a world without a microphone
+(`?calls=none` for a build without calls). On a computer the + of a chat gives a picture, a film and a PDF of the world's user without asking, where the app opens
+the system's panel; drop or paste a file of your own. On a phone it gives a photo and a film, and above them the newest
+of a photo library (`&photos=limited` or `denied`), and a picture's Save to phone puts it there (`&save=denied` or
+`failed`): turn on the browser's device toolbar, since the page offers these only with a touch screen. A key you copy
+in a world is on a clipboard of that world, not on this computer's: the app says it is copied, and nothing can be pasted.
+A file you save goes to a folder of the world's user, which is deleted with the world. A radio is there to pair in
+the settings (a mock one; nothing is sent on air). `?previews` turns link previews on; a link to one of the fake's pages
+(`https://example.com/recipes/bread`) then has a card. What the dev host does not have yet, it refuses by name. `-- --port` is as for `npm run dev`. It needs what `npm run dev:desktop`
+needs to build Rust.
+
+`npm run test:host` runs the browser tests of `tests/host/` against it. `npm run verify` and CI do not run them yet.
+
+Both build the dev host with the profile `host` of `src-tauri/Cargo.toml`, into `src-tauri/target/host/`: its dependencies
+are optimized, which the first build pays for once (two and a half minutes and 5 GB on a Mac with 18 cores).
+
 ## Without public relays
 
 The app contacts our relays, and an account made in it is published there. A debug build uses one relay on this computer
 instead when `PEOPLES_CHAT_RELAY` names it. `--relay` sets it for you, without a variable in front of the command:
 
 ```sh
-npm run cargo -- run --manifest-path src-tauri/Cargo.toml --example relay          # a relay, until Ctrl-C
+npm run cargo -- run --manifest-path src-tauri/Cargo.toml -p pc-testkit --example relay   # a relay, until Ctrl-C
 npm run dev:ios -- --relay ws://127.0.0.1:7777                                     # in another terminal
 npm run dev:desktop -- --relay ws://127.0.0.1:7777
 mise run dev:ios "iPhone 17" -- --relay ws://127.0.0.1:7777 --no-watch
@@ -159,7 +193,7 @@ relays, and so it is for `dev:android` (below). `src/dev-command.test.ts` tests 
   with a new account.
 - The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
   installed. Android starts apps without a variable from outside, so there it does not work.
-- A release build does not look at it. `src-tauri/src/runtime/development.rs` has the rule and its tests.
+- A release build does not look at it. `core/crates/marmot/src/runtime/development.rs` has the rule and its tests.
 
 `node scripts/plain-launches.ts <simulator> [times] [seconds] [--relay <address>]` starts the installed app ten times, as a
 user does, and says whether it stayed up. It passes the relay of `--relay` on, else `PEOPLES_CHAT_RELAY` of its own
@@ -177,12 +211,12 @@ The data folders are side by side: on macOS in `~/Library/Application Support/`,
 `%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
 
 The app's id is `dk.alexandra.peoples.chat` on every platform, set once in `src-tauri/tauri.conf.json`; the keychain service
-is the same (`APP_ID` in `src-tauri/src/runtime/deployment.rs`).
+is the same (`APP_ID` in `core/crates/marmot/src/runtime/deployment.rs`).
 
 ### The id up to 0.1.4
 
 Up to 0.1.4 the computers had the id `chat.peoples.app`, and every build its folder and keychain service named after it
-(`chat.peoples.app`, `chat.peoples.app.debug`, `chat.peoples.app.development`). `src-tauri/src/runtime/legacy_id.rs` takes
+(`chat.peoples.app`, `chat.peoples.app.debug`, `chat.peoples.app.development`). `core/crates/marmot/src/runtime/legacy_id.rs` takes
 them over:
 
 - **Data.** At a start, when the build's folder has no data (an empty `Marmot`, or one with MDK's lock file alone) and the
@@ -204,7 +238,7 @@ When a start finds an account whose private key is in no store it reads (a debug
 folder, a keychain entry that was deleted), it signs that account out and starts the others. Its data stays. The profile
 switcher, the choice of a profile and the welcome show it with "Sign in again"; signing in with its key (`nsec`) brings it
 back with its chats. A keychain that cannot be read now (locked) signs nobody out: the start waits and fails as before, and
-"Startup failed" says why. `src-tauri/src/runtime/host.rs` has the rule.
+"Startup failed" says why. `core/crates/marmot/src/runtime/host.rs` has the rule.
 
 ### Debug accounts made before the folders were apart
 
@@ -236,7 +270,7 @@ in the clear, once the copy works.
   After the move the keychain is not looked at any more, except for a key that could not be moved.
 - `keychain-move.json` beside the files has the account ids of interrupted moves and no secret.
 
-`src-tauri/src/runtime/development.rs` has the choice, `development_secrets.rs` the files and the move.
+`core/crates/marmot/src/runtime/development.rs` has the choice, `development_secrets.rs` the files and the move.
 
 ## Running the Rust tests
 
@@ -252,8 +286,8 @@ npm run cargo -- test --manifest-path src-tauri/Cargo.toml chats                
 - `RUST_TEST_THREADS` is the limit of how many run at once, for both: `scripts/with-tools.ts` hands it to nextest, which
   itself only reads `NEXTEST_TEST_THREADS`. Unset, it is the number of cores.
 - `src-tauri/.config/nextest.toml` runs the two-client and launch tests four at a time, and retries nothing.
-- With plain `cargo test` the tests with a real runtime take turns (`TURN` in `src-tauri/src/accounts/tests.rs` and
-  `src-tauri/src/chats/command_tests.rs`, `TURNS` in `src-tauri/tests/support/mod.rs`). A lock only holds inside one
+- With plain `cargo test` the tests with a real runtime take turns (`TURN` in `core/crates/domain/src/identity/accounts/mod.rs` and
+  `core/crates/domain/src/api/chats_tests.rs`, `TURNS` in `core/crates/testkit/src/two_clients/mod.rs`). A lock only holds inside one
   process, so with nextest nobody waits. It protects no state that a test depends on: they passed without it, three times.
   It keeps runtimes in one process from holding each other up, which costs more than it gains: 16 at once kept only 1.1
   cores busy, and used 3.5 times the kernel time of nextest. What they wait for in there was not found.
@@ -292,7 +326,7 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | --- | --- |
 | `dev: …` | It says what to do. Nothing was started |
 | `port 1420 is in use by …` | Another `npm run dev` runs, maybe in another checkout: the message names it. Tauri would show that one's front end. Stop it, or use [another port](#on-another-port) |
-| The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `src-tauri/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
+| The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `core/crates/marmot/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
 | The Android app ends with SIGSEGV, "stack pointer is not in a rw map", on a thread `pool-N-thread-1` | A stack overflow on the thread wry calls the commands on, whose 1 MiB the app cannot change. A plain `fn` command does too much: make it an `async fn`, which is dispatched on the runtime's threads, and keep its future small ([runtime.md](runtime.md#the-thread-a-command-arrives-on)) |
 | Odin is not found, or a stack overflow in a test | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
 | `npx tauri` fetches an old package | `npm install` first |

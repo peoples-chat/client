@@ -20,7 +20,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/conversation/attach/` | The composer's +, its tray, paste and drop, see [attach.md](attach.md) |
 | `src/features/conversation/messages/` | The bubbles and system lines, see [bubbles.md](bubbles.md) |
 | `src/features/conversation/actions/` | What can be done with a message, see [message-actions.md](message-actions.md) |
-| `src/features/conversation/previews/`, `src-tauri/src/link_previews/` | Link preview cards, Nostr event cards and their switch, see [link-previews.md](link-previews.md) |
+| `src/features/conversation/previews/`, `core/crates/domain/src/conversation/link_previews/` | Link preview cards, Nostr event cards and their switch, see [link-previews.md](link-previews.md) |
 | `src/features/conversation/threads/` | Threads: the thread view, the count of answers, Reply in thread, see [threads.md](threads.md) |
 | `src/features/polls/` | Polls: asking, voting, who voted, see [polls.md](polls.md) |
 | `src/features/search/` | Search in a conversation and of all messages, shared media, see [search.md](search.md) |
@@ -34,35 +34,37 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/app/theme/` | The theme the user chose: `useTheme()` |
 | `src/styles/` | `tokens.css` (colours and sizes by role, light and dark) and `base.css` |
 | `src-tauri/src/` | The back end: a library (`lib.rs`) and a thin binary (`main.rs`) |
-| `src-tauri/src/runtime/` | The owner of the `marmot-app` runtime and our deployment, see [runtime.md](runtime.md) |
-| `src-tauri/src/subscriptions/`, `src-tauri/src/scope/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
-| `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: see [runtime.md](runtime.md) |
-| `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
+| `core/crates/marmot/src/runtime/` | The owner of the `marmot-app` runtime and our deployment, see [runtime.md](runtime.md) |
+| `core/crates/marmot/src/subscriptions/`, `core/crates/domain/src/session/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
+| `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: UIKit's side of the app's life on iOS, whose rules are `core/crates/domain/src/session/lifecycle/`, see [runtime.md](runtime.md) |
+| `core/crates/domain/src/identity/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
-| `plugins/call/`, `src-tauri/src/plugins/call.rs`, `src-tauri/src/calls/system.rs` | The phone's own call screen and call audio: CallKit on iOS, a self-managed ConnectionService on Android, Speaker and headsets, see [call](../plugins/call/README.md) |
-| `plugins/background/`, `src-tauri/src/plugins/background/`, `src/features/background/` | Android's background connection: the foreground service, its start after a restart, the runtime without an activity, the network, see [background](../plugins/background/README.md) |
-| `plugins/radio/`, `src-tauri/src/plugins/radio.rs`, `src-tauri/src/radio/ble.rs` | MeshCore radios over Bluetooth on Android, iOS and macOS (the iOS Swift, built for the Mac, beside its USB ports): scan, bond, connect, frames both ways, the `connectedDevice` service and iOS's `bluetooth-central` mode with state restoration, see [radio](../plugins/radio/README.md) |
-| `plugins/share/`, `src-tauri/src/plugins/share.rs`, `src/features/share/` | The share sheet for attachments and links, and the phone's photo picker, see [share](../plugins/share/README.md) |
-| `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
-| `plugins/notify/`, `src-tauri/src/plugins/notify/`, `src/features/notifications/LocalNotifications.tsx` | The phone's local notifications while the app runs: show, replace, take away on read, open on a tap, see [notify](../plugins/notify/README.md) |
-| `src-tauri/src/notify/`, `src-tauri/src/wake/`, `src/features/notifications/` | What a notification says and whether it is shown; the device's choices; the wake collector and its C functions, see [notifications.md](notifications.md) |
-| `src-tauri/src/desktop/`, `src/features/desktop/` | The computer: notifications and where a click goes, the badge, the tray, the menu bar, links and one running app, launch at login, the download folder, see [desktop.md](desktop.md) |
-| `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
-| `src-tauri/src/calls/` | Calls in the chat, no server: the envelope, the state machine, the commands, and the media engine (libwebrtc, feature `calls-media`, on by default, its BoringSSL renamed apart from SQLCipher's OpenSSL by `scripts/webrtc-engine.ts`), see [calls.md](calls.md) |
-| `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |
-| `src-tauri/src/media/read/`, `src/backend/attachments.ts` | Attachments: reading, downloads, history, copies, see [attachments.md](attachments.md) |
-| `src-tauri/src/media/write/`, `src/backend/uploads.ts` | Attachments: into drafts, uploads, sending them, see [uploads.md](uploads.md) |
-| `src-tauri/src/messages/` | Sends, drafts and read state, see [messages.md](messages.md) |
-| `src-tauri/src/mutations/`, `src-tauri/src/polls/` | Edits, deletions, reactions, polls, disappearing messages, see [mutations.md](mutations.md) |
-| `src-tauri/src/stickers/`, `src-tauri/src/emoji/` | Sticker packs, emoji sets and their pictures, see [stickers.md](stickers.md) |
-| `src-tauri/src/onboarding/` | Signing in with a key: the setup's checks, approvals and recovery, see [account-setup.md](account-setup.md) |
-| `src-tauri/src/nip46/` | Remote signers (NIP-46): pairing, signing in, an account's session, see [remote-signer.md](remote-signer.md) |
-| `src-tauri/src/devices/`, `src/features/devices/` | Linked devices, sign-ins, the compromise warning, see [devices.md](devices.md) |
-| `src-tauri/src/people/` | Finding people, profiles, follows, pictures, see [people.md](people.md) |
-| `src-tauri/src/safety/`, `src/features/safety/` | Blocks, reports, notices, the diagnostics consent, see [safety.md](safety.md) |
-| `src-tauri/src/network/` | Relays and key packages, see [network.md](network.md) |
-| `src-tauri/src/storage/` | The space attachments take, see [storage.md](storage.md) |
-| `src-tauri/tests/` | Tests of two back ends over a local relay, see [two-client-tests.md](two-client-tests.md) |
+| `plugins/call/`, `src-tauri/src/plugins/call.rs`, `core/crates/domain/src/calls/system.rs` and `phone.rs` | The phone's own call screen and call audio: CallKit on iOS, a self-managed ConnectionService on Android, Speaker and headsets, see [call](../plugins/call/README.md) |
+| `plugins/background/`, `src-tauri/src/plugins/background/`, `core/crates/domain/src/notify/background/`, `src/features/background/` | Android's background connection: the foreground service, its start after a restart, the runtime without an activity, the network, see [background](../plugins/background/README.md) |
+| `plugins/radio/`, `src-tauri/src/plugins/radio.rs`, `core/crates/meshcore/src/ble.rs` | MeshCore radios over Bluetooth on Android, iOS and macOS (the iOS Swift, built for the Mac, beside its USB ports): scan, bond, connect, frames both ways, the `connectedDevice` service and iOS's `bluetooth-central` mode with state restoration, see [radio](../plugins/radio/README.md) |
+| `plugins/share/`, `core/crates/domain/src/media/share.rs`, `src-tauri/src/plugins/share.rs`, `src/features/share/` | The share sheet for attachments and links, and the phone's photo picker, see [share](../plugins/share/README.md) |
+| `plugins/push/`, `src-tauri/src/push/`, `core/crates/domain/src/notify/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
+| `plugins/notify/`, `src-tauri/src/plugins/notify/`, `core/crates/domain/src/notify/local/`, `src/features/notifications/LocalNotifications.tsx` | The phone's local notifications while the app runs: show, replace, take away on read, open on a tap, see [notify](../plugins/notify/README.md) |
+| `core/crates/domain/src/notify/` (the wake collector is its `wake/`), `src-tauri/src/wake/ffi.rs`, `src/features/notifications/` | What a notification says and whether it is shown; the device's choices; the wake collector and its C functions, see [notifications.md](notifications.md) |
+| `core/crates/domain/src/session/desktop/`, `src-tauri/src/desktop/`, `src/features/desktop/` | The computer: notifications and where a click goes, the badge, the tray, the menu bar, links and one running app, launch at login, the download folder, see [desktop.md](desktop.md) |
+| `core/crates/domain/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
+| `core/crates/calls/` (`pc-calls`), `core/crates/domain/src/calls/` | Calls in the chat, no server: in the crate the envelope, the state machine and the media engine (libwebrtc, feature `calls-media`, on by default, its BoringSSL renamed apart from SQLCipher's OpenSSL by `scripts/webrtc-engine.ts`); in the app the signals over MDK, the call log and the commands, see [calls.md](calls.md) |
+| `core/crates/domain/src/chats/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |
+| `core/crates/domain/src/media/read/`, `src/backend/attachments.ts` | Attachments: reading, downloads, history, copies, see [attachments.md](attachments.md) |
+| `core/crates/domain/src/media/write/`, `src/backend/uploads.ts` | Attachments: into drafts, uploads, sending them, see [uploads.md](uploads.md) |
+| `core/crates/domain/src/conversation/messages/` | Sends, drafts and read state, see [messages.md](messages.md) |
+| `core/crates/domain/src/conversation/mutations/`, `core/crates/domain/src/conversation/polls/` | Edits, deletions, reactions, polls, disappearing messages, see [mutations.md](mutations.md) |
+| `core/crates/domain/src/conversation/stickers/`, `core/crates/domain/src/conversation/emoji/` | Sticker packs, emoji sets and their pictures, see [stickers.md](stickers.md) |
+| `core/crates/domain/src/identity/onboarding/` | Signing in with a key: the setup's checks, approvals and recovery, see [account-setup.md](account-setup.md) |
+| `core/crates/domain/src/identity/nip46/` | Remote signers (NIP-46): pairing, signing in, an account's session, see [remote-signer.md](remote-signer.md) |
+| `core/crates/domain/src/identity/devices/`, `src/features/devices/` | Linked devices, sign-ins, the compromise warning, see [devices.md](devices.md) |
+| `core/crates/domain/src/chats/people/` | Finding people, profiles, follows, pictures, see [people.md](people.md) |
+| `core/crates/domain/src/chats/safety/`, `src/features/safety/` | Blocks, reports, notices, the diagnostics consent, see [safety.md](safety.md) |
+| `core/crates/domain/src/network/` | Relays and key packages, see [network.md](network.md) |
+| `core/crates/domain/src/media/storage/` | The space attachments take, see [storage.md](storage.md) |
+| `core/crates/` | The core library's crates, members of the workspace whose root is `src-tauri/Cargo.toml`. The Rust under `src-tauri/src/` moves here crate by crate, see [core-split/README.md](core-split/README.md) |
+| `core/crates/domain/tests/` | Tests of two back ends over a local relay, see [two-client-tests.md](two-client-tests.md) |
+| `src-tauri/tests/` | Tests of the app's start and link (`plain_launch.rs`, `ssl_symbols.rs`) |
 | `tests/e2e/`, `src-tauri/src/e2e.rs` | Two whole apps over a local relay, driven with Playwright through a debug-only bridge: `npm run test:e2e`, see [e2e.md](e2e.md) |
 | `src-tauri/icons/` | Launcher icons, generated by `npm run icons` from `design/assets/` |
 | `src-tauri/gen/` | Generated schemas and the iOS and Android projects. Only the projects are committed, see below |
@@ -75,11 +77,14 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 All protocol state lives in `marmot-app`. The Rust side is a thin, typed layer over it, and the front end holds view
 state only.
 
-- `src-tauri/src/commands/` has one module per area, `error.rs` the errors, `ids.rs` the parsing of ids, `ipc.rs` what
-  areas share. See [ipc.md](ipc.md) for the contract.
-- `src-tauri/src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
-- `src-tauri/src/dispatch.rs` decides the thread a command is dispatched on: an `async fn` on the runtime's threads, a
-  plain `fn` where it is called. See [runtime.md](runtime.md#the-thread-a-command-arrives-on).
+- `core/crates/domain/src/api/` has one module per area: the table of its commands and the functions it names. See
+  [ipc.md](ipc.md) for the contract. The errors, the parsing of ids and what areas share on the wire are the crate
+  `pc-marmot`'s (`error.rs`, `ids.rs`, `wire.rs`); what has no behaviour (`U64Text`, `redact!`) is in the crate
+  `pc-wire`, `core/crates/wire/`.
+- `core/crates/tauri/` (`pc-tauri`) is the core as Tauri has it. `src/commands/` makes a Tauri command of every entry of
+  the tables, `src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
+- `core/crates/tauri/src/dispatch.rs` decides the thread a command is dispatched on: an `async fn` on the runtime's
+  threads, a plain `fn` where it is called. See [runtime.md](runtime.md#the-thread-a-command-arrives-on).
 - `src/backend/backend.ts` derives the `Backend` interface from those bindings.
 - `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake/` in memory. `create.ts` picks: the Rust
   one inside the app, the fake in a plain browser.
@@ -91,19 +96,24 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding a command
 
-1. Write the function in its area's module in `src-tauri/src/commands/` with `#[tauri::command]` and
-   `#[specta::specta]`. If it can fail it returns `Result<T, CommandError>`. Its types derive `Serialize` (and
-   `Deserialize` for arguments) and `Type`, with `#[serde(rename_all = "camelCase")]`. Test it there.
-2. Add it to `area_commands!` in the same file, and to the table in [ipc.md](ipc.md).
+1. Write the function in its area's module in `core/crates/domain/src/api/`. It takes `&Core` first. If it can fail it
+   returns `Result<T, CommandError>`. Its types derive `Serialize` (and `Deserialize` for arguments) and `Type`, with
+   `#[serde(rename_all = "camelCase")]`. Test it in the area's `_tests.rs` beside it.
+2. Add its entry to the table `api!` in the same file, and to the table in [ipc.md](ipc.md). The Tauri command and the
+   dev host's call are made from the entry.
 3. `npm run bindings`, and commit `bindings.ts`.
 4. Add it to its area in `src/backend/fake/areas/` (`npm run check` fails until you do) and use it:
    `useBackend().commands.yourCommand()`. A new area also needs a file there and its name in `index.ts`.
 
 ## Adding an event
 
-1. Add a struct to `src-tauri/src/events.rs` deriving `Serialize, Deserialize, Type, Event`, and emit it with
-   `YourEvent { .. }.emit(&app)`.
-2. Add it to `collect_events!` in `bindings.rs`, then `npm run bindings`.
+1. Every event is the core's. The area defines the struct, deriving `Serialize, Deserialize, Type` and no `Event`,
+   since an area names no Tauri. Add a variant to `CoreEvent` (`core/crates/domain/src/ports/events.rs`) and tell it
+   through the core's `EventSink`. In `pc-tauri`, give it its name in the list `named!` of
+   `core/crates/tauri/src/events.rs`, which also registers it, and its line in `Front` there, which makes each
+   `CoreEvent` its Tauri event. What the system tells the app (the window's focus, the app coming and going, a link) reaches the page the
+   same way: the app tells the core (`Core::focus_changed`, `scene_changed`, `link_opened`), which tells the event.
+2. `npm run bindings`.
 3. Listen with `backend.listen("yourEvent", handler)`. In tests, `createFakeBackend().emit("yourEvent", payload)`.
 
 ## Adding a screen

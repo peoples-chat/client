@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-android/app/src/test/java/dev/ipf/whitenoise/android/ui/onboarding/
-// remotesigner/FakeRemoteSignerSession.kt. What it refuses, and when, is what src-tauri/src/nip46/ refuses.
+// remotesigner/FakeRemoteSignerSession.kt. What it refuses, and when, is what core/crates/domain/src/identity/nip46/ refuses.
 import type {
   AccountItem,
   CommandError,

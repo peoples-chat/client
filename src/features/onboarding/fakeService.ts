@@ -3,7 +3,7 @@
 // (CreateIdentityServiceStub)
 // The service in memory, until the commands of #213 and #27 are there. Tests and the browser build use it.
 import type { Account, AccountsSource } from "../../app/session";
-import { type Gate, openGate } from "../../backend/fake/gate";
+import { type Gate, openGate } from "../../backend/testing/gate";
 import type { IdentityService, ProfileMetadata, SetupReadiness } from "./service";
 import { waitForReadiness } from "./service";
 

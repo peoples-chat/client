@@ -1,12 +1,12 @@
 # People
 
-`src-tauri/src/people/` finds people, knows who the account has chats with, reads, fetches and publishes profiles, follows
+`core/crates/domain/src/chats/people/` finds people, knows who the account has chats with, reads, fetches and publishes profiles, follows
 and unfollows, and serves pictures.
 
 | File | What it holds |
 | --- | --- |
 | `recipient.rs`, `nip05.rs` | Who is meant by what was typed; Nostr addresses (NIP-05) |
-| `fetch.rs`, `address.rs` | Fetching from addresses other people chose, and which of them may be used |
+| `fetch.rs`, and `address.rs` of the crate `pc-rules` (`core/crates/rules/src/`) | Fetching from addresses other people chose, and which of them may be used |
 | `search.rs` | The live search |
 | `directory.rs` | The people of the account's chats, and the chats shared with one of them |
 | `types.rs`, `refresh.rs` | Profiles, cached identities, follow availability; fetching a profile |
