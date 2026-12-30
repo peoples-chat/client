@@ -12,10 +12,7 @@ import {
   discoverableSets,
   discovery,
   fraction,
-  hostsOf,
-  loadsAutomatically,
   lookupInput,
-  namesAuthor,
   packDescription,
   packSummary,
   packTitle,
@@ -102,13 +99,6 @@ describe("stickers", () => {
     expect(standsAlone({ plaintext: "", replyPreview: null, media: [accepted(fakeReference("a.png", "image/png"))] })).toBe(false);
   });
 
-  it("load by themselves when they are the user's own, or of an installed pack while pictures download", () => {
-    expect(loadsAutomatically(true, false, false)).toBe(true);
-    expect(loadsAutomatically(false, true, true)).toBe(true);
-    expect(loadsAutomatically(false, true, false)).toBe(false);
-    expect(loadsAutomatically(false, false, true)).toBe(false);
-  });
-
   it("are named by their emoji or alt text, cleaned and short", () => {
     expect(stickerLabel("😺", t)).toBe("😺 sticker");
     expect(stickerLabel(" 👍🏽 ", t)).toBe("👍🏽 sticker");
@@ -182,6 +172,7 @@ const set = (more: Partial<EmojiSet>): EmojiSet => ({
   description: null,
   imageUrl: null,
   emoji: [],
+  hosts: [],
   skipped: [],
   skippedCount: 0,
   installed: null,
@@ -216,13 +207,6 @@ describe("emoji sets", () => {
     expect(fraction({ completedEmoji: 5, totalEmoji: 4, transferredBytes: 0 })).toBe(1);
   });
 
-  it("are fetched by author only for a whole key", () => {
-    expect(namesAuthor("npub1qqq")).toBe(false);
-    expect(namesAuthor("npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6")).toBe(true);
-    expect(namesAuthor("a".repeat(64))).toBe(true);
-    expect(namesAuthor("blobs")).toBe(false);
-  });
-
   it("to discover or suggest are not installed, have emoji, and come once", () => {
     const one = set({ coordinate: "1", emoji: [{ shortcode: "a", url: "" }] });
     const empty = set({ coordinate: "2" });
@@ -231,18 +215,6 @@ describe("emoji sets", () => {
     const list = { eventIdHex: null, createdAt: null, ownEmoji: null, sets: [one, one, installed], missingSetCoordinates: [], complete: true };
     expect(suggestedSets(list, new Set())).toEqual([one]);
     expect(suggestedSets(list, new Set(["1"]))).toEqual([]);
-  });
-
-  it("name the hosts their pictures come from", () => {
-    const named = set({
-      imageUrl: "https://covers.example/a.png",
-      emoji: [
-        { shortcode: "a", url: "https://emoji.example/a.png" },
-        { shortcode: "b", url: "https://emoji.example/b.png" },
-        { shortcode: "c", url: "not an address" },
-      ],
-    });
-    expect(hostsOf(named)).toEqual(["covers.example", "emoji.example"]);
   });
 });
 

@@ -63,7 +63,7 @@ export function StickerPicker({
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
-    void library.loadPacks().then(() => library.syncPacks().catch(() => undefined));
+    void library.syncPacks().catch(() => undefined);
   }, [library]);
 
   // Packs that come with the first sync are waited for, so that "No Stickers" does not flash.
@@ -139,7 +139,6 @@ export function StickerPacksBrowser({ scopeId, onClose }: { scopeId: string; onC
     (force) => library.syncPacks(force),
     (search) => library.discoverPacks(search),
   );
-  useEffect(() => void library.loadPacks(), [library]);
 
   if (opened) return <StickerPackDetail library={library} pack={opened} onBack={() => setOpened(null)} onClose={onClose} />;
 

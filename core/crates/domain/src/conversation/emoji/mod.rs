@@ -3,6 +3,9 @@
 //! What emoji sets are on the wire. The commands are in api/emoji.rs. See docs/stickers.md.
 
 pub mod installs;
+pub mod library;
+
+use std::collections::BTreeSet;
 
 use marmot_app as app;
 use serde::Serialize;
@@ -121,6 +124,8 @@ pub struct EmojiSet {
     /// To say where it comes from; only `fetchEmojiSetCover` loads it.
     pub image_url: Option<String>,
     pub emoji: Vec<EmojiSetEmoji>,
+    /// The hosts its pictures come from, sorted, to say so before anything is loaded.
+    pub hosts: Vec<String>,
     /// At most 64; `skippedCount` counts all.
     pub skipped: Vec<EmojiSkip>,
     pub skipped_count: u32,
@@ -130,6 +135,11 @@ redact!(EmojiSet);
 
 impl From<app::AppEmojiSet> for EmojiSet {
     fn from(value: app::AppEmojiSet) -> Self {
+        let addresses = value
+            .image_url
+            .iter()
+            .chain(value.emoji.iter().map(|emoji| &emoji.url));
+        let hosts = hosts(addresses);
         Self {
             coordinate: value.coordinate,
             kind: value.kind,
@@ -148,11 +158,27 @@ impl From<app::AppEmojiSet> for EmojiSet {
                     url: emoji.url,
                 })
                 .collect(),
+            hosts,
             skipped: value.skipped.into_iter().map(Into::into).collect(),
             skipped_count: value.skipped_count,
             installed: value.installed.map(Into::into),
         }
     }
+}
+
+/// The hosts of addresses, with their port when it is not the usual one; what is not an address is left out.
+fn hosts<'a>(addresses: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let hosts: BTreeSet<String> = addresses
+        .filter_map(|address| url::Url::parse(address).ok())
+        .filter_map(|address| {
+            let host = address.host_str()?;
+            Some(match address.port() {
+                Some(port) => format!("{host}:{port}"),
+                None => host.to_owned(),
+            })
+        })
+        .collect();
+    hosts.into_iter().collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -303,3 +329,22 @@ pub struct InstalledCustomEmojiAsset {
     pub picture_id: String,
 }
 redact!(InstalledCustomEmojiAsset);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_set_says_the_hosts_its_pictures_come_from() {
+        let addresses = [
+            "https://emoji.example/a.png",
+            "https://covers.example/cover.png",
+            "https://emoji.example:8443/b.png",
+            "https://emoji.example:443/c.png",
+            "not an address",
+        ]
+        .map(String::from);
+        assert_eq!(
+            super::hosts(addresses.iter()),
+            ["covers.example", "emoji.example", "emoji.example:8443"]
+        );
+    }
+}

@@ -24,6 +24,7 @@ import { createFakeConversations, type FakeConversations } from "./conversations
 import { createFakeDevices, type FakeDevices } from "./devices";
 import { type Gate, openGate } from "../testing/gate";
 import { createFakeGroups, type FakeGroups, seedGroups } from "./groups";
+import { createFakeLibrary } from "./library";
 import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
@@ -216,6 +217,7 @@ export function createFakeBackend(
     radio,
     calling,
     invites,
+    library: createFakeLibrary(subscriptions),
     erased: [],
     kept,
     lockSettings: fakeLockSettings(),

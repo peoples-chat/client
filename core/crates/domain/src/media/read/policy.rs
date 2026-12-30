@@ -12,7 +12,7 @@ use std::{
 use marmot_app as app;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use super::auto_download::{AutoDownload, Permission};
 use crate::{
@@ -496,16 +496,30 @@ impl PolicyRuntime for LiveRuntime {
 pub struct AttachmentPolicy {
     pub auto_download: Arc<AutoDownload>,
     pub bridge: Arc<Bridge<LiveRuntime>>,
+    /// Counts the changes the bridge carried out, for what follows them in the core.
+    applied: Arc<watch::Sender<u64>>,
 }
 
 impl AttachmentPolicy {
     pub fn new(auto_download: AutoDownload, applied: impl Fn() + Send + Sync + 'static) -> Self {
         let auto_download = Arc::new(auto_download);
         let permissions = auto_download.clone();
+        let counted = Arc::new(watch::Sender::new(0_u64));
+        let count = counted.clone();
+        let applied = move || {
+            count.send_modify(|changes| *changes = changes.wrapping_add(1));
+            applied();
+        };
         Self {
             bridge: Bridge::new(move |account| permissions.permission(account), applied),
             auto_download,
+            applied: counted,
         }
+    }
+
+    /// Changes whenever what may be downloaded automatically changed, as `AttachmentPermissionChanged` tells the page.
+    pub fn applied(&self) -> watch::Receiver<u64> {
+        self.applied.subscribe()
     }
 
     /// Nobody waits for the outcome: what fails is done again later.

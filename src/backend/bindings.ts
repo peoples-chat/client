@@ -317,22 +317,25 @@ export const commands = {
 	emojiSets: (scopeId: U64Text, installedOnly: boolean, search: string | null, limit: number | null, options?: InvokeOptions) => typedError<EmojiSet_Serialize[], OpenError>(__TAURI_INVOKE("emoji_sets", { scopeId, installedOnly, search, limit }, options)),
 	/**  A set this device knows, by its coordinate or `naddr`. */
 	emojiSet: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<EmojiSet_Serialize | null, OpenError>(__TAURI_INVOKE("emoji_set", { scopeId, coordinate }, options)),
-	/**  Reads the 60 latest sets from relays, or those of the author `search` names. Text only, no picture. */
-	syncEmojiSets: (scopeId: U64Text, search: string | null, options?: InvokeOptions) => typedError<EmojiSetSyncResult, OpenError>(__TAURI_INVOKE("sync_emoji_sets", { scopeId, search }, options)),
+	/**
+	 *  Reads from relays the sets of the author `search` names, when it is a whole `npub` or hex key; else the 60 latest,
+	 *  once a session or again when `force`d. Who asks while they are read waits for it. Text only, no picture. None when
+	 *  nothing was read.
+	 */
+	syncEmojiSets: (scopeId: U64Text, search: string, force: boolean, options?: InvokeOptions) => typedError<EmojiSetSyncResult | null, OpenError>(__TAURI_INVOKE("sync_emoji_sets", { scopeId, search, force }, options)),
 	/**  Reads a set from relays, by its coordinate or `naddr`. Text only, no picture. */
 	fetchEmojiSet: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<EmojiSet_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set", { scopeId, input }, options)),
 	/**  Reads the account's own emoji list and the sets it names from relays. Text only, no picture. */
 	userEmojiList: (scopeId: U64Text, options?: InvokeOptions) => typedError<UserEmojiList_Serialize, OpenError>(__TAURI_INVOKE("user_emoji_list", { scopeId }, options)),
 	/**
 	 *  Downloads and stores every emoji of the version the user was shown. Their hosts see the user's address, so only after the
-	 *  user asked to install. `EmojiSetChanged` when another version is known now. `installId` is a name of this install's own,
-	 *  for its progress and to cancel it: it is `EmojiSetInstallCancelled` then, and what was installed before stays.
+	 *  user asked to install. `EmojiSetChanged` when another version is known now. The library says how far it is while it
+	 *  runs; a second install of the set meanwhile is `Runtime`. Cancelled, it is `EmojiSetInstallCancelled`, and what was
+	 *  installed before stays.
 	 */
-	installEmojiSet: (scopeId: U64Text, installId: string, coordinate: string, expectedEventIdHex: string, options?: InvokeOptions) => typedError<EmojiSetInstallResult_Serialize, OpenError>(__TAURI_INVOKE("install_emoji_set", { scopeId, installId, coordinate, expectedEventIdHex }, options)),
-	/**  How far an install is. None when it is not under way. */
-	emojiSetInstallProgress: (scopeId: U64Text, installId: string, options?: InvokeOptions) => typedError<EmojiSetInstallProgress | null, OpenError>(__TAURI_INVOKE("emoji_set_install_progress", { scopeId, installId }, options)),
-	/**  Cancels an install. One that is not under way is no error, and one that is storing already succeeds. */
-	cancelEmojiSetInstall: (scopeId: U64Text, installId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_emoji_set_install", { scopeId, installId }, options)),
+	installEmojiSet: (scopeId: U64Text, coordinate: string, expectedEventIdHex: string, options?: InvokeOptions) => typedError<EmojiSetInstallResult_Serialize, OpenError>(__TAURI_INVOKE("install_emoji_set", { scopeId, coordinate, expectedEventIdHex }, options)),
+	/**  Cancels the install of a set. One that is not under way is no error, and one that is storing already succeeds. */
+	cancelEmojiSetInstall: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_emoji_set_install", { scopeId, coordinate }, options)),
 	/**  Removes an installed set and its pictures. Whether it was installed. */
 	uninstallEmojiSet: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("uninstall_emoji_set", { scopeId, coordinate }, options)),
 	/**
@@ -342,8 +345,6 @@ export const commands = {
 	fetchEmojiSetAsset: (scopeId: U64Text, coordinate: string, expectedEventIdHex: string, shortcode: string, options?: InvokeOptions) => typedError<EmojiSetAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set_asset", { scopeId, coordinate, expectedEventIdHex, shortcode }, options)),
 	/**  The same for the set's cover. `EmojiSetNotFound` when it has none. */
 	fetchEmojiSetCover: (scopeId: U64Text, coordinate: string, expectedEventIdHex: string, options?: InvokeOptions) => typedError<EmojiSetAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set_cover", { scopeId, coordinate, expectedEventIdHex }, options)),
-	/**  Every installed emoji, for a picker. */
-	installedCustomEmoji: (scopeId: U64Text, options?: InvokeOptions) => typedError<InstalledCustomEmoji_Serialize[], OpenError>(__TAURI_INVOKE("installed_custom_emoji", { scopeId }, options)),
 	/**  Reads and checks the stored picture of an installed emoji, for the web view. Never the network. */
 	readInstalledCustomEmoji: (scopeId: U64Text, coordinate: string, shortcode: string, options?: InvokeOptions) => typedError<InstalledCustomEmojiAsset_Serialize, OpenError>(__TAURI_INVOKE("read_installed_custom_emoji", { scopeId, coordinate, shortcode }, options)),
 	/**
@@ -667,12 +668,6 @@ export const commands = {
 	setAttachmentDownloadPolicy: (scopeId: U64Text, policy: AttachmentDownloadPolicy, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_attachment_download_policy", { scopeId, policy }, options)),
 	/**  What the account's user lets the app download by itself. */
 	mediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("media_auto_download", { scopeId }, options)),
-	/**
-	 *  Whether this kind of attachment is downloaded by itself now, by the user's choice and the connection: what decides for
-	 *  a picture that is not an attachment, such as a received sticker. iOS: `MediaAutoDownloadStore.shouldAutoDownload`.
-	 *  It changes with `attachmentPermissionChanged`.
-	 */
-	mediaAutoDownloadsNow: (scopeId: U64Text, mediaType: MediaAutoDownloadType, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("media_auto_downloads_now", { scopeId, mediaType }, options)),
 	/**  Changes that for one kind of attachment. */
 	setMediaAutoDownload: (scopeId: U64Text, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("set_media_auto_download", { scopeId, mediaType, level }, options)),
 	/**  Back to the defaults. */
@@ -1386,6 +1381,12 @@ export const commands = {
 	 *  picker's are.
 	 */
 	takeIncomingShare: (options?: InvokeOptions) => __TAURI_INVOKE<IncomingShare_Serialize | null>("take_incoming_share", undefined, options),
+	/**
+	 *  The account's library, followed: its installed packs and sets, the installs of sets under way and how far each is,
+	 *  and the packs whose stickers load without a tap. Each open reads what is installed again; what cannot be read is
+	 *  null until it can. Each update is the whole library.
+	 */
+	openLibrary: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<Library_Serialize>, OpenError>(__TAURI_INVOKE("open_library", { scopeId, channel }, options)),
 	/**  Sends a sticker of a pack this device knows, as an answer to `replyTo` when that names a message. */
 	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, replyTo: string | null, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, replyTo }, options)),
 	/**  The packs this device knows, or only the installed ones; 50 when no limit is said. */
@@ -1394,8 +1395,11 @@ export const commands = {
 	stickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<StickerPack_Serialize | null, OpenError>(__TAURI_INVOKE("sticker_pack", { scopeId, input }, options)),
 	/**  A link to a pack, made without the network. */
 	stickerPackShareLink: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("sticker_pack_share_link", { scopeId, coordinate }, options)),
-	/**  Reads the latest packs and the account's installed ones from relays, and publishes installs that are owed. */
-	syncStickerPacks: (scopeId: U64Text, options?: InvokeOptions) => typedError<StickerSyncResult, OpenError>(__TAURI_INVOKE("sync_sticker_packs", { scopeId }, options)),
+	/**
+	 *  Reads the latest packs and the account's installed ones from relays, and publishes installs that are owed: once a
+	 *  session, or again when `force`d. Who asks while they are read waits for it. None when nothing was read.
+	 */
+	syncStickerPacks: (scopeId: U64Text, force: boolean, options?: InvokeOptions) => typedError<StickerSyncResult | null, OpenError>(__TAURI_INVOKE("sync_sticker_packs", { scopeId, force }, options)),
 	/**  Reads a pack from relays, by its coordinate, `naddr` or link. */
 	fetchStickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<StickerPack_Serialize, OpenError>(__TAURI_INVOKE("fetch_sticker_pack", { scopeId, input }, options)),
 	/**  Installs a pack. One this device knows is installed without a connection too, and published later. */
@@ -4626,6 +4630,8 @@ export type EmojiSet_Deserialize = {
 	/**  To say where it comes from; only `fetchEmojiSetCover` loads it. */
 	imageUrl?: string | null,
 	emoji: EmojiSetEmoji[],
+	/**  The hosts its pictures come from, sorted, to say so before anything is loaded. */
+	hosts: string[],
 	/**  At most 64; `skippedCount` counts all. */
 	skipped: EmojiSkip_Deserialize[],
 	skippedCount: number,
@@ -4646,6 +4652,8 @@ export type EmojiSet_Serialize = {
 	/**  To say where it comes from; only `fetchEmojiSetCover` loads it. */
 	imageUrl: string | null,
 	emoji: EmojiSetEmoji[],
+	/**  The hosts its pictures come from, sorted, to say so before anything is loaded. */
+	hosts: string[],
 	/**  At most 64; `skippedCount` counts all. */
 	skipped: EmojiSkip_Serialize[],
 	skippedCount: number,
@@ -5897,6 +5905,47 @@ export type LegalView_Serialize =
 { kind: "abovePower"; band: string; maxPowerDbm: number | null } | 
 /**  No country, or no legal bands for it in the list. */
 { kind: "unknown" };
+
+/**  The account's library. Each update is the whole of it. */
+export type Library = Library_Serialize | Library_Deserialize;
+
+/**  The account's library. Each update is the whole of it. */
+export type Library_Deserialize = {
+	/**  The installed packs; null until they were read. */
+	packs?: StickerPack_Deserialize[] | null,
+	/**  The relays are being read for packs. */
+	syncingPacks: boolean,
+	/**  The installed sets, in the order they were installed; null until they were read. */
+	sets?: EmojiSet_Deserialize[] | null,
+	/**  Every installed emoji, for a picker. */
+	installedEmoji: InstalledCustomEmoji_Deserialize[],
+	/**  The installs of sets under way, in the order they started. */
+	installs: SetInstall[],
+	/**
+	 *  The installed packs whose stickers load without a tap: every one while pictures are downloaded by themselves,
+	 *  else none. Loading asks the pack author's server. A sticker the account sent was loaded to send it.
+	 */
+	automaticPacks: string[],
+};
+
+/**  The account's library. Each update is the whole of it. */
+export type Library_Serialize = {
+	/**  The installed packs; null until they were read. */
+	packs: StickerPack_Serialize[] | null,
+	/**  The relays are being read for packs. */
+	syncingPacks: boolean,
+	/**  The installed sets, in the order they were installed; null until they were read. */
+	sets: EmojiSet_Serialize[] | null,
+	/**  Every installed emoji, for a picker. */
+	installedEmoji: InstalledCustomEmoji_Serialize[],
+	/**  The installs of sets under way, in the order they started. */
+	installs: SetInstall[],
+	/**
+	 *  The installed packs whose stickers load without a tap: every one while pictures are downloaded by themselves,
+	 *  else none. Loading asks the pack author's server. A sticker the account sent was loaded to send it.
+	 */
+	automaticPacks: string[],
+};
 
 /**  The numbers the page needs while the user types. The core checks each again when the command comes. */
 export type Limits = {
@@ -8939,6 +8988,12 @@ export type SentDraftMedia_Deserialize = {
 export type SentDraftMedia_Serialize = {
 	outgoing: OutgoingMedia_Serialize,
 	draft: SelectedMessageDraft_Serialize,
+};
+
+/**  An install of a set under way. `progress.totalEmoji` is 0 until it has read the set. */
+export type SetInstall = {
+	coordinate: string,
+	progress: EmojiSetInstallProgress,
 };
 
 export type SettingsError = {

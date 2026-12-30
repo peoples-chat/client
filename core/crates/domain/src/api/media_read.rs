@@ -115,12 +115,6 @@ crate::api! { $ media_read as media_read_api;
     /// What the account's user lets the app download by itself.
     async fn media_auto_download(core, scope_id: U64Text) -> Result<MediaAutoDownloadLevels, OpenError>;
 
-    /// Whether this kind of attachment is downloaded by itself now, by the user's choice and the connection: what decides for
-    /// a picture that is not an attachment, such as a received sticker. iOS: `MediaAutoDownloadStore.shouldAutoDownload`.
-    /// It changes with `attachmentPermissionChanged`.
-    async fn media_auto_downloads_now(core, scope_id: U64Text, media_type: MediaAutoDownloadType)
-        -> Result<bool, OpenError>;
-
     /// Changes that for one kind of attachment.
     async fn set_media_auto_download(core, scope_id: U64Text, media_type: MediaAutoDownloadType,
         level: MediaAutoDownloadLevel) -> Result<MediaAutoDownloadLevels, OpenError>;
@@ -436,19 +430,6 @@ pub async fn media_auto_download(
     let scope = core.session().scope(scope_id.into())?;
     let account = &scope.account().account_id_hex;
     Ok(core.attachments().auto_download.levels(account))
-}
-
-pub async fn media_auto_downloads_now(
-    core: &Core,
-    scope_id: U64Text,
-    media_type: MediaAutoDownloadType,
-) -> Result<bool, OpenError> {
-    let scope = core.session().scope(scope_id.into())?;
-    let account = &scope.account().account_id_hex;
-    Ok(core
-        .attachments()
-        .auto_download
-        .allows_now(account, media_type))
 }
 
 pub async fn set_media_auto_download(

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: Stickers.swift (StickerLibrary,
-// StickerAssetStore) and EmojiSets.swift (EmojiSetLibrary, EmojiSetImageStore); whitenoise-mac/whitenoise-mac/Features/
-// Stickers/StickerLibrary.swift and EmojiSets/EmojiSetLibrary.swift; whether images come by themselves: whitenoise-ios/
-// whitenoise-ios/Core/MediaAutoDownloadPolicy.swift (MediaAutoDownloadStore.shouldAutoDownload)
-// One account's sticker packs and emoji sets, as the pickers, the browsers and the timeline share them. It lives as long as
-// the scope: another account or a new runtime has another scope id, and so starts empty.
+// Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: Stickers.swift (StickerAssetStore) and
+// EmojiSets.swift (EmojiSetImageStore); whitenoise-mac/whitenoise-mac/Features/Stickers/StickerLibrary.swift and
+// EmojiSets/EmojiSetLibrary.swift
+// One account's sticker packs and emoji sets, as the core keeps them (core/crates/domain/src/conversation/emoji/
+// library.rs), and the pictures the screens were given, as the pickers, the browsers and the timeline share them. It lives
+// as long as the scope: another account or a new runtime has another scope id, and so starts empty.
 import { useSyncExternalStore } from "react";
 import type {
   Backend,
@@ -12,33 +12,45 @@ import type {
   EmojiSetInstallProgress,
   EmojiSetInstallResult,
   InstalledCustomEmoji,
+  Library as Followed,
   Sticker,
   StickerPack,
   StickerRef,
 } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
-import { discoverablePacks, discoverableSets, namesAuthor, suggestedSets } from "./rules";
+import { followSubscription } from "../../backend/subscription";
+import { discoverablePacks, discoverableSets, suggestedSets } from "./rules";
 
 /** Pictures kept for the screen, as many as White Noise keeps decoded. */
 export const stickerPictureLimit = 96;
 export const setPictureLimit = 256;
-/** How often an install says how far it is. */
-export const progressIntervalMs = 200;
 
+/** The core's library (`openLibrary`), as the screens read it. */
 export interface LibraryState {
   packs: readonly StickerPack[];
   packsLoaded: boolean;
-  /** Reading the relays for the first time. */
+  /** Reading the relays for packs. */
   syncingPacks: boolean;
   sets: readonly EmojiSet[];
   installedEmoji: readonly InstalledCustomEmoji[];
   setsLoaded: boolean;
   /** Installs under way, by the set's coordinate. */
   progress: Readonly<Record<string, EmojiSetInstallProgress>>;
-  /** Whether pictures are downloaded by themselves. */
-  automaticImages: boolean;
+  /** The packs whose stickers load without a tap. */
+  automaticPacks: readonly string[];
 }
+
+const stateOf = (library: Followed): LibraryState => ({
+  packs: library.packs ?? [],
+  packsLoaded: library.packs !== null,
+  syncingPacks: library.syncingPacks,
+  sets: library.sets ?? [],
+  installedEmoji: library.installedEmoji,
+  setsLoaded: library.sets !== null,
+  progress: Object.fromEntries(library.installs.map(({ coordinate, progress }) => [coordinate, progress])),
+  automaticPacks: library.automaticPacks,
+});
 
 type Picture = { url: string; sticker?: Sticker } | { failed: true };
 
@@ -75,26 +87,17 @@ const setPictureKey = (source: SetPicture) =>
     : `${source.coordinate}\npreview\n${source.eventIdHex}\n${source.shortcode ?? ""}`;
 
 export class Library {
-  private state: LibraryState = {
-    packs: [],
-    packsLoaded: false,
+  private state: LibraryState = stateOf({
+    packs: null,
     syncingPacks: false,
-    sets: [],
+    sets: null,
     installedEmoji: [],
-    setsLoaded: false,
-    progress: {},
-    automaticImages: false,
-  };
+    installs: [],
+    automaticPacks: [],
+  });
   private readonly listeners = new Set<() => void>();
-  private loadingPacks: Promise<void> | null = null;
-  private packsSynced = false;
-  private syncing: Promise<void> | null = null;
-  private loadingSets: Promise<void> | null = null;
-  private setsSynced = false;
-  private settingsRead = false;
-  private permissionReads = 0;
-  private unlisten: Promise<(() => void) | null> | null = null;
-  private readonly installs = new Map<string, string>();
+  /** Stops following the core's library; null until something subscribed. */
+  private stop: (() => void) | null = null;
   private readonly stickerPictures = new Pictures(stickerPictureLimit);
   private readonly setPictures = new Pictures(setPictureLimit);
   private readonly inFlight = new Map<string, Promise<string | null>>();
@@ -105,64 +108,37 @@ export class Library {
     readonly scopeId: string,
   ) {}
 
+  /** The first one who subscribes starts following the core's library. */
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
+    this.follow();
     return () => this.listeners.delete(listener);
   };
   snapshot = () => this.state;
 
-  private update(change: Partial<LibraryState>) {
-    if (this.closed) return;
-    this.state = { ...this.state, ...change };
-    for (const listener of this.listeners) listener();
+  /** Follows the core's library, once. */
+  follow() {
+    if (this.stop !== null || this.closed) return;
+    const { backend, scopeId } = this;
+    const changed = (library: Followed) => {
+      if (this.closed) return;
+      this.state = stateOf(library);
+      for (const listener of this.listeners) listener();
+    };
+    this.stop = followSubscription<Followed>(backend, (channel) => backend.commands.openLibrary(scopeId, channel), {
+      onSnapshot: changed,
+      onUpdate: changed,
+    });
   }
 
   private get commands() {
     return this.backend.commands;
   }
 
-  /** Ends with the scope: installs are cancelled and nothing more changes. */
+  /** Ends with the scope: nothing more changes. The core cancels the scope's installs. */
   close() {
     this.closed = true;
-    void this.unlisten?.then((stop) => stop?.());
-    for (const installId of this.installs.values()) void this.commands.cancelEmojiSetInstall(this.scopeId, installId);
-    this.installs.clear();
-  }
-
-  // Settings
-
-  /**
-   * Whether pictures are downloaded by themselves now, by the user's choice for images and the connection
-   * (`MediaAutoDownloadStore.shouldAutoDownload(.image)`). Read on first use and again on every change of what may be
-   * downloaded; false until known.
-   */
-  readSettings() {
-    if (this.settingsRead || this.closed) return;
-    this.settingsRead = true;
-    const listening = this.backend.listen("attachmentPermissionChanged", () => this.readImagePermission());
-    this.unlisten = listening.then(
-      (stop) => {
-        if (!this.closed) return stop;
-        stop();
-        return null;
-      },
-      () => null,
-    );
-    this.readImagePermission();
-  }
-
-  private readImagePermission() {
-    if (this.closed) return;
-    this.permissionReads += 1;
-    const read = this.permissionReads;
-    void unwrap(this.commands.mediaAutoDownloadsNow(this.scopeId, "image")).then(
-      (automaticImages) => {
-        if (read === this.permissionReads) this.update({ automaticImages });
-      },
-      () => {
-        // The next change asks again; what is shown stays.
-      },
-    );
+    this.stop?.();
   }
 
   // Sticker packs
@@ -171,48 +147,9 @@ export class Library {
     return this.state.packs.some((pack) => pack.coordinate === coordinate);
   }
 
-  /** Reads the installed packs once. */
-  loadPacks(): Promise<void> {
-    if (this.state.packsLoaded) return Promise.resolve();
-    this.loadingPacks ??= this.reloadPacks().finally(() => {
-      this.loadingPacks = null;
-    });
-    return this.loadingPacks;
-  }
-
-  /** A failure keeps what is on the screen. */
-  async reloadPacks() {
-    try {
-      const packs = await unwrap(this.commands.stickerPacks(this.scopeId, true, null, null));
-      this.update({ packs, packsLoaded: true });
-    } catch {
-      // Tried again by the next one who asks.
-    }
-  }
-
-  /** Reads the relays once, or again when `force`d. A caller who comes while it runs waits for it and gets its outcome. */
+  /** Reads the relays once a session, or again when `force`d. */
   async syncPacks(force = false): Promise<void> {
-    if (this.syncing) {
-      await this.syncing;
-      if (!force) return;
-    }
-    if (this.packsSynced && !force) return;
-    const running = (async () => {
-      this.update({ syncingPacks: true });
-      try {
-        await unwrap(this.commands.syncStickerPacks(this.scopeId));
-        this.packsSynced = true;
-        await this.reloadPacks();
-      } finally {
-        this.update({ syncingPacks: false });
-      }
-    })();
-    this.syncing = running;
-    try {
-      await running;
-    } finally {
-      if (this.syncing === running) this.syncing = null;
-    }
+    await unwrap(this.commands.syncStickerPacks(this.scopeId, force));
   }
 
   async discoverPacks(search: string): Promise<StickerPack[]> {
@@ -227,12 +164,10 @@ export class Library {
 
   async installPack(pack: StickerPack) {
     await unwrap(this.commands.installStickerPack(this.scopeId, pack.coordinate));
-    await this.reloadPacks();
   }
 
   async uninstallPack(pack: StickerPack) {
     await unwrap(this.commands.uninstallStickerPack(this.scopeId, pack.coordinate));
-    await this.reloadPacks();
   }
 
   packLink(pack: StickerPack) {
@@ -289,37 +224,9 @@ export class Library {
     return this.state.sets.some((set) => set.coordinate === coordinate);
   }
 
-  loadSets(): Promise<void> {
-    if (this.state.setsLoaded) return Promise.resolve();
-    this.loadingSets ??= this.reloadSets().finally(() => {
-      this.loadingSets = null;
-    });
-    return this.loadingSets;
-  }
-
-  /** Here only, never the relays. A failure keeps what is on the screen. */
-  async reloadSets() {
-    try {
-      const [sets, installedEmoji] = await Promise.all([
-        unwrap(this.commands.emojiSets(this.scopeId, true, null, null)),
-        unwrap(this.commands.installedCustomEmoji(this.scopeId)),
-      ]);
-      this.update({ sets, installedEmoji, setsLoaded: true });
-    } catch {
-      // Tried again by the next one who asks.
-    }
-  }
-
-  /** The newest sets from the relays, once, or again when `force`d. A search that names an author always reads theirs. */
+  /** The newest sets from the relays, once a session or again when `force`d; an author's whenever the search names one. */
   async syncSets(force: boolean, search: string) {
-    if (namesAuthor(search)) {
-      await unwrap(this.commands.syncEmojiSets(this.scopeId, search.trim()));
-      return;
-    }
-    if (this.setsSynced && !force) return;
-    await unwrap(this.commands.syncEmojiSets(this.scopeId, null));
-    this.setsSynced = true;
-    await this.reloadSets();
+    await unwrap(this.commands.syncEmojiSets(this.scopeId, search, force));
   }
 
   async discoverSets(search: string): Promise<EmojiSet[]> {
@@ -342,43 +249,18 @@ export class Library {
     return unwrap(this.commands.emojiSet(this.scopeId, coordinate));
   }
 
-  /** Installs the version shown, which is also how an update is taken. Says how far it is in `progress`. */
-  async installSet(set: EmojiSet): Promise<EmojiSetInstallResult> {
-    const { coordinate } = set;
-    if (this.installs.has(coordinate)) throw new Error("already installing");
-    const installId = `install-${coordinate}-${Date.now()}`;
-    this.installs.set(coordinate, installId);
-    const start = { completedEmoji: 0, totalEmoji: set.emoji.length, transferredBytes: 0 };
-    this.update({ progress: { ...this.state.progress, [coordinate]: start } });
-    const poll = setInterval(() => {
-      void this.commands.emojiSetInstallProgress(this.scopeId, installId).then((answer) => {
-        if (answer.status !== "ok" || !answer.data || this.installs.get(coordinate) !== installId) return;
-        this.update({ progress: { ...this.state.progress, [coordinate]: answer.data } });
-      });
-    }, progressIntervalMs);
-    try {
-      const result = await unwrap(this.commands.installEmojiSet(this.scopeId, installId, coordinate, set.eventIdHex));
-      await this.reloadSets();
-      return result;
-    } finally {
-      clearInterval(poll);
-      if (this.installs.get(coordinate) === installId) {
-        this.installs.delete(coordinate);
-        const { [coordinate]: _, ...others } = this.state.progress;
-        this.update({ progress: others });
-      }
-    }
+  /** Installs the version shown, which is also how an update is taken. The library says how far it is. */
+  installSet(set: EmojiSet): Promise<EmojiSetInstallResult> {
+    return unwrap(this.commands.installEmojiSet(this.scopeId, set.coordinate, set.eventIdHex));
   }
 
   cancelInstall(coordinate: string) {
-    const installId = this.installs.get(coordinate);
-    if (installId) void this.commands.cancelEmojiSetInstall(this.scopeId, installId);
+    void this.commands.cancelEmojiSetInstall(this.scopeId, coordinate);
   }
 
   async uninstallSet(coordinate: string) {
     await unwrap(this.commands.uninstallEmojiSet(this.scopeId, coordinate));
     this.setPictures.forget(`${coordinate}\n`);
-    await this.reloadSets();
   }
 
   // Emoji set pictures

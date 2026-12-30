@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of MDK v0.19.0: crates/marmot-app/src/emoji_sets.rs.
+// The rules are those of MDK v0.19.0: crates/marmot-app/src/emoji_sets.rs; what the library says, and when the relays
+// are read, those of core/crates/domain/src/api/emoji.rs and conversation/emoji/library.rs.
+import { publicKeyOf } from "../../../features/conversation/messages/bech32";
 import type {
   EmojiSet,
   EmojiSetAsset,
-  EmojiSetInstallProgress,
   EmojiSetInstallResult,
   EmojiSetSyncResult,
   InstalledCustomEmoji,
@@ -17,41 +18,64 @@ import { refused, runtimeError, scopedCommands } from "../scoped";
 
 const notFound = fail({ code: "EmojiSetNotFound" });
 const picture = { mime: "image/png", width: 64, height: 64, frames: 1 };
+/** As `names_author` in core/crates/domain/src/conversation/emoji/library.rs: only a whole `npub` or hex key. */
+function namesAuthor(search: string): boolean {
+  const text = search.trim().toLowerCase();
+  if (text.startsWith("npub1")) return text.length <= 100 && publicKeyOf(text) !== null;
+  return /^[0-9a-f]{64}$/.test(text);
+}
+
+/** As `hosts` in core/crates/domain/src/conversation/emoji/mod.rs. */
+function hostsOf(addresses: (string | null)[]): string[] {
+  const hosts = new Set<string>();
+  for (const address of addresses) {
+    if (!address) continue;
+    try {
+      hosts.add(new URL(address).host);
+    } catch {
+      // Not an address.
+    }
+  }
+  return [...hosts].sort();
+}
+
 const hash = (text: string) => [...text].reduce((sum, letter) => (sum * 31 + (letter.codePointAt(0) ?? 0)) >>> 0, 11).toString(16).padStart(64, "0");
 
 /** What the fake's relays have. "Blobs" has an emoji that cannot be used, and both have a `wave`. */
 function seedSets(): EmojiSet[] {
   const author = fakePeople[1]?.accountIdHex ?? "";
-  const set = (identifier: string, title: string, shortcodes: string[], skipped: EmojiSet["skipped"]): EmojiSet => ({
-    coordinate: `30030:${author}:${identifier}`,
-    kind: 30030,
-    authorPubkeyHex: author,
-    identifier,
-    eventIdHex: hash(identifier),
-    createdAt: 1_772_000_000,
-    title,
-    description: null,
-    imageUrl: identifier === "blobs" ? "https://emoji.example/blobs/cover.png" : null,
-    emoji: shortcodes.map((shortcode) => ({ shortcode, url: `https://emoji.example/${identifier}/${shortcode}.png` })),
-    skipped,
-    skippedCount: skipped.length,
-    installed: null,
-  });
+  const set = (identifier: string, title: string, shortcodes: string[], skipped: EmojiSet["skipped"]): EmojiSet => {
+    const imageUrl = identifier === "blobs" ? "https://emoji.example/blobs/cover.png" : null;
+    const emoji = shortcodes.map((shortcode) => ({ shortcode, url: `https://emoji.example/${identifier}/${shortcode}.png` }));
+    return {
+      coordinate: `30030:${author}:${identifier}`,
+      kind: 30030,
+      authorPubkeyHex: author,
+      identifier,
+      eventIdHex: hash(identifier),
+      createdAt: 1_772_000_000,
+      title,
+      description: null,
+      imageUrl,
+      emoji,
+      hosts: hostsOf([imageUrl, ...emoji.map(({ url }) => url)]),
+      skipped,
+      skippedCount: skipped.length,
+      installed: null,
+    };
+  };
   return [
     set("blobs", "Blobs", ["wave", "blob_cat"], [{ position: 2, shortcode: null, reason: "invalidShortcode" }]),
     set("letters", "Letters", ["wave", "ok"], []),
   ];
 }
 
-interface Install {
-  finish: (cancelled: boolean) => void;
-  progress: EmojiSetInstallProgress;
-}
-
 export const emoji = ((context: FakeContext) => {
   const { inScope } = scopedCommands(context);
+  const { library } = context;
   const accounts = new Map<string, EmojiSet[]>();
-  const installs = new Map<string, Install>();
+  /** How a held install is finished, by the set's coordinate. */
+  const installs = new Map<string, (cancelled: boolean) => void>();
 
   function setsOf(accountIdHex: string): EmojiSet[] {
     const sets = accounts.get(accountIdHex) ?? seedSets();
@@ -114,18 +138,28 @@ export const emoji = ((context: FakeContext) => {
     return all.map((one) => ({ ...one, shortcodeCollision: uses(one.shortcode) > 1 }));
   }
 
+  library.readers.sets = (accountIdHex) => setsOf(accountIdHex).filter((set) => set.installed !== null);
+  library.readers.installedEmoji = installedEmoji;
+
+  /** Says in the library that an install is under way, or no longer. */
+  function said(accountIdHex: string, coordinate: string, total: number | null) {
+    const others = (library.installs.get(accountIdHex) ?? []).filter((install) => install.coordinate !== coordinate);
+    const progress = { completedEmoji: 0, totalEmoji: total ?? 0, transferredBytes: 0 };
+    library.installs.set(accountIdHex, total === null ? others : [...others, { coordinate, progress }]);
+    library.changed(accountIdHex);
+  }
+
   /** Waits while a test holds installs. Answers whether the install was cancelled. */
-  async function underWay(installId: string, total: number): Promise<boolean> {
+  async function underWay(coordinate: string): Promise<boolean> {
     if (!context.installs.held) return false;
     return new Promise((resolve) => {
-      const finish = (cancelled: boolean) => {
-        installs.delete(installId);
+      installs.set(coordinate, (cancelled) => {
+        installs.delete(coordinate);
         resolve(cancelled);
-      };
-      installs.set(installId, { finish, progress: { completedEmoji: 0, totalEmoji: total, transferredBytes: 0 } });
+      });
     });
   }
-  context.installs.onRelease(() => [...installs.values()].forEach(({ finish }) => finish(false)));
+  context.installs.onRelease(() => [...installs.values()].forEach((finish) => finish(false)));
 
   return {
     async emojiSets(scopeId: string, installedOnly: boolean, search: string | null, limit: number | null) {
@@ -147,10 +181,14 @@ export const emoji = ((context: FakeContext) => {
       return inSet<EmojiSet | null>(scopeId, coordinate, false, (set) => ok(set ?? null));
     },
 
-    async syncEmojiSets(scopeId: string, _search: string | null) {
-      return inScope<EmojiSetSyncResult>(scopeId, true, (accountIdHex) =>
-        ok({ discovered: setsOf(accountIdHex).length, updated: 0, complete: true }),
-      );
+    async syncEmojiSets(scopeId: string, search: string, force: boolean) {
+      return inScope<EmojiSetSyncResult | null>(scopeId, true, (accountIdHex) => {
+        const read = { discovered: setsOf(accountIdHex).length, updated: 0, complete: true };
+        if (namesAuthor(search)) return ok(read);
+        if (library.synced.sets.has(scopeId) && !force) return ok(null);
+        library.synced.sets.add(scopeId);
+        return ok(read);
+      });
     },
 
     async fetchEmojiSet(scopeId: string, input: string) {
@@ -170,12 +208,14 @@ export const emoji = ((context: FakeContext) => {
       );
     },
 
-    async installEmojiSet(scopeId: string, installId: string, coordinate: string, expectedEventIdHex: string) {
-      if (installId === "" || installs.has(installId)) return runtimeError("an install needs a name of its own");
+    async installEmojiSet(scopeId: string, coordinate: string, expectedEventIdHex: string) {
+      if (installs.has(coordinate)) return runtimeError("the set is being installed already");
       const shown = inVersion<EmojiSet>(scopeId, coordinate, expectedEventIdHex, (set) => ok(set));
       if (shown.status === "error") return shown;
       const accountIdHex = context.subscriptions.accountOf(scopeId) ?? "";
-      const cancelled = await underWay(installId, shown.data.emoji.length);
+      said(accountIdHex, coordinate, shown.data.emoji.length);
+      const cancelled = await underWay(coordinate);
+      said(accountIdHex, coordinate, null);
       // The account's scope takes its installs with it.
       if (cancelled || context.subscriptions.accountOf(scopeId) === undefined) {
         return fail({ code: "EmojiSetInstallCancelled" });
@@ -189,20 +229,16 @@ export const emoji = ((context: FakeContext) => {
         byteLen: all.length * 1024,
         updateAvailable: false,
       });
+      library.changed(accountIdHex);
       const result: OpenCommandResult<EmojiSetInstallResult> = set
         ? ok({ set, installedCount: all.length, skipped })
         : notFound;
       return result;
     },
 
-    async emojiSetInstallProgress(scopeId: string, installId: string): Promise<OpenCommandResult<EmojiSetInstallProgress | null>> {
+    async cancelEmojiSetInstall(scopeId: string, coordinate: string): Promise<OpenCommandResult<null>> {
       if (context.subscriptions.accountOf(scopeId) === undefined) return refused({ code: "scopeClosed" });
-      return ok(installs.get(installId)?.progress ?? null);
-    },
-
-    async cancelEmojiSetInstall(scopeId: string, installId: string): Promise<OpenCommandResult<null>> {
-      if (context.subscriptions.accountOf(scopeId) === undefined) return refused({ code: "scopeClosed" });
-      installs.get(installId)?.finish(true);
+      installs.get(coordinate)?.(true);
       return ok(null);
     },
 
@@ -210,6 +246,7 @@ export const emoji = ((context: FakeContext) => {
       return inSet<boolean>(scopeId, coordinate, true, (set, accountIdHex) => {
         if (!set?.installed) return ok(false);
         change(accountIdHex, set.coordinate, null);
+        library.changed(accountIdHex);
         return ok(true);
       });
     },
@@ -227,10 +264,6 @@ export const emoji = ((context: FakeContext) => {
         if (set.imageUrl === null) return notFound;
         return ok({ setCoordinate: set.coordinate, shortcode: null, ...picture, pictureId: hash(set.imageUrl) });
       });
-    },
-
-    async installedCustomEmoji(scopeId: string) {
-      return inScope<InstalledCustomEmoji[]>(scopeId, false, (accountIdHex) => ok(installedEmoji(accountIdHex)));
     },
 
     async readInstalledCustomEmoji(scopeId: string, coordinate: string, shortcode: string) {

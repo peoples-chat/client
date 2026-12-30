@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13786,
+  "fakeLines": 13902,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -308,7 +308,6 @@
       "src/features/conversation/previews/fixtures.ts",
       "src/features/emoji/EmojiSets.tsx",
       "src/features/emoji/StickerPacks.tsx",
-      "src/features/emoji/rules.ts",
       "src/features/invites/invited.ts",
       "src/features/onboarding/InvitedHeader.tsx",
       "src/features/onboarding/setup/fakeSource.ts",
@@ -333,7 +332,6 @@
     "polling": [
       "src/backend/uploads.ts",
       "src/features/conversation/attach/outgoing.ts",
-      "src/features/emoji/library.ts",
       "src/features/radio/RadioLog.tsx",
       "src/features/search/SharedMediaLibrary.tsx",
       "src/features/settings/account/RemoteSigner.tsx"

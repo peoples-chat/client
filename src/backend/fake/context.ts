@@ -24,6 +24,7 @@ import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
 import type { FakeDevicesState } from "./devices";
 import type { FakeGroupState } from "./groups";
+import type { FakeLibraryState } from "./library";
 import type { FakeNetworkState } from "./network";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRemoteSignerState } from "./remoteSigners";
@@ -53,6 +54,8 @@ export interface FakeContext {
   calling: FakeCallState;
   /** The accounts' one-time invites on this device (areas/invites.ts). */
   invites: FakeInviteState;
+  /** Each account's library of sticker packs and emoji sets, which the page follows (areas/stickers.ts). */
+  library: FakeLibraryState;
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
   /**

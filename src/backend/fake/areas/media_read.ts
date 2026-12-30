@@ -205,13 +205,20 @@ export const media_read = ((context: FakeContext) => {
     if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
     const now = next(levels.get(accountIdHex) ?? defaults);
     levels.set(accountIdHex, now);
-    emit("attachmentPermissionChanged", {});
+    permissionChanged();
     return ok(now);
   }
 
   /** The fake's connection is Wi-Fi, as a computer's. */
   const allows = (accountIdHex: string, type: MediaAutoDownloadType) =>
     online && (levels.get(accountIdHex) ?? defaults)[type] !== "never";
+  context.library.readers.images = (accountIdHex) => allows(accountIdHex, "image");
+
+  /** As the core's bridge tells it once it carried out a change: the page, and the libraries. */
+  function permissionChanged() {
+    emit("attachmentPermissionChanged", {});
+    context.library.changed();
+  }
 
   return {
     async attachmentLocalAssets(
@@ -432,7 +439,7 @@ export const media_read = ((context: FakeContext) => {
           return refused(invalid("invalid attachment download policy"));
         }
         policies.set(accountIdHex, { ...policy, automatic: true });
-        emit("attachmentPermissionChanged", {});
+        permissionChanged();
         return ok(null);
       });
     },
@@ -440,11 +447,6 @@ export const media_read = ((context: FakeContext) => {
     async mediaAutoDownload(scopeId: string): Promise<OpenCommandResult<MediaAutoDownloadLevels>> {
       const accountIdHex = subscriptions.accountOf(scopeId);
       return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(levels.get(accountIdHex) ?? defaults);
-    },
-
-    async mediaAutoDownloadsNow(scopeId: string, mediaType: MediaAutoDownloadType): Promise<OpenCommandResult<boolean>> {
-      const accountIdHex = subscriptions.accountOf(scopeId);
-      return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(allows(accountIdHex, mediaType));
     },
 
     async setMediaAutoDownload(scopeId: string, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel) {
@@ -458,7 +460,7 @@ export const media_read = ((context: FakeContext) => {
     async setMediaConnectivity(connected: boolean): Promise<OpenCommandResult<null>> {
       if (online !== connected) {
         online = connected;
-        emit("attachmentPermissionChanged", {});
+        permissionChanged();
       }
       return ok(null);
     },

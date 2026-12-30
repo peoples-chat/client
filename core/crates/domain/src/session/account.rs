@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use super::Around;
 use crate::{
     calls::CallSlot,
-    emoji::installs::EmojiInstalls,
+    emoji::{installs::EmojiInstalls, library::LibrarySlot},
     ipc::{U64Text, redact},
     media::{read::ScopeAttachments, write::outbox::OutboxSlot},
     messages::{DraftRevisions, SendOrder},
@@ -58,6 +58,8 @@ pub struct AccountScope {
     sends: SendOrder,
     pictures: HeldPictures,
     emoji_installs: EmojiInstalls,
+    /// The account's sticker packs and emoji sets, once something asked for them. See emoji/library.rs.
+    library: LibrarySlot,
     attachments: ScopeAttachments,
     /// The account's media messages on their way (#1080), once something asked for them. See media/write/outbox.rs.
     outbox: OutboxSlot,
@@ -102,6 +104,7 @@ impl AccountScope {
             sends: SendOrder::default(),
             pictures: HeldPictures::default(),
             emoji_installs: EmojiInstalls::default(),
+            library: LibrarySlot::default(),
             attachments: ScopeAttachments::default(),
             outbox: OutboxSlot::default(),
             radio: RadioSlot::default(),
@@ -132,6 +135,10 @@ impl AccountScope {
 
     pub fn emoji_installs(&self) -> &EmojiInstalls {
         &self.emoji_installs
+    }
+
+    pub fn library(&self) -> &LibrarySlot {
+        &self.library
     }
 
     pub fn attachments(&self) -> &ScopeAttachments {

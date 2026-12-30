@@ -341,7 +341,7 @@ impl Kit {
 
     /// The core's bridge that grants automatic downloads, as `Core::start` starts it. Answers with how often the core
     /// said that the permission changed.
-    fn start_policy(&self) -> Arc<Mutex<usize>> {
+    pub(super) fn start_policy(&self) -> Arc<Mutex<usize>> {
         let policy = self.core.attachments().clone();
         tokio::spawn(follow(self.owner.clone(), policy.bridge.clone()));
         self.permission_told.clone()
@@ -616,9 +616,10 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     kit.until_state(&image, "ready").await;
     let refused = kit.automatic(video.clone()).await.expect("an answer");
     assert_eq!(refused["newlyQueued"], false, "the user chose never");
-    let now = |kind| media_auto_downloads_now(kit.core(), kit.id(), kind);
-    assert!(now(MediaAutoDownloadType::Image).await.expect("an answer"));
-    assert!(!now(MediaAutoDownloadType::Video).await.expect("an answer"));
+    let account = &kit.scope.account().account_id_hex;
+    let now = |kind| policy.auto_download.allows_now(account, kind);
+    assert!(now(MediaAutoDownloadType::Image));
+    assert!(!now(MediaAutoDownloadType::Video));
     let reference = kit.asset(&image).await["reference"].clone();
     let path = kit.address(
         &image,
@@ -656,10 +657,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
         .await
         .expect("told");
     until(|| async { policy.bridge.is_reconciled() }).await;
-    assert!(
-        !now(MediaAutoDownloadType::Image).await.expect("an answer"),
-        "no connection"
-    );
+    assert!(!now(MediaAutoDownloadType::Image), "no connection");
     let levels = reset_media_auto_download(kit.core(), kit.id());
     assert_eq!(wire(levels.await)["video"], "wifiOnly");
     let levels = media_auto_download(kit.core(), kit.id());
@@ -1225,7 +1223,6 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
         code(page.await),
         code(version.await),
         code(media_auto_download(kit.core(), kit.id()).await),
-        code(media_auto_downloads_now(kit.core(), kit.id(), MediaAutoDownloadType::Image).await),
         code(attachment_download_policy(kit.core(), kit.id()).await),
         code(attachment_handoff_progress(kit.core(), kit.id(), "a".into()).await),
     ] {
