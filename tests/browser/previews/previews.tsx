@@ -18,10 +18,10 @@ import type { FakeEvent } from "../../../src/backend/fake/conversations";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { useMessageActions } from "../../../src/features/conversation/messages/actions";
-import { para, tokens } from "../../../src/features/conversation/messages/fixtures";
+import { autolink, para, text, tokens } from "../../../src/features/conversation/messages/fixtures";
 import { Message } from "../../../src/features/conversation/messages/Message";
 import { loadedIn } from "../../../src/features/conversation/messages/rules";
-import { autolink, plainMessages, previewMessages } from "../../../src/features/conversation/previews/fixtures";
+import { plainMessages, previewMessages } from "../../../src/features/conversation/previews/fixtures";
 import { usePreviewPart } from "../../../src/features/conversation/previews/usePreviewPart";
 import { Timeline } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
@@ -49,7 +49,7 @@ const slow = (): FakeEvent[] => [
       sender: fakePeople[1]?.accountIdHex ?? "",
       direction: "received",
       plaintext: "https://example.com/slow-picture",
-      contentTokens: tokens(para(autolink("https://example.com/slow-picture"))),
+      body: tokens(para(autolink("https://example.com/slow-picture"))),
     },
   },
 ];
@@ -62,7 +62,7 @@ const things = (): FakeEvent[] =>
       sender: fakePeople[from]?.accountIdHex ?? "",
       direction: from === 0 ? "sent" : "received",
       plaintext: words + link,
-      contentTokens: tokens(para({ type: "text", content: words }, autolink(link))),
+      body: tokens(para(text(words), autolink(link))),
     },
   }));
 const sets = { cards: previewMessages, plain: plainMessages, slow, things };

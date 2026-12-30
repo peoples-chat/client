@@ -135,12 +135,7 @@ test("Message info shows no key (1.5.8)", async ({ page }, testInfo) => {
   await page.evaluate(() => {
     const [, ana] = window.people;
     const content = "Are you coming?";
-    const contentTokens = {
-      blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-      truncated: false,
-      blankLinesBefore: [0],
-    };
-    window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: content, contentTokens } });
+    window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: content } });
   });
   const message = page.getByTestId("action-row").filter({ hasText: "Are you coming?" });
   await message.getByTestId("bubble").click({ button: "right" });

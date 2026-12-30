@@ -155,7 +155,7 @@ function Bubble({
 }: MessageProps & { kind: BubbleKind }) {
   const t = useT();
   const { timeline: row } = message;
-  const markdown = useMarkdown(row.contentTokens, identities);
+  const markdown = useMarkdown(row.body, identities);
   const mine = isMine(row, ownAccountIdHex);
   const state = deliveryState(row, ownAccountIdHex);
   const agent = useMemo(() => (kind === "agentActivity" ? agentEvent(row, t) : null), [kind, row, t]);

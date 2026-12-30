@@ -38,14 +38,9 @@ async function write(page: Page, own: string, other: string, change: Record<stri
   await page.evaluate(
     ([mine, theirs, more]) => {
       const [self, ana] = window.people;
-      const tokens = (content: string) => ({
-        blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-        truncated: false,
-        blankLinesBefore: [0],
-      });
-      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs, contentTokens: tokens(theirs) } });
+      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs } });
       window.fake.receiveEvent(window.group, {
-        timeline: { sender: self, direction: "sent", plaintext: mine, contentTokens: tokens(mine), ...more },
+        timeline: { sender: self, direction: "sent", plaintext: mine, ...more },
       });
     },
     [own, other, change] as const,
@@ -113,7 +108,6 @@ test("Message info shows the bubble, Sent, Received, when it disappears and who 
       timeline: {
         sender: ana,
         plaintext: content,
-        contentTokens: { blocks: [{ type: "paragraph", inlines: [{ type: "text", content }] }], truncated: false, blankLinesBefore: [0] },
         timelineAt: at - 120,
         receivedAt: at - 60,
         retentionSeconds: 7 * 86_400,

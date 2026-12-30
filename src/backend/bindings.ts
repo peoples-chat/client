@@ -2242,6 +2242,81 @@ export type BlockedUser = {
 	createdAtMs: number,
 };
 
+export type BodyBlock = BodyBlock_Serialize | BodyBlock_Deserialize;
+
+export type BodyBlock_Deserialize = { type: "paragraph"; runs: BodyRun_Deserialize[] } | 
+/**  `level` is 1, 2 or 3. */
+{ type: "heading"; level: number; runs: BodyRun_Deserialize[] } | { type: "code"; text: string; language?: string | null } | { type: "quote"; blocks: BodyBlock_Deserialize[] } | { type: "list"; items: BodyListItem_Deserialize[]; tight: boolean } | { type: "rule" };
+
+export type BodyBlock_Serialize = { type: "paragraph"; runs: BodyRun_Serialize[] } | 
+/**  `level` is 1, 2 or 3. */
+{ type: "heading"; level: number; runs: BodyRun_Serialize[] } | { type: "code"; text: string; language: string | null } | { type: "quote"; blocks: BodyBlock_Serialize[] } | { type: "list"; items: BodyListItem_Serialize[]; tight: boolean } | { type: "rule" };
+
+export type BodyListItem = BodyListItem_Serialize | BodyListItem_Deserialize;
+
+export type BodyListItem_Deserialize = {
+	marker: BodyMarker,
+	blocks: BodyBlock_Deserialize[],
+};
+
+export type BodyListItem_Serialize = {
+	marker: BodyMarker,
+	blocks: BodyBlock_Serialize[],
+};
+
+export type BodyMarker = { type: "bullet" } | 
+/**  `label` is the number with its "." or ")". */
+{ type: "ordered"; label: string } | { type: "task"; done: boolean };
+
+/**  What the text of a run is. */
+export type BodyPart = 
+/**  The text as it is. */
+{ type: "text" } | 
+/**
+ *  Somebody or something named by a key. The text is the beginning and end of the key, for when the page knows no
+ *  name. `at`: written as a mention, with "@" before it.
+ */
+{ type: "mention"; entity: MarkdownNostrEntity; at: boolean } | 
+/**  A moment, which the page writes. The text is the moment as the message has it. */
+{ type: "moment"; unixSeconds: string; style: MarkdownTimestampStyle } | 
+/**  A picture without a description: the page writes its word for one. The text is empty. */
+{ type: "imageLabel" };
+
+/**  A piece of text with one look. */
+export type BodyRun = BodyRun_Serialize | BodyRun_Deserialize;
+
+/**  A piece of text with one look. */
+export type BodyRun_Deserialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  Behind it, as of code. */
+	shaded: boolean,
+	/**  The link is a picture's: it is named and never loaded. */
+	imageLink: boolean,
+	/**  Its place in the body's `links`. */
+	link?: number | null,
+	part: BodyPart,
+};
+
+/**  A piece of text with one look. */
+export type BodyRun_Serialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  Behind it, as of code. */
+	shaded: boolean,
+	/**  The link is a picture's: it is named and never loaded. */
+	imageLink: boolean,
+	/**  Its place in the body's `links`. */
+	link: number | null,
+	part: BodyPart,
+};
+
 /**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
 export type CachedIdentity = CachedIdentity_Serialize | CachedIdentity_Deserialize;
 
@@ -5539,6 +5614,28 @@ export type LegalView_Serialize =
 /**  No country, or no legal bands for it in the list. */
 { kind: "unknown" };
 
+export type LinkAction = LinkAction_Serialize | LinkAction_Deserialize;
+
+export type LinkAction_Deserialize = { type: "openProfile"; npub: string } | { type: "openChat"; groupIdHex: string } | 
+/**  Leaves the app: the person is asked first, and shown where it leads. */
+{ type: "confirmExternal"; 
+/**  None for an address without a host, as of mail. */
+host?: LinkHost | null; 
+/**  The address, the middle left out when it is long. */
+shownUrl: string } | 
+/**  Leads nowhere the app goes: it is drawn as text. */
+{ type: "blocked" };
+
+export type LinkAction_Serialize = { type: "openProfile"; npub: string } | { type: "openChat"; groupIdHex: string } | 
+/**  Leaves the app: the person is asked first, and shown where it leads. */
+{ type: "confirmExternal"; 
+/**  None for an address without a host, as of mail. */
+host: LinkHost | null; 
+/**  The address, the middle left out when it is long. */
+shownUrl: string } | 
+/**  Leads nowhere the app goes: it is drawn as text. */
+{ type: "blocked" };
+
 /**  How many of the chats a linked device is to be added to are left. On the new device: those it has yet to join. */
 export type LinkChatProgress = {
 	slotIdHex: string,
@@ -5548,6 +5645,13 @@ export type LinkChatProgress = {
 	/**  The approver's chats that take no device of the account, left out of `total` (MDK v0.20.0). */
 	closed: number,
 };
+
+/**  The host a link leads to, as a person is told it. */
+export type LinkHost = { type: "plain"; host: string } | 
+/**  In letters of another script, which can look like another host: said so. */
+{ type: "idn"; shown: string } | 
+/**  The same, and what is shown is not what the address has: both are said. */
+{ type: "idnRaw"; shown: string; raw: string };
 
 /**  The system opened the app with a link. `takeOpenedLink` has it. */
 export type LinkOpened = Record<string, never>;
@@ -5599,8 +5703,8 @@ export type LinkPreviewSettings_Serialize = {
 
 /**  What a card shows for a link. */
 export type LinkPreview_Deserialize = {
-	/**  The link of the message the card opens. */
-	url: string,
+	/**  The link of the message the card opens, with what pressing the card does. */
+	link: LinkTarget_Deserialize,
 	/**  Without `www.`. */
 	host?: string | null,
 	title?: string | null,
@@ -5611,14 +5715,35 @@ export type LinkPreview_Deserialize = {
 
 /**  What a card shows for a link. */
 export type LinkPreview_Serialize = {
-	/**  The link of the message the card opens. */
-	url: string,
+	/**  The link of the message the card opens, with what pressing the card does. */
+	link: LinkTarget_Serialize,
 	/**  Without `www.`. */
 	host: string | null,
 	title: string | null,
 	summary: string | null,
 	/**  For the `avatar` scheme's `picture` path: the web view loads nothing from the network. */
 	imageUrl: string | null,
+};
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget = LinkTarget_Serialize | LinkTarget_Deserialize;
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget_Deserialize = {
+	/**  The address, as copying the link gives it. */
+	url: string,
+	action: LinkAction_Deserialize,
+	/**  Its host with path and query, the middle left out when it is long. */
+	display: string,
+};
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget_Serialize = {
+	/**  The address, as copying the link gives it. */
+	url: string,
+	action: LinkAction_Serialize,
+	/**  Its host with path and query, the middle left out when it is long. */
+	display: string,
 };
 
 /**  One of the account's own devices. Never another account's. Times are Unix seconds. */
@@ -5780,92 +5905,12 @@ export type LockErrorCode =
 /**  The choice could not be written. Nothing changed. */
 "notSaved";
 
-export type MarkdownAlignment = "none" | "left" | "center" | "right";
-
-export type MarkdownAutolinkKind = "uri" | "email" | 
-/**  Text that starts with `www.`: opens as `https://`. */
-"www";
-
-export type MarkdownBlock = MarkdownBlock_Serialize | MarkdownBlock_Deserialize;
-
-export type MarkdownBlock_Deserialize = { type: "paragraph"; inlines: MarkdownInline_Deserialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Deserialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Deserialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Deserialize[]; rows: MarkdownTableCell_Deserialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Deserialize[]; open: boolean; body: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] };
-
-export type MarkdownBlock_Serialize = { type: "paragraph"; inlines: MarkdownInline_Serialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Serialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Serialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Serialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Serialize[]; rows: MarkdownTableCell_Serialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Serialize[]; open: boolean; body: MarkdownBlock_Serialize[]; blankLinesBefore: number[] };
-
-export type MarkdownCodeBlockKind = "indented" | "fenced";
-
-export type MarkdownDocument = MarkdownDocument_Serialize | MarkdownDocument_Deserialize;
-
-export type MarkdownDocument_Deserialize = {
-	blocks: MarkdownBlock_Deserialize[],
-	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
-	truncated: boolean,
-	/**  Blank lines in the source before each block. */
-	blankLinesBefore: number[],
-};
-
-export type MarkdownDocument_Serialize = {
-	blocks: MarkdownBlock_Serialize[],
-	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
-	truncated: boolean,
-	/**  Blank lines in the source before each block. */
-	blankLinesBefore: number[],
-};
-
-export type MarkdownInline = MarkdownInline_Serialize | MarkdownInline_Deserialize;
-
-export type MarkdownInline_Deserialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Deserialize[] } | { type: "strong"; children: MarkdownInline_Deserialize[] } | { type: "strikethrough"; children: MarkdownInline_Deserialize[] } | { type: "link"; dest: string; title?: string | null; children: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title?: string | null; alt: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
-/**  The screens write it in the user's language and time zone. */
-{ type: "timestamp"; 
-/**  Text: it can be any 64-bit number. */
-unixSeconds: string; style: MarkdownTimestampStyle };
-
-export type MarkdownInline_Serialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Serialize[] } | { type: "strong"; children: MarkdownInline_Serialize[] } | { type: "strikethrough"; children: MarkdownInline_Serialize[] } | { type: "link"; dest: string; title: string | null; children: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title: string | null; alt: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
-/**  The screens write it in the user's language and time zone. */
-{ type: "timestamp"; 
-/**  Text: it can be any 64-bit number. */
-unixSeconds: string; style: MarkdownTimestampStyle };
-
-export type MarkdownLinkDestinationKind = "web" | "contact" | "app" | "nostr" | "relative" | "unknown" | "dangerous" | "sensitive";
-
-export type MarkdownListItem = MarkdownListItem_Serialize | MarkdownListItem_Deserialize;
-
-export type MarkdownListItem_Deserialize = {
-	blocks: MarkdownBlock_Deserialize[],
-	/**  Absent for an item that is no task. */
-	checked?: boolean | null,
-	blankLinesBefore: number[],
-};
-
-export type MarkdownListItem_Serialize = {
-	blocks: MarkdownBlock_Serialize[],
-	/**  Absent for an item that is no task. */
-	checked: boolean | null,
-	blankLinesBefore: number[],
-};
-
-export type MarkdownListKind = 
-/**  `marker` is "-", "*" or "+". */
-{ type: "bullet"; marker: string } | 
-/**  `delimiter` is "." or ")". */
-{ type: "ordered"; start: number; delimiter: string };
-
 export type MarkdownNostrEntity = {
 	hrp: MarkdownNostrHrp,
 	bech32: string,
 };
 
 export type MarkdownNostrHrp = "npub" | "note" | "nevent" | "nprofile" | "naddr" | "nrelay";
-
-export type MarkdownTableCell = MarkdownTableCell_Serialize | MarkdownTableCell_Deserialize;
-
-export type MarkdownTableCell_Deserialize = {
-	inlines: MarkdownInline_Deserialize[],
-};
-
-export type MarkdownTableCell_Serialize = {
-	inlines: MarkdownInline_Serialize[],
-};
 
 export type MarkdownTimestampStyle = "shortTime" | "longTime" | "shortDate" | "longDate" | 
 /**  The style of a timestamp that names none. */
@@ -6068,6 +6113,41 @@ export type MeshContactsView = {
 	/**  `meshcore` or `meshtastic`. */
 	mesh: string,
 	contacts: number,
+};
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody = MessageBody_Serialize | MessageBody_Deserialize;
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody_Deserialize = {
+	/**  None of them: there is nothing of Markdown to see, and the text is shown as it is. */
+	blocks: BodyBlock_Deserialize[],
+	/**  Not everything is shown: the text was cut, by MDK or by the bounds here. */
+	truncated: boolean,
+	/**  MDK read the text as a chat message's and found something in it. */
+	parsed: boolean,
+	/**  The links of the runs, each once, in the order they are first shown. A run names its link by its place here. */
+	links: LinkTarget_Deserialize[],
+	/**  The web links that may get a preview, in reading order. Nothing in code is one, and no picture's address. */
+	previewLinks: string[],
+	/**  The first public event the message names. */
+	previewReference?: PreviewReference_Deserialize | null,
+};
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody_Serialize = {
+	/**  None of them: there is nothing of Markdown to see, and the text is shown as it is. */
+	blocks: BodyBlock_Serialize[],
+	/**  Not everything is shown: the text was cut, by MDK or by the bounds here. */
+	truncated: boolean,
+	/**  MDK read the text as a chat message's and found something in it. */
+	parsed: boolean,
+	/**  The links of the runs, each once, in the order they are first shown. A run names its link by its place here. */
+	links: LinkTarget_Serialize[],
+	/**  The web links that may get a preview, in reading order. Nothing in code is one, and no picture's address. */
+	previewLinks: string[],
+	/**  The first public event the message names. */
+	previewReference: PreviewReference_Serialize | null,
 };
 
 /**
@@ -7195,6 +7275,23 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
+};
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference = PreviewReference_Serialize | PreviewReference_Deserialize;
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference_Deserialize = {
+	/**  Bare and in lower case. */
+	reference: string,
+	viewer: LinkTarget_Deserialize,
+};
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference_Serialize = {
+	/**  Bare and in lower case. */
+	reference: string,
+	viewer: LinkTarget_Serialize,
 };
 
 /**  What became of a protected copy and its password. */
@@ -8730,7 +8827,8 @@ export type TimelineMessageRecord_Deserialize = {
 	sender: string,
 	/**  The text after the accepted edits, with its Markdown. */
 	plaintext: string,
-	contentTokens: MarkdownDocument_Deserialize,
+	/**  What a bubble draws of the text: made safe, bounded, and each link with what pressing it does. */
+	body: MessageBody_Deserialize,
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
@@ -8780,7 +8878,8 @@ export type TimelineMessageRecord_Serialize = {
 	sender: string,
 	/**  The text after the accepted edits, with its Markdown. */
 	plaintext: string,
-	contentTokens: MarkdownDocument_Serialize,
+	/**  What a bubble draws of the text: made safe, bounded, and each link with what pressing it does. */
+	body: MessageBody_Serialize,
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
@@ -8834,7 +8933,8 @@ export type TimelineReplyPreview_Deserialize = {
 	replyToMessageIdHex?: string | null,
 	sender: string,
 	plaintext: string,
-	contentTokens: MarkdownDocument_Deserialize,
+	/**  What a bubble draws of the text. */
+	body: MessageBody_Deserialize,
 	kind: number,
 	sticker?: StickerRef | null,
 	media: MediaAttachmentOutcome_Deserialize[],
@@ -8851,7 +8951,8 @@ export type TimelineReplyPreview_Serialize = {
 	replyToMessageIdHex: string | null,
 	sender: string,
 	plaintext: string,
-	contentTokens: MarkdownDocument_Serialize,
+	/**  What a bubble draws of the text. */
+	body: MessageBody_Serialize,
 	kind: number,
 	sticker: StickerRef | null,
 	media: MediaAttachmentOutcome_Serialize[],

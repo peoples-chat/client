@@ -148,7 +148,7 @@ fn links(urls: &[&str]) -> Vec<String> {
 
 fn loaded(load: LinkPreviewLoad) -> LinkPreview {
     match load {
-        LinkPreviewLoad::Loaded { preview } => preview,
+        LinkPreviewLoad::Loaded { preview } => *preview,
         _ => panic!("no preview"),
     }
 }
@@ -167,7 +167,12 @@ async fn a_page_is_read_after_its_redirects_with_no_cookie_and_html_asked_for() 
             .preview(&links(&["https://www.site.example/start"]), true)
             .await,
     );
-    assert_eq!(preview.url, "https://www.site.example/start");
+    assert_eq!(preview.link.url, "https://www.site.example/start");
+    // The card opens the link as the link in the text does: after asking, with the host said.
+    assert!(matches!(
+        preview.link.action,
+        crate::conversation::LinkAction::ConfirmExternal { .. }
+    ));
     assert_eq!(preview.host.as_deref(), Some("site.example"));
     assert_eq!(preview.title.as_deref(), Some("An & example"));
     assert_eq!(preview.summary.as_deref(), Some("What it is about"));
@@ -305,7 +310,7 @@ async fn the_first_link_that_may_be_fetched_is_previewed_with_white_noise_limits
         "https://other.example/second",
     ]);
     let preview = loaded(previews.preview(&candidates, true).await);
-    assert_eq!(preview.url, "https://site.example/chosen");
+    assert_eq!(preview.link.url, "https://site.example/chosen");
     {
         let asked = asked.lock().unwrap();
         assert_eq!(asked.len(), 1);

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/conversions/common.rs (markdown_content_tokens).
-//! Which messages have Markdown. The parsing and its bounds are the crate pc-rules (`markdown` there), whose items
-//! this module names again.
+//! Which messages have Markdown, and what a bubble draws of it. The parsing, the body and their bounds are the crate
+//! pc-rules (`markdown`, `message_body` and `link_policy` there), whose items this module names again.
 
+pub use pc_rules::link_policy::{LinkAction, LinkHost, LinkTarget, link_target};
 pub use pc_rules::markdown::*;
+pub use pc_rules::message_body::{
+    BodyBlock, BodyListItem, BodyMarker, BodyPart, BodyRun, MessageBody, PreviewReference,
+};
 
 /// The Markdown of chat text: kind 9 and thread messages. Other kinds show their own content and have none.
 pub fn markdown_content_tokens(
@@ -16,6 +20,11 @@ pub fn markdown_content_tokens(
     } else {
         MarkdownDocument::default()
     }
+}
+
+/// What a bubble draws of a message's text: nothing of any but chat text.
+pub fn message_body(kind: u64, tags: &[Vec<String>], plaintext: &str) -> MessageBody {
+    pc_rules::message_body::message_body(&markdown_content_tokens(kind, tags, plaintext))
 }
 
 #[cfg(test)]

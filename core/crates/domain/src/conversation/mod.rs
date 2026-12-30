@@ -17,10 +17,11 @@ mod timeline;
 mod window;
 
 pub use markdown::{
+    BodyBlock, BodyListItem, BodyMarker, BodyPart, BodyRun, LinkAction, LinkHost, LinkTarget,
     MarkdownAlignment, MarkdownAutolinkKind, MarkdownBlock, MarkdownCodeBlockKind,
     MarkdownDocument, MarkdownInline, MarkdownLinkDestinationKind, MarkdownListItem,
     MarkdownListKind, MarkdownNostrEntity, MarkdownNostrHrp, MarkdownTableCell,
-    MarkdownTimestampStyle, parse_markdown_document,
+    MarkdownTimestampStyle, MessageBody, PreviewReference, parse_markdown_document,
 };
 pub use media::{
     EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference,

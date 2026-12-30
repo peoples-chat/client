@@ -59,11 +59,6 @@ async function receive(page: Page, text: string, files: string[] = []) {
           sender: ana,
           plaintext: content,
           media,
-          contentTokens: {
-            blocks: content === "" ? [] : [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-            truncated: false,
-            blankLinesBefore: content === "" ? [] : [0],
-          },
         },
       });
     },

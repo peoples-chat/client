@@ -87,7 +87,7 @@ function Runs({ runs }: { runs: Run[] }) {
     group.link === undefined ? (
       group.runs.map((run, at) => <RunView key={`${index}.${at}`} run={run} />)
     ) : (
-      <MessageLink key={index} url={group.link} className={group.runs[0]?.mention ? "md-mention" : "md-link"}>
+      <MessageLink key={index} link={group.link} className={group.runs[0]?.mention ? "md-mention" : "md-link"}>
         {group.runs.map((run, at) => (
           <RunView key={at} run={run} />
         ))}
@@ -97,8 +97,8 @@ function Runs({ runs }: { runs: Run[] }) {
 }
 
 /** What belongs to one link is one link, whatever its looks. Two mentions beside each other are two. */
-function groups(runs: Run[]): { link: string | undefined; runs: Run[] }[] {
-  const out: { link: string | undefined; runs: Run[] }[] = [];
+function groups(runs: Run[]): { link: Run["link"]; runs: Run[] }[] {
+  const out: { link: Run["link"]; runs: Run[] }[] = [];
   for (const run of runs) {
     const last = out.at(-1);
     if (last && last.link === run.link && !run.mention) last.runs.push(run);

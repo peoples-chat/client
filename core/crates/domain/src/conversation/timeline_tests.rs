@@ -19,8 +19,8 @@ pub(in crate::conversation) fn record(id: &str) -> app::TimelineMessageRecord {
 
 /// The row as it is without a cache.
 fn fresh(row: &app::TimelineMessageRecord, trusted: bool) -> TimelineMessageRecord {
-    let tokens = markdown_content_tokens(row.kind, &row.tags, &row.plaintext);
-    presented(row, trusted, tokens, sticker(row))
+    let body = message_body(row.kind, &row.tags, &row.plaintext);
+    presented(row, trusted, body, sticker(row))
 }
 
 fn wire(row: &TimelineMessageRecord) -> Value {
@@ -103,10 +103,7 @@ fn a_row_is_named_as_marmotkits_and_in_camel_case() {
         value["edit"],
         json!({ "editCount": 2, "latestEditMessageIdHex": "edit", "editedAt": 5 })
     );
-    assert_eq!(
-        value["contentTokens"]["blocks"][0]["inlines"][0]["type"],
-        "strong"
-    );
+    assert_eq!(value["body"]["blocks"][0]["runs"][0]["bold"], true);
     assert_eq!(value["deletionSource"], "unknown");
     for absent in ["media_json", "mediaJson", "reactions"] {
         assert!(value.get(absent).is_none(), "{absent}");
@@ -145,10 +142,7 @@ fn a_reply_keeps_what_it_quotes_with_its_own_epoch() {
     assert_eq!(value["invalidationStatus"], "LosingBranch");
     assert_eq!(value["media"][0]["reference"]["fileName"], "clip.mp4");
     assert_eq!(value["media"][0]["reference"]["sourceEpoch"], "3");
-    assert_eq!(
-        value["contentTokens"]["blocks"][0]["inlines"][1]["type"],
-        "strong"
-    );
+    assert_eq!(value["body"]["blocks"][0]["runs"][1]["bold"], true);
 }
 
 #[test]
@@ -193,7 +187,7 @@ fn only_what_mdk_recorded_is_a_change_of_the_group() {
     assert_eq!(untrusted["groupSystem"], Value::Null);
     assert_eq!(untrusted["tags"], json!([]));
     assert_eq!(untrusted["plaintext"], row.plaintext.as_str());
-    assert_eq!(untrusted["contentTokens"]["blocks"], json!([]));
+    assert_eq!(untrusted["body"]["blocks"], json!([]));
     let trusted = wire(&fresh(&row, true));
     assert_eq!(trusted["groupSystem"]["systemType"], "admin_added");
     assert_eq!(
@@ -453,7 +447,7 @@ fn nothing_private_is_in_debug_output() {
     let shown = fresh(&row, false);
     let text = format!(
         "{shown:?} {:?} {:?} {:?}",
-        shown.reply_preview, shown.content_tokens, shown.thread
+        shown.reply_preview, shown.body, shown.thread
     );
     assert!(
         !text.contains("PRIVATE") && !text.contains("original"),

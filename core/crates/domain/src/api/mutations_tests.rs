@@ -446,8 +446,8 @@ async fn messages_are_searched_and_paged() {
     let found = all["messages"].as_array().expect("messages");
     let texts: Vec<_> = found.iter().map(|row| &row["plaintext"]).collect();
     assert_eq!(texts, ["first needle", "second **needle**"]);
-    let inlines = &found[1]["contentTokens"]["blocks"][0]["inlines"];
-    assert_eq!(inlines[1]["type"], "strong");
+    let runs = &found[1]["body"]["blocks"][0]["runs"];
+    assert_eq!(runs[1]["bold"], true);
 
     let last = wire(
         kit.search(json!({ "groupIdHex": group, "search": "needle", "limit": 1 }))

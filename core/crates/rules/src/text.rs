@@ -9,17 +9,14 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use nostr::prelude::{PublicKey, ToBech32};
 use url::{Host, Url};
 
-use crate::chars::{is_invisible, keeps_text};
+use crate::chars::is_invisible;
 use crate::hosts::is_non_public_v4;
+use crate::shown_text::text_run as strip_unsafe;
 
 pub const MAX_NAME_LENGTH: usize = 80;
 pub const MAX_GROUP_NAME_LENGTH: usize = 100;
 pub const MAX_REACTION_LENGTH: usize = 8;
 pub const MAX_IMAGE_URL_LENGTH: usize = 2048;
-
-fn strip_unsafe(raw: &str) -> String {
-    raw.chars().filter(|c| keeps_text(*c)).collect()
-}
 
 /// At most `max` characters. White Noise counts what a reader sees as one character (a grapheme) and caps the scalars
 /// at eight times that; without a grapheme table this counts scalars, which is never longer.

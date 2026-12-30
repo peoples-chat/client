@@ -8,7 +8,7 @@ import { t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import type { ComposerSource, Editing } from "../composer/Composer";
 import { canonical, displayed, type MentionText, picked, reconciled, trimmed } from "../composer/mentions";
-import { plainDocument } from "../composer/optimistic";
+import { plainMessageBody } from "../messages/plainBody";
 import { admitsText, sizeNotice, textOverage } from "../composer/sizeLimit";
 import type { Composing } from "../composer/useComposer";
 import type { ActionModel } from "./model";
@@ -103,7 +103,7 @@ export function useEditing(composing: Composing, model: ActionModel) {
     const { key, messageIdHex, text } = session;
     text.freeze(true);
     setSession({ ...session, saving: true });
-    void model.edit(messageIdHex, outgoing, plainDocument(trimmed(text.state()).text)).then((saved) => {
+    void model.edit(messageIdHex, outgoing, plainMessageBody(trimmed(text.state()).text)).then((saved) => {
       if (!saved) text.freeze(false);
       // Another one may have begun meanwhile.
       setSession((current) => (current?.key !== key ? current : saved ? null : { ...current, saving: false }));

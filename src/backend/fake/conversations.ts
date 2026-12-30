@@ -8,16 +8,16 @@ import type {
   ConversationMessage,
   ConversationReactions,
   GroupManagementState,
-  MarkdownBlock,
-  MarkdownDocument,
+  MessageBody,
   PollVote,
   PresentedChatRow,
   SelectedMessageDraft,
   TimelineEditVersion,
   TimelineReplyPreview,
 } from "../backend";
+import { plainMessageBody as plain, plainRun as run } from "../../features/conversation/messages/plainBody";
 import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
-import { fakePeople } from "./fixtures";
+import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
 import type { FakeSubscriptionState } from "./subscriptions";
 
@@ -274,7 +274,7 @@ export function createFakeConversations(
       changeMessage(accountIdHex, groupIdHex, id, {
         timeline: {
           plaintext: content,
-          contentTokens: plain(content),
+          body: plain(content),
           edit: {
             editCount: before.length + 1,
             latestEditMessageIdHex: version.messageIdHex,
@@ -405,7 +405,7 @@ function seed({ row, presentation }: FakeChat, accountIdHex: string): Omit<FakeC
   const formatted = row.title === "Book club" ? messages[2] : undefined;
   if (formatted) {
     formatted.timeline.plaintext = "**Friday**, at [the library](https://example.com):\n\n- chapter 3\n- chapter 4";
-    formatted.timeline.contentTokens = friday;
+    formatted.timeline.body = friday;
   }
   const answered = row.title === "Book club" ? messages[4] : undefined;
   const quoted = messages[3];
@@ -440,13 +440,13 @@ function seedDraft({ row, preview }: FakeChat): SelectedMessageDraft["draft"] {
 
 /** What an answer shows of the message it answers. */
 function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
-  const { messageIdHex, sender, plaintext, contentTokens, kind } = timeline;
+  const { messageIdHex, sender, plaintext, body, kind } = timeline;
   return {
     messageIdHex,
     replyToMessageIdHex: null,
     sender,
     plaintext,
-    contentTokens,
+    body,
     kind,
     sticker: null,
     media: [],
@@ -457,41 +457,19 @@ function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
   };
 }
 
-const paragraph = (content: string): MarkdownBlock => ({ type: "paragraph", inlines: [{ type: "text", content }] });
-
-/** The Markdown of text that has none. The fake does not parse. */
-export const plain = (text: string): MarkdownDocument => ({ blocks: [paragraph(text)], truncated: false, blankLinesBefore: [0] });
-
-const friday: MarkdownDocument = {
+/** The fake does not parse: a text is a body with no looks (`plain`), and this one is written out. */
+const friday: MessageBody = {
+  ...plain(""),
   blocks: [
+    { type: "paragraph", runs: [{ ...run("Friday"), bold: true }, run(", at "), { ...run("the library"), link: 0 }, run(":")] },
     {
-      type: "paragraph",
-      inlines: [
-        { type: "strong", children: [{ type: "text", content: "Friday" }] },
-        { type: "text", content: ", at " },
-        {
-          type: "link",
-          dest: "https://example.com",
-          title: null,
-          children: [{ type: "text", content: "the library" }],
-          classification: "web",
-        },
-        { type: "text", content: ":" },
-      ],
-    },
-    {
-      type: "listBlock",
-      kind: { type: "bullet", marker: "-" },
+      type: "list",
       tight: true,
-      items: ["chapter 3", "chapter 4"].map((text) => ({
-        blocks: [paragraph(text)],
-        checked: null,
-        blankLinesBefore: [0],
-      })),
+      items: ["chapter 3", "chapter 4"].map((text) => ({ marker: { type: "bullet" }, blocks: plain(text).blocks })),
     },
   ],
-  truncated: false,
-  blankLinesBefore: [0, 1],
+  links: [webLink("https://example.com")],
+  previewLinks: ["https://example.com/"],
 };
 
 function message(
@@ -516,7 +494,7 @@ function message(
       groupIdHex,
       sender,
       plaintext,
-      contentTokens: plain(plaintext),
+      body: plain(plaintext),
       kind: 9,
       tags: [],
       sticker: null,

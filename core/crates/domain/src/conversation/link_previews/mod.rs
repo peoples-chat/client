@@ -30,6 +30,7 @@ pub use settings::LinkPreviewSettings;
 
 use self::metadata::{MAX_SCANNED_BYTES, PageMetadata};
 use crate::{
+    conversation::markdown::{LinkTarget, link_target},
     ipc::redact,
     people::{FetchError, FetchRequest, PageTransport, image_url},
 };
@@ -44,15 +45,15 @@ const MAX_CACHED_PAGES: usize = 300;
 const PAGE_TIMEOUT: Duration = Duration::from_secs(12);
 const ACCEPT: &str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1";
 const HTML: &[&str] = &["text/html", "application/xhtml+xml"];
-/// The links of one message that are looked at.
-pub const MAX_CANDIDATES: usize = 64;
+/// The links of one message that are looked at: as many as a message's body lists.
+pub const MAX_CANDIDATES: usize = pc_rules::message_body::MAX_PREVIEW_LINKS;
 
 /// What a card shows for a link.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkPreview {
-    /// The link of the message the card opens.
-    pub url: String,
+    /// The link of the message the card opens, with what pressing the card does.
+    pub link: LinkTarget,
     /// Without `www.`.
     pub host: Option<String>,
     pub title: Option<String>,
@@ -67,7 +68,7 @@ redact!(LinkPreview);
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum LinkPreviewLoad {
     Loaded {
-        preview: LinkPreview,
+        preview: Box<LinkPreview>,
     },
     /// No link may be fetched, or the page has nothing to show: asking again gives the same.
     Nothing,
@@ -195,13 +196,13 @@ impl LinkPreviews {
         };
         match self.metadata(url.clone()).await {
             Outcome::Loaded(Some(page)) => LinkPreviewLoad::Loaded {
-                preview: LinkPreview {
+                preview: Box::new(LinkPreview {
                     host: url.host_str().and_then(text::display_host),
-                    url: url.into(),
+                    link: link_target(url.as_str()),
                     title: page.title,
                     summary: page.summary,
                     image_url: page.image_url.map(String::from),
-                },
+                }),
             },
             Outcome::Loaded(None) => LinkPreviewLoad::Nothing,
             Outcome::Failed => LinkPreviewLoad::Failed,

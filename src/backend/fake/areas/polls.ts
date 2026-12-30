@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules are those of MDK v0.19.0: crates/traits/src/polls.rs and crates/marmot-app/src/messages/intents.rs.
+import { plainMessageBody } from "../../../features/conversation/messages/plainBody";
 import type { PollType, PollVotePage, SendSummary } from "../../backend";
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, ok } from "../context";
@@ -42,7 +43,7 @@ export const polls = ((context: FakeContext) => {
         conversations.changeMessage(accountIdHex, group, id, {
           timeline: {
             kind: 1068,
-            contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] },
+            body: plainMessageBody(""),
             poll: {
               question,
               options: options.map((label, index) => ({ id: String(index), label, votes: 0 })),

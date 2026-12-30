@@ -3,6 +3,7 @@
 // order of ConversationView.composerArea
 // The conversation as the app mounts it: what its parts make together. Where it scrolls and how it looks is in
 // tests/browser/app.spec.ts: jsdom has no layout.
+import { plainMessageBody } from "./messages/plainBody";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -523,11 +524,7 @@ describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
 });
 
 describe("what a blocked person wrote", () => {
-  const tokens = (content: string) => ({
-    blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-    truncated: false,
-    blankLinesBefore: [0],
-  });
+  const tokens = plainMessageBody;
 
   it("is not shown in a group, nor quoted by an answer to it, and comes back with an unblock", async () => {
     await show();
@@ -535,7 +532,7 @@ describe("what a blocked person wrote", () => {
     await said("The next one is on Friday");
     let theirs = "";
     act(() => {
-      theirs = backend.receiveEvent(club, { timeline: { sender: ana, plaintext: "Buy cheap watches", contentTokens: tokens("Buy cheap watches") } });
+      theirs = backend.receiveEvent(club, { timeline: { sender: ana, plaintext: "Buy cheap watches", body: tokens("Buy cheap watches") } });
     });
     const quoted = (await said("Buy cheap watches")).closest("[data-testid=timeline-row]");
     expect(quoted).not.toBeNull();
@@ -544,14 +541,14 @@ describe("what a blocked person wrote", () => {
         timeline: {
           sender: carla,
           plaintext: "Please stop",
-          contentTokens: tokens("Please stop"),
+          body: tokens("Please stop"),
           replyToMessageIdHex: theirs,
           replyPreview: {
             messageIdHex: theirs,
             replyToMessageIdHex: null,
             sender: ana,
             plaintext: "Buy cheap watches",
-            contentTokens: tokens("Buy cheap watches"),
+            body: tokens("Buy cheap watches"),
             kind: 9,
             sticker: null,
             media: [],

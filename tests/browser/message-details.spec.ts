@@ -56,8 +56,7 @@ async function receiveByRelay(page: Page, text: string): Promise<string> {
     ({ group, text, at }) => {
       const fake = (window as unknown as { fake: Fake }).fake;
       const sender = "1".padStart(64, "0");
-      const contentTokens = { blocks: [{ type: "paragraph", inlines: [{ type: "text", content: text }] }], truncated: false, blankLinesBefore: [0] };
-      return fake.receiveEvent(group, { timeline: { sender, plaintext: text, contentTokens, timelineAt: at - 120, receivedAt: at - 60 } });
+      return fake.receiveEvent(group, { timeline: { sender, plaintext: text, timelineAt: at - 120, receivedAt: at - 60 } });
     },
     { group: id(astrid), text, at: seconds },
   );

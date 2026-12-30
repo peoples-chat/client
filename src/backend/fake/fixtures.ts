@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the fake knows. The people's keys are the first multiples of the curve's generator: valid, and nobody's.
-import type { MemberRef } from "../backend";
+import type { LinkTarget, MemberRef } from "../backend";
 
 export const fakePeople: MemberRef[] = [
   "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
@@ -35,4 +35,11 @@ function checksum(values: number[]): number {
     const top = sum >> 25;
     return generator.reduce((next, part, bit) => ((top >> bit) & 1 ? next ^ part : next), ((sum & 0x1ffffff) << 5) ^ value);
   }, 1);
+}
+
+/** A link to a page, as the core says it. The fake does not read addresses: only short ones with a plain host. */
+export function webLink(url: string): LinkTarget {
+  const { href, host, pathname, search } = new URL(url);
+  const display = host + (pathname === "/" ? "" : pathname) + search;
+  return { url: href, action: { type: "confirmExternal", host: { type: "plain", host }, shownUrl: href }, display };
 }

@@ -414,8 +414,8 @@ async fn a_window_shows_the_local_state_first_and_then_the_groups() {
     let text = row["timeline"]["plaintext"].as_str().expect("text");
     assert!(text.starts_with("**message** "));
     assert_eq!(
-        row["timeline"]["contentTokens"]["blocks"][0]["inlines"][0]["type"],
-        "strong"
+        row["timeline"]["body"]["blocks"][0]["runs"][0]["bold"],
+        true
     );
     assert_eq!(row["timeline"]["tags"], json!([]));
     assert_eq!(row["references"]["reactions"]["totalCount"], 0);

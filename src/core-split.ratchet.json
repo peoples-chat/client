@@ -316,11 +316,8 @@
       "src/features/conversation/messages/Message.tsx",
       "src/features/conversation/messages/bech32.ts",
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/links.ts",
-      "src/features/conversation/messages/markdown.ts",
       "src/features/conversation/messages/rules.ts",
       "src/features/conversation/previews/fixtures.ts",
-      "src/features/conversation/previews/targets.ts",
       "src/features/emoji/EmojiSets.tsx",
       "src/features/emoji/StickerPacks.tsx",
       "src/features/emoji/rules.ts",
@@ -450,10 +447,6 @@
     [
       "src/features/search/engine.ts",
       "RESULT_LIMIT"
-    ],
-    [
-      "src/features/conversation/previews/targets.ts",
-      "maxCandidates"
     ],
     [
       "src/features/media/admission.ts",

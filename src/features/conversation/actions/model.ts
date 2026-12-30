@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (editMessage,
 // deleteMessageForMe, deleteMessageForEveryone, performReaction)
 // What is done to the messages of an open conversation. It shows at once, and is taken back when MDK refuses it.
-import type { Backend, ConversationMessage, MarkdownDocument, TimelineMessageRecord } from "../../../backend/backend";
+import type { Backend, ConversationMessage, MessageBody, TimelineMessageRecord } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { presentError, t } from "../../../i18n";
@@ -15,7 +15,7 @@ import { canEdit, deleteCapability, editedText, pendingEditToken, type Viewer } 
 
 export interface PendingEdit {
   text: string;
-  tokens: MarkdownDocument;
+  body: MessageBody;
   /** The latest edit MDK's row had then. */
   after: string | null;
 }
@@ -225,13 +225,13 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
       }
     },
 
-    /** Answers whether the message has this text now. `tokens` show it until MDK's row does. */
-    async edit(id: string, text: string, tokens: MarkdownDocument): Promise<boolean> {
+    /** Answers whether the message has this text now. `body` shows it until MDK's row does. */
+    async edit(id: string, text: string, body: MessageBody): Promise<boolean> {
       const row = rowOf(id);
       const outgoing = editedText(text);
       if (!row || outgoing === null || state.deleting.has(id) || !canEdit(row, viewer())) return false;
       if (outgoing === row.plaintext) return true;
-      setEdit(id, { text: outgoing, tokens, after: row.edit?.latestEditMessageIdHex ?? null });
+      setEdit(id, { text: outgoing, body, after: row.edit?.latestEditMessageIdHex ?? null });
       const token = pendingEditToken(row, ownAccountIdHex);
       try {
         if (token === null) await unwrap(commands.editMessage(scopeId, groupIdHex, id, outgoing));
@@ -280,7 +280,7 @@ export function withActions(window: ConversationState, state: ActionState, own: 
           ...timeline,
           ...(edit && {
             plaintext: edit.text,
-            contentTokens: edit.tokens,
+            body: edit.body,
             // It says "Edited", and has no history yet.
             edit: timeline.edit ?? { editCount: 0, latestEditMessageIdHex: "", editedAt: 0 },
           }),

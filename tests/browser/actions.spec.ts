@@ -54,14 +54,9 @@ async function write(page: Page, own = "Yes, around three.", other = "Are you co
   await page.evaluate(
     ([mine, theirs]) => {
       const [self, ana] = window.people;
-      const tokens = (content: string) => ({
-        blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-        truncated: false,
-        blankLinesBefore: [0],
-      });
-      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs, contentTokens: tokens(theirs ?? "") } });
+      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs } });
       window.fake.receiveEvent(window.group, {
-        timeline: { sender: self, direction: "sent", plaintext: mine, contentTokens: tokens(mine ?? "") },
+        timeline: { sender: self, direction: "sent", plaintext: mine },
       });
     },
     [own, other],

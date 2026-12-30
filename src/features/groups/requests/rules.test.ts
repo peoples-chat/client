@@ -5,7 +5,7 @@ import type { ConversationMessage } from "../../../backend/backend";
 import { blockTarget, declinePlan, hasMessage, inviterId, inviterName, showsNotInContacts } from "./rules";
 
 const row = (kind: number) =>
-  ({ timeline: { kind, thread: null, contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] } } }) as unknown as ConversationMessage;
+  ({ timeline: { kind, thread: null, body: { blocks: [], truncated: false, parsed: false, links: [], previewLinks: [], previewReference: null } } }) as unknown as ConversationMessage;
 
 describe("what there is to read", () => {
   it("is messages, and not lines about the group", () => {
