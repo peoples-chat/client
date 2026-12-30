@@ -7,7 +7,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::{Outbox, call, host::world::Person};
+use crate::{
+    Outbox, call,
+    host::{reach, world::Person},
+};
 
 /// How long anything a person does may take to reach another person of the world.
 const REACHED_WITHIN: Duration = Duration::from_secs(60);
@@ -75,6 +78,39 @@ impl Calls {
 }
 
 impl Person {
+    /// Makes the person's account and a second one on the same device, in `other`'s name, and has the device open
+    /// the person's. Nothing says which account a device opens that has remembered none but the order the core
+    /// lists them in (`src/app/session.ts`), which is that of their keys: so the two are made, and when the wrong
+    /// one leads, each publishes the other's name.
+    pub(super) async fn sign_up_beside(&mut self, other: &str) -> Result<(), String> {
+        let name = self.name.clone();
+        self.sign_up().await?;
+        let first = self.account()?.clone();
+        other.clone_into(&mut self.name);
+        let second = self.sign_up().await.map(|()| self.account().cloned());
+        name.clone_into(&mut self.name);
+        let second = second??;
+        let listed = self.ask("list_accounts", json!({})).await?;
+        if listed["accounts"][0]["accountIdHex"] == first["accountIdHex"] {
+            self.uses(first);
+            return Ok(());
+        }
+        // A profile replaces one of an earlier second only.
+        a_second_later().await;
+        for (account, name) in [(&second, name.as_str()), (&first, other)] {
+            let named = json!({
+                "accountRef": account["label"],
+                "profile": {
+                    "name": name, "displayName": name, "about": null, "picture": null, "banner": null,
+                    "nip05": reach::address_of(name), "lud16": null,
+                },
+            });
+            self.ask("publish_user_profile", named).await?;
+        }
+        self.uses(second);
+        Ok(())
+    }
+
     /// The person's calls from now on. Their app is told that each list was handled, as a page tells it: the next
     /// comes only then.
     pub(super) async fn follows_calls(&self) -> Result<Calls, String> {

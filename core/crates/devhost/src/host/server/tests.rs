@@ -893,10 +893,14 @@ fn a_world_s_core_reaches_nothing_beyond_its_machine() {
         assert_eq!(make_world(port, id).await.status, 201);
         let mut page = Page::open(port, id).await;
 
-        // Who a Nostr address names is asked of its domain.
-        let text = json!({ "text": "someone@example.com" });
+        // Who a Nostr address names is asked of its domain, and no domain is found. The world's own is the exception:
+        // the dev host answers for it, and it names nobody a profile on the world's relay does not.
+        let text = json!({ "text": "someone@peoples.example" });
         let who = page.ask("resolve_recipient", text).await;
         assert_eq!(who["type"], "failed", "{who}");
+        let text = json!({ "text": "someone@example.com" });
+        let who = page.ask("resolve_recipient", text).await;
+        assert_eq!(who["type"], "noProfile", "{who}");
 
         // A link's preview is read from its page: with a network this one has a title.
         let on = page

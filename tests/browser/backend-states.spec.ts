@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The states a screen gets from the back end, with the fake told by the address what to answer.
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 async function openSettings(page: Page, search: string, desktop: boolean) {

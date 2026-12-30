@@ -6,7 +6,7 @@
 
 use std::{
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -99,7 +99,7 @@ impl EventSink for ToThePage {
 /// The relay of a world's people.
 enum Relay {
     /// The world's own, in this process.
-    Own(Box<TestRelay>),
+    Own(Arc<TestRelay>),
     /// The tests', in a process of its own, at this address of this machine.
     Tests(String),
 }
@@ -109,6 +109,14 @@ impl Relay {
         match self {
             Self::Own(relay) => relay.url(),
             Self::Tests(url) => url,
+        }
+    }
+
+    /// The world's own, for as long as the world has it.
+    fn own(&self) -> Option<Weak<TestRelay>> {
+        match self {
+            Self::Own(relay) => Some(Arc::downgrade(relay)),
+            Self::Tests(_) => None,
         }
     }
 
@@ -143,7 +151,7 @@ impl Shared {
         events: &[RelayEvent],
         blobs: Kept,
     ) -> Result<Self, String> {
-        let relay = Relay::Own(Box::new(TestRelay::start_with(relay, events).await));
+        let relay = Relay::Own(Arc::new(TestRelay::start_with(relay, events).await));
         Self::with(relay, media, blobs).await
     }
 
@@ -237,7 +245,7 @@ impl Person {
         let builder = Core::builder(owner.clone(), about(), events)
             .device_folder(Some(data))
             .cache_folder(Some(cache));
-        let builder = reach::within(builder, relay);
+        let builder = reach::within(builder, relay, shared.relay.own());
         let (core, wires) = platform::equip(
             builder,
             options,
@@ -271,7 +279,11 @@ impl Person {
 
     /// Makes the person's account under their name and waits until others can start a chat with them.
     pub(crate) async fn sign_up(&mut self) -> Result<(), String> {
-        let profile = json!({ "name": self.name, "displayName": self.name });
+        let profile = json!({
+            "name": self.name,
+            "displayName": self.name,
+            "nip05": reach::address_of(&self.name),
+        });
         let created = self
             .ask("create_identity", json!({ "profile": profile }))
             .await?;
@@ -296,6 +308,11 @@ impl Person {
             .map_err(|_| format!("{}'s account was not published in time", self.name))??;
         self.account = Some(account);
         Ok(())
+    }
+
+    /// Which of the accounts on the person's device is theirs to a scenario, when the device has several.
+    pub(crate) fn uses(&mut self, account: Value) {
+        self.account = Some(account);
     }
 
     /// The person's account, as `create_identity` answered it.
@@ -326,11 +343,12 @@ impl Person {
     }
 }
 
+/// What this build is: the dev host's own version, and the MDK it links, which its build script reads (`build.rs`).
 fn about() -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        mdk_version: "dev host".to_owned(),
-        mdk_commit: "dev host".to_owned(),
+        mdk_version: env!("MDK_VERSION").to_owned(),
+        mdk_commit: env!("MDK_COMMIT").to_owned(),
     }
 }
 
@@ -594,6 +612,36 @@ mod tests {
 
     use super::*;
 
+    /// About names the MDK the workspace locks, as the app's does: the dev host is built from the same lock.
+    #[test]
+    fn about_names_the_mdk_the_workspace_locks() {
+        let lock = include_str!("../../../../../src-tauri/Cargo.lock");
+        let about = about();
+        let version = format!(
+            "name = \"marmot-app\"\nversion = \"{}\"\n",
+            about.mdk_version
+        );
+        assert!(lock.contains(&version), "{}", about.mdk_version);
+        assert_eq!(about.mdk_commit.len(), 40);
+        assert!(lock.contains(&format!("#{}\"", about.mdk_commit)));
+    }
+
+    /// Whom the world's domain says `name` is, as the page's person's core asks it.
+    async fn named(person: &Person, name: &str) -> Value {
+        let address = format!("https://example.com/.well-known/nostr.json?name={name}");
+        let request = FetchRequest {
+            url: address.parse().expect("an address"),
+            accept: "application/json",
+            timeout: Duration::from_secs(1),
+            max_bytes: 1024,
+            media_types: &[],
+        };
+        let fetch = person.core.people().transport().clone();
+        let answered = fetch(request).await.expect("the domain answers");
+        let answered: Value = serde_json::from_slice(&answered).expect("JSON");
+        answered["names"].clone()
+    }
+
     /// The app's fetcher refuses an address of this machine as not public, without asking anyone. A world's finds no
     /// address at all, so this is what tells the two apart with or without a network.
     #[test]
@@ -744,9 +792,15 @@ mod tests {
         assert!(!me.scope.initialized());
         let accounts = me.ask("list_accounts", json!({})).await.expect("accounts");
         let accounts = accounts["accounts"].as_array().expect("accounts");
-        assert_eq!(accounts.len(), 1, "{accounts:?}");
-        assert_eq!(accounts[0]["displayName"], "Ava");
+        // Her device has a second profile, and hers is the one it opens: the first the core lists.
+        let names: Vec<_> = accounts.iter().map(|one| &one["displayName"]).collect();
+        assert_eq!(names, ["Ava", "Bo Marsh"]);
         assert_eq!(world.me()["npub"], accounts[0]["npub"]);
+        // Everybody has a Nostr address at the world's one domain, which names them and nobody else.
+        for (name, id) in [("ava", &accounts[0]), ("bo", &accounts[1])] {
+            assert_eq!(named(me, name).await, json!({ name: id["accountIdHex"] }));
+        }
+        assert_eq!(named(me, "nobody").await, json!({}));
         let others = world.people();
         let names: Vec<_> = others.as_array().expect("people").iter().collect();
         assert_eq!(

@@ -6,7 +6,7 @@
 // Against the dev host, loading the app is loading it in a world: `/` is a world of the scenario `default`, `/?new` one
 // of `new`, and the other parameters are the world's options, in the fake's own words. A page of a test's own
 // (`/tests/browser/…`) is loaded as it is: it makes its own fake.
-import { test as base } from "@playwright/test";
+import { test as base, type Page } from "@playwright/test";
 import { interceptParameters } from "../../src/backend/testing/intercept";
 import { test as inAWorld, type World } from "../host/fixtures.ts";
 import { PORT_VARIABLE } from "../host/setup.ts";
@@ -43,6 +43,12 @@ const hosted = inAWorld.extend({
       for (const [name, value] of kept) search.append(name, value);
       return load(`/?${search}${asked.hash}`, how);
     };
+    // The core reads the system's clock, and a world's messages are from the minutes before the test. A page whose
+    // clock a test fixed at a day of its own would be months from what the core tells it: a mute for an hour would be
+    // over before it began. So against the dev host a fixed time is this moment, stopped
+    // (docs/core-split/browser-tests.md, "Time").
+    const fix = page.clock.setFixedTime.bind(page.clock);
+    page.clock.setFixedTime = () => fix(new Date());
     await use(page);
   },
 });
@@ -50,3 +56,22 @@ const hosted = inAWorld.extend({
 /** Playwright's `test`, whose page loads the app in a world when the run is against the dev host. */
 export const test = (onHost ? hosted : base) as typeof base;
 export { expect } from "@playwright/test";
+
+/**
+ * The one error a page logs in a world and not over the fake: a new profile's picture cannot be uploaded there, since
+ * MDK takes a profile's picture over HTTPS only and a world's media server is on this machine
+ * (docs/core-split/dev-host.md). The sign-up goes on without the picture, as it does on a device whose upload failed.
+ */
+const aWorldsOwn = /^Sign-up failed stage=uploadingPhoto /;
+
+/** The errors the page throws and logs from now on, for a test that allows none. */
+export function watch(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (onHost && aWorldsOwn.test(message.text())) return;
+    errors.push(message.text());
+  });
+  return errors;
+}

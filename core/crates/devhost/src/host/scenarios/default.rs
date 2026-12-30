@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The app as somebody has used it for a while, with the chats the fake starts with (`src/backend/fake/chats.ts`): the
 //! page's person is Ava, who has a chat with Ana, one with Ben, and groups with the two and Carla. Each chat is in one
-//! of the states a chat list shows.
+//! of the states a chat list shows. Her device has a second profile, Bo Marsh's, which has nothing in it.
 
 use serde_json::json;
 
@@ -11,8 +11,9 @@ pub(super) async fn fill(world: &mut Empty) -> Result<(), String> {
     for name in ["Ana", "Ben", "Carla"] {
         world.person(name).await?.sign_up().await?;
     }
+    // The device has a profile to switch to, as the fake's has.
     "Ava".clone_into(&mut world.page.name);
-    world.page.sign_up().await?;
+    world.page.sign_up_beside("Bo Marsh").await?;
     let (ava, others) = world.everybody();
     let [ana, ben, carla] = others else {
         return Err("the scenario has three other people".to_owned());

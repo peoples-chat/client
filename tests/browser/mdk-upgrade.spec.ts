@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a person sees of the move to MDK v0.22.0 (#402): the version in Settings, and the setup check's text for a relay
 // that refused it for too many requests (White Noise: AccountSetupPresentation.swift `issue(_:)`, `.rateLimited`).
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
