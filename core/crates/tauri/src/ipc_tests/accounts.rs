@@ -98,6 +98,7 @@ fn accounts_are_driven_by_commands() {
     let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
     let core = Core::builder(owner.clone(), crate::testing::about(), told)
         .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
+        .device_folder(Some(app_data.path().join("device")))
         .build();
     let notifications = core.local_notifications().clone();
     let registry = core.registry();
@@ -112,6 +113,8 @@ fn accounts_are_driven_by_commands() {
             table::remove_account,
             table::remove_account_locally,
             table::erase_app_data,
+            table::app_data_erasure_pending,
+            table::finish_app_data_erasure,
             table::reveal_nsec,
             table::export_encrypted_secret_key,
             table::open_account_attention,
@@ -221,8 +224,33 @@ fn accounts_are_driven_by_commands() {
     previews
         .set_enabled(app_data.path(), true)
         .expect("turn on");
+    // The device's settings were changed: erasing makes them a new device's.
+    let settings = pc_domain::session::settings::SettingsStore::in_folder(core.device_folder());
+    let calls_on = pc_domain::session::settings::DeviceSettingsChange {
+        calls_enabled: Some(true),
+        ..Default::default()
+    };
+    assert!(settings.change(calls_on).expect("saved").calls_enabled);
+    // So were the app lock's: the lock that is running forgets them too, and not only the file.
+    let lock = core.app_lock();
+    let shown = tauri::async_runtime::block_on(lock.set_hide_content(false)).expect("saved");
+    assert!(!shown.hide_content);
+    assert_eq!(
+        call("app_data_erasure_pending", json!({})),
+        Ok(json!(false))
+    );
     let erased = call("erase_app_data", json!({})).expect("erase");
     assert_eq!(erased, json!({ "type": "onboarding" }));
+    assert!(!settings.read().calls_enabled);
+    // It is owed until the page says it emptied what the web view keeps, also over a restart: the mark is in the file.
+    assert_eq!(call("app_data_erasure_pending", json!({})), Ok(json!(true)));
+    assert!(settings.erasing());
+    assert_eq!(call("finish_app_data_erasure", json!({})), Ok(Value::Null));
+    assert_eq!(
+        call("app_data_erasure_pending", json!({})),
+        Ok(json!(false))
+    );
+    assert!(lock.state().hide_content);
     assert!(!root.join("left-behind").exists());
     assert!(
         !app_data

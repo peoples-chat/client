@@ -2,18 +2,47 @@
 //! What a person of a scenario does, each a command of their core as their page would call it, and each done when the
 //! others' apps could know of it: a scenario's next step does not have to wait for the last.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::{Outbox, call, host::world::Person};
+use crate::{
+    Outbox, call,
+    host::{reach, scenarios::LEFT_OUT, world::Person},
+};
 
 /// How long anything a person does may take to reach another person of the world.
 const REACHED_WITHIN: Duration = Duration::from_secs(60);
 
 /// How long a chat that a test names may take to be in a person's list.
 const FOUND_WITHIN: Duration = Duration::from_secs(10);
+
+/// Whether everybody who was asked for is in a group, by what MDK said of each of them, in the order of the request.
+/// The failure begins with `LEFT_OUT` when it is one that another try can mend.
+fn everybody_in<'a>(
+    outcomes: &Value,
+    members: impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
+    let outcomes = outcomes.as_array().map_or(&[][..], Vec::as_slice);
+    for (at, member) in members.enumerate() {
+        match outcomes
+            .get(at)
+            .and_then(|outcome| outcome["status"].as_str())
+        {
+            Some("selected") => {}
+            Some("incomplete") => return Err(format!("{LEFT_OUT}MDK left {member} out")),
+            why => {
+                let why = why.unwrap_or("nothing said");
+                return Err(format!("{member} could not be added ({why})"));
+            }
+        }
+    }
+    Ok(())
+}
 
 /// What `asks` answers, once it answers something.
 async fn until<T, Asked>(what: impl Fn() -> String, asks: impl Fn() -> Asked) -> Result<T, String>
@@ -75,6 +104,39 @@ impl Calls {
 }
 
 impl Person {
+    /// Makes the person's account and a second one on the same device, in `other`'s name, and has the device open
+    /// the person's. Nothing says which account a device opens that has remembered none but the order the core
+    /// lists them in (`src/app/session.ts`), which is that of their keys: so the two are made, and when the wrong
+    /// one leads, each publishes the other's name.
+    pub(super) async fn sign_up_beside(&mut self, other: &str) -> Result<(), String> {
+        let name = self.name.clone();
+        self.sign_up().await?;
+        let first = self.account()?.clone();
+        other.clone_into(&mut self.name);
+        let second = self.sign_up().await.map(|()| self.account().cloned());
+        name.clone_into(&mut self.name);
+        let second = second??;
+        let listed = self.ask("list_accounts", json!({})).await?;
+        if listed["accounts"][0]["accountIdHex"] == first["accountIdHex"] {
+            self.uses(first);
+            return Ok(());
+        }
+        // A profile replaces one of an earlier second only.
+        a_second_later().await;
+        for (account, name) in [(&second, name.as_str()), (&first, other)] {
+            let named = json!({
+                "accountRef": account["label"],
+                "profile": {
+                    "name": name, "displayName": name, "about": null, "picture": null, "banner": null,
+                    "nip05": reach::address_of(name), "lud16": null,
+                },
+            });
+            self.ask("publish_user_profile", named).await?;
+        }
+        self.uses(second);
+        Ok(())
+    }
+
     /// The person's calls from now on. Their app is told that each list was handled, as a page tells it: the next
     /// comes only then.
     pub(super) async fn follows_calls(&self) -> Result<Calls, String> {
@@ -223,18 +285,27 @@ impl Person {
     }
 
     /// Makes a group with `members`, who are invited and have not answered.
+    ///
+    /// MDK makes a group without those whose relays did not answer its lookup in time, and says so only in what it
+    /// answers (`MemberResolutionStatus::Incomplete`). The lookup has seconds to spare on a machine with nothing else
+    /// to do and none on a loaded one. Such a group is not the scenario's, and inviting them again does not make it
+    /// so: that is news in the chat to whoever was in it before, and moves the chat in their lists. The step fails
+    /// with `LEFT_OUT`, and the world is begun again (`scenarios::begun_again`).
     pub(super) async fn group(&self, name: &str, members: &[&Person]) -> Result<String, String> {
-        let members = members
+        let refs = members
             .iter()
             .map(|member| member.npub())
             .collect::<Result<Vec<_>, _>>()?;
         let create = json!({
             "scopeId": self.scope().await?,
             "name": name,
-            "memberRefs": members,
+            "memberRefs": refs,
             "options": { "description": null, "initialImage": null, "disappearingMessageSecs": 0 },
         });
         let made = self.ask("create_group", create).await?;
+        let names = members.iter().map(|member| member.name.as_str());
+        everybody_in(&made["memberOutcomes"], names)
+            .map_err(|why| format!("{why}, when {} made the group {name}", self.name))?;
         made["created"]["groupIdHex"]
             .as_str()
             .map(str::to_owned)
@@ -257,11 +328,17 @@ impl Person {
 
     /// Accepts the invitation to a chat, once it is there.
     pub(super) async fn accept(&self, chat: &str) -> Result<(), String> {
+        // What the last try was refused with says why, when it never happens.
+        let refused = Mutex::new(String::new());
         until(
-            || format!("{} accepting an invitation", self.name),
+            || {
+                let why = refused.lock().map(|why| why.clone()).unwrap_or_default();
+                format!("{} accepting an invitation ({why})", self.name)
+            },
             || async {
-                self.in_chat(chat, "accept_group_invite", json!({}))
-                    .await
+                let accepted = self.in_chat(chat, "accept_group_invite", json!({})).await;
+                accepted
+                    .map_err(|why| refused.lock().map(|mut last| *last = why))
                     .ok()
             },
         )
@@ -337,5 +414,30 @@ impl Person {
         self.in_chat(chat, "mark_timeline_message_read", read)
             .await
             .map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_is_the_scenario_s_only_with_everybody_who_was_asked_for() {
+        let said = |statuses: &[&str]| {
+            let outcomes: Vec<Value> = statuses
+                .iter()
+                .map(|status| json!({ "status": status }))
+                .collect();
+            everybody_in(&Value::Array(outcomes), ["Ben", "Carla"].into_iter())
+        };
+        assert_eq!(said(&["selected", "selected"]), Ok(()));
+        // Their relays did not answer in time: another try can mend it.
+        let left_out = said(&["selected", "incomplete"]).expect_err("somebody is missing");
+        assert_eq!(left_out, format!("{LEFT_OUT}MDK left Carla out"));
+        // Nothing mends these.
+        for refused in [&["missingKeyPackage", "selected"][..], &["selected"], &[]] {
+            let why = said(refused).expect_err("somebody is missing");
+            assert!(!why.starts_with(LEFT_OUT), "{why}");
+        }
     }
 }

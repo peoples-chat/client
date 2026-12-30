@@ -200,6 +200,7 @@
         "nostr",
         "pc-domain",
         "pc-marmot",
+        "pc-testkit",
         "serde_json",
         "specta-typescript",
         "tauri",
@@ -267,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 12800,
+  "fakeLines": 13293,
   "frontEndReadsProtocol": {
     "tags": [
       "src/features/conversation/forward/rules.ts",
@@ -315,20 +316,14 @@
       "src/features/conversation/messages/Message.tsx",
       "src/features/conversation/messages/bech32.ts",
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/links.ts",
-      "src/features/conversation/messages/markdown.ts",
       "src/features/conversation/messages/rules.ts",
       "src/features/conversation/previews/fixtures.ts",
-      "src/features/conversation/previews/targets.ts",
       "src/features/emoji/EmojiSets.tsx",
       "src/features/emoji/StickerPacks.tsx",
       "src/features/emoji/rules.ts",
       "src/features/invites/invited.ts",
-      "src/features/lock/links.ts",
       "src/features/onboarding/InvitedHeader.tsx",
       "src/features/onboarding/setup/fakeSource.ts",
-      "src/features/onboarding/setup/nsec.ts",
-      "src/features/people/contacts.ts",
       "src/features/people/identity.ts",
       "src/features/people/joinInvite.ts",
       "src/features/profile/AddSomeoneHere.tsx",
@@ -369,36 +364,21 @@
     ],
     "domain": [
       "src/app/session.ts",
-      "src/features/calls/enabled.ts",
+      "src/backend/deviceSettings.ts",
+      "src/backend/originals.ts",
       "src/features/chats/ChatFilter.tsx",
-      "src/features/chats/preferences.ts",
-      "src/features/conversation/actions/hiddenMessages.ts",
       "src/features/invites/invited.ts",
       "src/features/invites/joined.ts",
-      "src/features/lock/appLock.ts",
-      "src/features/media/giphy.ts",
-      "src/features/media/quality.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
-      "src/features/onboarding/Onboarding.tsx",
-      "src/features/onboarding/originalPhoto.ts",
       "src/features/onboarding/signUpDraft.ts",
-      "src/features/profile/nicknames.ts",
       "src/features/radio/settingsCheck.ts",
       "src/features/settings/account/backup.ts",
-      "src/features/settings/account/exit.ts",
-      "src/features/settings/system/StoragePage.tsx",
-      "src/features/wall/enabled.ts"
+      "src/features/settings/account/exit.ts"
     ],
     "domainKeys": [
       "marmot.activeAccountRef",
       "marmot.chooseProfileAfterSignOut",
-      "marmot.appLock.enabled",
-      "marmot.appLock.gracePeriod",
-      "marmot.blockScreenshots",
-      "marmot.appDataErasurePending",
-      "contacts.nicknamesByContactKey",
-      "messages.hiddenMessageIdsByConversation",
       "invites.joinedChats",
       "invites.invitedChats",
       "invites.sentOwed",
@@ -407,18 +387,15 @@
       "profile.backup",
       "onboarding.signUpDraft",
       "onboarding.bringPeople",
-      "welcome.hasAcceptedTerms",
-      "calls.enabled",
-      "chats.defaultTimerSeconds",
-      "chats.keepMutedArchived",
-      "media.sendQuality",
-      "media.automaticallyLoadRemoteGIFs",
       "peoples.radio.country",
-      "peoples.radio.settings-seen",
-      "wall.enabled"
+      "peoples.radio.settings-seen"
     ]
   },
   "numbersKeptTwice": [
+    [
+      "src/features/lock/appLock.ts",
+      "gracePeriods"
+    ],
     [
       "src/features/conversation/composer/sizeLimit.ts",
       "maxMessageLength"
@@ -462,14 +439,6 @@
     [
       "src/features/search/engine.ts",
       "RESULT_LIMIT"
-    ],
-    [
-      "src/features/conversation/previews/targets.ts",
-      "maxCandidates"
-    ],
-    [
-      "src/features/media/admission.ts",
-      "remoteGifBytes"
     ],
     [
       "src/features/voice/rules.ts",
@@ -518,14 +487,6 @@
     [
       "src/features/devices/codeLink.ts",
       "codeShownFor"
-    ],
-    [
-      "src/features/onboarding/remoteSigner/pairing.ts",
-      "isBunkerLink"
-    ],
-    [
-      "src/features/settings/account/rules.ts",
-      "keyPasswordMinimum"
     ],
     [
       "src/features/polls/rules.ts",
@@ -589,6 +550,15 @@
     "core/crates/domain/src/chats/people/fetch.rs": {
       "LOOKUPS": "How many name lookups run at a time in the process, whichever core asks."
     },
+    "core/crates/domain/src/chats/people/nicknames.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/conversation/hidden.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/chats/people/originals.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
     "core/crates/domain/src/conversation/link_previews/settings.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
@@ -608,6 +578,9 @@
       "LOCK": "One reader or writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/session/desktop/preferences.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/session/settings.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/updates/store.rs": {

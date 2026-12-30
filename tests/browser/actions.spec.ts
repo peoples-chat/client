@@ -54,14 +54,9 @@ async function write(page: Page, own = "Yes, around three.", other = "Are you co
   await page.evaluate(
     ([mine, theirs]) => {
       const [self, ana] = window.people;
-      const tokens = (content: string) => ({
-        blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-        truncated: false,
-        blankLinesBefore: [0],
-      });
-      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs, contentTokens: tokens(theirs ?? "") } });
+      window.fake.receiveEvent(window.group, { timeline: { sender: ana, plaintext: theirs } });
       window.fake.receiveEvent(window.group, {
-        timeline: { sender: self, direction: "sent", plaintext: mine, contentTokens: tokens(mine ?? "") },
+        timeline: { sender: self, direction: "sent", plaintext: mine },
       });
     },
     [own, other],
@@ -355,7 +350,9 @@ test("a message is deleted for the user only, and stays so", async ({ page }, te
   await dialog.getByTestId("delete-for-me").click();
   await expect(row(page, "Are you coming?")).toHaveCount(0);
   expect(await page.evaluate(() => window.fake.calls("deleteMessage"))).toEqual([]);
-  expect(await page.evaluate(() => localStorage.getItem("messages.hiddenMessageIdsByConversation"))).toContain("[");
+  // The core keeps it hidden (conversation/withheld.rs); the web view keeps nothing of it.
+  expect(await page.evaluate(() => window.fake.calls("hideMessage"))).toHaveLength(1);
+  expect(await page.evaluate(() => localStorage.getItem("messages.hiddenMessageIdsByConversation"))).toBeNull();
 });
 
 test("an own message is deleted for everyone, and stays when that fails", async ({ page }, testInfo) => {

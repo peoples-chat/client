@@ -3,9 +3,10 @@
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (the record of a staged send)
 // What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place. A media message on
 // its way (#1080) has its row here too.
-import type { ConversationMessage, MarkdownDocument, MarkdownInline } from "../../../backend/backend";
+import type { ConversationMessage } from "../../../backend/backend";
 import type { ConversationState } from "../../../backend/conversation";
 import { type Outgoing, outgoingIdOf, outgoingRowId } from "../attach/outgoing";
+import { plainMessageBody } from "../messages/plainBody";
 import { sendStatus } from "./sendStatus";
 
 export type SendPhase =
@@ -51,21 +52,6 @@ export const pendingIdOf = (messageIdHex: string) =>
 /** A row of this device's that MDK does not have yet: a text or a media message on its way. Nothing is done to it but a retry. */
 export const isLocalRow = (messageIdHex: string) => pendingIdOf(messageIdHex) !== null || outgoingIdOf(messageIdHex) !== null;
 
-const inlines = (text: string): MarkdownInline[] =>
-  text
-    .split("\n")
-    .flatMap((line, index): MarkdownInline[] => [
-      ...(index > 0 ? [{ type: "hardBreak" } as const] : []),
-      { type: "text", content: line },
-    ]);
-
-/** A text as Markdown shows it before MDK has parsed it. */
-export const plainDocument = (text: string): MarkdownDocument => ({
-  blocks: [{ type: "paragraph", inlines: inlines(text) }],
-  truncated: false,
-  blankLinesBefore: [0],
-});
-
 /** A media message on its way (#1080), as a row: its attachments as they will be sent, without where they will be. */
 function outgoingRowOf(item: Outgoing, sender: string, target: ConversationMessage | undefined): ConversationMessage {
   const send: PendingSend = {
@@ -97,7 +83,7 @@ function outgoingRowOf(item: Outgoing, sender: string, target: ConversationMessa
       },
     }),
   );
-  return { ...row, timeline: { ...row.timeline, media, contentTokens: plainDocument(send.shown) } };
+  return { ...row, timeline: { ...row.timeline, media, body: plainMessageBody(send.shown) } };
 }
 
 function rowOf(
@@ -121,7 +107,7 @@ function rowOf(
       groupIdHex,
       sender,
       plaintext: send.text,
-      contentTokens: plainDocument(send.shown),
+      body: plainMessageBody(send.shown),
       kind: 9,
       tags: [],
       sticker: null,
@@ -134,7 +120,7 @@ function rowOf(
             replyToMessageIdHex: target.timeline.replyToMessageIdHex,
             sender: target.timeline.sender,
             plaintext: target.timeline.plaintext,
-            contentTokens: target.timeline.contentTokens,
+            body: target.timeline.body,
             kind: target.timeline.kind,
             sticker: target.timeline.sticker,
             media: target.timeline.media,

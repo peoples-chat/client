@@ -187,9 +187,14 @@ describe("the end-to-end tests' bridge", () => {
     expect(bridgeProblems(join(root, "without"))).toEqual([]);
   });
 
-  it("is the name the bridge reads", () => {
-    const bridge = readFileSync("src-tauri/src/e2e.rs", "utf8");
-    expect(bridge).toContain(`const VARIABLE: &str = "${BRIDGE_MARKER}";`);
+  it("is looked for by the name it read, which nothing of the app reads now", () => {
+    // The bridge went with P3.9 of docs/core-split/README.md. The check stays: a program built from older code, or
+    // code that brings the name back, is no release.
+    expect(BRIDGE_MARKER).toBe("PEOPLES_CHAT_E2E");
+    expect(existsSync("src-tauri/src/e2e.rs")).toBe(false);
+    for (const file of ["src-tauri/src/lib.rs", "src-tauri/src/runtime/launch.rs", "src-tauri/src/desktop/shell.rs"]) {
+      expect([file, readFileSync(file, "utf8").includes(BRIDGE_MARKER)]).toEqual([file, false]);
+    }
   });
 });
 
@@ -218,6 +223,40 @@ describe("the report", () => {
     expect(reportProblems(JSON.stringify({ ...good, ok: false }), "0.1.0")).toEqual(["the report is not ok"]);
     expect(reportProblems(JSON.stringify({ ...good, ok: false, failures: ["x"] }), "0.1.0")).toEqual(["x"]);
     expect(reportProblems(JSON.stringify(good), "0.2.0")).toEqual(["the app is 0.1.0, expected 0.2.0"]);
+  });
+});
+
+describe("the way back to the page, in the app's smoke open", () => {
+  // The app's own check (src-tauri/src/smoke.rs): its page gets a subscription's message over a channel and an event
+  // under its name, which the end-to-end bridge showed for a debug build and nothing for a packaged one.
+  const smokeOpen = readFileSync("src-tauri/src/smoke.rs", "utf8");
+  const probe = /const CARRIED_PROBE: &str = r#"([\s\S]*?)"#;/.exec(smokeOpen)?.[1] ?? "";
+
+  it("asks as the front end's library does", () => {
+    // A channel is a callback named `__CHANNEL__:<id>`, whose messages come as `{ message, index }`.
+    const library = readFileSync("node_modules/@tauri-apps/api/core.js", "utf8");
+    expect(library).toContain("return `__CHANNEL__:${this.id}`");
+    expect(library).toContain("const message = rawMessage.message;");
+    expect(probe).toContain("`__CHANNEL__:${channel}`");
+    expect(probe).toContain('sent.message.type === "update"');
+    // A listener is the event plugin's.
+    const events = readFileSync("node_modules/@tauri-apps/api/event.js", "utf8");
+    expect(events).toContain("invoke('plugin:event|listen', {");
+    expect(probe).toContain('internals.invoke("plugin:event|listen", { event: "accounts-changed", target: { kind: "Any" }, handler: heard })');
+  });
+
+  it("calls the commands and names the event as the app's bindings do", () => {
+    const bindings = readFileSync("src/backend/bindings.ts", "utf8");
+    expect(bindings).toContain('("accounts-changed")');
+    expect(bindings).toContain('__TAURI_INVOKE("open_account_attention", { channel }');
+    expect(bindings).toContain('__TAURI_INVOKE("create_identity", { profile }');
+    expect(probe).toContain('internals.invoke("open_account_attention", { channel: `__CHANNEL__:${channel}` })');
+    expect(probe).toContain('internals.invoke("create_identity", { profile: { name: "Smoke", displayName: "Smoke" } })');
+  });
+
+  it("is allowed by the capability of the app's window", () => {
+    const { permissions } = JSON.parse(readFileSync("src-tauri/capabilities/main.json", "utf8")) as { permissions: unknown[] };
+    expect(permissions).toContain("core:event:allow-listen");
   });
 });
 

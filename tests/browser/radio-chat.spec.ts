@@ -292,8 +292,7 @@ test("a poll is a slip of the night while the radio is on, its people lit, and p
     const sender = "a".repeat(64);
     const options = ["Friday", "Saturday"].map((label, index) => ({ id: String(index), label, votes: 0 }));
     const poll = { question: "Dinner in the yard", pollType: "singleChoice", participants: 0, localSelection: [], creator: sender, endsAt: null, open: true, options };
-    const contentTokens = { blocks: [], truncated: false, blankLinesBefore: [] };
-    const id = fake.receiveEvent(group, { timeline: { kind: 1068, sender, plaintext: poll.question, contentTokens, poll } });
+    const id = fake.receiveEvent(group, { timeline: { kind: 1068, sender, plaintext: poll.question, poll } });
     fake.receivePollVote(group, id, sender, ["1"]);
   }, id(familien));
   const card = page.locator(".message-poll .message-bubble");

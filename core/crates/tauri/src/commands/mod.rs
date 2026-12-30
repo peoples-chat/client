@@ -183,6 +183,7 @@ pub mod lifecycle;
 pub mod link_previews;
 pub mod linking;
 pub mod local_notifications;
+pub mod lock;
 pub mod media_read;
 pub mod media_write;
 pub mod messages;
@@ -197,6 +198,7 @@ pub mod polls;
 pub mod radio;
 pub mod safety;
 pub mod search;
+pub mod settings;
 pub mod share;
 pub mod stickers;
 pub mod storage;
@@ -242,6 +244,7 @@ areas! {
     link_previews,
     linking,
     local_notifications,
+    lock,
     media_read,
     media_write,
     messages,
@@ -256,6 +259,7 @@ areas! {
     radio,
     safety,
     search,
+    settings,
     share,
     stickers,
     storage,

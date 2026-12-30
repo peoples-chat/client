@@ -11,11 +11,8 @@ use serde::{Deserialize, Serialize};
 /// notification (section 7).
 pub const KIND: u64 = 9910;
 
-/// The link's address before the `npub`.
-pub const LINK_PREFIX: &str = "https://on.peoples.chat/";
-
 /// Characters of a token: 16 bytes in unpadded base64url.
-pub const TOKEN_LENGTH: usize = 22;
+pub const TOKEN_LENGTH: usize = pc_rules::links::INVITE_TOKEN_LENGTH;
 
 /// Whether a message of this kind is a token message.
 pub fn is_token_message(kind: u64) -> bool {
@@ -37,11 +34,7 @@ impl Token {
 
     /// A token only when it is exactly 22 characters of `A`–`Z`, `a`–`z`, `0`–`9`, `-` and `_` (section 2).
     pub fn parse(text: &str) -> Option<Self> {
-        let valid = text.len() == TOKEN_LENGTH
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-        valid.then(|| Self(text.to_owned()))
+        pc_rules::links::is_invite_token(text).then(|| Self(text.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
@@ -55,9 +48,9 @@ impl fmt::Display for Token {
     }
 }
 
-/// `https://on.peoples.chat/<npub>#<token>`.
+/// `https://on.peoples.chat/<npub>#<token>`: what `pc_rules::links` reads as an invite.
 pub fn link(npub: &str, token: &str) -> String {
-    format!("{LINK_PREFIX}{npub}#{token}")
+    format!("https://{}/{npub}#{token}", pc_rules::links::WEB_HOST)
 }
 
 /// Whether two tokens are the same, in a time that does not depend on where they differ.

@@ -8,8 +8,9 @@
 //! `npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml -p pc-tauri --test dispatch_stack` measures a
 //! release build.
 
+mod support;
+
 use std::{
-    env,
     hint::black_box,
     process::ExitCode,
     ptr, slice,
@@ -193,43 +194,6 @@ fn run() -> Result<(), String> {
     }
 }
 
-/// As much of the test harness's command line as `cargo test` and `cargo nextest` use.
 fn main() -> ExitCode {
-    let arguments: Vec<String> = env::args().skip(1).collect();
-    let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
-    let ignored = has("--ignored");
-    if has("--list") {
-        if !ignored {
-            println!("{TEST}: test");
-        }
-        return ExitCode::SUCCESS;
-    }
-    let exact = has("--exact");
-    let mut filters = arguments
-        .iter()
-        .filter(|argument| !argument.starts_with('-'))
-        .peekable();
-    let chosen = filters.peek().is_none()
-        || filters.any(|filter| {
-            if exact {
-                filter == TEST
-            } else {
-                TEST.contains(filter.as_str())
-            }
-        });
-    if ignored || !chosen {
-        println!("running 0 tests");
-        return ExitCode::SUCCESS;
-    }
-    println!("running 1 test");
-    match run() {
-        Ok(()) => {
-            println!("test {TEST} ... ok");
-            ExitCode::SUCCESS
-        }
-        Err(failures) => {
-            println!("test {TEST} ... FAILED\n{failures}");
-            ExitCode::FAILURE
-        }
-    }
+    support::one_test(TEST, run)
 }

@@ -148,9 +148,9 @@ describe("a window", () => {
     expect(last().messages[0]).toBe(states[0]?.messages[0]);
   });
 
-  it("has the Markdown of its messages and everybody they refer to", async () => {
+  it("has the bodies of its messages and everybody they refer to", async () => {
     const { last } = await open(await signedIn(), "Book club", latest);
-    expect(last().messages[2]?.timeline.contentTokens.blocks.map((block) => block.type)).toEqual(["paragraph", "listBlock"]);
+    expect(last().messages[2]?.timeline.body.blocks.map((block) => block.type)).toEqual(["paragraph", "list"]);
     for (const { references } of last().messages) {
       for (const id of [references.sender, references.replyAuthor, ...references.reactions.items.flatMap((r) => r.reactors)]) {
         if (id !== null) expect(last().identities.get(id)?.displayName).toBeTruthy();

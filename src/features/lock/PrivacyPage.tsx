@@ -24,7 +24,7 @@ import { Footer } from "../settings/system/Subpage";
 import { BlockedRow } from "../safety/BlockedRow";
 import { hidesMessageText, previewModeFor } from "../settings/system/rules";
 import { Icon, ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
-import { type GracePeriod, gracePeriods } from "./appLock";
+import { gracePeriods } from "./appLock";
 import { useAppLock } from "./LockScreen";
 import "./lock.css";
 import { usePhoneSystem } from "./phoneSystem";
@@ -37,7 +37,7 @@ const asks: Record<Biometry, MessageKey> = {
   none: "lock.ask-passcode",
 };
 
-const graceName = (t: Translate, grace: GracePeriod) =>
+const graceName = (t: Translate, grace: number) =>
   grace === 0 ? t("lock.immediately") : t("lock.after-minutes", { count: grace / 60 });
 
 export function PrivacyPage() {
@@ -131,7 +131,7 @@ function AppSecurity({ system }: { system: PhoneSystem }) {
         <ListRow
           icon="clock"
           label={t("lock.auto-lock")}
-          value={graceName(t, state.grace)}
+          value={graceName(t, state.graceSeconds)}
           chevron
           disabled={state.authenticating}
           data-testid="auto-lock"
@@ -144,13 +144,13 @@ function AppSecurity({ system }: { system: PhoneSystem }) {
         subtitle={t(`lock.hide-${system}`)}
         checked={state.hideContent}
         data-testid="hide-content"
-        onChange={lock.setHideContent}
+        onChange={(hide) => void lock.setHideContent(hide)}
       />
       {choosing && (
         <Sheet title={t("lock.auto-lock")} onClose={() => setChoosing(false)} data-testid="grace-periods">
           <RadioGroup
             label={t("lock.auto-lock")}
-            value={String(state.grace)}
+            value={String(state.graceSeconds)}
             options={gracePeriods.map((grace) => ({ value: String(grace), label: graceName(t, grace) }))}
             disabled={state.authenticating}
             onChange={(value) => {

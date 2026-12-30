@@ -30,17 +30,14 @@ import { usePolls } from "../polls/usePolls";
 import { AttachWaits, RadioHeaderButton, RadioLights, RadioNotice, RadioPanel } from "../radio/chat";
 import { ReachLine, useChatRadio } from "../radio/marks";
 import { RadioPrivacySheet } from "../radio/RadioPrivacy";
-import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { BlockedConversationNotice } from "../safety/BlockedConversationNotice";
 import { useBlockList } from "../safety/blockList";
 import { useSafety } from "../safety/useSafety";
 import { ConversationSearchBar, ConversationSearchButton } from "../search/ConversationSearchBar";
-import type { ConversationSearchExclusions } from "../search/engine";
 import { useConversationSearch } from "../search/useConversationSearch";
 import { useVoice } from "../voice/useVoice";
 import { ActionFooter, ActionLayer } from "./actions/ActionLayer";
 import { ActionRow } from "./actions/ActionRow";
-import { hiddenMessages } from "./actions/hiddenMessages";
 import { type ExtraAction, useActing } from "./actions/useActing";
 import { supportsMedia } from "./attach/options";
 import { useAttachments } from "./attach/useAttachments";
@@ -61,7 +58,7 @@ import { useThreads } from "./threads/useThreads";
 import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
 import { usePruned } from "./timeline/prunes";
 import { sameData } from "./timeline/shown";
-import { type OpenConversation, useConversationWindow } from "./timeline/useConversationWindow";
+import { useConversationWindow } from "./timeline/useConversationWindow";
 
 
 interface ConversationProps {
@@ -167,21 +164,16 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   });
   const voice = useVoice({ composing, attachments, scopeId, groupIdHex, mediaEnabled, editing, onSent: showLatest });
 
-  // What is shown: with what was done to the messages, and without those of the people the account blocked.
-  const blockedKey = [...safety.blocked].sort().join();
-  const visible = useMemo((): OpenConversation => {
-    const { window } = acting.open.state;
-    const blocked = new Set(blockedKey === "" ? [] : blockedKey.split(","));
-    const without = window && withoutBlockedAuthors(window, blocked);
-    return without === window ? acting.open : { ...acting.open, state: { ...acting.open.state, window: without } };
-  }, [acting.open, blockedKey]);
+  // What is shown: with what was done to the messages. What the account does not see the core left out
+  // (conversation/withheld.rs).
+  const visible = acting.open;
   const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
   const media = useMedia({
     open: visible,
     scopeId,
     accountIdHex,
     groupIdHex,
-    blocked: safety.blocked,
+    hidden: acting.hidden,
     showMessage,
     // An invitation is read, and nothing is done in it.
     deleteFlow: invitation.pending ? undefined : acting.deleteFlow,
@@ -192,21 +184,15 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const actions = useMessageActions(invitation.pending ? undefined : acting.bubble);
 
   const shown = visible.state.window?.messages;
-  const exclusions = useMemo(
-    (): ConversationSearchExclusions => ({
-      blockedSenders: new Set(blockedKey === "" ? [] : blockedKey.split(",")),
-      hiddenMessageIds: hiddenMessages(accountIdHex, groupIdHex),
-    }),
-    // What is hidden changes with the messages that are shown.
-    [blockedKey, accountIdHex, groupIdHex, shown],
-  );
   const { search, state: searching } = useConversationSearch({
     scopeId,
     groupIdHex,
     navigate: showMessage,
     latestMessageId: shown?.at(-1)?.timeline.messageIdHex ?? null,
-    exclusions,
   });
+  // A message deleted for the user, or a block: an open search counts again, as the core leaves those out.
+  const blockedKey = [...safety.blocked].sort().join();
+  useEffect(() => search.historyDidChange(), [search, acting.hidden, blockedKey]);
   const container = useCallback(() => area.current, []);
 
   // Messages that expired or were pruned leave at once: the window opens again, and a search reads the history again.

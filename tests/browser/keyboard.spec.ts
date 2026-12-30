@@ -36,6 +36,8 @@ test("the composer and the header stay above the keyboard", async ({ page }, tes
   const height = page.viewportSize()?.height ?? 0;
   await page.getByRole("button", { name: /^Book club/ }).first().click();
   await expect(page.getByTestId("composer-text")).toBeVisible();
+  // The line under the title comes a moment after it from a back end that is asked, and moves it.
+  await expect(page.getByTestId("chat-secondary")).toBeVisible();
   const header = await page.getByTestId("chat-title").boundingBox();
   await keyboard(page, 336);
   // No safe area in a browser: the app ends where the keyboard begins.

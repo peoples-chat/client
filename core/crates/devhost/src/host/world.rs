@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! A world: everything one page talks to. The page's own core, the other people of its scenario with a core each,
 //! and the relay and the media server they share, which are in this process and the only ones any of them knows.
-//! Worlds share nothing.
+//! Worlds share nothing. The one exception is a world on the tests' relay ([`World::alone_on`]): one person, whose
+//! relay is in a process of its own and is other dev hosts' worlds' relay too.
 
 use std::{
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -95,9 +96,42 @@ impl EventSink for ToThePage {
     }
 }
 
+/// The relay of a world's people.
+enum Relay {
+    /// The world's own, in this process.
+    Own(Arc<TestRelay>),
+    /// The tests', in a process of its own, at this address of this machine.
+    Tests(String),
+}
+
+impl Relay {
+    fn url(&self) -> &str {
+        match self {
+            Self::Own(relay) => relay.url(),
+            Self::Tests(url) => url,
+        }
+    }
+
+    /// The world's own, for as long as the world has it.
+    fn own(&self) -> Option<Weak<TestRelay>> {
+        match self {
+            Self::Own(relay) => Some(Arc::downgrade(relay)),
+            Self::Tests(_) => None,
+        }
+    }
+
+    /// What it stores now. Only a world's own can be asked.
+    async fn events(&self) -> Result<Vec<RelayEvent>, String> {
+        match self {
+            Self::Own(relay) => Ok(relay.events().await),
+            Self::Tests(_) => Err("the tests' relay is not a world's to copy".to_owned()),
+        }
+    }
+}
+
 /// What the people of a world share, and nobody else has.
 pub(crate) struct Shared {
-    relay: TestRelay,
+    relay: Relay,
     /// Where what they send with a file goes.
     media_server: MediaServer,
     /// What carries their calls to each other: nothing is heard, and no microphone is opened.
@@ -117,8 +151,18 @@ impl Shared {
         events: &[RelayEvent],
         blobs: Kept,
     ) -> Result<Self, String> {
+        let relay = Relay::Own(Arc::new(TestRelay::start_with(relay, events).await));
+        Self::with(relay, media, blobs).await
+    }
+
+    /// With the tests' relay for its relay. The media server is still the world's own.
+    async fn on(relay: &str) -> Result<Self, String> {
+        Self::with(Relay::Tests(relay.to_owned()), 0, Kept::new()).await
+    }
+
+    async fn with(relay: Relay, media: u16, blobs: Kept) -> Result<Self, String> {
         Ok(Self {
-            relay: TestRelay::start_with(relay, events).await,
+            relay,
             media_server: MediaServer::start_with(media, blobs)
                 .await
                 .map_err(|error| format!("the world's media server did not start: {error}"))?,
@@ -201,7 +245,7 @@ impl Person {
         let builder = Core::builder(owner.clone(), about(), events)
             .device_folder(Some(data))
             .cache_folder(Some(cache));
-        let builder = reach::within(builder, relay);
+        let builder = reach::within(builder, relay, shared.relay.own());
         let (core, wires) = platform::equip(
             builder,
             options,
@@ -235,7 +279,11 @@ impl Person {
 
     /// Makes the person's account under their name and waits until others can start a chat with them.
     pub(crate) async fn sign_up(&mut self) -> Result<(), String> {
-        let profile = json!({ "name": self.name, "displayName": self.name });
+        let profile = json!({
+            "name": self.name,
+            "displayName": self.name,
+            "nip05": reach::address_of(&self.name),
+        });
         let created = self
             .ask("create_identity", json!({ "profile": profile }))
             .await?;
@@ -260,6 +308,11 @@ impl Person {
             .map_err(|_| format!("{}'s account was not published in time", self.name))??;
         self.account = Some(account);
         Ok(())
+    }
+
+    /// Which of the accounts on the person's device is theirs to a scenario, when the device has several.
+    pub(crate) fn uses(&mut self, account: Value) {
+        self.account = Some(account);
     }
 
     /// The person's account, as `create_identity` answered it.
@@ -290,11 +343,12 @@ impl Person {
     }
 }
 
+/// What this build is: the dev host's own version, and the MDK it links, which its build script reads (`build.rs`).
 fn about() -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        mdk_version: "dev host".to_owned(),
-        mdk_commit: "dev host".to_owned(),
+        mdk_version: env!("MDK_VERSION").to_owned(),
+        mdk_commit: env!("MDK_COMMIT").to_owned(),
     }
 }
 
@@ -352,9 +406,24 @@ impl World {
         Ok(world)
     }
 
+    /// A world of the scenario `alone` on the tests' relay, which is on this machine in a process of its own. The
+    /// worlds of other dev hosts are on it too: each is one person's app, as the end-to-end scenarios have them
+    /// (docs/e2e.md).
+    pub(crate) async fn alone_on(relay: &str, options: Options) -> Result<Self, String> {
+        let world = Self::filled(Shared::on(relay).await?, scenarios::ALONE, options).await?;
+        world.settle().await?;
+        Ok(world)
+    }
+
     /// The world in that state of a scenario, before the page's device has the settings its address names.
     async fn built(state: &str, options: Options) -> Result<Self, String> {
-        let shared = Shared::start().await?;
+        scenarios::begun_again(|| async {
+            Self::filled(Shared::start().await?, state, options.clone()).await
+        })
+        .await
+    }
+
+    async fn filled(shared: Shared, state: &str, options: Options) -> Result<Self, String> {
         let sockets = Arc::new(Sockets::default());
         let told: Arc<dyn EventSink> = Arc::new(ToThePage(sockets.clone()));
         let page = Person::start("me", &shared, told, options.clone()).await?;
@@ -407,7 +476,7 @@ impl World {
         let world = Self::built(state, Options::of_a_snapshot_s_builder()).await?;
         let shared = world.shared().take().ok_or("a world that ended")?;
         let ports = shared.ports()?;
-        let events = shared.relay.events().await;
+        let events = shared.relay.events().await?;
         let blobs = shared.media_server.kept();
         // Closed first: what an app keeps is whole on the disk once its runtime has shut down.
         for person in world.everybody() {
@@ -546,6 +615,36 @@ mod tests {
 
     use super::*;
 
+    /// About names the MDK the workspace locks, as the app's does: the dev host is built from the same lock.
+    #[test]
+    fn about_names_the_mdk_the_workspace_locks() {
+        let lock = include_str!("../../../../../src-tauri/Cargo.lock");
+        let about = about();
+        let version = format!(
+            "name = \"marmot-app\"\nversion = \"{}\"\n",
+            about.mdk_version
+        );
+        assert!(lock.contains(&version), "{}", about.mdk_version);
+        assert_eq!(about.mdk_commit.len(), 40);
+        assert!(lock.contains(&format!("#{}\"", about.mdk_commit)));
+    }
+
+    /// Whom the world's domain says `name` is, as the page's person's core asks it.
+    async fn named(person: &Person, name: &str) -> Value {
+        let address = format!("https://example.com/.well-known/nostr.json?name={name}");
+        let request = FetchRequest {
+            url: address.parse().expect("an address"),
+            accept: "application/json",
+            timeout: Duration::from_secs(1),
+            max_bytes: 1024,
+            media_types: &[],
+        };
+        let fetch = person.core.people().transport().clone();
+        let answered = fetch(request).await.expect("the domain answers");
+        let answered: Value = serde_json::from_slice(&answered).expect("JSON");
+        answered["names"].clone()
+    }
+
     /// The app's fetcher refuses an address of this machine as not public, without asking anyone. A world's finds no
     /// address at all, so this is what tells the two apart with or without a network.
     #[test]
@@ -640,7 +739,17 @@ mod tests {
             .unwrap_or_else(|_| panic!("{what}"))
     }
 
-    /// The page signs up and starts a chat with Ana, who accepts it. The page's scope, Ana's, and the chat.
+    /// The private key NIP-19 gives as its example.
+    const NSEC: &str = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+
+    /// The key on the clipboard is pasted into the sign-in's form, and the form is left: whether the key was taken off
+    /// the clipboard.
+    async fn pasted_key_cleared(me: &Person) -> Result<Value, String> {
+        me.ask("key_paste_began", json!({})).await?;
+        me.ask("key_paste_made", json!({ "text": NSEC })).await?;
+        me.ask("key_form_left", json!({})).await
+    }
+
     async fn a_chat_with_ana(world: &World) -> (Value, Value, Value) {
         let (me, ana) = (&world.page, &world.others[0]);
         let ana_s = ana.account.clone().expect("Ana's account");
@@ -696,9 +805,15 @@ mod tests {
         assert!(!me.scope.initialized());
         let accounts = me.ask("list_accounts", json!({})).await.expect("accounts");
         let accounts = accounts["accounts"].as_array().expect("accounts");
-        assert_eq!(accounts.len(), 1, "{accounts:?}");
-        assert_eq!(accounts[0]["displayName"], "Ava");
+        // Her device has a second profile, and hers is the one it opens: the first the core lists.
+        let names: Vec<_> = accounts.iter().map(|one| &one["displayName"]).collect();
+        assert_eq!(names, ["Ava", "Bo Marsh"]);
         assert_eq!(world.me()["npub"], accounts[0]["npub"]);
+        // Everybody has a Nostr address at the world's one domain, which names them and nobody else.
+        for (name, id) in [("ava", &accounts[0]), ("bo", &accounts[1])] {
+            assert_eq!(named(me, name).await, json!({ name: id["accountIdHex"] }));
+        }
+        assert_eq!(named(me, "nobody").await, json!({}));
         let others = world.people();
         let names: Vec<_> = others.as_array().expect("people").iter().collect();
         assert_eq!(
@@ -1564,23 +1679,29 @@ mod tests {
             let label = &created["account"]["label"];
 
             let copy = |text: &str| me.ask("copy_secret_text", json!({ "text": text }));
-            let count = || me.ask("pasted_key_generation", json!({}));
-            let clear = |count: &Value| me.ask("clear_pasted_key", json!({ "generation": count }));
-            assert_eq!(count().await, Ok(json!(0)));
+            let paste = || async {
+                me.ask("key_paste_began", json!({})).await.expect("begun");
+                me.ask("key_paste_made", json!({ "text": NSEC }))
+                    .await
+                    .expect("made");
+            };
+            let leave = || me.ask("key_form_left", json!({}));
             let copied = json!({ "type": "copied", "seconds": 120 });
-            assert_eq!(copy("nsec1first").await, Ok(copied.clone()));
-            let first = count().await.expect("a count");
-            assert_eq!(first, 1);
-            // Something else is copied since: the count is another, and nothing is taken off.
+            assert_eq!(copy(NSEC).await, Ok(copied.clone()));
+            paste().await;
+            // Something else is copied since the paste: nothing is taken off.
             assert_eq!(copy("nsec1second").await, Ok(copied));
-            assert_eq!(clear(&first).await, Ok(json!(false)));
-            let second = count().await.expect("a count");
-            assert_eq!(clear(&second).await, Ok(json!(true)));
-            // It is empty now.
-            let third = count().await.expect("a count");
-            assert_eq!(third, 3);
-            assert_eq!(clear(&third).await, Ok(json!(false)));
+            assert_eq!(leave().await, Ok(json!(false)));
+            paste().await;
+            assert_eq!(leave().await, Ok(json!(true)));
+            // It is empty now, and there is no paste any more.
+            assert_eq!(leave().await, Ok(json!(false)));
+            paste().await;
+            assert_eq!(leave().await, Ok(json!(false)));
 
+            // The shortest password of a key's protected copy is among the limits a page reads.
+            let limits = me.ask("limits", json!({})).await;
+            assert_eq!(limits, Ok(json!({ "keyPasswordMinimum": 12 })));
             let saving = json!({
                 "accountRef": label, "passphrase": "correct horse battery", "fileName": "My key",
                 "title": "Save your key",
@@ -1611,6 +1732,120 @@ mod tests {
         });
     }
 
+    /// The file a picture was cut from is the core's to keep: a page hands it over with the cut, reads it again, and it
+    /// goes with an account that leaves the device.
+    #[test]
+    fn a_page_s_file_a_picture_was_cut_from_is_kept_by_the_core_and_goes_with_an_account() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let id = &created["account"]["accountIdHex"];
+            let picture = json!({
+                "data": "b3JpZ2luYWw=", "mediaType": "image/jpeg",
+                "crop": { "side": 320.0, "zoom": 1.5, "offset": { "x": -12.0, "y": 4.5 } },
+                "src": null, "pending": true,
+            });
+            let kept = |key: Value| me.ask("original_picture", json!({ "key": key }));
+            assert_eq!(kept(id.clone()).await, Ok(Value::Null));
+            let keeping = json!({ "key": id, "picture": picture });
+            assert_eq!(
+                me.ask("keep_original_picture", keeping).await,
+                Ok(json!(true))
+            );
+            assert_eq!(kept(id.clone()).await, Ok(picture.clone()));
+            // A key that names no account and no group keeps nothing.
+            let elsewhere = json!({ "key": "../elsewhere", "picture": picture });
+            assert_eq!(
+                me.ask("keep_original_picture", elsewhere).await,
+                Ok(json!(false))
+            );
+
+            let published = json!({ "key": id, "src": "https://example.com/me.jpg" });
+            me.ask("original_picture_published", published)
+                .await
+                .expect("written");
+            let now = kept(id.clone()).await.expect("kept");
+            assert_eq!(now["src"], "https://example.com/me.jpg");
+            assert_eq!(now["pending"], false);
+
+            let removed = me
+                .ask("remove_account_locally", json!({ "accountRef": id }))
+                .await
+                .expect("removed");
+            assert_eq!(removed["removed"], true);
+            assert_eq!(kept(id.clone()).await, Ok(Value::Null));
+            world.end().await;
+        });
+    }
+
+    /// The names an account gives to others are the core's to keep: what 0.1.16 kept in the web view is taken over, a
+    /// page reads and sets them, and they go with the account.
+    #[test]
+    fn the_names_given_to_others_are_kept_by_the_core_and_go_with_the_account() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let id = created["account"]["accountIdHex"]
+                .as_str()
+                .expect("an id")
+                .to_owned();
+            me.ask("list_accounts", json!({})).await.expect("listed");
+            let (ana, bo) = ("aa".repeat(32), "bb".repeat(32));
+            assert_eq!(me.ask("nicknames", json!({})).await, Ok(json!({})));
+
+            // Its own account has no nickname, whoever gave it one.
+            let kept = json!({
+                format!("{id}:{ana}"): " Ana  B ", format!("{id}:{id}"): "Me",
+            });
+            let entries = json!({ "entries": [
+                { "key": "contacts.nicknamesByContactKey", "value": kept.to_string() },
+                { "key": "appearance.theme", "value": "dark" },
+            ] });
+            assert_eq!(
+                me.ask("import_web_storage", entries).await,
+                Ok(json!(["contacts.nicknamesByContactKey"]))
+            );
+            let mine = |names: Value| json!({ id.clone(): names });
+            assert_eq!(
+                me.ask("nicknames", json!({})).await,
+                Ok(mine(json!({ ana.clone(): "Ana B" })))
+            );
+
+            let named = json!({ "accountIdHex": id, "contactIdHex": bo, "name": "Bo\nfrom work" });
+            assert_eq!(
+                me.ask("set_nickname", named).await,
+                Ok(mine(
+                    json!({ ana.clone(): "Ana B", bo.clone(): "Bo from work" })
+                ))
+            );
+            let unnamed = json!({ "accountIdHex": id, "contactIdHex": ana, "name": " " });
+            assert_eq!(
+                me.ask("set_nickname", unnamed).await,
+                Ok(mine(json!({ bo.clone(): "Bo from work" })))
+            );
+
+            let removed = me
+                .ask("remove_account_locally", json!({ "accountRef": id }))
+                .await
+                .expect("removed");
+            assert_eq!(removed["removed"], true);
+            assert_eq!(me.ask("nicknames", json!({})).await, Ok(json!({})));
+            world.end().await;
+        });
+    }
+
     /// With "Always ask where to save" the save panel is asked for every file, and its user agrees to the name and the
     /// folder it offers. A computer that is no Mac does not count the changes of its clipboard.
     #[test]
@@ -1621,13 +1856,12 @@ mod tests {
             let me = &world.page;
             let (mine, _, group) = a_chat_with_ana(&world).await;
             let chat = json!({ "scopeId": mine, "groupIdHex": group });
-            let count = me.ask("pasted_key_generation", json!({})).await;
-            assert_eq!(count, Ok(Value::Null));
             let copied = me
-                .ask("copy_secret_text", json!({ "text": "nsec1first" }))
+                .ask("copy_secret_text", json!({ "text": NSEC }))
                 .await
                 .expect("an answer");
             assert_eq!(copied["type"], "copied", "{copied}");
+            assert_eq!(pasted_key_cleared(me).await, Ok(json!(false)));
 
             let draft = me
                 .ask("selected_message_draft", chat.clone())
@@ -1679,12 +1913,9 @@ mod tests {
                     .ask("create_identity", json!({ "profile": null }))
                     .await
                     .expect("an account");
-                let copied = me
-                    .ask("copy_secret_text", json!({ "text": "nsec1first" }))
-                    .await;
+                let copied = me.ask("copy_secret_text", json!({ "text": NSEC })).await;
                 assert_eq!(copied, Ok(json!({ "type": "copied", "seconds": 120 })));
-                let count = me.ask("pasted_key_generation", json!({})).await;
-                assert_eq!(count, Ok(if counts { json!(1) } else { Value::Null }));
+                assert_eq!(pasted_key_cleared(me).await, Ok(json!(counts)), "{phone}");
                 let saving = json!({
                     "accountRef": created["account"]["label"], "passphrase": "correct horse battery",
                     "fileName": "My key", "title": "Save your key",

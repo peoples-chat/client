@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use marmot_app as app;
 
 use super::{
-    markdown::markdown_content_tokens,
+    markdown::message_body,
     timeline::{TimelineMessageRecord, custom_tags, presented, sticker},
 };
 
@@ -67,16 +67,15 @@ impl ConversionCache {
             .filter(|cached| {
                 cached.source.kind == row.kind && cached.source.plaintext == row.plaintext
             })
-            .map(|cached| cached.converted.content_tokens.clone());
+            .map(|cached| cached.converted.body.clone());
         #[cfg(test)]
         {
             self.conversions += 1;
             self.parses += usize::from(parsed.is_none());
         }
-        let tokens =
-            parsed.unwrap_or_else(|| markdown_content_tokens(row.kind, &row.tags, &row.plaintext));
+        let body = parsed.unwrap_or_else(|| message_body(row.kind, &row.tags, &row.plaintext));
         CachedRow {
-            converted: presented(&source, trusted, tokens, sticker.clone()),
+            converted: presented(&source, trusted, body, sticker.clone()),
             source,
             sticker,
         }

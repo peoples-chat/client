@@ -9,14 +9,14 @@ import type {
   NostrEventPreview,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
-import { fakePeople } from "../fixtures";
+import { fakePeople, webLink } from "../fixtures";
 import { refused, scopedCommands } from "../scoped";
 
 /** Where the fake's preview pictures are: the `avatar` scheme draws a landscape for them. */
 export const fakePreviewPictureHost = "pictures.example";
 
 /** Pages by address. A host with `fail` in it fails; any other address has nothing to show. */
-export const fakeLinkPages: Record<string, Omit<LinkPreview, "url">> = {
+export const fakeLinkPages: Record<string, Omit<LinkPreview, "link">> = {
   "https://news.example.com/2026/03/the-quiet-web": {
     host: "news.example.com",
     title: "The quiet web: why small chats are coming back",
@@ -116,7 +116,7 @@ export const link_previews = ((context: FakeContext) => {
       if (!url) return answer<LinkPreviewLoad>({ type: "nothing" });
       if (new URL(url).hostname.includes("fail")) return answer<LinkPreviewLoad>({ type: "failed" });
       const page = fakeLinkPages[url];
-      return answer<LinkPreviewLoad>(page ? { type: "loaded", preview: { url, ...page } } : { type: "nothing" });
+      return answer<LinkPreviewLoad>(page ? { type: "loaded", preview: { link: webLink(url), ...page } } : { type: "nothing" });
     },
     async cachedNostrEventPreviews(scopeId: string, references: string[]) {
       return inScope<NostrEventPreview[]>(scopeId, false, () => {

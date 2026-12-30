@@ -39,7 +39,9 @@ const phone = params.has("computer") ? null : fakePhone({
   link: params.get("link"),
 });
 const others = [1, 2].map((index) => fakePeople[index]?.accountIdHex ?? "");
-const elsewhere = params.has("elsewhere") ? { accountsHoldingChat: async () => ok(others) } : {};
+const elsewhere = params.has("elsewhere")
+  ? { chatLinkDestination: async () => ok({ type: "choose" as const, accountRefs: others }) }
+  : {};
 // A computer is opened with the link as a phone is: once.
 let waiting = phone ? null : params.get("link");
 const computerLink = waiting === null ? {} : {

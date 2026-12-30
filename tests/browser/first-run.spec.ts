@@ -2,7 +2,8 @@
 // The chat list of a new account in the app as main.tsx starts it (m-chats-first, #973): "Invite" shares a new invite
 // link (#393), "Add someone who is here" opens that screen (#392), and on a phone "Link your computer" opens the linked
 // devices. White Noise has no such screen.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test, watch } from "./either";
 import { pastBringPeople } from "./signUp";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -12,15 +13,6 @@ const invited = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/393/${name}-${project.name}.png`, animations: "disabled" });
 /** A one-time invite link (docs/invite-protocol.md). */
 const inviteLink = /^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/;
-
-function watch(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);

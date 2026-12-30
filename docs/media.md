@@ -41,7 +41,7 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
   32 million pixels in all. A press plays it again.
 - A GIF at GIPHY is text: its address and a credit. Its address is never shown, also not in quotes and the chat list ("GIF via
   GIPHY"). It is loaded when the reader presses Load GIF, when it is their own, or when they chose to load all of them
-  (`media.automaticallyLoadRemoteGIFs`, off; #248 has the switch). A press counts until the app is closed. It is shown only when
+  (a setting of the device the core keeps, off; #248 has the switch). A press counts until the app is closed. It is shown only when
   it is a whole GIF of 5 MiB at most, 4 million pixels, and the limits above. Films and WebP of older apps need GIPHY's search
   service: "This GIF isn't supported."
 - Text files of 64 KiB and contacts of 256 KiB at most are shown in the app; a contact's row has the person's name. Other files

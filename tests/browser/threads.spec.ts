@@ -43,13 +43,11 @@ async function start(page: Page) {
 function receive(page: Page, text: string, thread: { root: string; parent: string } | null = null, sender = ana) {
   return page.evaluate(
     ({ group, text, thread, sender, own }) => {
-      const tokens = { blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content: text }] }], truncated: false, blankLinesBefore: [0] };
       return (window as unknown as WithFake).fake.receiveEvent(group, {
         timeline: {
           sender,
           ...(own && { direction: "sent" }),
           plaintext: text,
-          contentTokens: tokens,
           ...(thread && {
             kind: 1111,
             thread: { rootMessageIdHex: thread.root, parentMessageIdHex: thread.parent },

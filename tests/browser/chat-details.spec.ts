@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The details of a chat of two (#982), as main.tsx starts the app on the fake: m-contact on a phone, d-details on a desktop.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test, watch } from "./either";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -13,15 +14,6 @@ async function fits(page: Page) {
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".chat-details")].every((box) => box.scrollWidth <= box.clientWidth)),
   ).toBe(true);
-}
-
-function watch(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
 }
 
 async function openAna(page: Page) {

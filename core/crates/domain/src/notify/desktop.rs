@@ -15,13 +15,14 @@ use crate::{
     ipc::redact,
     notify::{
         ChatNotifyMode, ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
-        NotificationPreviewMode, NotificationRoute,
+        NotificationPreviewMode, NotificationRoute, NotificationText,
         calls::{CallGate, missed_call_identifier, missed_call_notification},
         policy::{Gate, should_present},
         preferences::PreferencesSnapshot,
         projection::{make_presentation, notification_identifier},
         radio::{RadioNotified, Receiver, mark_by_radio},
     },
+    people::nicknames::NicknameSnapshot,
 };
 
 /// How many notifications are remembered as shown, so that one MDK sends again is not shown twice. As White Noise for Mac.
@@ -75,6 +76,8 @@ pub struct Reads {
     pub verdict: ChatVerdict,
     /// The chat's mode; None when it cannot be read, which is a mute.
     pub notify_mode: Option<ChatNotifyMode>,
+    /// What the accounts of this device call others (`people/nicknames.rs`).
+    pub names: NicknameSnapshot,
 }
 
 /// A notification to give the page after `delay_ms`, unless a newer one of its chat came meanwhile.
@@ -174,8 +177,8 @@ impl Deliveries {
             ChatVerdict::RingWithoutContent => NotificationPreviewMode::Generic,
             _ => preferences.preview_mode(),
         };
-        // Nicknames are the page's: it puts them in when it words the notification.
-        let mut presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        let nickname = |receiver: &str, person: &str| reads.names.of(receiver, person);
+        let mut presentation = make_presentation(update, &nickname, preview_mode)?;
         if by_radio {
             presentation = mark_by_radio(presentation, preview_mode);
         }
@@ -297,12 +300,26 @@ pub struct ShownNotification {
 }
 
 /// A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+/// Every name in it is chosen. Where a click on it goes is kept here, by its id.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopNotificationDue {
-    pub presentation: NotificationPresentation,
+    /// Shown again under the same id, it replaces the one before.
+    pub identifier: String,
+    pub title: NotificationText,
+    pub body: NotificationText,
 }
 redact!(DesktopNotificationDue);
+
+impl From<NotificationPresentation> for DesktopNotificationDue {
+    fn from(presentation: NotificationPresentation) -> Self {
+        Self {
+            identifier: presentation.identifier,
+            title: presentation.title,
+            body: presentation.body,
+        }
+    }
+}
 
 /// The user clicked a notification. `takeOpenedNotification` has where it goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -332,6 +349,7 @@ mod tests {
             local_notifications_enabled: Some(true),
             verdict: ChatVerdict::Ring,
             notify_mode: Some(ChatNotifyMode::All),
+            names: NicknameSnapshot::default(),
         }
     }
 
@@ -381,6 +399,32 @@ mod tests {
             account_id_hex: ME.into(),
         };
         radio_update(&me, &received, Some("Alice".into()))
+    }
+
+    /// The page words a notification and puts no name into it: the account's name for the sender is in it already.
+    #[test]
+    fn a_message_names_its_sender_as_the_receiving_account_named_them() {
+        use crate::{
+            notify::{fixtures::ALICE, text::NotificationName},
+            people::nicknames::Nicknames,
+        };
+        let folder = tempfile::tempdir().expect("folder");
+        let names = Nicknames::in_folder(folder.path());
+        names.set(ME, ALICE, "Ali from work").expect("write");
+        names.set(ALICE, ALICE, "Not mine").expect("write");
+        let named = Reads {
+            names: names.snapshot(),
+            ..reads()
+        };
+        let shown = Deliveries::default()
+            .admit(&update("g1", "m1", 10), &named, &preferences(), false, 0)
+            .expect("shown");
+        let nickname = NotificationName::Name("Ali from work".into());
+        assert_eq!(shown.presentation.sender_name, Some(nickname.clone()));
+        assert!(matches!(
+            shown.presentation.body,
+            NotificationText::SenderSaid { sender, .. } if sender == nickname
+        ));
     }
 
     #[test]

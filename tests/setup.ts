@@ -9,6 +9,12 @@ if (typeof document !== "undefined") {
   // as it is, so this only makes a real failure slower. It is shorter than `testTimeout`, so that the failure says what
   // was missing.
   configure({ asyncUtilTimeout: 10_000 });
+
+  // The page's copy of the device's settings is one for the whole page, and a test's back end is its own: each test
+  // starts as a page that was just loaded.
+  const { afterEach } = await import("vitest");
+  const { forgetDeviceSettings } = await import("../src/backend/deviceSettings");
+  afterEach(() => forgetDeviceSettings());
 }
 
 export {};

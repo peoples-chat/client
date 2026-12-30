@@ -48,33 +48,80 @@ fn unopened() -> AppRuntime {
     RuntimeOwner::new(MarmotHost::new(None, config))
 }
 
-#[test]
-fn a_pasted_key_is_taken_off_the_clipboard_the_core_was_given_unless_it_changed() {
+/// The private key NIP-19 gives as its example.
+const NSEC: &str = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+
+/// A core with a clipboard the key was just copied to, and the key pasted into the form.
+fn pasted() -> (crate::Core, std::sync::Arc<Clipboard>) {
     let clipboard = std::sync::Arc::new(Clipboard::default());
     let told = std::sync::Arc::new(|_: crate::ports::CoreEvent| {});
     let core = crate::Core::builder(unopened(), about(), told)
         .pasteboard(Some(clipboard.clone()))
         .build();
+    clipboard.copy(NSEC);
+    key_paste_began(&core);
+    key_paste_made(&core, format!(" {NSEC}\n"));
+    (core, clipboard)
+}
 
-    clipboard.copy("nsec1examplesecretkeythatshouldnotleak");
-    let pasted = pasted_key_generation(&core).expect("a generation");
-    assert!(clear_pasted_key(&core, pasted));
+#[test]
+fn a_pasted_key_is_taken_off_the_clipboard_the_core_was_given_unless_it_changed() {
+    let (core, clipboard) = pasted();
+    assert!(key_form_left(&core));
     assert_eq!(clipboard.text(), None);
+    // Once: there is no paste any more.
+    clipboard.copy(NSEC);
+    assert!(!key_form_left(&core));
+    assert_eq!(clipboard.text().as_deref(), Some(NSEC));
 
     // What the user copied after the paste is theirs.
-    clipboard.copy("nsec1examplesecretkeythatshouldnotleak");
-    let pasted = pasted_key_generation(&core).expect("a generation");
+    let (core, clipboard) = pasted();
     clipboard.copy("https://example.com/some-link");
-    assert!(!clear_pasted_key(&core, pasted));
+    assert!(!key_form_left(&core));
     assert_eq!(
         clipboard.text().as_deref(),
         Some("https://example.com/some-link")
     );
 }
 
+#[tokio::test]
+async fn the_sign_in_that_used_a_pasted_key_takes_it_off_the_clipboard_however_it_ended() {
+    let (core, clipboard) = pasted();
+    // Nothing is open, so the sign-in fails.
+    assert!(begin_onboarding(&core, NSEC.to_owned()).await.is_err());
+    assert_eq!(clipboard.text(), None);
+
+    // Another key than the pasted one is not the clipboard's.
+    let (core, clipboard) = pasted();
+    let other = {
+        use nostr::prelude::{Keys, ToBech32};
+        Keys::generate().secret_key().to_bech32().expect("a key")
+    };
+    assert!(begin_onboarding(&core, other).await.is_err());
+    assert_eq!(clipboard.text().as_deref(), Some(NSEC));
+    // And the paste was used up: leaving the form clears nothing either.
+    assert!(!key_form_left(&core));
+}
+
 #[test]
-fn a_core_without_a_clipboard_has_no_generation_and_clears_nothing() {
+fn a_core_without_a_clipboard_clears_nothing() {
     let core = core(&unopened());
-    assert_eq!(pasted_key_generation(&core), None);
-    assert!(!clear_pasted_key(&core, 0));
+    key_paste_began(&core);
+    key_paste_made(&core, NSEC.to_owned());
+    assert!(!key_form_left(&core));
+}
+
+#[test]
+fn what_stands_in_the_key_form_is_told_by_the_core() {
+    let core = core(&unopened());
+    let asked = |text: &str, from| classify_key_input(&core, text.to_owned(), from);
+    assert_eq!(
+        asked(&NSEC.to_uppercase(), KeyInputFrom::Field),
+        KeyInput::PrivateKey { nsec: NSEC.into() }
+    );
+    assert_eq!(
+        asked("bunker://abc", KeyInputFrom::Field),
+        KeyInput::BunkerLink
+    );
+    assert_eq!(asked("hello", KeyInputFrom::Read), KeyInput::None);
 }

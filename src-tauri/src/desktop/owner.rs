@@ -2,8 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppLock.swift (AppLockCapability and the prompt, with
 // LAPolicy.deviceOwnerAuthentication), for a computer
 //! Whether the computer can prove its owner, and the system's own prompt: Touch ID or the password on a Mac, Windows Hello
-//! on Windows. Linux is not offered the lock: see docs/desktop.md, "App lock". Behind `lock_capability` and
-//! `authenticate_owner` on a computer.
+//! on Windows. Linux is not offered the lock: see docs/desktop.md, "App lock". Behind `lock_capability` and the
+//! app lock (`pc_domain::session::lock`) on a computer.
 
 use pc_domain::ports::platform::{Biometry, LockCapability};
 

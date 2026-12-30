@@ -55,7 +55,7 @@ test("deleting a profile leaves its chats: the other person sees that, and canno
     await expect(timelineRow(bob.page, "Alice left")).toBeVisible();
     await expect(chatRow(bob.page, "Book club")).toContainText("Alice left");
     // MDK's count has Bob himself in it, as after a member leaves in groups.spec.ts.
-    await expect(bob.page.getByTestId("chat-secondary")).toContainText("1 member");
+    await expect(bob.page.getByTestId("chat-secondary")).toContainText("1 person");
     await bob.shot("settings-3-left");
   });
 

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationSearch.swift
-// (ConversationSearchEngine, ConversationSearchExclusions),
+// (ConversationSearchEngine),
 // whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift (GlobalMessageSearchEngine) and
 // whitenoise-mac/whitenoise-mac/Core/GlobalMessageSearchSelection.swift
 // Finding the matches of a conversation and the newest of all chats, and the cursors that step through them. The pages
 // are read and matched in Rust (core/crates/domain/src/conversation/search/), where the Mac reads them in its own process: across IPC they were
-// 61.8 MB for 50,000 messages. What is shown is made here: the sender's name, the snippet, what the conversation hides.
+// 61.8 MB for 50,000 messages. What the account does not see Rust leaves out (conversation/withheld.rs). What is shown is
+// made here: the sender's name and the snippet.
 import type { Backend, TimelineMessageRecord, TimelinePage } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { type Snippet, snippet, tokens } from "./text";
@@ -21,20 +22,9 @@ export const RESULT_LIMIT = 50;
 /** One message a conversation's search found. */
 export interface ConversationSearchEntry {
   messageId: string;
-  /** In lower case, as the list of blocked people holds it. */
+  /** In lower case. */
   sender: string;
 }
-
-/** What the conversation does not show, which a search must neither count nor land on. */
-export interface ConversationSearchExclusions {
-  blockedSenders: ReadonlySet<string>;
-  hiddenMessageIds: ReadonlySet<string>;
-}
-
-export const noExclusions: ConversationSearchExclusions = { blockedSenders: new Set(), hiddenMessageIds: new Set() };
-
-const excludes = (exclusions: ConversationSearchExclusions, entry: ConversationSearchEntry) =>
-  exclusions.blockedSenders.has(entry.sender) || exclusions.hiddenMessageIds.has(entry.messageId);
 
 /**
  * The pages of a chat's history, newest first, each oldest first inside. Unlike the conversation's window, which holds a
@@ -61,7 +51,8 @@ export async function* historyPages(
     );
     signal?.throwIfAborted();
     yield page;
-    const oldest = page.messages[0];
+    // Where MDK's page began, also at a message the account does not see (conversation/withheld.rs).
+    const oldest = page.oldest ?? page.messages[0];
     if (!page.hasMoreBefore || !oldest) return;
     if (oldest.timelineAt === before && oldest.messageIdHex === beforeMessageId) return;
     before = oldest.timelineAt;
@@ -84,12 +75,9 @@ export async function findConversationMatches(
   return found.map(({ messageIdHex, sender }) => ({ messageId: messageIdHex, sender: sender.toLowerCase() }));
 }
 
-/** The ids of the matches the conversation shows, oldest first. */
-export function conversationMatches(
-  entries: readonly ConversationSearchEntry[],
-  exclusions: ConversationSearchExclusions = noExclusions,
-): string[] {
-  return entries.flatMap((entry) => (excludes(exclusions, entry) ? [] : [entry.messageId]));
+/** The ids of the matches, oldest first. */
+export function conversationMatches(entries: readonly ConversationSearchEntry[]): string[] {
+  return entries.map((entry) => entry.messageId);
 }
 
 /** A new query lands on the newest match, the one nearest the end of the conversation. */

@@ -75,6 +75,9 @@ export type {
   AttachmentKeepMedia,
   AttachmentLocalAsset_Serialize as AttachmentLocalAsset,
   AttachmentLocalTarget,
+  DocumentContent_Serialize as DocumentContent,
+  DocumentFormat,
+  SharedContact_Serialize as SharedContact,
   AttachmentMigrationState,
   AttachmentPageRead_Serialize as AttachmentPageRead,
   AttachmentRefusal,
@@ -98,6 +101,7 @@ export type {
   CancelledOnboarding,
   ChannelId,
   ChatAttachmentUsage,
+  ChatDestination,
   ChatHistoryImport,
   ChatHistoryImportState,
   ChatListAnchorOutcome,
@@ -217,7 +221,11 @@ export type {
   InviteMembersResult_Serialize as InviteMembersResult,
   InviteState,
   KeyFileOutcome,
+  KeyInput,
+  KeyInputFrom,
   KnownPerson_Serialize as KnownPerson,
+  Limits,
+  OriginalPicture_Serialize as OriginalPicture,
   LinkChatProgress,
   LinkedDevice_Serialize as LinkedDevice,
   LinkedDeviceChat,
@@ -228,9 +236,8 @@ export type {
   LocalCleanupReport_Serialize as LocalCleanupReport,
   LocalSendAcceptance,
   LocalSendStatus,
-  MarkdownBlock_Serialize as MarkdownBlock,
-  MarkdownDocument_Serialize as MarkdownDocument,
-  MarkdownInline_Serialize as MarkdownInline,
+  MarkdownNostrEntity,
+  MarkdownTimestampStyle,
   MatchedField,
   MatchQuality,
   MediaAttachmentOutcome_Serialize as MediaAttachmentOutcome,
@@ -283,13 +290,14 @@ export type {
   OpenError,
   PendingWelcomeDelivery_Serialize as PendingWelcomeDelivery,
   LockCapability,
+  AppLockState,
+  Shield,
   PersonProfile_Serialize as PersonProfile,
   PhoneSystem,
   Appearance as SystemAppearance,
   ThemeChoice,
   SceneChange,
   ScenePhase,
-  ScreenPrivacy,
   PollProjection_Serialize as PollProjection,
   PollType,
   PollVote,
@@ -307,10 +315,20 @@ export type {
   NotificationRoute_Serialize as NotificationRoute,
   NotificationPreview,
   NotificationPreviewMode,
-  NotificationText,
+  NotificationText_Serialize as NotificationText,
   NotifyError,
   PreferencesErrorCode,
   WakeReport_Serialize as WakeReport,
+  BodyBlock_Serialize as BodyBlock,
+  BodyListItem_Serialize as BodyListItem,
+  BodyMarker,
+  BodyPart,
+  BodyRun_Serialize as BodyRun,
+  LinkAction_Serialize as LinkAction,
+  LinkHost,
+  LinkTarget_Serialize as LinkTarget,
+  MessageBody_Serialize as MessageBody,
+  PreviewReference_Serialize as PreviewReference,
   LinkPreview_Serialize as LinkPreview,
   LinkPreviewError,
   LinkPreviewErrorCode,
@@ -324,6 +342,10 @@ export type {
   DesktopErrorCode,
   DesktopLabels,
   DesktopPreferences_Serialize as DesktopPreferences,
+  DeviceSettings_Serialize as DeviceSettings,
+  DeviceSettingsChange_Deserialize as DeviceSettingsChange,
+  SettingsError,
+  WebStorageEntry,
   DesktopSystem,
   LaunchAtLoginState,
   MenuCommand,
@@ -345,7 +367,6 @@ export type {
   RadioConfirmation,
   Connection as RadioConnection,
   RadioContactsView_Serialize as RadioContactsView,
-  RadioContactInRange_Serialize as RadioContactInRange,
   HeardView_Serialize as RadioHeardView,
   MeshContactsView,
   RadioIssue,
@@ -371,6 +392,7 @@ export type {
   TransmissionView,
   RecipientResolution_Serialize as RecipientResolution,
   RecoveredOnboarding,
+  ResolvedLink,
   RelayEndpointClassification_Serialize as RelayEndpointClassification,
   RelayEndpointPolicy,
   RelayHealth,
@@ -500,6 +522,13 @@ export type EventName = keyof Payloads;
 export type EventPayload<Name extends EventName> = Payloads[Name];
 export type Unlisten = () => void;
 
+/** A GIF the core fetched and lets play. */
+export interface LoadedGif {
+  bytes: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+}
+
 export interface Backend {
   /** Calls to the back end: `await backend.commands.appInfo()`. */
   commands: Commands;
@@ -520,10 +549,10 @@ export interface Backend {
     mediaType: string,
   ): string;
   /**
-   * The bytes of a GIF at GIPHY, which learns of it. Only when the user asked for it, or chose to load all of them. No bytes:
-   * it may not be shown. Rejects when asking again may work.
+   * A GIF at GIPHY, which learns of it. Only when the user asked for it, or chose to load all of them. Null: it may not be
+   * shown. Rejects when asking again may work.
    */
-  remoteGif(url: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>>;
+  remoteGif(url: string, signal: AbortSignal): Promise<LoadedGif | null>;
   /** The walls on profiles. The app has none yet, and without it there is no wall anywhere (docs/wall-plan.md). */
   wall?: WallBackend;
 }

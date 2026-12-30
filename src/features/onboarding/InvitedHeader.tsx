@@ -9,7 +9,6 @@ import { useT } from "../../i18n";
 import { Avatar } from "../../ui";
 import { firstName } from "../calls/people";
 import { publicKeyOf } from "../conversation/messages/bech32";
-import { profileName, usableName } from "../people/identity";
 
 export interface Inviter {
   /** Null until a name is known. */
@@ -28,8 +27,7 @@ export function useInviter(npub: string): Inviter {
     let current = true;
     const take = (answer: Awaited<ReturnType<typeof commands.personProfile>>) => {
       if (!current || answer.status !== "ok") return;
-      const { profile, displayName, pictureUrl } = answer.data;
-      const name = profileName(profile) ?? usableName(displayName);
+      const { displayName: name, pictureUrl } = answer.data;
       // A fetch that found nothing does not take away what was known.
       setInviter((before) => {
         const known = before?.npub === npub ? before.known : { name: null, pictureUrl: null };

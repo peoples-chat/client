@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TimelineMessageRecord } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
+import { changeDeviceSettings, forgetDeviceSettings } from "../../backend/deviceSettings";
 import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
 import type { FakePhone } from "../../backend/fake/areas/phone";
 import { fakeShare } from "../../backend/fake/areas/share";
@@ -21,7 +22,7 @@ import { quoteOf } from "../conversation/messages/rules";
 import { Timeline } from "../conversation/timeline/Timeline";
 import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
 import { ana, fakeReference, self, withMedia } from "./fixtures";
-import { automaticKey, requestedGifs } from "./giphy";
+import { requestedGifs } from "./giphy";
 import { slotsOf } from "./rules";
 import { useMedia } from "./useMedia";
 import { Viewer } from "./Viewer";
@@ -30,6 +31,7 @@ const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?
 const actions = { openProfile: vi.fn(), openChat: vi.fn(), openExternal: vi.fn() };
 
 afterEach(() => {
+  forgetDeviceSettings();
   cleanup();
   toasts.dismiss();
   localStorage.clear();
@@ -47,7 +49,8 @@ interface Shown {
 
 interface ShowOptions {
   online?: boolean;
-  blocked?: Set<string>;
+  /** Deleted for the user here: the core leaves it out from then on, what was read before may still have it. */
+  hidden?: Set<string>;
   remoteGif?: FakeBackend["remoteGif"];
   phone?: boolean | FakePhone;
   deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
@@ -56,7 +59,7 @@ interface ShowOptions {
 
 async function show(
   events: FakeEvent[],
-  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
+  { online = true, hidden = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
 ): Promise<Shown> {
   const backend = createFakeBackend({}, { phone: phone === true ? fakePhone() : phone || null });
   if (remoteGif) backend.remoteGif = remoteGif;
@@ -66,7 +69,7 @@ async function show(
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow, forward });
+    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, hidden, showMessage, deleteFlow, forward });
     return (
       <>
         <Timeline
@@ -428,14 +431,14 @@ describe("the viewer", () => {
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
   });
 
-  it("does not page past those that are hidden or of people who are blocked", async () => {
-    const shown = await show([withMedia(ana, "", photo("mine.jpg")), withMedia(ana, "", photo("theirs.jpg"))], {
-      blocked: new Set([ana]),
-    });
+  it("does not page to what was deleted for the user while it is still read", async () => {
+    const hidden = new Set<string>();
+    const shown = await show([withMedia(ana, "", photo("mine.jpg")), withMedia(ana, "", photo("theirs.jpg"))], { hidden });
     await waitFor(() => expect(stateOf()).toBe("ready"));
     expect(shown.ids).toHaveLength(2);
+    for (const id of shown.ids) hidden.add(id);
     fireEvent.click(tile());
-    // The person is blocked: there is nothing to show.
+    // Both were deleted for the user: there is nothing to show.
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
   });
 
@@ -531,7 +534,7 @@ describe("a GIF at GIPHY", () => {
   const text = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Ana";
 
   it("is not loaded until it is asked for, and never shows its address", async () => {
-    const remoteGif = vi.fn(async () => new Uint8Array());
+    const remoteGif = vi.fn(async () => null);
     await show([withMedia(ana, text)], { remoteGif });
     const gif = screen.getByTestId("remote-gif");
     expect(gif.textContent).toContain("via GIPHY · Ana");
@@ -564,7 +567,7 @@ describe("a GIF at GIPHY", () => {
     afterEach(() => clearMocks());
 
     it("loads through the back end's command, which needs no key of GIPHY's", async () => {
-      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()) }));
+      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()), width: 64, height: 36 }));
       await show([withMedia(ana, text)], { remoteGif });
       fireEvent.click(screen.getByTestId("load-gif"));
       await screen.findByTestId("remote-gif-playing");
@@ -595,7 +598,7 @@ describe("a GIF at GIPHY", () => {
     await show([withMedia(self, text)]);
     expect(screen.queryByTestId("load-gif")).toBeNull();
     cleanup();
-    localStorage.setItem(automaticKey, "true");
+    await changeDeviceSettings({ loadsRemoteGifs: true });
     await show([withMedia(ana, text)]);
     expect(screen.queryByTestId("load-gif")).toBeNull();
   });

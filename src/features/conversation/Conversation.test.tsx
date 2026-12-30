@@ -3,6 +3,7 @@
 // order of ConversationView.composerArea
 // The conversation as the app mounts it: what its parts make together. Where it scrolls and how it looks is in
 // tests/browser/app.spec.ts: jsdom has no layout.
+import { plainMessageBody } from "./messages/plainBody";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,9 +14,7 @@ import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
-import type { ConversationState } from "../../backend/conversation";
 import { fakeReference } from "../media/fixtures";
-import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { toasts } from "../../ui";
 import { supportsMedia } from "./attach/options";
 import { composerOf } from "./composer/model";
@@ -523,11 +522,7 @@ describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
 });
 
 describe("what a blocked person wrote", () => {
-  const tokens = (content: string) => ({
-    blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-    truncated: false,
-    blankLinesBefore: [0],
-  });
+  const tokens = plainMessageBody;
 
   it("is not shown in a group, nor quoted by an answer to it, and comes back with an unblock", async () => {
     await show();
@@ -535,7 +530,7 @@ describe("what a blocked person wrote", () => {
     await said("The next one is on Friday");
     let theirs = "";
     act(() => {
-      theirs = backend.receiveEvent(club, { timeline: { sender: ana, plaintext: "Buy cheap watches", contentTokens: tokens("Buy cheap watches") } });
+      theirs = backend.receiveEvent(club, { timeline: { sender: ana, plaintext: "Buy cheap watches", body: tokens("Buy cheap watches") } });
     });
     const quoted = (await said("Buy cheap watches")).closest("[data-testid=timeline-row]");
     expect(quoted).not.toBeNull();
@@ -544,14 +539,14 @@ describe("what a blocked person wrote", () => {
         timeline: {
           sender: carla,
           plaintext: "Please stop",
-          contentTokens: tokens("Please stop"),
+          body: tokens("Please stop"),
           replyToMessageIdHex: theirs,
           replyPreview: {
             messageIdHex: theirs,
             replyToMessageIdHex: null,
             sender: ana,
             plaintext: "Buy cheap watches",
-            contentTokens: tokens("Buy cheap watches"),
+            body: tokens("Buy cheap watches"),
             kind: 9,
             sticker: null,
             media: [],
@@ -569,9 +564,9 @@ describe("what a blocked person wrote", () => {
 
     act(() => backend.setBlockedUsers([ana.toUpperCase()]));
     await waitFor(() => expect(saidNow("Buy cheap watches")).toBeNull());
-    // The answer stays, with nothing in the quote's place.
+    // The answer stays, without their words: the core leaves out the quote of somebody blocked (conversation/withheld.rs).
     expect(saidNow("Please stop")).not.toBeNull();
-    expect(within(answer()).queryByTestId("quote")).toBeNull();
+    expect(within(answer()).getByTestId("quote").textContent).toContain("Message unavailable");
     // The others' messages are untouched.
     expect(saidNow("The next one is on Friday")).not.toBeNull();
 
@@ -579,28 +574,6 @@ describe("what a blocked person wrote", () => {
     // The message, and the quote of it.
     await waitFor(() => expect(within(screen.getByTestId("conversation")).getAllByText("Buy cheap watches")).toHaveLength(2));
     expect(within(answer()).getByTestId("quote").textContent).toContain("Buy cheap watches");
-  });
-
-  it("is decided row by row: theirs go, an answer loses its quote, and the rest are the same objects", () => {
-    const row = (id: string, sender: string, quotes?: string) =>
-      ({
-        timeline: {
-          messageIdHex: id,
-          sender,
-          replyToMessageIdHex: quotes ? "q" : null,
-          replyPreview: quotes ? { sender: quotes } : null,
-        },
-      }) as unknown as ConversationState["messages"][number];
-    const [mine, theirs, answer, other] = [row("1", self), row("2", ana.toUpperCase()), row("3", carla, ana), row("4", carla, self)];
-    const window = { messages: [mine, theirs, answer, other] } as ConversationState;
-    expect(withoutBlockedAuthors(window, new Set())).toBe(window);
-    expect(withoutBlockedAuthors(window, new Set([carla.slice(0, 10)]))).toBe(window);
-    const shown = withoutBlockedAuthors(window, new Set([ana])).messages;
-    expect(shown.map(({ timeline }) => timeline.messageIdHex)).toEqual(["1", "3", "4"]);
-    expect(shown[0]).toBe(mine);
-    expect(shown[2]).toBe(other);
-    expect(shown[1]?.timeline.replyPreview).toBeNull();
-    expect(shown[1]?.timeline.replyToMessageIdHex).toBeNull();
   });
 });
 

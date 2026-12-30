@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The relay and the apps of an end-to-end test: started on free ports with their data in temporary folders, and stopped
-// with everything they started. See docs/e2e.md.
+// with everything they started. An app is a dev host of its own, which is the real core in a program without the
+// app's window (docs/core-split/dev-host.md), with one world on the test's relay. See docs/e2e.md.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createWriteStream, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { Hub } from "./hub.ts";
+import { hostArguments, hostProgram, listeningPort } from "../../../scripts/dev-host.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(ROOT, "src-tauri/target");
 /** What `npm run test:e2e` builds first. */
 export const BUILT = {
-  app: join(TARGET, "debug", process.platform === "win32" ? "peoples-chat.exe" : "peoples-chat"),
+  host: hostProgram,
   relay: join(TARGET, "debug/examples", process.platform === "win32" ? "relay.exe" : "relay"),
-  frontEnd: join(ROOT, "dist"),
 };
 
 const START_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_MS = 15_000;
-/** A call unanswered this long: the app is sampled. Its steps' waits are two and five minutes. */
-const STALL_MS = 45_000;
+/** The scenario of a world on the test's relay: one person, with no account yet, and nobody else. */
+const SCENARIO = "alone";
 
-/** A running program, in its own process group so that a stop reaches what it started (the web view's processes). */
+/** A running program, in its own process group so that a stop reaches what it started. */
 class Program {
   readonly exited: Promise<void>;
 
@@ -33,8 +33,13 @@ class Program {
     });
   }
 
+  /**
+   * Ends the program. One that ends by itself when its standard input closes is first given that: a dev host then
+   * closes its world's databases and removes its folders, which a signal would not let it do.
+   */
   async stop() {
-    this.signal("SIGTERM");
+    if (this.child.stdin) this.child.stdin.end();
+    else this.signal("SIGTERM");
     const ended = await Promise.race([this.exited.then(() => true), sleep(STOP_TIMEOUT_MS).then(() => false)]);
     if (!ended) {
       this.signal("SIGKILL");
@@ -58,16 +63,39 @@ function sleep(ms: number) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-function launch(command: string, args: string[], env: NodeJS.ProcessEnv, log: string): Program {
+/** Starts a program with its output in `log`. `input` keeps its standard input open, for one that ends when it closes. */
+function launch(command: string, args: string[], env: NodeJS.ProcessEnv, log: string, input: "none" | "held" = "none"): Program {
   const output = createWriteStream(log);
   const child = spawn(command, args, {
     env: { ...process.env, ...env },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [input === "held" ? "pipe" : "ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
   });
   child.stderr?.pipe(output);
   child.stdout?.pipe(output);
   return new Program(child);
+}
+
+/** What a program says on a line of its output once it has started, or that it did not. */
+async function started<T>(what: string, program: Program, log: string, read: (line: string) => T | null): Promise<T> {
+  const found = new Promise<T>((found, failed) => {
+    const lines = createInterface({ input: program.child.stdout as NonNullable<ChildProcess["stdout"]> });
+    const timer = setTimeout(() => failed(new Error(`${what} did not start: see ${log}`)), START_TIMEOUT_MS);
+    lines.on("line", (line) => {
+      const value = read(line);
+      if (value === null) return;
+      clearTimeout(timer);
+      found(value);
+    });
+    program.child.once("exit", (code) => failed(new Error(`${what} ended with ${code}: see ${log}`)));
+    program.child.once("error", failed);
+  });
+  try {
+    return await found;
+  } catch (error) {
+    await program.stop();
+    throw error;
+  }
 }
 
 /** The relay software, on a free port, its events in memory. */
@@ -79,25 +107,8 @@ export class Relay {
 
   static async start(log: string): Promise<Relay> {
     const program = launch(BUILT.relay, ["0"], {}, log);
-    const started = new Promise<string>((found, failed) => {
-      const lines = createInterface({ input: program.child.stdout! });
-      const timer = setTimeout(() => failed(new Error("the relay did not start")), START_TIMEOUT_MS);
-      lines.on("line", (line) => {
-        const match = /^PEOPLES_CHAT_RELAY=(\S+)$/.exec(line);
-        if (match?.[1]) {
-          clearTimeout(timer);
-          found(match[1]);
-        }
-      });
-      program.child.once("exit", (code) => failed(new Error(`the relay ended with ${code}: see ${log}`)));
-      program.child.once("error", failed);
-    });
-    try {
-      return new Relay(await started, program);
-    } catch (error) {
-      await program.stop();
-      throw error;
-    }
+    const url = await started("the relay", program, log, (line) => /^PEOPLES_CHAT_RELAY=(\S+)$/.exec(line)?.[1] ?? null);
+    return new Relay(url, program);
   }
 
   stop() {
@@ -105,65 +116,42 @@ export class Relay {
   }
 }
 
-/**
- * What the app is started with. macOS slows an app without a window on the screen down ("App Nap") until each of its
- * calls takes many seconds, and the tests' apps have none. The argument is a default of Cocoa for this one process;
- * nothing is written anywhere.
- */
-export function appArguments(platform: NodeJS.Platform): string[] {
-  return platform === "darwin" ? ["-NSAppSleepDisabled", "YES"] : [];
-}
-
-/** One installation of the app: its process, its own data and keys, and its hub. */
+/** One installation of the app: a dev host of its own, with its own data and keys, on the test's relay. */
 export class App {
   private constructor(
     readonly name: string,
-    readonly hub: Hub,
+    /** The port its dev host listens on. */
+    readonly port: number,
     private readonly program: Program,
     private readonly data: string,
   ) {}
 
-  /** Started and its hidden web view connected to the hub. */
+  /** Started, and listening for its page. */
   static async start(name: string, relay: Relay, log: string): Promise<App> {
-    // What happened to the calls between the two pages, beside the app's log.
-    const bridgeLog = createWriteStream(log.replace(/\.log$/, "-bridge.log"));
-    const hub = await Hub.start(BUILT.frontEnd, (line) => bridgeLog.write(`${line}\n`));
+    // Everything a dev host keeps is under the system's temporary folder: here, one of this app's own.
     const data = mkdtempSync(join(tmpdir(), `peoples-chat-e2e-${name}-`));
-    const program = launch(
-      BUILT.app,
-      appArguments(process.platform),
-      { PEOPLES_CHAT_E2E: hub.url, PEOPLES_CHAT_E2E_DATA: data, PEOPLES_CHAT_RELAY: relay.url },
-      log,
-    );
-    const app = new App(name, hub, program, data);
-    // An app that stops answering: what each of its threads is doing then, beside its log (macOS's `sample`).
-    let samples = 0;
-    hub.watchStalls(STALL_MS, () => {
-      const pid = program.child.pid;
-      if (process.platform !== "darwin" || !pid) return;
-      samples += 1;
-      const file = log.replace(/\.log$/, `-stall-${samples}.txt`);
-      spawn("/usr/bin/sample", [String(pid), "5", "-file", file], { stdio: "ignore" }).on("error", () => {});
-    });
-    const ended = program.exited.then(() => {
-      throw new Error(`${name}: the app ended at its start: see ${log}`);
-    });
-    // Only the start waits for it; an end after that is the test's to see.
-    ended.catch(() => {});
+    const folders = { TMPDIR: data, TMP: data, TEMP: data };
+    const program = launch(BUILT.host, [...hostArguments, "--relay", relay.url], folders, log, "held");
     try {
-      await Promise.race([hub.waitForHost(START_TIMEOUT_MS), ended]);
+      const port = await started(`${name}'s app`, program, log, listeningPort);
+      return new App(name, port, program, data);
     } catch (error) {
-      await app.stop();
+      rmSync(data, { recursive: true, force: true });
       throw error;
     }
-    return app;
   }
 
-  /** Ends the app, then its hub, and deletes its data. */
+  /**
+   * What a page's address needs to be this app's page: the front end then talks to this dev host, and makes its one
+   * world there, which it names in its address, so that loading the page again is the same app.
+   */
+  get search(): string {
+    return `?${new URLSearchParams({ host: String(this.port), scenario: SCENARIO })}`;
+  }
+
+  /** Ends the app and deletes its data. */
   async stop() {
     await this.program.stop();
-    await this.hub.close();
-    // The web view's processes may outlive the app for a moment and keep writing.
     rmSync(this.data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }
 }

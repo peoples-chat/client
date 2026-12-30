@@ -6,7 +6,8 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 import { useT } from "../../../i18n";
 import { Button, ListRow, Sheet } from "../../../ui";
 import { copyText, type MessageActions } from "./actions";
-import { confirmationText, copyTitles, linkAction, linkTargets } from "./links";
+import type { LinkTarget } from "../../../backend/backend";
+import { confirmationText, copyTitles, linkTargets } from "./links";
 import type { Block } from "./markdown";
 
 export const MessageActionsContext = createContext<MessageActions | null>(null);
@@ -22,22 +23,22 @@ const holdMs = 500;
 /** How far a finger that holds may move, in pixels. */
 const slop = 10;
 
-export function MessageLink({ url, className, children }: { url: string; className: string; children: ReactNode }) {
+export function MessageLink({ link, className, children }: { link: LinkTarget; className: string; children: ReactNode }) {
   const actions = useActions();
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
   const from = useRef({ x: 0, y: 0 });
   useEffect(() => () => clearTimeout(hold.current), []);
 
-  const action = linkAction(url);
+  const { url, action } = link;
   // A reference that names nobody stays text.
   if (action.type === "blocked") return <span className={className}>{children}</span>;
 
   const open = () => {
     if (action.type === "openProfile") actions.openProfile(action.npub);
     else if (action.type === "openChat") actions.openChat(action.groupIdHex);
-    else setConfirming(action.url);
+    else setConfirming(true);
   };
   return (
     <>
@@ -92,7 +93,7 @@ export function MessageLink({ url, className, children }: { url: string; classNa
       >
         {children}
       </a>
-      {confirming !== null && <LinkSheet url={confirming} onClose={() => setConfirming(null)} />}
+      {confirming && <LinkSheet link={link} onClose={() => setConfirming(false)} />}
     </>
   );
 }
@@ -105,7 +106,7 @@ export function CopyLinks({ blocks }: { blocks: Block[] }) {
   const t = useT();
   const titles = useMemo(() => {
     const links = linkTargets(blocks);
-    return copyTitles(links, t).map((title, index) => ({ title, url: links[index] ?? "" }));
+    return copyTitles(links, t).map((title, index) => ({ title, url: links[index]?.url ?? "" }));
   }, [blocks, t]);
   if (titles.length === 0) return null;
   return (
@@ -119,10 +120,11 @@ export function CopyLinks({ blocks }: { blocks: Block[] }) {
   );
 }
 
-function LinkSheet({ url, onClose }: { url: string; onClose: () => void }) {
+function LinkSheet({ link, onClose }: { link: LinkTarget; onClose: () => void }) {
   const t = useT();
   const actions = useActions();
-  const said = confirmationText(url, t);
+  const { url } = link;
+  const said = confirmationText(link, t);
   return (
     <Sheet title={said.title} onClose={onClose} data-testid="link-sheet">
       <p className="message-link-url" data-testid="link-url">

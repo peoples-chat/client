@@ -12,6 +12,7 @@ import type {
   SendSummary,
   TimelineEditHistoryPage,
   TimelineMessageQuery,
+  TimelineMessageRecord,
   TimelinePage,
   TimelineUserReaction,
 } from "../../backend";
@@ -19,12 +20,13 @@ import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversation } from "../conversations";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { hide, withheldOf } from "../withheld";
 
 /** What the sweep leaves to the next pass, because clocks differ. */
 const SKEW_SECONDS = 5;
 
 export const mutations = ((context: FakeContext) => {
-  const { conversations, groups } = context;
+  const { conversations, groups, kept, safety } = context;
   const { inScope, inChat } = scopedCommands(context);
 
   const find = (known: FakeConversation | undefined, id: string) =>
@@ -95,6 +97,17 @@ export const mutations = ((context: FakeContext) => {
           return fail({ code: "InvalidEditTarget" });
         }
         return ok(summaryOf(conversations.edit(accountIdHex, group, id, content)));
+      });
+    },
+
+    async hideMessage(scopeId: string, groupIdHex: string, messageIdHex: string) {
+      const id = parsedId(messageIdHex);
+      if (typeof id !== "string") return refused(id);
+      return inChat<null>(scopeId, groupIdHex, true, (accountIdHex, group) => {
+        hide(kept.hidden, accountIdHex, group, id);
+        // The windows of the chat are sent again.
+        conversations.change(accountIdHex, group, {});
+        return ok(null);
       });
     },
 
@@ -237,12 +250,21 @@ export const mutations = ((context: FakeContext) => {
         const cursorId = beforeMessageId ?? afterMessageId;
         const cursor = matching.findIndex((row) => row.messageIdHex === cursorId);
         if (cursorId != null && cursor < 0) return runtimeError("cursor is not retained");
+        // Without what the account does not see; `oldest` says where the page began.
+        const withheld = withheldOf(kept.hidden, safety, accountIdHex);
+        const page = (read: TimelineMessageRecord[], hasMoreBefore: boolean, hasMoreAfter: boolean) =>
+          ok<TimelinePage>({
+            messages: read.filter((row) => !withheld.hides(row.groupIdHex, row.messageIdHex, row.sender)),
+            hasMoreBefore,
+            hasMoreAfter,
+            oldest: read[0] ? { timelineAt: read[0].timelineAt, messageIdHex: read[0].messageIdHex } : null,
+          });
         if (afterMessageId != null) {
           const rows = matching.slice(cursor + 1);
-          return ok({ messages: rows.slice(0, limit), hasMoreBefore: true, hasMoreAfter: rows.length > limit });
+          return page(rows.slice(0, limit), true, rows.length > limit);
         }
         const rows = cursor < 0 ? matching : matching.slice(0, cursor);
-        return ok({ messages: rows.slice(-limit), hasMoreBefore: rows.length > limit, hasMoreAfter: cursor >= 0 });
+        return page(rows.slice(-limit), rows.length > limit, cursor >= 0);
       });
     },
 

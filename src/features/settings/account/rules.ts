@@ -107,9 +107,12 @@ export function erasePhrase(random: () => number = Math.random): string {
 }
 
 export function keyExportError(error: unknown): string {
-  switch (commandErrorOf(error)?.code) {
+  const failure = commandErrorOf(error);
+  switch (failure?.code) {
     case "EmptyPassphrase":
       return t("accountSettings.enter-password");
+    case "PassphraseTooShort":
+      return t("accountSettings.password-too-short", { minimum: failure.minimum });
     case "SecretNotFound":
       return t("accountSettings.cannot-export");
     case "KeystoreUnavailable":
@@ -121,15 +124,13 @@ export function keyExportError(error: unknown): string {
   }
 }
 
-/** The shortest password a protected copy takes (the design's `m-key-export`; White Noise asks for none). */
-export const keyPasswordMinimum = 12;
-
-/** Counted as the user sees characters, as Swift's `String.count` does: an emoji is one. */
+/**
+ * How long a password is, to hold against the shortest a protected copy takes (`limits().keyPasswordMinimum`; the core
+ * refuses a shorter one). Counted as the user sees characters, as Swift's `String.count` does: an emoji is one.
+ */
 export function keyPasswordLength(password: string): number {
   return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(password)].length;
 }
-
-export const isKeyPasswordLongEnough = (password: string) => keyPasswordLength(password) >= keyPasswordMinimum;
 
 /**
  * After "Save as a file": whether the export is done (the sheet closes), and what the user is told. A cancelled panel, or a

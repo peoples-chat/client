@@ -366,10 +366,11 @@ impl RadioOverlay {
     }
 }
 
-/// An item of a window laid over with radio rows: MDK's next state, or a change of the radio's.
+/// An item of a window laid over with radio rows: MDK's next state, or a change of what lies over it (the radio's rows,
+/// or what the account does not see, `conversation/withheld.rs`).
 pub enum Fed<T> {
     Native(T),
-    Radio,
+    Over,
 }
 
 /// A window of MDK's, and the radio's changes of the chat `chat` (or of every chat).
@@ -415,11 +416,11 @@ where
                 Ok(RadioUpdate::Message { chat_id, .. })
                     if self.chat.as_ref().is_none_or(|chat| *chat == chat_id) =>
                 {
-                    return Received::Item(Fed::Radio);
+                    return Received::Item(Fed::Over);
                 }
                 Ok(_) => {}
                 // Some were missed: one of them may have been for this window.
-                Err(RecvError::Lagged(_)) => return Received::Item(Fed::Radio),
+                Err(RecvError::Lagged(_)) => return Received::Item(Fed::Over),
                 Err(RecvError::Closed) => self.radio = None,
             }
         }
@@ -429,7 +430,7 @@ where
         match item {
             Fed::Native(item) => S::revision(item),
             // MDK's state is the one before: the front end gets it again, with the radio's change.
-            Fed::Radio => None,
+            Fed::Over => None,
         }
     }
 }
@@ -442,7 +443,7 @@ fn native<T>(received: Received<T>) -> Received<Fed<T>> {
     }
 }
 
-/// Turns what a [`RadioFed`] gives into MDK's state with the radio's: a radio change takes MDK's last state again.
+/// Turns what a [`RadioFed`] gives into MDK's state with what lies over it: a change of that takes MDK's last state again.
 pub struct Replay<T> {
     last: T,
 }
@@ -459,7 +460,7 @@ impl<T: Clone> Replay<T> {
                 self.last = state.clone();
                 state
             }
-            Fed::Radio => self.last.clone(),
+            Fed::Over => self.last.clone(),
         }
     }
 }

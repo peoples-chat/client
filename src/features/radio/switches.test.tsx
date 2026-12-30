@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The two radio switches of the settings (#1046, design audit P22: boards 1.8.8 and 1.8.9) and the notice that a contact
 // came within radio range, over the fake back end's radio. The rules themselves are tested in Rust
-// (core/crates/domain/src/radio/path_tests.rs); the fake follows them. White Noise has no radio.
+// (core/crates/domain/src/radio/path_tests.rs; the notice, its name and the account's switch for notifications in
+// api/local_notifications.rs); the fake follows them. White Noise has no radio.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
-import type { AccountItem, RadioContactInRange } from "../../backend/backend";
+import type { AccountItem, EventPayload } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, ok } from "../../backend/fake";
 import { OUT_OF_RANGE_AFTER_MS } from "../../backend/fake/areas/radio";
@@ -15,7 +16,7 @@ import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
-import { inRangeIdentifier, showInRange, wordInRange } from "./inRangeNotice";
+import { wordNotification } from "../desktop/words";
 
 const me = fakePeople[0]?.accountIdHex ?? "";
 const account = (): AccountItem => fakeAccount(me, fakePeople[0]?.npub ?? "", "Emil Dahl");
@@ -153,8 +154,8 @@ describe("the notice that a contact came within radio range", () => {
     });
     backend.radio.pairNow();
     if (inRangeNotices) await backend.commands.setRadioInRangeNotices(scopeId, true);
-    const told: RadioContactInRange[] = [];
-    backend.listen("radioContactInRange", (notice) => told.push(notice));
+    const told: EventPayload<"desktopNotificationDue">[] = [];
+    backend.listen("desktopNotificationDue", (notice) => told.push(notice));
     return { backend, told };
   }
 
@@ -172,17 +173,26 @@ describe("the notice that a contact came within radio range", () => {
 
     // Bea was out of range for longer than OUT_OF_RANGE_AFTER_MS, and is heard again now: once.
     act(() => backend.radio.hear(bea, 0));
-    expect(told).toEqual([{ accountIdHex: me, contactIdHex: bea.toLowerCase(), groupIdHex: null }]);
+    expect(told).toEqual([
+      {
+        identifier: `radio-in-range:${me}:${bea.toLowerCase()}`,
+        title: { key: "contactInRange", name: null },
+        body: { key: "sendByRadio" },
+      },
+    ]);
     // Heard again while in range: not again.
     act(() => backend.radio.hear(bea, 0));
     expect(told).toHaveLength(1);
 
-    // The page shows it as a notification.
+    // The page words it and shows it as a notification.
     await waitFor(() => expect(backend.calls("showDesktopNotification").length).toBe(1));
-    const [shown] = backend.calls("showDesktopNotification").at(-1) ?? [];
-    expect(shown?.identifier).toBe(inRangeIdentifier(told[0]!));
-    expect(shown?.body).toBe(t("radio.in-range-body"));
-    expect(shown?.title).toMatch(/ is within radio range$/);
+    expect(backend.calls("showDesktopNotification").at(-1)).toEqual([
+      {
+        identifier: `radio-in-range:${me}:${bea.toLowerCase()}`,
+        title: "A contact is within radio range",
+        body: "You can send them short texts by radio while the internet is down.",
+      },
+    ]);
   });
 
   it("is not told with the switch off", async () => {
@@ -192,22 +202,15 @@ describe("the notice that a contact came within radio range", () => {
     expect(told).toEqual([]);
   });
 
-  it("is worded with the account's nickname, and not shown while the account's notifications are off", async () => {
-    const notice = { accountIdHex: me, contactIdHex: bea, groupIdHex: null };
-    expect(wordInRange(notice, "Bea", t)).toEqual({
-      identifier: `radio-in-range:${me}:${bea}`,
-      title: "Bea is within radio range",
-      body: "You can send them short texts by radio while the internet is down.",
-    });
-    expect(wordInRange(notice, null, t).title).toBe("A contact is within radio range");
-
-    const backend = createFakeBackend();
-    const show = vi.spyOn(backend.commands, "showDesktopNotification");
-    expect(await showInRange(backend, notice, null, t)).toBe(false);
-    vi.spyOn(backend.commands, "notificationSettings").mockResolvedValue(
-      ok({ localNotificationsEnabled: false }) as never,
-    );
-    expect(await showInRange(backend, notice, "label", t)).toBe(false);
-    expect(show).not.toHaveBeenCalled();
+  it("names the contact as the account named them, in the words of the language", async () => {
+    const { backend, told } = await bench(true);
+    await backend.commands.setNickname(me, bea, "Bea");
+    act(() => backend.radio.setInternet(false));
+    act(() => backend.radio.hear(bea, 0));
+    expect(told.map(({ title }) => title)).toEqual([{ key: "contactInRange", name: "Bea" }]);
+    expect(wordNotification(told[0]!, t).title).toBe("Bea is within radio range");
+    setLanguage("da");
+    expect(wordNotification(told[0]!, t).title).toBe(t("radio.in-range-title", { name: "Bea" }));
+    expect(wordNotification(told[0]!, t).title).not.toBe("Bea is within radio range");
   });
 });

@@ -382,6 +382,9 @@ command_error! {
     KeystoreUnavailable { details: String },
     #[error("passphrase cannot be empty")]
     EmptyPassphrase,
+    /// Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them.
+    #[error("passphrase is shorter than {minimum} characters")]
+    PassphraseTooShort { minimum: u32 },
     #[error("encrypted secret-key export failed: {details}")]
     EncryptionFailed { details: String },
     #[error("io error: {details}")]

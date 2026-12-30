@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the areas of the fake share.
-import type { CommandError, CommandResult, Commands, DesktopSystem, EventName, EventPayload } from "../backend";
+import type {
+  CommandError,
+  CommandResult,
+  Commands,
+  DesktopSystem,
+  EventName,
+  EventPayload,
+  OriginalPicture,
+  SceneChange,
+} from "../backend";
 import type { FakeAccountState } from "./accounts";
 import type { FakeCallState } from "./areas/calls";
 import type { FakeInviteState } from "./areas/invites";
+import type { FakeLockSettings, FakeOwner } from "./areas/lock";
 import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
@@ -21,6 +31,7 @@ import type { FakeRuntime } from "./runtime";
 import type { FakeSafetyState } from "./safety";
 import type { FakeStorageState } from "./storage";
 import type { FakeSubscriptionState } from "./subscriptions";
+import type { HiddenBook } from "./withheld";
 
 export interface FakeContext {
   /** Sends an event to the listeners, as the Rust side would. */
@@ -42,6 +53,22 @@ export interface FakeContext {
   calling: FakeCallState;
   /** The accounts' one-time invites on this device (areas/invites.ts). */
   invites: FakeInviteState;
+  /** What else an erase of everything resets (areas/settings.ts). */
+  erased: (() => void)[];
+  /**
+   * What the core keeps for the page: that an erase was begun, the files pictures were cut from, the names the accounts
+   * gave to others, by account and then by person (areas/people.ts), and what they deleted for themselves (withheld.ts).
+   */
+  kept: {
+    erasing: boolean;
+    originals: Map<string, OriginalPicture>;
+    names: Map<string, Map<string, string>>;
+    hidden: HiddenBook;
+  };
+  /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
+  lockSettings: FakeLockSettings;
+  owner: FakeOwner;
+  lockHears: { scene?(change: SceneChange): void; settings?(next: Partial<FakeLockSettings>): void };
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */

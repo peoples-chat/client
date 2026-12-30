@@ -59,6 +59,25 @@ async fn the_accounts_that_have_a_chat_are_the_signed_in_ones_with_it() {
     assert!(holding("ab".repeat(16)).await.expect("read").is_empty());
     assert!(holding("not hex".into()).await.is_err());
 
+    // A link to the chat opens it in the account that has it, whichever is the active one.
+    let leads =
+        |active: Option<&str>| chat_link_destination(&core, id.clone(), active.map(str::to_owned));
+    let open = ChatDestination::Open {
+        account_ref: accounts[0].label.clone(),
+    };
+    assert_eq!(leads(Some(&accounts[1].label)).await.expect("read"), open);
+    assert_eq!(leads(None).await.expect("read"), open);
+    assert_eq!(
+        chat_link_destination(&core, "ab".repeat(16), None)
+            .await
+            .expect("read"),
+        ChatDestination::NotFound
+    );
+    assert!(matches!(
+        resolve_link(&core, format!("marmot://chat/{id}")),
+        ResolvedLink::Chat { group_id_hex } if group_id_hex == id
+    ));
+
     runtime
         .sign_out(&accounts[0].label, Default::default())
         .await

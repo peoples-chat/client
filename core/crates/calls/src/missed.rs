@@ -29,6 +29,24 @@ pub struct MissedCalls {
     ringing: HashSet<String>,
 }
 
+/// The incoming calls that ring here now, each as the call it is if nobody takes it.
+pub fn ringing(list: &CallList) -> Vec<MissedCall> {
+    let rings = |call: &&super::Call| {
+        call.direction == CallDirection::Incoming && call.state == CallState::Ringing
+    };
+    list.calls
+        .iter()
+        .filter(rings)
+        .map(|call| MissedCall {
+            call_id: call.call_id.clone(),
+            group_id_hex: call.group_id_hex.clone(),
+            peer_account_id_hex: call.peer_account_id_hex.clone(),
+            video: call.video,
+            invited_at_ms: call.invited_at_ms,
+        })
+        .collect()
+}
+
 /// Whether an incoming call that ended for `why` without being taken was missed.
 pub fn is_missed_reason(why: &str) -> bool {
     why == reason::TIMEOUT || why == reason::USER_HANGUP
@@ -126,6 +144,20 @@ mod tests {
             joinable(reason::DECLINED),
         )]);
         assert!(missed.follow(&declined).is_empty());
+    }
+
+    #[test]
+    fn a_call_rings_here_while_it_is_incoming_and_nobody_took_it() {
+        let calls = list(vec![
+            call("c1", CallDirection::Incoming, CallState::Ringing),
+            call("c2", CallDirection::Outgoing, CallState::Offering),
+            call("c3", CallDirection::Incoming, CallState::Connecting),
+            call("c4", CallDirection::Incoming, ended(reason::TIMEOUT)),
+        ]);
+        let rings = ringing(&calls);
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].call_id, "c1");
+        assert!(rings[0].video);
     }
 
     fn list(calls: Vec<Call>) -> CallList {

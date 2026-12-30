@@ -208,7 +208,7 @@ environment, checked the same way, and no other variable. Use an account: withou
 | Release | `dk.alexandra.peoples.chat` | The platform keychain, `dk.alexandra.peoples.chat` |
 
 The data folders are side by side: on macOS in `~/Library/Application Support/`, on Linux in `~/.local/share/`, on Windows in
-`%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
+`%APPDATA%\`.
 
 The app's id is `dk.alexandra.peoples.chat` on every platform, set once in `src-tauri/tauri.conf.json`; the keychain service
 is the same (`APP_ID` in `core/crates/marmot/src/runtime/deployment.rs`).

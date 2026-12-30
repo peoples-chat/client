@@ -13,7 +13,6 @@ import { t as translate, useT } from "../../i18n";
 import { toasts } from "../../ui";
 import { appLockOf } from "../lock/appLock";
 import { desktopLabels, menuState, newChatSheet, runMenuCommand } from "./menu";
-import { showInRange } from "../radio/inRangeNotice";
 import { wordNotification } from "./words";
 
 /** Which computer this is; `null` on a phone, `undefined` until it is known. */
@@ -108,9 +107,10 @@ function Integration({ system }: { system: DesktopSystem }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [system, navigation, signedIn]);
 
-  // The back end decided; the page words it, with the account's nickname for the sender.
-  useBackendEvent("desktopNotificationDue", ({ presentation }) => {
-    backend.commands.showDesktopNotification(wordNotification(presentation, translate)).then(
+  // The core decided, and chose every name in it; the page words it. A message, a missed call, a call that rings while
+  // the window is not in front, a contact within radio range.
+  useBackendEvent("desktopNotificationDue", (notice) => {
+    backend.commands.showDesktopNotification(wordNotification(notice, translate)).then(
       (answer) => {
         if (answer.status === "error" && answer.error.code !== "unsupported") {
           toasts.error({ title: translate("desktop.notification-failed") });
@@ -118,12 +118,6 @@ function Integration({ system }: { system: DesktopSystem }) {
       },
       () => {},
     );
-  });
-
-  // A contact came within radio range while the internet is down (#1046): the back end decided, the page words it.
-  useBackendEvent("radioContactInRange", (notice) => {
-    const account = accounts.find(({ accountIdHex }) => accountIdHex.toLowerCase() === notice.accountIdHex.toLowerCase());
-    showInRange(backend, notice, account && !account.signedOut ? account.accountRef : null, translate).catch(() => {});
   });
 
   // A click opens the chat on its account once the chats can be shown. A newer click replaces it.
@@ -155,10 +149,11 @@ function Integration({ system }: { system: DesktopSystem }) {
     // this again, which must not.
     asked.current += 1;
     const own = asked.current;
-    backend.commands.accountsHoldingChat(groupIdHex).then(
-      (holders) => {
+    backend.commands.chatLinkDestination(groupIdHex, activeAccountRef).then(
+      (leads) => {
         if (asked.current !== own) return;
-        if (holders.status === "ok" && holders.data.includes(activeAccountRef)) {
+        // In the active account only: a click on a notification moves to no other one.
+        if (leads.status === "ok" && leads.data.type === "open" && leads.data.accountRef === activeAccountRef) {
           presentChat({ groupIdHex, accountRef: activeAccountRef, messageIdHex: messageIdHex ?? undefined });
         } else unavailable();
       },

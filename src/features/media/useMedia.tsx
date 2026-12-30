@@ -4,7 +4,6 @@
 // The media of an open conversation, for the screen. See docs/media.md.
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TimelineMessageRecord } from "../../backend/backend";
-import { hiddenMessages } from "../conversation/actions/hiddenMessages";
 import { isMine } from "../conversation/messages/rules";
 import type { OpenConversation } from "../conversation/timeline/useConversationWindow";
 import { RemoteGifView } from "./Gif";
@@ -22,8 +21,11 @@ export interface MediaOptions {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  /** The people the account blocked, in lower case. */
-  blocked?: ReadonlySet<string>;
+  /**
+   * What was deleted for the user since the chat opened. The core leaves it out of what is read from then on, and the
+   * people the account blocked always (conversation/withheld.rs); what the viewer read before may still have it.
+   */
+  hidden?: ReadonlySet<string>;
   /** As `timeline.showMessage`. */
   showMessage: (messageIdHex: string) => void;
   /** As `acting.deleteFlow`: the viewer's Delete. Without it the viewer has none. */
@@ -43,10 +45,10 @@ export interface Media {
   layer: ReactNode;
 }
 
-const nobody: ReadonlySet<string> = new Set();
+const nothing: ReadonlySet<string> = new Set();
 
 export function useMedia(options: MediaOptions): Media {
-  const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage, deleteFlow, forward } = options;
+  const { open, scopeId, accountIdHex, groupIdHex, hidden = nothing, showMessage, deleteFlow, forward } = options;
   const [opening, setOpening] = useState<MediaItem | null>(null);
   /** The message whose photos are looked at, and those photos. */
   const [looking, setLooking] = useState<{ id: string; messageIdHex: string; photos: MediaItem[] } | null>(null);
@@ -63,11 +65,7 @@ export function useMedia(options: MediaOptions): Media {
   const place = useMemo((): MediaPlace => ({ scopeId, groupIdHex, open: setOpening, intent }), [scopeId, groupIdHex]);
 
   const shown = open.state.window;
-  const isHidden = useCallback(
-    (item: MediaItem) =>
-      blocked.has(item.sender.toLowerCase()) || hiddenMessages(accountIdHex, groupIdHex).has(item.messageIdHex),
-    [blocked, accountIdHex, groupIdHex],
-  );
+  const isHidden = useCallback((item: MediaItem) => hidden.has(item.messageIdHex), [hidden]);
 
   const lookedAt = looking && shown?.messages.find(({ timeline }) => timeline.messageIdHex === looking.messageIdHex)?.timeline;
   const [first] = looking?.photos ?? [];

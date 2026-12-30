@@ -2,9 +2,9 @@
 // Translated from White Noise: whitenoise-ios/Shared/MarkdownTimestampFormatter.swift and
 // whitenoise-ios/whitenoise-ios/Core/MarkdownTimestampRefresh.swift
 // The moments a message names (`<t:…>`), as this device writes them, and when a relative one reads differently.
-import type { MarkdownInline } from "../../../backend/backend";
+import type { MarkdownTimestampStyle } from "../../../backend/backend";
 
-export type TimestampStyle = Extract<MarkdownInline, { type: "timestamp" }>["style"];
+export type TimestampStyle = MarkdownTimestampStyle;
 
 /** The clock, locale and time zone a message is written with. No time zone is the device's. */
 export interface TimestampContext {

@@ -57,7 +57,7 @@ test("a locked app shows nothing but the lock, and the keyboard reaches nothing 
     const focused = await page.evaluate(() => document.activeElement?.closest(".shield") !== null || document.activeElement === document.body);
     expect(focused).toBe(true);
   }
-  await page.evaluate(() => Object.assign(window.backend.commands, { authenticateOwner: async () => true }));
+  await page.evaluate(() => void (window.backend.owner.confirms = true));
   await page.getByTestId("unlock").click();
   await expect(page.getByTestId("lock-screen")).toBeHidden();
   expect(await showsApp(page)).toBe(true);
@@ -73,13 +73,13 @@ test("an open sheet is hidden by the lock, and is as it was after it", async ({ 
   await shot(page, "cover", testInfo);
   await scene(page, "active");
   await expect(page.getByTestId("profile-name")).toBeVisible();
-  await page.evaluate(() => Object.assign(window.backend.commands, { authenticateOwner: async () => false }));
+  await page.evaluate(() => void (window.backend.owner.confirms = false));
   await scene(page, "background", Date.now() - 61_000);
   await scene(page, "active");
   await expect(page.getByTestId("lock-screen")).toBeVisible();
   expect(await showsApp(page)).toBe(false);
   await page.getByTestId("lock-screen").press("Escape");
-  await page.evaluate(() => Object.assign(window.backend.commands, { authenticateOwner: async () => true }));
+  await page.evaluate(() => void (window.backend.owner.confirms = true));
   await page.getByTestId("unlock").click();
   await expect(page.getByTestId("profile-name")).toBeVisible();
 });
@@ -200,7 +200,7 @@ test("App security on a computer", async ({ page }, testInfo) => {
   await fits(page);
   await shot1056("privacy-on");
 
-  await page.evaluate(() => Object.assign(window.backend.commands, { authenticateOwner: async () => false }));
+  await page.evaluate(() => void (window.backend.owner.confirms = false));
   await scene(page, "background");
   await scene(page, "active");
   await expect(page.getByTestId("lock-screen")).toBeVisible();

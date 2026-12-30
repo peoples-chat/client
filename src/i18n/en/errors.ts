@@ -50,6 +50,7 @@ export const errors = {
   "secret-not-found": "The profile key isn’t stored on this device.",
   "keystore-unavailable": "The profile key store is unavailable right now.",
   "empty-passphrase": "Enter a password to protect your backup.",
+  "passphrase-too-short": "Use a longer password to protect your backup.",
   "encryption-failed": "Couldn’t encrypt your profile key. Please try again.",
   io: "Couldn’t read or write a file on this device. Please try again.",
   "signer-unavailable": "Your signer is unavailable.",

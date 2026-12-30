@@ -5,8 +5,9 @@
 // Opens what the system brought a link to. It waits until somebody is signed in and the app is unlocked. An invite link
 // opened before there is a profile goes into the sign-up, whose welcome is the inviter's; it opens the chat once there is
 // one.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useActiveScopeId, useApp, useSession } from "../../app/context";
+import type { ResolvedLink } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
@@ -15,7 +16,7 @@ import { ListRow, Sheet, toasts } from "../../ui";
 import { isOwnInvite, joinByInvite } from "../invites/invited";
 import { useOptionalSignUp } from "../onboarding/context";
 import { appLockOf } from "./appLock";
-import { chatDestination, type Invite, inviteOf, parseLink } from "./links";
+import { type Invite, inviteOf } from "./links";
 
 interface Choice {
   groupIdHex: string;
@@ -30,7 +31,8 @@ export function OpenedLinks() {
   const scopeId = useActiveScopeId();
   const lock = appLockOf(backend);
   const locked = useSyncExternalStore(lock.subscribe, () => lock.state().locked);
-  const [link, setLink] = useState<string | null>(null);
+  // What the core read of the link: the page reads none.
+  const [link, setLink] = useState<ResolvedLink | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
 
   const active = accounts.find(({ accountRef }) => accountRef === activeAccountRef) ?? null;
@@ -60,7 +62,7 @@ export function OpenedLinks() {
   // Before there is a profile, the sign-up keeps it, over a restart too.
   const signingUp = phase.kind === "onboarding";
   useEffect(() => {
-    const invite = link === null ? null : inviteOf(link);
+    const invite = inviteOf(link);
     if (!signingUp || !signUp || invite === null) return;
     signUp.holdInvite(invite);
     setLink(null);
@@ -75,16 +77,22 @@ export function OpenedLinks() {
     join(invite);
   }, [joinable, signUp, link, join]);
 
+  const taken = useRef(0);
   const take = useCallback(() => {
-    backend.commands.takeOpenedLink().then(
-      (opened) => {
-        // A newer link replaces what an older one still asks.
+    const { takeOpenedLink, resolveLink } = backend.commands;
+    takeOpenedLink()
+      .then((opened) => {
         if (opened === null) return;
-        setLink(opened);
-        setChoice(null);
-      },
-      () => {},
-    );
+        taken.current += 1;
+        const own = taken.current;
+        return resolveLink(opened).then((resolved) => {
+          // A newer link replaces what an older one still asks.
+          if (own !== taken.current) return;
+          setLink(resolved);
+          setChoice(null);
+        });
+      })
+      .catch(() => {});
   }, [backend]);
   useEffect(take, [take]);
   useBackendEvent("linkOpened", take);
@@ -92,7 +100,6 @@ export function OpenedLinks() {
   const ready = link !== null && phase.kind === "ready" && !locked;
   useEffect(() => {
     if (!ready || link === null) return;
-    const parsed = parseLink(link);
     const invite = inviteOf(link);
     if (invite !== null) {
       // It waits for the account's scope.
@@ -101,23 +108,22 @@ export function OpenedLinks() {
       join(invite);
       return;
     }
-    if (parsed?.kind === "profile") navigation.presentProfile(parsed.npub);
-    if (parsed === null) toasts.error({ title: translate("lock.link-unsupported") });
-    if (parsed?.kind === "malformedChat") toasts.error({ title: translate("lock.chat-link-invalid") });
-    if (parsed?.kind !== "chat") {
+    if (link.type === "profile") navigation.presentProfile(link.npub);
+    if (link.type === "unsupported") toasts.error({ title: translate("lock.link-unsupported") });
+    if (link.type === "malformedChat") toasts.error({ title: translate("lock.chat-link-invalid") });
+    if (link.type !== "chat") {
       setLink(null);
       return;
     }
-    const { groupIdHex } = parsed;
+    const { groupIdHex } = link;
     // A newer link, the lock or another account ends this read: a late answer does not act on them.
     let current = true;
-    unwrap(backend.commands.accountsHoldingChat(groupIdHex)).then(
-      (holders) => {
+    unwrap(backend.commands.chatLinkDestination(groupIdHex, activeAccountRef)).then(
+      (destination) => {
         if (!current) return;
         setLink(null);
-        const destination = chatDestination(holders, activeAccountRef);
-        if (destination.kind === "open") presentChat({ groupIdHex, accountRef: destination.accountRef });
-        else if (destination.kind === "choose") setChoice({ groupIdHex, accountRefs: destination.accountRefs });
+        if (destination.type === "open") presentChat({ groupIdHex, accountRef: destination.accountRef });
+        else if (destination.type === "choose") setChoice({ groupIdHex, accountRefs: destination.accountRefs });
         else toasts.error({ title: translate("lock.chat-link-not-found") });
       },
       (error: unknown) => {

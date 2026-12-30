@@ -8,6 +8,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use pc_media::gif::sample;
+
 use super::*;
 
 const GIF: &str = "https://media.giphy.com/media/abc/giphy.gif";
@@ -54,11 +56,14 @@ fn only_a_gif_at_giphys_media_hosts_is_fetched() {
 
 #[tokio::test]
 async fn the_request_is_white_noises() {
-    let (transport, seen) = answering(Ok(b"GIF89a".to_vec()));
+    let gif = sample(64, 36, 4);
+    let (transport, seen) = answering(Ok(gif.clone()));
     assert_eq!(
         load(&transport, GIF).await,
         RemoteGifLoad::Loaded {
-            data: STANDARD.encode(b"GIF89a")
+            data: STANDARD.encode(gif),
+            width: 64,
+            height: 36,
         }
     );
     let seen = seen.lock().expect("requests");
@@ -96,6 +101,13 @@ async fn an_address_that_is_not_a_gif_at_giphy_asks_nobody() {
 async fn what_is_wrong_with_the_gif_is_final_and_the_network_may_be_tried_again() {
     for (answer, expected) in [
         (Ok(Vec::new()), RemoteGifLoad::Unavailable),
+        // Not a GIF, one that does not move, and one with something after its end.
+        (Ok(b"GIF89a".to_vec()), RemoteGifLoad::Unavailable),
+        (Ok(sample(16, 16, 1)), RemoteGifLoad::Unavailable),
+        (
+            Ok([sample(64, 36, 4), vec![0]].concat()),
+            RemoteGifLoad::Unavailable,
+        ),
         (Err(FetchError::TooLarge), RemoteGifLoad::Unavailable),
         (Err(FetchError::HttpStatus(404)), RemoteGifLoad::Unavailable),
         (Err(FetchError::HttpStatus(410)), RemoteGifLoad::Unavailable),
@@ -129,9 +141,11 @@ fn the_answer_has_the_shape_the_front_end_reads() {
     let json = |load: RemoteGifLoad| serde_json::to_value(load).expect("json");
     assert_eq!(
         json(RemoteGifLoad::Loaded {
-            data: "R0lG".into()
+            data: "R0lG".into(),
+            width: 64,
+            height: 36,
         }),
-        serde_json::json!({ "type": "loaded", "data": "R0lG" })
+        serde_json::json!({ "type": "loaded", "data": "R0lG", "width": 64, "height": 36 })
     );
     assert_eq!(
         json(RemoteGifLoad::Unavailable),

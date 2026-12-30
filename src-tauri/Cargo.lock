@@ -5628,6 +5628,7 @@ dependencies = [
  "nostr 0.45.7",
  "pc-domain",
  "pc-marmot",
+ "pc-testkit",
  "serde",
  "serde_json",
  "specta",

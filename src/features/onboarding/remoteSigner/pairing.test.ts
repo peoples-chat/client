@@ -6,7 +6,7 @@ import type { CommandError, Nip46Error } from "../../../backend/backend";
 import { createFakeBackend, fakeNip46Permissions } from "../../../backend/fake";
 import { failureFor, startsOver } from "./failure";
 import { grantsByGroup } from "./grants";
-import { createPairing, isBunkerLink, type Pairing, type PairingState } from "./pairing";
+import { createPairing, type Pairing, type PairingState } from "./pairing";
 
 const signer = "ab".repeat(32);
 const link = "bunker://key?relay=wss://relay.example&secret=s";
@@ -53,21 +53,17 @@ describe("the method", () => {
     await until(pairing, "review");
     expect(backend.calls("startRemoteSignerPairing")).toEqual([[{ type: "connectionCode" }]]);
   });
-
-  it("knows a bunker link from a key", () => {
-    expect(isBunkerLink(" BUNKER://abc")).toBe(true);
-    expect(isBunkerLink("nsec1abc")).toBe(false);
-    expect(isBunkerLink("nostrconnect://abc")).toBe(false);
-  });
 });
 
 describe("the bunker link", () => {
-  it("must start with bunker://, and editing clears what was wrong", async () => {
+  it("must be one to the core, and editing clears what was wrong", async () => {
     const { backend, pairing } = setUp();
     pairing.choose("bunkerLink");
     pairing.setLink("nostrconnect://abc");
     pairing.submitLink();
-    expect(pairing.state()).toMatchObject({ step: { kind: "enterLink" }, linkError: "remoteSigner.error-not-bunker-link" });
+    await vi.waitFor(() => expect(pairing.state().linkError).toBe("remoteSigner.error-not-bunker-link"));
+    expect(backend.calls("classifyKeyInput")).toEqual([["nostrconnect://abc", "field"]]);
+    expect(pairing.state().step).toEqual({ kind: "enterLink" });
     pairing.setLink("bunker://");
     expect(pairing.state().linkError).toBeNull();
     expect(backend.calls("startRemoteSignerPairing")).toEqual([]);

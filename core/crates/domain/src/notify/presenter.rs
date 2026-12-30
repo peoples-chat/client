@@ -167,8 +167,8 @@ impl Presenter {
             return None;
         }
         let preview_mode = preferences.preview_mode();
-        // Nicknames live in the web view's storage, which the back end cannot read.
-        let mut presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        let nickname = |receiver: &str, person: &str| reads.nickname(receiver, person);
+        let mut presentation = make_presentation(update, &nickname, preview_mode)?;
         if by_radio {
             presentation = mark_by_radio(presentation, preview_mode);
         }

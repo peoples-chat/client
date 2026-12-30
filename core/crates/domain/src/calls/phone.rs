@@ -25,12 +25,15 @@ struct Followed {
     system: Arc<Mutex<SystemCalls>>,
 }
 
+/// What the system is told, with the id of the account whose call it is about, when it names somebody.
+type Told = (Option<String>, Report);
+
 struct Inner {
     runtime: AppRuntime,
     events: Arc<dyn EventSink>,
-    reports: mpsc::UnboundedSender<Report>,
+    reports: mpsc::UnboundedSender<Told>,
     /// What the system is to be told, until the phone takes it (`launch`).
-    queue: Mutex<Option<mpsc::UnboundedReceiver<Report>>>,
+    queue: Mutex<Option<mpsc::UnboundedReceiver<Told>>>,
     followed: Mutex<Vec<Followed>>,
     /// Whether the system holds a call: it rings on the system's screen or goes on (`Taken`).
     held: watch::Sender<bool>,
@@ -68,10 +71,13 @@ impl PhoneCalls {
     /// the system holds no such call.
     pub fn set_speaker(&self, call_id: &str, speaker: bool) {
         if self.holder(call_id).is_some() {
-            self.tell(vec![Report::Speaker {
-                call_id: call_id.to_owned(),
-                speaker,
-            }]);
+            self.tell(
+                None,
+                vec![Report::Speaker {
+                    call_id: call_id.to_owned(),
+                    speaker,
+                }],
+            );
         }
     }
 
@@ -103,7 +109,7 @@ impl PhoneCalls {
             }
             let mut taken = Taken::default();
             // One after another, in order: the system must hear of a call before it hears that it was answered.
-            while let Some(report) = queue.recv().await {
+            while let Some((account, report)) = queue.recv().await {
                 let Some(calls) = calls.upgrade() else {
                     return;
                 };
@@ -114,7 +120,8 @@ impl PhoneCalls {
                 };
                 let report = match peer {
                     Some(peer) => {
-                        let name = name_of(&calls.runtime, &peer).await;
+                        let account = account.as_deref().unwrap_or_default();
+                        let name = name_of(&calls.runtime, account, &peer).await;
                         named(report, |_| name)
                     }
                     None => report,
@@ -149,9 +156,10 @@ impl PhoneCalls {
         })
     }
 
-    fn tell(&self, reports: Vec<Report>) {
+    fn tell(&self, account_id_hex: Option<&str>, reports: Vec<Report>) {
         for report in reports {
-            let _ = self.0.reports.send(report);
+            let about = account_id_hex.map(str::to_owned);
+            let _ = self.0.reports.send((about, report));
         }
     }
 
@@ -202,7 +210,7 @@ impl PhoneCalls {
                     lock(&following).set_quiet(quiet);
                 }
                 let out = lock(&following).follow(&list, off.as_deref());
-                bridge.tell(out.reports);
+                bridge.tell(Some(&service.account().1), out.reports);
                 act(&service, out.actions);
                 drop(service);
                 tokio::select! {
@@ -216,7 +224,7 @@ impl PhoneCalls {
             task.abort();
             lock(&bridge.0.followed).retain(|followed| !Arc::ptr_eq(&followed.system, &system));
             let closed = lock(&system).close();
-            bridge.tell(closed);
+            bridge.tell(None, closed);
         })
     }
 }
@@ -243,10 +251,10 @@ fn act(service: &Arc<CallService>, actions: Vec<Action>) {
     }
 }
 
-/// How the system's call screen names the other person: their name or the user's label for them, else a short npub. As
-/// a notification names a sender (pc-rules' text.rs).
-async fn name_of(runtime: &AppRuntime, peer: &str) -> String {
-    let known = known_name(runtime, peer).await;
+/// How the system's call screen names the other person: the account's nickname for them or their name, else a short
+/// npub. As a notification names a sender (pc-rules' text.rs).
+async fn name_of(runtime: &AppRuntime, account_id_hex: &str, peer: &str) -> String {
+    let known = known_name(runtime, account_id_hex, peer).await;
     match person_name(peer, known.as_deref()) {
         PersonName::Name(name) | PersonName::Npub(name) => name,
         PersonName::Someone => String::new(),

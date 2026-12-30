@@ -9,22 +9,21 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use nostr::prelude::{PublicKey, ToBech32};
 use url::{Host, Url};
 
-use crate::chars::{is_invisible, keeps_text};
+use crate::chars::is_invisible;
 use crate::hosts::is_non_public_v4;
+use crate::shown_text::{SCALAR_BUDGET, grapheme_prefix, scalar_prefix, text_run as strip_unsafe};
 
 pub const MAX_NAME_LENGTH: usize = 80;
 pub const MAX_GROUP_NAME_LENGTH: usize = 100;
 pub const MAX_REACTION_LENGTH: usize = 8;
 pub const MAX_IMAGE_URL_LENGTH: usize = 2048;
 
-fn strip_unsafe(raw: &str) -> String {
-    raw.chars().filter(|c| keeps_text(*c)).collect()
-}
-
-/// At most `max` characters. White Noise counts what a reader sees as one character (a grapheme) and caps the scalars
-/// at eight times that; without a grapheme table this counts scalars, which is never longer.
+/// At most `max` characters as a reader sees them, and no more than eight code points for each, as White Noise counts.
 fn bounded_prefix(value: &str, max: usize) -> String {
-    value.chars().take(max).collect()
+    let seen = grapheme_prefix(value, max).text;
+    scalar_prefix(seen, max.saturating_mul(SCALAR_BUDGET))
+        .0
+        .to_owned()
 }
 
 /// One line: unsafe characters gone, all white space one space, trimmed, capped. None when nothing shows.
@@ -163,11 +162,14 @@ pub enum PersonName {
     Someone,
 }
 
+/// A name a person may be shown under: made safe, and not a key, which names nobody.
+pub fn usable_name(raw: Option<&str>) -> Option<String> {
+    display_name(raw).filter(|name| !is_32_byte_hex(name))
+}
+
 /// The name first, unless it is itself a key; then the short npub; then "Someone".
 pub fn person_name(account_id_hex: &str, known_name: Option<&str>) -> PersonName {
-    if let Some(name) = display_name(known_name)
-        && !is_32_byte_hex(&name)
-    {
+    if let Some(name) = usable_name(known_name) {
         return PersonName::Name(name);
     }
     let npub = is_32_byte_hex(account_id_hex.trim())

@@ -17,7 +17,6 @@ import { inThread, placementText, threadMessages } from "./rules";
 import type { Threads } from "./useThreads";
 
 const alone = { startsCluster: true, endsCluster: true };
-const nobody: ReadonlySet<string> = new Set();
 const noIdentities: ReadonlyMap<string, ConversationIdentity> = new Map();
 
 export interface ThreadViewProps {
@@ -29,11 +28,10 @@ export interface ThreadViewProps {
   renderMessage: (row: TimelineRow) => ReactNode;
   /** The root, without the menu: its Reply would answer outside the thread, and Reply in thread is where the reader is. */
   renderRoot: (row: TimelineRow) => ReactNode;
-  blockedAuthors?: ReadonlySet<string>;
   ground?: GroundKind;
 }
 
-export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage, renderRoot, blockedAuthors = nobody, ground = "direct" }: ThreadViewProps) {
+export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage, renderRoot, ground = "direct" }: ThreadViewProps) {
   const t = useT();
   const { current, placement, depth } = threads;
   const { window } = open.state;
@@ -57,7 +55,6 @@ export function ThreadView({ threads, ownAccountIdHex: own, open, renderMessage,
     message,
     cluster: alone,
     identities,
-    blockedAuthors,
     showMessage: (target) =>
       scroller.current?.querySelector(`[data-message-id="${target}"]`)?.scrollIntoView({ block: "center" }),
   });

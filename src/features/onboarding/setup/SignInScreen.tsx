@@ -6,6 +6,7 @@
 // whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt and OnboardingScreen.kt
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp, useSession } from "../../../app/context";
+import type { KeyInput } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { hasCode } from "../../../backend/call";
@@ -14,14 +15,13 @@ import { Button, ConfirmDialog, IconButton, LoadingState, Sheet, TextField, toas
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { CodeScanner } from "../../lock/scanner/Scanner";
 import { useAccountSetup, useSignIn } from "../context";
-import { isBunkerLink } from "../remoteSigner/pairing";
 import { RemoteSignerFlow } from "../remoteSigner/RemoteSignerFlow";
 import { createRecovery, type RecoveryProfile } from "../relays/recovery";
 import { RecoveryIdentity, RecoveryScreen } from "../relays/RecoveryScreen";
 import type { IdentityAccount } from "../service";
 import { StepBack } from "../StepBack";
 import { AccountSetupScreen } from "./AccountSetupScreen";
-import { normalizedNsec, pastedKey, protectedKey, readKey } from "./nsec";
+import { pastedKey } from "./nsec";
 import { createPasteTracker } from "./sensitiveClipboard";
 import "./setup.css";
 import type { SignInQuestion } from "./signIn";
@@ -126,6 +126,40 @@ function SignInStart({ enter, onClose }: SignInProps) {
   );
 }
 
+const noKey: KeyInput = { type: "none" };
+
+/**
+ * What the core says the key field holds (`classifyKeyInput`). `kind` is for what the form shows: the answer to the text
+ * as it stands, the last answer while the next is on its way, and "unknown" before the first. `known` is the answer to
+ * the text as it stands, once it came; `ask` answers for a text to act on before that.
+ */
+function useKeyInput(text: string) {
+  const { commands } = useBackend();
+  const asked = useRef<{ text: string; answer: Promise<KeyInput> } | null>(null);
+  const [ask] = useState(() => (text: string): Promise<KeyInput> => {
+    if (asked.current?.text !== text) {
+      const answer =
+        text.trim() === "" ? Promise.resolve(noKey) : commands.classifyKeyInput(text, "field").catch(() => noKey);
+      asked.current = { text, answer };
+    }
+    return asked.current.answer;
+  });
+  const [answered, setAnswered] = useState<{ text: string; input: KeyInput } | null>(null);
+  useEffect(() => {
+    let current = true;
+    // An emptied field's answer takes the last key's place here.
+    void ask(text).then((input) => {
+      if (current) setAnswered({ text, input });
+    });
+    return () => {
+      current = false;
+    };
+  }, [ask, text]);
+  const kind: KeyInput["type"] | "unknown" =
+    text.trim() === "" ? "none" : answered && answered.text.trim() !== "" ? answered.input.type : "unknown";
+  return { kind, known: answered?.text === text ? answered.input : null, ask };
+}
+
 function KeyForm({
   enter,
   profile,
@@ -155,6 +189,8 @@ function KeyForm({
   const field = useRef<HTMLInputElement>(null);
   /** The field is disabled meanwhile; `busy` in the state comes too late for a second press. */
   const importing = useRef(false);
+  /** The core is asked what the field holds, for a press that came before its answer. */
+  const deciding = useRef(false);
   /** The password-protected copy that waits for its password. */
   const [locked, setLocked] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -166,10 +202,11 @@ function KeyForm({
   const fileInput = useRef<HTMLInputElement>(null);
 
   const empty = key.trim() === "";
-  const bunkerLink = isBunkerLink(key);
-  const nsec = normalizedNsec(key);
-  const copy = nsec === null ? protectedKey(key) : null;
-  const valid = nsec !== null || copy !== null || bunkerLink;
+  const keyInput = useKeyInput(key);
+  const { commands } = backend;
+  /** Not known to be none of what the form takes: nothing is called wrong before the core answered. */
+  const invalid = !empty && keyInput.kind === "none";
+  const valid = !empty && keyInput.kind !== "none" && keyInput.kind !== "unknown";
 
   const resolve = (goesOn: boolean) => {
     answer.current?.(goesOn);
@@ -218,23 +255,34 @@ function KeyForm({
   };
 
   /** A protected copy asks for its password at once; a private key is only filled in, to be checked first (IdentityEntryForm). */
-  const take = (read: ReturnType<typeof readKey>, unreadable: string) => {
-    if (!read) {
+  const take = (read: KeyInput | null, unreadable: string) => {
+    if (read?.type === "privateKey") {
+      setKeyError(null);
+      setKey(read.nsec);
+      pastes.changed(read.nsec);
+      field.current?.focus();
+      return;
+    }
+    if (read?.type !== "protectedKey") {
       setKeyError(unreadable);
       return;
     }
     setKeyError(null);
-    if (read.kind === "nsec") {
-      setKey(read.text);
-      pastes.changed(read.text);
-      field.current?.focus();
-      return;
-    }
     setKey("");
     setShown(false);
     setPasswordError(null);
-    setLocked(read.text);
+    setLocked(read.copy);
   };
+
+  /** What a code or a file holds, as the core reads it. */
+  const readKey = (text: string) => commands.classifyKeyInput(text, "read").catch(() => null);
+  // The camera sees the same code many times: the core is asked about it once.
+  const lastScan = useRef<{ payload: string; read: ReturnType<typeof readKey> } | null>(null);
+  const scanned = (payload: string) => {
+    if (lastScan.current?.payload !== payload) lastScan.current = { payload, read: readKey(payload) };
+    return lastScan.current.read;
+  };
+  const holdsKey = (read: KeyInput | null) => read?.type === "privateKey" || read?.type === "protectedKey";
 
   const openFile = async (file: File | undefined) => {
     if (!file) return;
@@ -250,28 +298,44 @@ function KeyForm({
       setKeyError(t("onboarding.key-file-unreadable"));
       return;
     }
-    take(readKey(text), t("onboarding.not-a-key-file"));
+    take(await readKey(text), t("onboarding.not-a-key-file"));
   };
 
-  const submit = async () => {
-    if (!valid || importing.current) return;
-    if (bunkerLink) {
-      onUseRemoteSigner(key.trim());
+  const submit = () => {
+    if (empty || importing.current || deciding.current) return;
+    const text = key;
+    if (keyInput.known) {
+      void goOn(text, keyInput.known);
       return;
     }
-    if (copy !== null) {
-      take({ kind: "protected", text: copy }, "");
+    // Pressed before the core said what the field holds.
+    deciding.current = true;
+    void keyInput.ask(text).then((input) => {
+      deciding.current = false;
+      void goOn(text, input);
+    });
+  };
+
+  /** Goes on with what the core said `text`, the field's, is. */
+  const goOn = async (text: string, input: KeyInput) => {
+    if (input.type === "none" || importing.current) return;
+    if (input.type === "bunkerLink") {
+      onUseRemoteSigner(text.trim());
+      return;
+    }
+    if (input.type === "protectedKey") {
+      take(input, "");
       return;
     }
     importing.current = true;
-    const taken = key;
-    const clearPasted = pastes.consume(taken);
     // The key is gone from the screen before anything is waited for.
     setKey("");
     setShown(false);
     setBusy(true);
     onImporting(true);
-    await runImport(taken, clearPasted);
+    // The core clears by the paste it knows of when the sign-in ends.
+    await pastes.settled();
+    await runImport(input.nsec);
   };
 
   /** Opens the protected copy with `password` in the back end, and signs in with what it holds. */
@@ -284,7 +348,7 @@ function KeyForm({
     onImporting(true);
     const opened = await backend.commands.openProtectedKey(protectedCopy, password).catch(() => null);
     if (opened?.type === "opened") {
-      await runImport(opened.nsec, async () => {});
+      await runImport(opened.nsec);
       // Signed in, or back at the key to try again: the copy has done its part.
       setLocked(null);
       return;
@@ -304,8 +368,11 @@ function KeyForm({
     }
   };
 
-  /** Signs in with a private key. `importing` is set already. */
-  const runImport = async (taken: string, clearPasted: () => Promise<void>) => {
+  /**
+   * Signs in with a private key. `importing` is set already. A key that was pasted goes from the clipboard when the core
+   * has begun the sign-in with it, whatever became of it (White Noise: the clear in runImport's defer).
+   */
+  const runImport = async (taken: string) => {
     const ask = (asked: SignInQuestion) =>
       new Promise<boolean>((resolveAnswer) => {
         answer.current = resolveAnswer;
@@ -325,8 +392,6 @@ function KeyForm({
           : undefined;
       toasts.error(presentError(t("onboarding.import-failed"), error, fallback));
     } finally {
-      // Whatever became of it, as runImport's defer does.
-      void clearPasted();
       importing.current = false;
       setBusy(false);
       onImporting(false);
@@ -381,7 +446,7 @@ function KeyForm({
           aria-label={t("onboarding.welcome-back")}
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            submit();
           }}
         >
           <main className="profile-fields">
@@ -399,12 +464,14 @@ function KeyForm({
               value={key}
               onChange={change}
               helper={
-                keyError ? undefined : copy !== null ? t("onboarding.protected-key-hint") : empty || valid ? t("onboarding.profile-key-hint") : undefined
+                keyError || invalid
+                  ? undefined
+                  : t(keyInput.kind === "protectedKey" ? "onboarding.protected-key-hint" : "onboarding.profile-key-hint")
               }
-              error={keyError ?? (empty || valid ? undefined : t("onboarding.key-invalid"))}
+              error={keyError ?? (invalid ? t("onboarding.key-invalid") : undefined)}
               disabled={busy}
               enterKeyHint="go"
-              onSubmit={() => void submit()}
+              onSubmit={submit}
               onPaste={() => pastes.pasting()}
               trailing={
                 empty ? (
@@ -502,10 +569,10 @@ function KeyForm({
       {scanning && (
         <Sheet title={t("lock.scan")} onClose={() => setScanning(false)} data-testid="key-scanner">
           <CodeScanner
-            validate={(payload) => readKey(payload) !== null}
+            validate={async (payload) => holdsKey(await scanned(payload))}
             onScan={(payload) => {
               setScanning(false);
-              take(readKey(payload), t("onboarding.not-a-key-code"));
+              void scanned(payload).then((read) => take(read, t("onboarding.not-a-key-code")));
             }}
             hint={t("onboarding.scan-key-hint")}
             invalidHint={t("onboarding.not-a-key-code")}

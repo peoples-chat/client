@@ -15,7 +15,7 @@ import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
 const params = new URLSearchParams(window.location.search);
-const overrides = params.get("people") === "none" ? { knownPeople: async () => ok([]) } : {};
+const overrides = params.get("people") === "none" ? { contacts: async () => ok([]), knownPeople: async () => ok([]) } : {};
 const backend = fakeBackendFromUrl(window.location.search, createFakeBackend(overrides));
 // Initials, as the design draws people.
 backend.avatarUrl = () => "";

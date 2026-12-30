@@ -113,6 +113,10 @@ describe("the confirmation", () => {
 
 it("explains a failed export, never with the error's details", () => {
   expect(keyExportError({ code: "EmptyPassphrase" })).toBe("Enter a passphrase.");
+  // The core refused a password the page let through: it says how long, as the page does while it is typed.
+  expect(keyExportError({ code: "PassphraseTooShort", minimum: 14 })).toBe(
+    "Use at least 14 characters. You need it to open the copy.",
+  );
   expect(keyExportError({ code: "SecretNotFound", details: "x" })).toBe("This profile can’t give out its profile key.");
   expect(keyExportError({ code: "KeystoreUnavailable", details: "x" })).toBe("The profile key store is unavailable right now.");
   expect(keyExportError({ code: "EncryptionFailed", details: "nsec1secret" })).toBe(

@@ -6,7 +6,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fakePeople } from "./backend/fake/fixtures";
-import { parseLink } from "./features/lock/links";
 import { profileLink } from "./features/profile/rules";
 
 const doc = readFileSync("docs/invite-protocol.md", "utf8");
@@ -61,9 +60,12 @@ describe("the invite protocol note", () => {
       expect(randomBytes(16).toString("base64url")).toMatch(/^[A-Za-z0-9_-]{22}$/);
     }
     // The link's rule reads the token that was made (#392); anything else after the `#` leaves the profile link.
-    const made = randomBytes(16).toString("base64url");
-    expect(parseLink(`${profileLink(npub)}#${made}`)).toStrictEqual({ kind: "profile", npub, token: made });
-    expect(parseLink(`${profileLink(npub)}#${made}x`)).toStrictEqual(parseLink(profileLink(npub)));
+    const rules = readFileSync("core/crates/rules/src/links_tests.rs", "utf8");
+    expect(rules).toContain("fn a_web_link_carries_an_invite_s_token()");
+    expect(rules).toContain("fn a_link_is_the_profile_s_when_its_hash_part_is_no_token()");
+    expect(readFileSync("core/crates/domain/src/session/links.rs", "utf8")).toContain(
+      "fn the_link_of_an_invite_the_core_makes_is_read_as_that_invite()",
+    );
   });
 
   it("says where the inviter's app keeps the token, and that the # part never reaches a server", () => {

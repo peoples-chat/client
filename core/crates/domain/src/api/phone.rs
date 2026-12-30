@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppLock.swift (what the system answers) and
-// whitenoise-android's ui/ChatLinkRoute.kt (accountsHoldingChat)
+// whitenoise-android's ui/ChatLinkRoute.kt (accountsHoldingChat, and the account a chat opens in)
 //! The system the app runs on: authentication, screen privacy, the camera's permission, opened links. The commands ask
 //! the ports `OwnerAuth` and `Platform`; in the app those are src-tauri/src/plugins/phone.rs. See
 //! plugins/phone/README.md.
@@ -10,6 +10,7 @@ pub use crate::{
     ports::platform::{
         Appearance, Biometry, CameraAccess, LockCapability, PhoneSystem, ScreenPrivacy, ThemeChoice,
     },
+    session::links::{ChatDestination, ResolvedLink},
     subscriptions::OpenError,
 };
 
@@ -20,12 +21,6 @@ crate::api! { $ phone as phone_api;
     /// Whether the device can authenticate its owner; none when the phone did not say. A computer asks its own system:
     /// Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
     async fn lock_capability(core) -> Option<LockCapability>;
-
-    /// Asks the owner to prove who they are, with the system's own prompt. False when they did not.
-    async fn authenticate_owner(core, reason: String) -> bool;
-
-    /// What is to be kept from sight from now on. False when the system was not told.
-    async fn set_screen_privacy(core, privacy: ScreenPrivacy) -> bool;
 
     /// The page shows what it may show since the change that `cover` names, so the app's cover can go.
     async fn release_cover(core, cover: u32);
@@ -43,8 +38,14 @@ crate::api! { $ phone as phone_api;
     /// The link the system opened the app with, once. `linkOpened` says there is one.
     fn take_opened_link(core) -> Option<String>;
 
-    /// The signed-in accounts that have a chat, by the names commands take.
-    async fn accounts_holding_chat(core, group_id_hex: String) -> Result<Vec<String>, OpenError>;
+    /// What a link names: one the system opened the app with, a scanned code or a pasted text. It is untrusted, and
+    /// nothing but the core reads one.
+    fn resolve_link(core, text: String) -> ResolvedLink;
+
+    /// The account a link to a chat opens it in: the active one when it has the chat, else the only one that has it;
+    /// several are for the user to choose among.
+    async fn chat_link_destination(core, group_id_hex: String, active_account_ref: Option<String>)
+        -> Result<ChatDestination, OpenError>;
 }
 
 pub fn phone_system(core: &Core) -> Option<PhoneSystem> {
@@ -53,14 +54,6 @@ pub fn phone_system(core: &Core) -> Option<PhoneSystem> {
 
 pub async fn lock_capability(core: &Core) -> Option<LockCapability> {
     core.owner_auth().capability().await
-}
-
-pub async fn authenticate_owner(core: &Core, reason: String) -> bool {
-    core.owner_auth().authenticate(reason).await
-}
-
-pub async fn set_screen_privacy(core: &Core, privacy: ScreenPrivacy) -> bool {
-    core.owner_auth().set_privacy(privacy).await
 }
 
 pub async fn release_cover(core: &Core, cover: u32) {
@@ -83,6 +76,23 @@ pub fn take_opened_link(core: &Core) -> Option<String> {
     core.platform().take_opened_link()
 }
 
+pub fn resolve_link(_core: &Core, text: String) -> ResolvedLink {
+    crate::session::links::resolve(&text)
+}
+
+pub async fn chat_link_destination(
+    core: &Core,
+    group_id_hex: String,
+    active_account_ref: Option<String>,
+) -> Result<ChatDestination, OpenError> {
+    let holders = accounts_holding_chat(core, group_id_hex).await?;
+    Ok(crate::session::links::destination(
+        holders,
+        active_account_ref.as_deref(),
+    ))
+}
+
+/// The signed-in accounts that have a chat, by the names commands take.
 pub async fn accounts_holding_chat(
     core: &Core,
     group_id_hex: String,
@@ -225,13 +235,13 @@ mod tests {
                 biometry: Biometry::FaceId,
             })
         );
-        assert!(authenticate_owner(&core, "Unlock peoples.chat".to_owned()).await);
+        // The lock is the one that asks it to keep the app from sight, and for the owner (`api::lock`).
         let privacy = ScreenPrivacy {
             hide_content: true,
-            lock: true,
+            lock: false,
             locked: false,
         };
-        assert!(set_screen_privacy(&core, privacy).await);
+        crate::api::lock::open_app_lock(&core, "Unlock peoples.chat".to_owned()).await;
         release_cover(&core, 7).await;
         let appearance = Appearance {
             theme: ThemeChoice::Dark,
@@ -247,7 +257,6 @@ mod tests {
         assert_eq!(
             *phone.asked.lock().expect("asked"),
             [
-                "authenticate: Unlock peoples.chat".to_owned(),
                 format!("privacy: {privacy:?}"),
                 "release cover 7".to_owned(),
                 format!("appearance: {appearance:?}"),
@@ -256,14 +265,12 @@ mod tests {
         );
     }
 
-    /// A core that was given no system: nothing proves the owner, so a lock that asks does not open.
+    /// A core that was given no system.
     #[tokio::test]
     async fn a_core_without_a_system_proves_no_owner_and_says_nothing() {
         let core = builder().build();
         assert_eq!(phone_system(&core), None);
         assert_eq!(lock_capability(&core).await, None);
-        assert!(!authenticate_owner(&core, "Unlock".to_owned()).await);
-        assert!(!set_screen_privacy(&core, ScreenPrivacy::default()).await);
         release_cover(&core, 1).await;
         assert!(!set_appearance(&core, Appearance::default()).await);
         assert_eq!(camera_access(&core).await, CameraAccess::NotDetermined);

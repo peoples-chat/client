@@ -29,6 +29,7 @@ use crate::{
             memoizing_local_notifications_enabled,
         },
     },
+    people::nicknames::{NicknameSnapshot, Nicknames},
     runtime::{MarmotHost, OpenRuntime, RuntimeConfig, RuntimeErrorCode, RuntimeHost},
 };
 
@@ -194,7 +195,9 @@ async fn run(
         .collect_notifications_after_wake(wait, options.source.into())
         .await;
     let preferences = PreferencesStore::in_folder(&options.app_data).snapshot();
-    let reads = StorageReads { open };
+    // The names the user gave to others, which a wake reads as the app wrote them.
+    let names = Nicknames::in_folder(&options.app_data).snapshot();
+    let reads = StorageReads::new(open).named(names);
     let decision = decide(&collection, &preferences, &reads);
     let badge = (collection.status != marmot_app::NotificationCollectionStatus::Failed
         && options.budget.saturating_sub(started.elapsed()) >= MINIMUM_BADGE_SCAN_REMAINING)
@@ -210,16 +213,32 @@ pub trait WakeReads {
     fn chat_mute(&self, account_ref: &str, group_id_hex: &str) -> Option<MdkMute>;
     /// Every chat of the account with whether it is archived. None when the list cannot be read.
     fn chats(&self, account_ref: &str) -> Option<Vec<(String, bool)>>;
+    /// What the account (`receiver_id_hex`) calls somebody on this device (`people/nicknames.rs`). It goes before
+    /// their own name.
+    fn nickname(&self, _receiver_id_hex: &str, _person_id_hex: &str) -> Option<String> {
+        None
+    }
 }
 
 /// MDK's reads over an open runtime. The local notifications of the running app read the same.
 pub struct StorageReads<'a> {
     open: &'a OpenRuntime,
+    names: NicknameSnapshot,
 }
 
 impl<'a> StorageReads<'a> {
     pub fn new(open: &'a OpenRuntime) -> Self {
-        Self { open }
+        Self {
+            open,
+            names: NicknameSnapshot::default(),
+        }
+    }
+
+    /// With the names the user gave to others, as they were read.
+    #[must_use]
+    pub fn named(mut self, names: NicknameSnapshot) -> Self {
+        self.names = names;
+        self
     }
 
     pub fn badge(&self) -> Option<u64> {
@@ -235,6 +254,10 @@ impl<'a> StorageReads<'a> {
 }
 
 impl WakeReads for StorageReads<'_> {
+    fn nickname(&self, receiver_id_hex: &str, person_id_hex: &str) -> Option<String> {
+        self.names.of(receiver_id_hex, person_id_hex)
+    }
+
     fn local_notifications_enabled(&self, account_ref: &str) -> Option<bool> {
         self.open
             .runtime
@@ -302,12 +325,13 @@ pub fn decide(
     let enabled = memoizing_local_notifications_enabled(|account_ref| {
         reads.local_notifications_enabled(account_ref).ok_or(())
     });
+    let nickname = |receiver: &str, person: &str| reads.nickname(receiver, person);
     let mut inputs = ServiceInputs {
         local_notifications_enabled: &enabled,
         notify_mode: &notify_mode,
         mentions_break_through_mute: preferences.mentions_break_through_mute(),
         preview_mode: preferences.preview_mode(),
-        // Nicknames live in the web view's storage, which a wake cannot read.
+        nickname: &nickname,
         ..Default::default()
     };
     let needs_archive: BTreeSet<String> =

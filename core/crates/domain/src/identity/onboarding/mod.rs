@@ -8,6 +8,7 @@
 //! docs/account-setup.md.
 
 pub mod clipboard;
+pub mod key_input;
 pub mod protected_key;
 mod types;
 

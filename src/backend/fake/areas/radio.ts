@@ -173,6 +173,7 @@ export function createFakeRadio(
   conversations: FakeConversationState,
   emit: FakeContext["emit"] = () => {},
   computer: DesktopSystem = "macos",
+  names: FakeContext["kept"]["names"] = new Map(),
 ) {
   // A phone pairs over Bluetooth: Android (#1043) and iPhone (#1044); an Android phone also by a USB cable (#1072). A Mac
   // over USB and Bluetooth (#1045); Windows and Linux over USB alone.
@@ -433,8 +434,14 @@ export function createFakeRadio(
       const account = subscriptions.active()?.accountIdHex;
       const arrived = before === undefined || at - before >= OUT_OF_RANGE_AFTER_MS;
       if (!account || !paired || !arrived || internet || !switchesOf(account).inRangeNotices) return;
-      // The fake doesn't look up the direct chat.
-      emit("radioContactInRange", { accountIdHex: account, contactIdHex: contact, groupIdHex: null });
+      // As the core on a computer (notify/desktop_follow.rs `contact_in_range`), by the name the account gave them. The
+      // fake knows no other name, and does not ask the account's switch for notifications.
+      if (phone !== null) return;
+      emit("desktopNotificationDue", {
+        identifier: `radio-in-range:${account.toLowerCase()}:${contact}`,
+        title: { key: "contactInRange", name: names.get(account.toLowerCase())?.get(contact) ?? null },
+        body: { key: "sendByRadio" },
+      });
     },
     setRoute(accountIdHex, hops) {
       if (hops === null) routes.delete(accountIdHex.toLowerCase());

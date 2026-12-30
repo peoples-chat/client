@@ -1,8 +1,8 @@
 # End-to-end tests
 
-Two complete apps on this machine: each its own process of the real app (Rust back end, `marmot-app`, its own data and
-keys) with its real front end, talking to each other through a relay that the test starts. Nothing is published: the
-relay is on 127.0.0.1 and the apps refuse to start with any other.
+Two complete apps on this machine: each its own process of the real core (`marmot-app`, its own data and keys) with
+the real front end in a browser page, talking to each other through a relay that the test starts. Nothing is
+published: the relay is on 127.0.0.1 and the apps refuse to start with any other.
 
 ```sh
 npm run test:e2e                          # build what is needed, then every scenario, headless
@@ -10,43 +10,42 @@ npm run test:e2e -- --repeat-each 5       # each scenario five times in a row
 npm run test:e2e -- -g "a group"          # one scenario
 ```
 
-`npm run verify` does not run them: a cold run builds the app twice over and takes about twenty minutes, a warm one a few.
-For CI see [release/README.md](release/README.md#end-to-end-tests).
+`npm run verify` does not run them. For CI see [release/README.md](release/README.md#end-to-end-tests).
 
 ## How it works
 
 ```
-Chromium page (Playwright)          hub (Node, per app)              the app (debug build, feature e2e)
-  the front end, dist/        ──POST /__e2e/from-client──▶      ──SSE /__e2e/to-host──▶  hidden web view: host page
-  __TAURI_INTERNALS__ shim    ◀──SSE /__e2e/to-client────       ◀──POST /__e2e/from-host──  Tauri IPC ─▶ commands, runtime
-                                                                                           │
-                                                          relay (ws://127.0.0.1:<free port>) ◀──── MDK
+Chromium page (Playwright)                       a dev host (one for each person)
+  the front end, dist/          ── WebSocket ──▶   the core: its commands by name, its events,
+  src/backend/host.ts           ◀──────────────    its subscriptions' messages
+                                                              │
+                                 relay (ws://127.0.0.1:<free port>) ◀──── MDK
 ```
 
-- **Why not WebDriver.** `tauri-driver` has no macOS support, and Playwright cannot drive WKWebView. So the front end
-  runs in Chromium, and every call it makes still goes into the app through the app's own web view and Tauri's IPC.
-- **The bridge** (`src-tauri/src/e2e.rs`) is a cargo feature, `e2e`, compiled into debug builds only: a release build
-  with it is a `compile_error!`, and `packaging/smoke.ts` fails any package whose program has it. With
-  `PEOPLES_CHAT_E2E=<hub>` it hides the app's window and points its web view at the hub's host page instead of the front
-  end. On iOS the window stays on the screen, showing the host page: an iOS app without one stays in the background,
-  where the lifecycle suspends the runtime. It needs `PEOPLES_CHAT_RELAY` (a relay on this machine, [development.md](development.md#without-public-relays)),
-  and `PEOPLES_CHAT_E2E_DATA` is the folder the runtime opens, keys included. It ends the app when the test that started it
-  is gone. Nothing else changes: the commands, their permissions (the capability of the `main` window) and the runtime are
-  the app's.
-- **The host page** (`tests/e2e/bridge/host.ts`) calls `__TAURI_INTERNALS__.invoke` for each call of the front end, as
-  the front end would in the app. A `Channel` or an event listener of the front end gets a callback of the host page that
-  forwards each message. When a new front end page loads, the host page loads again too, so Rust closes what the old page
-  had open (`launch::page_replaced`), as with a reload in the app.
-- **The front end** is `dist/`, built as for a release. `tests/e2e/bridge/client.ts` runs before it and gives it a
-  `__TAURI_INTERNALS__` that sends each call to the hub, so `isTauri()` is true and the front end uses the real back end.
-- **The hub** (`tests/e2e/harness/hub.ts`) is plain HTTP and server-sent events on 127.0.0.1, a free port per app. It
-  holds calls until the app's page is there.
+- **An app is a dev host** (`core/crates/devhost`, [core-split/dev-host.md](core-split/dev-host.md)): the core in a
+  program of its own, without the app's window. It calls the same functions with the same arguments as the app's Tauri
+  commands, since both are made from the core's tables. Each person gets a process of their own, started with
+  `--relay <the test's relay>`: its one world is that person alone (the scenario `alone`), on the test's relay and not
+  on a relay of its own. A dev host refuses a relay that is not on this machine.
+- **Why not the app itself.** Playwright cannot drive WKWebView, and `tauri-driver` has no macOS support. Until
+  2026-12-30 the scenarios drove the whole app through a bridge in its hidden web view (the cargo feature `e2e`). That
+  needed a build of the whole app, and tested of Tauri only what `pc-tauri` generates from the tables the dev host
+  uses. What the bridge showed and a dev host cannot is tested where it is: a page in a real web view calls, subscribes
+  over a real channel and listens (`core/crates/tauri/tests/web_view.rs`), and the packaged app's own page gets a
+  subscription's message over a channel and an event under its name in the smoke open (`src-tauri/src/smoke.rs`),
+  which a release build never had.
+- **The front end** is `dist/`, built as for a release and served by `vite preview`. Each person's page names its dev
+  host in its address (`?host=<port>&scenario=alone`), so the front end uses `src/backend/host.ts`, where a call is a
+  frame on a WebSocket.
 - **The relay** is the tests' relay (`core/crates/testkit/examples/relay.rs`): rust-nostr's `nostr-relay-builder` 0.44.1 in a process
   of its own, the relay MDK's and our Rust two-client tests use (`core/crates/testkit/src/two_clients/relay.rs`). It filters no kind,
   so it takes all that Marmot publishes (key packages, gift-wrapped welcomes, group events, relay lists); it keeps events
   in memory, allows 1,000 events a minute, publishes its filter limit, and ends with the test.
-- **Each test** gets a relay and two apps, `alice` and `bob` (`tests/e2e/fixtures.ts`), each with a Chromium context of
-  its own, and stops them all at its end, also when it fails. The apps' data goes into temporary folders that are deleted.
+- **Each test** gets a relay and two apps, `alice` and `bob` (`tests/e2e/fixtures.ts`; `carol` for a test that asks),
+  each with a Chromium context of its own, and stops them all at its end, also when it fails. The apps' data goes into
+  temporary folders that are deleted.
+- **Every app is a Mac**, on every system the tests run on: a dev host's world is the device its page's address says,
+  and a Mac when it says nothing.
 
 ## Adding a scenario
 
@@ -68,14 +67,14 @@ test("Alice starts a chat", async ({ alice, bob }) => {
 - Put it in `tests/e2e/`, a file per area, and drive the screens by `data-testid`, as in `tests/browser/`.
 - Wait for what the other app shows, never for a time: messages cross the relay and MLS, which takes seconds. Give such a
   wait `{ timeout: 60_000 }`.
-- `steps.ts` has what scenarios share. `command(person, "name", args)` calls a command the way the front end does, through
-  the bridge; use it to read state no screen shows (`timeline_messages`, `message_reactions`), or for what the app has no
-  screen for yet. `scopeOf(person)` is the account scope the screens opened.
+- `steps.ts` has what scenarios share. `command(person, "name", args)` calls a command by the name the core has it
+  under, over the page's socket to its dev host, as the front end's own calls go; use it to read state no screen shows
+  (`timeline_messages`, `message_reactions`), or for what the app has no screen for yet. `scopeOf(person)` is the
+  account scope the screens opened.
 - An account can be invited once its key package is on the relay: `waitUntilReachable`.
-- Each test's logs (the relay, each app) are in `.factory/e2e/<test>/`. Beside each app's log: `<name>-bridge.log`, the
-  hub's account of its streams, of every answer that took over 30 s, of calls waiting 45 s, and of calls never answered; `<name>-console.log`, what
-  the front end logged; and, on a Mac, `<name>-stall-<n>.txt`, macOS's `sample` of the app's process taken when a call
-  had waited 45 s (#1074). An idle sample with calls unanswered means the hidden web view, not the app, stopped.
+- Each test's logs are in `.factory/e2e/<test>/`: `relay.log`, and for each app `<name>.log`, what its dev host wrote,
+  and `<name>-console.log`, what the front end logged. After a failure also `<name>.png` and `<name>.yml`, what each
+  page showed.
 
 ## Scenarios by area
 
@@ -107,8 +106,8 @@ tests' relay, with the real handover kind, the apps' one-time relay clients, MDK
 
 - **The scan.** The apps are computers, and a computer has no camera in this app (6.13). Where a phone's camera would read
   the other screen's code, the test reads the code that screen draws (`code_link_state`) and hands it to the command the
-  camera hands it to: `scan_link_code` on the old device (flow A), `scan_source_link_code` on the new one (flow B), through
-  the bridge. The other device's steps, the approval, the rows, "Sign in as …?" and the endings are on the screens. A code
+  camera hands it to: `scan_link_code` on the old device (flow A), `scan_source_link_code` on the new one (flow B), as
+  the page calls it (`command` in `steps.ts`). The other device's steps, the approval, the rows, "Sign in as …?" and the endings are on the screens. A code
   of the wrong role is refused before anything starts, and only the scanner's answer says so (no state changes), so that
   scenario checks the answer and that both screens go on with their codes; the screens' words for it are tested in
   `CodeLinkSheet.test.tsx` and `LinkThisDevice.test.tsx`.
@@ -156,20 +155,25 @@ two and a half minutes.
 
 | What | Why |
 | --- | --- |
-| Media: photos, files, video, avatars | The app's own URL schemes (`avatar:`, `attachment:`) are not served to Chromium, a call with bytes in it (an upload) is refused by the bridge, and there is no local Blossom server: with `PEOPLES_CHAT_RELAY` the app turns its media servers off (#922). |
-| Voice messages | A recording is an upload to a media server, as above; and Chromium's microphone is not the app's. |
-| The poll composer | It is under the composer's +, which is offered only where the group takes media, as in White Noise (`ComposerBar.swift`); without a media server no group does. `polls.spec.ts` sends the poll with the command the composer's Send calls (`create_poll`); voting and the results are on the screens. |
-| Stickers and custom emoji | They are pictures from a media server (`sticker:`), as above. Plain emoji are covered. |
+| Media: photos, files, video | Not written yet. Until 2026-12-30 the bridge refused a call with bytes in it and the apps had no media server. A dev host has a media server of its own on this machine for what is sent in a chat, and serves `attachment:` to the page, so nothing known stands in the way; it is not tried. |
+| Pictures of people and groups | MDK takes a profile's and a group's picture only over HTTPS, and a dev host's media server is plain HTTP on this machine. A sign-up with a picture goes on without it. |
+| Voice messages | A recording is an upload, as above; and Chromium's microphone would be a fake one (`--use-fake-device-for-media-stream`), which no scenario sets up. |
+| The poll composer | It is under the composer's +, which is offered only where the group takes media, as in White Noise (`ComposerBar.swift`). `polls.spec.ts` was written when no group did, and sends the poll with the command the composer's Send calls (`create_poll`); voting and the results are on the screens. |
+| Stickers and custom emoji | They are pictures from a media server (`sticker:`): not written, as the media above. Plain emoji are covered. |
 | Forward | Not in the app yet (#915). |
-| Push and the system's notifications | No push server (#909); notifications are the operating system's, outside the web view. |
+| Push and the system's notifications | No push server (#909); notifications are the operating system's, outside the page. |
 | A camera scanning a code (linking) | The apps are computers, which have no camera in this app. `linking.spec.ts` hands the code the other screen draws to the command the camera hands it to; see [below](#linking-by-code-1020). |
-| Phone-only features | This runs the desktop app: on-screen keyboard, Android back, share sheets, app badge. The phone width is covered as a layout (`chats.spec.ts`). |
-| What only the app's window has | Its focus (`appFocusChanged` never comes), menus, the clipboard as the app sees it, deep links. |
+| Phone-only features | The page is a desktop browser's: on-screen keyboard, Android back, share sheets, app badge. The phone width is covered as a layout (`chats.spec.ts`). |
+| What only the app's window has | Its focus (`appFocusChanged` never comes), menus, the clipboard as the app sees it, deep links, a second launch handed to the first. A dev host has no window. |
 
 ## Seen by the scenarios
 
 - After accepting a direct chat, the invitee's app calls the inviter "Unknown user" until the inviter's first message
   brings their profile.
+- A group's member can stay without a name in another member's timeline, under a made-up one ("Sunny Porcupine"): the
+  first message of somebody has MDK ask the relay for their profile among five events with a limit of four, and nothing
+  asks again (#742). In one run of five Carol had no name for Bob. `groups.spec.ts` checks his name after Carol opened
+  the group's details, which look the members up.
 - Two messages in the same second came out of order: the chat list's preview kept the older one, and once (run 1 of #923's
   last series) the sender's own timeline put the newer above both older messages and the other app's unread count did not
   grow. Fixed in #970 (see "Bugs found"); `send` in `steps.ts` no longer waits for a new second.
@@ -203,12 +207,12 @@ whole set should take about 10 minutes; run `npm run test:e2e` three times when 
 | Bug | What was done |
 | --- | --- |
 | A disappearing-message timer that another member set reached the timeline but not the open conversation's header (nor its group details): the group was read again only on `groupStateUpdated`, which MDK does not send for a received commit. | Fixed: the open group is read again when the conversation's epoch moves (`useGroupRecovery.ts`), with a unit test (`useGroupRecovery.test.tsx`). |
-| Two apps could not run side by side: the second launch was handed to the first by the single-instance plugin and ended. | Fixed in the harness (#922's): no single instance for an app the tests drive (`desktop/shell.rs`), tested in `src/e2e.test.ts`. |
-| macOS slowed the hidden apps down (App Nap) until each call took seconds. | Fixed in the harness: the apps start with `-NSAppSleepDisabled YES`, and their web view is never throttled (`e2e.rs`), both tested. |
-| On a busy machine an app answered no call for minutes (#1074): a sign-up stayed at "Finishing setup…" for five minutes in a nightly run; in this task's runs a search for a person got no answer for two minutes, and an app's host page did not come back after the front end loaded. The app's process was idle meanwhile (its `sample`, in the stall file): the hidden window's web view process had stopped. `-NSAppSleepDisabled` reaches only the app's process, and `inactiveSchedulingPolicy` (the throttling above) only keeps the page from being suspended: macOS still put the process of a page nobody sees into App Nap, and WebKit slowed its timers more and more. | Fixed in the harness: a driven app turns off WebKit's page-visibility-based process suppression and its hidden-page timer throttling for its window (`e2e::keep_awake`), each only where this WebKit has the setting, and logs each. Tested in `src/e2e.test.ts`; the hub now logs stalls and samples the app (above). |
+| Two apps could not run side by side: the second launch was handed to the first by the single-instance plugin and ended. | Was fixed in the bridge's harness (no single instance for a driven app). Gone with the bridge on 2026-12-30: the app is always a single instance again (`desktop/shell.rs`), and a dev host is not the app. |
+| macOS slowed the hidden apps down (App Nap) until each call took seconds. | Was fixed in the bridge's harness. Gone with the bridge: no scenario has a hidden web view now. |
+| On a busy machine an app answered no call for minutes (#1074): a sign-up stayed at "Finishing setup…" for five minutes in a nightly run; in this task's runs a search for a person got no answer for two minutes, and an app's host page did not come back after the front end loaded. The app's process was idle meanwhile (its `sample`, in the stall file): the hidden window's web view process had stopped. `-NSAppSleepDisabled` reaches only the app's process, and `inactiveSchedulingPolicy` (the throttling above) only keeps the page from being suspended: macOS still put the process of a page nobody sees into App Nap, and WebKit slowed its timers more and more. | Was fixed in the bridge's harness (`e2e::keep_awake`). Gone with the bridge: the cause was the hidden window's web view process, and a dev host has none. |
 | Two messages sent in the same second could come out of order: the chat list's preview kept the older one; once the sender's timeline showed the newer above both older ones, and the other app's unread count stayed at 1 (`chats.spec.ts`). | Fixed in #970: message times are whole seconds, and MDK orders the messages of one second by their event id. An account's sends to a group now never share a second (`messages/order.rs`, see [messages.md](messages.md)), tested in `order_tests.rs` and `messages_sent_at_once_keep_their_order_on_both_sides`. `chats.spec.ts` sends two at once and checks their order in both apps. |
 | A newly linked device called the other person of a direct chat it brought "Unknown user" in its list, though their profile was on the relay: the link brings the chat, not the profile, and nothing asked for it. | Fixed (#971): the chat list fetches the profile of a direct chat's other person whom MDK cannot name, with White Noise's cooldown for one not found (`peerProfiles.ts`, tested in `peerProfiles.test.ts` and `ChatList.test.tsx`); `devices.spec.ts` asks for the name on the laptop. |
-| For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not a bug in the count (#972): the decline is a leave that the inviter's app commits, and `requests.spec.ts` now sees the header go from 2 members to 1 and the details list Alice alone. The details now also read the group again on `groupStateUpdated`, as White Noise's do. |
+| For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not a bug in the count (#972): the decline is a leave that the inviter's app commits, and `requests.spec.ts` now sees the header go from 2 people to 1 person and the details list Alice alone. The details now also read the group again on `groupStateUpdated`, as White Noise's do. |
 | A group's details named a member by their key where the timeline had their name (`groups-7-timer-bob.png`): MDK's group snapshot can have no name where the timeline's identities have one (they read the directory differently). | Fixed (#972): the details look the member up as White Noise's `GroupMemberDetailsPresentation.displayName` does (this device's profile, then once from the relays, then the key); `groups.spec.ts` checks Bob sees Alice by name. |
 
 ## Not covered
@@ -217,7 +221,7 @@ Besides the table above:
 
 - **The app's web view itself.** The front end runs in Chromium, not in WKWebView or WebView2: a difference in how they
   render is not seen. `npm run test:browser` and the smoke open of packages cover other parts of that.
-- **Windows and Linux.** Written for them (process groups aside on Windows), run on macOS only. On Linux WebKitGTK needs a
-  display even for the hidden window: `xvfb-run`.
+- **Windows and Linux.** Written for them (process groups aside on Windows), run on macOS only. A dev host needs no
+  display, so Linux needs none either; that is not tried.
 - **A relay of other software.** Swapping in `nostr-rs-relay` or `strfry` is a change of `Relay.start` in
   `tests/e2e/harness/processes.ts`; neither is installed here.

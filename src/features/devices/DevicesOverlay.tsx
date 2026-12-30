@@ -14,8 +14,6 @@ import { useBackendEvent } from "../../backend/hooks";
 import { presentError, useT } from "../../i18n";
 import { ConfirmDialog, toasts } from "../../ui";
 import { useChatScope } from "../chats/useChats";
-import { forgetHiddenMessages } from "../conversation/actions/hiddenMessages";
-import { clearNicknames } from "../profile/nicknames";
 import { useAccountExit } from "../settings/account/exit";
 import { wipeReport } from "../settings/account/wipeReport";
 import { ApprovalSheet } from "./ApprovalSheet";
@@ -115,19 +113,14 @@ function Unlinked() {
     if (deleting.current.has(accountIdHex)) return;
     deleting.current.add(accountIdHex);
     try {
-      // As the back end has it now: the session's list may be older.
-      const { accounts: listed } = await unwrap(backend.commands.listAccounts());
-      const item = listed.find((it) => it.accountIdHex.toLowerCase() === accountIdHex);
-      // Already gone: there is nothing left to delete.
-      if (!item) return;
-      const { removed, outcome } = await unwrap(backend.commands.removeAccount(item.label));
+      // An account that is gone already is removed, with nothing to report. What the page keeps of it goes when the
+      // core says `accountRemoved` (settings/account/forget.ts).
+      const { removed, outcome } = await unwrap(backend.commands.removeAccount(accountIdHex));
       if (!removed) {
         toasts.error({ title: t("devices.could-not-delete"), message: t("accountSettings.data-remains") });
         links.presentUnlinked(accountIdHex);
         return;
       }
-      forgetHiddenMessages(item.accountIdHex);
-      clearNicknames(item.accountIdHex);
       links.retireUnlinked(accountIdHex);
       const refreshed = await session.refreshAccounts().then(
         () => [],

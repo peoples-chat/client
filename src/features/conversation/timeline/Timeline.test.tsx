@@ -264,7 +264,7 @@ describe("what throws while rendering (#951)", () => {
 
   it("is the timeline from its first rendering too, and Retry shows the messages once it can", async () => {
     let broken = true;
-    await show("Ana", { blockedAuthors: brokenOnce(() => broken) });
+    await show("Ana", { start: <Breaks broken={() => broken} /> });
     const failed = await screen.findByTestId("timeline-failed");
     expect(document.body.textContent).not.toContain("secret");
     fireEvent.click(within(failed).getByTestId("retry"));
@@ -276,14 +276,10 @@ describe("what throws while rendering (#951)", () => {
   });
 });
 
-/** A set that cannot be asked while `broken`. */
-function brokenOnce(broken: () => boolean): ReadonlySet<string> {
-  const set = new Set<string>(["nobody"]);
-  set.has = () => {
-    if (broken()) throw new TypeError("a secret");
-    return false;
-  };
-  return set;
+/** Part of the timeline that cannot be drawn while `broken`. */
+function Breaks({ broken }: { broken: () => boolean }) {
+  if (broken()) throw new TypeError("a secret");
+  return null;
 }
 
 it("is in the language in use", async () => {

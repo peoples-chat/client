@@ -14,7 +14,11 @@ use marmot_app::{
 };
 
 use super::{
-    mode::NotificationPreviewMode, projection::NotificationPresentation, text::NotificationText,
+    desktop::DesktopNotificationDue,
+    mode::NotificationPreviewMode,
+    projection::NotificationPresentation,
+    sanitize::{PersonName, person_name},
+    text::NotificationText,
 };
 use crate::radio::ReceivedText;
 
@@ -87,6 +91,34 @@ pub fn mark_by_radio(
         };
     }
     presentation
+}
+
+/// The id of the notice that a contact came within radio range. Shown again for the same contact, it replaces the one
+/// before.
+pub fn in_range_identifier(account_id_hex: &str, contact_id_hex: &str) -> String {
+    format!(
+        "radio-in-range:{}:{}",
+        account_id_hex.to_ascii_lowercase(),
+        contact_id_hex.to_ascii_lowercase()
+    )
+}
+
+/// The notice that `contact_id_hex` came within radio range of the account (#1046). `known_name` is what the account
+/// knows them by on this device; a contact without a name, or whose name is a key, is "A contact".
+pub fn in_range_notice(
+    account_id_hex: &str,
+    contact_id_hex: &str,
+    known_name: Option<&str>,
+) -> DesktopNotificationDue {
+    let name = match person_name(contact_id_hex, known_name) {
+        PersonName::Name(name) => Some(name),
+        PersonName::Npub(_) | PersonName::Someone => None,
+    };
+    DesktopNotificationDue {
+        identifier: in_range_identifier(account_id_hex, contact_id_hex),
+        title: NotificationText::ContactInRange { name },
+        body: NotificationText::SendByRadio,
+    }
 }
 
 /// The radio messages told already, by account and message id, the newest [`RADIO_NOTIFIED_LIMIT`].

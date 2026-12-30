@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Messages with links and Nostr references, as MDK's parser writes them, for tests and the browser build. The pages and
+// Messages with links and Nostr references, as the core writes them, for tests and the browser build. The pages and
 // events they name are in the fake (src/backend/fake/areas/link_previews.ts).
-import type { MarkdownInline } from "../../../backend/backend";
 import type { FakeEvent } from "../../../backend/fake/conversations";
-import { ana, ben, link, para, self, text, tokens } from "../messages/fixtures";
+import { ana, autolink, ben, link, nostrUri, type Piece, para, self, text, tokens } from "../messages/fixtures";
 
 export const pages = {
   article: "https://news.example.com/2026/03/the-quiet-web",
@@ -20,18 +19,12 @@ export const events = {
   missing: "note1msssng0qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
 };
 
-export const autolink = (url: string): MarkdownInline => ({ type: "autolink", url, kind: "uri", classification: "web" });
-export const nostrUri = (bech32: string): MarkdownInline => ({
-  type: "nostrUri",
-  entity: { hrp: bech32.startsWith("naddr") ? "naddr" : bech32.startsWith("nevent") ? "nevent" : "note", bech32 },
-});
-
-const from = (who: { accountIdHex: string }, plaintext: string, ...inlines: MarkdownInline[]): FakeEvent => ({
+const from = (who: { accountIdHex: string }, plaintext: string, ...runs: Piece[]): FakeEvent => ({
   timeline: {
     sender: who.accountIdHex,
     direction: who.accountIdHex === self.accountIdHex ? "sent" : "received",
     plaintext,
-    contentTokens: tokens(para(...inlines)),
+    body: tokens(para(...runs)),
   },
 });
 

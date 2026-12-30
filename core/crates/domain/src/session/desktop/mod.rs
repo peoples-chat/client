@@ -30,7 +30,7 @@ use self::{
 use crate::{
     Core,
     ipc::redact,
-    notify::{NotificationRoute, desktop::Deliveries},
+    notify::{NotificationRoute, calls::Rings, desktop::Deliveries},
     ports::desktop::{DesktopShell, Tray},
 };
 
@@ -89,6 +89,8 @@ pub struct Desktop {
     pub(crate) deliveries: Mutex<Deliveries>,
     /// Whether the window has the focus: the chat on screen is quiet only then.
     pub(crate) app_active: AtomicBool,
+    /// The calls that ring, each told once while the window is not in front.
+    pub(crate) rings: Mutex<Rings>,
     /// The click that waits for the page: it can come before the page listens. A newer one replaces it.
     opened: Mutex<Option<NotificationRoute>>,
     pub(crate) preferences: Mutex<StoredDesktopPreferences>,

@@ -26,6 +26,7 @@ pub mod lifecycle;
 pub mod link_previews;
 pub mod linking;
 pub mod local_notifications;
+pub mod lock;
 pub mod media_read;
 pub mod media_write;
 pub mod messages;
@@ -40,6 +41,7 @@ pub mod polls;
 pub mod radio;
 pub mod safety;
 pub mod search;
+pub mod settings;
 pub mod share;
 pub mod stickers;
 pub mod storage;
@@ -192,6 +194,7 @@ macro_rules! api_tables {
         $crate::link_previews_api!($callback $($extra)*);
         $crate::linking_api!($callback $($extra)*);
         $crate::local_notifications_api!($callback $($extra)*);
+        $crate::lock_api!($callback $($extra)*);
         $crate::media_read_api!($callback $($extra)*);
         $crate::media_write_api!($callback $($extra)*);
         $crate::messages_api!($callback $($extra)*);
@@ -206,13 +209,14 @@ macro_rules! api_tables {
         $crate::radio_api!($callback $($extra)*);
         $crate::safety_api!($callback $($extra)*);
         $crate::search_api!($callback $($extra)*);
+        $crate::settings_api!($callback $($extra)*);
         $crate::share_api!($callback $($extra)*);
         $crate::stickers_api!($callback $($extra)*);
         $crate::storage_api!($callback $($extra)*);
         $crate::subscriptions_api!($callback $($extra)*);
         $crate::threads_api!($callback $($extra)*);
         $crate::updates_api!($callback $($extra)*);
-        $callback! { areas accounts app background calls chats conversation desktop devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews linking local_notifications media_read media_write messages mutations network nip46 notifications onboarding people phone polls radio safety search share stickers storage subscriptions threads updates }
+        $callback! { areas accounts app background calls chats conversation desktop devices emoji forward group_lifecycle groups invites key_export lifecycle link_previews linking local_notifications lock media_read media_write messages mutations network nip46 notifications onboarding people phone polls radio safety search settings share stickers storage subscriptions threads updates }
     };
 }
 

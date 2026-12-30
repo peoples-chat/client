@@ -6,10 +6,6 @@ pub mod calls;
 #[cfg(test)]
 mod capability_tests;
 pub mod desktop;
-// The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
-#[cfg(any(feature = "e2e", test))]
-#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
-mod e2e;
 pub mod executor;
 pub mod key_export;
 mod launch;
@@ -67,10 +63,6 @@ pub fn run() {
             let host = runtime::launch::host(app.handle());
             #[cfg(desktop)]
             let host = smoke::start(app.handle()).unwrap_or(host);
-            #[cfg(feature = "e2e")]
-            let host = e2e::host().unwrap_or(host);
-            #[cfg(feature = "e2e")]
-            e2e::keep_awake(app.handle());
             runtime::launch::launch(app.handle(), host);
             // Every area's state, for what follows here and for the commands. Nothing of it runs yet. With it, on every
             // platform: a missed call is notified (design audit P3), and so is a text that comes over the radio, as a
@@ -99,7 +91,7 @@ pub fn run() {
                 pc_tauri::focus_changed(window.app_handle(), *focused);
             }
         })
-        .build(context())
+        .build(tauri::generate_context!())
         .expect("start peoples.chat")
         .run(|app, event| match event {
             tauri::RunEvent::ExitRequested { code, api, .. } => {
@@ -125,13 +117,4 @@ pub fn run() {
             }
             _ => {}
         });
-}
-
-/// The app's configuration. With the feature `e2e` the end-to-end tests can point it at their hub.
-fn context() -> tauri::Context<tauri::Wry> {
-    #[cfg_attr(not(feature = "e2e"), allow(unused_mut))]
-    let mut context = tauri::generate_context!();
-    #[cfg(feature = "e2e")]
-    e2e::configure(&mut context);
-    context
 }

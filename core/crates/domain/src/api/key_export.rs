@@ -271,7 +271,7 @@ mod tests {
             (core, shell)
         };
 
-        // Refused before the panel opens: an empty password, an unknown account.
+        // Refused before the panel opens: an empty password, one that is too short, an unknown account.
         let (core, shell) = computer(Some("chosen.txt"));
         let refused = |result: Result<KeyFileOutcome, OpenError>| {
             serde_json::to_value(result.expect_err("refused")).expect("JSON")
@@ -279,6 +279,10 @@ mod tests {
         assert_eq!(
             refused(save(&core, "alice", "").await),
             json!({ "code": "EmptyPassphrase" })
+        );
+        assert_eq!(
+            refused(save(&core, "alice", "eleven char").await),
+            json!({ "code": "PassphraseTooShort", "minimum": 12 })
         );
         assert_eq!(
             refused(save(&core, "nobody", "twelve chars!").await),

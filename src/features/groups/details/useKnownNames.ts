@@ -6,10 +6,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Commands, PersonProfile } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
-import { usableName } from "../../people/identity";
 
-export const knownNameOf = (person: PersonProfile) =>
-  usableName(person.displayName, person.profile?.displayName, person.profile?.name);
+/** The name the core chose for them. */
+export const knownNameOf = (person: PersonProfile) => person.displayName;
 
 async function lookUp(commands: Commands, accountIdHex: string): Promise<string | null> {
   const local = await commands.personProfile(accountIdHex);

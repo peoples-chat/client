@@ -17,7 +17,7 @@ import { toasts } from "../../../ui";
 import { Timeline } from "../timeline/Timeline";
 import { useConversationWindow } from "../timeline/useConversationWindow";
 import { type MessageActions, openInBrowser } from "./actions";
-import { ana, link, longMessages, mention, para, self, stateMessages, text, tokens } from "./fixtures";
+import { ana, link, longMessages, mention, moment as momentAt, para, self, stateMessages, text, tokens } from "./fixtures";
 import { Message, type MessageParts } from "./Message";
 import { groupTones, hashedTone, type SenderTone } from "./senderTones";
 
@@ -40,7 +40,7 @@ async function show(
     actions,
     parts,
     group = true,
-    blockedAuthors,
+    blocked = [],
     newest = false,
     senderTones,
     choosing,
@@ -50,7 +50,8 @@ async function show(
     actions?: Partial<MessageActions>;
     parts?: MessageParts;
     group?: boolean;
-    blockedAuthors?: ReadonlySet<string>;
+    /** Whom the account blocked: the core leaves them out of the window (conversation/withheld.rs). */
+    blocked?: string[];
     /** Every row is told it is the user's newest message. */
     newest?: boolean;
   } = {},
@@ -58,13 +59,13 @@ async function show(
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self.accountIdHex));
   const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
+  backend.setBlockedUsers(blocked);
   const all = { openProfile: vi.fn(), openChat: vi.fn(), openExternal: vi.fn(), ...actions };
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
     return (
       <Timeline
         open={open}
-        blockedAuthors={blockedAuthors}
         renderMessage={(row) => (
           <Message {...row} ownAccountIdHex={self.accountIdHex} group={group} actions={all} parts={parts} newest={newest} senderTones={senderTones} choosing={choosing} />
         )}
@@ -89,7 +90,7 @@ const said = (timeline: FakeEvent["timeline"], own = false): FakeEvent => {
   const sender = own ? self : ana;
   return { timeline: { sender: sender.accountIdHex, direction: own ? "sent" : "received", ...timeline } };
 };
-const body = (...inlines: Parameters<typeof para>) => ({ plaintext: "x", contentTokens: tokens(para(...inlines)) });
+const body = (...inlines: Parameters<typeof para>) => ({ plaintext: "x", body: tokens(para(...inlines)) });
 
 describe("a bubble", () => {
   it("says whose message it is, once a run", async () => {
@@ -120,7 +121,7 @@ describe("a bubble", () => {
   });
 
   it("is of its text as it is when there is no Markdown", async () => {
-    const { rowOf } = await show([said({ plaintext: ` a\n\n\n\nb <b>c</b> @${ana.npub} `, contentTokens: tokens() }), { ...said({ plaintext: "x" }) }]);
+    const { rowOf } = await show([said({ plaintext: ` a\n\n\n\nb <b>c</b> @${ana.npub} `, body: tokens() }), { ...said({ plaintext: "x" }) }]);
     expect(within(rowOf(0)).getByTestId("message-body").textContent).toBe("a\n\nb <b>c</b> @Ben");
   });
 
@@ -532,7 +533,7 @@ describe("a moment", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-03-06T18:20:00Z"));
     const unixSeconds = String(Date.UTC(2026, 2, 6, 18, 30) / 1000);
-    await show([said(body({ type: "timestamp", unixSeconds, style: "relative" }))]);
+    await show([said(body(momentAt(unixSeconds, "relative")))]);
     const time = screen.getByTestId("md-time");
     expect(time.textContent).toMatch(/^in (10|9) minutes/);
     expect(time.title).toContain("Friday, March 6, 2026");
@@ -545,7 +546,7 @@ describe("a moment", () => {
     return act(async () => void fireEvent(document, new Event("visibilitychange")));
   };
   const moment = (style: "relative" | "longDateTime") =>
-    said(body({ type: "timestamp", unixSeconds: String(Date.UTC(2026, 2, 6, 18, 30) / 1000), style }));
+    said(body(momentAt(Date.UTC(2026, 2, 6, 18, 30) / 1000, style)));
 
   it("waits while nobody sees it, and is right on coming back", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
@@ -707,17 +708,17 @@ describe("a quote", () => {
   });
 });
 
-// TimelineStore.swift: setBlockedAuthorIds, visibleTimelineItem and replyPreview.
+// TimelineStore.swift: setBlockedAuthorIds, visibleTimelineItem and replyPreview. The core leaves them out
+// (conversation/withheld.rs); here as the fake back end does.
 describe("somebody blocked", () => {
   const quoted = { messageIdHex: "ee".repeat(32), replyToMessageIdHex: null, sender: ana.accountIdHex, plaintext: "secret" };
-  const preview = { ...quoted, contentTokens: tokens(para(text("secret"))), kind: 9, sticker: null, media: [], deleted: false, deletionSource: "unknown" };
+  const preview = { ...quoted, body: tokens(para(text("secret"))), kind: 9, sticker: null, media: [], deleted: false, deletionSource: "unknown" };
   const reply = said({ plaintext: "answer", replyToMessageIdHex: quoted.messageIdHex, replyPreview: { ...preview, invalidationStatus: null, thread: null } as never }, true);
 
   it("is not heard: their messages of every kind are left out, matched in any case", async () => {
-    const blocked = new Set([ana.accountIdHex.toLowerCase()]);
     const upper = { timeline: { sender: ana.accountIdHex.toUpperCase(), direction: "received", plaintext: "shouting" } } as FakeEvent;
     await show([said({ plaintext: "hidden" }), upper, said({ plaintext: "seen" }, true), said({ plaintext: "also hidden", kind: 1068 })], {
-      blockedAuthors: blocked,
+      blocked: [ana.accountIdHex],
     });
     // The chat's earlier messages are by others.
     const rows = screen.getAllByTestId("timeline-row").map((row) => row.textContent ?? "");
@@ -728,9 +729,10 @@ describe("somebody blocked", () => {
   });
 
   it("is not quoted: a reply to them stays, without their words", async () => {
-    await show([reply], { blockedAuthors: new Set([ana.accountIdHex]) });
+    await show([reply], { blocked: [ana.accountIdHex] });
     expect(screen.getByText("answer")).toBeTruthy();
-    expect(screen.queryByTestId("quote")).toBeNull();
+    // MDK reads a quote from the rows it shows: the message is not there for the account.
+    expect(screen.getByTestId("quote").textContent).toContain("Message unavailable");
     expect(screen.queryByText("secret")).toBeNull();
     cleanup();
     await show([reply]);
@@ -741,23 +743,19 @@ describe("somebody blocked", () => {
     const backend = createFakeBackend();
     const { scopeId } = await unwrap(backend.commands.activateAccountScope(self.accountIdHex));
     backend.receiveEvent(groupIdHex, said({ plaintext: "only theirs" }));
-    const everybody = new Set(fakePeople.map(({ accountIdHex }) => accountIdHex));
-    function Screen({ blocked }: { blocked: ReadonlySet<string> }) {
+    backend.setBlockedUsers(fakePeople.map(({ accountIdHex }) => accountIdHex));
+    function Screen() {
       const open = useConversationWindow({ scopeId, groupIdHex });
-      return <Timeline open={open} blockedAuthors={blocked} renderMessage={({ message }) => <p>{message.timeline.plaintext}</p>} />;
+      return <Timeline open={open} renderMessage={({ message }) => <p>{message.timeline.plaintext}</p>} />;
     }
-    const view = render(
+    render(
       <BackendProvider backend={backend}>
-        <Screen blocked={everybody} />
+        <Screen />
       </BackendProvider>,
     );
     expect(await screen.findByText("No messages yet")).toBeTruthy();
     expect(screen.queryByTestId("timeline-row")).toBeNull();
-    view.rerender(
-      <BackendProvider backend={backend}>
-        <Screen blocked={new Set()} />
-      </BackendProvider>,
-    );
+    act(() => backend.setBlockedUsers([]));
     expect(await screen.findByText("only theirs")).toBeTruthy();
   });
 });

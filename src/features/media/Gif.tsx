@@ -3,11 +3,12 @@
 // GiphyRemoteMedia.swift (RemoteGiphyMediaView, GiphyPlaybackLoadState)
 // GIFs: attached ones play where they are, those at GIPHY when they were asked for.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { attachmentBytes } from "../../backend/attachments";
+import { type AttachmentPlace, type AttachmentSource, attachmentBytes } from "../../backend/attachments";
+import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Icon, Spinner } from "../../ui";
-import { admitRemoteGif, attachedGifBytes, attachedGifPlays, playbackBudget } from "./admission";
+import { playbackBudget } from "./admission";
 import { isPlayable, loadsAutomatically, type RemoteGif, requestedGifs } from "./giphy";
 import { RetryIcon } from "./RetryIcon";
 import { useAppShown, useReducedMotion, useVisible } from "./useAttachment";
@@ -57,8 +58,20 @@ function Still({ url, onError }: { url: string; onError?: () => void }) {
   return <canvas ref={canvas} className="media-fill" data-testid="gif-still" />;
 }
 
-/** An attached GIF that is kept here. */
-export function AttachedGif({ url, visible, round, onError }: { url: string; visible: boolean; round: number; onError: () => void }) {
+interface AttachedGifProps {
+  place: AttachmentPlace;
+  source: AttachmentSource;
+  visible: boolean;
+  round: number;
+  onError: () => void;
+}
+
+/** An attached GIF that is kept here. Whether it plays is the core's to say (core/crates/media/src/gif.rs). */
+export function AttachedGif({ place, source, visible, round, onError }: AttachedGifProps) {
+  const { commands } = useBackend();
+  const { url, reference, byteCount } = source;
+  const { scopeId, groupIdHex } = place;
+  const { messageIdHex, sourceMessageIdHex, attachmentIndex } = place.target;
   const shown = useAppShown();
   const reduced = useReducedMotion();
   const eligible = shown && !reduced && visible;
@@ -67,17 +80,20 @@ export function AttachedGif({ url, visible, round, onError }: { url: string; vis
   useEffect(() => {
     if (!eligible || known) return;
     const controller = new AbortController();
-    attachmentBytes(url, attachedGifBytes, controller.signal).then(
-      (bytes) => {
-        if (!controller.signal.aborted) setRead({ url, bytes: attachedGifPlays(bytes) ? bytes : null });
-      },
-      // It stays a picture.
-      () => {
-        if (!controller.signal.aborted) setRead({ url, bytes: null });
-      },
-    );
+    const target = { messageIdHex, sourceMessageIdHex, attachmentIndex };
+    unwrap(commands.attachedGifPlays(scopeId, groupIdHex, target, reference))
+      .then((plays) => (plays ? attachmentBytes(url, byteCount, controller.signal) : null))
+      .then(
+        (bytes) => {
+          if (!controller.signal.aborted) setRead({ url, bytes });
+        },
+        // It stays a picture.
+        () => {
+          if (!controller.signal.aborted) setRead({ url, bytes: null });
+        },
+      );
     return () => controller.abort();
-  }, [url, eligible, known]);
+  }, [commands, scopeId, groupIdHex, messageIdHex, sourceMessageIdHex, attachmentIndex, reference, url, byteCount, eligible, known]);
   const playing = usePlayback(known ? (read?.bytes ?? null) : null, eligible, round);
   return (
     <>
@@ -108,10 +124,9 @@ export function RemoteGifView({ gif, mine }: { gif: RemoteGif; mine: boolean }) 
     const controller = new AbortController();
     setLoad({ type: "loading" });
     backend.remoteGif(gif.url, controller.signal).then(
-      (bytes) => {
+      (loaded) => {
         if (controller.signal.aborted) return;
-        const shape = admitRemoteGif(bytes);
-        setLoad(shape ? { type: "ready", bytes, ratio: shape.width / shape.height } : { type: "unavailable" });
+        setLoad(loaded ? { type: "ready", bytes: loaded.bytes, ratio: loaded.width / loaded.height } : { type: "unavailable" });
       },
       () => {
         if (controller.signal.aborted) return;

@@ -190,7 +190,7 @@ What plainly stays: `conversation/timeline/viewport.ts`, `bottom.ts`, `datePinni
 ## Web storage
 
 What the web view keeps today that is not about looks. Each moves to the core's store and is imported once
-([README.md](README.md#46-what-the-front-end-sees), C9).
+([README.md](README.md#46-what-the-front-end-sees), C9). W-17 to W-22 and X-3 have moved (P4.1), and W-3 to W-5 (P4.2); each of the others moves with the slice of its logic.
 
 | Id | Key | Set in | What it holds |
 | --- | --- | --- | --- |
@@ -239,8 +239,6 @@ it today, so the slice adds the check.
 | Forwarded bytes, 50 MiB | `conversation/forward/rules.ts` | `forward/mod.rs` |
 | Forwarded messages, 30; chats, 5 | `conversation/forward/rules.ts` | TS only |
 | Search pages and results | `search/engine.ts` | `search/mod.rs` |
-| Preview candidates in a message | `conversation/previews/targets.ts` | `link_previews/mod.rs` |
-| A remote GIF's bytes | `media/admission.ts` | `media/giphy.rs` |
 | Waveform samples and frames | `voice/rules.ts` | `media/write/waveform.rs` |
 | The voice bit rates | `media/quality.ts` | `media/write/quality.rs` |
 | The default relays | `onboarding/setup/defaultRelays.ts` | `runtime/deployment.rs` |

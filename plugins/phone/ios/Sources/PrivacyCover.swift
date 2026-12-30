@@ -5,7 +5,7 @@ import UIKit
 import WebKit
 
 /// Covers the app in a window of its own, above sheets and alerts: the page cannot draw in time for the app switcher's
-/// picture. The lock itself is the page's.
+/// picture. The lock itself is the core's.
 @MainActor
 final class PrivacyCover: NSObject {
   var onChange: ((_ phase: String, _ cover: Int) -> Void)?

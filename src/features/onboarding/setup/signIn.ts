@@ -7,7 +7,6 @@ import type { Account, AccountsSource } from "../../../app/session";
 import { type Backend, commandErrorOf } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { type AccountSetup, createAccountSetup } from "./accountSetup";
-import { normalizedNsec } from "./nsec";
 
 export type SignInQuestion =
   /** An earlier sign-in stopped half way. Going on removes what is left of it. */
@@ -121,10 +120,11 @@ export function createSignIn({ backend, linksDevices = false, onSetupFinished }:
       return { load: () => load(source) };
     },
 
-    /** Throws what `unwrap` throws. `ask` answers whether the user wants to go on. */
-    async importKey(key: string, ask: (question: SignInQuestion) => Promise<boolean>): Promise<ImportResult> {
-      const nsec = normalizedNsec(key);
-      if (!nsec) return null;
+    /**
+     * Signs in with the private key `nsec`, as the core wrote it (`classifyKeyInput`, `openProtectedKey`). Throws what
+     * `unwrap` throws. `ask` answers whether the user wants to go on.
+     */
+    async importKey(nsec: string, ask: (question: SignInQuestion) => Promise<boolean>): Promise<ImportResult> {
       try {
         return await begin(nsec);
       } catch (error) {

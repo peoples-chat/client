@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Notify me about calls" and the notifications of calls (design audit P3; boards 1.8.8, 1.7.2, 2.1.6), over the fake
-// back end: the switch on the Notifications page, the notice of a call that rings while the computer's window is behind
+// back end: the switch on the Notifications page, the words of a call that rings while the computer's window is behind
 // others, the app's own ringing when the switch is off on a phone, and the words of a missed call. Which calls are
-// missed, the gates and the phone's call screen are tested in Rust (core/crates/calls/src/missed.rs, notify/calls.rs,
-// calls/system_tests.rs, notify/presenter_tests.rs). White Noise has no calls.
+// missed, when a ringing call is told and how it names the caller, the gates and the phone's call screen are tested in
+// Rust (core/crates/calls/src/missed.rs, notify/calls.rs, tests/calls.rs, calls/system_tests.rs,
+// notify/presenter_tests.rs). White Noise has no calls.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
-import type { Commands, NotificationPresentation } from "../../backend/backend";
+import type { Commands, NotificationPresentation, NotificationText } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { setLanguage, t } from "../../i18n";
@@ -17,10 +18,7 @@ import { notificationText } from "../notifications/text";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { storeNickname } from "../profile/nicknames";
 import { backendAccounts } from "../settings/account/rules";
-import { incomingIdentifier, wordIncoming } from "./incomingNotice";
-import type { CallInfo } from "./machine";
 
 const me = fakePeople[0]?.accountIdHex ?? "";
 const alice = "a".repeat(64);
@@ -109,78 +107,50 @@ describe("Notify me about calls (Notifications, board 1.8.8)", () => {
   });
 });
 
-const ringingCall = (video = false): CallInfo => ({
-  callId: "c1",
-  groupIdHex: "g1",
-  peerAccountIdHex: alice,
-  direction: "incoming",
-  video,
-  group: false,
-  invitedAtMs: 1,
-});
-
+// When it is told, and by which name, is the core's (core/crates/domain/src/notify/calls.rs, tests/calls.rs `computer`).
 describe("the notice of a call that rings while the window is behind others", () => {
-  it("names the caller with board 1.7.2's words, unless the preview is generic", () => {
-    expect(wordIncoming(ringingCall(), "me", "senderAndMessage", "Alice", t)).toEqual({
+  const ringing = (title: NotificationText, body: NotificationText) => ({ identifier: "call:me:c1", title, body });
+
+  it("has board 1.7.2's words for what the core chose", () => {
+    const alice = { key: "person", name: { kind: "name", text: "Alice" } } as const;
+    expect(wordNotification(ringing(alice, { key: "appVoiceCall" }), t)).toEqual({
       identifier: "call:me:c1",
       title: "Alice",
       body: "peoples.chat voice call",
     });
-    expect(wordIncoming(ringingCall(true), "me", "senderOnly", null, t)).toEqual({
-      identifier: "call:me:c1",
+    const someone = { key: "person", name: { kind: "someone" } } as const;
+    expect(wordNotification(ringing(someone, { key: "appVideoCall" }), t)).toMatchObject({
       title: "Someone",
       body: "peoples.chat video call",
     });
-    expect(wordIncoming(ringingCall(), "me", "generic", "Alice", t)).toEqual({
-      identifier: "call:me:c1",
+    expect(wordNotification(ringing({ key: "appName" }, { key: "incomingCall" }), t)).toMatchObject({
       title: "peoples.chat",
       body: "Incoming call",
     });
-    // The missed-call notification of the same call replaces it (core/crates/domain/src/notify/calls.rs).
-    expect(incomingIdentifier("me", "c1")).toBe("call:me:c1");
+    setLanguage("da");
+    expect(wordNotification(ringing({ key: "appName" }, { key: "incomingCall" }), t).body).toBe(t("calls.incoming-call"));
   });
 
-  it("is shown on a computer once, and only while the window is not in front", async () => {
+  it("is shown as the core gives it, and the page asks the system for none of its own", async () => {
     const backend = open();
     await screen.findByTestId("shell");
     await waitFor(() => expect(backend.calls("openCallChanges").length).toBeGreaterThan(0));
-    let callId: string | null = null;
-    act(() => void (callId = backend.calling.ring()));
+    // A call rings behind the window: the page rings it, and decides nothing about the system's notification.
+    focused = false;
+    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => void backend.calling.ring());
     await screen.findByTestId("call-incoming");
-    // In front: the screen rings, and the system is not asked.
     await act(async () => {});
     expect(backend.calls("showDesktopNotification")).toHaveLength(0);
 
-    focused = false;
-    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => backend.emit("desktopNotificationDue", ringing({ key: "appName" }, { key: "incomingCall" })));
     await waitFor(() => expect(backend.calls("showDesktopNotification")).toHaveLength(1));
-    const [shown] = backend.calls("showDesktopNotification")[0] ?? [];
-    expect(shown).toMatchObject({ identifier: expect.stringContaining(`${callId}`), body: t("calls.incoming-call") });
-    // Once per call.
-    focused = true;
-    act(() => void window.dispatchEvent(new Event("focus")));
-    focused = false;
-    act(() => void window.dispatchEvent(new Event("blur")));
-    await act(async () => {});
-    expect(backend.calls("showDesktopNotification")).toHaveLength(1);
+    expect(backend.calls("showDesktopNotification")[0]).toEqual([
+      { identifier: "call:me:c1", title: "peoples.chat", body: "Incoming call" },
+    ]);
   });
 
-  it("names the caller as the preview mode allows, with the account's nickname", async () => {
-    const backend = open();
-    await screen.findByTestId("shell");
-    await waitFor(() => expect(backend.calls("openCallChanges").length).toBeGreaterThan(0));
-    const scopeId = String(backend.calls("openCallChanges").at(-1)?.[0]);
-    await backend.commands.setNotificationPreviewMode("senderOnly");
-    focused = false;
-    act(() => void backend.calling.ring({ video: true }));
-    await waitFor(() => expect(backend.calls("showDesktopNotification")).toHaveLength(1));
-    const [shown] = backend.calls("showDesktopNotification")[0] ?? [];
-    expect(shown).toMatchObject({ body: t("calls.kind-video") });
-    expect((shown as { title: string }).title).not.toBe(t("app.name"));
-    expect(scopeId).not.toBe("");
-  });
-
-  it("is not shown when the account turned Notify me about calls off; the app still rings", async () => {
+  it("rings in the app also when the account turned Notify me about calls off", async () => {
     const backend = open();
     await screen.findByTestId("shell");
     await waitFor(() => expect(backend.calls("openCallChanges").length).toBeGreaterThan(0));
@@ -190,9 +160,6 @@ describe("the notice of a call that rings while the window is behind others", ()
     act(() => void backend.calling.ring());
     const screenOf = await screen.findByTestId("call-incoming");
     expect(screenOf.getAttribute("data-tone")).toBe("ringtone");
-    await waitFor(() => expect(backend.calls("callNotifications").length).toBeGreaterThan(0));
-    await act(async () => {});
-    expect(backend.calls("showDesktopNotification")).toHaveLength(0);
   });
 
   it("is never shown on a phone, whose system rings the call", async () => {
@@ -239,10 +206,11 @@ describe("the words of a missed call (Missed call from {name})", () => {
     ...changes,
   });
 
-  it("are the language's, with the account's nickname for the caller", () => {
+  // The caller is named by the core, by the account's nickname for them first (core/crates/domain/src/calls/notice.rs).
+  it("are the language's, with the name the core chose for the caller", () => {
     expect(wordNotification(missed(), t)).toEqual({ identifier: "call:me:c1", title: "Missed call from Alice", body: "Voice call" });
-    storeNickname("Mum", me, alice);
-    expect(wordNotification(missed(), t).title).toBe("Missed call from Mum");
+    const named = missed({ title: { key: "missedCallFrom", name: { kind: "name", text: "Mum" } } });
+    expect(wordNotification(named, t).title).toBe("Missed call from Mum");
     expect(notificationText({ key: "videoCall" }, t)).toBe("Video call");
     expect(notificationText({ key: "missedCall" }, t)).toBe("Missed call");
     expect(notificationText({ key: "missedCallFrom", name: { kind: "someone" } }, t)).toBe("Missed call from Someone");

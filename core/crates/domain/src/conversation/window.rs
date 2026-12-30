@@ -14,6 +14,7 @@ use specta::Type;
 use super::{
     cache::ConversionCache,
     timeline::{TimelineMessageRecord, count},
+    withheld::Withheld,
 };
 use crate::{
     calls::line::{CallLine, SignalRow},
@@ -491,18 +492,20 @@ pub struct ConversationWindowUpdate {
 }
 redact!(ConversationWindowUpdate);
 
+/// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, and whether the
+/// quote it has is of somebody blocked, and is left out.
+type Shown = (
+    presentation::ConversationMessageReferences,
+    Option<MessageRadio>,
+    Option<CallLine>,
+    bool,
+);
+
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ConversationDiff {
     cache: ConversionCache,
-    references: HashMap<
-        String,
-        (
-            presentation::ConversationMessageReferences,
-            Option<MessageRadio>,
-            Option<CallLine>,
-        ),
-    >,
+    references: HashMap<String, Shown>,
     identities: BTreeMap<String, presentation::ConversationIdentity>,
     drafts: DraftRevisions,
     /// MDK's rows around each radio row of the last update.
@@ -522,17 +525,38 @@ impl ConversationDiff {
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
     ) -> ConversationWindowUpdate {
-        self.update_with(snapshot, &ChatOverlay::default())
+        self.update_with(snapshot, &ChatOverlay::default(), &Withheld::default())
     }
 
     /// MDK's rows of the chat with the radio's laid over them (`radio`): a received radio message MDK doesn't have yet
     /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
-    /// passes it.
+    /// passes it. What the account does not see (`withheld`) is left out: a message it deleted for itself, and those of
+    /// the people it blocked, whose words an answer to them does not quote either.
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
         radio: &ChatOverlay,
+        withheld: &Withheld,
     ) -> ConversationWindowUpdate {
+        let kept;
+        let radio = if radio
+            .rows
+            .iter()
+            .any(|row| withheld.hides(&row.chat_id, &row.id, &row.sender))
+        {
+            kept = ChatOverlay {
+                marks: radio.marks.clone(),
+                rows: radio
+                    .rows
+                    .iter()
+                    .filter(|row| !withheld.hides(&row.chat_id, &row.id, &row.sender))
+                    .cloned()
+                    .collect(),
+            };
+            &kept
+        } else {
+            radio
+        };
         let page = snapshot.page.page();
         // Call signals are no rows of the chat (docs/calls.md): MDK keeps them as custom events, which it shows. A call
         // that is over is one line, at its first `call.end` or `call.reject` (#997).
@@ -550,9 +574,15 @@ impl ConversationDiff {
         // Nor are invite tokens (docs/invite-protocol.md, section 7), on either side.
         let visible: Vec<usize> = (0..page.messages.len())
             .filter(|&index| {
-                let kind = page.messages[index].kind;
+                let message = &page.messages[index];
+                let kind = message.kind;
                 !crate::invites::is_token_message(kind)
                     && (!crate::calls::is_call_signal(kind) || call_lines.contains_key(&index))
+                    && !withheld.hides(
+                        &message.group_id_hex,
+                        &message.message_id_hex,
+                        &message.sender,
+                    )
             })
             .collect();
         let times: Vec<u64> = visible
@@ -612,11 +642,22 @@ impl ConversationDiff {
             let (timeline, changed) = self.cache.row(&row, trusted);
             let id = row.message_id_hex.clone();
             let mark = radio.mark(&id);
-            let shown = (references, mark, call);
+            // An answer to somebody blocked stays, without their words: MDK reads the quote from the rows it shows, which
+            // are not theirs, so it has none once it has read the block. Until then the radio's change of the block
+            // list may come first.
+            let unquoted = timeline
+                .reply_preview
+                .as_ref()
+                .is_some_and(|quote| withheld.blocks(&quote.sender));
+            let shown = (references, mark, call, unquoted);
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
+                let mut timeline = timeline.clone();
+                if unquoted {
+                    timeline.reply_preview = None;
+                }
                 upserts.push(ConversationMessage {
-                    timeline: timeline.clone(),
+                    timeline,
                     references: shown.0.clone().into(),
                     radio: shown.1.clone(),
                     call: shown.2.clone(),

@@ -5,19 +5,16 @@
 // Leaving an account, and choosing the next. It outlives the screen that started it: the account's screens go with it.
 import { useSyncExternalStore } from "react";
 import { type AppContextValue, useApp } from "../../../app/context";
-import { deviceStorage, type SessionStorage } from "../../../app/session";
 import { chatColourStore, textSizeStore } from "../../../app/theme/appearance";
 import { themeStore } from "../../../app/theme/theme";
 import type { AccountItem, Backend } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
+import { handedOver, rereadDeviceSettings } from "../../../backend/deviceSettings";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
-import { appLockOf } from "../../lock/appLock";
 import { nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
-
-export const erasurePendingKey = "marmot.appDataErasurePending";
 
 export type ExitIntent = "signOut" | "deleteProfile";
 
@@ -40,16 +37,15 @@ export interface ExitOptions {
   session: AppContextValue["session"];
   navigation: AppContextValue["navigation"];
   scope: Pick<AppContextValue["scope"], "restore">;
-  storage?: SessionStorage;
-  /** Removes what the app stored on this device, but for the keys in `keep`. */
-  clearPreferences?: (keep: string[]) => void;
+  /** Removes what the app stored in the web view. */
+  clearPreferences?: () => void;
 }
 
 /** Its text is for the user. */
 class ExitError extends Error {}
 
-function clearLocalStorage(keep: string[]) {
-  for (const key of Object.keys(localStorage)) if (!keep.includes(key)) localStorage.removeItem(key);
+function clearLocalStorage() {
+  for (const key of Object.keys(localStorage)) localStorage.removeItem(key);
 }
 
 export function createAccountExit({
@@ -57,11 +53,9 @@ export function createAccountExit({
   session,
   navigation,
   scope,
-  storage = deviceStorage(),
   clearPreferences = clearLocalStorage,
 }: ExitOptions) {
   const { commands } = backend;
-  const pending = storage.getItem(erasurePendingKey) !== null;
   let state: ExitState = {
     leaving: null,
     busy: false,
@@ -69,7 +63,7 @@ export function createAccountExit({
     report: null,
     activating: null,
     adding: false,
-    erase: { ...noErasure, open: pending, failed: pending },
+    erase: noErasure,
   };
   /** After signing out, choosing the next profile leads back to the settings. */
   let returnsToSettings = false;
@@ -83,6 +77,17 @@ export function createAccountExit({
   /** Nothing else may begin. An erasure that did not finish keeps the accounts that are left out of use. */
   const working = () => state.busy || state.erase.busy || state.erase.failed;
 
+  // An erase that was begun and not finished is the core's to remember, also over a restart: it is tried again. 0.1.16
+  // kept the mark in the web view, which hands it over first.
+  void handedOver(commands)
+    .then(() => commands.appDataErasurePending())
+    .then(
+      (pending) => {
+        if (pending && !state.erase.busy) set({ erase: { ...noErasure, open: true, failed: true } });
+      },
+      () => {},
+    );
+
   /** The account is left. The user chooses the next one, even if there is only one: never another identity by surprise. */
   async function settle(): Promise<WipeFailure[]> {
     returnsToSettings = true;
@@ -95,15 +100,11 @@ export function createAccountExit({
     }
   }
 
-  /** Answers whether its cleanup finished. Throws unless the account is really signed out. */
+  /** Answers whether its cleanup finished. Throws unless the core says the account is signed out. */
   async function signOutOf({ label }: AccountItem): Promise<boolean> {
-    const { outcome } = await unwrap(commands.signOut(label));
-    if (!outcome || outcome.localCleanup.completed) return true;
-    const { accounts } = await unwrap(commands.listAccounts());
-    if (accounts.some((other) => other.label === label && !other.signedOut)) {
-      throw new ExitError(t("accountSettings.cleanup-unfinished"));
-    }
-    return false;
+    const { signedOut, outcome } = await unwrap(commands.signOut(label));
+    if (!signedOut) throw new ExitError(t("accountSettings.cleanup-unfinished"));
+    return !outcome || outcome.localCleanup.completed;
   }
 
   async function signOut(account: AccountItem): Promise<WipeReport> {
@@ -193,10 +194,9 @@ export function createAccountExit({
     cancelErase() {
       if (!working()) set({ erase: noErasure });
     },
-    /** Until it is finished it is tried again, also after a restart. */
+    /** Until it is finished it is tried again, also after a restart: the core keeps that it was begun. */
     async erase() {
       if (state.erase.busy || state.busy) return;
-      storage.setItem(erasurePendingKey, "true");
       set({ erase: { ...noErasure, open: true, busy: true, failed: state.erase.failed } });
       try {
         // Every account is removed here only, then the storage folder is emptied: no relay is asked anything.
@@ -205,11 +205,12 @@ export function createAccountExit({
         setLanguage("system");
         chatColourStore.reset();
         textSizeStore.reset();
-        appLockOf(backend).reset();
-        clearPreferences([erasurePendingKey]);
+        clearPreferences();
+        await rereadDeviceSettings();
         returnsToSettings = false;
         await session.refreshAccounts();
-        storage.removeItem(erasurePendingKey);
+        // The web view is empty too: only now is the erase finished.
+        await commands.finishAppDataErasure();
         set({
           erase: noErasure,
           leaving: null,

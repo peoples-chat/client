@@ -3,6 +3,7 @@
 // (resolution), and whitenoise-ios/Shared/NostrProfileReference.swift (what is a reference)
 //! Who is meant by what was typed or pasted into a search for people.
 
+use pc_rules::links::{AppLink, parse_link};
 use serde::Serialize;
 use specta::Type;
 
@@ -12,9 +13,6 @@ use super::{
     nip05::{self, Resolution},
 };
 use crate::ids::{self, MemberRef};
-
-/// Longer text is no reference, and is not read.
-const MAX_REFERENCE_BYTES: usize = 4096;
 
 /// Who was meant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -66,39 +64,13 @@ pub async fn resolve(transport: &Transport, text: &str) -> RecipientResolution {
     }
 }
 
-/// The person a key, an `npub`, an `nprofile` or a link names.
+/// The person a key, an `npub`, an `nprofile` or a link names: a link as the app opens one, so one of ours with an
+/// invite names its person too.
 fn profile_reference(text: &str) -> Option<MemberRef> {
-    if text.len() > MAX_REFERENCE_BYTES {
-        return None;
+    match parse_link(text)? {
+        AppLink::Profile { npub, .. } => ids::normalize_member_ref(&npub).ok(),
+        AppLink::Chat { .. } | AppLink::MalformedChat => None,
     }
-    let bare = strip_prefix(text, "nostr:").unwrap_or(text);
-    let bare = match strip_prefix(bare, "marmot://") {
-        Some(link) => {
-            let link = link.split(['?', '#']).next()?;
-            let mut parts = link.split('/').filter(|part| !part.is_empty());
-            let host = parts.next()?;
-            if host.eq_ignore_ascii_case("profile") {
-                parts.next()?
-            } else {
-                host
-            }
-        }
-        None => bare,
-    };
-    // Bech32 is in one case, and lowercase by custom. QR codes are often in uppercase.
-    let lower = bare.to_ascii_lowercase();
-    let reference = if bare == bare.to_ascii_uppercase() {
-        &lower
-    } else {
-        bare
-    };
-    ids::normalize_member_ref(reference).ok()
-}
-
-fn strip_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
-    let head = text.get(..prefix.len())?;
-    head.eq_ignore_ascii_case(prefix)
-        .then(|| &text[prefix.len()..])
 }
 
 #[cfg(test)]
@@ -132,6 +104,10 @@ mod tests {
             format!("marmot://profile/{NPUB}"),
             format!("Marmot://Profile/{NPUB}/?from=qr#top"),
             format!("marmot://{NPUB}"),
+            format!("peopleschat://profile/{NPUB}"),
+            // #1114: the link the app shares, also with an invite.
+            format!("https://on.peoples.chat/{NPUB}"),
+            format!("https://on.peoples.chat/{NPUB}#Ab-_0123456789abcdefgh"),
         ] {
             match resolve(&offline(), &text).await {
                 RecipientResolution::Resolved {
@@ -158,6 +134,8 @@ mod tests {
             "npub1x",
             "marmot://",
             "marmot://profile/",
+            "marmot://chat/0123456789abcdef0123456789abcdef",
+            "https://example.com/npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d",
             "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5",
             mixed.as_str(),
             long.as_str(),

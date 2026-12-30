@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-ios/whitenoise-ios/Recipients/RecipientDirectory.swift, RecipientCandidate.swift and
-// SharedGroupsProjection.swift
-//! The people the active account has chats with, and the chats shared with one of them. Read again each time: MDK is
-//! the only place that keeps it.
+// Translated from whitenoise-ios/whitenoise-ios/Recipients/RecipientDirectory.swift, RecipientCandidate.swift,
+// RecipientQueryModel.swift (those followed first) and SharedGroupsProjection.swift
+//! The people the active account has chats with, those it follows, and the chats shared with one of them. Read again
+//! each time: MDK is the only place that keeps it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +12,7 @@ use specta::Type;
 
 use super::{
     address::{group_name, hex32, image_url},
-    types::cached_identities,
+    types::{CachedIdentity, cached_identities},
 };
 use crate::{
     accounts::UserProfile,
@@ -106,13 +106,24 @@ pub struct KnownPerson {
     /// The latest open chat of two without a name.
     pub direct_chat_group_id_hex: Option<String>,
     pub shared_chat_count: u32,
-    /// The profile's name, or the label of one of this device's accounts.
+    /// The name to show them under (`types::shown_name`), after the account's own name for them.
     pub display_name: Option<String>,
     pub profile: Option<UserProfile>,
     /// The profile's picture, when its address may be fetched from.
     pub picture_url: Option<String>,
 }
 redact!(KnownPerson);
+
+/// Somebody a picker lists before anything is typed: of the account's chats, or followed by it.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Contact {
+    /// Of somebody followed with whom there is no chat: no activity, no chat, and what this device knows of them.
+    pub person: KnownPerson,
+    /// Whether the account follows them, as last known here.
+    pub followed: bool,
+}
+redact!(Contact);
 
 /// A chat with somebody.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
@@ -257,6 +268,96 @@ pub async fn known_people(
     .await
 }
 
+/// Whom a picker lists before anything is typed, in its order: those the account follows first, of the chats by their
+/// latest activity and then the others by name; after them everybody else of the chats, by their latest activity.
+/// Follows that cannot be read leave the people of the chats.
+pub async fn contacts(
+    open: &OpenRuntime,
+    account_ref: &str,
+    me: &str,
+) -> Result<Vec<Contact>, CommandError> {
+    let known = known_people(open, account_ref, me).await?;
+    let (native, app, account) = (
+        open.runtime.clone(),
+        open.app.clone(),
+        account_ref.to_owned(),
+    );
+    blocking(move || {
+        let follows = native.account_follows(&account).unwrap_or_default();
+        let followed: HashSet<String> = follows.iter().filter_map(|id| hex32(id)).collect();
+        let in_chats: HashSet<&str> = known.iter().map(|p| p.account_id_hex.as_str()).collect();
+        let mut missing: Vec<String> = followed
+            .iter()
+            .filter(|id| !in_chats.contains(id.as_str()))
+            .cloned()
+            .collect();
+        missing.sort();
+        let mut others = Vec::new();
+        for page in missing.chunks(app::MAX_CACHED_IDENTITY_PAGE_SIZE) {
+            // A page that cannot be read leaves its people without a name.
+            let mut identities = cached_identities(&app, page)
+                .unwrap_or_default()
+                .into_iter();
+            others.extend(
+                page.iter()
+                    .filter_map(|id| followed_only(id, identities.next())),
+            );
+        }
+        Ok(contacts_first(known, &followed, others))
+    })
+    .await
+}
+
+/// Somebody followed with whom there is no chat, as far as this device knows them. None: their id is no key.
+fn followed_only(account_id_hex: &str, identity: Option<CachedIdentity>) -> Option<KnownPerson> {
+    let npub = app::npub_for_account_id(account_id_hex).ok()?;
+    let (display_name, profile, picture_url) = identity.map_or((None, None, None), |known| {
+        (known.resolved_name, known.profile, known.picture_url)
+    });
+    Some(KnownPerson {
+        account_id_hex: account_id_hex.to_owned(),
+        npub,
+        last_activity_at: 0,
+        direct_chat_group_id_hex: None,
+        shared_chat_count: 0,
+        display_name,
+        profile,
+        picture_url,
+    })
+}
+
+/// `known` are the people of the chats, the latest first, and `others` those followed with whom there is no chat.
+fn contacts_first(
+    known: Vec<KnownPerson>,
+    followed: &HashSet<String>,
+    mut others: Vec<KnownPerson>,
+) -> Vec<Contact> {
+    others.sort_by(by_name);
+    let (first, rest): (Vec<_>, Vec<_>) = known
+        .into_iter()
+        .partition(|person| followed.contains(&person.account_id_hex));
+    let contact = |followed| move |person| Contact { person, followed };
+    let followed = first.into_iter().chain(others).map(contact(true));
+    followed
+        .chain(rest.into_iter().map(contact(false)))
+        .collect()
+}
+
+/// By name, whatever its case; who has none last, in the order of their keys.
+fn by_name(a: &KnownPerson, b: &KnownPerson) -> std::cmp::Ordering {
+    let keys = || a.account_id_hex.cmp(&b.account_id_hex);
+    match (&a.display_name, &b.display_name) {
+        (Some(first), Some(second)) => first
+            .to_lowercase()
+            .cmp(&second.to_lowercase())
+            .then_with(|| first.cmp(second))
+            .then_with(keys),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => keys(),
+    }
+}
+
 /// Everybody in the chats and who wrote last, by the latest chat they are in.
 fn people_in(snapshots: &[GroupSnapshot], me: &str) -> Vec<KnownPerson> {
     let me = me.to_lowercase();
@@ -353,6 +454,71 @@ pub fn groups_with(snapshots: &[GroupSnapshot], target: &str, me: &str) -> Group
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn person(id: &str, name: Option<&str>) -> KnownPerson {
+        KnownPerson {
+            account_id_hex: id.to_owned(),
+            npub: format!("npub-of-{id}"),
+            last_activity_at: 0,
+            direct_chat_group_id_hex: None,
+            shared_chat_count: 0,
+            display_name: name.map(str::to_owned),
+            profile: None,
+            picture_url: None,
+        }
+    }
+
+    /// A picker's order before anything is typed (White Noise: RecipientQueryModel).
+    #[test]
+    fn those_followed_come_first_of_the_chats_as_they_are_then_the_others_by_name() {
+        // Nobody followed, or follows that cannot be read: the chats' people as they are.
+        let chats = vec![person("c1", Some("Zoe")), person("c2", None)];
+        let as_they_are = contacts_first(chats, &HashSet::new(), Vec::new());
+        let ids: Vec<&str> = as_they_are
+            .iter()
+            .map(|contact| contact.person.account_id_hex.as_str())
+            .collect();
+        assert_eq!(ids, ["c1", "c2"]);
+
+        // The chats' order is their latest activity: it is kept, among the followed and among the rest.
+        let known = vec![
+            person("c1", Some("Zoe")),
+            person("c2", None),
+            person("c3", Some("Ann")),
+        ];
+        let others = vec![
+            person("f4", None),
+            person("f3", Some("bo")),
+            person("f2", None),
+            person("f1", Some("Åse")),
+            person("f5", Some("Bo")),
+            person("f6", Some("anna")),
+        ];
+        let followed: HashSet<String> = ["c3", "c1", "f1", "f2", "f3", "f4", "f5", "f6"]
+            .map(str::to_owned)
+            .into();
+        let listed = contacts_first(known, &followed, others);
+        let order: Vec<(&str, bool)> = listed
+            .iter()
+            .map(|contact| (contact.person.account_id_hex.as_str(), contact.followed))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("c1", true),
+                ("c3", true),
+                // By name, whatever its case; the same name in two cases by its letters, then by key.
+                ("f6", true),
+                ("f5", true),
+                ("f3", true),
+                ("f1", true),
+                // Who has no name, by key.
+                ("f2", true),
+                ("f4", true),
+                ("c2", false),
+            ]
+        );
+    }
 
     // The first multiples of the curve's generator.
     const ME: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";

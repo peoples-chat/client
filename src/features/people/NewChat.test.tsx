@@ -108,9 +108,9 @@ describe("the people", () => {
     let gate = { release: () => {} };
     show({
       before: () => {
-        gate = backend.hold("knownPeople");
+        gate = backend.hold("contacts");
         // Strict mode loads twice.
-        backend.fail("knownPeople", { code: "StorageBusy" } as never, 2);
+        backend.fail("contacts", { code: "StorageBusy" } as never, 2);
       },
     });
     await open();
@@ -123,7 +123,7 @@ describe("the people", () => {
   });
 
   it("say that there is nobody yet, and how to find somebody", async () => {
-    show({ overrides: { knownPeople: async () => ok([]) } });
+    show({ overrides: { contacts: async () => ok([]) } });
     await open();
     expect((await screen.findByTestId("people-empty")).textContent).toBe(
       "Paste someone’s code or a name@domain address to start chatting.",
@@ -132,7 +132,7 @@ describe("the people", () => {
 
   it("are one line in place of the list before anyone is a contact, under the rows (5.2.5)", async () => {
     const actions = { newGroup: vi.fn(), addHere: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn() };
-    show({ overrides: { knownPeople: async () => ok([]) }, actions });
+    show({ overrides: { contacts: async () => ok([]) }, actions });
     await open();
     const line = await screen.findByTestId("people-empty");
     expect(line.textContent).toBe("Find people by name, scan their code, or send them your link.");
@@ -149,7 +149,7 @@ describe("the people", () => {
     vi.stubGlobal("navigator", { share });
     window.innerWidth = 390;
     const actions = { scan: vi.fn(), shareLink: vi.fn() };
-    show({ overrides: { knownPeople: async () => ok([]) }, actions });
+    show({ overrides: { contacts: async () => ok([]) }, actions });
     await open();
     const line = await screen.findByTestId("people-empty");
     const invite = screen.getByTestId("share-invite");
@@ -164,25 +164,13 @@ describe("the people", () => {
     expect(actions.scan).toHaveBeenCalledTimes(1);
   });
 
+  // The order is the core's (core/crates/domain/src/chats/people/directory.rs `contacts`, also when the follows cannot
+  // be read); the page shows it as it comes.
   it("are those followed first, also without a chat, then the others of the chats", async () => {
-    show({
-      overrides: {
-        cachedIdentities: async (ids) =>
-          ok(
-            ids.map((requestedId) => ({
-              requestedId,
-              accountIdHex: requestedId,
-              profile: null,
-              localLabel: null,
-              resolvedName: "Eli Moss",
-              pictureUrl: null,
-            })),
-          ),
-      },
-    });
+    show();
     await open();
     await person(bo);
-    const [scopeId = ""] = backend.calls("knownPeople")[0] ?? [];
+    const [scopeId = ""] = backend.calls("contacts")[0] ?? [];
     // Dani has a chat; Eli, another account of this device, has none.
     await backend.commands.followUser(scopeId, dani.npub);
     await backend.commands.followUser(scopeId, eli.npub);
@@ -192,17 +180,9 @@ describe("the people", () => {
     await waitFor(() =>
       expect(people()).toEqual([dani, eli, bo, cleo].map(({ accountIdHex }) => `person-${accountIdHex}`)),
     );
-    expect((await person(eli)).textContent).toContain("Eli Moss");
-    expect(backend.calls("cachedIdentities").at(-1)?.[0]).toEqual([eli.accountIdHex]);
     // A search keeps them first.
     await type("a");
     await waitFor(() => expect(people()[0]).toBe(`person-${dani.accountIdHex}`));
-  });
-
-  it("are those of the chats when the follows cannot be read", async () => {
-    show({ before: () => backend.fail("accountFollows", { code: "StorageBusy" } as never, 99) });
-    await open();
-    await waitFor(() => expect(people()).toEqual([bo, cleo, dani].map(({ accountIdHex }) => `person-${accountIdHex}`)));
   });
 
   it("of one name get a second line: the address, else how many chats they share with you (5.2.6)", async () => {
@@ -215,10 +195,10 @@ describe("the people", () => {
     };
     show({
       before: () => {
-        const real = backend.commands.knownPeople;
-        backend.commands.knownPeople = async (scopeId) => {
+        const real = backend.commands.contacts;
+        backend.commands.contacts = async (scopeId) => {
           const answer = await real(scopeId);
-          return answer.status === "ok" ? ok(answer.data.map(twin)) : answer;
+          return answer.status === "ok" ? ok(answer.data.map(({ person, followed }) => ({ person: twin(person), followed }))) : answer;
         };
       },
     });
@@ -245,7 +225,7 @@ describe("the people", () => {
         pictureUrl: null,
       }),
     );
-    show({ overrides: { knownPeople: async () => ok(many) } });
+    show({ overrides: { contacts: async () => ok(many.map((person) => ({ person, followed: false }))) } });
     await open();
     await waitFor(() => expect(new Set(backend.calls("refreshProfile").map(([npub]) => npub)).size).toBe(24));
   });
@@ -274,7 +254,7 @@ describe("a search", () => {
     show();
     await open();
     await person(bo);
-    const [scopeId = ""] = backend.calls("knownPeople")[0] ?? [];
+    const [scopeId = ""] = backend.calls("contacts")[0] ?? [];
     await backend.commands.followUser(scopeId, dani.npub);
     await type("example.com");
     await waitFor(() => expect(people()[0]).toBe(`person-${dani.accountIdHex}`));
@@ -371,12 +351,12 @@ describe("an identifier", () => {
     expect(screen.queryByRole("img", { name: "Verified address" })).toBeNull();
   });
 
-  it("that is the shared web link names that person, and Rust is asked for the key (#1114)", async () => {
+  it("that is the shared web link names that person, and Rust reads the link (#1114)", async () => {
     show();
     await open();
     await type(`https://on.peoples.chat/${bo.npub}`);
     await waitFor(async () => expect((await person(bo)).textContent).toContain("Bo Marsh"));
-    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+    expect(backend.calls("resolveRecipient")).toEqual([[`https://on.peoples.chat/${bo.npub}`]]);
     expect(backend.calls("openUserSearch")).toEqual([]);
   });
 
@@ -462,7 +442,7 @@ describe("an identifier", () => {
     fireEvent.click(screen.getByRole("button", { name: "Paste" }));
     await waitFor(() => expect(field.value).toBe(`https://on.peoples.chat/${bo.npub}`));
     await waitFor(async () => expect((await person(bo)).textContent).toBe("Bo Marsh"));
-    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+    expect(backend.calls("resolveRecipient")).toEqual([[`https://on.peoples.chat/${bo.npub}`]]);
 
     // Paste is offered on an empty field.
     await type("");

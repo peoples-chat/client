@@ -170,11 +170,6 @@ test.describe("a conversation in the app", () => {
           timeline: {
             sender,
             plaintext: "The mast is finally up.",
-            contentTokens: {
-              blocks: [{ type: "paragraph", inlines: [{ type: "text", content: "The mast is finally up." }] }],
-              truncated: false,
-              blankLinesBefore: [0],
-            },
             media: [
               {
                 type: "accepted",
@@ -281,7 +276,6 @@ test.describe("a conversation in the app", () => {
             kind: 1068,
             sender,
             plaintext: "Which book next?",
-            contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] },
             poll: {
               question: "Which book next?",
               pollType: "singleChoice",

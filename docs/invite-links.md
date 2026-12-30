@@ -182,8 +182,8 @@ carry over as code. This is what the current app has, by part of the plan.
 
 ### Contacts without a chat
 
-- "Contacts" are the people the account follows, as in White Noise: `src/features/people/contacts.ts` lists followed
-  people with no chat; `FollowRow` in `src/features/profile/ProfileSheet.tsx` adds and removes them.
+- "Contacts" are the people the account follows, as in White Noise: the core's `contacts`
+  (`core/crates/domain/src/chats/people/directory.rs`) lists followed people with no chat too; `FollowRow` in `src/features/profile/ProfileSheet.tsx` adds and removes them.
 - **This differs from the suggestion above.** The suggestion says "Add to contacts" publishes no list. White Noise's
   follows are a published list, and the app says so under the row: "Others can see your contacts."
   (`src/i18n/en/chatDetails.ts`). The app follows White Noise here.

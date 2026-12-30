@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The real back end: the Rust side, through Tauri.
 import { Channel, convertFileSrc } from "@tauri-apps/api/core";
-import type { Backend, EventName, EventPayload, SubscriptionMessage } from "./backend";
+import type { Backend, EventName, EventPayload, LoadedGif, SubscriptionMessage } from "./backend";
 import { commands, events } from "./bindings";
 
 export function createTauriBackend(): Backend {
@@ -25,11 +25,11 @@ export function createTauriBackend(): Backend {
 }
 
 /**
- * The web view loads nothing from the network: the back end fetches the GIF from GIPHY (core/crates/domain/src/media/giphy.rs). What
- * may not be shown at all answers no bytes, which admission refuses; a failure of the network rejects, and may be retried.
+ * The web view loads nothing from the network: the back end fetches the GIF from GIPHY (core/crates/domain/src/media/giphy.rs) and
+ * says whether it may be shown. A failure of the network rejects, and may be retried.
  * The back end's fetch cannot be stopped; an abort only stops waiting for it.
  */
-export async function remoteGif(url: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+export async function remoteGif(url: string, signal: AbortSignal): Promise<LoadedGif | null> {
   const aborted = new Promise<never>((_, reject) => {
     const stop = () => reject(new DOMException("Aborted", "AbortError"));
     if (signal.aborted) stop();
@@ -37,9 +37,10 @@ export async function remoteGif(url: string, signal: AbortSignal): Promise<Uint8
   });
   const answer = await Promise.race([commands.remoteGif(url), aborted]);
   if (answer.status !== "ok" || answer.data.type === "failed") throw new Error("The GIF could not be loaded");
-  if (answer.data.type === "unavailable") return new Uint8Array(new ArrayBuffer(0));
-  const text = atob(answer.data.data);
+  if (answer.data.type === "unavailable") return null;
+  const { data, width, height } = answer.data;
+  const text = atob(data);
   const bytes = new Uint8Array(new ArrayBuffer(text.length));
   for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at);
-  return bytes;
+  return { bytes, width, height };
 }

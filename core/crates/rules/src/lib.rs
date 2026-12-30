@@ -10,8 +10,14 @@ pub mod chars;
 pub mod content;
 pub mod files;
 pub mod hosts;
+#[cfg(feature = "markdown")]
+pub mod link_policy;
 pub mod links;
 #[cfg(feature = "markdown")]
 pub mod markdown;
+#[cfg(feature = "markdown")]
+pub mod message_body;
 pub mod preview_text;
+pub mod punycode;
+pub mod shown_text;
 pub mod text;

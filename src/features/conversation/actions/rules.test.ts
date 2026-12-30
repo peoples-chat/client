@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConversationReactions, TimelineMessageRecord, TimelineUserReaction } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
 import { t } from "../../../i18n";
-import { conversationKey, forgetHiddenMessages, hiddenKey, hiddenMessages, hideMessage } from "./hiddenMessages";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
 import { canRemoveAlone, detailsContent, keptFilter, pressOf, type ReactionsRead, reactorsOf, unconfirmed, withChange } from "./reactions";
@@ -50,7 +49,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     groupIdHex: "ab".repeat(16),
     sender: ana,
     plaintext: "hello",
-    contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] },
+    body: { blocks: [], truncated: false, parsed: false, links: [], previewLinks: [], previewReference: null },
     kind: 9,
     tags: [],
     sticker: null,
@@ -255,49 +254,6 @@ describe("moments", () => {
     expect(expiry(now)).toBe("Expired");
     expect(expiry(null)).toBeNull();
     expect(expiry(now + 1, 0)).toBeNull();
-  });
-});
-
-describe("hidden messages", () => {
-  function storage() {
-    const values = new Map<string, string>();
-    return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
-  }
-  const group = "ab".repeat(16);
-
-  it("are kept for each account and conversation, once", () => {
-    const kept = storage();
-    expect([...hideMessage("a", group, hex("11").toUpperCase(), kept)]).toEqual([hex("11")]);
-    expect([...hideMessage("a", group.toUpperCase(), hex("11"), kept)]).toEqual([hex("11")]);
-    hideMessage("b", group, hex("22"), kept);
-    expect(hiddenMessages("a", "cd".repeat(16), kept).size).toBe(0);
-    expect([...hiddenMessages("a", group, kept)]).toEqual([hex("11")]);
-  });
-
-  it("are forgotten with their account only", () => {
-    const kept = storage();
-    hideMessage("a", group, hex("11"), kept);
-    hideMessage("b", group, hex("22"), kept);
-    forgetHiddenMessages("a", kept);
-    expect(hiddenMessages("a", group, kept).size).toBe(0);
-    expect(hiddenMessages("b", group, kept).size).toBe(1);
-  });
-
-  it("need real ids, and a place to be kept", () => {
-    const kept = storage();
-    expect(hideMessage("a", group, "not-hex", kept).size).toBe(0);
-    expect(hideMessage("a", "not-hex", hex("11"), kept).size).toBe(0);
-    expect(conversationKey("ab:c", group)).not.toBe(conversationKey("ab", group));
-    expect(conversationKey(" ", group)).toBeNull();
-    expect(hideMessage("a", group, hex("11"), { getItem: () => null, setItem: () => {} }).size).toBe(0);
-  });
-
-  it("are none when what is stored is something else", () => {
-    for (const stored of ["no JSON", "null", "[]", '{"1:a":"x"}', `{"1:a:${group}":[1,"zz"]}`]) {
-      const kept = storage();
-      kept.setItem(hiddenKey, stored);
-      expect(hiddenMessages("a", group, kept).size).toBe(0);
-    }
   });
 });
 

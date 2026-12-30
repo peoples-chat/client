@@ -34,13 +34,13 @@ describe("a command", () => {
       commands: {
         appInfo: about,
         releaseChosenFile: (handle) => handle === "mine",
-        clearPastedKey: async (generation) => generation > 1,
+        keyFormLeft: async () => true,
       },
     });
     expect(await stub.commands.appInfo()).toEqual(about);
     expect(await stub.commands.releaseChosenFile("mine")).toBe(true);
     expect(await stub.commands.releaseChosenFile("another")).toBe(false);
-    expect(await stub.commands.clearPastedKey(2)).toBe(true);
+    expect(await stub.commands.keyFormLeft()).toBe(true);
   });
 
   it("rejects when the test gave nothing for it, and says which", async () => {

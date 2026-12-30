@@ -13,7 +13,9 @@ use std::{
 };
 
 use marmot_app::{TimelineMessageQuery, TimelinePagination};
-use pc_domain::{conversation::mutations::TimelinePage, conversation::search};
+use pc_domain::{
+    conversation::mutations::TimelinePage, conversation::search, conversation::withheld::Withheld,
+};
 use storage_sqlite::{SqliteAccountStorage, SqliteAppStorage, StoredAppEvent};
 
 const CHATS: usize = 20;
@@ -122,7 +124,9 @@ fn read_everything(
                 .messages
                 .first()
                 .map(|row| (row.timeline_at, row.message_id_hex.clone()));
-            let json = serde_json::to_string(&TimelinePage::from(page)).expect("serialise");
+            let json =
+                serde_json::to_string(&TimelinePage::withholding(page, &Withheld::default()))
+                    .expect("serialise");
             answer += started.elapsed();
             bytes += json.len();
             rows += serde_json::from_str::<serde_json::Value>(&json).expect("JSON")["messages"]
@@ -232,11 +236,23 @@ fn main() {
         let words: Vec<String> = query.iter().map(|word| (*word).to_owned()).collect();
         for run in 0..3 {
             let started = Instant::now();
-            let found = search::search_messages(read, &turns.begin(), &groups, &words);
+            let found = search::search_messages(
+                read,
+                &turns.begin(),
+                &groups,
+                &words,
+                &Withheld::default(),
+            );
             let found = found.expect("found");
             let all = started.elapsed();
             let started = Instant::now();
-            let one = search::conversation_matches(read, &turns.begin(), &groups[0], &words);
+            let one = search::conversation_matches(
+                read,
+                &turns.begin(),
+                &groups[0],
+                &words,
+                &Withheld::default(),
+            );
             let one = one.expect("found");
             let bytes = serde_json::to_string(&found).expect("JSON").len()
                 + serde_json::to_string(&one).expect("JSON").len();

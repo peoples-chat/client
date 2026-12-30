@@ -10,6 +10,8 @@ import type {
   SendSummary,
 } from "../../../backend/backend";
 import { BackendError } from "../../../backend/call";
+import { createFakeBackend } from "../../../backend/fake";
+import { followNicknames, setNicknameAccounts } from "../../profile/nicknames";
 import { GroupChangeAdvisoryDeclined } from "../lifecycle/advisory";
 import {
   actionMessage,
@@ -28,6 +30,7 @@ import {
   filteredMembers,
   memberActions,
   memberName,
+  ownName,
   orderedMembers,
   presetSeconds,
   publishMessage,
@@ -102,6 +105,20 @@ describe("members", () => {
     expect(memberName({ ...member, displayName: null }, known)).toBe("Alice");
     expect(memberName({ ...member, displayName: "Bo" }, known)).toBe("Bo");
     expect(memberName({ ...member, displayName: null }, new Map([["a".repeat(64), "c".repeat(64)]]))).toBe("npub1qyf…un6hhm");
+  });
+
+  it("calls a member what the account calls them first, as every name is shown", async () => {
+    const npub = "npub1qyfnnuy0ycpl8c3q4jg2mqcgc7ce0kxxlvvwrjy5fs8vvxhj9snsun6hhm";
+    const { commands } = createFakeBackend();
+    await commands.setNickname("e".repeat(64), "a".repeat(64), "Mum");
+    await followNicknames(commands);
+    setNicknameAccounts("e".repeat(64), ["e".repeat(64)]);
+    try {
+      expect(memberName({ memberIdHex: "A".repeat(64), displayName: "Bo", npub })).toBe("Mum");
+      expect(ownName({ memberIdHex: "a".repeat(64), displayName: null })).toBe("Mum");
+    } finally {
+      setNicknameAccounts(null, []);
+    }
   });
 });
 

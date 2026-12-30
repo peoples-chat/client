@@ -68,7 +68,8 @@ test("off: the Calls section says why, without New call, and its button opens De
   await shot(page, "developer-off", testInfo);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(await page.evaluate(() => localStorage.getItem("calls.enabled"))).toBe("true");
+  // The core keeps the choice, and the web view nothing of it.
+  expect(await page.evaluate(() => localStorage.getItem("calls.enabled"))).toBeNull();
   await shot(page, "developer-on", testInfo);
 
   // Back to Calls: the log and New call.

@@ -78,6 +78,16 @@ test("an attached GIF plays, and a press plays it again", async ({ page }, testI
   await expect(page.getByTestId("viewer")).toHaveCount(0);
 });
 
+test("a GIF the core does not let play stands still", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, "refuse=attachedGifPlays");
+  const gif = tiles(row(page, 4));
+  await into(gif);
+  await expect(gif.getByTestId("gif-still")).toBeVisible();
+  await expect(gif).toHaveAttribute("data-state", "ready");
+  await expect(gif.getByTestId("gif-playing")).toHaveCount(0);
+});
+
 test("without motion a GIF stands still", async ({ page }) => {
   await open(page);
   const gif = tiles(row(page, 4));

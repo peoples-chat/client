@@ -25,7 +25,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     groupIdHex: "ab".repeat(16),
     sender: ana,
     plaintext: "hello",
-    contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] },
+    body: { blocks: [], truncated: false, parsed: false, links: [], previewLinks: [], previewReference: null },
     kind: 9,
     tags: [],
     sticker: null,

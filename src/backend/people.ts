@@ -18,6 +18,8 @@ export interface RecipientCandidate {
   sharedChatCount: number;
   /** As the directory or the search has it. A stranger's is not kept anywhere. */
   profile: UserProfile | null;
+  /** The name the core chose for them. */
+  displayName: string | null;
   pictureUrl: string | null;
   /** `null`: not from a search. */
   searchRadius: number | null;
@@ -25,8 +27,9 @@ export interface RecipientCandidate {
 }
 
 export function knownCandidate(person: KnownPerson): RecipientCandidate {
-  const { accountIdHex, npub, lastActivityAt, directChatGroupIdHex, sharedChatCount, profile, pictureUrl } = person;
+  const { accountIdHex, npub, lastActivityAt, directChatGroupIdHex, sharedChatCount, profile, pictureUrl, displayName } = person;
   return {
+    displayName,
     accountIdHex,
     npub,
     lastActivityAt,
@@ -47,6 +50,7 @@ export function foundCandidate(result: UserSearchResult): RecipientCandidate {
     directChatGroupIdHex: null,
     sharedChatCount: 0,
     profile: result.profile,
+    displayName: result.displayName,
     pictureUrl: result.pictureUrl,
     searchRadius: result.radius,
     isFollowedBySearcher: result.isFollowedBySearcher,
@@ -122,6 +126,7 @@ export function mergeCandidates(
     return {
       ...candidate,
       profile: result.profile ?? candidate.profile,
+      displayName: result.profile ? result.displayName : candidate.displayName,
       pictureUrl: result.profile ? result.pictureUrl : candidate.pictureUrl,
       searchRadius: result.searchRadius,
       isFollowedBySearcher: result.isFollowedBySearcher,

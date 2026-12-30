@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-iosTests/LinkPreviewTests.swift (previewURL, card host),
 // whitenoise-mac/whitenoise-macTests/LinkPreviewTests.swift and NostrEventPreviewCardTests.swift
-// Which link and event a message previews, the switch, and the cards in a conversation, with the fake back end. How the
-// cards look is in tests/browser/previews.spec.ts.
+// The switch and the cards in a conversation, with the fake back end. Which link and event a message previews is the
+// core's (core/crates/rules/src/message_body_tests.rs). How the cards look is in tests/browser/previews.spec.ts.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MarkdownInline } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend } from "../../../backend/fake";
 import type { FakeEvent } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
-import { ana, ben, link, mention, para, self, text, tokens } from "../messages/fixtures";
+import { ana, autolink, ben, nostrUri, para, self, text, tokens } from "../messages/fixtures";
 import { Message } from "../messages/Message";
 import { Timeline } from "../timeline/Timeline";
 import { useConversationWindow } from "../timeline/useConversationWindow";
-import { autolink, events, nostrUri, pages, plainMessages, previewMessages } from "./fixtures";
+import { events, pages, plainMessages, previewMessages } from "./fixtures";
 import { LinkPreviewSetting } from "./LinkPreviewSetting";
-import { eventReference, eventViewerUrl, maxCandidates, previewLinks, previewReference } from "./targets";
 import { mayPreview, usePreviewPart } from "./usePreviewPart";
 
 const groupIdHex = seedChats(self.accountIdHex).find(({ row }) => row.title === "Neighbours")?.row.groupIdHex ?? "";
@@ -28,56 +26,6 @@ afterEach(() => {
 });
 
 describe("what a message previews", () => {
-  it("is its web links in reading order, never in code or a picture", () => {
-    const document = tokens(
-      { type: "codeBlock", kind: "fenced", info: "", content: "https://code.example.com" },
-      para(
-        text("see "),
-        { type: "code", content: "https://inline.example.com" },
-        { type: "image", dest: "https://img.example.com/a.png", title: null, alt: [text("a")], classification: "web" },
-        { type: "autolink", url: "someone@example.com", kind: "email", classification: "contact" },
-        link("mailto:someone@example.com", "mail"),
-        link("http://plain.example.com", "plain"),
-      ),
-      { type: "blockQuote", blocks: [para(autolink("https://quoted.example.com"))], blankLinesBefore: [0] },
-      {
-        type: "table",
-        alignments: ["none"],
-        header: [{ inlines: [{ type: "autolink", url: "www.table.example.com", kind: "www", classification: "web" }] }],
-        rows: [],
-      },
-    );
-    // Which of them may be fetched is the back end's to say: only HTTPS, at a public host.
-    expect(previewLinks(document)).toEqual([
-      "http://plain.example.com/",
-      "https://quoted.example.com/",
-      "https://www.table.example.com/",
-    ]);
-    expect(previewLinks(null)).toEqual([]);
-  });
-
-  it("reads at most 64 links", () => {
-    const many = Array.from({ length: 70 }, (_, at) => autolink(`https://site${at}.example.com`));
-    expect(previewLinks(tokens(para(...many)))).toHaveLength(maxCandidates);
-  });
-
-  it("is the first note, nevent or naddr, not a profile", () => {
-    const npub = { type: "nostrUri", entity: { hrp: "npub", bech32: ana.npub } } as MarkdownInline;
-    expect(previewReference(tokens(para(mention(ana), npub, nostrUri(events.article), nostrUri(events.note))))).toBe(
-      events.article,
-    );
-    expect(previewReference(tokens(para(link(`nostr:${events.note}`, "this"))))).toBe(events.note);
-    expect(previewReference(tokens({ type: "codeBlock", kind: "fenced", info: "", content: `nostr:${events.note}` }))).toBeNull();
-  });
-
-  it("takes a reference only in bech32's letters, and opens it on njump.me", () => {
-    expect(eventReference(` NOSTR:${events.note.toUpperCase()} `)).toBe(events.note);
-    expect(eventReference("note1@evil.example")).toBeNull();
-    expect(eventReference("note1abio")).toBeNull();
-    expect(eventReference(ana.npub)).toBeNull();
-    expect(eventViewerUrl(`nostr:${events.other}`)).toBe(`https://njump.me/${events.other}`);
-  });
-
   it("is nothing in a deleted message or one with files", () => {
     const row = { deleted: false, plaintext: "x", media: [] } as unknown as Parameters<typeof mayPreview>[0];
     expect(mayPreview(row)).toBe(true);
@@ -120,7 +68,7 @@ async function show(events: FakeEvent[], { on = true, blocked = new Set<string>(
 }
 
 const linking = (url: string, who = ana): FakeEvent => ({
-  timeline: { sender: who.accountIdHex, direction: "received", plaintext: url, contentTokens: tokens(para(autolink(url))) },
+  timeline: { sender: who.accountIdHex, direction: "received", plaintext: url, body: tokens(para(autolink(url))) },
 });
 
 describe("the cards", () => {
@@ -277,7 +225,7 @@ describe("the cards", () => {
         sender: ben.accountIdHex,
         direction: "received",
         plaintext: "both",
-        contentTokens: tokens(para(autolink(pages.article), text(" "), nostrUri(events.note))),
+        body: tokens(para(autolink(pages.article), text(" "), nostrUri(events.note))),
       },
     };
     const { rowOf } = await show([both]);

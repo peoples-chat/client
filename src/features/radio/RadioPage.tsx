@@ -16,8 +16,8 @@ import { useLoad } from "../../backend/hooks";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { Avatar, Icon, ListRow, LoadingState, SectionHeading } from "../../ui";
 import { npubOf } from "../conversation/messages/bech32";
-import { personLines, usableName } from "../people/identity";
-import { nicknameOf, useNicknames } from "../profile/nicknames";
+import { personLines } from "../people/identity";
+import { shownName, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
 import { radioPrivacyPageId } from "./RadioPrivacy";
 import { RadioSettingsSheet } from "./RadioSettingsCheck";
@@ -212,12 +212,12 @@ function useNames(ids: readonly string[]) {
     useCallback(async () => {
       if (key === "") return new Map<string, string | null>();
       const identities = await unwrap(commands.cachedIdentities(key.split(",")));
-      return new Map(identities.map(({ requestedId, resolvedName }) => [requestedId, usableName(resolvedName)]));
+      return new Map(identities.map(({ requestedId, resolvedName }) => [requestedId, resolvedName]));
     }, [commands, key]),
   );
   useNicknames();
   const known = state.status === "ready" ? state.data : null;
-  return (accountIdHex: string) => nicknameOf(accountIdHex) ?? known?.get(accountIdHex) ?? null;
+  return (accountIdHex: string) => shownName(accountIdHex, known?.get(accountIdHex));
 }
 
 function Heard({ contacts }: { contacts: RadioContactsView }) {

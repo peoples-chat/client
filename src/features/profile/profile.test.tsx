@@ -14,7 +14,6 @@ import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople, ok } from
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
-import { forgetOriginals } from "../onboarding/originalPhoto";
 import { browserPhotos } from "../onboarding/photo";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
@@ -87,7 +86,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  forgetOriginals();
   act(() => toasts.dismiss());
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");
@@ -120,7 +118,9 @@ describe("somebody's profile", () => {
     const answer = await known.commands.personProfile(bo.npub);
     if (answer.status !== "ok" || !answer.data.profile) throw new Error("no profile");
     const { data } = answer;
-    const renamed = { ...data, profile: { ...data.profile, displayName: "Bo the Second", about: "One\n\n\n\ntwo" } as UserProfile };
+    // The core names them by what it fetched (`displayName`).
+    const profile = { ...data.profile, displayName: "Bo the Second", about: "One\n\n\n\ntwo" } as UserProfile;
+    const renamed = { ...data, displayName: "Bo the Second", profile };
     await openPerson(bo.npub, { refreshProfile: async () => ok(renamed) });
     await waitFor(() => expect(screen.getByTestId("profile-name").textContent).toBe("Bo the Second"));
     expect(screen.getByTestId("profile-about").textContent).toBe("One\n\ntwo");
@@ -292,8 +292,13 @@ describe("a nickname", () => {
     expect(value("nickname-field")).toBe("Bestie");
     expect(isDisabled("nickname-save")).toBe(true);
     await press("nickname-remove");
-    expect(screen.getByTestId("profile-name").textContent).toBe("Bo Marsh");
+    // Shown when the core has it.
+    await waitFor(() => expect(screen.getByTestId("profile-name").textContent).toBe("Bo Marsh"));
     expect(screen.getByTestId("chats").textContent).not.toContain("Bestie");
+    expect(backend.calls("setNickname")).toEqual([
+      [self.accountIdHex, bo.accountIdHex, " Bestie "],
+      [self.accountIdHex, bo.accountIdHex, ""],
+    ]);
   });
 
   it("finds the person in the picker", async () => {

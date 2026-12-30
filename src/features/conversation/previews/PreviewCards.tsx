@@ -4,14 +4,13 @@
 // The cards above a message's text: the first link's page, and the first public Nostr event it names. Pressing one opens it
 // as a link in the text opens, after the same question. The design draws neither: they are made of its quote card.
 import { useRef, useState } from "react";
-import type { LinkPreview, NostrEventCard } from "../../../backend/backend";
+import type { LinkPreview, NostrEventCard, PreviewReference } from "../../../backend/backend";
 import { useOptionalBackend } from "../../../backend/context";
 import { profilePictureSrc } from "../../../backend/people";
 import { useT } from "../../../i18n";
 import { Avatar, Icon } from "../../../ui";
 import { MessageLink } from "../messages/MessageLink";
 import { useDisplayLocale } from "../messages/useMarkdown";
-import { eventViewerUrl } from "./targets";
 import { useLinkPreview, useNostrAuthor, useNostrEvent, useOnScreen } from "./usePreviews";
 import "./previews.css";
 
@@ -22,8 +21,8 @@ export interface PreviewCardsProps {
   scopeId: string;
   /** The message's web links, in order. */
   links: string[];
-  /** The first event it names. */
-  reference: string | null;
+  /** The first event it names, with where it opens. */
+  reference: PreviewReference | null;
   /** Whether "Show link previews" is on. */
   enabled: boolean;
   /** Whose posts never draw. In lower case. */
@@ -34,7 +33,7 @@ export function PreviewCards({ scopeId, links, reference, enabled, blocked }: Pr
   const anchor = useRef<HTMLSpanElement>(null);
   const visible = useOnScreen(anchor);
   const preview = useLinkPreview(enabled ? links : [], visible);
-  const event = useNostrEvent(scopeId, enabled ? reference : null, visible, enabled);
+  const event = useNostrEvent(scopeId, enabled && reference ? reference.reference : null, visible, enabled);
   const shownEvent = event && !blocked.has(event.authorIdHex) ? event : null;
   return (
     <>
@@ -66,7 +65,7 @@ function CardImage({ scopeId, url }: { scopeId: string; url: string }) {
 
 export function LinkPreviewCard({ scopeId, preview }: { scopeId: string; preview: LinkPreview }) {
   return (
-    <MessageLink url={preview.url} className="preview-card">
+    <MessageLink link={preview.link} className="preview-card">
       <span className="preview-content" data-testid="link-preview">
         {preview.imageUrl && <CardImage scopeId={scopeId} url={preview.imageUrl} />}
         <span className="preview-text">
@@ -99,17 +98,15 @@ export function NostrCard({
   visible,
 }: {
   scopeId: string;
-  reference: string;
+  reference: PreviewReference;
   card: NostrEventCard;
   visible: boolean;
 }) {
   const t = useT();
-  const viewer = eventViewerUrl(reference);
-  if (viewer === null) return null;
   const { body } = card;
   const authorLine = <AuthorLine scopeId={scopeId} card={card} visible={visible} />;
   return (
-    <MessageLink url={viewer} className="preview-card">
+    <MessageLink link={reference.viewer} className="preview-card">
       <span className="preview-content" data-testid="nostr-card" data-kind={body.type}>
         {body.type === "article" && body.imageUrl && <CardImage scopeId={scopeId} url={body.imageUrl} />}
         <span className="preview-text">

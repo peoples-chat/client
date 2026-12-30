@@ -102,6 +102,8 @@ export interface AttachmentPlace {
 /** Something for an `<img>`, `<video>` or `<audio>`. */
 export interface AttachmentSource {
   url: string;
+  /** What is kept here, as the core names it. */
+  reference: string;
   byteCount: number;
   /** It was kept here before it was asked for. */
   wasLocal: boolean;
@@ -190,7 +192,8 @@ export async function keptAttachment(
   const asset = await keptAsset(backend, place);
   if (!asset) return null;
   checkSize(asset, previewByteLimit);
-  return { url: addressOf(backend, place, asset.reference, mediaType), byteCount: asset.byteCount, wasLocal: true };
+  const { reference, byteCount } = asset;
+  return { url: addressOf(backend, place, reference, mediaType), reference, byteCount, wasLocal: true };
 }
 
 /** An attachment, downloaded first if it is not kept here. */

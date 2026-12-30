@@ -47,7 +47,7 @@ test("New chat: the close header on a phone, contacts followed first, and the in
   // Dani is followed: first of the contacts once New chat opens again.
   await page.evaluate(async (npub) => {
     const fake = (window as unknown as { fake: FakeBackend }).fake;
-    const [scopeId = ""] = fake.calls("knownPeople")[0] ?? [];
+    const [scopeId = ""] = fake.calls("contacts")[0] ?? [];
     await fake.commands.followUser(scopeId, npub);
   }, dani.npub);
   await chatSheet(page).getByTestId("sheet-close").click();

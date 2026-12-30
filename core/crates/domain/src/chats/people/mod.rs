@@ -5,7 +5,9 @@
 use pc_rules::address;
 pub mod directory;
 mod fetch;
+pub mod nicknames;
 mod nip05;
+pub mod originals;
 pub mod pictures;
 mod recipient;
 mod refresh;
@@ -14,7 +16,7 @@ pub mod types;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-pub use directory::{ConversationChoice, GroupsWithPerson, KnownPerson, SharedGroup};
+pub use directory::{Contact, ConversationChoice, GroupsWithPerson, KnownPerson, SharedGroup};
 pub use nip05::Nip05Verification;
 pub use recipient::RecipientResolution;
 pub use search::{MatchQuality, MatchedField, UserSearchResult, UserSearchState};

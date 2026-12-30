@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The accounts area of the fake, which answers as core/crates/domain/src/identity/accounts/ does.
+import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { AccountAttention, AccountItem, AccountList, OpenError } from "./backend";
 import { unwrap } from "./call";
@@ -160,11 +161,20 @@ describe("a new account", () => {
 });
 
 describe("keys", () => {
-  it("are exported raw, and encrypted with a password that is not empty", async () => {
+  it("are exported raw, and encrypted with a password that is long enough", async () => {
     const backend = createFakeBackend();
     expect(await unwrap(backend.commands.revealNsec(alice.npub))).toMatch(/^nsec1/);
-    expect(await unwrap(backend.commands.exportEncryptedSecretKey(alice.npub, "long"))).toMatch(/^ncryptsec1/);
+    expect(await unwrap(backend.commands.exportEncryptedSecretKey(alice.npub, "long password"))).toMatch(/^ncryptsec1/);
     expect(await backend.commands.exportEncryptedSecretKey(alice.npub, "")).toEqual(fail({ code: "EmptyPassphrase" }));
+    const tooShort = fail({ code: "PassphraseTooShort", minimum: 12 });
+    expect(await backend.commands.exportEncryptedSecretKey(alice.npub, "eleven char")).toEqual(tooShort);
+    expect(await backend.commands.saveAccountKey(alice.npub, "eleven char", "key", "Share")).toEqual(tooShort);
+  });
+
+  it("have the shortest password the core says", async () => {
+    const accounts = readFileSync("core/crates/domain/src/identity/accounts/mod.rs", "utf8");
+    const { keyPasswordMinimum } = await createFakeBackend().commands.limits();
+    expect(accounts).toContain(`pub const KEY_PASSWORD_MINIMUM: u32 = ${keyPasswordMinimum};`);
   });
 
   it("are saved as a file on a computer, and go to the share sheet as one on a phone", async () => {

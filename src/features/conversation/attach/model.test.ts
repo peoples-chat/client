@@ -8,7 +8,7 @@ import { createFakeBackend, type FakeBackend, fakeFileDialog, fakePeople } from 
 import { FAKE_TRANSFER_STEP_MS } from "../../../backend/fake/areas/media_write";
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
-import { qualityKey, setSendQuality } from "../../media/quality";
+import { setSendQuality } from "../../media/quality";
 import { asPickedFile, type PickedFile } from "../../share/pickMedia";
 import { fakeShare } from "../../../backend/fake/areas/share";
 import { createComposer, saveDelay } from "../composer/model";
@@ -204,7 +204,7 @@ describe("adding", () => {
       await high;
       expect(quality()).toBe("high");
     } finally {
-      localStorage.removeItem(qualityKey);
+      setSendQuality("standard");
     }
   });
 

@@ -25,8 +25,9 @@ const { search, state } = useConversationSearch({
   scopeId, groupIdHex,
   navigate: (id) => timeline.current?.showMessage(id),
   latestMessageId,            // the chat's newest message: an open search reads again when it changes
-  exclusions,                 // blocked people (#244) and hidden messages, which it neither counts nor lands on
 });
+// The core finds nothing of blocked people (#244) nor what was deleted for the user. When either changes, an open search
+// reads again: search.historyDidChange().
 <PaneHeader actions={<ConversationSearchButton search={search} />}>…</PaneHeader>
 <ConversationSearchBar search={search} state={state} container={() => timelineArea.current} />
 

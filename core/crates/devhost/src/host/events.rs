@@ -28,7 +28,6 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         MessagesExpired => "messagesExpired",
         AttachmentPermissionChanged => "attachmentPermissionChanged",
         UpdateStatusChanged => "updateStatusChanged",
-        RadioContactInRange => "radioContactInRange",
         CodeLinkChanged => "codeLinkChanged",
         OutgoingMediaChanged => "outgoingMediaChanged",
         MediaPickChosen => "mediaPickChosen",
@@ -45,6 +44,7 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         RuntimeStateChanged => "runtimeStateChanged",
         AppFocusChanged => "appFocusChanged",
         ScenePhaseChanged => "scenePhaseChanged",
+        AppLockChanged => "appLockChanged",
         LinkOpened => "linkOpened",
     };
     (name, payload.unwrap_or(Value::Null))

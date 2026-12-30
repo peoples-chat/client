@@ -16,8 +16,8 @@ need something else.
 3. **The fake's people are not `default`'s.** On `/` the device has five profiles (Ava Lind, Bo Marsh, Cleo Hart,
    Dani Roe, Eli Stone), who are also the people one can start a chat with, and the chats' members write as Ana, Ben,
    Carla, Dan and Ella. Most pages replace the profiles with "Emil Dahl" and, for the chat list, the chats with the
-   design's (Astrid Holm, Familien, Jonas Kjær). `default` has one profile, Ava, and three others. A test that moves
-   keeps what it checks and changes the names.
+   design's (Astrid Holm, Familien, Jonas Kjær). `default` has two profiles, Ava and Bo Marsh, and three other
+   people. A test that moves keeps what it checks and changes the names.
 4. **No test compares a picture** (`toHaveScreenshot` is nowhere). The 61 files that fix the page's time do it for the
    words on the screen ("Yesterday", "in 4 days") and for the evidence screenshots.
 
@@ -66,7 +66,7 @@ go: a Rust test reads every fixture into the type it is a value of.
 [dev-host.md](dev-host.md#controls) has the table. What the reading adds to it:
 
 - **A test replaces a command** (`fake.commands.messageReactions = …`, `pollVotes` with pages of two, `takeOpenedLink`,
-  `authenticateOwner`): seven files, and an eighth wraps two commands to time them. `intercept.ts` needs "answer this command with …", beside hold, fail and refuse.
+  `lockCapability`): seven files, and an eighth wraps two commands to time them. `intercept.ts` needs "answer this command with …", beside hold, fail and refuse.
 - **`fake.receiveEvent` takes a row of any shape**, and seven pages fill a chat with it at the start. Where the row is
   what a person's app sends, it is a control (`world.as("Ana").send(…)` with a picture, a poll, a reply in a thread).
   Where it is a state (failed to publish, expires in five minutes, rejected), it is F.
@@ -85,7 +85,7 @@ page's clock only. Read against that:
 
 | What the tests do | Files | With the dev host |
 | --- | --- | --- |
-| Fix the page's time, for the words on the screen | 61 | The fixture fixes it at the moment the world's state was made, which the dev host says when it makes the world, plus what the test adds. "2 March 2026" in a test becomes "the day the state is from" |
+| Fix the page's time, for the words on the screen | 61 | Since P3.5c a time a test fixes is, against the dev host, the moment it fixes it, stopped (`tests/browser/either.ts`): the page is then never months from the core, and a mute for an hour lasts an hour. Still to come, for the tests that name a day: the moment the world's state was made, which the dev host says when it makes the world, plus what the test adds. "2 March 2026" in a test becomes "the day the state is from" |
 | Stop the clock so that a toast stays | 6 | As today: the toast is the page's |
 | Move the page's time to see a label change (a day's heading, a poll that closes, a link code after ten minutes, a toast that goes) | 5 | As today: each of these is counted in the page |
 | Step through the fake's own timers (the other person answers after 2 s, the connection is up 1 s later) | 11, all of calls | A control in place of the timer: the test says when Ana answers. `call-answered` and `call-failed` (P3.3c) play it in real seconds. A call's own timer ("4:12") is the page's, and is moved as today |
@@ -102,15 +102,19 @@ address it loads as the world it asks for (`tests/browser/either.ts`). Nine pass
 and `typing`. One line of them changed: `languages` found "Loading…" by its role and text, which the page beside the
 version says too for the moment the real core takes to answer.
 
-The other five wait:
+Four of the other five followed in P3.5c, with what each waited for:
+
+| File | What it waited for | What gave it |
+| --- | --- | --- |
+| `backend-states` | "Switch profile": a world with more than one profile | `default` has a second profile on Ava's device, Bo Marsh's |
+| `chat-details` | Ana's checked Nostr address. A world has no internet | A world has one domain for Nostr addresses, which the dev host answers for from the profiles on the world's relay ([dev-host.md](dev-host.md#the-platform)). The same test then muted the chat for an hour of a clock fixed in March: see [Time](#time) |
+| `first-run`, `note-to-self` | a sign-up that logs no error. A new profile's picture cannot be uploaded in a world ([dev-host.md](dev-host.md#the-platform)), which the page logs as it does on a device | `watch` in `tests/browser/either.ts` is the tests' list of the page's errors, and leaves that one line out against the dev host |
+
+One still waits:
 
 | File | Tests that fail | What it waits for |
 | --- | --- | --- |
-| `backend-states` | 1 of 1 | "Switch profile": a world with more than one profile (`profiles`) |
-| `chat-details` | 1 of 6 | Ana's checked Nostr address. A world has no internet, so nobody's address is checked: an answer of the dev host's own for who an address names, as it has pages for link previews |
-| `contact-share` | 2 of 2 | the fake's people by name (Cleo Hart, Dani Roe, Bo Marsh). `default` has Ana, Ben and Carla |
-| `first-run` | 1 of 2 | a sign-up that logs no error. A new profile's picture cannot be uploaded in a world ([dev-host.md](dev-host.md#the-platform)), which the page logs as it does on a device, and the test allows no error in the console |
-| `note-to-self` | 2 of 4 | the same |
+| `contact-share` | 2 of 2 | the fake's people by name (Cleo Hart, Dani Roe, Bo Marsh) and their pictures. `default` has Ana, Ben and Carla, and no pictures: it changes its names when it moves for good |
 
 P3.5b tried the ten files that load the app in some tests and a page of their own in others, and call nothing of the
 fake. Eight pass against both: `back-up-profile`, `calls-off`, `camera-capture`, `sent-word`, `settings`, `shell`,
@@ -121,7 +125,7 @@ their folder does.
 
 | File | Tests that fail | What it waits for |
 | --- | --- | --- |
-| `mdk-upgrade` | 1 of 2 | About names the MDK the app links, "0.24.0". The dev host says "dev host": it does not know which MDK it was built with, as the app's build script does |
+| `mdk-upgrade` | none since P3.5c | About names the MDK the app links, "0.24.0". The dev host's build script now reads it from the workspace's lock, as the app's does |
 | `wall` | 3 of 5 | the profile wall, which has no back end but the fake's (`/?wall` is no option of a world) |
 
 ## What this changes in the plan

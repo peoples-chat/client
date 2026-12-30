@@ -129,8 +129,9 @@ impl Kit {
         let open = crate::runtime::OpenRuntime::clone(&lease);
         let preferences = notify::state::store(&self.owner).expect("store").snapshot();
         let notifications = self.core.local_notifications();
+        let names = crate::people::nicknames::snapshot_of(&self.owner);
         tokio::task::block_in_place(|| {
-            let reads = crate::notify::wake::StorageReads::new(&open);
+            let reads = crate::notify::wake::StorageReads::new(&open).named(names);
             notifications
                 .presenter()
                 .present(update, &preferences, &reads, now_ms())
@@ -235,6 +236,79 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
         NotificationPreviewMode::SenderOnly
     );
     assert!(!wake_reads.mentions_break_through_mute());
+}
+
+/// A nickname is the core's (people/nicknames.rs), so a notification made without the page names a sender as the
+/// account named them: the running app's, a wake's (the same reads), and the name of who calls.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sender_is_named_as_the_account_named_them_without_the_page() {
+    use crate::{
+        api::people::{nicknames, set_nickname},
+        calls::notice::known_name,
+        notify::fixtures::ALICE,
+        people::nicknames::NicknameBook,
+    };
+    let kit = Kit::new().await;
+    let me = kit.scope.account().account_id_hex.clone();
+    set_notification_preview_mode(kit.core(), NotificationPreviewMode::SenderAndMessage)
+        .await
+        .expect("write");
+    assert_eq!(
+        kit.present(&kit.message("m1", false)),
+        Some(("Climbers".into(), "Alice: see you at the wall".into()))
+    );
+    assert_eq!(nicknames(kit.core()).await, NicknameBook::new());
+
+    let named = set_nickname(
+        kit.core(),
+        me.to_uppercase(),
+        ALICE.into(),
+        "  Ali\nfrom work ".into(),
+    );
+    let book = named.await.expect("kept");
+    let mine = NicknameBook::from([(
+        me.clone(),
+        [(ALICE.to_owned(), "Ali from work".to_owned())].into(),
+    )]);
+    assert_eq!(book, mine, "made safe, under ids in lowercase");
+    assert_eq!(nicknames(kit.core()).await, mine);
+    // What waits of the chat is taken away, so the next message is worded alone and not counted with it.
+    let alone = || drop(kit.core.local_notifications().presenter().preview_changed());
+    alone();
+    assert_eq!(
+        kit.present(&kit.message("m2", false)),
+        Some((
+            "Climbers".into(),
+            "Ali from work: see you at the wall".into()
+        ))
+    );
+    assert_eq!(
+        known_name(&kit.owner, &me, ALICE).await.as_deref(),
+        Some("Ali from work")
+    );
+    // A wake reads the same file, from the folder alone.
+    let wake = crate::people::nicknames::Nicknames::in_folder(kit.app_data.path()).snapshot();
+    assert_eq!(wake.of(&me, ALICE).as_deref(), Some("Ali from work"));
+
+    // One of this device's own accounts has no nickname, as the page was last told which they are.
+    crate::api::accounts::list_accounts(kit.core())
+        .await
+        .expect("list");
+    let own = set_nickname(kit.core(), me.clone(), me.clone(), "Me".into());
+    assert_eq!(own.await.expect("answered"), mine);
+
+    // Nothing left of a name takes the nickname away: the sender's own name is back.
+    let removed = set_nickname(kit.core(), me.clone(), ALICE.into(), " ".into());
+    assert_eq!(removed.await.expect("removed"), NicknameBook::new());
+    alone();
+    assert_eq!(
+        kit.present(&kit.message("m3", false)),
+        Some(("Climbers".into(), "Alice: see you at the wall".into()))
+    );
+    assert_ne!(
+        known_name(&kit.owner, &me, ALICE).await.as_deref(),
+        Some("Ali from work")
+    );
 }
 
 /// The settings page's two device choices change what the running app's notifications show (Fable review F1).

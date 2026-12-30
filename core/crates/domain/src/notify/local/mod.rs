@@ -30,6 +30,7 @@ use crate::{
     accounts::Accounts,
     calls::missed::MissedCall,
     executor,
+    people::nicknames,
     ports::{
         CoreEvent, EventSink,
         notifier::{Heard, Notifier, NotifierEvent, ProcessPoster},
@@ -452,10 +453,11 @@ pub async fn deliver(
     drop(lease);
     let preferences =
         notify_state::store(runtime).map_or(PreferencesSnapshot(None), |store| store.snapshot());
+    let names = nicknames::snapshot_of(runtime);
     let deciding = notifications.clone();
     // MDK's reads touch storage.
     let decided = executor::spawn_blocking(move || {
-        let reads = StorageReads::new(&open);
+        let reads = StorageReads::new(&open).named(names);
         let mut presenter = deciding.presenter();
         if by_radio {
             presenter.present_by_radio(&update, &preferences, &reads, now_ms())

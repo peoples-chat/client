@@ -10,15 +10,14 @@ import { useCallback, useState } from "react";
 import type { MediaAutoDownloadLevels, MediaAutoDownloadType, MediaQuality } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
+import { changeDeviceSettings, useDeviceSettings } from "../../../backend/deviceSettings";
 import { useLoad } from "../../../backend/hooks";
-import { deviceStorage } from "../../../app/session";
 import { type MessageKey, type Translate, useLanguage, useT } from "../../../i18n";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../../ui";
 import { setKeepMutedArchived, useKeepMutedArchived } from "../../chats/preferences";
 import { LinkPreviewSetting } from "../../conversation/previews/LinkPreviewSetting";
 import { usePhoneSystem } from "../../lock/phoneSystem";
-import { automaticKey, loadsAutomatically } from "../../media/giphy";
-import { qualities, sendQuality, setSendQuality } from "../../media/quality";
+import { qualities, setSendQuality } from "../../media/quality";
 import { byteLabel } from "../../media/rules";
 import type { ChatScope } from "../../chats/useChats";
 import { ChatStorage, chatTitle, LargestAttachments, ManageStorage, useStorageModel } from "./ManageStorage";
@@ -135,13 +134,10 @@ function DataUsage({
 /** For the device, as the attachments and voice notes read it when they are prepared (`MediaQualityStore`). */
 function SentMedia() {
   const t = useT();
-  const [quality, setQuality] = useState(() => sendQuality());
+  const { sendQuality: quality } = useDeviceSettings();
   const [choosing, setChoosing] = useState(false);
-  const choose = (next: MediaQuality) => {
-    setSendQuality(next);
-    // Saved at once; the list stays open so its tick confirms the change, as White Noise's does.
-    setQuality(sendQuality());
-  };
+  // Saved at once; the list stays open so its tick confirms the change, as White Noise's does.
+  const choose = (next: MediaQuality) => setSendQuality(next);
   return (
     <section aria-label={t("systemSettings.sent-media")} data-testid="sent-media">
       <SectionHeading>{t("systemSettings.sent-media")}</SectionHeading>
@@ -341,13 +337,9 @@ function KeepMutedArchived() {
 /** For the device, as the GIFs read it (`loadsAutomatically`). */
 function RemoteGifs() {
   const t = useT();
-  const [loads, setLoads] = useState(() => loadsAutomatically());
-  const set = (enabled: boolean) => {
-    const storage = deviceStorage();
-    storage.setItem(automaticKey, enabled ? "true" : "false");
-    // What is shown is what is stored: a device that keeps nothing keeps it off.
-    setLoads(loadsAutomatically(storage));
-  };
+  // What is shown is what is kept: when the core cannot save it, it goes back to what it was.
+  const { loadsRemoteGifs: loads } = useDeviceSettings();
+  const set = (enabled: boolean) => void changeDeviceSettings({ loadsRemoteGifs: enabled });
   return (
     <section aria-label={t("systemSettings.remote-media")}>
       <SectionHeading>{t("systemSettings.remote-media")}</SectionHeading>

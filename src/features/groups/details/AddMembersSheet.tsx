@@ -10,7 +10,6 @@ import { Button, Icon, SearchField, Sheet } from "../../../ui";
 import { canPaste, paste } from "../../people/NewChat";
 import { PeopleList } from "../../people/PeopleList";
 import "../../people/people.css";
-import { usableName } from "../../people/identity";
 import { type Person, useFetchedProfiles, usePeople } from "../../people/usePeople";
 import { Chosen } from "../new/PickPeople";
 import "../new/newGroup.css";
@@ -53,7 +52,7 @@ export function AddMembersSheet({
         const known = fetched.get(person.accountIdHex);
         return {
           ...person,
-          name: person.name ?? usableName(known?.displayName, known?.profile?.displayName, known?.profile?.name),
+          name: person.name ?? known?.displayName ?? null,
           pictureUrl: person.pictureUrl ?? known?.pictureUrl ?? null,
         };
       }),

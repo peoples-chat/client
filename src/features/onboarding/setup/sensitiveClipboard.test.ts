@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-iosTests/SensitiveClipboardTests.swift (the import's token)
+// What the page tells the core of a paste. When the core clears by it is the core's
+// (core/crates/domain/src/identity/onboarding/clipboard.rs, core/crates/domain/src/api/onboarding_tests.rs); the fake does
+// as it does.
 import { describe, expect, it } from "vitest";
 import { createFakeBackend } from "../../../backend/fake";
-import { createPasteTracker, generationFor, recordPaste } from "./sensitiveClipboard";
+import { createPasteTracker } from "./sensitiveClipboard";
 
 // SensitiveClipboardTests.validNsec.
 const nsec = {
@@ -11,57 +14,73 @@ const nsec = {
   c: "nsec1c9wh8xy5eqdzln7n5t0ctgxjcrdug73gp5yj0x03gntn67h83twssdfhel",
 };
 
+function pasted(text: string) {
+  const backend = createFakeBackend();
+  backend.clipboard.copy(text);
+  const pastes = createPasteTracker(backend);
+  pastes.pasting();
+  pastes.changed(text);
+  return { backend, pastes };
+}
+
 describe("the paste of a key", () => {
-  it("is not recorded without a generation, or for what is not a key", () => {
-    expect(recordPaste(null, nsec.a)).toBeNull();
-    expect(recordPaste(3, "https://example.com/unrelated")).toBeNull();
-    expect(recordPaste(3, "nsec-fragment-from-clipboard")).toBeNull();
-  });
-
-  it("clears only for the key that was pasted, also with spaces around it", () => {
-    const pasted = recordPaste(4, ` \n${nsec.c}\n `);
-    expect(generationFor(pasted, nsec.c)).toBe(4);
-    expect(generationFor(pasted, nsec.b)).toBeNull();
-    expect(generationFor(null, nsec.c)).toBeNull();
-    expect(generationFor(recordPaste(4, "https://example.com/unrelated"), nsec.a)).toBeNull();
-  });
-
-  it("is used up by the sign-in that took it", async () => {
-    const backend = createFakeBackend();
-    backend.clipboard.copy(nsec.c);
-    const pastes = createPasteTracker(backend);
-    pastes.pasting();
-    pastes.changed(nsec.c);
-    // Typing afterwards does not replace what the paste made.
+  it("is told to the core in order: that it began, then what it made of the field", async () => {
+    const { backend, pastes } = pasted(nsec.c);
+    // Typing afterwards is not what the paste made.
     pastes.changed(`${nsec.c}x`);
     pastes.changed(nsec.c);
-    const clear = pastes.consume(nsec.c);
-    expect(await pastes.consume(nsec.c)()).toBeUndefined();
-    await pastes.dismiss();
-    expect(backend.calls("clearPastedKey")).toEqual([]);
-    await clear();
-    expect(backend.calls("clearPastedKey")).toEqual([[1]]);
+    await pastes.settled();
+    expect(backend.calls("keyPasteBegan")).toEqual([[]]);
+    expect(backend.calls("keyPasteMade")).toEqual([[nsec.c]]);
+  });
+
+  it("is not told of a key that was typed", async () => {
+    const backend = createFakeBackend();
+    const pastes = createPasteTracker(backend);
+    pastes.changed(nsec.a);
+    await pastes.settled();
+    expect(backend.calls("keyPasteBegan")).toEqual([]);
+    expect(backend.calls("keyPasteMade")).toEqual([]);
+  });
+
+  it("is used up by the sign-in that took it, which the tracker lets wait for the core", async () => {
+    const { backend, pastes } = pasted(nsec.c);
+    await pastes.settled();
+    await backend.commands.beginOnboarding(nsec.c);
     expect(backend.clipboard.text).toBeNull();
+    // Leaving the form afterwards has nothing to clear by.
+    backend.clipboard.copy(nsec.c);
+    await pastes.dismiss();
+    expect(backend.calls("keyFormLeft")).toEqual([[]]);
+    expect(backend.clipboard.text).toBe(nsec.c);
   });
 
   it("of a key edited into another one clears nothing", async () => {
-    const backend = createFakeBackend();
-    backend.clipboard.copy(nsec.a);
-    const pastes = createPasteTracker(backend);
-    pastes.pasting();
-    pastes.changed(nsec.a);
-    await pastes.consume(nsec.b)();
-    expect(backend.calls("clearPastedKey")).toEqual([]);
+    const { backend, pastes } = pasted(nsec.a);
+    await pastes.settled();
+    await backend.commands.beginOnboarding(nsec.b);
     expect(backend.clipboard.text).toBe(nsec.a);
   });
 
-  it("clears nothing where the system does not count the clipboard's changes", async () => {
-    const backend = createFakeBackend({ pastedKeyGeneration: async () => null });
-    backend.clipboard.copy(nsec.a);
+  it("goes from the clipboard when the form is left, unless something else was copied since", async () => {
+    const left = pasted(nsec.a);
+    await left.pastes.dismiss();
+    expect(left.backend.clipboard.text).toBeNull();
+
+    const copied = pasted(nsec.a);
+    await copied.pastes.settled();
+    copied.backend.clipboard.copy("https://example.com/some-link");
+    await copied.pastes.dismiss();
+    expect(copied.backend.clipboard.text).toBe("https://example.com/some-link");
+  });
+
+  it("goes on when the core cannot be told", async () => {
+    const backend = createFakeBackend();
+    backend.refuse("keyPasteBegan");
     const pastes = createPasteTracker(backend);
     pastes.pasting();
     pastes.changed(nsec.a);
-    await pastes.consume(nsec.a)();
-    expect(backend.calls("clearPastedKey")).toEqual([]);
+    await pastes.settled();
+    expect(backend.calls("keyPasteMade")).toEqual([[nsec.a]]);
   });
 });

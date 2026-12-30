@@ -4,12 +4,12 @@
 // On a Mac, Choose from Photos and Choose from Files as WNPhotoMenu.swift's chooseFromPhotos and chooseFromFiles (#1095)
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useOptionalBackend } from "../../backend/context";
+import { clearOriginal, loadOriginal, saveOriginal, stampOriginalSrc } from "../../backend/originals";
 import { type MessageKey, useT } from "../../i18n";
 import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, type MenuItem, Spinner, toasts } from "../../ui";
 import { useShareCapability } from "../share/useShareCapability";
 import { CropEditor } from "./CropEditor";
 import type { Crop } from "./cropper";
-import { clearOriginal, loadOriginal, saveOriginal, stampOriginalSrc } from "./originalPhoto";
 import {
   type CropSource,
   canRetry,
@@ -94,6 +94,8 @@ export function ProfilePhotoField({
   const refocus = useRef(false);
   const lastOriginal = useRef<{ file: File; crop: Crop } | null>(null);
   const storageKey = publicKey ? (group ? `group:${publicKey}` : publicKey) : null;
+  /** The core keeps the file a picture was cut from. Without a back end only this field does, while it is shown. */
+  const originals = backend?.commands ?? null;
 
   // Gone, and not only left by strict mode, which comes back: a photo can have been chosen before that.
   const shown = useRef(true);
@@ -107,8 +109,8 @@ export function ProfilePhotoField({
 
   // Once an uploaded picture gets its new address, tie the kept original to it.
   useEffect(() => {
-    if (storageKey && published?.src) void stampOriginalSrc(storageKey, published.src);
-  }, [storageKey, published?.src]);
+    if (originals && storageKey && published?.src) void stampOriginalSrc(originals, storageKey, published.src);
+  }, [originals, storageKey, published?.src]);
 
   // With the photo comes or goes the menu, and the button that had the focus with it.
   const hasPhoto = photo !== null || (published?.exists ?? false);
@@ -157,8 +159,8 @@ export function ProfilePhotoField({
       await open(lastOriginal.current.file, lastOriginal.current.crop);
       return;
     }
-    if (storageKey) {
-      const saved = await loadOriginal(storageKey);
+    if (originals && storageKey) {
+      const saved = await loadOriginal(originals, storageKey);
       const matches = saved !== null && (photo !== null || saved.pending || saved.src === null || saved.src === published?.src);
       if (matches) {
         const file = new File([saved.blob], "photo.jpg", { type: saved.blob.type || "image/jpeg" });
@@ -235,7 +237,7 @@ export function ProfilePhotoField({
     try {
       onChange(null);
       lastOriginal.current = null;
-      if (storageKey) void clearOriginal(storageKey);
+      if (originals && storageKey) void clearOriginal(originals, storageKey);
       refocus.current = true;
     } catch {
       setRemovalFailed(true);
@@ -340,8 +342,8 @@ export function ProfilePhotoField({
           onCrop={(cropped, crop) => {
             onChange(cropped);
             lastOriginal.current = { file: editing.file, crop };
-            if (storageKey) {
-              void saveOriginal(storageKey, {
+            if (originals && storageKey) {
+              void saveOriginal(originals, storageKey, {
                 blob: editing.file,
                 crop,
                 src: published?.src ?? null,

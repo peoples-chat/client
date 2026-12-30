@@ -20,9 +20,9 @@ use crate::{
         local::{NotificationOpened, NotificationProblem},
         push::{PushRegistrationFailed, PushStatusChanged},
     },
-    radio::notice::RadioContactInRange,
     session::app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
     session::desktop::MenuCommandChosen,
+    session::lock::AppLockChanged,
     updates::UpdateStatusChanged,
 };
 
@@ -41,7 +41,6 @@ pub enum CoreEvent {
     MessagesExpired(MessagesExpired),
     AttachmentPermissionChanged(AttachmentPermissionChanged),
     UpdateStatusChanged(UpdateStatusChanged),
-    RadioContactInRange(RadioContactInRange),
     CodeLinkChanged(CodeLinkChanged),
     OutgoingMediaChanged(OutgoingMediaChanged),
     MediaPickChosen(MediaPickChosen),
@@ -59,6 +58,7 @@ pub enum CoreEvent {
     RuntimeStateChanged(RuntimeStateChanged),
     AppFocusChanged(AppFocusChanged),
     ScenePhaseChanged(ScenePhaseChanged),
+    AppLockChanged(AppLockChanged),
     LinkOpened(LinkOpened),
 }
 

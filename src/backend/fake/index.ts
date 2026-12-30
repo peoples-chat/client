@@ -30,6 +30,7 @@ import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
 import { createFakeCalls, type FakeCallControl } from "./areas/calls";
 import { createFakeInvites, type FakeInviteControl } from "./areas/invites";
+import { type FakeOwner, fakeLockSettings } from "./areas/lock";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { type FakeShare, fakeShare } from "./areas/share";
 import { createFakeUpdates, type FakeUpdateAnswer, type FakeUpdatesControl } from "./areas/updates";
@@ -72,6 +73,8 @@ export interface FakeBackend
     FakeStorage {
   /** The photo picker, a phone's or the Mac's, or null where there is none: what it gives, and how long its copies take. */
   photosPicker: FakeShare | null;
+  /** Whoever holds the device, as the app lock asks for them: the reasons asked with, and an answer to give. */
+  owner: FakeOwner;
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -134,7 +137,11 @@ export function createFakeBackend(
   const gates = new Map<CommandName, Gate>();
   const failures = new Map<CommandName, { answer: () => unknown; times: number }[]>();
 
+  const lockHears: FakeContext["lockHears"] = {};
+  const owner: FakeOwner = { asked: [], confirms: null };
   const emit: FakeContext["emit"] = (name, payload) => {
+    // The system tells the core of the scene, and the lock hears it before any page does.
+    if (name === "scenePhaseChanged") lockHears.scene?.((payload as EventPayload<"scenePhaseChanged">).change);
     for (const handler of [...(listeners.get(name) ?? [])]) (handler as (value: typeof payload) => void)(payload);
   };
 
@@ -157,7 +164,8 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
-  const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer);
+  const kept: FakeContext["kept"] = { erasing: false, originals: new Map(), names: new Map(), hidden: new Map() };
+  const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer, kept.names);
   const calling = createFakeCalls(
     subscriptions,
     conversations,
@@ -208,6 +216,11 @@ export function createFakeBackend(
     radio,
     calling,
     invites,
+    erased: [],
+    kept,
+    lockSettings: fakeLockSettings(),
+    owner,
+    lockHears,
     installs,
     outgoing,
     phone,
@@ -226,6 +239,7 @@ export function createFakeBackend(
   ) as unknown as Commands;
 
   return {
+    owner,
     commands,
     photosPicker: context.photosPicker,
     updates,
@@ -239,7 +253,12 @@ export function createFakeBackend(
     },
     emit,
     calls: <Name extends CommandName>(name: Name) => [...(calls.get(name) ?? [])] as Parameters<Commands[Name]>[],
-    fail: (name, error, times = 1) => failNext(name, times, () => fail(error)),
+    fail: (name, error, times = 1) =>
+      failNext(name, times, () => {
+        // As the core, which keeps that an erase was begun before anything of it can fail.
+        if (name === "eraseAppData") context.kept.erasing = true;
+        return fail(error);
+      }),
     refuse: (name, times = 1) =>
       failNext(name, times, () => {
         throw new Error("The back end refused the call.");
@@ -310,7 +329,7 @@ export function createFakeBackend(
     stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),
     attachmentUrl: fakeAttachmentUrl,
     async remoteGif() {
-      return fakeGif();
+      return { bytes: fakeGif(), width: 64, height: 36 };
     },
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,

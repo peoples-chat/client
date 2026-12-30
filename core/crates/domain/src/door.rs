@@ -19,13 +19,14 @@ use crate::{
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
     connectivity::Connectivity,
+    conversation::withheld::HiddenChanges,
     devices::{
         events::{Told as DeviceTold, told as devices_told},
         requests::LinkRequests,
     },
     executor,
     groups::lifecycle::events::{Told as GroupTold, follow as follow_groups, follow_events},
-    identity::key_export::clipboard::SecretCopies,
+    identity::{key_export::clipboard::SecretCopies, onboarding::clipboard::PastedKeys},
     invites,
     link_previews::LinkPreviews,
     linking::device::{CodeLinkChanged, CodeLinks},
@@ -68,6 +69,7 @@ use crate::{
         Around, SessionState,
         app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
+        lock::AppLock,
     },
     search::AppSearches,
     stickers,
@@ -97,10 +99,14 @@ struct Parts {
     updates: UpdatesState,
     remote_signers: RemoteSigners,
     searches: AppSearches,
+    /// What was hidden, for the open windows (`conversation/withheld.rs`).
+    hidden_changes: HiddenChanges,
     /// The links by code of this app: one at a time.
     code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
+    /// The key a paste put in the sign-in's field, until it is used or the form is left.
+    pasted_keys: PastedKeys,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -108,6 +114,8 @@ struct Parts {
     /// The phone's own call screen. None on a computer.
     phone_call_screen: Option<Arc<dyn PhoneCallScreen>>,
     owner_auth: Arc<dyn OwnerAuth>,
+    /// The app lock, which the scene feeds (`session::lock`).
+    app_lock: Arc<AppLock>,
     platform: Arc<dyn Platform>,
     network: Arc<dyn Network>,
     push_relay: Option<String>,
@@ -532,13 +540,20 @@ impl CoreBuilder {
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
+            hidden_changes: HiddenChanges::default(),
             code_links,
             radio_ports,
             pasteboard,
+            pasted_keys: PastedKeys::default(),
             secret_clipboard,
             call_screen,
             phone_calls,
             phone_call_screen,
+            app_lock: AppLock::new(
+                device_folder.as_deref(),
+                Arc::clone(&owner_auth),
+                Arc::clone(&events),
+            ),
             owner_auth,
             platform,
             network,
@@ -742,6 +757,10 @@ impl Core {
             .tell(CoreEvent::AppFocusChanged(AppFocusChanged { focused }));
         // The chat on screen is quiet only while the window has the focus (`notify::desktop`).
         self.0.desktop.app_active.store(focused, Ordering::SeqCst);
+        // A call that rings is told once the window is not in front.
+        if !focused && self.0.desktop_shell.is_some() {
+            desktop_follow::tell_rings(self);
+        }
         if focused && !self.0.attachments.bridge.is_reconciled() {
             self.0.attachments.changed();
         }
@@ -750,6 +769,8 @@ impl Core {
     /// The app came or went, as the system says: a phone's scene, or a computer's window closed to the tray and back.
     /// The app lock hears it.
     pub fn scene_changed(&self, change: SceneChange) {
+        // First the lock, so that the page has heard of it when it hears of the scene and lets the cover go.
+        drop(self.0.app_lock.scene_changed(change));
         self.0
             .events
             .tell(CoreEvent::ScenePhaseChanged(ScenePhaseChanged { change }));
@@ -850,6 +871,10 @@ impl Core {
         &self.0.searches
     }
 
+    pub fn hidden_changes(&self) -> &HiddenChanges {
+        &self.0.hidden_changes
+    }
+
     pub fn code_links(&self) -> &Arc<CodeLinks> {
         &self.0.code_links
     }
@@ -860,6 +885,10 @@ impl Core {
 
     pub fn pasteboard(&self) -> Option<&SystemPasteboard> {
         self.0.pasteboard.as_ref()
+    }
+
+    pub fn pasted_keys(&self) -> &PastedKeys {
+        &self.0.pasted_keys
     }
 
     pub fn secret_clipboard(&self) -> Option<&SecretCopies> {
@@ -873,6 +902,10 @@ impl Core {
     /// What a phone's own call screen holds of the calls.
     pub fn phone_calls(&self) -> &PhoneCalls {
         &self.0.phone_calls
+    }
+
+    pub fn app_lock(&self) -> &Arc<AppLock> {
+        &self.0.app_lock
     }
 
     pub fn owner_auth(&self) -> &dyn OwnerAuth {

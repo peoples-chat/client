@@ -788,6 +788,17 @@ async fn the_history_is_paged_and_says_what_changed() {
     let fresh = kit.attachments(10, None).await;
     assert_eq!(fresh["entries"].as_array().map(Vec::len), Some(1));
 
+    // A message deleted for oneself has no place in the gallery (conversation/withheld.rs).
+    let left = fresh["entries"][0]["messageIdHex"].as_str().expect("an id");
+    let hidden =
+        crate::api::mutations::hide_message(kit.core(), kit.id(), kit.group_hex(), left.to_owned());
+    hidden.await.expect("hidden");
+    let none = kit.attachments(10, None).await;
+    assert_eq!(
+        (&none["type"], &none["entries"]),
+        (&json!("page"), &json!([]))
+    );
+
     // Cursors and versions mean nothing to the next runtime.
     kit.owner.suspend().await;
     kit.owner.resume().await.expect("resume");
@@ -1082,6 +1093,88 @@ async fn a_copy_the_system_cannot_protect_is_taken_back_and_not_lent() {
     let copy = system.0.lock().expect("lock").clone().expect("asked");
     assert!(!copy.exists(), "{}", copy.display());
     kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attached_gif_plays_when_the_core_read_that_it_moves() {
+    use pc_media::gif::sample;
+    let (server, kit) = MediaServer::kit().await;
+    // One that moves, a GIF of one picture, and a text that says it is a GIF.
+    let files = [sample(64, 36, 4), sample(16, 16, 1), b"no GIF".to_vec()];
+    let moving = files[0].len();
+    for bytes in files {
+        kit.attach_own(&server, vec![file("image/gif", bytes)])
+            .await;
+    }
+    let page = kit.attachments(10, None).await;
+    let entries = page["entries"].as_array().expect("entries").clone();
+    assert_eq!(entries.len(), 3);
+    for entry in &entries {
+        let target = target_of(entry);
+        kit.until_state(&target, "ready").await;
+        let asset = kit.asset(&target).await;
+        let reference = asset["reference"].as_str().expect("a reference").to_owned();
+        let asked = |reference: String| {
+            attached_gif_plays(
+                kit.core(),
+                kit.id(),
+                kit.group_hex(),
+                target.clone(),
+                reference,
+            )
+        };
+        let plays = asset["byteCount"] == moving;
+        assert_eq!(asked(reference).await, Ok(plays), "{asset}");
+        // What is kept under another name is not read.
+        assert_eq!(asked("1:00:00".to_owned()).await, Ok(false));
+    }
+    assert_eq!(
+        attached_gif_plays(
+            kit.core(),
+            kit.id(),
+            kit.group_hex(),
+            nothing(),
+            String::new()
+        )
+        .await,
+        Ok(false),
+        "nothing is kept"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_text_and_a_contact_are_read_by_the_core() {
+    use crate::media::read::DocumentFormat::{Contact, Text};
+    let (server, kit) = MediaServer::kit().await;
+    let card = "BEGIN:VCARD\nFN:Ella\u{202e} Stone\nTEL:+45 1\nEND:VCARD";
+    kit.attach_own(&server, vec![file("text/vcard", card.into())])
+        .await;
+    let page = kit.attachments(10, None).await;
+    let target = target_of(&page["entries"][0]);
+    kit.until_state(&target, "ready").await;
+    let asset = kit.asset(&target).await;
+    let reference = asset["reference"].as_str().expect("a reference");
+    let read = |reference: &str, format| {
+        let preview = document_preview(
+            kit.core(),
+            kit.id(),
+            kit.group_hex(),
+            target.clone(),
+            reference.to_owned(),
+            format,
+        );
+        async { serde_json::to_value(preview.await.expect("an answer")).expect("json") }
+    };
+    assert_eq!(
+        read(reference, Contact).await,
+        json!({ "format": "contact", "contact": { "name": "Ella Stone", "emails": [], "phones": ["+45 1"] } })
+    );
+    // As a text it is all there, without what turns it around.
+    assert_eq!(
+        read(reference, Text).await["text"],
+        "BEGIN:VCARD\nFN:Ella Stone\nTEL:+45 1\nEND:VCARD"
+    );
+    assert_eq!(read("1:00:00", Contact).await, Value::Null, "another name");
 }
 
 #[tokio::test(flavor = "multi_thread")]

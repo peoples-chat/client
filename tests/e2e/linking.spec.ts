@@ -413,7 +413,7 @@ test("no camera: the new device imports the key instead, which signs it in and l
   // A computer has no camera in this app: beside its code it offers the key (#1019, Brian 2026-12-03; #413).
   await expect(laptop.page.getByTestId("link-scan-instead")).toHaveCount(0);
   await shot(laptop, "import-1-offer");
-  await signInWithKey(laptop, key);
+  await importKey(laptop, key);
   // The key links nothing by itself: the new device asks nobody (spike #474, section 2), so the old device has nothing to
   // review, and the new one is offered Link this device, a join by code (#484), not an emoji comparison.
   await expect(laptop.page.getByTestId("chats")).toBeVisible();
@@ -435,6 +435,11 @@ test("no camera: the new device imports the key instead, which signs it in and l
 /** New computer: Use my profile key beside its code, then the key, to the chats. Nothing is linked or asked for yet. */
 async function signInWithKey(added: Person, key: string) {
   await openLinkOnNewDevice(added);
+  await importKey(added, key);
+}
+
+/** From the new device's code: "Use my profile key", the key, and through the account's checks to the chats. */
+async function importKey(added: Person, key: string) {
   await added.page.getByTestId("sign-in").click();
   // Leaving the link screen ended the code.
   await expect.poll(async () => (await state(added)).type).not.toBe("showingCode");

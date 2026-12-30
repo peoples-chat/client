@@ -54,13 +54,13 @@ export const kinds = {
 export function messageKind({
   kind,
   thread,
-  contentTokens,
-}: Pick<TimelineMessageRecord, "kind" | "thread" | "contentTokens">): MessageKind {
+  body,
+}: Pick<TimelineMessageRecord, "kind" | "thread" | "body">): MessageKind {
   switch (kind) {
     case kinds.chat:
       return "chat";
     case kinds.comment:
-      return thread !== null || contentTokens.blocks.length > 0 ? "chat" : "unsupported";
+      return thread !== null || body.parsed ? "chat" : "unsupported";
     case kinds.poll:
       return "poll";
     case kinds.agentActivity:
@@ -329,7 +329,7 @@ function quoteText(preview: TimelineReplyPreview, context: BuildContext, t: Tran
       return agentEvent(preview, t)?.text ?? "";
     case "chat": {
       if (isRemoteGifText(preview.plaintext)) return t("media.gif-from-giphy");
-      const { blocks } = buildMarkdown(preview.contentTokens, { ...context, staticTimestamps: true });
+      const { blocks } = buildMarkdown(preview.body, { ...context, staticTimestamps: true });
       const line = blocks && textFields(blocks, false).map(firstLine).find(Boolean);
       return line || preview.plaintext || mediaLabel(preview.media, t);
     }

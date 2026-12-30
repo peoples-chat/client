@@ -8,12 +8,17 @@
 //! Only Apple's systems count the clipboard's changes. Elsewhere whoever runs the core gives it no clipboard
 //! (`ports::Pasteboard`): there is no generation, and nothing is cleared.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use zeroize::Zeroizing;
+
+use super::key_input::{KeyInput, KeyInputFrom, classify};
 use crate::ports::Pasteboard;
 
-/// The clipboard's generation, as the front end keeps it from the paste to the clear.
+/// The clipboard's generation, kept from the paste to the clear.
 pub type Generation = u32;
 
-/// What the front end is given: the low bits are enough to tell a change.
+/// The low bits are enough to tell a change.
 fn generation_of(change_count: i64) -> Generation {
     change_count as Generation
 }
@@ -39,11 +44,134 @@ pub fn clear_matching(pasteboard: &(impl Pasteboard + ?Sized), captured: Generat
     true
 }
 
+/// The private key a paste put in the sign-in's key field, with the clipboard's generation at that paste, from the
+/// paste until the sign-in used the key or the form was left. The page kept this before, and the key with it.
+#[derive(Default)]
+pub struct PastedKeys(Mutex<Paste>);
+
+#[derive(Default)]
+struct Paste {
+    /// A paste has begun: the generation at it, taken before its text was used. None where the system does not count
+    /// the clipboard's changes.
+    began: Option<Option<Generation>>,
+    /// What the last paste left in the field, when that was a private key.
+    key: Option<(Generation, Zeroizing<String>)>,
+}
+
+fn private_key(text: &str) -> Option<Zeroizing<String>> {
+    match classify(text, KeyInputFrom::Field) {
+        KeyInput::PrivateKey { nsec } => Some(Zeroizing::new(nsec)),
+        _ => None,
+    }
+}
+
+impl PastedKeys {
+    fn paste(&self) -> MutexGuard<'_, Paste> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A paste begins.
+    pub fn began(&self, pasteboard: Option<&(impl Pasteboard + ?Sized)>) {
+        self.paste().began = Some(pasteboard.map(capture));
+    }
+
+    /// The field's text after the paste that began. Anything but a private key leaves no paste to clear by.
+    pub fn made(&self, text: &str) {
+        let mut paste = self.paste();
+        let Some(generation) = paste.began.take() else {
+            return;
+        };
+        paste.key = generation.zip(private_key(text));
+    }
+
+    /// A sign-in starts with `nsec`, so the paste is used up. The generation to clear by once the sign-in ended: only
+    /// when it is the key that was pasted, not one edited since.
+    pub fn used_for(&self, nsec: &str) -> Option<Generation> {
+        let (generation, pasted) = self.paste().key.take()?;
+        (private_key(nsec)? == pasted).then_some(generation)
+    }
+
+    /// The form is left without a sign-in: the generation to clear a pasted key by.
+    pub fn left(&self) -> Option<Generation> {
+        let mut paste = self.paste();
+        paste.began = None;
+        paste.key.take().map(|(generation, _)| generation)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
 
     use super::*;
+
+    const NSEC: &str = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+
+    /// A clipboard the key was just copied to, and a form it is pasted into.
+    fn pasted(text: &str) -> (InMemory, PastedKeys, Generation) {
+        let (pasteboard, pastes) = (InMemory::default(), PastedKeys::default());
+        pasteboard.copy(NSEC);
+        let generation = capture(&pasteboard);
+        pastes.began(Some(&pasteboard));
+        pastes.made(text);
+        (pasteboard, pastes, generation)
+    }
+
+    #[test]
+    fn a_pasted_key_is_cleared_by_after_the_sign_in_that_used_it() {
+        let (_, pastes, generation) = pasted(&format!(" {NSEC}\n"));
+        assert_eq!(pastes.used_for(&NSEC.to_uppercase()), Some(generation));
+        // Once.
+        assert_eq!(pastes.used_for(NSEC), None);
+        assert_eq!(pastes.left(), None);
+    }
+
+    #[test]
+    fn a_key_that_was_edited_since_the_paste_is_not_the_clipboard_s() {
+        use nostr::prelude::{Keys, ToBech32};
+        let other = Keys::generate().secret_key().to_bech32().expect("a key");
+        assert!(private_key(&other).is_some());
+        let (_, pastes, _) = pasted(NSEC);
+        assert_eq!(pastes.used_for(&other), None);
+        // The paste is used up all the same.
+        assert_eq!(pastes.used_for(NSEC), None);
+    }
+
+    #[test]
+    fn a_paste_of_something_else_leaves_nothing_to_clear_by() {
+        let (_, pastes, _) = pasted("hello");
+        assert_eq!(pastes.used_for(NSEC), None);
+        // A later paste replaces an earlier one, also with nothing.
+        let (pasteboard, pastes, _) = pasted(NSEC);
+        pastes.began(Some(&pasteboard));
+        pastes.made("hello");
+        assert_eq!(pastes.left(), None);
+    }
+
+    #[test]
+    fn only_the_change_a_paste_made_is_its_text() {
+        let (pasteboard, pastes) = (InMemory::default(), PastedKeys::default());
+        // Typed, not pasted.
+        pastes.made(NSEC);
+        assert_eq!(pastes.used_for(NSEC), None);
+        // Pasted, and typed on after it.
+        pasteboard.copy(NSEC);
+        pastes.began(Some(&pasteboard));
+        pastes.made(NSEC);
+        pastes.made("hello");
+        assert_eq!(pastes.left(), Some(capture(&pasteboard)));
+    }
+
+    #[test]
+    fn leaving_the_form_clears_by_the_paste_and_nothing_without_a_count_of_changes() {
+        let (_, pastes, generation) = pasted(NSEC);
+        assert_eq!(pastes.left(), Some(generation));
+        assert_eq!(pastes.left(), None);
+        let nowhere = PastedKeys::default();
+        nowhere.began(None::<&InMemory>);
+        nowhere.made(NSEC);
+        assert_eq!(nowhere.used_for(NSEC), None);
+    }
 
     /// `InMemorySensitivePasteboard`: never the system's, whose contents are the user's.
     #[derive(Default)]

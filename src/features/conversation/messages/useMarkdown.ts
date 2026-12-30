@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/MarkdownTimestampRefresh.swift
 // The Markdown of a message for now, for this language and for the names that are known.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { ConversationIdentity, MarkdownDocument } from "../../../backend/backend";
+import type { ConversationIdentity, MessageBody } from "../../../backend/backend";
 import { useLanguage, useT } from "../../../i18n";
 import { useNicknames } from "../../profile/nicknames";
 import { currentDevice, subscribeDevice } from "./device";
@@ -22,7 +22,7 @@ export function useDisplayLocale(): string {
 }
 
 export function useMarkdown(
-  document: MarkdownDocument,
+  body: MessageBody,
   identities: Identities,
 ): BuiltMarkdown & { context: BuildContext } {
   const t = useT();
@@ -35,7 +35,7 @@ export function useMarkdown(
     // The device: moments are written in its time zone. The nicknames: people who are mentioned have them.
     [now, locale, device, identities, nicknames, t],
   );
-  const built = useMemo(() => buildMarkdown(document, context), [document, context]);
+  const built = useMemo(() => buildMarkdown(body, context), [body, context]);
 
   const { relativeSeconds, hasMoments } = built;
   useEffect(() => {

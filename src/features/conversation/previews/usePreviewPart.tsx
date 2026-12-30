@@ -8,7 +8,6 @@ import type { TimelineMessageRecord } from "../../../backend/backend";
 import { ChatThingPart, linkToThing, useWallBackend } from "../../wall/WallSection";
 import { PreviewCards } from "./PreviewCards";
 import { useLinkPreviewSettings } from "./settings";
-import { previewLinks, previewReference } from "./targets";
 
 /** Whether a message can have cards at all: text, and nothing deleted or sent as a file. */
 export function mayPreview(row: TimelineMessageRecord): boolean {
@@ -21,8 +20,7 @@ export function usePreviewPart(scopeId: string | null, blocked: ReadonlySet<stri
   return useCallback(
     (row: TimelineMessageRecord) => {
       if (!enabled || scopeId === null || !mayPreview(row)) return null;
-      const links = previewLinks(row.contentTokens);
-      const reference = previewReference(row.contentTokens);
+      const { previewLinks: links, previewReference: reference } = row.body;
       if (links.length === 0 && reference === null) return null;
       // Not in the app yet, as `wall` is null there (docs/wall-plan.md).
       const thing = wall && linkToThing(links);

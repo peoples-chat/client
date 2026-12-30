@@ -48,8 +48,8 @@ Events: `desktopNotificationDue { presentation }`, `desktopNotificationOpened {}
   already (the last 256 are remembered, as on a Mac); an account whose notifications are off or cannot be read; an archived chat; an
   invitation not yet accepted, except the invitation itself; a chat whose mode holds it back (`notify/`); the chat on screen
   while the window has the focus. A chat whose state cannot be read rings with the generic words. Messages of one chat within
-  two seconds become one notification that counts them (`notify/batch.rs`). The page words it, with the receiving account's
-  nickname for the sender, and gives it back.
+  two seconds become one notification that counts them (`notify/batch.rs`). The core names the sender by the receiving
+  account's nickname for them first; the page words it and gives it back.
 - **A click** brings the window to the front and opens the chat on its account, at its message. A click that comes while the
   app starts or is locked waits for the chats; a newer one replaces it. An account that is not signed in here gets "This
   notification is for an account or chat that is no longer available."
@@ -78,7 +78,7 @@ Events: `desktopNotificationDue { presentation }`, `desktopNotificationOpened {}
 
 d-settings (2.1.8, design audit P12), on Privacy under App security. White Noise's Mac app has no lock (its
 `PrivacySecuritySettingsView.swift` leaves App Security out); this is the phone's lock (`plugins/phone/README.md`) with the
-computer's own prompt, in `src-tauri/src/desktop/owner.rs` behind `lockCapability` and `authenticateOwner`.
+computer's own prompt, in `src-tauri/src/desktop/owner.rs` behind `lockCapability` and the lock's commands.
 
 - **A Mac:** LocalAuthentication's `deviceOwnerAuthentication`: Touch ID or a paired watch where there is one, else the login
   password. No entitlement or Info.plist entry is needed.

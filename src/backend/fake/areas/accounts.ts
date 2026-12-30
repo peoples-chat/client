@@ -4,11 +4,11 @@ import type { AccountAttention, ChannelId, CommandError, LocalCleanupReport, Run
 import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { newKeys, npub } from "../fixtures";
-import { fakeProtectedKey } from "./key_export";
+import { fakeProtectedKey, tooShort } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
-export const accounts = (({ accounts: state, runtime, subscriptions }: FakeContext) => {
+export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   /** As a lease of the runtime, which comes back from the background for what the user asked for. */
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
@@ -17,6 +17,16 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
     return answer();
   };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
+  /**
+   * As the core: the files pictures were cut from go with any account, the groups' too, its names for others and what it
+   * deleted for itself.
+   */
+  const gone = (accountIdHex: string) => {
+    state.remove(accountIdHex);
+    kept.originals.clear();
+    kept.names.delete(accountIdHex.toLowerCase());
+    kept.hidden.delete(accountIdHex.toLowerCase());
+  };
 
   const add = (displayName: string | null) => {
     const used = new Set(state.list().accounts.map((account) => account.accountIdHex));
@@ -79,13 +89,13 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
           ? null
           : { keyPackagesDeleted: 1, keyPackageFailures: [], localCleanup: cleaned };
         state.change(account.accountIdHex, { signedOut: true, running: false });
-        return ok({ outcome, next: state.finish() });
+        return ok({ signedOut: true, outcome, next: state.finish() });
       }),
     removeAccount: async (accountRef: string) =>
       whileOpen(() => {
         const account = state.find(accountRef);
         const wiped = account && (!account.signedOut || account.unlinked);
-        if (account) state.remove(account.accountIdHex);
+        if (account) gone(account.accountIdHex);
         return ok({
           removed: true,
           outcome: wiped
@@ -105,13 +115,22 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
     removeAccountLocally: async (accountRef: string) =>
       whileOpen(() => {
         const account = state.find(accountRef);
-        if (account) state.remove(account.accountIdHex);
+        if (account) gone(account.accountIdHex);
         return ok({ removed: true, outcome: null, next: state.finish() });
       }),
+    // As the core: owed from the erase's start until the page says its own storage is empty too.
+    appDataErasurePending: async () => kept.erasing,
+    finishAppDataErasure: async () => {
+      kept.erasing = false;
+    },
     eraseAppData: async () => {
+      kept.erasing = true;
       // As the back end, which starts a runtime that failed: it needs one to remove the accounts.
       if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
-      for (const account of state.list().accounts) state.remove(account.accountIdHex);
+      for (const account of state.list().accounts) gone(account.accountIdHex);
+      kept.names.clear();
+      kept.hidden.clear();
+      for (const reset of erased) reset();
       return ok(state.finish());
     },
     revealNsec: async (accountRef: string) =>
@@ -119,8 +138,7 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
     exportEncryptedSecretKey: async (accountRef: string, passphrase: string) =>
       whileOpen(() => {
         if (!state.find(accountRef)) return unknown(accountRef);
-        if (passphrase === "") return fail({ code: "EmptyPassphrase" });
-        return ok(fakeProtectedKey);
+        return tooShort(passphrase) ?? ok(fakeProtectedKey);
       }),
     openAccountAttention: async (channel: ChannelId) => {
       const signedIn = state.list().accounts.filter((account) => !account.signedOut);

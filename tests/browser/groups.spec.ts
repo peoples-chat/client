@@ -82,10 +82,10 @@ test("searching for people", async ({ page }, testInfo) => {
 });
 
 test("people who are loading, failed or none", async ({ page }, testInfo) => {
-  await openGroup(page, "hold=knownPeople");
+  await openGroup(page, "hold=contacts");
   await expect(sheet(page).getByTestId("loading-state")).toBeVisible();
   await shot(page, "people-loading", testInfo);
-  await openGroup(page, "fail=knownPeople:StorageBusy");
+  await openGroup(page, "fail=contacts:StorageBusy");
   await expect(sheet(page).getByTestId("people-load-failed")).toBeVisible();
   await fits(page);
   await shot(page, "people-failed", testInfo);

@@ -4,7 +4,7 @@
 // The people a picker lists for what is typed into it: those of the account's chats, those a search finds, or the one person
 // an identifier names. Another picker (a new group, new members) uses the same hook.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CachedIdentity, PersonProfile, RecipientResolution, UserSearchState } from "../../backend/backend";
+import type { PersonProfile, RecipientResolution, UserSearchState } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
@@ -17,9 +17,8 @@ import {
   SEARCH_DEBOUNCE_MS,
 } from "../../backend/people";
 import { followSubscription } from "../../backend/subscription";
-import { nicknameOf, useNicknames } from "../profile/nicknames";
-import { contactsFirst, identityPages } from "./contacts";
-import { browseState, type Distinction, identifierShape, profileName, referenceText, usableName } from "./identity";
+import { nicknameOf, shownName, useNicknames } from "../profile/nicknames";
+import { browseState, type Distinction, identifierShape } from "./identity";
 
 export interface Person {
   accountIdHex: string;
@@ -72,22 +71,17 @@ export function useFetchedProfiles(npubs: string[]): ReadonlyMap<string, PersonP
   return fetched;
 }
 
-/** The people of the account's chats and those it follows, contacts first. Follows that cannot be read leave the chats'. */
+/** The people of the account's chats and those it follows, in the core's order (`contacts`), contacts first. */
 function useDirectory(scopeId: string) {
   const { commands } = useBackend();
   const { state, reload } = useLoad(
     useCallback(async () => {
-      const [known, follows] = await Promise.all([
-        unwrap(commands.knownPeople(scopeId)),
-        unwrap(commands.accountFollows(scopeId)).catch((): string[] => []),
-      ]);
-      const identities = new Map<string, CachedIdentity>();
-      for (const page of identityPages(known, follows)) {
-        const answer = await commands.cachedIdentities(page).catch(() => null);
-        if (answer?.status !== "ok") continue;
-        for (const identity of answer.data) identities.set(identity.requestedId.toLowerCase(), identity);
-      }
-      return { people: contactsFirst(known, follows, identities), follows: new Set(follows.map((id) => id.toLowerCase())) };
+      const contacts = await unwrap(commands.contacts(scopeId));
+      const followed = contacts.filter((contact) => contact.followed);
+      return {
+        people: contacts.map(({ person }) => person),
+        follows: new Set(followed.map(({ person }) => person.accountIdHex.toLowerCase())),
+      };
     }, [commands, scopeId]),
   );
   const known = state.status === "ready" ? state.data.people : null;
@@ -108,7 +102,7 @@ function useDirectory(scopeId: string) {
           ...person,
           profile,
           pictureUrl: person.pictureUrl ?? fetched.get(person.accountIdHex)?.pictureUrl ?? null,
-          name: usableName(person.displayName) ?? profileName(profile),
+          name: person.displayName ?? fetched.get(person.accountIdHex)?.displayName ?? null,
         };
       }),
     [known, fetched],
@@ -125,7 +119,7 @@ function useIdentifier(text: string): { classified: Classified; retry: () => voi
   const { commands } = useBackend();
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{ key: string; answer: RecipientResolution }>();
-  const trimmed = referenceText(text);
+  const trimmed = text.trim();
   const shape = identifierShape(trimmed);
   const key = JSON.stringify([trimmed, attempt]);
 
@@ -235,8 +229,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
       accountIdHex: candidate.accountIdHex,
       npub: candidate.npub,
       memberRef: candidate.npub,
-      name:
-        nicknameOf(candidate.accountIdHex) ?? known(candidate.accountIdHex)?.name ?? profileName(candidate.profile),
+      name: shownName(candidate.accountIdHex, known(candidate.accountIdHex)?.name ?? candidate.displayName),
       pictureUrl: known(candidate.accountIdHex)?.pictureUrl ?? candidate.pictureUrl,
       distinction: {
         address: candidate.profile?.nip05 ?? known(candidate.accountIdHex)?.profile?.nip05 ?? null,
@@ -267,7 +260,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
               accountIdHex: id,
               npub: member.npub,
               memberRef: member.memberRef,
-              name: nicknameOf(id) ?? known?.name ?? usableName(profile?.displayName) ?? profileName(profile?.profile),
+              name: shownName(id, known?.name ?? profile?.displayName),
               pictureUrl: known?.pictureUrl ?? profile?.pictureUrl ?? null,
               distinction: { address: declared ?? null, sharedChats: known?.sharedChatCount ?? 0 },
             },

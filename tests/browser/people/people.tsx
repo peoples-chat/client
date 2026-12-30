@@ -41,7 +41,10 @@ const manyPeople = (count: number) =>
   });
 
 const overrides: Partial<Commands> = {};
-if (known !== null) overrides.knownPeople = async () => ok(known === "none" ? [] : manyPeople(Number(known)));
+if (known !== null) {
+  const people = known === "none" ? [] : manyPeople(Number(known));
+  overrides.contacts = async () => ok(people.map((person) => ({ person, followed: false })));
+}
 if (search !== null) {
   overrides.openUserSearch = async (scopeId, _query, channel) =>
     backend.openSubscription(scopeId, channel, {
@@ -70,9 +73,13 @@ if (params.has("twins")) {
     const profile = person.profile && { ...person.profile, nip05: null };
     return { ...person, displayName: "Lars Bak", sharedChatCount: 2, profile };
   };
-  const real = backend.commands.knownPeople;
+  const { contacts, knownPeople } = backend.commands;
+  backend.commands.contacts = async (scopeId) => {
+    const answer = await contacts(scopeId);
+    return answer.status === "ok" ? ok(answer.data.map(({ person, followed }) => ({ person: twin(person), followed }))) : answer;
+  };
   backend.commands.knownPeople = async (scopeId) => {
-    const answer = await real(scopeId);
+    const answer = await knownPeople(scopeId);
     return answer.status === "ok" ? ok(answer.data.map(twin)) : answer;
   };
 }

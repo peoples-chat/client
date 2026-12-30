@@ -39,9 +39,18 @@ struct FakeReads {
     archived: Vec<&'static str>,
     chat_list_reads: RefCell<Vec<String>>,
     unreadable_lists: bool,
+    /// What an account calls somebody: the account's id, the person's, the name.
+    named: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 impl WakeReads for FakeReads {
+    fn nickname(&self, receiver_id_hex: &str, person_id_hex: &str) -> Option<String> {
+        let named = self.named.iter();
+        let mut given = named
+            .filter(|(owner, person, _)| (*owner, *person) == (receiver_id_hex, person_id_hex));
+        given.next().map(|(_, _, name)| (*name).to_owned())
+    }
+
     fn local_notifications_enabled(&self, account_ref: &str) -> Option<bool> {
         Some(!self.disabled.contains(&account_ref))
     }
@@ -106,6 +115,50 @@ fn a_wake_shows_what_the_device_s_preview_mode_allows() {
         NotificationText::NewEncryptedMessage,
         "generic by default"
     );
+}
+
+/// A wake has no page: the name the account gave the sender is read by the core (people/nicknames.rs).
+#[test]
+fn a_wake_names_the_sender_as_the_receiving_account_named_them() {
+    use crate::notify::{
+        fixtures::{ALICE, ME},
+        text::NotificationName,
+    };
+    let sender_of = |reads: &FakeReads| {
+        let collection = wake(vec![update("g1", "m1", 1)]);
+        let ServiceDecision::Decorate { primary, .. } = decide(
+            &collection,
+            &preferences(NotificationPreviewMode::SenderAndMessage, true),
+            reads,
+        ) else {
+            panic!("decorate");
+        };
+        match primary.body {
+            NotificationText::SenderSaid { sender, .. } => sender,
+            other => panic!("the sender said it: {other:?}"),
+        }
+    };
+    assert_eq!(
+        sender_of(&FakeReads::default()),
+        NotificationName::Name("Alice".into())
+    );
+    let named = FakeReads {
+        named: vec![(ME, ALICE, "Ali from work")],
+        ..Default::default()
+    };
+    assert_eq!(
+        sender_of(&named),
+        NotificationName::Name("Ali from work".into())
+    );
+    // Another account's name for her is not this account's.
+    let another = FakeReads {
+        named: vec![
+            (ALICE, ALICE, "Not mine"),
+            ("someone else", ALICE, "Theirs"),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(sender_of(&another), NotificationName::Name("Alice".into()));
 }
 
 #[test]

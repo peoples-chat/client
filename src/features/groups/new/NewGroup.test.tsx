@@ -230,8 +230,8 @@ describe("choosing people", () => {
       ...{ lastActivityAt: 0, directChatGroupIdHex: null, sharedChatCount: 1 },
     };
     show({
-      knownPeople: async () =>
-        broken ? { status: "error", error: { code: "StorageBusy", details: "" } } : ok([known]),
+      contacts: async () =>
+        broken ? { status: "error", error: { code: "StorageBusy", details: "" } } : ok([{ person: known, followed: false }]),
     });
     await open();
     await waitFor(() => expect(sheet().getByTestId("people-load-failed")).toBeTruthy());
@@ -255,9 +255,16 @@ describe("choosing people", () => {
         return person;
       });
     show({}, () => {
-      const real = backend.commands.knownPeople;
+      // The list's people, and what tells the chosen apart on the next step.
+      const { contacts, knownPeople } = backend.commands;
+      backend.commands.contacts = async (scopeId) => {
+        const answer = await contacts(scopeId);
+        if (answer.status !== "ok") return answer;
+        const people = twins(answer.data.map(({ person }) => person));
+        return ok(people.map((person, index) => ({ person, followed: answer.data[index]?.followed ?? false })));
+      };
       backend.commands.knownPeople = async (scopeId) => {
-        const answer = await real(scopeId);
+        const answer = await knownPeople(scopeId);
         return answer.status === "ok" ? ok(twins(answer.data)) : answer;
       };
     });
@@ -281,7 +288,7 @@ describe("choosing people", () => {
   });
 
   it("says how to add the first person", async () => {
-    show({ knownPeople: async () => ok([]) });
+    show({ contacts: async () => ok([]) });
     await open();
     await waitFor(() => expect(sheet().getByText(/to add someone you haven't chatted with yet\.$/)).toBeTruthy());
   });

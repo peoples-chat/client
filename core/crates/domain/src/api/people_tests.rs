@@ -455,10 +455,14 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_keeps_the_rest_of_the_published_list() {
     let kit = Kit::new().await;
-    let follows = account_follows(kit.core(), kit.scope())
-        .await
-        .expect("read");
-    assert!(follows.is_empty());
+    // Who is followed, as the page reads it: in `contacts`.
+    let followed = || async {
+        let listed = contacts(kit.core(), kit.scope()).await.expect("read");
+        let ids = listed.into_iter().filter(|contact| contact.followed);
+        ids.map(|contact| contact.person.account_id_hex)
+            .collect::<Vec<_>>()
+    };
+    assert!(followed().await.is_empty());
     let following = |person: &str| is_following(kit.core(), kit.scope(), person.to_owned());
     assert_eq!(following(STRANGER).await, Ok(false));
     assert_eq!(code(following("nobody").await), "InvalidIdentity");
@@ -484,8 +488,52 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
     let left = unfollow_user(kit.core(), kit.scope(), STRANGER.into());
     assert_eq!(left.await, Ok(vec![other.to_owned()]));
     assert_eq!(following(STRANGER).await, Ok(false));
-    let read = account_follows(kit.core(), kit.scope());
-    assert_eq!(read.await, Ok(vec![other.to_owned()]));
+    assert_eq!(followed().await, [other.to_owned()]);
+}
+
+/// The page asks once for whom a picker lists, and gets them in order with the name each is shown under.
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_are_those_followed_first_and_then_the_rest_of_the_chats() {
+    let kit = Kit::new().await;
+    let runtime = kit.owner.lease().expect("lease").runtime.clone();
+    let listed = || async {
+        let contacts = contacts(kit.core(), kit.scope()).await.expect("read");
+        let row = |contact: &Contact| {
+            let person = &contact.person;
+            let name = person.display_name.clone();
+            (person.account_id_hex.clone(), name, contact.followed)
+        };
+        contacts.iter().map(row).collect::<Vec<_>>()
+    };
+    assert_eq!(listed().await, []);
+    // Bo and Cy are in a chat with the account; it follows Cy, and a stranger it has no chat with.
+    let bo = create(&kit.owner, kit.relay.url()).await.account_id_hex;
+    let cy = create(&kit.owner, kit.relay.url()).await.account_id_hex;
+    for (person, name) in [(&bo, "Bo"), (&cy, "Cy")] {
+        publish_user_profile(kit.core(), person.clone(), named(name))
+            .await
+            .expect("publish");
+    }
+    let members = [bo.clone(), cy.clone()];
+    let me = kit.me();
+    let club = runtime.create_group(&me, "Club", &members, None);
+    club.await.expect("create a group");
+    for person in [&cy, STRANGER] {
+        follow_user(kit.core(), kit.scope(), person.to_owned())
+            .await
+            .expect("follow");
+    }
+    assert_eq!(
+        listed().await,
+        [
+            (cy, Some("Cy".to_owned()), true),
+            (STRANGER.to_owned(), None, true),
+            (bo, Some("Bo".to_owned()), false),
+        ]
+    );
+    kit.core.session().deactivate().await;
+    let closed = contacts(kit.core(), kit.scope()).await;
+    assert_eq!(code(closed), "scopeClosed");
 }
 
 #[tokio::test(flavor = "multi_thread")]

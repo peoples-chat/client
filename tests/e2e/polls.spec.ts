@@ -13,8 +13,9 @@ test("a poll: asked by Alice, answered by both, and a changed vote", async ({ al
 
   await test.step("Alice asks", async () => {
     // The poll composer is under the composer's +, which White Noise offers only where the group takes media
-    // (ComposerBar.swift, mediaAvailability); the tests' apps have no media server (docs/e2e.md). So the poll is sent
-    // with the command the composer's Send calls, and everything after it on the screens.
+    // (ComposerBar.swift, mediaAvailability); when this was written the tests' apps had no media server
+    // (docs/e2e.md). So the poll is sent with the command the composer's Send calls, and everything after it on the
+    // screens.
     await expect(alice.page.getByTestId("attach-button")).toBeVisible();
     await command(alice, "create_poll", {
       scopeId: await scopeOf(alice),

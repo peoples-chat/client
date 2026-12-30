@@ -72,14 +72,12 @@ afterEach(() => {
 describe("while calls are off on this device (#508)", () => {
   beforeEach(() => setCallsEnabled(false));
 
-  it("are off until turned on, and kept on the device", () => {
-    localStorage.clear();
+  it("are off until turned on", () => {
     expect(callsEnabled()).toBe(false);
     setCallsEnabled(true);
-    expect(localStorage.getItem("calls.enabled")).toBe("true");
     expect(callsEnabled()).toBe(true);
     setCallsEnabled(false);
-    expect(localStorage.getItem("calls.enabled")).toBeNull();
+    expect(callsEnabled()).toBe(false);
   });
 
   it("the section says so in place of the log, without New call, on a phone and a computer", async () => {
@@ -318,7 +316,7 @@ describe("New call", () => {
     fireEvent.change(field, { target: { value: "bo@example.com" } });
     await waitFor(() => expect(backend.calls("resolveRecipient")).toEqual([["bo@example.com"]]));
     fireEvent.change(field, { target: { value: `https://on.peoples.chat/${ana.npub}` } });
-    await waitFor(() => expect(backend.calls("resolveRecipient").at(-1)).toEqual([ana.npub]));
+    await waitFor(() => expect(backend.calls("resolveRecipient").at(-1)).toEqual([`https://on.peoples.chat/${ana.npub}`]));
     await waitFor(() => expect(within(sheet).queryByRole("list", { name: "Contacts" })).toBeNull());
     fireEvent.click(await within(sheet).findByTestId(`person-${ana.accountIdHex}`));
     await waitFor(() => expect(backend.calls("startCall")).toHaveLength(1));

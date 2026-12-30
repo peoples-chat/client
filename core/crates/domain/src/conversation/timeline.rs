@@ -11,7 +11,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    markdown::{MarkdownDocument, markdown_content_tokens},
+    markdown::{MessageBody, message_body},
     media::{MediaAttachmentOutcome, timeline_media_outcomes},
 };
 use crate::{
@@ -103,7 +103,8 @@ pub struct TimelineReplyPreview {
     pub reply_to_message_id_hex: Option<String>,
     pub sender: String,
     pub plaintext: String,
-    pub content_tokens: MarkdownDocument,
+    /// What a bubble draws of the text.
+    pub body: MessageBody,
     #[specta(type = u32)]
     pub kind: u64,
     pub sticker: Option<StickerRef>,
@@ -119,7 +120,7 @@ redact!(TimelineReplyPreview);
 impl From<app::TimelineReplyPreview> for TimelineReplyPreview {
     fn from(value: app::TimelineReplyPreview) -> Self {
         Self {
-            content_tokens: markdown_content_tokens(value.kind, &value.tags, &value.plaintext),
+            body: message_body(value.kind, &value.tags, &value.plaintext),
             media: timeline_media_outcomes(value.media.as_ref(), value.source_epoch),
             sticker: native_sticker(value.kind, &value.tags, value.deleted).map(presented_sticker),
             message_id_hex: value.message_id_hex,
@@ -241,7 +242,8 @@ pub struct TimelineMessageRecord {
     pub sender: String,
     /// The text after the accepted edits, with its Markdown.
     pub plaintext: String,
-    pub content_tokens: MarkdownDocument,
+    /// What a bubble draws of the text: made safe, bounded, and each link with what pressing it does.
+    pub body: MessageBody,
     #[specta(type = u32)]
     pub kind: u64,
     /// Of a custom event all tags, of a chat message the `emoji` tags, else none.
@@ -318,7 +320,7 @@ pub(super) fn custom_tags(row: &app::TimelineMessageRecord) -> Cow<'_, [Vec<Stri
 pub(super) fn presented(
     row: &app::TimelineMessageRecord,
     trusted: bool,
-    content_tokens: MarkdownDocument,
+    body: MessageBody,
     sticker: Option<app::AppStickerRef>,
 ) -> TimelineMessageRecord {
     TimelineMessageRecord {
@@ -334,7 +336,7 @@ pub(super) fn presented(
         group_id_hex: row.group_id_hex.clone(),
         sender: row.sender.clone(),
         plaintext: row.plaintext.clone(),
-        content_tokens,
+        body,
         kind: row.kind,
         tags: message_tags(custom_tags(row).into_owned()),
         sticker: sticker.map(presented_sticker),
@@ -358,8 +360,8 @@ pub(super) fn presented(
 
 /// A row outside a window. Nothing vouches for what it says of the group's changes, as a window's page does.
 pub fn timeline_record(row: &app::TimelineMessageRecord) -> TimelineMessageRecord {
-    let tokens = markdown_content_tokens(row.kind, &row.tags, &row.plaintext);
-    presented(row, false, tokens, sticker(row))
+    let body = message_body(row.kind, &row.tags, &row.plaintext);
+    presented(row, false, body, sticker(row))
 }
 
 #[cfg(test)]

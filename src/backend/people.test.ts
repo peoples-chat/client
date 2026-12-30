@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The people area: the fake, which answers as core/crates/domain/src/chats/people/ does, and the helpers for lists and pictures.
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { AvatarAsset, RecipientResolution, UserSearchResult, UserSearchState } from "./backend";
+import type { AvatarAsset, Commands, RecipientResolution, UserSearchResult, UserSearchState } from "./backend";
 import { unwrap } from "./call";
 import { createFakeBackend, type FakeBackend, fail, fakePeople } from "./fake";
 import {
@@ -190,6 +190,10 @@ describe("profiles", () => {
 });
 
 describe("follows", () => {
+  /** Who the account follows, as the page reads it: in `contacts`. */
+  const followedIn = async (commands: Commands, scopeId: string) =>
+    (await unwrap(commands.contacts(scopeId))).flatMap(({ followed, person }) => (followed ? [person.accountIdHex] : []));
+
   it("answer with everybody who is followed afterwards", async () => {
     const { backend, scopeId } = await active();
     const { commands } = backend;
@@ -199,7 +203,7 @@ describe("follows", () => {
     const both = await unwrap(commands.followUser(scopeId, cleo.npub));
     expect(both).toEqual([bo.accountIdHex, cleo.accountIdHex].sort());
     expect(await unwrap(commands.unfollowUser(scopeId, bo.npub))).toEqual([cleo.accountIdHex]);
-    expect(await unwrap(commands.accountFollows(scopeId))).toEqual([cleo.accountIdHex]);
+    expect(await followedIn(commands, scopeId)).toEqual([cleo.accountIdHex]);
     backend.fail("followUser", { code: "FollowListUnavailable" });
     expect(await commands.followUser(scopeId, bo.npub)).toEqual(fail({ code: "FollowListUnavailable" }));
   });
@@ -208,8 +212,8 @@ describe("follows", () => {
     const { backend, scopeId } = await active();
     await backend.commands.followUser(scopeId, bo.npub);
     const other = await unwrap(backend.commands.activateAccountScope(cleo.accountIdHex));
-    expect(await unwrap(backend.commands.accountFollows(other.scopeId))).toEqual([]);
-    expect(await backend.commands.accountFollows(scopeId)).toMatchObject({ error: { code: "scopeClosed" } });
+    expect(await followedIn(backend.commands, other.scopeId)).toEqual([]);
+    expect(await backend.commands.contacts(scopeId)).toMatchObject({ error: { code: "scopeClosed" } });
   });
 
   it("are checked for who can be invited, page by page", async () => {
@@ -284,6 +288,7 @@ describe("a list of people", () => {
     directChatGroupIdHex: null,
     sharedChatCount: 0,
     profile: null,
+    displayName: null,
     pictureUrl: null,
     searchRadius: null,
     isFollowedBySearcher: false,
@@ -343,6 +348,7 @@ describe("a list of people", () => {
       npub: "npub1",
       radius: 255,
       isFollowedBySearcher: false,
+      displayName: null,
       matchedField: "name",
       matchQuality: "exact",
       profile: null,

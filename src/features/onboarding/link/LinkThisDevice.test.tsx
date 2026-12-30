@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedApp } from "../../../app/ConnectedApp";
 import type { CodeLinkState } from "../../../backend/backend";
+import { changeDeviceSettings } from "../../../backend/deviceSettings";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePhone, fakeSignIn } from "../../../backend/fake";
 import {
   fakeCheckEmoji,
@@ -13,14 +14,13 @@ import {
   fakeSourceCode,
   fakeTargetCode,
 } from "../../../backend/fake/areas/linking";
-import { acceptedTermsKey } from "../terms";
 
 let backend: FakeBackend;
 const timing = { ...fakeLinkTiming };
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem(acceptedTermsKey, "true");
+  void changeDeviceSettings({ acceptedTerms: true });
 });
 
 afterEach(() => {

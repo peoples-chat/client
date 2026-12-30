@@ -20,6 +20,7 @@ import { lifecycle } from "./lifecycle";
 import { link_previews } from "./link_previews";
 import { linking } from "./linking";
 import { local_notifications } from "./local_notifications";
+import { lock } from "./lock";
 import { media_read } from "./media_read";
 import { media_write } from "./media_write";
 import { messages } from "./messages";
@@ -34,6 +35,7 @@ import { polls } from "./polls";
 import { radio } from "./radio";
 import { safety } from "./safety";
 import { search } from "./search";
+import { settings } from "./settings";
 import { share } from "./share";
 import { stickers } from "./stickers";
 import { storage } from "./storage";
@@ -60,6 +62,7 @@ const areas = {
   link_previews,
   linking,
   local_notifications,
+  lock,
   media_read,
   media_write,
   messages,
@@ -74,6 +77,7 @@ const areas = {
   radio,
   safety,
   search,
+  settings,
   share,
   stickers,
   storage,

@@ -185,11 +185,6 @@ test.describe("in the app", () => {
           timeline: {
             sender,
             plaintext: "The mast is finally up.",
-            contentTokens: {
-              blocks: [{ type: "paragraph", inlines: [{ type: "text", content: "The mast is finally up." }] }],
-              truncated: false,
-              blankLinesBefore: [0],
-            },
             media: [
               {
                 type: "accepted",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-linux/tests/app/thread_send_test.odin and the behaviour of whitenoise-linux/app/threads.odin: a thread is
 // opened, read, answered, nested and left, in the app as it mounts a conversation, on the fake back end.
+import { plainMessageBody } from "../messages/plainBody";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,11 +20,7 @@ const club = seedChats(self).find(({ row }) => row.title === "Book club")?.row.g
 let backend: FakeBackend;
 let app: AppContextValue;
 
-const tokens = (content: string) => ({
-  blocks: [{ type: "paragraph" as const, inlines: [{ type: "text" as const, content }] }],
-  truncated: false,
-  blankLinesBefore: [0],
-});
+const tokens = plainMessageBody;
 
 async function show() {
   backend = createFakeBackend();
@@ -58,7 +55,7 @@ function receive(text: string, thread: { root: string; parent: string } | null =
         sender,
         ...(sender === self && { direction: "sent" }),
         plaintext: text,
-        contentTokens: tokens(text),
+        body: tokens(text),
         ...(thread && {
           kind: 1111,
           thread: { rootMessageIdHex: thread.root, parentMessageIdHex: thread.parent },

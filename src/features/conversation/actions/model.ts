@@ -2,26 +2,25 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (editMessage,
 // deleteMessageForMe, deleteMessageForEveryone, performReaction)
 // What is done to the messages of an open conversation. It shows at once, and is taken back when MDK refuses it.
-import type { Backend, ConversationMessage, MarkdownDocument, TimelineMessageRecord } from "../../../backend/backend";
+import type { Backend, ConversationMessage, MessageBody, TimelineMessageRecord } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { isScopeClosed, newToken } from "../composer/model";
-import { hiddenMessages, hideMessage } from "./hiddenMessages";
 import { addRecentReaction } from "./quickReactions";
 import { canRemoveAlone, isEmptyChange, noChange, ownEmojis, type ReactionChange, unconfirmed, withChange } from "./reactions";
 import { canEdit, deleteCapability, editedText, pendingEditToken, type Viewer } from "./rules";
 
 export interface PendingEdit {
   text: string;
-  tokens: MarkdownDocument;
+  body: MessageBody;
   /** The latest edit MDK's row had then. */
   after: string | null;
 }
 
 export interface ActionState {
-  /** Deleted for the user only. */
+  /** Deleted for the user only, until the window leaves them out: the core keeps them (conversation/hidden.rs). */
   hidden: ReadonlySet<string>;
   /** Being deleted for everyone. */
   deleting: ReadonlySet<string>;
@@ -44,7 +43,7 @@ type Pending = { type: "add"; emoji: string } | { type: "removeAll" };
 export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHex, window, viewer }: ActionPlace) {
   const { commands } = backend;
   let state: ActionState = {
-    hidden: hiddenMessages(ownAccountIdHex, groupIdHex),
+    hidden: new Set(),
     deleting: new Set(),
     edits: new Map(),
     reactions: new Map(),
@@ -198,17 +197,22 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
     capability,
     reactionsOf,
 
-    /** Here only: nothing is published. `found`: the row, looked up, of a message that is not loaded. */
-    deleteForMe(id: string, found?: TimelineMessageRecord): boolean {
+    /**
+     * Here only: nothing is published. It goes at once, and the core leaves it out of the window, the search and the
+     * gallery from then on. `found`: the row, looked up, of a message that is not loaded.
+     */
+    async deleteForMe(id: string, found?: TimelineMessageRecord): Promise<boolean> {
       const row = rowOf(id) ?? lookedUp(id, found);
       if (!row || !capability(row).forMe) return false;
-      const hidden = hideMessage(ownAccountIdHex, groupIdHex, id);
-      if (!hidden.has(id)) {
-        toasts.error({ title: t("messageActions.delete-failed") });
+      set({ hidden: new Set(state.hidden).add(id) });
+      try {
+        await unwrap(commands.hideMessage(scopeId, groupIdHex, id));
+        return true;
+      } catch (error) {
+        set({ hidden: without(state.hidden, id) });
+        failed(t("messageActions.delete-failed"), error);
         return false;
       }
-      set({ hidden });
-      return true;
     },
 
     async deleteForEveryone(id: string, found?: TimelineMessageRecord): Promise<boolean> {
@@ -225,13 +229,13 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
       }
     },
 
-    /** Answers whether the message has this text now. `tokens` show it until MDK's row does. */
-    async edit(id: string, text: string, tokens: MarkdownDocument): Promise<boolean> {
+    /** Answers whether the message has this text now. `body` shows it until MDK's row does. */
+    async edit(id: string, text: string, body: MessageBody): Promise<boolean> {
       const row = rowOf(id);
       const outgoing = editedText(text);
       if (!row || outgoing === null || state.deleting.has(id) || !canEdit(row, viewer())) return false;
       if (outgoing === row.plaintext) return true;
-      setEdit(id, { text: outgoing, tokens, after: row.edit?.latestEditMessageIdHex ?? null });
+      setEdit(id, { text: outgoing, body, after: row.edit?.latestEditMessageIdHex ?? null });
       const token = pendingEditToken(row, ownAccountIdHex);
       try {
         if (token === null) await unwrap(commands.editMessage(scopeId, groupIdHex, id, outgoing));
@@ -280,7 +284,7 @@ export function withActions(window: ConversationState, state: ActionState, own: 
           ...timeline,
           ...(edit && {
             plaintext: edit.text,
-            contentTokens: edit.tokens,
+            body: edit.body,
             // It says "Edited", and has no history yet.
             edit: timeline.edit ?? { editCount: 0, latestEditMessageIdHex: "", editedAt: 0 },
           }),

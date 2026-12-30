@@ -480,20 +480,20 @@ out by accident. No Play in-app updates (the same answer): Play updates the app.
 
 ## End-to-end tests
 
-`npm run test:e2e` runs two apps against a relay on the runner ([e2e.md](../e2e.md)). It is not part of `npm run verify`:
-a cold run builds the app twice over (with and without the test-only dependencies) and takes about twenty minutes, a warm
-one a few. A proposal for CI, not installed (`.github/` is guarded): a job of its own, beside the others, so that a slow or
-failed run holds up no build.
+`npm run test:e2e` runs two apps against a relay on the runner ([e2e.md](../e2e.md)). It is not part of `npm run verify`.
+Each app is a dev host, which is the core in a program of its own: the run builds the dev host, the relay and the front
+end, and no app. A proposal for CI, not installed (`.github/` is guarded): a job of its own, beside the others, so that a
+slow or failed run holds up no build.
 
 ```yaml
 e2e:
-  runs-on: macos-latest # or ubuntu-24.04 with the packages of desktop.md and `xvfb-run -a npm run test:e2e`
+  runs-on: ubuntu-24.04 # with the packages the `rust` job of verify-noise.yml installs
   timeout-minutes: 45
   steps:
     - uses: actions/checkout@v6 # pinned as the other jobs
     - run: scripts/install-node.sh
     - run: npm ci && scripts/setup.sh
-    - uses: swatinem/rust-cache@v2 # pinned as the other jobs; keeps both builds
+    - uses: swatinem/rust-cache@v2 # pinned as the other jobs
       with: { workspaces: src-tauri }
     - run: npm run test:e2e
     - if: failure()
@@ -501,11 +501,15 @@ e2e:
       with: { name: e2e, path: .factory/e2e }
 ```
 
-- On Linux the app's window is hidden, but WebKitGTK still needs a display: `xvfb-run`, as `packaging/smoke.ts` does.
-- `.factory/e2e/` has each test's logs (the relay, each app) and Playwright's traces when one fails.
-- Nightly or on `main` only is enough at first: a run per pull request costs the runner minutes of the build.
-- Packages are checked for the bridge by `packaging/smoke.ts`, which the Linux and Windows builds of
-  [desktop-builds.yml](desktop-builds.yml) run: a package whose program has it fails.
+- No display is needed: a dev host has no window, and the front end is in Playwright's own Chromium.
+- `.factory/e2e/` has each test's logs (the relay, each app, each page's console) and what each page showed when one
+  fails.
+- Nightly or on `main` only is enough at first.
+- This job was never run: it is written from the `rust` job and from what the run needs on a Mac.
+- Until 2026-12-30 the scenarios drove the whole app through a bridge that only a debug build with a feature of its
+  own had. That is gone from the code. `packaging/smoke.ts`, which the Linux and Windows builds of
+  [desktop-builds.yml](desktop-builds.yml) run, still fails a package whose program reads the bridge's variable, and
+  one that has the dev host in it.
 
 ## What was run
 

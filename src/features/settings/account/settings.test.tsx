@@ -7,20 +7,18 @@ import { App } from "../../../app/App";
 import { profileSelectionKey } from "../../../app/session";
 import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
+import { changeDeviceSettings, deviceSettings } from "../../../backend/deviceSettings";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone, fakeRemoteSignerStatus } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { unwrap } from "../../../backend/call";
-import { hiddenMessages, hideMessage } from "../../conversation/actions/hiddenMessages";
-import { storedNickname, storeNickname } from "../../profile/nicknames";
+import { storedNickname } from "../../profile/nicknames";
 import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
 import { backupOf, markBackedUp, markRealChat } from "./backup";
-import { erasurePendingKey } from "./exit";
-import { loadOriginal, saveOriginal } from "../../onboarding/originalPhoto";
 import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
@@ -276,15 +274,6 @@ describe("the profile page", () => {
     markRealChat(id(0));
     forgetAccount({ label: "emil", accountIdHex: id(0) });
     expect(backupOf(id(0))).toEqual({});
-  });
-
-  it("forgets the uncropped photos kept for re-cropping when the profile leaves the device, the groups' too", async () => {
-    const kept = { blob: new Blob(["uncropped"]), crop: { side: 200, zoom: 2, offset: { x: 0, y: 0 } }, src: null, pending: false };
-    await saveOriginal(id(0), kept);
-    await saveOriginal("group:abc", kept);
-    forgetAccount({ label: "emil", accountIdHex: id(0) });
-    expect(await loadOriginal(id(0))).toBeNull();
-    expect(await loadOriginal("group:abc")).toBeNull();
   });
 
   it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {
@@ -944,6 +933,32 @@ describe("the keys", () => {
     expect(screen.getByTestId("show-key-qr").textContent).toBe("Show as a QR code");
   });
 
+  it("take the shortest password from the core, and none is long enough before it said", async () => {
+    const gate = createFakeBackend({ limits: async () => ({ keyPasswordMinimum: 14 }) });
+    const held = gate.hold("limits");
+    await openKeys(1, { backend: gate });
+    type("password", "a password that is long");
+    expect(screen.getByTestId("password").getAttribute("placeholder")).toBeNull();
+    for (const button of ["save-key-file", "show-key-qr"]) expect(screen.getByTestId(button)).toHaveProperty("disabled", true);
+    held.release();
+    await waitFor(() => expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", false));
+    expect(screen.getByTestId("password").getAttribute("placeholder")).toBe("At least 14 characters");
+    type("password", "thirteen char");
+    expect(screen.getByText("Use at least 14 characters. You need it to open the copy.")).toBeTruthy();
+    expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", true);
+  });
+
+  it("say what the core says of a password it refuses", async () => {
+    const backend = await openKeys(1);
+    backend.fail("saveAccountKey", { code: "PassphraseTooShort", minimum: 16 });
+    type("password", "long enough for the page");
+    await waitFor(() => expect(screen.getByTestId("save-key-file")).toHaveProperty("disabled", false));
+    press("save-key-file");
+    expect((await screen.findByTestId("export-error")).textContent).toBe(
+      "Use at least 16 characters. You need it to open the copy.",
+    );
+  });
+
   it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openKeys(1);
     // "Profile key", not "account key", in the export's name and the file's name (#1051).
@@ -1122,6 +1137,7 @@ describe("signing out", () => {
       signOut: async () => ({
         status: "ok",
         data: {
+          signedOut: false,
           outcome: { keyPackagesDeleted: 0, keyPackageFailures: [], localCleanup: { completed: false, reason: "secret" } },
           next: { type: "stay" },
         },
@@ -1253,19 +1269,20 @@ describe("wiping", () => {
   });
 
   it("forgets what the app kept of the profile, and nothing of another profile", async () => {
-    const group = "ab".repeat(16);
     const contact = "cd".repeat(32);
+    const backend = createFakeBackend();
     for (const index of [0, 1]) {
-      hideMessage(id(index), group, "11".repeat(32));
-      storeNickname(`Name ${index}`, id(index), contact);
+      await backend.commands.setNickname(id(index), contact, `Name ${index}`);
       setDeveloperMode(id(index), true);
     }
-    await openSettings(2);
+    await openSettings(2, { backend });
+    await waitFor(() => expect(storedNickname(id(1), contact)).toBe("Name 1"));
     await fill("Emil Dahl");
     press("leave-confirm");
     await screen.findByTestId("profile-selection");
-    expect([0, 1].map((index) => hiddenMessages(id(index), group).size)).toEqual([0, 1]);
-    expect([0, 1].map((index) => storedNickname(id(index), contact))).toEqual([null, "Name 1"]);
+    // The names an account gave go with it in the core, and the page reads them again; what it deleted for itself too
+    // (identity/accounts/tests.rs).
+    await waitFor(() => expect([0, 1].map((index) => storedNickname(id(index), contact))).toEqual([null, "Name 1"]));
     expect([0, 1].map((index) => developerMode(id(index)))).toEqual([false, true]);
   });
 
@@ -1381,6 +1398,7 @@ describe("erasing everything", () => {
     localStorage.setItem("onboarding.acceptedTerms", "true");
     act(() => chatColourStore.set("plum"));
     act(() => textSizeStore.set(5));
+    await act(() => changeDeviceSettings({ callsEnabled: true, sendQuality: "high" }));
     press("erase-app-data");
     expect(screen.getByTestId("erase")).toHaveProperty("disabled", true);
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -1392,6 +1410,9 @@ describe("erasing everything", () => {
     expect(backend.calls("signOut")).toEqual([]);
     expect(backend.calls("removeAccount")).toEqual([]);
     expect(Object.keys(localStorage)).toEqual([]);
+    // The device's settings the core keeps are a new device's, here and there.
+    await waitFor(() => expect(deviceSettings()).toMatchObject({ callsEnabled: false, sendQuality: "standard" }));
+    expect(await backend.commands.deviceSettings()).toMatchObject({ callsEnabled: false, sendQuality: "standard" });
     // The chat colour and the text size are back to the design's, on the page too.
     expect(chatColourStore.get()).toBe("moss");
     expect(textSizeStore.get()).toBe(3);
@@ -1411,16 +1432,31 @@ describe("erasing everything", () => {
     );
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.getByTestId("erase-sheet")).toBeTruthy();
-    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+    // The core keeps that it was begun, and the web view nothing of it.
+    expect(await backend.commands.appDataErasurePending()).toBe(true);
+    expect(Object.keys(localStorage)).not.toContain("marmot.appDataErasurePending");
 
     cleanup();
-    const restarted = await open(2);
+    await open(2, { backend });
     expect(await screen.findByTestId("erase-failed")).toBeTruthy();
     expect(screen.queryByTestId("erase-input")).toBeNull();
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    expect(restarted.calls("eraseAppData")).toHaveLength(1);
-    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+    expect(backend.calls("eraseAppData")).toHaveLength(2);
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
+  });
+
+  it("is tried again after the update from 0.1.16, which kept in the web view that it was begun", async () => {
+    localStorage.setItem("marmot.appDataErasurePending", "true");
+    const backend = await open(2);
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(localStorage.getItem("marmot.appDataErasurePending")).toBeNull();
+    // Nothing else may begin while it is owed.
+    expect(screen.queryByTestId("erase-input")).toBeNull();
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect((await unwrap(backend.commands.listAccounts())).accounts).toEqual([]);
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
   });
 
   it("is offered with a read-only profile here too, and erases it", async () => {
@@ -1454,7 +1490,7 @@ describe("erasing everything", () => {
     press("erase");
     expect(await screen.findByTestId("erase-failed")).toBeTruthy();
     expect(localStorage.getItem(chatColourKey)).toBeNull();
-    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+    expect(await backend.commands.appDataErasurePending()).toBe(true);
 
     cleanup();
     broken = false;
@@ -1463,7 +1499,7 @@ describe("erasing everything", () => {
     expect(screen.getByTestId("erase").textContent).toBe("Retry");
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+    await waitFor(async () => expect(await backend.commands.appDataErasurePending()).toBe(false));
   });
 
   it("can be thought better of", async () => {
@@ -1472,7 +1508,7 @@ describe("erasing everything", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("erase-sheet")).toBeNull();
     expect(backend.calls("eraseAppData")).toEqual([]);
-    expect(localStorage.getItem(erasurePendingKey)).toBeNull();
+    expect(await backend.commands.appDataErasurePending()).toBe(false);
   });
 });
 

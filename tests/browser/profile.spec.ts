@@ -101,10 +101,8 @@ test("a nickname, with the keyboard", async ({ page }, testInfo) => {
   await shot(page, "nickname-edit", testInfo);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("profile-sheet")).toBeVisible();
-  // It is kept, and shown in the list.
-  await page.keyboard.press("Escape");
-  await page.reload();
-  await expect(page.getByTestId("profile-name")).toHaveText("Mor");
+  // It is shown in the list. That it is kept over a restart is the core's (core/crates/domain/src/chats/people/
+  // nicknames.rs): a page that is loaded again has a new fake.
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chats").getByText("Mor", { exact: true })).toBeVisible();
   await shot(page, "nickname-in-list", testInfo);

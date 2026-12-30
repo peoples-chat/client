@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "../../app/context";
 import { BackendProvider } from "../../backend/context";
+import { followDeviceSettings } from "../../backend/deviceSettings";
 import { createFakeBackend } from "../../backend/fake";
 import { createFakeWall } from "../../backend/fake/wall";
 import { mostUp, type WallPiece, wallKinds } from "../../backend/wall";
 import { backendAccounts } from "../settings/account/rules";
 import { DeveloperPage } from "../settings/system/DeveloperPage";
-import { setWallEnabled, wallEnabled, wallEnabledKey } from "./enabled";
+import { setWallEnabled, wallEnabled } from "./enabled";
 import { guess, linkIn, siteOf, sites } from "./links";
 import { pieceOf } from "./look";
 import { chatSize, dimensions, hang } from "./things";
@@ -93,20 +94,18 @@ describe("how it hangs", () => {
 });
 
 describe("the Developer tools toggle", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    setWallEnabled(false);
-  });
   afterEach(() => cleanup());
 
-  it("is off by default, and kept on the device", () => {
+  it("is off by default, and the core keeps it for the device", async () => {
+    const { commands } = createFakeBackend();
+    await followDeviceSettings(commands);
     expect(wallEnabled()).toBe(false);
     setWallEnabled(true);
-    expect(localStorage.getItem(wallEnabledKey)).toBe("true");
     expect(wallEnabled()).toBe(true);
+    await waitFor(async () => expect((await commands.deviceSettings()).wallEnabled).toBe(true));
     setWallEnabled(false);
-    expect(localStorage.getItem(wallEnabledKey)).toBeNull();
     expect(wallEnabled()).toBe(false);
+    await waitFor(async () => expect((await commands.deviceSettings()).wallEnabled).toBe(false));
   });
 
   it("gates useWallBackend even when Backend.wall is present, and stays null without Backend.wall", () => {

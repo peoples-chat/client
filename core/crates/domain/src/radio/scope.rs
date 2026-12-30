@@ -24,8 +24,6 @@ use super::{
 };
 use crate::error::CommandError;
 use crate::notify::radio::{Receiver, radio_update};
-use crate::ports::CoreEvent;
-use crate::radio::notice::RadioContactInRange;
 use crate::runtime::OpenRuntime;
 use crate::scope::AccountScope;
 use crate::subscriptions::{Received, SubscriptionSource};
@@ -169,18 +167,16 @@ async fn open_path(
     let around = scope.around().clone();
     let connectivity = around.connectivity.clone();
     path.on_relays_back(Arc::new(move || connectivity.relays_returned()));
-    // A contact that comes within radio range while the internet is down, for those who asked (#1046).
-    let (owner, events) = (account.clone(), Arc::clone(&around.events));
-    path.on_contact_in_range(Arc::new(move |arrival| {
-        events.tell(CoreEvent::RadioContactInRange(RadioContactInRange::new(
-            &owner, arrival,
-        )));
-    }));
-    // A text that came over the radio is notified as a message, once; its relay copy is not (#1047).
     let receiver = Receiver {
         account_ref: scope.account().account_ref.clone(),
         account_id_hex: account.clone(),
     };
+    // A contact that comes within radio range while the internet is down, for those who asked (#1046).
+    let (owner, notices) = (receiver.clone(), Arc::clone(&around.notices));
+    path.on_contact_in_range(Arc::new(move |arrival| {
+        notices.contact_in_range(owner.clone(), arrival);
+    }));
+    // A text that came over the radio is notified as a message, once; its relay copy is not (#1047).
     let (names, notices) = (open.runtime.clone(), Arc::clone(&around.notices));
     path.on_text_received(Arc::new(move |received| {
         let sender_name = names.display_name_for_account_id(&received.sender);

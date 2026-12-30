@@ -70,7 +70,7 @@ test("Privacy has Messaging with the default timer, and no link previews (m-priv
   await sheet.getByTestId("default-timer-604800").click();
   await expect(sheet).toHaveCount(0);
   await expect(timer).toHaveText(/Default timer for new chats\s*7 days/);
-  expect(await page.evaluate(() => localStorage.getItem("chats.defaultTimerSeconds"))).toBe("604800");
+  expect(await calls(page, "setDeviceSettings")).toEqual([[{ defaultTimerSeconds: 604800 }]]);
 });
 
 test("Chats and storage: Chats, then Storage with one download chooser (m-storage)", async ({ page }, testInfo) => {
@@ -131,12 +131,13 @@ test("Keep muted chats archived: the chat list archives the muted chats", async 
   const toggle = page.getByTestId("keep-muted-archived");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(await page.evaluate(() => localStorage.getItem("chats.keepMutedArchived"))).toBe("true");
+  expect(await calls(page, "setDeviceSettings")).toEqual([[{ keepMutedArchived: true }]]);
   await fits(page);
   await shot(page, "storage-keep-muted-archived", testInfo);
 
-  // The choice is the device's: the chat list applies it when it shows the chats.
-  await page.goto(`/tests/browser/system-settings/index.html?${device(testInfo)}`);
+  // The choice is the device's, kept by the core: the chat list applies it.
+  if (isDesktop(testInfo)) await page.getByTestId("rail-chats").click();
+  else while (!(await page.getByTestId("chats").isVisible())) await page.locator('[data-testid$="back"]:visible').first().click();
   const neighbours = await page.evaluate(() => window.chats.Neighbours ?? "");
   await expect(page.getByTestId("chats")).toBeVisible();
   await expect.poll(() => calls(page, "setGroupArchived")).toEqual([[expect.any(String), neighbours, true]]);

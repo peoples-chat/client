@@ -16,7 +16,6 @@ import { usePhoneSystem } from "../lock/phoneSystem";
 import { ProfileScanner, useLeaveOnChat } from "../lock/scanner/Scanner";
 import { profileNpub } from "../conversation/messages/bech32";
 import { NewChatButton, type NewChatSheetProps } from "../people/NewChat";
-import { usableName } from "../people/identity";
 import { nameOf, short } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
 import { useShareText } from "../share/useShareText";
@@ -106,7 +105,7 @@ function MyCode({ account, mode }: { account: AccountItem; mode: HereMode }) {
   const person = state.status === "ready" ? state.data : null;
   const scopeId = scope.state.status === "ready" ? (scope.state.data?.scopeId ?? null) : null;
   const from = {
-    name: usableName(person?.profile?.displayName, person?.profile?.name) ?? nameOf(account),
+    name: person?.displayName ?? nameOf(account),
     publicKey: account.accountIdHex,
     src: scopeId === null ? null : profilePictureSrc(backend, scopeId, person?.pictureUrl ?? null),
   };

@@ -16,6 +16,8 @@ export type Answer<Name extends CommandName> =
 export interface Intercept {
   /** The arguments of every call of a command, in order, also of those that wait, fail or are refused. */
   calls<Name extends CommandName>(name: Name): Parameters<Commands[Name]>[];
+  /** What the calls of a command that came back answered, in the order they came back; not those that threw. */
+  answers<Name extends CommandName>(name: Name): Awaited<ReturnType<Commands[Name]>>[];
   /** Makes the calls of a command wait until `release()`. What they answer is decided after that. */
   hold(name: CommandName): Gate;
   /** Makes the next calls of a command answer with this error. Several are answered in order. */
@@ -32,6 +34,7 @@ export interface Intercept {
 /** `backend` with its commands intercepted. Everything else of it is as it was. */
 export function intercepted<Over extends Backend>(backend: Over): Over & Intercept {
   const calls = new Map<string, unknown[][]>();
+  const answers = new Map<string, unknown[]>();
   const gates = new Map<string, Gate>();
   const waiting = new Map<string, { answer: (command: Call, args: unknown[]) => unknown; times: number }[]>();
 
@@ -51,10 +54,15 @@ export function intercepted<Over extends Backend>(backend: Over): Over & Interce
         await gates.get(name)?.pass();
         const queue = waiting.get(name) ?? [];
         const first = queue[0];
-        if (!first) return (command as Call)(...args);
-        first.times -= 1;
-        if (first.times <= 0) queue.shift();
-        return first.answer(command as Call, args);
+        const answered = async () => {
+          if (!first) return (command as Call)(...args);
+          first.times -= 1;
+          if (first.times <= 0) queue.shift();
+          return first.answer(command as Call, args);
+        };
+        const answer = await answered();
+        answers.set(name, [...(answers.get(name) ?? []), answer]);
+        return answer;
       },
     ]),
   ) as unknown as Commands;
@@ -63,6 +71,7 @@ export function intercepted<Over extends Backend>(backend: Over): Over & Interce
     ...backend,
     commands,
     calls: <Name extends CommandName>(name: Name) => [...(calls.get(name) ?? [])] as Parameters<Commands[Name]>[],
+    answers: <Name extends CommandName>(name: Name) => [...(answers.get(name) ?? [])] as Awaited<ReturnType<Commands[Name]>>[],
     hold(name) {
       known(name);
       const gate = openGate();

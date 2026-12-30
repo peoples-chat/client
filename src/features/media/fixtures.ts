@@ -45,11 +45,6 @@ export function withMedia(sender: string, plaintext: string, ...references: (Med
       sender,
       direction: sender === self ? "sent" : "received",
       plaintext,
-      contentTokens: {
-        blocks: plaintext === "" ? [] : [{ type: "paragraph", inlines: [{ type: "text", content: plaintext }] }],
-        truncated: false,
-        blankLinesBefore: plaintext === "" ? [] : [0],
-      },
       media: references.map((reference, index) => ("type" in reference ? reference : accepted(reference, index))),
     },
   };

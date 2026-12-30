@@ -2,8 +2,10 @@
 // After whitenoise-ios: ContactNicknameTests, ProfileEditMetadataDraftTests, ProfileEditSaveTests, ProfileFollowTests,
 // QRCodeTests and ContentSanitizer's profileAddress.
 import jsQR from "jsqr";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserProfile } from "../../backend/backend";
+import { createFakeBackend } from "../../backend/fake";
 import { t } from "../../i18n";
 import { fakeChat } from "../chats/fixtures";
 import { presented } from "../../backend/fake/chats";
@@ -11,17 +13,15 @@ import { previewOf, titleOf } from "../chats/preview";
 import { mentionNames, nameOf } from "../conversation/messages/rules";
 import { npubOf } from "../conversation/messages/bech32";
 import {
-  clearNicknames,
-  nicknameKey,
+  followNicknames,
   nicknameOf,
   nicknameOwner,
-  nicknamesKey,
   setNickname,
   setNicknameAccounts,
   storedNickname,
-  storeNickname,
+  shownName,
+  useNicknames,
 } from "./nicknames";
-import { parseLink, scannedProfile } from "../lock/links";
 import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
 import { qrArt } from "./qrArt";
 import {
@@ -44,68 +44,88 @@ beforeEach(() => {
 });
 afterEach(() => setNicknameAccounts(null, []));
 
+// The names are the core's: that one is made safe, belongs to one account and one person, is removed by an empty one
+// and goes with its account is proved there (core/crates/domain/src/chats/people/nicknames.rs,
+// identity/accounts/tests.rs). Here: the page's copy of them.
 describe("a nickname", () => {
-  it("belongs to one account and one person, however their ids are written", () => {
-    expect(nicknameKey("  ABCDEF01  ", "\tFF00AA11\n")).toBe(nicknameKey("abcdef01", "ff00aa11"));
-    for (const [owner, contact] of [["", "ff"], ["  ", "ff"], ["ab", ""], ["ab", " \n"], ["aa:bb", "cc"], ["aa", "bb:cc"]]) {
-      expect(nicknameKey(owner as string, contact as string)).toBeNull();
-    }
-    storeNickname("Bestie", "owner-1", "contact-a");
-    expect(storedNickname("OWNER-1", "CONTACT-A")).toBe("Bestie");
+  it("is read from the core, for every account of this device", async () => {
+    const { commands } = createFakeBackend();
+    await commands.setNickname("OWNER-1", " Contact-A ", "Bestie");
+    expect(storedNickname("owner-1", "contact-a")).toBeNull();
+    await followNicknames(commands);
+    expect(storedNickname("OWNER-1", "CONTACT-A ")).toBe("Bestie");
     expect(storedNickname("owner-2", "contact-a")).toBeNull();
     expect(storedNickname("owner-1", "contact-b")).toBeNull();
-  });
-
-  it("is removed by an empty one", () => {
-    storeNickname("Bestie", "owner-1", "contact-a");
-    storeNickname("   \n\t ", "owner-1", "contact-a");
+    // Another back end has other names.
+    await followNicknames(createFakeBackend().commands);
     expect(storedNickname("owner-1", "contact-a")).toBeNull();
-    expect(localStorage.getItem(nicknamesKey)).toBeNull();
   });
 
-  it("is made safe when it is stored and when it is read", () => {
-    storeNickname("Ali‮ce", "owner-1", "contact-a");
-    expect(localStorage.getItem(nicknamesKey)).toContain('"Alice"');
-    storeNickname("x".repeat(120), "owner-1", "contact-a");
-    expect(storedNickname("owner-1", "contact-a")).toHaveLength(80);
-    localStorage.setItem(nicknamesKey, JSON.stringify({ "owner-1:contact-a": "Ev‮il", "owner-1:contact-b": 7 }));
-    expect(storedNickname("owner-1", "contact-a")).toBe("Evil");
+  it("is the core's from the first start after 0.1.16, which kept it in the web view", async () => {
+    const key = "contacts.nicknamesByContactKey";
+    localStorage.setItem(key, JSON.stringify({ "owner-1:contact-a": "Bestie", "owner-1:contact-b": 7, broken: "x" }));
+    const { commands } = createFakeBackend();
+    await followNicknames(commands);
+    expect(storedNickname("owner-1", "contact-a")).toBe("Bestie");
     expect(storedNickname("owner-1", "contact-b")).toBeNull();
-    for (const broken of ["{", "null", "3"]) {
-      localStorage.setItem(nicknamesKey, broken);
-      expect(storedNickname("owner-1", "contact-a")).toBeNull();
-    }
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(await commands.nicknames()).toEqual({ "owner-1": { "contact-a": "Bestie" } });
   });
 
-  it("goes with the account that gave it, and no other", () => {
-    storeNickname("A1", "owner-1", "c-a");
-    storeNickname("A2", "owner-1", "c-b");
-    storeNickname("B1", "owner-2", "c-a");
-    clearNicknames("owner");
-    clearNicknames("owner-1:c");
-    expect(storedNickname("owner-1", "c-a")).toBe("A1");
-    clearNicknames("OWNER-1");
-    expect(storedNickname("owner-1", "c-a")).toBeNull();
-    expect(storedNickname("owner-1", "c-b")).toBeNull();
-    expect(storedNickname("owner-2", "c-a")).toBe("B1");
-  });
-
-  it("is the active account's, and none of this device's own accounts has one", () => {
+  it("is the active account's, and none of this device's own accounts has one", async () => {
     expect(nicknameOwner(null, ["aa"], "cc")).toBeNull();
     expect(nicknameOwner("aa", ["aa"], "  ")).toBeNull();
     expect(nicknameOwner("aa", ["aa", "bb"], "BB")).toBeNull();
     expect(nicknameOwner("aa", ["aa", "bb"], "cc")).toBe("aa");
+    const backend = createFakeBackend();
+    await followNicknames(backend.commands);
     setNicknameAccounts("aa", ["aa", "bb"]);
-    setNickname("Myself", "bb");
-    expect(localStorage.getItem(nicknamesKey)).toBeNull();
-    setNickname("Bestie", "cc");
+    expect(await setNickname("Myself", "bb")).toBe(false);
+    expect(backend.calls("setNickname")).toEqual([]);
+    expect(await setNickname("Bestie", "cc")).toBe(true);
+    expect(backend.calls("setNickname")).toEqual([["aa", "cc", "Bestie"]]);
     expect(nicknameOf("CC")).toBe("Bestie");
     expect(nicknameOf(null)).toBeNull();
     setNicknameAccounts("bb", ["aa", "bb"]);
     expect(nicknameOf("cc")).toBeNull();
   });
 
-  it("goes before the published name in chats, messages and mentions", () => {
+  it("goes before the name the core chose, which goes before a short key", async () => {
+    const backend = createFakeBackend();
+    await backend.commands.setNickname("aa", "cc", "Bestie");
+    await followNicknames(backend.commands);
+    setNicknameAccounts("aa", ["aa"]);
+    expect(shownName("CC", "Cleo")).toBe("Bestie");
+    expect(shownName("dd", "Dani")).toBe("Dani");
+    expect(shownName("dd", null)).toBeNull();
+    expect(shownName(null, "Dani")).toBe("Dani");
+  });
+
+  it("is shown when the core has it, and not when the core could not keep it", async () => {
+    const backend = createFakeBackend();
+    await followNicknames(backend.commands);
+    setNicknameAccounts("aa", ["aa"]);
+    const drawn = vi.fn();
+    const { unmount } = renderHook(() => drawn(useNicknames()));
+    const kept = backend.commands.setNickname;
+    backend.commands.setNickname = async () => ({ status: "error", error: { code: "notSaved" } });
+    await act(async () => expect(await setNickname("Bestie", "cc")).toBe(false));
+    expect(nicknameOf("cc")).toBeNull();
+    backend.commands.setNickname = kept;
+    backend.refuse("setNickname");
+    await act(async () => expect(await setNickname("Bestie", "cc")).toBe(false));
+    expect(nicknameOf("cc")).toBeNull();
+    const before = drawn.mock.calls.length;
+    // What is left of a name is the core's to say.
+    await act(async () => expect(await setNickname("  Best \n friend ", "cc")).toBe(true));
+    expect(nicknameOf("cc")).toBe("Best friend");
+    expect(drawn.mock.calls.length).toBeGreaterThan(before);
+    await act(async () => expect(await setNickname("   ", "cc")).toBe(true));
+    expect(nicknameOf("cc")).toBeNull();
+    unmount();
+  });
+
+  it("goes before the published name in chats, messages and mentions", async () => {
     const peer = id("c");
     const identities = new Map([[peer, { accountIdHex: peer, displayName: "Real Name", hasCachedProfile: true }]]) as never;
     const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
@@ -121,11 +141,12 @@ describe("a nickname", () => {
       mentionNames(identities)(mention),
     ];
     expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
+    await followNicknames(createFakeBackend().commands);
     setNicknameAccounts(id("a"), [id("a")]);
-    setNickname("Bestie", peer);
+    await setNickname("Bestie", peer);
     // A chat that has a name of its own keeps it.
     expect(all()).toEqual(["Bestie", "Boat", "Bestie", "Bestie", "Bestie"]);
-    setNickname("", peer);
+    await setNickname("", peer);
     expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
   });
 });
@@ -338,16 +359,13 @@ describe("the code", () => {
     expect(scanned(qrModules(link) ?? [])).toBe(link);
   });
 
-  it("is the web link, which the app reads as the profile again, as written and as scanned (#1114)", () => {
-    const npub = npubOf(id("1"));
-    expect(parseLink(link)).toEqual({ kind: "profile", npub });
-    expect(scannedProfile(link)).toBe(npub);
-    const read = scanned(qrModules(link) ?? []);
-    expect(read).toBe(link);
-    expect(scannedProfile(read ?? "")).toBe(npub);
+  // The core reads it as the profile again (core/crates/rules/src/links_tests.rs).
+  it("is the web link, as written and as scanned (#1114)", () => {
+    expect(link).toBe(`https://on.peoples.chat/${npubOf(id("1"))}`);
+    expect(scanned(qrModules(link) ?? [])).toBe(link);
     for (const digit of "0123456789abcdef") {
       const other = npubOf(id(digit));
-      expect(scannedProfile(profileLink(other)), other).toBe(other);
+      expect(profileLink(other), other).toBe(`https://on.peoples.chat/${other}`);
     }
   });
 

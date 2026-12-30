@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The note to self of a new profile (#395, board 7.1.8), in the app as main.tsx starts it: made at sign-up, pinned with
 // the bookmark and its hint, written in like any chat, and without calls, Add members or Leave. White Noise has none.
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test, watch } from "./either";
 import { pastBringPeople } from "./signUp";
 
 test.beforeEach(async ({ page }) => {
@@ -12,15 +13,6 @@ test.beforeEach(async ({ page }) => {
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/395/${name}-${project.name}.png`, animations: "disabled" });
-
-function watch(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);

@@ -3,12 +3,8 @@
 // and section 11 of docs/invite-protocol.md. This checks that they answer each point of the card, propose cards with
 // sizes, ask Brian what is his to decide, and cite files that exist; and that an app of today reads a group link as a
 // profile link, as section 11.1 says.
-import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fakePeople } from "./backend/fake/fixtures";
-import { parseLink } from "./features/lock/links";
-import { profileLink } from "./features/profile/rules";
 
 const spike = readFileSync("docs/spikes/418-group-links.md", "utf8");
 const protocol = readFileSync("docs/invite-protocol.md", "utf8");
@@ -19,7 +15,6 @@ const part = (doc: string, heading: string) => {
   const next = [...doc.slice(start + 1).matchAll(/\n(#+) /g)].find((match) => (match[1] ?? "").length <= level.length);
   return next?.index === undefined ? doc.slice(start) : doc.slice(start, start + 1 + next.index);
 };
-const npub = fakePeople[0]?.npub ?? "";
 
 describe("spike #418: group links under the one-time rule", () => {
   it("has its parts in order", () => {
@@ -101,9 +96,10 @@ describe("spike #418: group links under the one-time rule", () => {
 
   it("reads a group link as a profile link in the app of today, so it leads to an ordinary request", () => {
     expect(part(protocol, "### 11.1 How a token names a group")).toContain("`https://on.peoples.chat/<admin's npub>#g.<token>`");
-    const token = randomBytes(16).toString("base64url");
-    expect(parseLink(`${profileLink(npub)}#g.${token}`)).toStrictEqual(parseLink(profileLink(npub)));
-    expect(parseLink(`${profileLink(npub)}#${token}`)).toStrictEqual({ kind: "profile", npub, token });
+    // The core reads links: its test of this is the one named here.
+    expect(readFileSync("core/crates/rules/src/links_tests.rs", "utf8")).toContain(
+      "fn a_group_link_of_later_is_read_as_a_profile_link_today()",
+    );
   });
 
   it("asks Brian what is his to decide, each with a recommendation where there is one", () => {

@@ -37,8 +37,6 @@ specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 [features]
 # Push: off until there is a push server and what docs/push.md names is fixed.
 push = ["dep:tauri-plugin-push"]
-# The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
-e2e = []
 default = ["calls-media"]
 # The call media engine, Google's libwebrtc (pc-calls' src/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
 # call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does

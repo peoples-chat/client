@@ -30,9 +30,17 @@ export const commands = {
 	removeAccountLocally: (accountRef: string, options?: InvokeOptions) => typedError<RemovedAccount_Serialize, OpenError>(__TAURI_INVOKE("remove_account_locally", { accountRef }, options)),
 	/**
 	 *  Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
-	 *  runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+	 *  runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure. From its start
+	 *  the erase is pending, also over a restart, until `finish_app_data_erasure`.
 	 */
 	eraseAppData: (options?: InvokeOptions) => typedError<AccountNext, OpenError>(__TAURI_INVOKE("erase_app_data", undefined, options)),
+	/**
+	 *  Whether an erase of everything was begun and is not finished (`AppDataErasureState`). While it is, nothing else
+	 *  may begin: the accounts that are left are not for use, and the erase is tried again.
+	 */
+	appDataErasurePending: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("app_data_erasure_pending", undefined, options),
+	/**  The erase is finished: `erase_app_data` answered, and the page has emptied what the web view keeps. */
+	finishAppDataErasure: (options?: InvokeOptions) => __TAURI_INVOKE<void>("finish_app_data_erasure", undefined, options),
 	/**  The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good. */
 	revealNsec: (accountRef: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("reveal_nsec", { accountRef }, options)),
 	/**  The private key encrypted with a password (NIP-49, `ncryptsec1…`). */
@@ -41,6 +49,8 @@ export const commands = {
 	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  The limits of what the user types. They do not change while the app runs. */
+	limits: (options?: InvokeOptions) => __TAURI_INVOKE<Limits>("limits", undefined, options),
 	/**  The device's background connection. Unavailable everywhere but on Android. */
 	backgroundConnection: (options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("background_connection", undefined, options)),
 	/**
@@ -575,6 +585,29 @@ export const commands = {
 	 *  when the system refuses.
 	 */
 	openNotificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_notification_settings", undefined, options),
+	/**
+	 *  A page is there to draw the lock. `reason` is what the system's prompt says, in the user's language. The
+	 *  system is told what to keep from sight, and the owner is asked for when the app starts locked.
+	 */
+	openAppLock: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<AppLockState>("open_app_lock", { reason }, options),
+	/**  Asks for the owner with the system's prompt, when the app is locked. Answers when the prompt is over. */
+	requestUnlock: (options?: InvokeOptions) => __TAURI_INVOKE<AppLockState>("request_unlock", undefined, options),
+	/**
+	 *  Turns the lock on or off, once the owner is proven. Whoever is not proven changes nothing, which the answer
+	 *  shows.
+	 */
+	setAppLockEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_app_lock_enabled", { enabled }, options)),
+	/**  How long the app may stay unlocked after it was left, in seconds. A longer time needs the owner. */
+	setAppLockGrace: (seconds: number, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_app_lock_grace", { seconds }, options)),
+	/**  Whether the screens are kept out of the app switcher and of recordings. */
+	setHideContent: (hideContent: boolean, options?: InvokeOptions) => typedError<AppLockState, LockError>(__TAURI_INVOKE("set_hide_content", { hideContent }, options)),
+	/**
+	 *  A screen that keeps itself from sight whatever the setting says is shown, such as a code to link. Answers the
+	 *  name to call `show_screen_again` with.
+	 */
+	hideScreenWhileShown: (options?: InvokeOptions) => __TAURI_INVOKE<number>("hide_screen_while_shown", undefined, options),
+	/**  That screen is gone. */
+	showScreenAgain: (hider: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("show_screen_again", { hider }, options),
 	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
 	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
 	/**
@@ -600,7 +633,8 @@ export const commands = {
 	openAttachmentTransfers: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AttachmentTransferSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_attachment_transfers", { scopeId, groupIdHex, targets, channel }, options)),
 	/**
 	 *  A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Filter by category
-	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded.
+	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded. Without those of messages the
+	 *  account does not see: deleted for itself, or of somebody it blocked.
 	 */
 	attachmentHistoryPage: (scopeId: U64Text, groupIdHex: string, limit: number, cursor: U64Text | null, options?: InvokeOptions) => typedError<AttachmentPageRead_Serialize, OpenError>(__TAURI_INVOKE("attachment_history_page", { scopeId, groupIdHex, limit, cursor }, options)),
 	/**  Whether a chat's attachments changed since a version. Compare with the one of the first page that is shown. */
@@ -650,6 +684,16 @@ export const commands = {
 	 *  media/giphy.rs. Needs no key of GIPHY's.
 	 */
 	remoteGif: (url: string, options?: InvokeOptions) => typedError<RemoteGifLoad, CommandError>(__TAURI_INVOKE("remote_gif", { url }, options)),
+	/**
+	 *  Whether an attached GIF that is kept here plays: it moves, and playing it is no more work than a GIF may make
+	 *  (pc-media's `gif`). False also for one that is not here, or no longer what `reference` names: it stays a picture.
+	 */
+	attachedGifPlays: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, reference: string, options?: InvokeOptions) => typedError<boolean, CommandError>(__TAURI_INVOKE("attached_gif_plays", { scopeId, groupIdHex, target, reference }, options)),
+	/**
+	 *  What is in a text file or a contact that is kept here, made safe to show (media/read/document.rs). Null when it is
+	 *  not here, is longer than the app reads (64 KiB of text, 256 KiB of a contact), or is not what it says it is.
+	 */
+	documentPreview: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, reference: string, format: DocumentFormat, options?: InvokeOptions) => typedError<DocumentContent_Serialize | null, CommandError>(__TAURI_INVOKE("document_preview", { scopeId, groupIdHex, target, reference, format }, options)),
 	/**  What the screens refuse before reading a file: sizes and counts. */
 	mediaUploadLimits: (options?: InvokeOptions) => __TAURI_INVOKE<MediaUploadLimits>("media_upload_limits", undefined, options),
 	/**
@@ -755,6 +799,11 @@ export const commands = {
 	editMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, content: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("edit_message", { scopeId, groupIdHex, targetMessageIdHex, content }, options)),
 	/**  Marks a message as deleted for the whole group. Not for a send that failed: that is discarded. */
 	deleteMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("delete_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
+	/**
+	 *  Deletes a message for this account, on this device only: nothing is published, and signing out keeps it so. The
+	 *  windows of the chat, its search and its gallery leave it out from then on.
+	 */
+	hideMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("hide_message", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**  Adds a reaction: at most 64 characters, without control characters. */
 	reactToMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("react_to_message", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
 	/**  Takes all of the account's reactions to a message back. */
@@ -778,7 +827,8 @@ export const commands = {
 	messageEditHistory: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, beforeEditedAt: number | null, beforeMessageIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<TimelineEditHistoryPage, OpenError>(__TAURI_INVOKE("message_edit_history", { scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit }, options)),
 	/**
 	 *  Messages that were searched for, or a page of them: the last 50 that match, or as many as `limit` says, at most 200. For
-	 *  screens that are not a conversation; those open a window.
+	 *  screens that are not a conversation; those open a window. Without what the account does not see: page on from
+	 *  `oldest`.
 	 */
 	timelineMessages: (scopeId: U64Text, query: TimelineMessageQuery_Deserialize, options?: InvokeOptions) => typedError<TimelinePage_Serialize, OpenError>(__TAURI_INVOKE("timeline_messages", { scopeId, query }, options)),
 	/**  Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can. */
@@ -911,23 +961,38 @@ export const commands = {
 	/**  Forgets the token and waits for a new one, ten seconds at most. */
 	refreshPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("refresh_push_token", undefined, options)),
 	/**
-	 *  The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
-	 *  count the clipboard's changes. The clipboard's text is not read.
+	 *  What the text of the key form is: a private key, its password-protected copy, a link to a remote signer, or none
+	 *  of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
+	 *  kept.
 	 */
-	pastedKeyGeneration: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("pasted_key_generation", undefined, options),
+	classifyKeyInput: (text: string, from: KeyInputFrom, options?: InvokeOptions) => __TAURI_INVOKE<KeyInput>("classify_key_input", { text, from }, options),
+	/**
+	 *  A paste into the key field begins: the clipboard's generation is taken now (`SensitiveClipboard.capture`), before
+	 *  the paste's text is used. The clipboard's text is not read.
+	 */
+	keyPasteBegan: (options?: InvokeOptions) => __TAURI_INVOKE<void>("key_paste_began", undefined, options),
+	/**
+	 *  The key field's text after the paste that began. When it is a private key, the core keeps it with the paste's
+	 *  generation, and `begin_onboarding` takes it off the clipboard once it was used.
+	 */
+	keyPasteMade: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("key_paste_made", { text }, options),
+	/**
+	 *  The key form is left without a sign-in: a pasted key goes from the clipboard too, when the clipboard has not
+	 *  changed since the paste (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+	 */
+	keyFormLeft: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("key_form_left", undefined, options),
 	/**
 	 *  Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
 	 *  the copy, the password nor the key is logged or kept.
 	 */
 	openProtectedKey: (text: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<ProtectedKeyOutcome>("open_protected_key", { text, password }, options),
-	/**
-	 *  Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
-	 *  (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
-	 */
-	clearPastedKey: (generation: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("clear_pasted_key", { generation }, options),
 	/**  The accounts that cannot be used yet: their setup is not finished, or cannot be read. */
 	listOnboarding: (options?: InvokeOptions) => typedError<AccountOnboarding_Serialize[], OpenError>(__TAURI_INVOKE("list_onboarding", undefined, options)),
-	/**  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. */
+	/**
+	 *  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. When the
+	 *  key is the one a paste put in the key field, it is taken off the clipboard afterwards, however the sign-in ended
+	 *  and only while the clipboard has not changed since.
+	 */
 	beginOnboarding: (nsec: string, options?: InvokeOptions) => typedError<BegunOnboarding_Serialize, OpenError>(__TAURI_INVOKE("begin_onboarding", { nsec }, options)),
 	/**  The saved setup, or none when the account needs none. */
 	onboardingSnapshot: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize | null, OpenError>(__TAURI_INVOKE("onboarding_snapshot", { accountRef }, options)),
@@ -996,6 +1061,12 @@ export const commands = {
 	searchCachedUsers: (scopeId: U64Text, query: string, limit: number, options?: InvokeOptions) => typedError<UserSearchResult_Serialize[], OpenError>(__TAURI_INVOKE("search_cached_users", { scopeId, query, limit }, options)),
 	/**  The people the account has chats with, the latest first. */
 	knownPeople: (scopeId: U64Text, options?: InvokeOptions) => typedError<KnownPerson_Serialize[], OpenError>(__TAURI_INVOKE("known_people", { scopeId }, options)),
+	/**
+	 *  Whom a picker lists before anything is typed, in its order: those the account follows first, of its chats by
+	 *  their latest activity and then the others by name; after them everybody else of its chats. Reads this device
+	 *  only.
+	 */
+	contacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<Contact_Serialize[], OpenError>(__TAURI_INVOKE("contacts", { scopeId }, options)),
 	/**  The account's chats with a person, and the groups it could add them to. */
 	groupsWithPerson: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<GroupsWithPerson_Serialize, OpenError>(__TAURI_INVOKE("groups_with_person", { scopeId, memberRef }, options)),
 	/**  What this device knows of somebody. */
@@ -1016,8 +1087,32 @@ export const commands = {
 	publishUserProfile: (accountRef: string, profile: UserProfile_Deserialize, options?: InvokeOptions) => typedError<UserProfile_Serialize, OpenError>(__TAURI_INVOKE("publish_user_profile", { accountRef, profile }, options)),
 	/**  Uploads a picture (base64) for a profile, and answers with its address. Anybody can see it. */
 	uploadProfileImage: (accountRef: string, data: string, mediaType: string, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("upload_profile_image", { accountRef, data, mediaType }, options)),
-	/**  The ids of everybody the account follows, as last known here. */
-	accountFollows: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("account_follows", { scopeId }, options)),
+	/**
+	 *  Keeps the file a profile's or a group's picture was cut from, with the cut, on this device: the picture can be
+	 *  framed again without choosing the file again. `key` is the account's id, or `group:` and the group's. What was
+	 *  kept for it before goes. False when it was not kept. All of them go when an account leaves the device.
+	 */
+	keepOriginalPicture: (key: string, picture: OriginalPicture_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("keep_original_picture", { key, picture }, options),
+	/**  The file kept for `key`, with its cut. Null when none is. */
+	originalPicture: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<OriginalPicture_Serialize | null>("original_picture", { key }, options),
+	/**
+	 *  The cut picture that was on its way is published at `src`: the kept file is that picture's. Only the first
+	 *  address is taken: a picture another device published since is not this file's.
+	 */
+	originalPicturePublished: (key: string, src: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("original_picture_published", { key, src }, options),
+	/**  Forgets the file kept for `key`. */
+	forgetOriginalPicture: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("forget_original_picture", { key }, options),
+	/**
+	 *  The names the accounts of this device gave to others, by the account's id and then by the person's, in
+	 *  lowercase hex. They are on this device only and never published, and go with the account that gave them. None is
+	 *  in it for one of this device's own accounts, as they were last listed.
+	 */
+	nicknames: (options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: { [key in string]: string } }>("nicknames", undefined, options),
+	/**
+	 *  From now on `account_id_hex` calls `contact_id_hex` what is left of `name` once it is made safe; nothing left
+	 *  removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
+	 */
+	setNickname: (accountIdHex: string, contactIdHex: string, name: string, options?: InvokeOptions) => typedError<{ [key in string]: { [key in string]: string } }, SettingsError>(__TAURI_INVOKE("set_nickname", { accountIdHex, contactIdHex, name }, options)),
 	/**  Whether the account follows somebody, as last known here. */
 	isFollowing: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("is_following", { scopeId, memberRef }, options)),
 	/**
@@ -1048,10 +1143,6 @@ export const commands = {
 	 *  Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
 	 */
 	lockCapability: (options?: InvokeOptions) => __TAURI_INVOKE<LockCapability | null>("lock_capability", undefined, options),
-	/**  Asks the owner to prove who they are, with the system's own prompt. False when they did not. */
-	authenticateOwner: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("authenticate_owner", { reason }, options),
-	/**  What is to be kept from sight from now on. False when the system was not told. */
-	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
 	/**  The page shows what it may show since the change that `cover` names, so the app's cover can go. */
 	releaseCover: (cover: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("release_cover", { cover }, options),
 	/**
@@ -1065,8 +1156,16 @@ export const commands = {
 	openAppSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_app_settings", undefined, options),
 	/**  The link the system opened the app with, once. `linkOpened` says there is one. */
 	takeOpenedLink: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_opened_link", undefined, options),
-	/**  The signed-in accounts that have a chat, by the names commands take. */
-	accountsHoldingChat: (groupIdHex: string, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("accounts_holding_chat", { groupIdHex }, options)),
+	/**
+	 *  What a link names: one the system opened the app with, a scanned code or a pasted text. It is untrusted, and
+	 *  nothing but the core reads one.
+	 */
+	resolveLink: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<ResolvedLink>("resolve_link", { text }, options),
+	/**
+	 *  The account a link to a chat opens it in: the active one when it has the chat, else the only one that has it;
+	 *  several are for the user to choose among.
+	 */
+	chatLinkDestination: (groupIdHex: string, activeAccountRef: string | null, options?: InvokeOptions) => typedError<ChatDestination, OpenError>(__TAURI_INVOKE("chat_link_destination", { groupIdHex, activeAccountRef }, options)),
 	/**
 	 *  Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
 	 *  `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
@@ -1225,6 +1324,16 @@ export const commands = {
 	searchMessages: (scopeId: U64Text, groupIdsHex: string[], words: string[], options?: InvokeOptions) => typedError<MessageSearchHit[], OpenError>(__TAURI_INVOKE("search_messages", { scopeId, groupIdsHex, words }, options)),
 	/**  Every message of one chat that has every word, in order, oldest first. As `search_messages` otherwise. */
 	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, words: string[], options?: InvokeOptions) => typedError<ConversationSearchMatch[], OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, words }, options)),
+	/**  The device's settings, for every profile on it. */
+	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
+	/**  Changes the settings that are given, and answers them all. */
+	setDeviceSettings: (change: DeviceSettingsChange_Deserialize, options?: InvokeOptions) => typedError<DeviceSettings_Serialize, SettingsError>(__TAURI_INVOKE("set_device_settings", { change }, options)),
+	/**
+	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
+	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers. The names
+	 *  given to others (`nicknames`) and the messages deleted for oneself are among them.
+	 */
+	importWebStorage: (entries: WebStorageEntry[], options?: InvokeOptions) => typedError<string[], SettingsError>(__TAURI_INVOKE("import_web_storage", { entries }, options)),
 	/**
 	 *  What the system offers: a share sheet and a photo picker on phones; the open panel on a computer, and on a Mac with
 	 *  macOS 13 or later the Photos picker besides (#1078).
@@ -1351,6 +1460,7 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	appLockChanged: makeEvent<AppLockChanged, AppLockChanged>("app-lock-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
 	callAudioChanged: makeEvent<CallAudioChanged, CallAudioChanged>("call-audio-changed"),
@@ -1371,7 +1481,6 @@ export const events = {
 	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
-	radioContactInRange: makeEvent<RadioContactInRange_Serialize, RadioContactInRange_Deserialize>("radio-contact-in-range"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
@@ -1379,7 +1488,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -1721,6 +1830,31 @@ export type AppInfo = {
 	mdkVersion: string,
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
+};
+
+/**  The lock changed. */
+export type AppLockChanged = {
+	state: AppLockState,
+};
+
+/**  The lock as the page draws it. */
+export type AppLockState = {
+	enabled: boolean,
+	/**  How long the app may stay unlocked after it was left: one of `GRACE_PERIODS`. */
+	graceSeconds: number,
+	locked: boolean,
+	/**  The owner is being asked. Nothing else is asked meanwhile. */
+	authenticating: boolean,
+	/**  The app is in use, as the system says. */
+	active: boolean,
+	/**  The setting: the screens are kept out of the app switcher and of recordings. */
+	hideContent: boolean,
+	shield: Shield,
+	/**
+	 *  Counts the changes. An answer and `appLockChanged` reach a page by different ways: of two states it draws
+	 *  the one with the higher number.
+	 */
+	revision: number,
 };
 
 /**  The theme, and whether it comes out dark: Android's bars are set by the outcome, not by the choice. */
@@ -2188,6 +2322,81 @@ export type BlockedUser = {
 	createdAtMs: number,
 };
 
+export type BodyBlock = BodyBlock_Serialize | BodyBlock_Deserialize;
+
+export type BodyBlock_Deserialize = { type: "paragraph"; runs: BodyRun_Deserialize[] } | 
+/**  `level` is 1, 2 or 3. */
+{ type: "heading"; level: number; runs: BodyRun_Deserialize[] } | { type: "code"; text: string; language?: string | null } | { type: "quote"; blocks: BodyBlock_Deserialize[] } | { type: "list"; items: BodyListItem_Deserialize[]; tight: boolean } | { type: "rule" };
+
+export type BodyBlock_Serialize = { type: "paragraph"; runs: BodyRun_Serialize[] } | 
+/**  `level` is 1, 2 or 3. */
+{ type: "heading"; level: number; runs: BodyRun_Serialize[] } | { type: "code"; text: string; language: string | null } | { type: "quote"; blocks: BodyBlock_Serialize[] } | { type: "list"; items: BodyListItem_Serialize[]; tight: boolean } | { type: "rule" };
+
+export type BodyListItem = BodyListItem_Serialize | BodyListItem_Deserialize;
+
+export type BodyListItem_Deserialize = {
+	marker: BodyMarker,
+	blocks: BodyBlock_Deserialize[],
+};
+
+export type BodyListItem_Serialize = {
+	marker: BodyMarker,
+	blocks: BodyBlock_Serialize[],
+};
+
+export type BodyMarker = { type: "bullet" } | 
+/**  `label` is the number with its "." or ")". */
+{ type: "ordered"; label: string } | { type: "task"; done: boolean };
+
+/**  What the text of a run is. */
+export type BodyPart = 
+/**  The text as it is. */
+{ type: "text" } | 
+/**
+ *  Somebody or something named by a key. The text is the beginning and end of the key, for when the page knows no
+ *  name. `at`: written as a mention, with "@" before it.
+ */
+{ type: "mention"; entity: MarkdownNostrEntity; at: boolean } | 
+/**  A moment, which the page writes. The text is the moment as the message has it. */
+{ type: "moment"; unixSeconds: string; style: MarkdownTimestampStyle } | 
+/**  A picture without a description: the page writes its word for one. The text is empty. */
+{ type: "imageLabel" };
+
+/**  A piece of text with one look. */
+export type BodyRun = BodyRun_Serialize | BodyRun_Deserialize;
+
+/**  A piece of text with one look. */
+export type BodyRun_Deserialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  Behind it, as of code. */
+	shaded: boolean,
+	/**  The link is a picture's: it is named and never loaded. */
+	imageLink: boolean,
+	/**  Its place in the body's `links`. */
+	link?: number | null,
+	part: BodyPart,
+};
+
+/**  A piece of text with one look. */
+export type BodyRun_Serialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  Behind it, as of code. */
+	shaded: boolean,
+	/**  The link is a picture's: it is named and never loaded. */
+	imageLink: boolean,
+	/**  Its place in the body's `links`. */
+	link: number | null,
+	part: BodyPart,
+};
+
 /**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
 export type CachedIdentity = CachedIdentity_Serialize | CachedIdentity_Deserialize;
 
@@ -2200,7 +2409,10 @@ export type CachedIdentity_Deserialize = {
 	/**  The only sign that something was published. */
 	profile?: UserProfile_Deserialize | null,
 	localLabel?: string | null,
-	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	/**
+	 *  The name to show them under ([`shown_name`]): the profile's, or else the label. A label is nothing somebody
+	 *  published.
+	 */
 	resolvedName?: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl?: string | null,
@@ -2215,7 +2427,10 @@ export type CachedIdentity_Serialize = {
 	/**  The only sign that something was published. */
 	profile: UserProfile_Serialize | null,
 	localLabel: string | null,
-	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	/**
+	 *  The name to show them under ([`shown_name`]): the profile's, or else the label. A label is nothing somebody
+	 *  published.
+	 */
 	resolvedName: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl: string | null,
@@ -2570,6 +2785,13 @@ export type ChatAttachmentUsage = {
 };
 
 export type ChatConversationKind = "unknown" | "direct" | "group";
+
+/**  Where a link to a chat leads. */
+export type ChatDestination = 
+/**  No signed-in account has the chat. */
+{ type: "notFound" } | { type: "open"; accountRef: string } | 
+/**  Several accounts have it, and the active one does not: the user says in which. */
+{ type: "choose"; accountRefs: string[] };
 
 export type ChatHistoryImport = {
 	groupIdHex: string,
@@ -3237,7 +3459,9 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  This account has no private key here. */
 { code: "SecretNotFound"; details: string } | 
 /**  The platform's key store is locked or unavailable. */
-{ code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
+{ code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | 
+/**  Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them. */
+{ code: "PassphraseTooShort"; minimum: number } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
 /**  Prompt the user to reconnect their signer. */
 { code: "ExternalSignerUnavailable"; account: string } | 
 /**  The signer is for another account. Not retryable. */
@@ -3315,6 +3539,25 @@ export type CompromiseWarningReason =
 export type Connection = "connected" | 
 /**  The path is opening it again: when the account's path opened, or after the radio restarted or was unplugged. */
 "connecting" | "disconnected";
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact = Contact_Serialize | Contact_Deserialize;
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact_Deserialize = {
+	/**  Of somebody followed with whom there is no chat: no activity, no chat, and what this device knows of them. */
+	person: KnownPerson_Deserialize,
+	/**  Whether the account follows them, as last known here. */
+	followed: boolean,
+};
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact_Serialize = {
+	/**  Of somebody followed with whom there is no chat: no activity, no chat, and what this device knows of them. */
+	person: KnownPerson_Serialize,
+	/**  Whether the account follows them, as last known here. */
+	followed: boolean,
+};
 
 /**  One person's report of one message. */
 export type ContentReport = {
@@ -3758,6 +4001,19 @@ export type CreatedIdentity_Serialize = {
 	readiness: AccountSetupReadiness,
 };
 
+/**  Where a picture lies under the crop circle: scaled to cover a square of `side`, then zoomed, then moved. */
+export type Crop = {
+	side: number | null,
+	zoom: number | null,
+	offset: CropOffset,
+};
+
+/**  From the middle, in the crop square's pixels. */
+export type CropOffset = {
+	x: number | null,
+	y: number | null,
+};
+
 /**  What a new account's lists have, to restore them. */
 export type DefaultRelayLists = {
 	nip65: string[],
@@ -3802,17 +4058,32 @@ export type DesktopLabels = {
 	hideInfo: string,
 };
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue = DesktopNotificationDue_Serialize | DesktopNotificationDue_Deserialize;
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue_Deserialize = {
-	presentation: NotificationPresentation_Deserialize,
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	title: NotificationText_Deserialize,
+	body: NotificationText_Deserialize,
 };
 
-/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+/**
+ *  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`.
+ *  Every name in it is chosen. Where a click on it goes is kept here, by its id.
+ */
 export type DesktopNotificationDue_Serialize = {
-	presentation: NotificationPresentation_Serialize,
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	title: NotificationText_Serialize,
+	body: NotificationText_Serialize,
 };
 
 /**  The user clicked a notification. `takeOpenedNotification` has where it goes. */
@@ -3975,6 +4246,70 @@ export type DeviceLinkSnapshot_Serialize = {
 	chatProgress: LinkChatProgress[],
 };
 
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings = DeviceSettings_Serialize | DeviceSettings_Deserialize;
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange = DeviceSettingsChange_Serialize | DeviceSettingsChange_Deserialize;
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange_Deserialize = {
+	callsEnabled?: boolean | null,
+	defaultTimerSeconds?: number | null,
+	keepMutedArchived?: boolean | null,
+	sendQuality?: MediaQuality | null,
+	loadsRemoteGifs?: boolean | null,
+	wallEnabled?: boolean | null,
+	acceptedTerms?: boolean | null,
+};
+
+/**  What to change: every field that is given, and nothing else. */
+export type DeviceSettingsChange_Serialize = {
+	callsEnabled: boolean | null,
+	defaultTimerSeconds: number | null,
+	keepMutedArchived: boolean | null,
+	sendQuality: MediaQuality | null,
+	loadsRemoteGifs: boolean | null,
+	wallEnabled: boolean | null,
+	acceptedTerms: boolean | null,
+};
+
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings_Deserialize = {
+	/**  Calls can be started here. A call from somebody else rings either way. */
+	callsEnabled?: boolean,
+	/**  The disappearing time new chats and groups start with: one of `DEFAULT_TIMERS`. 0: none. */
+	defaultTimerSeconds?: number,
+	/**  A chat that is muted is archived too. */
+	keepMutedArchived?: boolean,
+	/**  How much the pictures and the sound the user sends are compressed. */
+	sendQuality?: MediaQuality,
+	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
+	loadsRemoteGifs?: boolean,
+	/**  The profile wall, which is still being built, shows here (docs/wall-plan.md). */
+	wallEnabled?: boolean,
+	/**  The terms were agreed to, for every profile of this installation. */
+	acceptedTerms?: boolean,
+};
+
+/**  The device's settings. Each is off, or at its lowest, until the user chooses otherwise. */
+export type DeviceSettings_Serialize = {
+	/**  Calls can be started here. A call from somebody else rings either way. */
+	callsEnabled: boolean,
+	/**  The disappearing time new chats and groups start with: one of `DEFAULT_TIMERS`. 0: none. */
+	defaultTimerSeconds: number,
+	/**  A chat that is muted is archived too. */
+	keepMutedArchived: boolean,
+	/**  How much the pictures and the sound the user sends are compressed. */
+	sendQuality: MediaQuality,
+	/**  GIFs at GIPHY are loaded without asking, so GIPHY learns of each one that is shown. */
+	loadsRemoteGifs: boolean,
+	/**  The profile wall, which is still being built, shows here (docs/wall-plan.md). */
+	wallEnabled: boolean,
+	/**  The terms were agreed to, for every profile of this installation. */
+	acceptedTerms: boolean,
+};
+
 /**
  *  Another device of the account removed this one. MDK has signed the account out here, for good, and the app has left
  *  it.
@@ -4028,6 +4363,20 @@ export type DiscardFailedSendResult = {
 	/**  Discarded, but not yet wiped from the database's log. The next secure deletion in the group does that. */
 	erasurePending: boolean,
 };
+
+/**  What is in a file. */
+export type DocumentContent = DocumentContent_Serialize | DocumentContent_Deserialize;
+
+/**  What is in a file. */
+export type DocumentContent_Deserialize = { format: "text"; text: string } | { format: "contact"; contact: SharedContact_Deserialize };
+
+/**  What is in a file. */
+export type DocumentContent_Serialize = { format: "text"; text: string } | { format: "contact"; contact: SharedContact_Serialize };
+
+/**  What a file is read as. Which files are read at all is the page's to say, by their kind and name. */
+export type DocumentFormat = "text" | 
+/**  A vCard. */
+"contact";
 
 /**  An attachment to add to a draft. */
 export type DraftAttachmentRequest = DraftAttachmentRequest_Serialize | DraftAttachmentRequest_Deserialize;
@@ -5354,6 +5703,25 @@ export type KeyFileOutcome =
 /**  It could not be written, or the sheet did not open. Nothing is left behind. */
 { type: "failed" };
 
+/**  What a text is to the key form. */
+export type KeyInput = 
+/**  A private key as NIP-19 writes it (`nsec1…`), in lower case and without what was around it. */
+{ type: "privateKey"; nsec: string } | 
+/**
+ *  A password-protected copy of one (NIP-49, `ncryptsec1…`), in lower case and without spaces, line breaks and a
+ *  `nostr:` before it. Only its shape was looked at: whether it opens is `open_protected_key`'s to say.
+ */
+{ type: "protectedKey"; copy: string } | 
+/**  A NIP-46 `bunker://` link: the remote signer's flow takes it. */
+{ type: "bunkerLink" } | { type: "none" };
+
+/**  Where the text is from. */
+export type KeyInputFrom = 
+/**  The key field, as it stands: a space in it is the user's to see. */
+"field" | 
+/**  A scanned code or a file: it can be wrapped over lines, and can have `nostr:` before the key. */
+"read";
+
 /**  Somebody the account has a chat with. */
 export type KnownPerson = KnownPerson_Serialize | KnownPerson_Deserialize;
 
@@ -5366,7 +5734,7 @@ export type KnownPerson_Deserialize = {
 	/**  The latest open chat of two without a name. */
 	directChatGroupIdHex?: string | null,
 	sharedChatCount: number,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
 	displayName?: string | null,
 	profile?: UserProfile_Deserialize | null,
 	/**  The profile's picture, when its address may be fetched from. */
@@ -5382,7 +5750,7 @@ export type KnownPerson_Serialize = {
 	/**  The latest open chat of two without a name. */
 	directChatGroupIdHex: string | null,
 	sharedChatCount: number,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
 	displayName: string | null,
 	profile: UserProfile_Serialize | null,
 	/**  The profile's picture, when its address may be fetched from. */
@@ -5421,6 +5789,34 @@ export type LegalView_Serialize =
 /**  No country, or no legal bands for it in the list. */
 { kind: "unknown" };
 
+/**  The numbers the page needs while the user types. The core checks each again when the command comes. */
+export type Limits = {
+	/**  The shortest password a protected copy of a key takes, in characters as a reader counts them. */
+	keyPasswordMinimum: number,
+};
+
+export type LinkAction = LinkAction_Serialize | LinkAction_Deserialize;
+
+export type LinkAction_Deserialize = { type: "openProfile"; npub: string } | { type: "openChat"; groupIdHex: string } | 
+/**  Leaves the app: the person is asked first, and shown where it leads. */
+{ type: "confirmExternal"; 
+/**  None for an address without a host, as of mail. */
+host?: LinkHost | null; 
+/**  The address, the middle left out when it is long. */
+shownUrl: string } | 
+/**  Leads nowhere the app goes: it is drawn as text. */
+{ type: "blocked" };
+
+export type LinkAction_Serialize = { type: "openProfile"; npub: string } | { type: "openChat"; groupIdHex: string } | 
+/**  Leaves the app: the person is asked first, and shown where it leads. */
+{ type: "confirmExternal"; 
+/**  None for an address without a host, as of mail. */
+host: LinkHost | null; 
+/**  The address, the middle left out when it is long. */
+shownUrl: string } | 
+/**  Leads nowhere the app goes: it is drawn as text. */
+{ type: "blocked" };
+
 /**  How many of the chats a linked device is to be added to are left. On the new device: those it has yet to join. */
 export type LinkChatProgress = {
 	slotIdHex: string,
@@ -5430,6 +5826,13 @@ export type LinkChatProgress = {
 	/**  The approver's chats that take no device of the account, left out of `total` (MDK v0.20.0). */
 	closed: number,
 };
+
+/**  The host a link leads to, as a person is told it. */
+export type LinkHost = { type: "plain"; host: string } | 
+/**  In letters of another script, which can look like another host: said so. */
+{ type: "idn"; shown: string } | 
+/**  The same, and what is shown is not what the address has: both are said. */
+{ type: "idnRaw"; shown: string; raw: string };
 
 /**  The system opened the app with a link. `takeOpenedLink` has it. */
 export type LinkOpened = Record<string, never>;
@@ -5481,8 +5884,8 @@ export type LinkPreviewSettings_Serialize = {
 
 /**  What a card shows for a link. */
 export type LinkPreview_Deserialize = {
-	/**  The link of the message the card opens. */
-	url: string,
+	/**  The link of the message the card opens, with what pressing the card does. */
+	link: LinkTarget_Deserialize,
 	/**  Without `www.`. */
 	host?: string | null,
 	title?: string | null,
@@ -5493,14 +5896,35 @@ export type LinkPreview_Deserialize = {
 
 /**  What a card shows for a link. */
 export type LinkPreview_Serialize = {
-	/**  The link of the message the card opens. */
-	url: string,
+	/**  The link of the message the card opens, with what pressing the card does. */
+	link: LinkTarget_Serialize,
 	/**  Without `www.`. */
 	host: string | null,
 	title: string | null,
 	summary: string | null,
 	/**  For the `avatar` scheme's `picture` path: the web view loads nothing from the network. */
 	imageUrl: string | null,
+};
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget = LinkTarget_Serialize | LinkTarget_Deserialize;
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget_Deserialize = {
+	/**  The address, as copying the link gives it. */
+	url: string,
+	action: LinkAction_Deserialize,
+	/**  Its host with path and query, the middle left out when it is long. */
+	display: string,
+};
+
+/**  A link of a message: where it leads, what pressing it does, and what it is called where links are listed. */
+export type LinkTarget_Serialize = {
+	/**  The address, as copying the link gives it. */
+	url: string,
+	action: LinkAction_Serialize,
+	/**  Its host with path and query, the middle left out when it is long. */
+	display: string,
 };
 
 /**  One of the account's own devices. Never another account's. Times are Unix seconds. */
@@ -5651,75 +6075,16 @@ export type LockCapability = {
 	biometry: Biometry,
 };
 
-export type MarkdownAlignment = "none" | "left" | "center" | "right";
-
-export type MarkdownAutolinkKind = "uri" | "email" | 
-/**  Text that starts with `www.`: opens as `https://`. */
-"www";
-
-export type MarkdownBlock = MarkdownBlock_Serialize | MarkdownBlock_Deserialize;
-
-export type MarkdownBlock_Deserialize = { type: "paragraph"; inlines: MarkdownInline_Deserialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Deserialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Deserialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Deserialize[]; rows: MarkdownTableCell_Deserialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Deserialize[]; open: boolean; body: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] };
-
-export type MarkdownBlock_Serialize = { type: "paragraph"; inlines: MarkdownInline_Serialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Serialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Serialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Serialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Serialize[]; rows: MarkdownTableCell_Serialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Serialize[]; open: boolean; body: MarkdownBlock_Serialize[]; blankLinesBefore: number[] };
-
-export type MarkdownCodeBlockKind = "indented" | "fenced";
-
-export type MarkdownDocument = MarkdownDocument_Serialize | MarkdownDocument_Deserialize;
-
-export type MarkdownDocument_Deserialize = {
-	blocks: MarkdownBlock_Deserialize[],
-	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
-	truncated: boolean,
-	/**  Blank lines in the source before each block. */
-	blankLinesBefore: number[],
+export type LockError = {
+	code: LockErrorCode,
 };
 
-export type MarkdownDocument_Serialize = {
-	blocks: MarkdownBlock_Serialize[],
-	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
-	truncated: boolean,
-	/**  Blank lines in the source before each block. */
-	blankLinesBefore: number[],
-};
-
-export type MarkdownInline = MarkdownInline_Serialize | MarkdownInline_Deserialize;
-
-export type MarkdownInline_Deserialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Deserialize[] } | { type: "strong"; children: MarkdownInline_Deserialize[] } | { type: "strikethrough"; children: MarkdownInline_Deserialize[] } | { type: "link"; dest: string; title?: string | null; children: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title?: string | null; alt: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
-/**  The screens write it in the user's language and time zone. */
-{ type: "timestamp"; 
-/**  Text: it can be any 64-bit number. */
-unixSeconds: string; style: MarkdownTimestampStyle };
-
-export type MarkdownInline_Serialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Serialize[] } | { type: "strong"; children: MarkdownInline_Serialize[] } | { type: "strikethrough"; children: MarkdownInline_Serialize[] } | { type: "link"; dest: string; title: string | null; children: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title: string | null; alt: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
-/**  The screens write it in the user's language and time zone. */
-{ type: "timestamp"; 
-/**  Text: it can be any 64-bit number. */
-unixSeconds: string; style: MarkdownTimestampStyle };
-
-export type MarkdownLinkDestinationKind = "web" | "contact" | "app" | "nostr" | "relative" | "unknown" | "dangerous" | "sensitive";
-
-export type MarkdownListItem = MarkdownListItem_Serialize | MarkdownListItem_Deserialize;
-
-export type MarkdownListItem_Deserialize = {
-	blocks: MarkdownBlock_Deserialize[],
-	/**  Absent for an item that is no task. */
-	checked?: boolean | null,
-	blankLinesBefore: number[],
-};
-
-export type MarkdownListItem_Serialize = {
-	blocks: MarkdownBlock_Serialize[],
-	/**  Absent for an item that is no task. */
-	checked: boolean | null,
-	blankLinesBefore: number[],
-};
-
-export type MarkdownListKind = 
-/**  `marker` is "-", "*" or "+". */
-{ type: "bullet"; marker: string } | 
-/**  `delimiter` is "." or ")". */
-{ type: "ordered"; start: number; delimiter: string };
+/**  Why a choice of the lock's was not taken. */
+export type LockErrorCode = 
+/**  The time is none the app may stay unlocked for. Nothing changed. */
+"unknownGrace" | 
+/**  The choice could not be written. Nothing changed. */
+"notSaved";
 
 export type MarkdownNostrEntity = {
 	hrp: MarkdownNostrHrp,
@@ -5727,16 +6092,6 @@ export type MarkdownNostrEntity = {
 };
 
 export type MarkdownNostrHrp = "npub" | "note" | "nevent" | "nprofile" | "naddr" | "nrelay";
-
-export type MarkdownTableCell = MarkdownTableCell_Serialize | MarkdownTableCell_Deserialize;
-
-export type MarkdownTableCell_Deserialize = {
-	inlines: MarkdownInline_Deserialize[],
-};
-
-export type MarkdownTableCell_Serialize = {
-	inlines: MarkdownInline_Serialize[],
-};
 
 export type MarkdownTimestampStyle = "shortTime" | "longTime" | "shortDate" | "longDate" | 
 /**  The style of a timestamp that names none. */
@@ -5939,6 +6294,41 @@ export type MeshContactsView = {
 	/**  `meshcore` or `meshtastic`. */
 	mesh: string,
 	contacts: number,
+};
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody = MessageBody_Serialize | MessageBody_Deserialize;
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody_Deserialize = {
+	/**  None of them: there is nothing of Markdown to see, and the text is shown as it is. */
+	blocks: BodyBlock_Deserialize[],
+	/**  Not everything is shown: the text was cut, by MDK or by the bounds here. */
+	truncated: boolean,
+	/**  MDK read the text as a chat message's and found something in it. */
+	parsed: boolean,
+	/**  The links of the runs, each once, in the order they are first shown. A run names its link by its place here. */
+	links: LinkTarget_Deserialize[],
+	/**  The web links that may get a preview, in reading order. Nothing in code is one, and no picture's address. */
+	previewLinks: string[],
+	/**  The first public event the message names. */
+	previewReference?: PreviewReference_Deserialize | null,
+};
+
+/**  What a bubble draws of a message's text. */
+export type MessageBody_Serialize = {
+	/**  None of them: there is nothing of Markdown to see, and the text is shown as it is. */
+	blocks: BodyBlock_Serialize[],
+	/**  Not everything is shown: the text was cut, by MDK or by the bounds here. */
+	truncated: boolean,
+	/**  MDK read the text as a chat message's and found something in it. */
+	parsed: boolean,
+	/**  The links of the runs, each once, in the order they are first shown. A run names its link by its place here. */
+	links: LinkTarget_Serialize[],
+	/**  The web links that may get a preview, in reading order. Nothing in code is one, and no picture's address. */
+	previewLinks: string[],
+	/**  The first public event the message names. */
+	previewReference: PreviewReference_Serialize | null,
 };
 
 /**
@@ -6277,8 +6667,8 @@ export type NotificationPresentation_Deserialize = {
 	identifier: string,
 	/**  Notifications of one conversation are grouped under this. */
 	threadIdentifier: string,
-	title: NotificationText,
-	body: NotificationText,
+	title: NotificationText_Deserialize,
+	body: NotificationText_Deserialize,
 	route: NotificationRoute_Deserialize,
 	timestamp: EpochMs,
 	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
@@ -6300,8 +6690,8 @@ export type NotificationPresentation_Serialize = {
 	identifier: string,
 	/**  Notifications of one conversation are grouped under this. */
 	threadIdentifier: string,
-	title: NotificationText,
-	body: NotificationText,
+	title: NotificationText_Serialize,
+	body: NotificationText_Serialize,
 	route: NotificationRoute_Serialize,
 	timestamp: EpochMs,
 	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
@@ -6390,7 +6780,10 @@ export type NotificationSettings = {
 };
 
 /**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
-export type NotificationText = 
+export type NotificationText = NotificationText_Serialize | NotificationText_Deserialize;
+
+/**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
+export type NotificationText_Deserialize = 
 /**  The app's name. */
 { key: "appName" } | 
 /**  "New encrypted message": also what is shown when nothing more may be. */
@@ -6436,7 +6829,7 @@ export type NotificationText =
 /**  "{count} new messages": what came into one chat while the app was open. */
 { key: "newMessages"; count: number } | 
 /**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
-{ key: "byRadio"; text: NotificationText } | 
+{ key: "byRadio"; text: NotificationText_Deserialize } | 
 /**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
 { key: "missedCallFrom"; name: NotificationName } | 
 /**  "Missed call": the generic preview mode does not say from whom. */
@@ -6444,7 +6837,90 @@ export type NotificationText =
 /**  "Voice call". */
 { key: "voiceCall" } | 
 /**  "Video call". */
-{ key: "videoCall" };
+{ key: "videoCall" } | 
+/**  "Incoming call": a call rings, and the generic preview mode does not say whose (board 1.7.2). */
+{ key: "incomingCall" } | 
+/**  "peoples.chat voice call": a call rings. */
+{ key: "appVoiceCall" } | 
+/**  "peoples.chat video call". */
+{ key: "appVideoCall" } | 
+/**
+ *  "{name} is within radio range", and "A contact is within radio range" of somebody this device has no name for
+ *  (#1046; White Noise has no radio).
+ */
+{ key: "contactInRange"; name?: string | null } | 
+/**  "You can send them short texts by radio while the internet is down." */
+{ key: "sendByRadio" };
+
+/**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
+export type NotificationText_Serialize = 
+/**  The app's name. */
+{ key: "appName" } | 
+/**  "New encrypted message": also what is shown when nothing more may be. */
+{ key: "newEncryptedMessage" } | 
+/**  "Group invite". */
+{ key: "groupInvite" } | 
+/**  "Request to join {group}". */
+{ key: "invitationTo"; group: string } | 
+/**  "Open peoples.chat to view the invite". */
+{ key: "openToViewInvite" } | 
+/**  "You were removed from this chat." */
+{ key: "removedFromChat" } | 
+/**  "You are now an admin." */
+{ key: "nowAdmin" } | 
+/**  "You are no longer an admin." */
+{ key: "noLongerAdmin" } | 
+/**  "Group message": a group without a name. */
+{ key: "groupMessage" } | 
+/**  A group's name. */
+{ key: "groupName"; name: string } | 
+/**  A person. */
+{ key: "person"; name: NotificationName } | 
+/**  The preview alone, in a direct chat. */
+{ key: "preview"; preview: NotificationPreview } | 
+/**  "{sender} mentioned you: {preview}". */
+{ key: "mentionedYouWith"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} mentioned you". */
+{ key: "mentionedYou"; sender: NotificationName } | 
+/**  "{sender}: {preview}". */
+{ key: "senderSaid"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} sent a message". */
+{ key: "sentAMessage"; sender: NotificationName } | 
+/**  "Reacted {emoji} to: “{target}”". */
+{ key: "reactedTo"; emoji: string; target: NotificationPreview } | 
+/**  "Reacted {emoji}". */
+{ key: "reacted"; emoji: string } | 
+/**  "{sender} reacted {emoji} to: “{target}”". */
+{ key: "senderReactedTo"; sender: NotificationName; emoji: string; target: NotificationPreview } | 
+/**  "{sender} reacted {emoji}". */
+{ key: "senderReacted"; sender: NotificationName; emoji: string } | 
+/**  "{count} more messages": what a wake had no room to show one by one. */
+{ key: "moreMessages"; count: number } | 
+/**  "{count} new messages": what came into one chat while the app was open. */
+{ key: "newMessages"; count: number } | 
+/**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
+{ key: "byRadio"; text: NotificationText_Serialize } | 
+/**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
+{ key: "missedCallFrom"; name: NotificationName } | 
+/**  "Missed call": the generic preview mode does not say from whom. */
+{ key: "missedCall" } | 
+/**  "Voice call". */
+{ key: "voiceCall" } | 
+/**  "Video call". */
+{ key: "videoCall" } | 
+/**  "Incoming call": a call rings, and the generic preview mode does not say whose (board 1.7.2). */
+{ key: "incomingCall" } | 
+/**  "peoples.chat voice call": a call rings. */
+{ key: "appVoiceCall" } | 
+/**  "peoples.chat video call". */
+{ key: "appVideoCall" } | 
+/**
+ *  "{name} is within radio range", and "A contact is within radio range" of somebody this device has no name for
+ *  (#1046; White Noise has no radio).
+ */
+{ key: "contactInRange"; name: string | null } | 
+/**  "You can send them short texts by radio while the internet is down." */
+{ key: "sendByRadio" };
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;
@@ -6730,6 +7206,33 @@ export type OpenedSubscription<T> = {
 	snapshot: T,
 };
 
+/**  What is kept of one picture. */
+export type OriginalPicture = OriginalPicture_Serialize | OriginalPicture_Deserialize;
+
+/**  What is kept of one picture. */
+export type OriginalPicture_Deserialize = {
+	/**  The file as it was chosen, in base64. */
+	data: string,
+	mediaType: string,
+	crop: Crop,
+	/**  The address the cut picture was published at. None before it was published. */
+	src?: string | null,
+	/**  The cut picture is on its way: its address is still to come (`published`). */
+	pending: boolean,
+};
+
+/**  What is kept of one picture. */
+export type OriginalPicture_Serialize = {
+	/**  The file as it was chosen, in base64. */
+	data: string,
+	mediaType: string,
+	crop: Crop,
+	/**  The address the cut picture was published at. None before it was published. */
+	src: string | null,
+	/**  The cut picture is on its way: its address is still to come (`published`). */
+	pending: boolean,
+};
+
 /**  The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's. */
 export type OtherServers = OtherServers_Serialize | OtherServers_Deserialize;
 
@@ -6903,7 +7406,7 @@ export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;
 export type PersonProfile_Deserialize = {
 	accountIdHex: string,
 	npub: string,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under ([`shown_name`]), after the account's own name for them. */
 	displayName?: string | null,
 	/**  A made-up name, always the same for this key. To show when there is no other. */
 	pseudonym: string,
@@ -6919,7 +7422,7 @@ export type PersonProfile_Deserialize = {
 export type PersonProfile_Serialize = {
 	accountIdHex: string,
 	npub: string,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under ([`shown_name`]), after the account's own name for them. */
 	displayName: string | null,
 	/**  A made-up name, always the same for this key. To show when there is no other. */
 	pseudonym: string,
@@ -7066,6 +7569,23 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
+};
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference = PreviewReference_Serialize | PreviewReference_Deserialize;
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference_Deserialize = {
+	/**  Bare and in lower case. */
+	reference: string,
+	viewer: LinkTarget_Deserialize,
+};
+
+/**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
+export type PreviewReference_Serialize = {
+	/**  Bare and in lower case. */
+	reference: string,
+	viewer: LinkTarget_Serialize,
 };
 
 /**  What became of a protected copy and its password. */
@@ -7292,29 +7812,6 @@ export type RadioConfirmation =
 "confirmed" | 
 /**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
 "timedOut";
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange = RadioContactInRange_Serialize | RadioContactInRange_Deserialize;
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange_Deserialize = {
-	/**  The account whose contact it is. */
-	accountIdHex: string,
-	/**  The contact's account key. */
-	contactIdHex: string,
-	/**  The direct chat with them, when there is exactly one. */
-	groupIdHex?: string | null,
-};
-
-/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
-export type RadioContactInRange_Serialize = {
-	/**  The account whose contact it is. */
-	accountIdHex: string,
-	/**  The contact's account key. */
-	contactIdHex: string,
-	/**  The direct chat with them, when there is exactly one. */
-	groupIdHex: string | null,
-};
 
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
 export type RadioContactsView = RadioContactsView_Serialize | RadioContactsView_Deserialize;
@@ -7745,8 +8242,8 @@ export type RelayStatus =
 
 /**  What became of a GIF that was asked for. */
 export type RemoteGifLoad = 
-/**  The GIF, in base64. */
-{ type: "loaded"; data: string } | 
+/**  The GIF, in base64, and how large its pictures are. */
+{ type: "loaded"; data: string; width: number; height: number } | 
 /**  A verdict on the GIF itself: asking again gives the same. */
 { type: "unavailable" } | 
 /**  The network failed: asking again may work. */
@@ -7865,6 +8362,19 @@ export type ReportDismissalPage_Serialize = {
 };
 
 export type ReportReason = "nudity" | "malware" | "profanity" | "illegal" | "spam" | "impersonation" | "other";
+
+/**  What a link the system opened the app with, a scanned code or a pasted text names. */
+export type ResolvedLink = 
+/**  Somebody's profile. */
+{ type: "profile"; npub: string } | 
+/**  A one-time invite: the chat with its person is started, and the token sent there. The token is a secret. */
+{ type: "invite"; npub: string; token: string } | 
+/**  A chat, for those who are in it already. */
+{ type: "chat"; groupIdHex: string } | 
+/**  It names a chat, but none that can be. It never opens another one. */
+{ type: "malformedChat" } | 
+/**  Nothing of ours. */
+{ type: "unsupported" };
 
 export type RetainedAttachmentSummary = {
 	groupIdHex: string,
@@ -8060,16 +8570,6 @@ export type ScopeErrorCode =
 /**  The account is no longer the active one, or another switch came in between. Do not try again. */
 "scopeClosed";
 
-/**  What is to be kept from sight. */
-export type ScreenPrivacy = {
-	/**  In the app switcher and in recordings. */
-	hideContent: boolean,
-	/**  The app lock is on: the app is covered while it is not in use, and until `release_cover`. */
-	lock: boolean,
-	/**  The lock screen is shown. */
-	locked: boolean,
-};
-
 /**  What this side shares in the call `call_id`. */
 export type ScreenShare = {
 	callId: string,
@@ -8238,6 +8738,17 @@ export type SentDraftMedia_Serialize = {
 	draft: SelectedMessageDraft_Serialize,
 };
 
+export type SettingsError = {
+	code: SettingsErrorCode,
+};
+
+/**  Why a setting was not changed. */
+export type SettingsErrorCode = 
+/**  The time is none a new chat can start with. Nothing changed. */
+"unknownTimer" | 
+/**  The settings could not be written. Nothing changed. */
+"notSaved";
+
 /**  What the system offers here. */
 export type ShareCapability = {
 	/**  The system's share sheet. */
@@ -8289,6 +8800,23 @@ export type ShareRequest_Serialize = {
 	title: string,
 };
 
+/**  One person of a vCard. */
+export type SharedContact = SharedContact_Serialize | SharedContact_Deserialize;
+
+/**  One person of a vCard. */
+export type SharedContact_Deserialize = {
+	name?: string | null,
+	emails: string[],
+	phones: string[],
+};
+
+/**  One person of a vCard. */
+export type SharedContact_Serialize = {
+	name: string | null,
+	emails: string[],
+	phones: string[],
+};
+
 /**  A chat with somebody. */
 export type SharedGroup = SharedGroup_Serialize | SharedGroup_Deserialize;
 
@@ -8313,6 +8841,12 @@ export type SharedGroup_Serialize = {
 	memberCount: number,
 	isDirectMessage: boolean,
 };
+
+/**
+ *  What is over the app: nothing; the cover, which hides the screens while the app is not in use; or the lock screen,
+ *  which asks for the owner too.
+ */
+export type Shield = "hidden" | "cover" | "locked";
 
 /**  The notification the page asks to show, in its own words. */
 export type ShownNotification = {
@@ -8367,12 +8901,22 @@ export type SignedInAccount_Serialize = {
 export type SignedOutAccount = SignedOutAccount_Serialize | SignedOutAccount_Deserialize;
 
 export type SignedOutAccount_Deserialize = {
+	/**
+	 *  False when the cleanup stopped before the account was signed out: it is still signed in here, and signing out
+	 *  can be tried again.
+	 */
+	signedOut: boolean,
 	/**  None when another device had signed it out already. */
 	outcome?: SignOutOutcome_Deserialize | null,
 	next: AccountNext,
 };
 
 export type SignedOutAccount_Serialize = {
+	/**
+	 *  False when the cleanup stopped before the account was signed out: it is still signed in here, and signing out
+	 *  can be tried again.
+	 */
+	signedOut: boolean,
 	/**  None when another device had signed it out already. */
 	outcome: SignOutOutcome_Serialize | null,
 	next: AccountNext,
@@ -8594,7 +9138,8 @@ export type TimelineMessageRecord_Deserialize = {
 	sender: string,
 	/**  The text after the accepted edits, with its Markdown. */
 	plaintext: string,
-	contentTokens: MarkdownDocument_Deserialize,
+	/**  What a bubble draws of the text: made safe, bounded, and each link with what pressing it does. */
+	body: MessageBody_Deserialize,
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
@@ -8644,7 +9189,8 @@ export type TimelineMessageRecord_Serialize = {
 	sender: string,
 	/**  The text after the accepted edits, with its Markdown. */
 	plaintext: string,
-	contentTokens: MarkdownDocument_Serialize,
+	/**  What a bubble draws of the text: made safe, bounded, and each link with what pressing it does. */
+	body: MessageBody_Serialize,
 	kind: number,
 	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
 	tags: MessageTag[],
@@ -8677,16 +9223,28 @@ export type TimelinePage = TimelinePage_Serialize | TimelinePage_Deserialize;
 
 /**  A page of messages, oldest first. The flags speak of what is stored here. */
 export type TimelinePage_Deserialize = {
+	/**  Without what the account does not see (`conversation/withheld.rs`): a page can be empty while there is more. */
 	messages: TimelineMessageRecord_Deserialize[],
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  The oldest message that was read, also when it is not among `messages`: the page before this one ends there. */
+	oldest?: TimelinePosition | null,
 };
 
 /**  A page of messages, oldest first. The flags speak of what is stored here. */
 export type TimelinePage_Serialize = {
+	/**  Without what the account does not see (`conversation/withheld.rs`): a page can be empty while there is more. */
 	messages: TimelineMessageRecord_Serialize[],
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  The oldest message that was read, also when it is not among `messages`: the page before this one ends there. */
+	oldest: TimelinePosition | null,
+};
+
+/**  A message's place in its chat, as a page's `before` and `beforeMessageId` take it. */
+export type TimelinePosition = {
+	timelineAt: number,
+	messageIdHex: string,
 };
 
 /**  The message a reply quotes. */
@@ -8698,7 +9256,8 @@ export type TimelineReplyPreview_Deserialize = {
 	replyToMessageIdHex?: string | null,
 	sender: string,
 	plaintext: string,
-	contentTokens: MarkdownDocument_Deserialize,
+	/**  What a bubble draws of the text. */
+	body: MessageBody_Deserialize,
 	kind: number,
 	sticker?: StickerRef | null,
 	media: MediaAttachmentOutcome_Deserialize[],
@@ -8715,7 +9274,8 @@ export type TimelineReplyPreview_Serialize = {
 	replyToMessageIdHex: string | null,
 	sender: string,
 	plaintext: string,
-	contentTokens: MarkdownDocument_Serialize,
+	/**  What a bubble draws of the text. */
+	body: MessageBody_Serialize,
 	kind: number,
 	sticker: StickerRef | null,
 	media: MediaAttachmentOutcome_Serialize[],
@@ -9047,6 +9607,8 @@ export type UserSearchResult_Deserialize = {
 	matchedField: MatchedField,
 	matchQuality: MatchQuality,
 	profile?: UserProfile_Deserialize | null,
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
+	displayName?: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl?: string | null,
 };
@@ -9062,6 +9624,8 @@ export type UserSearchResult_Serialize = {
 	matchedField: MatchedField,
 	matchQuality: MatchQuality,
 	profile: UserProfile_Serialize | null,
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
+	displayName: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl: string | null,
 };
@@ -9145,6 +9709,12 @@ export type WakeReport_Serialize = {
 	/**  The generic words, for the alert when `primary` is absent. */
 	fallbackTitle: string,
 	fallbackBody: string,
+};
+
+/**  One thing the web view's storage holds: a key and its text. */
+export type WebStorageEntry = {
+	key: string,
+	value: string,
 };
 
 /**

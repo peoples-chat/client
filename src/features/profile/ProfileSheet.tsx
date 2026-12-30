@@ -12,14 +12,14 @@ import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Button, Dialog, EmptyState, ErrorState, Icon, ListRow, LoadingState, Sheet, Spinner, TextField } from "../../ui";
+import { Button, Dialog, EmptyState, ErrorState, Icon, ListRow, LoadingState, Sheet, Spinner, TextField, toasts } from "../../ui";
 import { type ChatScope, useChatRow, useChatScope } from "../chats/useChats";
 import { ChatNotificationsRow } from "../notifications/ChatNotifications";
 import { personName } from "../chats/text";
 import "../onboarding/onboarding.css";
 import { multilineText } from "../onboarding/sanitize";
 import { ConversationChooser, PromptCard } from "../people/NewChat";
-import { noDistinction, personLines, profileName, usableName } from "../people/identity";
+import { noDistinction, personLines } from "../people/identity";
 import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
 import { BlockUserSection } from "../safety/Block";
@@ -88,7 +88,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
   useNicknames();
   const id = member.accountIdHex;
   const nickname = nicknameOf(id);
-  const published = profileName(person.profile) ?? usableName(person.displayName);
+  const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
   const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);
@@ -258,7 +258,11 @@ export function NicknameRow({ accountIdHex, published }: { accountIdHex: string;
           key={owner}
           nickname={nickname}
           published={published}
-          onSave={(text) => setNickname(text, accountIdHex)}
+          onSave={(text) =>
+            void setNickname(text, accountIdHex).then((kept) => {
+              if (!kept) toasts.error({ title: t("profile.nickname-not-saved") });
+            })
+          }
           onClose={() => setEditing(false)}
         />
       )}

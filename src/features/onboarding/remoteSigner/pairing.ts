@@ -34,6 +34,7 @@ export interface PairingState {
 
 type PairingCommands = Pick<
   Commands,
+  | "classifyKeyInput"
   | "startRemoteSignerPairing"
   | "approveRemoteSignerPairing"
   | "remoteSignerPairingOffer"
@@ -56,9 +57,6 @@ export interface PairingOptions {
 
 /** As White Noise's APPROVAL_POLL_MS. */
 export const approvalPollMs = 500;
-
-/** Whether `value` is a NIP-46 bunker link rather than a key: the key field sends these here. */
-export const isBunkerLink = (value: string): boolean => /^bunker:\/\//i.test(value.trim());
 
 const initial: PairingState = { step: { kind: "choose" }, method: null, link: "", linkError: null };
 
@@ -210,10 +208,13 @@ export function createPairing({
     return handled;
   }
 
-  function submitLink() {
+  /** The core says whether the link is one (`classifyKeyInput`). A link that was edited meanwhile is not this one. */
+  async function submitLink() {
     if (state.step.kind !== "enterLink") return;
     const value = state.link.trim();
-    if (isBunkerLink(value)) void open({ type: "bunkerLink", link: value });
+    const input = await commands.classifyKeyInput(value, "field").catch(() => null);
+    if (state.step.kind !== "enterLink" || state.link.trim() !== value) return;
+    if (input?.type === "bunkerLink") void open({ type: "bunkerLink", link: value });
     else set({ linkError: "remoteSigner.error-not-bunker-link" });
   }
 
@@ -223,7 +224,7 @@ export function createPairing({
       return () => listeners.delete(listener);
     },
     state: () => state,
-    /** A connection code starts at once; a bunker link waits for its link unless `prefill` is one. */
+    /** A connection code starts at once; a bunker link waits for its link unless `prefill`, from the key field, is one. */
     choose(method: Method, prefill?: string) {
       if (busy()) return;
       set({ method, linkError: null });
@@ -231,14 +232,19 @@ export function createPairing({
         void open({ type: "connectionCode" });
         return;
       }
-      if (prefill !== undefined) set({ link: prefill.trim() });
-      set({ step: { kind: "enterLink" } });
-      if (prefill !== undefined && isBunkerLink(prefill)) submitLink();
+      if (prefill === undefined) {
+        set({ step: { kind: "enterLink" } });
+        return;
+      }
+      // The key field sends only what the core called a bunker link, and the core reads it again when the pairing starts.
+      const link = prefill.trim();
+      set({ link });
+      void open({ type: "bunkerLink", link });
     },
     setLink(link: string) {
       set({ link, linkError: null });
     },
-    submitLink,
+    submitLink: () => void submitLink(),
     /** Approves exactly the reviewed grants, then pairs. */
     approve() {
       const { step } = state;

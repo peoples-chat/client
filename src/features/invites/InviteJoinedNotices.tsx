@@ -12,7 +12,6 @@ import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, type Translate } from "../../i18n";
 import { toasts } from "../../ui";
 import { useChatScope } from "../chats/useChats";
-import { usableName } from "../people/identity";
 import { storedNickname } from "../profile/nicknames";
 import { joinedChats, joinerName } from "./joined";
 
@@ -29,7 +28,7 @@ export async function joinedName(backend: Backend, joined: InviteJoined): Promis
   if (known) return known;
   try {
     const [identity] = await unwrap(backend.commands.cachedIdentities([joined.joinerAccountIdHex]));
-    return joinerName({ profileName: usableName(identity?.resolvedName) });
+    return joinerName({ profileName: identity?.resolvedName ?? null });
   } catch {
     return null;
   }

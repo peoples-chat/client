@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise Linux: scripts/cross-smoke.sh (what a packaged app has to prove) and WN_SHOT in
 // docs/configuration.md (an environment variable that makes the app show itself and exit).
-//! The smoke open: a packaged app starts, shows its window, calls its back end, runs `marmot-app` and exits.
+//! The smoke open: a packaged app starts, shows its window, calls its back end, runs `marmot-app`, gets a
+//! subscription's message over a channel and an event under its name, and exits.
 //!
 //! `PEOPLES_CHAT_SMOKE` names a new or empty folder. The app's runtime owner opens `marmot-app` there, never on the
-//! user's own data, with no relays and no keychain. The app writes `report.json` into the folder and exits with 0, or
+//! user's own data, with no relay that answers and no keychain. The app writes `report.json` into the folder and exits with 0, or
 //! with 1 when something did not work. `packaging/smoke.ts` runs it.
 
 use std::{
@@ -29,6 +30,8 @@ const VARIABLE: &str = "PEOPLES_CHAT_SMOKE";
 const WINDOW: &str = "main";
 /// Under the 120 seconds packaging/smoke.ts allows, as cross-smoke.sh does, so that the app reports before it is killed.
 const DEADLINE: Duration = Duration::from_secs(90);
+/// How long the page has, after that, to get what [`CARRIED_PROBE`] asks for: making a profile takes a second or two.
+const CARRIED_WITHIN: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(250);
 
 /// Asks the page whether React has drawn something, and calls a command the way `@tauri-apps/api` does. It knows no
@@ -46,11 +49,44 @@ const PROBE: &str = r#"(() => {
   return { drawn: !!root && root.childElementCount > 0, version: state.version, error: state.error };
 })()"#;
 
+/// What only the web view can show of the way back: a subscription's message over a channel and an event under its
+/// name, in the packaged app's own web view and with the capability its window has. The page opens the one
+/// subscription that needs no profile, as `@tauri-apps/api`'s `Channel` does, listens as its `listen` does, and then
+/// makes a profile, which the subscription and the event both tell of at once. The profile is in the smoke's folder
+/// only: its relay does not answer ([`NO_RELAY`]), so whether making it then ends well is not asked, and what it was
+/// refused with is reported only when the two did not come.
+const CARRIED_PROBE: &str = r#"(() => {
+  const state = (window.__peoplesChatSmokeCarried ??= { asked: false, update: false, event: false, error: null });
+  const internals = window.__TAURI_INTERNALS__;
+  if (!state.asked && internals) {
+    state.asked = true;
+    const channel = internals.transformCallback((sent) => {
+      if (sent && sent.message && sent.message.type === "update") state.update = true;
+    });
+    const heard = internals.transformCallback(() => { state.event = true; });
+    internals.invoke("plugin:event|listen", { event: "accounts-changed", target: { kind: "Any" }, handler: heard })
+      .then(() => internals.invoke("open_account_attention", { channel: `__CHANNEL__:${channel}` }))
+      .then(() => internals.invoke("create_identity", { profile: { name: "Smoke", displayName: "Smoke" } }))
+      .catch((error) => { state.error = typeof error === "string" ? error : JSON.stringify(error); });
+  }
+  return { update: state.update, event: state.event, error: state.error };
+})()"#;
+
 /// What the page answered to [`PROBE`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 struct Page {
     drawn: bool,
     version: Option<String>,
+    error: Option<String>,
+}
+
+/// What the page answered to [`CARRIED_PROBE`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+struct Carried {
+    /// A message of the subscription came over its channel.
+    update: bool,
+    /// The event came under its name.
+    event: bool,
     error: Option<String>,
 }
 
@@ -89,7 +125,13 @@ pub(crate) fn start(app: &AppHandle) -> Option<MarmotHost> {
     let started = executor::thread(move || {
         let (page, state) = wait(&app);
         let storage = storage(app.try_state::<AppRuntime>().as_deref(), state);
-        let report = report(page, storage);
+        // After the storage was read as a new folder's: this makes a profile in it.
+        let carried = if storage.is_ok() {
+            carried(&app)
+        } else {
+            Carried::default()
+        };
+        let report = report(page, storage, &carried);
         let code = match write(&folder, &report) {
             Ok(()) if report.ok => 0,
             _ => 1,
@@ -100,11 +142,15 @@ pub(crate) fn start(app: &AppHandle) -> Option<MarmotHost> {
     Some(host)
 }
 
-/// A host over the smoke folder: no relays, no keychain.
+/// Where the smoke open's runtime is told its relay is: this machine's port for discarding what it is sent, where no
+/// relay listens. The profile the page makes ([`CARRIED_PROBE`]) needs a relay to be named, and is published nowhere.
+const NO_RELAY: &str = "ws://127.0.0.1:9";
+
+/// A host over the smoke folder: no relay that answers, no keychain.
 fn host(folder: &Path) -> MarmotHost {
     MarmotHost::new(
         Some(folder.to_owned()),
-        testing::config(Vec::new(), MemorySecretStore::default()),
+        testing::config(vec![NO_RELAY.to_owned()], MemorySecretStore::default()),
     )
 }
 
@@ -145,6 +191,32 @@ fn wait(app: &AppHandle) -> (Page, Option<RuntimeState>) {
     (page, state)
 }
 
+/// Waits for the page to have got a subscription's message over a channel and an event under its name.
+fn carried(app: &AppHandle) -> Carried {
+    let (send, answers) = mpsc::channel();
+    let end = Instant::now() + CARRIED_WITHIN;
+    let mut carried = Carried::default();
+    while Instant::now() < end && !arrived(&carried) {
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            let send = send.clone();
+            let _ = window.eval_with_callback(CARRIED_PROBE, move |answer| {
+                let _ = send.send(answer);
+            });
+        }
+        thread::sleep(PAUSE);
+        while let Ok(answer) = answers.try_recv() {
+            if let Ok(answer) = serde_json::from_str(&answer) {
+                carried = answer;
+            }
+        }
+    }
+    carried
+}
+
+fn arrived(carried: &Carried) -> bool {
+    carried.update && carried.event
+}
+
 fn parse(answer: &str) -> Option<Page> {
     serde_json::from_str(answer).ok()
 }
@@ -183,7 +255,7 @@ fn storage(owner: Option<&AppRuntime>, state: Option<RuntimeState>) -> Result<()
         .map_err(|error| error.to_string())
 }
 
-fn report(page: Page, storage: Result<(), String>) -> Report {
+fn report(page: Page, storage: Result<(), String>, carried: &Carried) -> Report {
     let mut failures = Vec::new();
     if !page.drawn {
         failures.push("the page drew nothing".to_owned());
@@ -196,8 +268,21 @@ fn report(page: Page, storage: Result<(), String>) -> Report {
         }
         (Some(_), None) => {}
     }
-    if let Err(error) = storage {
-        failures.push(format!("marmot-app did not open: {error}"));
+    match storage {
+        Err(error) => failures.push(format!("marmot-app did not open: {error}")),
+        // Only asked for once the storage was a new folder's.
+        Ok(()) if arrived(carried) => {}
+        Ok(()) => {
+            if let Some(error) = &carried.error {
+                failures.push(format!("the back end refused the page: {error}"));
+            }
+            if !carried.update {
+                failures.push("no message of a subscription came over its channel".to_owned());
+            }
+            if !carried.event {
+                failures.push("the event accounts-changed did not come".to_owned());
+            }
+        }
     }
     Report {
         ok: failures.is_empty(),
@@ -223,6 +308,14 @@ mod tests {
         Page {
             drawn: true,
             version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+            error: None,
+        }
+    }
+
+    fn carried() -> Carried {
+        Carried {
+            update: true,
+            event: true,
             error: None,
         }
     }
@@ -283,7 +376,7 @@ mod tests {
 
     #[test]
     fn passes_when_the_page_the_back_end_and_the_storage_answer() {
-        let report = report(page(), Ok(()));
+        let report = report(page(), Ok(()), &carried());
         assert!(report.ok);
         assert_eq!(report.failures, Vec::<String>::new());
         assert_eq!(report.version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
@@ -291,7 +384,11 @@ mod tests {
 
     #[test]
     fn names_everything_that_did_not_work() {
-        let report = report(Page::default(), Err("locked".to_owned()));
+        let report = report(
+            Page::default(),
+            Err("locked".to_owned()),
+            &Carried::default(),
+        );
         assert!(!report.ok);
         assert_eq!(
             report.failures,
@@ -311,7 +408,7 @@ mod tests {
             ..page()
         };
         assert_eq!(
-            report(refused, Ok(())).failures,
+            report(refused, Ok(()), &carried()).failures,
             ["the back end refused app_info: not allowed"]
         );
         let other = Page {
@@ -319,8 +416,69 @@ mod tests {
             ..page()
         };
         assert_eq!(
-            report(other, Ok(())).failures,
+            report(other, Ok(()), &carried()).failures,
             ["the back end answered version 9.9.9"]
+        );
+    }
+
+    /// What the end-to-end bridge showed and a release build never did (docs/core-split/README.md, P3.9): a dropped
+    /// message of a channel, or an event that does not reach the page, fails the smoke open.
+    #[test]
+    fn fails_when_a_channel_s_message_or_an_event_does_not_reach_the_page() {
+        let dropped = Carried {
+            update: false,
+            ..carried()
+        };
+        assert_eq!(
+            report(page(), Ok(()), &dropped).failures,
+            ["no message of a subscription came over its channel"]
+        );
+        let unheard = Carried {
+            event: false,
+            ..carried()
+        };
+        assert_eq!(
+            report(page(), Ok(()), &unheard).failures,
+            ["the event accounts-changed did not come"]
+        );
+        let refused = Carried {
+            error: Some("event.listen not allowed".to_owned()),
+            ..Carried::default()
+        };
+        assert_eq!(
+            report(page(), Ok(()), &refused).failures,
+            [
+                "the back end refused the page: event.listen not allowed",
+                "no message of a subscription came over its channel",
+                "the event accounts-changed did not come",
+            ]
+        );
+        // The page is asked until both came.
+        assert!(arrived(&carried()));
+        assert!(!arrived(&refused));
+        assert!(!arrived(&dropped));
+        assert!(!arrived(&unheard));
+        // Making the profile may end badly afterwards, since its relay does not answer: that is not what is asked.
+        let unpublished = Carried {
+            error: Some("the relay did not answer".to_owned()),
+            ..carried()
+        };
+        assert_eq!(
+            report(page(), Ok(()), &unpublished).failures,
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn reads_what_the_page_got() {
+        let got: Carried =
+            serde_json::from_str(r#"{"update":true,"event":false,"error":null}"#).expect("JSON");
+        assert_eq!(
+            got,
+            Carried {
+                event: false,
+                ..carried()
+            }
         );
     }
 
@@ -354,7 +512,7 @@ mod tests {
     #[test]
     fn writes_a_report_the_package_check_can_read() {
         let folder = tempfile::tempdir().expect("temporary directory");
-        write(folder.path(), &report(page(), Ok(()))).expect("write the report");
+        write(folder.path(), &report(page(), Ok(()), &carried())).expect("write the report");
         let json: serde_json::Value = serde_json::from_slice(
             &fs::read(folder.path().join("report.json")).expect("read the report"),
         )

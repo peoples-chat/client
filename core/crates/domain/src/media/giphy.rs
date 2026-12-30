@@ -4,7 +4,8 @@
 // Conversation/GiphySearchClient.swift (maximumMediaBytes) and Core/RemoteImageLoader.swift (RemoteImageFetch.request)
 //! A GIF at GIPHY, which a message names by its address. The web view loads nothing from the network, so the back end
 //! fetches it: only from GIPHY's media hosts, only a `.gif` (a film or WebP of an older app needs GIPHY's search service and
-//! its key), through the pinned fetch of `people::fetch`. Whether it may play is the front end's (`admission.ts`).
+//! its key), through the pinned fetch of `people::fetch`. Its blocks are read before it is handed on: one that would be
+//! too much work to play, or is not what GIPHY sends, is not shown (pc-media's `gif`).
 
 use std::time::Duration;
 
@@ -13,10 +14,10 @@ use serde::Serialize;
 use specta::Type;
 use url::Url;
 
+use pc_media::gif::{MAX_REMOTE_GIF_BYTES, admit_remote_gif};
+
 use crate::people::{FetchError, FetchRequest, Transport, image_url};
 
-/// `GiphySearchClient.maximumMediaBytes`.
-pub const MAX_GIF_BYTES: usize = 5 * 1024 * 1024;
 /// `RemoteImageFetch.request`'s.
 const TIMEOUT: Duration = Duration::from_secs(12);
 const ACCEPT: &str = "image/gif";
@@ -26,9 +27,13 @@ const MEDIA_TYPES: &[&str] = &["image/gif", "application/octet-stream"];
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RemoteGifLoad {
-    /// The GIF, in base64.
+    /// The GIF, in base64, and how large its pictures are.
     #[serde(rename_all = "camelCase")]
-    Loaded { data: String },
+    Loaded {
+        data: String,
+        width: u32,
+        height: u32,
+    },
     /// A verdict on the GIF itself: asking again gives the same.
     Unavailable,
     /// The network failed: asking again may work.
@@ -71,13 +76,17 @@ pub async fn load(transport: &Transport, raw: &str) -> RemoteGifLoad {
         url,
         accept: ACCEPT,
         timeout: TIMEOUT,
-        max_bytes: MAX_GIF_BYTES,
+        max_bytes: MAX_REMOTE_GIF_BYTES,
         media_types: MEDIA_TYPES,
     };
     match transport(request).await {
-        Ok(body) if body.is_empty() => RemoteGifLoad::Unavailable,
-        Ok(body) => RemoteGifLoad::Loaded {
-            data: STANDARD.encode(body),
+        Ok(body) => match admit_remote_gif(&body) {
+            Some(gif) => RemoteGifLoad::Loaded {
+                data: STANDARD.encode(body),
+                width: gif.width,
+                height: gif.height,
+            },
+            None => RemoteGifLoad::Unavailable,
         },
         Err(error) => failed(error),
     }

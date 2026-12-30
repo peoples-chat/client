@@ -431,6 +431,7 @@ mod tests {
             local_notifications_enabled: Some(true),
             verdict: ChatVerdict::Ring,
             notify_mode: Some(ChatNotifyMode::All),
+            names: Default::default(),
         };
         let mut deliveries = lock(&core.desktop().deliveries);
         let scheduled = deliveries
@@ -531,6 +532,7 @@ mod tests {
                 local_notifications_enabled: Some(true),
                 verdict: ChatVerdict::Ring,
                 notify_mode: Some(ChatNotifyMode::All),
+                names: Default::default(),
             };
             let desktop = computer.core.desktop();
             let active = desktop.app_active.load(std::sync::atomic::Ordering::SeqCst);

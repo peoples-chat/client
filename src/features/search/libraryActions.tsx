@@ -12,7 +12,6 @@ import { useBackend } from "../../backend/context";
 import { presentError, useT } from "../../i18n";
 import { toasts } from "../../ui";
 import { DeleteSheet } from "../conversation/actions/DeleteSheet";
-import { hiddenMessages, hideMessage } from "../conversation/actions/hiddenMessages";
 import { type DeleteCapability, deleteCapability, isUnsent } from "../conversation/actions/rules";
 import { availabilityOf } from "../conversation/composer/availability";
 import { isScopeClosed } from "../conversation/composer/model";
@@ -31,7 +30,10 @@ type Open =
   | { type: "forward"; row: TimelineMessageRecord };
 
 export interface LibraryActions {
-  /** What this device hid in the chat: the library leaves it out. */
+  /**
+   * What was deleted for the user here, since the library opened: the library leaves it out. The core leaves out what was
+   * hidden before (conversation/withheld.rs).
+   */
   hidden: ReadonlySet<string>;
   /** For the viewer, with the conversation's window it reads. */
   deleteFlow: (window: ConversationState | null) => (row: TimelineMessageRecord) => (() => void) | null;
@@ -43,7 +45,7 @@ export interface LibraryActions {
 export function useLibraryActions({ scopeId, accountIdHex, groupIdHex, group }: LibraryPlace): LibraryActions {
   const t = useT();
   const backend = useBackend();
-  const [hidden, setHidden] = useState(() => hiddenMessages(accountIdHex, groupIdHex));
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
 
@@ -61,16 +63,23 @@ export function useLibraryActions({ scopeId, accountIdHex, groupIdHex, group }: 
     return () => setOpen({ type: "delete", row, capability });
   };
 
-  const forMe = (id: string) => {
-    const now = hideMessage(accountIdHex, groupIdHex, id);
-    if (now.has(id)) setHidden(now);
-    else toasts.error({ title: t("messageActions.delete-failed") });
+  const failed = (error: unknown) => {
+    if (!isScopeClosed(error)) toasts.error(presentError(t("messageActions.delete-failed"), error));
+  };
+  const forMe = async (id: string) => {
+    setHidden((before) => new Set(before).add(id));
+    try {
+      await unwrap(backend.commands.hideMessage(scopeId, groupIdHex, id));
+    } catch (error) {
+      setHidden((before) => new Set([...before].filter((other) => other !== id)));
+      failed(error);
+    }
   };
   const forEveryone = async (id: string) => {
     try {
       await unwrap(backend.commands.deleteMessage(scopeId, groupIdHex, id));
     } catch (error) {
-      if (!isScopeClosed(error)) toasts.error(presentError(t("messageActions.delete-failed"), error));
+      failed(error);
     }
   };
 
@@ -81,7 +90,7 @@ export function useLibraryActions({ scopeId, accountIdHex, groupIdHex, group }: 
       <DeleteSheet
         capability={open.capability}
         onForEveryone={() => void forEveryone(id)}
-        onForMe={() => forMe(id)}
+        onForMe={() => void forMe(id)}
         onClose={close}
       />
     );

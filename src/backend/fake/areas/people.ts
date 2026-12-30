@@ -23,6 +23,8 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakePeople } from "../fixtures";
 import { chatMembers, seedProfiles } from "../people";
+import { npubOf } from "../../../features/conversation/messages/bech32";
+import { personName } from "../../../features/chats/text";
 
 const invalidIdentity = fail({ code: "InvalidIdentity", details: "invalid Nostr public key" });
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
@@ -38,7 +40,17 @@ const idle: FollowAvailabilityRefreshStatus = {
   truncated: false,
 };
 
-export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
+/** One line of at most 80 characters, or no name: the core makes it safe besides (pc-rules' text.rs). */
+export function nameGiven(names: FakeContext["kept"]["names"], owner: string, contact: string, raw: string) {
+  const name = raw.split(/\s+/u).filter(Boolean).join(" ").slice(0, 80);
+  const given = names.get(owner) ?? new Map<string, string>();
+  if (name === "") given.delete(contact);
+  else given.set(contact, name);
+  if (given.size > 0) names.set(owner, given);
+  else names.delete(owner);
+}
+
+export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext) => {
   const profiles = seedProfiles();
   const follows = new Map<string, Set<string>>();
   const refreshes = new Map<string, FollowAvailabilityRefreshStatus>();
@@ -49,6 +61,32 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
     follows.set(accountIdHex, known);
     return known;
   };
+
+  /** The people of the account's chats, the latest first, as `knownPeople` answers. */
+  function knownOf(accountIdHex: string): KnownPerson[] {
+    const known = new Map<string, KnownPerson>();
+    for (const chat of chatMembers(accountIdHex)) {
+      for (const id of chat.memberIds) {
+        const person = findPerson(id);
+        if (id === accountIdHex || !person) continue;
+        const profile = profiles.get(id) ?? null;
+        const row = known.get(id) ?? {
+          accountIdHex: id,
+          npub: person.npub,
+          lastActivityAt: chat.at,
+          directChatGroupIdHex: null,
+          sharedChatCount: 0,
+          displayName: nameOf(id),
+          profile,
+          pictureUrl: pictureUrl(profile),
+        };
+        row.sharedChatCount += 1;
+        if (chat.member && chat.name === null) row.directChatGroupIdHex ??= chat.groupIdHex;
+        known.set(id, row);
+      }
+    }
+    return [...known.values()];
+  }
 
   /** `userAction`: it brings a suspended runtime back in Rust, so it works then. */
   function whileOpen<Data>(userAction: boolean, work: () => OpenCommandResult<Data>): OpenCommandResult<Data> {
@@ -68,7 +106,12 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
     });
   }
 
-  const nameOf = (id: string) => profiles.get(id)?.displayName ?? profiles.get(id)?.name ?? null;
+  // As the core's `shown_name` (core/crates/domain/src/chats/people/types.rs): made safe, and a key names nobody.
+  const usable = (raw: string | null | undefined) => {
+    const name = personName(raw);
+    return name !== null && !/^[0-9a-f]{64}$/i.test(name) ? name : null;
+  };
+  const nameOf = (id: string) => usable(profiles.get(id)?.displayName) ?? usable(profiles.get(id)?.name);
 
   function personProfile({ accountIdHex, npub }: MemberRef): PersonProfile {
     const profile = profiles.get(accountIdHex) ?? null;
@@ -109,6 +152,7 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
           matchedField: field[0],
           matchQuality: text === needle ? "exact" : text.startsWith(needle) ? "prefix" : "contains",
           profile,
+          displayName: nameOf(id),
           pictureUrl: pictureUrl(profile),
         },
       ];
@@ -129,7 +173,36 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
     });
   }
 
+  const ownIds = () => accounts.list().accounts.map(({ accountIdHex }) => accountIdHex.toLowerCase());
+  /** As the core (chats/people/nicknames.rs): every name, without those for this device's own accounts. */
+  const nicknameBook = () => {
+    const shown = [...kept.names].map(([owner, names]) => [owner, [...names].filter(([contact]) => !ownIds().includes(contact))] as const);
+    return Object.fromEntries(shown.filter(([, names]) => names.length > 0).map(([owner, names]) => [owner, Object.fromEntries(names)]));
+  };
+
+  /** As the core's keys (chats/people/originals.rs): an account's id or `group:` and a group's, never anything else. */
+  const pictureKey = (key: string) => (/^(group:)?[0-9a-f]{1,128}$/i.test(key) ? key.toLowerCase() : null);
+
   return {
+    keepOriginalPicture: async (key, picture) => {
+      const name = pictureKey(key);
+      if (name) kept.originals.set(name, { ...picture, src: picture.src ?? null });
+      return name !== null;
+    },
+    originalPicture: async (key) => kept.originals.get(pictureKey(key) ?? "") ?? null,
+    originalPicturePublished: async (key, src) => {
+      const picture = kept.originals.get(pictureKey(key) ?? "");
+      if (picture?.pending) Object.assign(picture, { src, pending: false });
+    },
+    forgetOriginalPicture: async (key) => void kept.originals.delete(pictureKey(key) ?? ""),
+
+    nicknames: async () => nicknameBook(),
+    setNickname: async (accountIdHex, contactIdHex, name) => {
+      const [owner, contact] = [accountIdHex.trim().toLowerCase(), contactIdHex.trim().toLowerCase()];
+      if (!ownIds().includes(contact)) nameGiven(kept.names, owner, contact, name);
+      return { status: "ok", data: nicknameBook() };
+    },
+
     normalizeMemberRef: async (memberRef: string) => {
       const known = findPerson(memberRef);
       return known ? ok(known) : invalidIdentity;
@@ -187,30 +260,32 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
       return inScope(scopeId, false, (accountIdHex) => ok(found(accountIdHex, query).slice(0, limit)));
     },
 
-    knownPeople: async (scopeId: string) =>
+    knownPeople: async (scopeId: string) => inScope(scopeId, false, (accountIdHex) => ok(knownOf(accountIdHex))),
+
+    // As core/crates/domain/src/chats/people/directory.rs `contacts`: those followed first, of the chats as they are and
+    // then the others by name, the nameless last; then the rest of the chats.
+    contacts: async (scopeId: string) =>
       inScope(scopeId, false, (accountIdHex) => {
-        const known = new Map<string, KnownPerson>();
-        for (const chat of chatMembers(accountIdHex)) {
-          for (const id of chat.memberIds) {
-            const person = findPerson(id);
-            if (id === accountIdHex || !person) continue;
+        const followed = followsOf(accountIdHex);
+        const known = knownOf(accountIdHex);
+        const inChats = new Set(known.map((person) => person.accountIdHex));
+        const others = [...followed]
+          .filter((id) => /^[0-9a-f]{64}$/.test(id) && !inChats.has(id))
+          .map((id): KnownPerson => {
             const profile = profiles.get(id) ?? null;
-            const row = known.get(id) ?? {
-              accountIdHex: id,
-              npub: person.npub,
-              lastActivityAt: chat.at,
-              directChatGroupIdHex: null,
-              sharedChatCount: 0,
-              displayName: nameOf(id),
-              profile,
-              pictureUrl: pictureUrl(profile),
-            };
-            row.sharedChatCount += 1;
-            if (chat.member && chat.name === null) row.directChatGroupIdHex ??= chat.groupIdHex;
-            known.set(id, row);
-          }
-        }
-        return ok([...known.values()]);
+            const [npub, displayName] = [npubOf(id), nameOf(id)];
+            return { accountIdHex: id, npub, lastActivityAt: 0, directChatGroupIdHex: null, sharedChatCount: 0, displayName, profile, pictureUrl: pictureUrl(profile) };
+          })
+          .sort((a, b) => {
+            const [first, second] = [a.displayName?.toLowerCase(), b.displayName?.toLowerCase()];
+            if (first !== undefined && second !== undefined && first !== second) return first < second ? -1 : 1;
+            if (first !== second) return first === undefined ? 1 : -1;
+            return a.accountIdHex < b.accountIdHex ? -1 : 1;
+          });
+        const isFollowed = (person: KnownPerson) => followed.has(person.accountIdHex);
+        const contact = (isIt: boolean) => (person: KnownPerson) => ({ person, followed: isIt });
+        const first = [...known.filter(isFollowed), ...others].map(contact(true));
+        return ok([...first, ...known.filter((person) => !isFollowed(person)).map(contact(false))]);
       }),
 
     groupsWithPerson: async (scopeId: string, memberRef: string): Promise<OpenCommandResult<GroupsWithPerson>> => {
@@ -305,9 +380,6 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
       );
     },
 
-    accountFollows: async (scopeId: string) =>
-      inScope(scopeId, false, (accountIdHex) => ok([...followsOf(accountIdHex)].sort())),
-
     isFollowing: async (scopeId: string, memberRef: string): Promise<OpenCommandResult<boolean>> => {
       const person = findPerson(memberRef);
       if (!person) return invalidIdentity;
@@ -393,6 +465,8 @@ function canonicalMemberRef(memberRef: string): string {
     .trim()
     .replace(/^nostr:/, "")
     .replace(/^marmot:\/\/profile\//, "")
+    // The app's own web link (#1114).
+    .replace(/^https:\/\/on\.peoples\.chat\//i, "")
     .split(/[?#]/);
   return bare.replace(/^\/+|\/+$/g, "").trim();
 }

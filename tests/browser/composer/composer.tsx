@@ -85,11 +85,8 @@ function Bubble({
   const { timeline } = message;
   const status = sendStatus(timeline);
   const name = identities.get(timeline.sender)?.displayName;
-  const block = timeline.contentTokens.blocks[0];
-  const shown =
-    block?.type === "paragraph"
-      ? block.inlines.map((inline) => (inline.type === "text" ? inline.content : "\n")).join("")
-      : timeline.plaintext;
+  const block = timeline.body.blocks[0];
+  const shown = block?.type === "paragraph" ? block.runs.map((run) => run.text).join("") : timeline.plaintext;
   return (
     <div className={status === "received" ? "bubble" : "bubble bubble-own"} data-testid="bubble" data-status={status}>
       {status === "received" && cluster.startsCluster && <strong>{name}</strong>}

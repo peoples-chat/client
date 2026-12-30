@@ -8,6 +8,7 @@ use crate::{
     Core,
     accounts::{self},
     error::CommandError,
+    session::settings::SettingsStore,
     subscriptions::Opening,
 };
 pub use crate::{
@@ -48,8 +49,16 @@ crate::api! { $ accounts as accounts_api;
     async fn remove_account_locally(core, account_ref: String) -> Result<RemovedAccount, OpenError>;
 
     /// Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
-    /// runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+    /// runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure. From its start
+    /// the erase is pending, also over a restart, until `finish_app_data_erasure`.
     async fn erase_app_data(core) -> Result<AccountNext, OpenError>;
+
+    /// Whether an erase of everything was begun and is not finished (`AppDataErasureState`). While it is, nothing else
+    /// may begin: the accounts that are left are not for use, and the erase is tried again.
+    fn app_data_erasure_pending(core) -> bool;
+
+    /// The erase is finished: `erase_app_data` answered, and the page has emptied what the web view keeps.
+    fn finish_app_data_erasure(core);
 
     /// The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good.
     async fn reveal_nsec(core, account_ref: String) -> Result<SecretText, OpenError>;
@@ -143,7 +152,19 @@ pub async fn remove_account_locally(
     left
 }
 
+pub fn app_data_erasure_pending(core: &Core) -> bool {
+    SettingsStore::in_folder(core.device_folder()).erasing()
+}
+
+pub fn finish_app_data_erasure(core: &Core) {
+    // A mark that cannot be taken away asks for the erase again, which erases nothing more.
+    let _ = SettingsStore::in_folder(core.device_folder()).set_erasing(false);
+}
+
 pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
+    // Before anything goes: an app that is closed half way finds the erase still owed. Without a place to write it
+    // the erase is as it was before the mark: begun again by the user.
+    let _ = SettingsStore::in_folder(core.device_folder()).set_erasing(true);
     let labels = match core.runtime().lease() {
         Ok(lease) => accounts::all(&lease).await.unwrap_or_default(),
         Err(_) => Vec::new(),
@@ -159,6 +180,13 @@ pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
     }
     // The pages it kept, and its choice of previews, which the files went with (LinkPreviewLoader.clearCache).
     core.link_previews().clear();
+    if erased.is_ok() {
+        // The device's settings are a new device's again, but for the mark of this erase. A file that stays is the
+        // next erase's to remove: nothing in it is anybody's secret.
+        let _ = SettingsStore::in_folder(core.device_folder()).clear();
+        // The app lock's choices were in it: the lock is off, without asking (`AppLock.reset`).
+        core.app_lock().reset().await;
+    }
     erased
 }
 

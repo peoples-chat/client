@@ -3,6 +3,7 @@
 import type { PollProjection } from "../../backend/backend";
 import { fakePeople } from "../../backend/fake";
 import type { FakeEvent } from "../../backend/fake/conversations";
+import { plainMessageBody } from "../conversation/messages/plainBody";
 
 const person = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const [self, ana, ben, carla] = [person(0), person(1), person(2), person(3)];
@@ -29,7 +30,7 @@ export function pollEvent(poll: PollProjection | null, sender = ana): FakeEvent 
       sender,
       direction: sender === self ? "sent" : "received",
       plaintext: poll?.question ?? "Lunch?",
-      contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] },
+      body: plainMessageBody(""),
       poll,
     },
   };

@@ -2,7 +2,20 @@
 // Onboarding and sign-in: a new account that others can find, a second account in the same app, signing out and in again
 // with the account's key, each with what the other person's app shows. See docs/e2e.md.
 import { START_TIMEOUT_MS, expect, test } from "./fixtures.ts";
-import { chatRow, copyKey, createAccount, openChats, openSettings, ownNpub, sees, send, signIn, startChat, waitUntilReachable } from "./steps.ts";
+import {
+  acceptInvitation,
+  chatRow,
+  copyKey,
+  createAccount,
+  openChats,
+  openSettings,
+  ownNpub,
+  sees,
+  send,
+  signIn,
+  startChat,
+  waitUntilReachable,
+} from "./steps.ts";
 
 test("a new account can be found by the other app at once, with the name it was given", async ({ alice, bob }) => {
   await test.step("Welcome, then a profile with a name", async () => {
@@ -87,8 +100,8 @@ test("a second account in the same app: its own chats, and switching between the
     await alice.page.getByTestId("other-profiles").click();
     await alice.page.getByTestId("switcher").locator('[data-testid^="profile-"]').filter({ hasText: "Alice" }).click();
     await expect(alice.page.getByTestId("switcher")).toHaveCount(0);
-    await expect(alice.page.getByTestId("account-summary").first()).toContainText("Alice");
-    await openChats(alice);
+    // Switching opens the chosen profile's chats, with its name over them.
+    await expect(alice.page.getByTestId("chat-list-profile")).toContainText("Alice");
     await chatRow(alice.page, "Bob").click();
     await alice.page.getByTestId("accept-invitation").click();
     await sees(alice, "For Alice");
@@ -103,8 +116,8 @@ test("a second account in the same app: its own chats, and switching between the
 test("signing out keeps the chats, and signing in again with the key brings the account back", async ({ alice, bob }) => {
   await Promise.all([createAccount(alice), createAccount(bob)]);
   await startChat(alice, bob);
-  await bob.page.getByTestId("chats").locator("button.chat-open").first().click();
-  await bob.page.getByTestId("accept-invitation").click();
+  // By name: a new profile's first row is its note to self.
+  await acceptInvitation(bob, "Alice");
   await send(alice, "Before I sign out");
   await sees(bob, "Before I sign out");
   const key = await copyKey(alice);

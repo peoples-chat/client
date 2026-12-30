@@ -23,11 +23,12 @@ import type {
   OpenCommandResult,
   OpenResult,
 } from "../../backend";
-import type { RemoteGifLoad } from "../../bindings";
+import type { DocumentContent_Serialize as DocumentContent, DocumentFormat, RemoteGifLoad } from "../../bindings";
 import { FAKE_ATTACHMENT_BYTES, fakeGif } from "../attachments";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { refused, runtimeError, scopedCommands } from "../scoped";
+import { withheldOf } from "../withheld";
 
 const MOST_TARGETS = 64;
 const MOST_ENTRIES = 100;
@@ -336,8 +337,11 @@ export const media_read = ((context: FakeContext) => {
         const ids = all.map(idOf);
         if (from && changeSince(from.entries, ids) === "restartRequired") return ok({ type: "restartRequired" });
         const start = from ? ids.indexOf(from.after) + 1 : 0;
-        const entries = all.slice(start, start + limit);
-        const last = entries.at(-1);
+        const read = all.slice(start, start + limit);
+        const last = read.at(-1);
+        // Without those of messages the account does not see, as the core: a page can be empty while there is more.
+        const withheld = withheldOf(context.kept.hidden, context.safety, accountIdHex);
+        const entries = read.filter((entry) => !withheld.hides(group, entry.messageIdHex, entry.sender));
         const baseline = { generation, chat, entries: ids };
         const version = newHandle();
         versions.set(version, baseline);
@@ -474,7 +478,16 @@ export const media_read = ((context: FakeContext) => {
         /^(media\d*|i)\.giphy\.com$/.test(address.hostname) &&
         /\.gif$/i.test(address.pathname);
       if (!gif) return ok<RemoteGifLoad>({ type: "unavailable" });
-      return ok<RemoteGifLoad>({ type: "loaded", data: btoa(String.fromCharCode(...fakeGif())) });
+      return ok<RemoteGifLoad>({ type: "loaded", data: btoa(String.fromCharCode(...fakeGif())), width: 64, height: 36 });
+    },
+    /** The fake's GIFs are all the same one, which moves. */
+    async attachedGifPlays() {
+      return ok(true);
+    },
+    /** Every text file and every contact of the fake's has the same in it. */
+    async documentPreview(_scope: string, _group: string, _target: AttachmentLocalTarget, _reference: string, format: DocumentFormat) {
+      const contact = { name: "Ella Stone", emails: ["ella@example.com"], phones: ["+45 12 34 56 78"] };
+      return ok<DocumentContent>(format === "text" ? { format, text: "Bread\nCheese\nTea" } : { format, contact });
     },
   };
 }) satisfies FakeArea;

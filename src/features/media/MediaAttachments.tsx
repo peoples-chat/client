@@ -259,7 +259,9 @@ function Tile({ item, mine, place, size, hidden = 0, withDuration = true }: Tile
     >
       <Placeholder thumbhash={reference.thumbhash} mine={mine} icon={over ? null : isVideo ? "video" : "picture"} />
       {source && isVideo && <Poster source={source} onDuration={setDuration} />}
-      {source && !isVideo && item.isGif && <AttachedGif url={source.url} visible={visible} round={round} onError={broke} />}
+      {source && target && !isVideo && item.isGif && (
+        <AttachedGif place={{ scopeId: place.scopeId, groupIdHex: place.groupIdHex, target }} source={source} visible={visible} round={round} onError={broke} />
+      )}
       {source && !isVideo && !item.isGif && (
         <img className="media-fill" src={source.url} alt="" draggable={false} data-testid="media-image" onError={broke} />
       )}

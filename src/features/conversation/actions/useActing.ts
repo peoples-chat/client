@@ -99,6 +99,8 @@ export interface Acting {
   deleteFlow: (row: TimelineMessageRecord) => (() => void) | null;
   /** For the media viewer's Forward: the forward sheet for the whole message. */
   forwardMessage: (row: TimelineMessageRecord) => void;
+  /** What was deleted for the user since the chat opened: what the viewer read before still has it. */
+  hidden: ReadonlySet<string>;
 }
 
 export function useActing(options: ActingOptions): Acting {
@@ -246,6 +248,7 @@ export function useActing(options: ActingOptions): Acting {
     options,
     model,
     viewer,
+    hidden: state.hidden,
     open,
     bubble,
     menu,

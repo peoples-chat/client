@@ -135,8 +135,14 @@ fn the_newest_50_of_the_chats_named_newest_first() {
     let reads = Cell::new(0);
     let turn = turns.begin();
     let chats = [group(0), group(1), group(0)];
-    let found =
-        search_messages(store.reader(&reads), &turn, &chats, &words(&["lunch"])).expect("found");
+    let found = search_messages(
+        store.reader(&reads),
+        &turn,
+        &chats,
+        &words(&["lunch"]),
+        &Withheld::default(),
+    )
+    .expect("found");
     // Chats 0 and 1 have 40 between them; chat 2 is not looked in.
     assert_eq!(found.len(), 40);
     assert!(found.iter().all(|hit| hit.group_id_hex != group(2)));
@@ -151,8 +157,14 @@ fn the_newest_50_of_the_chats_named_newest_first() {
 
     let all = [group(0), group(1), group(2)];
     let turn = turns.begin();
-    let found =
-        search_messages(store.reader(&reads), &turn, &all, &words(&["lunch"])).expect("found");
+    let found = search_messages(
+        store.reader(&reads),
+        &turn,
+        &all,
+        &words(&["lunch"]),
+        &Withheld::default(),
+    )
+    .expect("found");
     assert_eq!(found.len(), RESULT_LIMIT);
     assert_eq!(
         found.last().map(|hit| hit.plaintext.as_str()),
@@ -178,6 +190,7 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
         &turn,
         &[group(0), group(1)],
         &words(&["plan"]),
+        &Withheld::default(),
     );
     let found = found.expect("found");
     assert_eq!(found.len(), RESULT_LIMIT);
@@ -186,7 +199,13 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
 
     let turn = turns.begin();
     reads.set(0);
-    let found = search_messages(store.reader(&reads), &turn, &[group(1)], &words(&["plan"]));
+    let found = search_messages(
+        store.reader(&reads),
+        &turn,
+        &[group(1)],
+        &words(&["plan"]),
+        &Withheld::default(),
+    );
     assert_eq!(found.expect("found").len(), RESULT_LIMIT);
     assert_eq!(reads.get(), 1, "the first page of 200 holds the newest 50");
 }
@@ -211,6 +230,7 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
         &turn,
         &group(0),
         &words(&["thanks", "0"]),
+        &Withheld::default(),
     );
     let found = found.expect("found");
     // "Thanks 0", "Thanks 10", "Thanks 20" … every number with a 0 after "thanks".
@@ -219,7 +239,13 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
         .collect();
     assert_eq!(found.len(), with_zero.len());
     let turn = turns.begin();
-    let every = conversation_matches(store.reader(&reads), &turn, &group(0), &words(&["thanks"]));
+    let every = conversation_matches(
+        store.reader(&reads),
+        &turn,
+        &group(0),
+        &words(&["thanks"]),
+        &Withheld::default(),
+    );
     let every = every.expect("found");
     assert_eq!(every.len(), 450);
     assert_eq!(
@@ -228,6 +254,52 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
     );
     assert!(every.iter().all(|one| one.sender == hex(0, 0xee)));
     assert!(reads.get() >= 3, "450 matches are three pages");
+}
+
+/// What the account deleted for itself, and every message of somebody it blocked (`conversation/withheld.rs`).
+#[test]
+fn what_the_account_does_not_see_is_never_found() {
+    let turns = Searches::default();
+    let store = Store::new();
+    let kept = store.add(0, "plan one");
+    let hidden = store.add(0, "plan two");
+    for _ in 0..250 {
+        store.add(1, "plan of somebody blocked");
+    }
+    let withheld = Withheld::new(
+        std::collections::BTreeMap::from([(group(0), std::collections::BTreeSet::from([hidden]))]),
+        [hex(1, 0xee).to_uppercase()],
+    );
+    let reads = Cell::new(0);
+    let all = search_messages(
+        store.reader(&reads),
+        &turns.begin(),
+        &[group(1), group(0)],
+        &words(&["plan"]),
+        &withheld,
+    );
+    let all: Vec<_> = all
+        .expect("found")
+        .into_iter()
+        .map(|hit| hit.message_id_hex)
+        .collect();
+    assert_eq!(all, std::slice::from_ref(&kept));
+    let blocked = conversation_matches(
+        store.reader(&reads),
+        &turns.begin(),
+        &group(1),
+        &words(&["plan"]),
+        &withheld,
+    );
+    assert!(blocked.expect("read").is_empty());
+    let chat = conversation_matches(
+        store.reader(&reads),
+        &turns.begin(),
+        &group(0),
+        &words(&["plan"]),
+        &withheld,
+    );
+    assert_eq!(ids(&chat.expect("found")), [kept.as_str()]);
 }
 
 #[test]
@@ -239,7 +311,13 @@ fn only_chat_messages_that_stand_are_found() {
     store.add_kind(0, "plan a reaction", 7);
     store.add(0, "   ");
     let turn = turns.begin();
-    let found = conversation_matches(store.unfiltered(), &turn, &group(0), &words(&["plan"]));
+    let found = conversation_matches(
+        store.unfiltered(),
+        &turn,
+        &group(0),
+        &words(&["plan"]),
+        &Withheld::default(),
+    );
     assert_eq!(ids(&found.expect("found")), [chat.as_str()]);
 
     let page = store
@@ -266,7 +344,7 @@ fn only_chat_messages_that_stand_are_found() {
 }
 
 fn found_in(record: &marmot_app::TimelineMessageRecord, words: &[String]) -> bool {
-    super::found(record, words)
+    super::found(record, words, &Withheld::default())
 }
 
 /// MDK's filter only makes it faster: with it and without it the same messages are found, also where composing, case
@@ -317,10 +395,20 @@ fn the_narrowed_pages_find_what_all_pages_find() {
     for query in queries {
         for chat in 0..2 {
             let query = words(query);
-            let narrowed =
-                conversation_matches(store.reader(&reads), &turns.begin(), &group(chat), &query);
-            let all =
-                conversation_matches(store.unfiltered(), &turns.begin(), &group(chat), &query);
+            let narrowed = conversation_matches(
+                store.reader(&reads),
+                &turns.begin(),
+                &group(chat),
+                &query,
+                &Withheld::default(),
+            );
+            let all = conversation_matches(
+                store.unfiltered(),
+                &turns.begin(),
+                &group(chat),
+                &query,
+                &Withheld::default(),
+            );
             assert_eq!(
                 narrowed.expect("narrowed"),
                 all.expect("all"),
@@ -334,12 +422,14 @@ fn the_narrowed_pages_find_what_all_pages_find() {
         &turns.begin(),
         &both,
         &words(&["kelvin"]),
+        &Withheld::default(),
     );
     let all = search_messages(
         store.unfiltered(),
         &turns.begin(),
         &both,
         &words(&["kelvin"]),
+        &Withheld::default(),
     );
     let narrowed = narrowed.expect("narrowed");
     assert_eq!(narrowed.len(), 2, "the Kelvin sign is a K");
@@ -357,9 +447,16 @@ fn a_query_without_words_reads_nothing() {
         &turns.begin(),
         &[group(0)],
         &words(&["", ""]),
+        &Withheld::default(),
     );
     assert_eq!(none.expect("none"), []);
-    let none = conversation_matches(store.reader(&reads), &turns.begin(), &group(0), &[]);
+    let none = conversation_matches(
+        store.reader(&reads),
+        &turns.begin(),
+        &group(0),
+        &[],
+        &Withheld::default(),
+    );
     assert_eq!(none.expect("none"), []);
     assert_eq!(reads.get(), 0);
 }
@@ -383,11 +480,23 @@ fn a_newer_search_stops_the_one_before_and_a_failed_read_fails_it() {
         }
         page
     };
-    let stopped = conversation_matches(read_then_replace, &first, &group(0), &words(&["plan"]));
+    let stopped = conversation_matches(
+        read_then_replace,
+        &first,
+        &group(0),
+        &words(&["plan"]),
+        &Withheld::default(),
+    );
     assert!(matches!(stopped, Err(SearchError::Superseded)));
 
     let failing = |_| Err::<TimelinePage, _>("busy".to_owned());
-    let failed = search_messages(failing, &own.begin(), &[group(0)], &words(&["plan"]));
+    let failed = search_messages(
+        failing,
+        &own.begin(),
+        &[group(0)],
+        &words(&["plan"]),
+        &Withheld::default(),
+    );
     assert!(matches!(failed, Err(SearchError::Read(error)) if error == "busy"));
 }
 

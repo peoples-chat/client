@@ -19,7 +19,7 @@ import {
 import { t } from "../../../i18n";
 import type { ProfilePhoto } from "../../onboarding/service";
 import { personLines, usableName } from "../../people/identity";
-import { nicknameOf } from "../../profile/nicknames";
+import { shownName } from "../../profile/nicknames";
 import { normalizedDescription, normalizedName, retentionLabel } from "../new/rules";
 import { advisoryDeclinedMessage, GroupChangeAdvisoryDeclined } from "../lifecycle/advisory";
 
@@ -30,13 +30,13 @@ export const previewCount = 6;
 
 type Named = Pick<GroupMemberDetails, "displayName" | "npub" | "memberIdHex">;
 
-/** The name the group's details have, or what the account calls them; null when neither is known. */
+/** What the account calls them, or the name the group's details have; null when neither is known. */
 export const ownName = (member: Pick<GroupMemberDetails, "displayName" | "memberIdHex">) =>
-  usableName(member.displayName, nicknameOf(member.memberIdHex.toLowerCase()));
+  shownName(member.memberIdHex.toLowerCase(), usableName(member.displayName));
 
 /**
- * What a member is called: the directory's name, then what the account calls them, then the profile this device knows
- * (`known`, by lowercase id), then a short key.
+ * What a member is called: what the account calls them, then the directory's name, then the profile this device knows
+ * (`known`, by lowercase id), then a short key: the order of every name shown (`shownName`).
  */
 export function memberName(member: Named, known?: ReadonlyMap<string, string>): string {
   const name = ownName(member) ?? usableName(known?.get(member.memberIdHex.toLowerCase()));

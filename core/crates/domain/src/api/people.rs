@@ -10,6 +10,8 @@ use crate::{
     people::{
         self,
         directory::blocking,
+        nicknames::Nicknames,
+        originals::OriginalPictures,
         search::{self, SearchAggregate, SearchItem, UserSearchSource},
     },
     runtime::AppRuntime,
@@ -23,11 +25,14 @@ pub use crate::{
     error::CommandError,
     ids::MemberRef,
     ipc::U64Text,
+    people::nicknames::NicknameBook,
+    people::originals::{Crop, CropOffset, OriginalPicture},
     people::{
-        CachedIdentity, FollowAvailabilityPage, FollowAvailabilityRefreshStatus, GroupsWithPerson,
-        KnownPerson, Nip05Verification, PersonProfile, RecipientResolution, UserSearchResult,
-        UserSearchState,
+        CachedIdentity, Contact, FollowAvailabilityPage, FollowAvailabilityRefreshStatus,
+        GroupsWithPerson, KnownPerson, Nip05Verification, PersonProfile, RecipientResolution,
+        UserSearchResult, UserSearchState,
     },
+    session::settings::SettingsError,
     subscriptions::{OpenError, OpenedSubscription},
 };
 
@@ -57,6 +62,11 @@ crate::api! { $ people as people_api;
     /// The people the account has chats with, the latest first.
     async fn known_people(core, scope_id: U64Text) -> Result<Vec<KnownPerson>, OpenError>;
 
+    /// Whom a picker lists before anything is typed, in its order: those the account follows first, of its chats by
+    /// their latest activity and then the others by name; after them everybody else of its chats. Reads this device
+    /// only.
+    async fn contacts(core, scope_id: U64Text) -> Result<Vec<Contact>, OpenError>;
+
     /// The account's chats with a person, and the groups it could add them to.
     async fn groups_with_person(core, scope_id: U64Text, member_ref: String) -> Result<GroupsWithPerson, OpenError>;
 
@@ -81,8 +91,30 @@ crate::api! { $ people as people_api;
     async fn upload_profile_image(core, account_ref: String, data: String, media_type: String)
         -> Result<String, OpenError>;
 
-    /// The ids of everybody the account follows, as last known here.
-    async fn account_follows(core, scope_id: U64Text) -> Result<Vec<String>, OpenError>;
+    /// Keeps the file a profile's or a group's picture was cut from, with the cut, on this device: the picture can be
+    /// framed again without choosing the file again. `key` is the account's id, or `group:` and the group's. What was
+    /// kept for it before goes. False when it was not kept. All of them go when an account leaves the device.
+    async fn keep_original_picture(core, key: String, picture: OriginalPicture) -> bool;
+
+    /// The file kept for `key`, with its cut. Null when none is.
+    async fn original_picture(core, key: String) -> Option<OriginalPicture>;
+
+    /// The cut picture that was on its way is published at `src`: the kept file is that picture's. Only the first
+    /// address is taken: a picture another device published since is not this file's.
+    async fn original_picture_published(core, key: String, src: String);
+
+    /// Forgets the file kept for `key`.
+    async fn forget_original_picture(core, key: String);
+
+    /// The names the accounts of this device gave to others, by the account's id and then by the person's, in
+    /// lowercase hex. They are on this device only and never published, and go with the account that gave them. None is
+    /// in it for one of this device's own accounts, as they were last listed.
+    async fn nicknames(core) -> NicknameBook;
+
+    /// From now on `account_id_hex` calls `contact_id_hex` what is left of `name` once it is made safe; nothing left
+    /// removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
+    async fn set_nickname(core, account_id_hex: String, contact_id_hex: String, name: String)
+        -> Result<NicknameBook, SettingsError>;
 
     /// Whether the account follows somebody, as last known here.
     async fn is_following(core, scope_id: U64Text, member_ref: String) -> Result<bool, OpenError>;
@@ -215,6 +247,14 @@ pub async fn known_people(core: &Core, scope_id: U64Text) -> Result<Vec<KnownPer
     Ok(people.await?)
 }
 
+pub async fn contacts(core: &Core, scope_id: U64Text) -> Result<Vec<Contact>, OpenError> {
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account();
+    let people = people::directory::contacts(&lease, &account.account_ref, &account.account_id_hex);
+    Ok(people.await?)
+}
+
 pub async fn groups_with_person(
     core: &Core,
     scope_id: U64Text,
@@ -300,14 +340,70 @@ pub async fn upload_profile_image(
     Ok(url.into())
 }
 
-pub async fn account_follows(core: &Core, scope_id: U64Text) -> Result<Vec<String>, OpenError> {
-    local(
-        core.runtime(),
-        core.session(),
-        scope_id,
-        |runtime, account| runtime.account_follows(account),
-    )
-    .await
+/// Reads or writes the files pictures were cut from, off the thread that answers the page. None without a folder for
+/// them, or when the work stopped.
+async fn originals<T: Send + 'static>(
+    core: &Core,
+    work: impl FnOnce(OriginalPictures) -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let pictures = OriginalPictures::in_folder(core.runtime().host().app_data()?);
+    tokio::task::spawn_blocking(move || work(pictures))
+        .await
+        .ok()
+        .flatten()
+}
+
+pub async fn keep_original_picture(core: &Core, key: String, picture: OriginalPicture) -> bool {
+    let kept = originals(core, move |pictures| pictures.keep(&key, &picture).ok());
+    kept.await.is_some()
+}
+
+pub async fn original_picture(core: &Core, key: String) -> Option<OriginalPicture> {
+    originals(core, move |pictures| pictures.kept(&key)).await
+}
+
+pub async fn original_picture_published(core: &Core, key: String, src: String) {
+    originals(core, move |pictures| pictures.published(&key, &src).ok()).await;
+}
+
+pub async fn forget_original_picture(core: &Core, key: String) {
+    originals(core, move |pictures| pictures.forget(&key).ok()).await;
+}
+
+/// Reads or writes the names given to others, off the thread that answers the page. Without a folder for them there
+/// are none, and none can be kept.
+async fn names<T: Send + 'static>(
+    core: &Core,
+    work: impl FnOnce(Nicknames) -> std::io::Result<T> + Send + 'static,
+) -> std::io::Result<T> {
+    let nowhere = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let store = Nicknames::in_folder(core.runtime().host().app_data().ok_or_else(nowhere)?);
+    tokio::task::spawn_blocking(move || work(store))
+        .await
+        .map_err(std::io::Error::other)?
+}
+
+pub async fn nicknames(core: &Core) -> NicknameBook {
+    let own = core.accounts().listed_ids().await;
+    let book = names(core, move |store| Ok(store.snapshot().book(&own)));
+    book.await.unwrap_or_default()
+}
+
+pub async fn set_nickname(
+    core: &Core,
+    account_id_hex: String,
+    contact_id_hex: String,
+    name: String,
+) -> Result<NicknameBook, SettingsError> {
+    let own = core.accounts().listed_ids().await;
+    let book = names(core, move |store| {
+        let contact = contact_id_hex.trim();
+        if !own.iter().any(|id| id.eq_ignore_ascii_case(contact)) {
+            store.set(&account_id_hex, contact, &name)?;
+        }
+        Ok(store.snapshot().book(&own))
+    });
+    Ok(book.await?)
 }
 
 pub async fn is_following(

@@ -7,14 +7,47 @@
 //!
 //! The pages below are the exception, and they are not fetched either: the dev host answers them itself, so that a
 //! link has something to be previewed from. They are the pages the fake back end has
-//! (src/backend/fake/areas/link_previews.ts).
+//! (src/backend/fake/areas/link_previews.ts). The other exception is who a Nostr address names: a world has one
+//! domain for them, which the dev host answers for from the profiles on the world's relay.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use pc_domain::{
     CoreBuilder,
     chats::people::{FetchError, FetchRequest, FetchedPage, PageTransport, People, Transport},
 };
+use pc_testkit::two_clients::TestRelay;
+use serde_json::{Value, json};
+
+/// The one domain a world has Nostr addresses at. It names whoever's profile on the world's relay says the address is
+/// theirs, as a domain's own list names whom its owner put on it.
+const ADDRESSES: &str = "example.com";
+
+/// The Nostr address of somebody of a scenario: the first name, as the fake's people have theirs
+/// (src/backend/fake/people.ts).
+pub(crate) fn address_of(name: &str) -> String {
+    let first = name.split(' ').next().unwrap_or(name).to_lowercase();
+    format!("{first}@{ADDRESSES}")
+}
+
+/// What the world's domain answers when asked whom `name` is (NIP-05: `/.well-known/nostr.json?name=`).
+async fn named(relay: &TestRelay, name: &str) -> Vec<u8> {
+    let address = format!("{name}@{ADDRESSES}");
+    let claims = |content: &str| {
+        let profile = serde_json::from_str::<Value>(content).unwrap_or_default();
+        profile["nip05"] == address.as_str()
+    };
+    // A relay keeps one profile of each person, the latest.
+    let stored = relay.events().await;
+    let theirs = stored
+        .iter()
+        .find(|event| event.kind.as_u16() == 0 && claims(&event.content));
+    let names: Value = theirs.map_or_else(
+        || json!({}),
+        |profile| json!({ name: profile.pubkey.to_hex() }),
+    );
+    json!({ "names": names }).to_string().into_bytes()
+}
 
 /// A page a world has: its address, and what it says of itself as a page does, for whoever previews a link.
 struct Page {
@@ -83,23 +116,38 @@ impl Page {
     }
 }
 
-/// What a fetch of anything but a page gets: a picture of a world's pages, or no address for the name.
-fn fetched(request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
-    if request.url.host_str() != Some(PICTURES) {
+/// What a fetch of anything but a page gets: whom an address of the world's domain names, a picture of a world's
+/// pages, or no address for the name.
+async fn fetched(
+    request: FetchRequest,
+    relay: Option<Weak<TestRelay>>,
+) -> Result<Vec<u8>, FetchError> {
+    let url = &request.url;
+    if url.host_str() == Some(ADDRESSES) && url.path() == "/.well-known/nostr.json" {
+        // A world on the tests' relay has no domain: its relay is not the dev host's to read.
+        let relay = relay.and_then(|relay| relay.upgrade());
+        let relay = relay.ok_or(FetchError::ResolutionFailed)?;
+        let name = url.query_pairs().find(|(key, _)| key == "name");
+        let name = name.map(|(_, name)| name.into_owned()).unwrap_or_default();
+        return Ok(named(&relay, &name).await);
+    }
+    if url.host_str() != Some(PICTURES) {
         return Err(FetchError::ResolutionFailed);
     }
-    if request.url.path().starts_with("/fail") {
+    if url.path().starts_with("/fail") {
         return Err(FetchError::HttpStatus(404));
     }
     Ok(PIXEL.to_vec())
 }
 
-/// Gives the core a network that ends at this machine. `relay` is the world's.
-pub(crate) fn within(builder: CoreBuilder, relay: &str) -> CoreBuilder {
-    let people: Transport = Arc::new(|request| {
-        let fetched = fetched(&request);
-        Box::pin(async move { fetched })
-    });
+/// Gives the core a network that ends at this machine. `relay` is the world's, and `own` is it when it is in this
+/// process.
+pub(crate) fn within(
+    builder: CoreBuilder,
+    relay: &str,
+    own: Option<Weak<TestRelay>>,
+) -> CoreBuilder {
+    let people: Transport = Arc::new(move |request| Box::pin(fetched(request, own.clone())));
     let pages: PageTransport = Arc::new(|request| {
         let page = PAGES
             .iter()
