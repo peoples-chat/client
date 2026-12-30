@@ -24,7 +24,7 @@ import { TimerSheet } from "../../groups/details/TimerSheet";
 import { useGroupDetails } from "../../groups/details/useGroupDetails";
 import { groupLifecycle } from "../../groups/lifecycle/disband";
 import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
-import { personLines, profileName, usableName } from "../../people/identity";
+import { personLines } from "../../people/identity";
 import "../../people/people.css";
 import { AddToGroupSheet, GroupsInCommonRow } from "../../profile/Groups";
 import { Identity } from "../../profile/Identity";
@@ -165,7 +165,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   useNicknames();
   const id = member.accountIdHex;
   const nickname = nicknameOf(id);
-  const published = profileName(person.profile) ?? usableName(person.displayName);
+  const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
   const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);

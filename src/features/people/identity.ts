@@ -22,6 +22,7 @@ export function usableName(...names: (string | null | undefined)[]): string | nu
 export const profileName = (profile: UserProfile | null | undefined) =>
   usableName(profile?.displayName, profile?.name);
 
+
 /** A row's two lines: the name over the key, or the key alone. Never a hex key. */
 export function personLines(name: string | null, npub: string): { title: string; npub: string | null } {
   return name === null ? { title: short(npub), npub: null } : { title: name, npub: short(npub) };

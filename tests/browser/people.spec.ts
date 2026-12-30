@@ -127,10 +127,10 @@ test("an address that is looked up, and cannot be", async ({ page }, testInfo) =
 });
 
 test("loading, failed and empty", async ({ page }, testInfo) => {
-  await open(page, "hold=knownPeople");
+  await open(page, "hold=contacts");
   await expect(page.getByTestId("new-chat-list").getByTestId("loading-state")).toBeVisible();
   await shot(page, "loading", testInfo);
-  await open(page, "fail=knownPeople:StorageBusy");
+  await open(page, "fail=contacts:StorageBusy");
   await expect(page.getByTestId("people-load-failed")).toBeVisible();
   await fits(page);
   await shot(page, "load-failed", testInfo);

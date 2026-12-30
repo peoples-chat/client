@@ -13,13 +13,11 @@ import { useLayout } from "../../shell/layout";
 import { Badge, Icon, Spinner, UnreadBadge } from "../../ui";
 import { publicKeyOf } from "../conversation/messages/bech32";
 import { joinedPreview, useJoinedChat } from "../invites/joined";
-import { profileName, usableName } from "../people/identity";
-import { nicknameOf, useNicknames } from "../profile/nicknames";
+import { shownName, useNicknames } from "../profile/nicknames";
 import { RadioMark, useChatRadio } from "../radio/marks";
 import { ChatAvatar } from "./ChatAvatar";
 import { badgeOf, type Preview, previewOf, type RowContext, shownMessage, statusOf, titleOf } from "./preview";
 import { chatListTime } from "./relativeTime";
-import { personName } from "./text";
 import { useIsNoteToSelf } from "./useNoteToSelf";
 
 function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boolean }) {
@@ -123,9 +121,7 @@ function ContactPreview({ npub, fallback }: { npub: string; fallback: string }) 
   );
   const { state } = useLoad(load);
   const person = state.status === "ready" ? state.data : null;
-  const name = personName(
-    nicknameOf(publicKeyOf(npub)) ?? profileName(person?.profile) ?? usableName(person?.displayName),
-  );
+  const name = shownName(publicKeyOf(npub), person?.displayName);
   return name ? t("chats.contact-named", { name }) : fallback;
 }
 

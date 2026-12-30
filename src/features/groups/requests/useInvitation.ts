@@ -11,7 +11,7 @@ import { useLoad } from "../../../backend/hooks";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { wasLeft } from "../../people/useDirectChat";
-import { personLines, profileName, usableName } from "../../people/identity";
+import { personLines, usableName } from "../../people/identity";
 import {
   AdvisoryPrompter,
   advisoryDeclinedMessage,
@@ -47,7 +47,7 @@ export function useInviter(scopeId: string, groupIdHex: string, invited = true) 
     // They may have left, or have no name in the group.
     try {
       const profile = await unwrap(commands.personProfile(member?.npub || idHex));
-      const named = usableName(profile.displayName) ?? profileName(profile.profile) ?? personLines(null, profile.npub).title;
+      const named = profile.displayName ?? personLines(null, profile.npub).title;
       return { idHex, name: named, management };
     } catch {
       return { idHex, name: null, management };

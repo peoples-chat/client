@@ -15,13 +15,25 @@ use crate::{
     runtime::OpenRuntime,
 };
 
+/// The one name somebody is shown under, after the name the account gave them (`nicknames`): the first that may be
+/// shown of the profile's display name, its name, and `label`, this device's label for one of its own accounts. A name
+/// is made safe, and a key published as a name is none. None: they are shown by a short key.
+pub fn shown_name(profile: Option<&UserProfile>, label: Option<&str>) -> Option<String> {
+    let published = profile
+        .into_iter()
+        .flat_map(|profile| [profile.display_name.as_deref(), profile.name.as_deref()]);
+    published
+        .chain([label])
+        .find_map(pc_rules::text::usable_name)
+}
+
 /// What the directory knows of somebody. Reads this device only.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonProfile {
     pub account_id_hex: String,
     pub npub: String,
-    /// The profile's name, or the label of one of this device's accounts.
+    /// The name to show them under ([`shown_name`]), after the account's own name for them.
     pub display_name: Option<String>,
     /// A made-up name, always the same for this key. To show when there is no other.
     pub pseudonym: String,
@@ -50,8 +62,10 @@ pub fn person_profile(
         .and_then(|value| value.as_str())
         .map(str::to_owned);
     let profile = profile.map(UserProfile::from);
+    // MDK's name is the profile's, or else the label.
+    let label = open.runtime.display_name_for_account_id(&account_id_hex);
     Ok(PersonProfile {
-        display_name: open.runtime.display_name_for_account_id(&account_id_hex),
+        display_name: shown_name(profile.as_ref(), label.as_deref()),
         pseudonym: app::default_profile_pseudonym(&account_id_hex),
         picture_url: picture_url(profile.as_ref()),
         account_id_hex,
@@ -77,7 +91,8 @@ pub struct CachedIdentity {
     /// The only sign that something was published.
     pub profile: Option<UserProfile>,
     pub local_label: Option<String>,
-    /// The profile's name, or else the label. A label is nothing somebody published.
+    /// The name to show them under ([`shown_name`]): the profile's, or else the label. A label is nothing somebody
+    /// published.
     pub resolved_name: Option<String>,
     /// The profile's picture, when its address may be fetched from.
     pub picture_url: Option<String>,
@@ -90,8 +105,8 @@ impl From<app::CachedIdentityProjection> for CachedIdentity {
         Self {
             requested_id: value.requested_id,
             account_id_hex: value.account_id_hex,
+            resolved_name: shown_name(profile.as_ref(), value.local_label.as_deref()),
             local_label: value.local_label,
-            resolved_name: value.resolved_name,
             picture_url: picture_url(profile.as_ref()),
             profile,
         }
@@ -263,6 +278,39 @@ mod tests {
                 "nextCursor": "ab",
             })
         );
+    }
+
+    /// Under which name somebody is shown is decided here and nowhere on the page.
+    #[test]
+    fn the_one_name_is_the_first_that_may_be_shown_of_the_profile_s_and_the_label() {
+        let profile = |display_name: Option<&str>, name: Option<&str>| UserProfile {
+            display_name: display_name.map(str::to_owned),
+            name: name.map(str::to_owned),
+            ..Default::default()
+        };
+        let key = "ab".repeat(32);
+        let shown = |profile: &UserProfile, label: Option<&str>| shown_name(Some(profile), label);
+        assert_eq!(
+            shown(&profile(Some("Ann B"), Some("ann")), Some("label")).as_deref(),
+            Some("Ann B")
+        );
+        // A display name that is blank, or a key, is none: the next is taken.
+        assert_eq!(
+            shown(&profile(Some("  "), Some("ann")), Some("label")).as_deref(),
+            Some("ann")
+        );
+        assert_eq!(
+            shown(&profile(Some(&key), None), Some("label")).as_deref(),
+            Some("label")
+        );
+        assert_eq!(shown(&profile(Some(&key), Some(&key)), Some(&key)), None);
+        // Made safe: one line, and no character that changes the direction of what follows.
+        assert_eq!(
+            shown(&profile(Some("Ann\n\u{202e}B"), None), None).as_deref(),
+            Some("Ann B")
+        );
+        assert_eq!(shown_name(None, Some("label")).as_deref(), Some("label"));
+        assert_eq!(shown_name(None, None), None);
     }
 
     #[test]

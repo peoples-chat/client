@@ -1054,6 +1054,12 @@ export const commands = {
 	searchCachedUsers: (scopeId: U64Text, query: string, limit: number, options?: InvokeOptions) => typedError<UserSearchResult_Serialize[], OpenError>(__TAURI_INVOKE("search_cached_users", { scopeId, query, limit }, options)),
 	/**  The people the account has chats with, the latest first. */
 	knownPeople: (scopeId: U64Text, options?: InvokeOptions) => typedError<KnownPerson_Serialize[], OpenError>(__TAURI_INVOKE("known_people", { scopeId }, options)),
+	/**
+	 *  Whom a picker lists before anything is typed, in its order: those the account follows first, of its chats by
+	 *  their latest activity and then the others by name; after them everybody else of its chats. Reads this device
+	 *  only.
+	 */
+	contacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<Contact_Serialize[], OpenError>(__TAURI_INVOKE("contacts", { scopeId }, options)),
 	/**  The account's chats with a person, and the groups it could add them to. */
 	groupsWithPerson: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<GroupsWithPerson_Serialize, OpenError>(__TAURI_INVOKE("groups_with_person", { scopeId, memberRef }, options)),
 	/**  What this device knows of somebody. */
@@ -1100,8 +1106,6 @@ export const commands = {
 	 *  removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
 	 */
 	setNickname: (accountIdHex: string, contactIdHex: string, name: string, options?: InvokeOptions) => typedError<{ [key in string]: { [key in string]: string } }, SettingsError>(__TAURI_INVOKE("set_nickname", { accountIdHex, contactIdHex, name }, options)),
-	/**  The ids of everybody the account follows, as last known here. */
-	accountFollows: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("account_follows", { scopeId }, options)),
 	/**  Whether the account follows somebody, as last known here. */
 	isFollowing: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("is_following", { scopeId, memberRef }, options)),
 	/**
@@ -2398,7 +2402,10 @@ export type CachedIdentity_Deserialize = {
 	/**  The only sign that something was published. */
 	profile?: UserProfile_Deserialize | null,
 	localLabel?: string | null,
-	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	/**
+	 *  The name to show them under ([`shown_name`]): the profile's, or else the label. A label is nothing somebody
+	 *  published.
+	 */
 	resolvedName?: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl?: string | null,
@@ -2413,7 +2420,10 @@ export type CachedIdentity_Serialize = {
 	/**  The only sign that something was published. */
 	profile: UserProfile_Serialize | null,
 	localLabel: string | null,
-	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	/**
+	 *  The name to show them under ([`shown_name`]): the profile's, or else the label. A label is nothing somebody
+	 *  published.
+	 */
 	resolvedName: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl: string | null,
@@ -3522,6 +3532,25 @@ export type CompromiseWarningReason =
 export type Connection = "connected" | 
 /**  The path is opening it again: when the account's path opened, or after the radio restarted or was unplugged. */
 "connecting" | "disconnected";
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact = Contact_Serialize | Contact_Deserialize;
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact_Deserialize = {
+	/**  Of somebody followed with whom there is no chat: no activity, no chat, and what this device knows of them. */
+	person: KnownPerson_Deserialize,
+	/**  Whether the account follows them, as last known here. */
+	followed: boolean,
+};
+
+/**  Somebody a picker lists before anything is typed: of the account's chats, or followed by it. */
+export type Contact_Serialize = {
+	/**  Of somebody followed with whom there is no chat: no activity, no chat, and what this device knows of them. */
+	person: KnownPerson_Serialize,
+	/**  Whether the account follows them, as last known here. */
+	followed: boolean,
+};
 
 /**  One person's report of one message. */
 export type ContentReport = {
@@ -5698,7 +5727,7 @@ export type KnownPerson_Deserialize = {
 	/**  The latest open chat of two without a name. */
 	directChatGroupIdHex?: string | null,
 	sharedChatCount: number,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
 	displayName?: string | null,
 	profile?: UserProfile_Deserialize | null,
 	/**  The profile's picture, when its address may be fetched from. */
@@ -5714,7 +5743,7 @@ export type KnownPerson_Serialize = {
 	/**  The latest open chat of two without a name. */
 	directChatGroupIdHex: string | null,
 	sharedChatCount: number,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
 	displayName: string | null,
 	profile: UserProfile_Serialize | null,
 	/**  The profile's picture, when its address may be fetched from. */
@@ -7370,7 +7399,7 @@ export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;
 export type PersonProfile_Deserialize = {
 	accountIdHex: string,
 	npub: string,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under ([`shown_name`]), after the account's own name for them. */
 	displayName?: string | null,
 	/**  A made-up name, always the same for this key. To show when there is no other. */
 	pseudonym: string,
@@ -7386,7 +7415,7 @@ export type PersonProfile_Deserialize = {
 export type PersonProfile_Serialize = {
 	accountIdHex: string,
 	npub: string,
-	/**  The profile's name, or the label of one of this device's accounts. */
+	/**  The name to show them under ([`shown_name`]), after the account's own name for them. */
 	displayName: string | null,
 	/**  A made-up name, always the same for this key. To show when there is no other. */
 	pseudonym: string,
@@ -9559,6 +9588,8 @@ export type UserSearchResult_Deserialize = {
 	matchedField: MatchedField,
 	matchQuality: MatchQuality,
 	profile?: UserProfile_Deserialize | null,
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
+	displayName?: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl?: string | null,
 };
@@ -9574,6 +9605,8 @@ export type UserSearchResult_Serialize = {
 	matchedField: MatchedField,
 	matchQuality: MatchQuality,
 	profile: UserProfile_Serialize | null,
+	/**  The name to show them under (`types::shown_name`), after the account's own name for them. */
+	displayName: string | null,
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl: string | null,
 };

@@ -162,11 +162,14 @@ pub enum PersonName {
     Someone,
 }
 
+/// A name a person may be shown under: made safe, and not a key, which names nobody.
+pub fn usable_name(raw: Option<&str>) -> Option<String> {
+    display_name(raw).filter(|name| !is_32_byte_hex(name))
+}
+
 /// The name first, unless it is itself a key; then the short npub; then "Someone".
 pub fn person_name(account_id_hex: &str, known_name: Option<&str>) -> PersonName {
-    if let Some(name) = display_name(known_name)
-        && !is_32_byte_hex(&name)
-    {
+    if let Some(name) = usable_name(known_name) {
         return PersonName::Name(name);
     }
     let npub = is_32_byte_hex(account_id_hex.trim())

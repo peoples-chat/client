@@ -118,7 +118,9 @@ describe("somebody's profile", () => {
     const answer = await known.commands.personProfile(bo.npub);
     if (answer.status !== "ok" || !answer.data.profile) throw new Error("no profile");
     const { data } = answer;
-    const renamed = { ...data, profile: { ...data.profile, displayName: "Bo the Second", about: "One\n\n\n\ntwo" } as UserProfile };
+    // The core names them by what it fetched (`displayName`).
+    const profile = { ...data.profile, displayName: "Bo the Second", about: "One\n\n\n\ntwo" } as UserProfile;
+    const renamed = { ...data, displayName: "Bo the Second", profile };
     await openPerson(bo.npub, { refreshProfile: async () => ok(renamed) });
     await waitFor(() => expect(screen.getByTestId("profile-name").textContent).toBe("Bo the Second"));
     expect(screen.getByTestId("profile-about").textContent).toBe("One\n\ntwo");

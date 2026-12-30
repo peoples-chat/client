@@ -19,6 +19,7 @@ import {
   setNickname,
   setNicknameAccounts,
   storedNickname,
+  shownName,
   useNicknames,
 } from "./nicknames";
 import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
@@ -87,6 +88,17 @@ describe("a nickname", () => {
     expect(nicknameOf(null)).toBeNull();
     setNicknameAccounts("bb", ["aa", "bb"]);
     expect(nicknameOf("cc")).toBeNull();
+  });
+
+  it("goes before the name the core chose, which goes before a short key", async () => {
+    const backend = createFakeBackend();
+    await backend.commands.setNickname("aa", "cc", "Bestie");
+    await followNicknames(backend.commands);
+    setNicknameAccounts("aa", ["aa"]);
+    expect(shownName("CC", "Cleo")).toBe("Bestie");
+    expect(shownName("dd", "Dani")).toBe("Dani");
+    expect(shownName("dd", null)).toBeNull();
+    expect(shownName(null, "Dani")).toBe("Dani");
   });
 
   it("is shown when the core has it, and not when the core could not keep it", async () => {

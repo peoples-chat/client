@@ -120,3 +120,12 @@ export function useNicknameAccounts() {
   useEffect(() => void followNicknames(commands), [commands, local]);
   useNicknames();
 }
+
+/**
+ * The one name somebody is shown under: the name the active account gave them, else `chosen`, the name the core chose
+ * for them (`displayName`, `resolvedName`: the profile's, else this device's label; core/crates/domain/src/chats/people/
+ * types.rs `shown_name`). Null: they are shown by a short key. The nickname moves into the core's answers with the view
+ * models of P4.9 and P4.17 to P4.19.
+ */
+export const shownName = (accountIdHex: string | null | undefined, chosen: string | null | undefined): string | null =>
+  (accountIdHex ? nicknameOf(accountIdHex) : null) ?? chosen ?? null;

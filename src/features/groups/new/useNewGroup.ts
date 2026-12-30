@@ -6,7 +6,6 @@ import type { Commands } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { toasts } from "../../../ui";
 import { defaultTimerSeconds } from "../../chats/preferences";
-import { usableName } from "../../people/identity";
 import { type Person, useFetchedProfiles } from "../../people/usePeople";
 import { createGroup, emptyDraft, type NewGroupDraft } from "./createGroup";
 import { canCreate, isChosen, withMember, withoutMember } from "./rules";
@@ -79,7 +78,7 @@ export function useNewGroup(scopeId: string, editing: NewGroupEditing, onCreated
         const known = fetched.get(member.accountIdHex);
         return {
           ...member,
-          name: member.name ?? usableName(known?.displayName, known?.profile?.displayName, known?.profile?.name),
+          name: member.name ?? known?.displayName ?? null,
           pictureUrl: member.pictureUrl ?? known?.pictureUrl ?? null,
         };
       }),

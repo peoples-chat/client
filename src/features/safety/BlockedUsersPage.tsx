@@ -13,8 +13,8 @@ import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, ErrorState, LoadingState } from "../../ui";
 import { type ChatScope, useChatScope } from "../chats/useChats";
 import { npubOf } from "../conversation/messages/bech32";
-import { personLines, usableName } from "../people/identity";
-import { nicknameOf, useNicknames } from "../profile/nicknames";
+import { personLines } from "../people/identity";
+import { shownName, useNicknames } from "../profile/nicknames";
 import { BlockDialog, BlockError } from "./Block";
 import { type BlockList, useBlockList } from "./blockList";
 import { type BlockedRow, blockedRows } from "./rules";
@@ -38,12 +38,12 @@ function useNames(users: readonly BlockedUser[]) {
     useCallback(async () => {
       if (ids === "") return new Map<string, string | null>();
       const identities = await unwrap(commands.cachedIdentities(ids.split(",")));
-      return new Map(identities.map(({ requestedId, resolvedName }) => [requestedId, usableName(resolvedName)]));
+      return new Map(identities.map(({ requestedId, resolvedName }) => [requestedId, resolvedName]));
     }, [commands, ids]),
   );
   useNicknames();
   const known = state.status === "ready" ? state.data : null;
-  return (accountIdHex: string) => nicknameOf(accountIdHex) ?? known?.get(accountIdHex) ?? null;
+  return (accountIdHex: string) => shownName(accountIdHex, known?.get(accountIdHex));
 }
 
 function Blocked({ scope }: { scope: ChatScope }) {

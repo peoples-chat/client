@@ -12,7 +12,7 @@ use marmot_app as app;
 use serde::Serialize;
 use specta::Type;
 
-use super::types::picture_url;
+use super::types::{picture_url, shown_name};
 use crate::{
     accounts::UserProfile,
     ipc::redact,
@@ -78,6 +78,8 @@ pub struct UserSearchResult {
     pub matched_field: MatchedField,
     pub match_quality: MatchQuality,
     pub profile: Option<UserProfile>,
+    /// The name to show them under (`types::shown_name`), after the account's own name for them.
+    pub display_name: Option<String>,
     /// The profile's picture, when its address may be fetched from.
     pub picture_url: Option<String>,
 }
@@ -94,6 +96,7 @@ impl UserSearchResult {
             matched_field: result.matched_field.into(),
             match_quality: result.match_quality.into(),
             picture_url: picture_url(profile.as_ref()),
+            display_name: shown_name(profile.as_ref(), None),
             profile,
         }
     }

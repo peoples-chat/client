@@ -19,7 +19,7 @@ import { personName } from "../chats/text";
 import "../onboarding/onboarding.css";
 import { multilineText } from "../onboarding/sanitize";
 import { ConversationChooser, PromptCard } from "../people/NewChat";
-import { noDistinction, personLines, profileName, usableName } from "../people/identity";
+import { noDistinction, personLines } from "../people/identity";
 import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
 import { BlockUserSection } from "../safety/Block";
@@ -88,7 +88,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
   useNicknames();
   const id = member.accountIdHex;
   const nickname = nicknameOf(id);
-  const published = profileName(person.profile) ?? usableName(person.displayName);
+  const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
   const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);

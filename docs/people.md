@@ -29,6 +29,7 @@ and unfollows, and serves pictures.
 | `setUserSearchFollowStatus(subId, accountIdHex, isFollowing)` | Moves somebody in an open search. Call it after a follow or unfollow |
 | `searchCachedUsers(scopeId, query, limit)` | The same without the network |
 | `knownPeople(scopeId)` | The people of the account's chats, the latest first, with their cached profiles |
+| `contacts(scopeId)` | Whom a picker lists before anything is typed, in its order, each with `followed`: those followed first (of the chats by their latest activity, then the others by name), then the rest of the chats |
 | `groupsWithPerson(scopeId, memberRef)` | `{ shared, addable, conversations, directChatGroupIdHex }` |
 | `personProfile(memberRef)` | What this device knows: `{ displayName, pseudonym, profile, pictureUrl, website, … }` |
 | `cachedIdentities(accountIdsHex)` | One row for each of at most 100 ids (`InvalidCachedIdentityPage`), in their order. A bad id is a row without `accountIdHex` |
@@ -36,7 +37,7 @@ and unfollows, and serves pictures.
 | `randomProfilePseudonym()` | A made-up name for a new profile |
 | `publishUserProfile(accountRef, profile)` | Replaces the profile. Pass on what the form does not show (`banner`, `lud16`): a field that is none is removed |
 | `uploadProfileImage(accountRef, data, mediaType)` | Uploads a public picture (base64) and answers with its address, which `publishUserProfile` takes |
-| `accountFollows(scopeId)`, `isFollowing(scopeId, memberRef)` | As last known here |
+| `isFollowing(scopeId, memberRef)` | As last known here |
 | `followUser(scopeId, memberRef)`, `unfollowUser(…)` | Answer with everybody who is followed afterwards |
 | `followAvailabilityPage(scopeId, after, limit)`, `refreshFollowAvailability(scopeId)`, `followAvailabilityStatus(scopeId)`, `cancelFollowAvailability(scopeId, operationId)` | Which of the followed can be invited |
 | `requestAvatarAssets(scopeId, targets)` | Asks MDK for at most 16 pictures that are on screen (`InvalidMediaReference` for more). They come with a later update of their row |

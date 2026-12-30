@@ -23,6 +23,8 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakePeople } from "../fixtures";
 import { chatMembers, seedProfiles } from "../people";
+import { npubOf } from "../../../features/conversation/messages/bech32";
+import { personName } from "../../../features/chats/text";
 
 const invalidIdentity = fail({ code: "InvalidIdentity", details: "invalid Nostr public key" });
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
@@ -60,6 +62,32 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     return known;
   };
 
+  /** The people of the account's chats, the latest first, as `knownPeople` answers. */
+  function knownOf(accountIdHex: string): KnownPerson[] {
+    const known = new Map<string, KnownPerson>();
+    for (const chat of chatMembers(accountIdHex)) {
+      for (const id of chat.memberIds) {
+        const person = findPerson(id);
+        if (id === accountIdHex || !person) continue;
+        const profile = profiles.get(id) ?? null;
+        const row = known.get(id) ?? {
+          accountIdHex: id,
+          npub: person.npub,
+          lastActivityAt: chat.at,
+          directChatGroupIdHex: null,
+          sharedChatCount: 0,
+          displayName: nameOf(id),
+          profile,
+          pictureUrl: pictureUrl(profile),
+        };
+        row.sharedChatCount += 1;
+        if (chat.member && chat.name === null) row.directChatGroupIdHex ??= chat.groupIdHex;
+        known.set(id, row);
+      }
+    }
+    return [...known.values()];
+  }
+
   /** `userAction`: it brings a suspended runtime back in Rust, so it works then. */
   function whileOpen<Data>(userAction: boolean, work: () => OpenCommandResult<Data>): OpenCommandResult<Data> {
     const { phase } = runtime.state();
@@ -78,7 +106,12 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     });
   }
 
-  const nameOf = (id: string) => profiles.get(id)?.displayName ?? profiles.get(id)?.name ?? null;
+  // As the core's `shown_name` (core/crates/domain/src/chats/people/types.rs): made safe, and a key names nobody.
+  const usable = (raw: string | null | undefined) => {
+    const name = personName(raw);
+    return name !== null && !/^[0-9a-f]{64}$/i.test(name) ? name : null;
+  };
+  const nameOf = (id: string) => usable(profiles.get(id)?.displayName) ?? usable(profiles.get(id)?.name);
 
   function personProfile({ accountIdHex, npub }: MemberRef): PersonProfile {
     const profile = profiles.get(accountIdHex) ?? null;
@@ -119,6 +152,7 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
           matchedField: field[0],
           matchQuality: text === needle ? "exact" : text.startsWith(needle) ? "prefix" : "contains",
           profile,
+          displayName: nameOf(id),
           pictureUrl: pictureUrl(profile),
         },
       ];
@@ -226,30 +260,32 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
       return inScope(scopeId, false, (accountIdHex) => ok(found(accountIdHex, query).slice(0, limit)));
     },
 
-    knownPeople: async (scopeId: string) =>
+    knownPeople: async (scopeId: string) => inScope(scopeId, false, (accountIdHex) => ok(knownOf(accountIdHex))),
+
+    // As core/crates/domain/src/chats/people/directory.rs `contacts`: those followed first, of the chats as they are and
+    // then the others by name, the nameless last; then the rest of the chats.
+    contacts: async (scopeId: string) =>
       inScope(scopeId, false, (accountIdHex) => {
-        const known = new Map<string, KnownPerson>();
-        for (const chat of chatMembers(accountIdHex)) {
-          for (const id of chat.memberIds) {
-            const person = findPerson(id);
-            if (id === accountIdHex || !person) continue;
+        const followed = followsOf(accountIdHex);
+        const known = knownOf(accountIdHex);
+        const inChats = new Set(known.map((person) => person.accountIdHex));
+        const others = [...followed]
+          .filter((id) => /^[0-9a-f]{64}$/.test(id) && !inChats.has(id))
+          .map((id): KnownPerson => {
             const profile = profiles.get(id) ?? null;
-            const row = known.get(id) ?? {
-              accountIdHex: id,
-              npub: person.npub,
-              lastActivityAt: chat.at,
-              directChatGroupIdHex: null,
-              sharedChatCount: 0,
-              displayName: nameOf(id),
-              profile,
-              pictureUrl: pictureUrl(profile),
-            };
-            row.sharedChatCount += 1;
-            if (chat.member && chat.name === null) row.directChatGroupIdHex ??= chat.groupIdHex;
-            known.set(id, row);
-          }
-        }
-        return ok([...known.values()]);
+            const [npub, displayName] = [npubOf(id), nameOf(id)];
+            return { accountIdHex: id, npub, lastActivityAt: 0, directChatGroupIdHex: null, sharedChatCount: 0, displayName, profile, pictureUrl: pictureUrl(profile) };
+          })
+          .sort((a, b) => {
+            const [first, second] = [a.displayName?.toLowerCase(), b.displayName?.toLowerCase()];
+            if (first !== undefined && second !== undefined && first !== second) return first < second ? -1 : 1;
+            if (first !== second) return first === undefined ? 1 : -1;
+            return a.accountIdHex < b.accountIdHex ? -1 : 1;
+          });
+        const isFollowed = (person: KnownPerson) => followed.has(person.accountIdHex);
+        const contact = (isIt: boolean) => (person: KnownPerson) => ({ person, followed: isIt });
+        const first = [...known.filter(isFollowed), ...others].map(contact(true));
+        return ok([...first, ...known.filter((person) => !isFollowed(person)).map(contact(false))]);
       }),
 
     groupsWithPerson: async (scopeId: string, memberRef: string): Promise<OpenCommandResult<GroupsWithPerson>> => {
@@ -343,9 +379,6 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
           : fail({ code: "UnknownAccount", accountRef }),
       );
     },
-
-    accountFollows: async (scopeId: string) =>
-      inScope(scopeId, false, (accountIdHex) => ok([...followsOf(accountIdHex)].sort())),
 
     isFollowing: async (scopeId: string, memberRef: string): Promise<OpenCommandResult<boolean>> => {
       const person = findPerson(memberRef);

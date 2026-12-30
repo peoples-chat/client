@@ -7,9 +7,9 @@ import { useBackend } from "../../../backend/context";
 import { profilePictureSrc } from "../../../backend/people";
 import { useT } from "../../../i18n";
 import { Avatar, Icon, Spinner } from "../../../ui";
-import { noDistinction, personLines, profileName, usableName } from "../../people/identity";
+import { noDistinction, personLines } from "../../people/identity";
 import type { Person } from "../../people/usePeople";
-import { nicknameOf, useNicknames } from "../../profile/nicknames";
+import { shownName, useNicknames } from "../../profile/nicknames";
 import { useProfile } from "../../profile/useProfile";
 import { publicKeyOf } from "../messages/bech32";
 import "./contact.css";
@@ -34,7 +34,7 @@ export function ContactCard({ npub, scopeId, ownAccountIdHex, starting, onOpen, 
   const { state } = useProfile(npub);
   const person = state.status === "ready" ? state.data : null;
   // The reader's own name for them, else what they published; a key only when there is neither (UserMessageBubble).
-  const name = nicknameOf(id) ?? profileName(person?.profile) ?? usableName(person?.displayName);
+  const name = shownName(id, person?.displayName);
   const { title } = personLines(name, npub);
   const seen = usePersonAvatarSrc(scopeId, id);
   const src = person?.pictureUrl ? profilePictureSrc(backend, scopeId, person.pictureUrl) : seen;

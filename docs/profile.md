@@ -20,8 +20,10 @@ sheet over what is there. The title of a chat with one person does that.
 
 ## Nicknames
 
-- `nicknameOf(accountIdHex)` goes before every published name where a name is shown. Never put it into anything that is
-  sent. The whole app is drawn again when one changes (`useNicknameAccounts` in `App.tsx`); what is kept in a `useMemo` needs
+- Somebody is shown under one name: the account's nickname for them, else the name the core chose
+  (`displayName`, `resolvedName`; `shown_name` in `core/crates/domain/src/chats/people/types.rs`: the profile's display
+  name, its name, this device's label, made safe, never a key), else a short key. `shownName(accountIdHex, chosen)` is
+  that order on the page. Never put a nickname into anything that is sent. The whole app is drawn again when one changes (`useNicknameAccounts` in `App.tsx`); what is kept in a `useMemo` needs
   `useNicknames()` among its dependencies.
 - They are the account's, kept by the core on this device (`chats/people/nicknames.rs`; the page has a copy to draw
   from), and go when the account leaves the device. Signing out keeps them. Notifications name a sender by them.

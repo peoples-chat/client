@@ -28,9 +28,9 @@ pub use crate::{
     people::nicknames::NicknameBook,
     people::originals::{Crop, CropOffset, OriginalPicture},
     people::{
-        CachedIdentity, FollowAvailabilityPage, FollowAvailabilityRefreshStatus, GroupsWithPerson,
-        KnownPerson, Nip05Verification, PersonProfile, RecipientResolution, UserSearchResult,
-        UserSearchState,
+        CachedIdentity, Contact, FollowAvailabilityPage, FollowAvailabilityRefreshStatus,
+        GroupsWithPerson, KnownPerson, Nip05Verification, PersonProfile, RecipientResolution,
+        UserSearchResult, UserSearchState,
     },
     session::settings::SettingsError,
     subscriptions::{OpenError, OpenedSubscription},
@@ -61,6 +61,11 @@ crate::api! { $ people as people_api;
 
     /// The people the account has chats with, the latest first.
     async fn known_people(core, scope_id: U64Text) -> Result<Vec<KnownPerson>, OpenError>;
+
+    /// Whom a picker lists before anything is typed, in its order: those the account follows first, of its chats by
+    /// their latest activity and then the others by name; after them everybody else of its chats. Reads this device
+    /// only.
+    async fn contacts(core, scope_id: U64Text) -> Result<Vec<Contact>, OpenError>;
 
     /// The account's chats with a person, and the groups it could add them to.
     async fn groups_with_person(core, scope_id: U64Text, member_ref: String) -> Result<GroupsWithPerson, OpenError>;
@@ -110,9 +115,6 @@ crate::api! { $ people as people_api;
     /// removes the nickname. One of this device's own accounts gets none. Answers as `nicknames` does.
     async fn set_nickname(core, account_id_hex: String, contact_id_hex: String, name: String)
         -> Result<NicknameBook, SettingsError>;
-
-    /// The ids of everybody the account follows, as last known here.
-    async fn account_follows(core, scope_id: U64Text) -> Result<Vec<String>, OpenError>;
 
     /// Whether the account follows somebody, as last known here.
     async fn is_following(core, scope_id: U64Text, member_ref: String) -> Result<bool, OpenError>;
@@ -242,6 +244,14 @@ pub async fn known_people(core: &Core, scope_id: U64Text) -> Result<Vec<KnownPer
     let account = scope.account();
     let people =
         people::directory::known_people(&lease, &account.account_ref, &account.account_id_hex);
+    Ok(people.await?)
+}
+
+pub async fn contacts(core: &Core, scope_id: U64Text) -> Result<Vec<Contact>, OpenError> {
+    let lease = core.runtime().lease()?;
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account();
+    let people = people::directory::contacts(&lease, &account.account_ref, &account.account_id_hex);
     Ok(people.await?)
 }
 
@@ -394,16 +404,6 @@ pub async fn set_nickname(
         Ok(store.snapshot().book(&own))
     });
     Ok(book.await?)
-}
-
-pub async fn account_follows(core: &Core, scope_id: U64Text) -> Result<Vec<String>, OpenError> {
-    local(
-        core.runtime(),
-        core.session(),
-        scope_id,
-        |runtime, account| runtime.account_follows(account),
-    )
-    .await
 }
 
 pub async fn is_following(
