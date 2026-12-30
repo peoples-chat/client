@@ -417,7 +417,10 @@ impl World {
 
     /// The world in that state of a scenario, before the page's device has the settings its address names.
     async fn built(state: &str, options: Options) -> Result<Self, String> {
-        Self::filled(Shared::start().await?, state, options).await
+        scenarios::begun_again(|| async {
+            Self::filled(Shared::start().await?, state, options.clone()).await
+        })
+        .await
     }
 
     async fn filled(shared: Shared, state: &str, options: Options) -> Result<Self, String> {
