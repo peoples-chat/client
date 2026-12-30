@@ -8,6 +8,8 @@ use specta::Type;
 
 use crate::{conversation::PollType, ipc::redact};
 
+pub mod draft;
+
 impl From<PollType> for app::PollType {
     fn from(value: PollType) -> Self {
         match value {

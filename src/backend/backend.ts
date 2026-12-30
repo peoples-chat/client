@@ -234,6 +234,7 @@ export type {
   KeyInputFrom,
   KnownPerson_Serialize as KnownPerson,
   Limits,
+  PollIssue,
   OriginalPicture_Serialize as OriginalPicture,
   LinkChatProgress,
   LinkedDevice_Serialize as LinkedDevice,

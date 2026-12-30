@@ -3,7 +3,15 @@
 // rules of MDK v0.19.0's crates/marmot-app/src/messages/intents.rs and client/retention.rs.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { Commands, ConversationWindowUpdate, MessagesExpired, OpenCommandResult, OpenError, SendSummary } from "./backend";
+import type {
+  Commands,
+  ConversationWindowUpdate,
+  MessagesExpired,
+  OpenCommandResult,
+  OpenError,
+  PollIssue,
+  SendSummary,
+} from "./backend";
 import { applyConversationUpdate, type ConversationState } from "./conversation";
 import { createFakeBackend, fail, fakePeople } from "./fake";
 import { createTauriBackend } from "./tauri";
@@ -214,7 +222,7 @@ describe("a poll", () => {
   it("is asked, voted in and counted", async () => {
     const { backend, commands, scopeId, message } = await chat(ana);
     const id = idOf(
-      await data(commands.createPoll(scopeId, ana, "When?", ["Today", "Tomorrow"], "singleChoice", null, [])),
+      await data(commands.createPoll(scopeId, ana, "When?", ["Today", "Tomorrow"], "singleChoice", null, null)),
     );
     expect(message(id)?.timeline).toMatchObject({
       kind: 1068,
@@ -258,7 +266,7 @@ describe("a poll", () => {
   it("takes several votes of a person and ends when it says", async () => {
     const { commands, scopeId, message, theirs } = await chat(ana);
     const endsAt = 1_800_000_600;
-    const ask = commands.createPoll(scopeId, ana, "Which?", ["a", "b", "c"], "multipleChoice", endsAt, [["e", theirs]]);
+    const ask = commands.createPoll(scopeId, ana, "Which?", ["a", "b", "c"], "multipleChoice", 600, theirs.toUpperCase());
     const id = idOf(await data(ask));
     expect(message(id)?.timeline).toMatchObject({ replyToMessageIdHex: theirs, poll: { endsAt } });
     await data(commands.castPollVote(scopeId, ana, id, ["0", "2"]));
@@ -270,29 +278,34 @@ describe("a poll", () => {
     expect(message(id)?.timeline.poll?.localSelection).toEqual(["0", "2"]);
   });
 
-  it("is refused when it is not well formed", async () => {
+  it("is refused when it is not well formed, and says what is wrong", async () => {
     const { commands, scopeId, last } = await chat(ana);
     const before = last().messages.length;
-    const now = 1_800_000_000;
     const month = 31 * 24 * 60 * 60;
-    const tags = (name: string) => [[name, "x"]];
-    const asked: [string, string[], number | null, string[][]][] = [
-      [" ", ["a", "b"], null, []],
-      ["q", ["a"], null, []],
-      ["q", Array.from({ length: 11 }, () => "x"), null, []],
-      ["q", ["a", ""], null, []],
-      ["q", ["a", "b"], 1, []],
-      ["q", ["a", "b"], now + month, []],
-      ["q", ["a", "b"], null, tags("option")],
-      ["q", ["a", "b"], null, tags("imeta")],
-      ["q", ["a", "b"], null, Array.from({ length: 30 }, () => ["t"])],
+    const asked: [string, string[], PollIssue][] = [
+      [" ", ["a", "b"], "missingQuestion"],
+      ["q".repeat(1025), ["a", "b"], "questionTooLong"],
+      ["q", ["a"], "tooFewOptions"],
+      ["q", ["a", " "], "tooFewOptions"],
+      ["q", Array.from({ length: 11 }, (_, index) => String(index)), "tooManyOptions"],
+      ["q", ["a", "é".repeat(129)], "optionTooLong"],
+      ["q", ["Café", "cafe"], "duplicateOption"],
     ];
-    for (const [question, options, endsAt, messageTags] of asked) {
-      const answer = commands.createPoll(scopeId, ana, question, options, "singleChoice", endsAt, messageTags);
-      expect(await answer).toMatchObject(runtimeError);
+    for (const [question, options, issue] of asked) {
+      const answer = commands.createPoll(scopeId, ana, question, options, "singleChoice", null, null);
+      expect(await answer).toEqual(fail({ code: "PollRefused", issue }));
     }
+    expect(await commands.createPoll(scopeId, ana, "q", ["a", "b"], "singleChoice", month, null)).toMatchObject(runtimeError);
+    expect(await commands.createPoll(scopeId, ana, "q", ["a", "b"], "singleChoice", null, "zz")).toMatchObject({
+      error: { code: "InvalidHex" },
+    });
     expect(last().messages).toHaveLength(before);
-    expect(await commands.createPoll(scopeId, left, "q", ["a", "b"], "singleChoice", null, [])).toEqual(
+    const lunch = await data(commands.createPoll(scopeId, ana, " Lunch?\n", ["Tacos ", "", "Ramen"], "singleChoice", null, null));
+    expect(last().messages.find(({ timeline }) => timeline.messageIdHex === idOf(lunch))?.timeline.poll).toMatchObject({
+      question: "Lunch?",
+      options: [{ label: "Tacos" }, { label: "Ramen" }],
+    });
+    expect(await commands.createPoll(scopeId, left, "q", ["a", "b"], "singleChoice", null, null)).toEqual(
       fail({ code: "GroupRemoved", groupIdHex: left }),
     );
   });
@@ -423,7 +436,7 @@ describe("a command", () => {
       commands.unreactFromMessageMatching(scopeId, ana, mine, "👍"),
       commands.retryGroupConvergence(scopeId, ana),
       commands.updateMessageRetention(scopeId, ana, 30),
-      commands.createPoll(scopeId, ana, "q", ["a", "b"], "singleChoice", null, []),
+      commands.createPoll(scopeId, ana, "q", ["a", "b"], "singleChoice", null, null),
       commands.deleteMessage(scopeId, ana, mine),
     ];
     backend.setRuntimePhase("suspended");
@@ -455,7 +468,7 @@ describe("a command", () => {
     await commands.updateMessageRetention("1", "ab", 30);
     await commands.secureDeleteExpired("1", "ab");
     await commands.sweepExpiredRetention("1");
-    await commands.createPoll("1", "ab", "q", ["a", "b"], "multipleChoice", null, [["e", "cd"]]);
+    await commands.createPoll("1", "ab", "q", ["a", "b"], "multipleChoice", 60, "cd");
     await commands.castPollVote("1", "ab", "cd", ["0"]);
     await commands.pollVotes("1", "ab", "cd", null, null, 10);
     const at = { scopeId: "1", groupIdHex: "ab" };
@@ -475,7 +488,7 @@ describe("a command", () => {
       ["sweep_expired_retention", { scopeId: "1" }],
       [
         "create_poll",
-        { ...at, question: "q", options: ["a", "b"], pollType: "multipleChoice", endsAt: null, messageTags: [["e", "cd"]] },
+        { ...at, question: "q", options: ["a", "b"], pollType: "multipleChoice", lastsSeconds: 60, replyTo: "cd" },
       ],
       ["cast_poll_vote", { ...at, pollEventIdHex: "cd", optionIds: ["0"] }],
       ["poll_votes", { ...at, pollEventIdHex: "cd", afterVotedAt: null, afterVoterAccountIdHex: null, limit: 10 }],

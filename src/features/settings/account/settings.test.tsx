@@ -934,7 +934,7 @@ describe("the keys", () => {
   });
 
   it("take the shortest password from the core, and none is long enough before it said", async () => {
-    const gate = createFakeBackend({ limits: async () => ({ keyPasswordMinimum: 14 }) });
+    const gate = createFakeBackend({ limits: async () => ({ keyPasswordMinimum: 14, pollOptionsMinimum: 2, pollOptionsMaximum: 10 }) });
     const held = gate.hold("limits");
     await openKeys(1, { backend: gate });
     type("password", "a password that is long");

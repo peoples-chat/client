@@ -103,6 +103,8 @@ const general: Record<Exclude<ErrorCode, keyof typeof specific>, ErrorKey> = {
   KeystoreUnavailable: "errors.keystore-unavailable",
   EmptyPassphrase: "errors.empty-passphrase",
   PassphraseTooShort: "errors.passphrase-too-short",
+  // The poll's sheet says what is wrong, by field.
+  PollRefused: "errors.something-went-wrong",
   EncryptionFailed: "errors.encryption-failed",
   Io: "errors.io",
   ExternalSignerUnavailable: "errors.signer-unavailable",

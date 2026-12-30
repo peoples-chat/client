@@ -2113,8 +2113,6 @@ export const da: Translation = {
   "polls.question": "Spørgsmål",
   "polls.question-too-long": "Spørgsmålet er for langt.",
   "polls.remove-option": "Fjern valgmulighed {number}",
-  "polls.select-many": "Afstemning · Vælg én eller flere",
-  "polls.select-one": "Afstemning · Vælg én",
   "polls.selected": "Valgt",
   "polls.send": "Spørg",
   "polls.send-failed": "Kunne ikke sende afstemningen. Prøv igen.",

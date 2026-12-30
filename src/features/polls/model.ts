@@ -97,10 +97,9 @@ export function createPollModel({ backend, scopeId, groupIdHex, messages, canSen
     },
 
     /** Asks the group, as an answer to `replyTo` if there is one. Throws when it was not sent. */
-    async create({ question, options, pollType, endsAt }: PollSubmission, replyTo: string | null): Promise<void> {
+    async create({ question, options, pollType, lastsSeconds }: PollSubmission, replyTo: string | null): Promise<void> {
       if (!canSend()) throw new Error("the conversation takes no messages");
-      const tags = replyTo === null ? [] : [["e", replyTo], ["q", replyTo]];
-      await unwrap(commands.createPoll(scopeId, groupIdHex, question, options, pollType, endsAt, tags));
+      await unwrap(commands.createPoll(scopeId, groupIdHex, question, options, pollType, lastsSeconds, replyTo));
     },
   };
 }

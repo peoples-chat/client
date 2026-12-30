@@ -151,18 +151,18 @@ describe("a vote", () => {
 });
 
 describe("asking", () => {
-  const submission: PollSubmission = { question: "Lunch?", options: ["Tacos", "Ramen"], pollType: "multipleChoice", endsAt: 1_800_000_000 };
+  const submission: PollSubmission = { question: "Lunch?", options: ["Tacos", "Ramen"], pollType: "multipleChoice", lastsSeconds: 3600 };
 
   it("sends the poll to this conversation", async () => {
     const { backend, model, scopeId, groupIdHex } = await open();
-    await model.create({ ...submission, endsAt: null }, null);
-    expect(backend.calls("createPoll")).toEqual([[scopeId, groupIdHex, "Lunch?", ["Tacos", "Ramen"], "multipleChoice", null, []]]);
+    await model.create({ ...submission, lastsSeconds: null }, null);
+    expect(backend.calls("createPoll")).toEqual([[scopeId, groupIdHex, "Lunch?", ["Tacos", "Ramen"], "multipleChoice", null, null]]);
   });
 
   it("answers the message it was asked under", async () => {
     const { backend, model, id } = await open();
-    await model.create({ ...submission, endsAt: null }, id);
-    expect(backend.calls("createPoll")[0]?.[6]).toEqual([["e", id], ["q", id]]);
+    await model.create(submission, id);
+    expect(backend.calls("createPoll")[0]?.slice(5)).toEqual([3600, id]);
   });
 
   it("throws what MDK answers, and where nothing can be written", async () => {

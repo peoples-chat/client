@@ -1167,10 +1167,13 @@ export const commands = {
 	 */
 	chatLinkDestination: (groupIdHex: string, activeAccountRef: string | null, options?: InvokeOptions) => typedError<ChatDestination, OpenError>(__TAURI_INVOKE("chat_link_destination", { groupIdHex, activeAccountRef }, options)),
 	/**
-	 *  Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
-	 *  `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
+	 *  Asks a group, as the user wrote it: the question and the options lose their controls and the spaces around them,
+	 *  and an option left blank does not count. What is wrong is `PollRefused`, and nothing is sent: a question, 2 to
+	 *  10 options, at most 1024 and 256 bytes, no two options that differ only in capitals or accents (`limits` has
+	 *  the numbers). The options' ids are `"0"` to `"9"`. It closes `lastsSeconds` from now, at most 30 days; never
+	 *  when that is null. It answers `replyTo` when that names a message.
 	 */
-	createPoll: (scopeId: U64Text, groupIdHex: string, question: string, options: string[], pollType: PollType, endsAt: number | null, messageTags: string[][], _options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("create_poll", { scopeId, groupIdHex, question, options, pollType, endsAt, messageTags }, _options)),
+	createPoll: (scopeId: U64Text, groupIdHex: string, question: string, options: string[], pollType: PollType, lastsSeconds: number | null, replyTo: string | null, _options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("create_poll", { scopeId, groupIdHex, question, options, pollType, lastsSeconds, replyTo }, _options)),
 	/**  Votes in an open poll, or replaces what the account voted for. At least one option; only one of a `singleChoice` poll. */
 	castPollVote: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, optionIds: string[], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("cast_poll_vote", { scopeId, groupIdHex, pollEventIdHex, optionIds }, options)),
 	/**
@@ -1383,8 +1386,8 @@ export const commands = {
 	 *  picker's are.
 	 */
 	takeIncomingShare: (options?: InvokeOptions) => __TAURI_INVOKE<IncomingShare_Serialize | null>("take_incoming_share", undefined, options),
-	/**  Sends a sticker of a pack this device knows. `messageTags` are others, such as a reply's `e`. */
-	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, messageTags }, options)),
+	/**  Sends a sticker of a pack this device knows, as an answer to `replyTo` when that names a message. */
+	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, replyTo: string | null, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, replyTo }, options)),
 	/**  The packs this device knows, or only the installed ones; 50 when no limit is said. */
 	stickerPacks: (scopeId: U64Text, installedOnly: boolean, search: string | null, limit: number | null, options?: InvokeOptions) => typedError<StickerPack_Serialize[], OpenError>(__TAURI_INVOKE("sticker_packs", { scopeId, installedOnly, search, limit }, options)),
 	/**  A pack this device knows, by its coordinate, `naddr` or link. */
@@ -1488,7 +1491,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","PollRefused","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -3477,7 +3480,9 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  The platform's key store is locked or unavailable. */
 { code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | 
 /**  Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them. */
-{ code: "PassphraseTooShort"; minimum: number } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
+{ code: "PassphraseTooShort"; minimum: number } | 
+/**  Ours: a new poll is not sent, and `issue` says what to change. */
+{ code: "PollRefused"; issue: PollIssue } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
 /**  Prompt the user to reconnect their signer. */
 { code: "ExternalSignerUnavailable"; account: string } | 
 /**  The signer is for another account. Not retryable. */
@@ -5897,6 +5902,9 @@ export type LegalView_Serialize =
 export type Limits = {
 	/**  The shortest password a protected copy of a key takes, in characters as a reader counts them. */
 	keyPasswordMinimum: number,
+	/**  The fewest options a new poll has, and the most. */
+	pollOptionsMinimum: number,
+	pollOptionsMaximum: number,
 };
 
 export type LinkAction = LinkAction_Serialize | LinkAction_Deserialize;
@@ -7661,6 +7669,9 @@ export type PickedMediaFile = {
 
 /**  What a photo or video chosen in the photo picker is, before its copy is made. */
 export type PickingKind = "image" | "video";
+
+/**  What is wrong with a new poll, by the field it is in: the question, or the options. */
+export type PollIssue = "missingQuestion" | "questionTooLong" | "tooFewOptions" | "tooManyOptions" | "optionTooLong" | "duplicateOption";
 
 export type PollOptionResult = {
 	id: string,

@@ -169,14 +169,14 @@ impl Kit {
     async fn send_a_sticker(
         &self,
         sticker: &StickerRef,
-        tags: Vec<Vec<String>>,
+        reply_to: Option<String>,
     ) -> Result<String, OpenError> {
         send_sticker(
             self.core(),
             self.id(),
             self.group_hex(),
             sticker.clone(),
-            tags,
+            reply_to,
         )
         .await
         .map(|summary| summary.message_ids[0].clone())
@@ -412,7 +412,7 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let target = screen.order().last().expect("a message").clone();
 
-    let unknown = kit.send_a_sticker(&sticker, vec![]).await;
+    let unknown = kit.send_a_sticker(&sticker, None).await;
     assert_eq!(code(unknown), "StickerNotFound", "no pack says so");
     let unknown = sticker_pack(kit.core(), kit.id(), coordinate.clone());
     assert!(unknown.await.expect("an answer").is_none());
@@ -436,7 +436,7 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     assert_eq!(code(asset.await), "StickerNetwork");
     assert_eq!(kit.shown(kit.id(), &json!(hash)).0, 200, "the preview");
 
-    let reply = vec![vec!["e".to_owned(), target.clone()]];
+    let reply = Some(target.clone());
     let id = kit.send_a_sticker(&sticker, reply).await.expect("sent");
     while !screen.rows.contains_key(&id) {
         kit.next(&mut messages, &mut screen).await;
@@ -447,12 +447,15 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
         json!({ "packCoordinate": coordinate, "shortcode": "wave", "plaintextSha256": hash })
     );
     assert_eq!(row["replyToMessageIdHex"], target);
-    let twice = vec![vec!["sticker".to_owned(), "x".to_owned()]];
-    assert_eq!(code(kit.send_a_sticker(&sticker, twice).await), "Runtime");
+    let nothing = Some("zz".to_owned());
+    assert_eq!(
+        code(kit.send_a_sticker(&sticker, nothing).await),
+        "InvalidHex"
+    );
     let mut other = sticker.clone();
     other.plaintext_sha256 = "11".repeat(32);
     assert_eq!(
-        code(kit.send_a_sticker(&other, vec![]).await),
+        code(kit.send_a_sticker(&other, None).await),
         "StickerNotFound"
     );
 
@@ -506,7 +509,7 @@ async fn nothing_of_packs_reaches_another_account_and_reads_do_not_bring_the_run
         code(asset.await),
         code(kit.sets(false, None).await),
         code(kit.packs(false, None).await),
-        code(kit.send_a_sticker(&sticker, vec![]).await),
+        code(kit.send_a_sticker(&sticker, None).await),
         code(kit.install_set("a", &set, "").await),
         code(kit.preview(&set, "", "a").await),
         code(kit.cover(&set, "").await),

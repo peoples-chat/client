@@ -224,12 +224,9 @@ describe("the tray", () => {
     fireEvent.click(screen.getByTestId("tray-tab-stickers"));
     fireEvent.click((await screen.findAllByTestId("sticker-cell"))[0] as HTMLElement);
     await waitFor(() => expect(backend.calls("sendSticker")).toHaveLength(1));
-    const [, , ref, tags] = backend.calls("sendSticker")[0] ?? [];
+    const [, , ref, replyTo] = backend.calls("sendSticker")[0] ?? [];
     expect(ref).toEqual(refOf(packs[0] as StickerPack));
-    expect(tags).toEqual([
-      ["e", target?.messageIdHex],
-      ["q", target?.messageIdHex],
-    ]);
+    expect(replyTo).toBe(target?.messageIdHex);
     await waitFor(() => expect(composing.model.setReply).toHaveBeenCalledWith(null));
     expect(screen.queryByTestId("composer-tray")).toBeNull();
 

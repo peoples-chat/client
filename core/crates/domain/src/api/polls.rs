@@ -2,18 +2,23 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/message.rs (polls) and timeline.rs (votes)
 //! Polls. Every command names the scope it is for, as those in messages.rs do. See docs/mutations.md.
 
-use super::messages::{for_user, local, message_id};
-use crate::{Core, error::CommandError, ids::group_id_from_hex, messages::newest_second};
+use super::messages::{for_user, local, message_id, reply_tags};
+use crate::{
+    Core, error::CommandError, ids::group_id_from_hex, messages::newest_second, polls::draft,
+};
 pub use crate::{
     conversation::PollType, ipc::U64Text, messages::SendSummary, polls::PollVotePage,
     subscriptions::OpenError,
 };
 
 crate::api! { $ polls as polls_api;
-    /// Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
-    /// `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
+    /// Asks a group, as the user wrote it: the question and the options lose their controls and the spaces around them,
+    /// and an option left blank does not count. What is wrong is `PollRefused`, and nothing is sent: a question, 2 to
+    /// 10 options, at most 1024 and 256 bytes, no two options that differ only in capitals or accents (`limits` has
+    /// the numbers). The options' ids are `"0"` to `"9"`. It closes `lastsSeconds` from now, at most 30 days; never
+    /// when that is null. It answers `replyTo` when that names a message.
     async fn create_poll(core, scope_id: U64Text, group_id_hex: String, question: String, options: Vec<String>,
-        poll_type: PollType, ends_at: Option<u32>, message_tags: Vec<Vec<String>>) -> Result<SendSummary, OpenError>;
+        poll_type: PollType, lasts_seconds: Option<u32>, reply_to: Option<String>) -> Result<SendSummary, OpenError>;
 
     /// Votes in an open poll, or replaces what the account voted for. At least one option; only one of a `singleChoice` poll.
     async fn cast_poll_vote(core, scope_id: U64Text, group_id_hex: String, poll_event_id_hex: String,
@@ -34,10 +39,17 @@ pub async fn create_poll(
     question: String,
     options: Vec<String>,
     poll_type: PollType,
-    ends_at: Option<u32>,
-    message_tags: Vec<Vec<String>>,
+    lasts_seconds: Option<u32>,
+    reply_to: Option<String>,
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
+    let message_tags = reply_tags(reply_to)?;
+    let (question, options) =
+        draft::checked(&question, &options).map_err(|issue| CommandError::PollRefused { issue })?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let ends_at = lasts_seconds.map(|seconds| now + u64::from(seconds));
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
     let newest = newest_second(&lease, &scope.account().account_ref, &group_id_hex).await;
     // It answers once it was published.
@@ -48,7 +60,7 @@ pub async fn create_poll(
             question,
             options,
             poll_type.into(),
-            ends_at.map(u64::from),
+            ends_at,
             message_tags,
         )
     });

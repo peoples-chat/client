@@ -346,6 +346,14 @@ async fn mdk_last_before(
         .map(|last| last.message_id_hex)
 }
 
+/// What makes a message an answer to `reply_to`: an `e` and a `q` tag naming it, as MDK's own replies have them
+/// (whitenoise-mac's MessageReplyTags.swift). None when it answers nothing.
+pub fn reply_tags(reply_to: Option<String>) -> Result<Vec<Vec<String>>, CommandError> {
+    Ok(crate::ids::optional_message_id_hex(reply_to)?
+        .map(|id| vec![vec!["e".to_owned(), id.clone()], vec!["q".to_owned(), id]])
+        .unwrap_or_default())
+}
+
 pub fn message_id(message_id_hex: String) -> Result<String, CommandError> {
     optional_message_id_hex(Some(message_id_hex))?.ok_or_else(|| CommandError::InvalidHex {
         details: "message id is required".to_owned(),

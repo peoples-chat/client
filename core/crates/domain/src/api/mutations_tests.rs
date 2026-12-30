@@ -132,8 +132,8 @@ impl Kit {
         question: &str,
         options: &[&str],
         poll_type: PollType,
-        ends_at: Option<u32>,
-        tags: Vec<Vec<String>>,
+        lasts: Option<u32>,
+        reply_to: Option<String>,
     ) -> Sent {
         create_poll(
             self.core(),
@@ -142,8 +142,8 @@ impl Kit {
             question.to_owned(),
             options.iter().map(|option| (*option).to_owned()).collect(),
             poll_type,
-            ends_at,
-            tags,
+            lasts,
+            reply_to,
         )
         .await
     }
@@ -659,7 +659,7 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     let kit = Kit::new(0).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let single = PollType::SingleChoice;
-    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, vec![]);
+    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, None);
     let id = sent_one(poll.await);
     let row = kit
         .row_that(&mut messages, &mut screen, &id, |row| {
@@ -728,7 +728,7 @@ async fn a_vote_changed_at_once_is_the_one_that_counts() {
     let kit = Kit::new(0).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let single = PollType::SingleChoice;
-    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, vec![]);
+    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, None);
     let id = sent_one(poll.await);
     kit.row_that(&mut messages, &mut screen, &id, |row| {
         !row["timeline"]["poll"].is_null()
@@ -760,8 +760,8 @@ async fn a_poll_has_choices_a_deadline_and_context() {
     let (mut messages, mut screen, target) = kit.last_message().await;
     let many = PollType::MultipleChoice;
     let now = u32::try_from(sweep::now_ms() / 1_000).expect("in range");
-    let reply = vec![vec!["e".to_owned(), target.clone()]];
-    let poll = kit.poll("Which?", &["a", "b", "c"], many, Some(now + 600), reply);
+    let reply = Some(target.to_uppercase());
+    let poll = kit.poll(" Which?\n", &["a", " ", "b", "c"], many, Some(600), reply);
     let id = sent_one(poll.await);
     kit.vote(&id, &["0", "2"]).await.expect("two of them");
     let row = kit
@@ -769,26 +769,39 @@ async fn a_poll_has_choices_a_deadline_and_context() {
             row["timeline"]["poll"]["localSelection"] == json!(["0", "2"])
         })
         .await;
-    assert_eq!(row["timeline"]["poll"]["endsAt"], now + 600);
+    let ends_at = row["timeline"]["poll"]["endsAt"]
+        .as_u64()
+        .expect("a deadline");
+    assert!((u64::from(now) + 600..u64::from(now) + 610).contains(&ends_at));
     assert_eq!(row["timeline"]["replyToMessageIdHex"], target);
+    assert_eq!(row["timeline"]["poll"]["question"], "Which?");
+    let labels: Vec<_> = row["timeline"]["poll"]["options"]
+        .as_array()
+        .expect("options")
+        .iter()
+        .map(|option| option["label"].clone())
+        .collect();
+    assert_eq!(labels, [json!("a"), json!("b"), json!("c")]);
 
-    let eleven = ["x"; 11];
-    let month = 31 * 24 * 60 * 60;
-    let tag = |name: &str| vec![vec![name.to_owned(), "x".to_owned()]];
-    for (question, options, ends_at, tags) in [
-        (" ", &["a", "b"][..], None, vec![]),
-        ("q", &["a"], None, vec![]),
-        ("q", &eleven, None, vec![]),
-        ("q", &["a", ""], None, vec![]),
-        ("q", &["a", "b"], Some(1), vec![]),
-        ("q", &["a", "b"], Some(now + month), vec![]),
-        ("q", &["a", "b"], None, tag("option")),
-        ("q", &["a", "b"], None, tag("imeta")),
-        ("q", &["a", "b"], None, vec![vec!["t".to_owned()]; 30]),
+    // What is wrong is said by field, and nothing is sent.
+    let eleven: Vec<String> = (0..11).map(|n| n.to_string()).collect();
+    let eleven: Vec<&str> = eleven.iter().map(String::as_str).collect();
+    for (question, options, issue) in [
+        (" ", &["a", "b"][..], "missingQuestion"),
+        ("q", &["a"], "tooFewOptions"),
+        ("q", &["a", ""], "tooFewOptions"),
+        ("q", &eleven, "tooManyOptions"),
+        ("q", &["a", "A"], "duplicateOption"),
     ] {
-        let refused = kit.poll(question, options, many, ends_at, tags).await;
-        assert_eq!(code(refused), "Runtime");
+        let refused = kit.poll(question, options, many, None, None).await;
+        let refused = serde_json::to_value(refused.expect_err("refused")).expect("serialise");
+        assert_eq!(refused, json!({ "code": "PollRefused", "issue": issue }));
     }
+    let month = 31 * 24 * 60 * 60;
+    let refused = kit.poll("q", &["a", "b"], many, Some(month), None).await;
+    assert_eq!(code(refused), "Runtime", "MDK takes 30 days at most");
+    let refused = kit.poll("q", &["a", "b"], many, None, Some("zz".to_owned()));
+    assert_eq!(code(refused.await), "InvalidHex");
     kit.owner.shut_down().await;
 }
 
@@ -822,7 +835,7 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
             "match" => kit.unreact_matching(&id, "👍").await,
             "retry" => kit.retry().await,
             "timer" => kit.keep_for(30).await,
-            "poll" => kit.poll("q", &["a", "b"], single, None, vec![]).await,
+            "poll" => kit.poll("q", &["a", "b"], single, None, None).await,
             _ => kit.vote(&id, &["0"]).await,
         });
         assert_eq!(kit.owner.state().phase, RuntimePhase::Running, "{user}");
@@ -838,7 +851,7 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
         code(kit.unreact_matching(&id, "👍").await),
         code(kit.retry().await),
         code(kit.keep_for(30).await),
-        code(kit.poll("q", &["a", "b"], single, None, vec![]).await),
+        code(kit.poll("q", &["a", "b"], single, None, None).await),
         code(kit.vote(&id, &["0"]).await),
         code(kit.reactions(&id).await),
         code(kit.history(&id, None, None, 1).await),

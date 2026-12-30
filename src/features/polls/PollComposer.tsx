@@ -4,25 +4,24 @@
 // A new poll. It closes only once MDK took it.
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { hasCode } from "../../backend/call";
+import { useBackend } from "../../backend/context";
+import { useLoad } from "../../backend/hooks";
 import { useT, userFacingError } from "../../i18n";
 import { Button, IconButton, Segments, Sheet, SwitchRow, TextField } from "../../ui";
 import { isScopeClosed } from "../conversation/composer/model";
 import "./polls.css";
 import {
-  type DraftIssue,
   type Duration,
   durations,
   emptyDraft,
-  maxOptions,
-  minOptions,
+  issueTexts,
   type PollDraft,
   type PollSubmission,
-  validated,
+  refusedFor,
+  submissionOf,
   withoutOption,
   withOption,
 } from "./rules";
-
-const questionIssues: readonly DraftIssue[] = ["missing-question", "question-too-long"];
 
 /** Return goes on where the keyboard is on the screen; there the button sends. */
 const hasScreenKeyboard = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
@@ -36,8 +35,12 @@ export function PollComposer({
   onClose: () => void;
 }) {
   const t = useT();
+  const { commands } = useBackend();
+  // How many options there may be is the core's to say. Until it has, none is added or taken away.
+  const loaded = useLoad(commands.limits).state;
+  const limits = loaded.status === "ready" ? loaded.data : null;
   const [draft, setDraft] = useState(emptyDraft);
-  const [issue, setIssue] = useState<DraftIssue | null>(null);
+  const [issue, setIssue] = useState<ReturnType<typeof refusedFor>>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const form = useRef<HTMLFieldSetElement>(null);
@@ -50,6 +53,10 @@ export function PollComposer({
   useEffect(() => {
     if (focused) entries()[focused.option]?.focus();
   }, [focused]);
+  // What is wrong with the question takes the focus there, once the form takes it again.
+  useEffect(() => {
+    if (!sending && issue && issueTexts[issue].question) question.current?.focus();
+  }, [issue, sending]);
 
   const change = (next: PollDraft) => {
     setDraft(next);
@@ -61,20 +68,16 @@ export function PollComposer({
 
   const send = async () => {
     if (busy.current) return;
-    const checked = validated(draft, Date.now());
-    if ("issue" in checked) {
-      setIssue(checked.issue);
-      if (questionIssues.includes(checked.issue)) question.current?.focus();
-      return;
-    }
     busy.current = true;
     setSending(true);
     setSendError(null);
     try {
-      await onSend(checked.submission);
+      await onSend(submissionOf(draft));
     } catch (error) {
+      const refused = refusedFor(error);
+      if (refused) setIssue(refused);
       // Trying again does not help without a relay: say so.
-      if (!isScopeClosed(error)) setSendError(hasCode(error, "NoUsableRelay") ? userFacingError(error) : t("polls.send-failed"));
+      else if (!isScopeClosed(error)) setSendError(hasCode(error, "NoUsableRelay") ? userFacingError(error) : t("polls.send-failed"));
     } finally {
       busy.current = false;
       setSending(false);
@@ -97,8 +100,9 @@ export function PollComposer({
     else target.blur();
   };
 
-  const questionError = issue && questionIssues.includes(issue) ? t(`polls.${issue}`) : undefined;
-  const optionsError = issue && !questionError ? t(`polls.${issue}`) : null;
+  const shown = issue && issueTexts[issue];
+  const questionError = shown?.question ? t(shown.key) : undefined;
+  const optionsError = shown && !shown.question ? t(shown.key) : null;
   return (
     <Sheet title={t("polls.new")} onClose={onClose} dismissible={!sending} data-testid="poll-composer">
       <fieldset ref={form} className="poll-form" disabled={sending} onKeyDown={onKeyDown}>
@@ -132,27 +136,27 @@ export function PollComposer({
                 onChange={(text) => setOption(index, text)}
               />
               {/* Two are the fewest there can be. */}
-              {draft.options.length > minOptions && <IconButton
+              {limits && draft.options.length > limits.pollOptionsMinimum && <IconButton
                 icon="close"
                 size={20}
                 label={t("polls.remove-option", { number: index + 1 })}
                 data-testid="poll-remove-option"
                 onClick={() => {
-                  change(withoutOption(draft, index));
+                  change(withoutOption(draft, index, limits.pollOptionsMinimum));
                   // Its button is gone, and the focus would go with it.
                   setFocused({ option: Math.min(index, draft.options.length - 2) });
                 }}
               />}
             </div>
           ))}
-          {draft.options.length < maxOptions && (
+          {limits && draft.options.length < limits.pollOptionsMaximum && (
             <Button
               size="standard"
               emphasis="text"
               icon="plus"
               data-testid="poll-add-option"
               onClick={() => {
-                change(withOption(draft));
+                change(withOption(draft, limits.pollOptionsMaximum));
                 setFocused({ option: draft.options.length });
               }}
             >

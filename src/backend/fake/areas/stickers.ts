@@ -12,7 +12,8 @@ import type {
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { fakePeople } from "../fixtures";
-import { badTags, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { replyOf } from "./polls";
 
 const LINK = "https://sonarprivacy.xyz/stickers";
 const invalid = (details: string) => fail({ code: "InvalidSticker", details });
@@ -93,15 +94,14 @@ export const stickers = ((context: FakeContext) => {
       ?.stickers.find(({ shortcode, plaintextSha256 }) => shortcode === ref.shortcode && plaintextSha256 === ref.plaintextSha256);
 
   return {
-    async sendSticker(scopeId: string, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][]) {
+    async sendSticker(scopeId: string, groupIdHex: string, stickerRef: StickerRef, replyTo: string | null) {
+      const reply = replyOf(replyTo);
+      if (reply !== null && typeof reply !== "string") return refused(reply);
       return inChat<SendSummary>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
         if (!stickerOf(accountIdHex, stickerRef)) return notFound;
         if (!known) return runtimeError("not found");
         if (isLeft(known.row)) return refused({ code: "GroupRemoved", groupIdHex: group });
-        const bad = badTags(messageTags, ["sticker"]);
-        if (bad) return refused(bad.error);
-        const replyTo = messageTags.find(([name]) => name === "e")?.[1] ?? null;
-        const id = conversations.addOwn(accountIdHex, group, { text: "", tags: [], clientToken: null, replyTo });
+        const id = conversations.addOwn(accountIdHex, group, { text: "", tags: [], clientToken: null, replyTo: reply });
         conversations.changeMessage(accountIdHex, group, id, { timeline: { sticker: stickerRef } });
         conversations.publish(accountIdHex, group, id);
         return ok(summaryOf(id));

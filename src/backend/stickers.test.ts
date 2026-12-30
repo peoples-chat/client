@@ -75,18 +75,16 @@ describe("a sticker pack", () => {
     expect(asset).toEqual({ sticker: cats.stickers[0], pictureId: ref.plaintextSha256 });
     expect(backend.stickerUrl(scopeId, asset.pictureId)).toMatch(/^data:image/);
     const [target] = (await data(commands.timelineMessages(scopeId, { groupIdHex: ana }))).messages;
-    const tags = [["e", target?.messageIdHex ?? ""]];
-    const { messageIds } = await data(commands.sendSticker(scopeId, ana, ref, tags));
+    const { messageIds } = await data(commands.sendSticker(scopeId, ana, ref, target?.messageIdHex ?? null));
     const page = await data(commands.timelineMessages(scopeId, { groupIdHex: ana, limit: 1 }));
     expect(page.messages).toMatchObject([
       { messageIdHex: messageIds[0], sticker: ref, plaintext: "", replyToMessageIdHex: target?.messageIdHex },
     ]);
     const other = { ...ref, plaintextSha256: "11".repeat(32) };
-    expect(await commands.sendSticker(scopeId, ana, other, [])).toEqual(fail({ code: "StickerNotFound" }));
+    expect(await commands.sendSticker(scopeId, ana, other, null)).toEqual(fail({ code: "StickerNotFound" }));
     expect(await commands.fetchStickerAsset(scopeId, other)).toEqual(fail({ code: "StickerNotFound" }));
-    expect(await commands.sendSticker(scopeId, ana, ref, [["sticker", "x"]])).toMatchObject(runtimeError);
-    expect(await commands.sendSticker(scopeId, ana, ref, [["imeta", "x"]])).toMatchObject(runtimeError);
-    expect(await commands.sendSticker(scopeId, left, ref, [])).toEqual(fail({ code: "GroupRemoved", groupIdHex: left }));
+    expect(await commands.sendSticker(scopeId, ana, ref, "zz")).toMatchObject({ error: { code: "InvalidHex" } });
+    expect(await commands.sendSticker(scopeId, left, ref, null)).toEqual(fail({ code: "GroupRemoved", groupIdHex: left }));
   });
 });
 
@@ -208,7 +206,7 @@ describe("a command", () => {
       commands.fetchStickerPack(scopeId, cats.coordinate),
       commands.installStickerPack(scopeId, cats.coordinate),
       commands.uninstallStickerPack(scopeId, cats.coordinate),
-      commands.sendSticker(scopeId, ana, refOf(cats), []),
+      commands.sendSticker(scopeId, ana, refOf(cats), null),
       commands.syncEmojiSets(scopeId, null),
       commands.fetchEmojiSet(scopeId, blobs.coordinate),
       commands.userEmojiList(scopeId),
@@ -242,7 +240,7 @@ describe("a command", () => {
     const stickerRef = { packCoordinate: "pack", shortcode: "a", plaintextSha256: "hash" };
     const page = { installedOnly: true, search: "x", limit: 5 };
     const version = { coordinate: "set", expectedEventIdHex: "ef" };
-    await commands.sendSticker(scopeId, "ab", stickerRef, []);
+    await commands.sendSticker(scopeId, "ab", stickerRef, "cd");
     await commands.stickerPacks(scopeId, true, "x", 5);
     await commands.fetchStickerAsset(scopeId, stickerRef);
     await commands.installStickerPack(scopeId, "pack");
@@ -254,7 +252,7 @@ describe("a command", () => {
     await commands.fetchEmojiSetCover(scopeId, "set", "ef");
     await commands.readInstalledCustomEmoji(scopeId, "set", "a");
     expect(calls).toEqual([
-      ["send_sticker", { scopeId, groupIdHex: "ab", stickerRef, messageTags: [] }],
+      ["send_sticker", { scopeId, groupIdHex: "ab", stickerRef, replyTo: "cd" }],
       ["sticker_packs", { scopeId, ...page }],
       ["fetch_sticker_asset", { scopeId, stickerRef }],
       ["install_sticker_pack", { scopeId, input: "pack" }],

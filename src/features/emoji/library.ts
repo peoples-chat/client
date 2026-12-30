@@ -278,10 +278,9 @@ export class Library {
     return started;
   }
 
-  /** As a reply when `replyTo` is set: an `e` and a `q` tag naming it, as MDK's own replies (Mac's MessageReplyTags.swift). */
+  /** As an answer to `replyTo` when it is set. */
   async sendSticker(groupIdHex: string, sticker: StickerRef, replyTo: string | null) {
-    const tags = replyTo === null || replyTo === "" ? [] : [["e", replyTo], ["q", replyTo]];
-    return unwrap(this.commands.sendSticker(this.scopeId, groupIdHex, sticker, tags));
+    return unwrap(this.commands.sendSticker(this.scopeId, groupIdHex, sticker, replyTo));
   }
 
   // Emoji sets

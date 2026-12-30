@@ -33,8 +33,6 @@ export const polls = {
   question: "Question",
   "question-too-long": "This question is too long.",
   "remove-option": "Remove option {number}",
-  "select-many": "Poll · Select one or more",
-  "select-one": "Poll · Select one",
   selected: "Selected",
   send: "Ask",
   "send-failed": "Couldn’t send the poll. Try again.",

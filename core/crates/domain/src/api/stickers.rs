@@ -13,9 +13,9 @@ pub use crate::{
 };
 
 crate::api! { $ stickers as stickers_api;
-    /// Sends a sticker of a pack this device knows. `messageTags` are others, such as a reply's `e`.
+    /// Sends a sticker of a pack this device knows, as an answer to `replyTo` when that names a message.
     async fn send_sticker(core, scope_id: U64Text, group_id_hex: String, sticker_ref: StickerRef,
-        message_tags: Vec<Vec<String>>) -> Result<SendSummary, OpenError>;
+        reply_to: Option<String>) -> Result<SendSummary, OpenError>;
 
     /// The packs this device knows, or only the installed ones; 50 when no limit is said.
     async fn sticker_packs(core, scope_id: U64Text, installed_only: bool, search: Option<String>, limit: Option<u32>)
@@ -48,9 +48,10 @@ pub async fn send_sticker(
     scope_id: U64Text,
     group_id_hex: String,
     sticker_ref: StickerRef,
-    message_tags: Vec<Vec<String>>,
+    reply_to: Option<String>,
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
+    let message_tags = super::messages::reply_tags(reply_to)?;
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
     let newest = newest_second(&lease, &scope.account().account_ref, &group_id_hex).await;
     // It answers once it was published.

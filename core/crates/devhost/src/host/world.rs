@@ -1701,7 +1701,10 @@ mod tests {
 
             // The shortest password of a key's protected copy is among the limits a page reads.
             let limits = me.ask("limits", json!({})).await;
-            assert_eq!(limits, Ok(json!({ "keyPasswordMinimum": 12 })));
+            assert_eq!(
+                limits.map(|limits| limits["keyPasswordMinimum"].clone()),
+                Ok(json!(12))
+            );
             let saving = json!({
                 "accountRef": label, "passphrase": "correct horse battery", "fileName": "My key",
                 "title": "Save your key",

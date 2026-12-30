@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13752,
+  "fakeLines": 13786,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -475,22 +475,6 @@
     [
       "src/features/devices/codeLink.ts",
       "codeShownFor"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "minOptions"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxOptions"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxQuestionBytes"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxOptionBytes"
     ],
     [
       "src/features/groups/details/rules.ts",

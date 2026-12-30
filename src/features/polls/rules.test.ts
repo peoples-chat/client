@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-macTests/PollTests.swift (selection, deadline, results, the draft)
 import { describe, expect, it } from "vitest";
-import type { TimelineMessageRecord } from "../../backend/backend";
+import type { PollIssue, TimelineMessageRecord } from "../../backend/backend";
+import { BackendError } from "../../backend/call";
 import { t } from "../../i18n";
 import { fakePoll } from "./fixtures";
 import {
@@ -10,16 +11,15 @@ import {
   footerText,
   fraction,
   isOpen,
-  maxOptions,
-  maxQuestionBytes,
-  normalized,
+  issueTexts,
   offersVotes,
   optionState,
   type PollDraft,
   pollText,
   reached,
+  refusedFor,
+  submissionOf,
   toggledSelection,
-  validated,
   withoutOption,
   withOption,
 } from "./rules";
@@ -103,52 +103,42 @@ describe("the deadline and the results", () => {
   it("shows nothing that turns the text around", () => expect(pollText("Ra\u{202e}men")).toBe("Ramen"));
 });
 
+// What a new poll may be is the core's (conversation/polls/draft.rs): the page sends it as written.
 describe("a new poll", () => {
   const draft = (change: Partial<PollDraft>): PollDraft => ({ ...emptyDraft, question: "Q", options: ["A", "B"], ...change });
-  const issue = (change: Partial<PollDraft>) => validated(draft(change), 0);
 
-  it("is trimmed to one line, without options left blank", () => {
-    const given = draft({ question: "  Where\nto eat?  ", options: [" Tacos ", "", "Ramen\u{202e}"] });
-    expect(validated(given, 100_000)).toEqual({
-      submission: { question: "Where to eat?", options: ["Tacos", "Ramen"], pollType: "singleChoice", endsAt: null },
+  it("is sent as it was written, with several answers and an end as chosen", () => {
+    const written = draft({ question: "  Where\nto eat?  ", options: [" Tacos ", ""] });
+    expect(submissionOf(written)).toEqual({
+      question: "  Where\nto eat?  ",
+      options: [" Tacos ", ""],
+      pollType: "singleChoice",
+      lastsSeconds: null,
     });
-  });
-
-  it("has several answers and an end as chosen", () => {
-    expect(validated(draft({ multiple: true, duration: "oneDay" }), 100_900)).toMatchObject({
-      submission: { pollType: "multipleChoice", endsAt: 100 + 86_400 },
+    expect(submissionOf(draft({ multiple: true, duration: "oneDay" }))).toMatchObject({
+      pollType: "multipleChoice",
+      lastsSeconds: 86_400,
     });
-    expect(validated(draft({ duration: "oneHour" }), 0)).toMatchObject({ submission: { endsAt: 3600 } });
-    expect(validated(draft({ duration: "oneWeek" }), 0)).toMatchObject({ submission: { endsAt: 604_800 } });
+    expect(submissionOf(draft({ duration: "oneHour" })).lastsSeconds).toBe(3600);
+    expect(submissionOf(draft({ duration: "oneWeek" })).lastsSeconds).toBe(604_800);
   });
 
-  it("is refused where MDK would refuse it", () => {
-    expect(issue({ question: " " })).toEqual({ issue: "missing-question" });
-    expect(issue({ question: "q".repeat(maxQuestionBytes + 1) })).toEqual({ issue: "question-too-long" });
-    expect(issue({ options: ["A", "  "] })).toEqual({ issue: "too-few-options" });
-    expect(issue({ options: ["A", "é".repeat(129)] })).toEqual({ issue: "option-too-long" });
-    expect(issue({ question: "q".repeat(maxQuestionBytes), options: ["A", "é".repeat(128)] })).toHaveProperty("submission");
+  it("says what the core found wrong, by field", () => {
+    const refused = (issue: PollIssue) => new BackendError({ code: "PollRefused", issue });
+    expect(refusedFor(refused("missingQuestion"))).toBe("missingQuestion");
+    expect(issueTexts.missingQuestion).toEqual({ key: "polls.missing-question", question: true });
+    expect(issueTexts.duplicateOption).toEqual({ key: "polls.duplicate-option", question: false });
+    // The sheet never has more options than the most: the failure is said as any other.
+    expect(refusedFor(refused("tooManyOptions"))).toBeNull();
+    expect(refusedFor(new BackendError({ code: "NoUsableRelay" }))).toBeNull();
   });
 
-  it("has no option twice, whatever its capitals and accents", () => {
-    expect(issue({ options: ["Yes", "yes"] })).toEqual({ issue: "duplicate-option" });
-    expect(issue({ options: ["Café", "cafe"] })).toEqual({ issue: "duplicate-option" });
-    // Two words: the marks are vowels.
-    expect(issue({ options: ["कि", "की"] })).toHaveProperty("submission");
-  });
-
-  it("has two to ten options", () => {
-    expect(withoutOption(emptyDraft, 0)).toBe(emptyDraft);
+  it("has as many options as the core allows", () => {
+    expect(withoutOption(emptyDraft, 0, 2)).toBe(emptyDraft);
     let many = emptyDraft;
-    for (let count = 0; count < 20; count += 1) many = withOption(many);
-    expect(many.options).toHaveLength(maxOptions);
-    expect(withoutOption(many, 3).options).toHaveLength(maxOptions - 1);
-    expect(withoutOption(draft({ options: ["A", "B", "C"] }), 1).options).toEqual(["A", "C"]);
-  });
-
-  it("loses controls and keeps what is inside", () => {
-    expect(normalized("a\tb\u{0}c")).toBe("abc");
-    expect(normalized("\u{a0}a b\u{2028}")).toBe("a b");
-    expect(normalized("a\r\nb")).toBe("a  b");
+    for (let count = 0; count < 20; count += 1) many = withOption(many, 10);
+    expect(many.options).toHaveLength(10);
+    expect(withoutOption(many, 3, 2).options).toHaveLength(9);
+    expect(withoutOption(draft({ options: ["A", "B", "C"] }), 1, 2).options).toEqual(["A", "C"]);
   });
 });

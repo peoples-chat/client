@@ -4,10 +4,15 @@ import { plainMessageBody } from "../../../features/conversation/messages/plainB
 import type { PollType, PollVotePage, SendSummary } from "../../backend";
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, ok } from "../context";
-import { badTags, bytes, parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { checked } from "../pollDraft";
+import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
 
-const MOST_TAGS = 32;
 const MONTH = 30 * 24 * 60 * 60;
+
+/** What a send answers: nothing, or a message by its id (`reply_tags` in api/messages.rs). */
+export function replyOf(replyTo: string | null) {
+  return replyTo === null || replyTo.trim() === "" ? null : parsedId(replyTo);
+}
 
 export const polls = ((context: FakeContext) => {
   const { conversations } = context;
@@ -20,33 +25,27 @@ export const polls = ((context: FakeContext) => {
       question: string,
       options: string[],
       pollType: PollType,
-      endsAt: number | null,
-      messageTags: string[][],
+      lastsSeconds: number | null,
+      replyTo: string | null,
     ) {
+      const reply = replyOf(replyTo);
+      if (reply !== null && typeof reply !== "string") return refused(reply);
+      const poll = checked(question, options);
+      if (typeof poll === "string") return refused({ code: "PollRefused", issue: poll });
       return inChat<SendSummary>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
         if (!known) return runtimeError("not found");
         if (isLeft(known.row)) return refused({ code: "GroupRemoved", groupIdHex: group });
-        const now = Math.floor(Date.now() / 1000);
-        const bad = badTags(messageTags);
-        if (bad) return refused(bad.error);
-        if (messageTags.some(([name]) => ["option", "polltype", "endsAt", "response"].includes(name ?? ""))) {
-          return runtimeError("poll context cannot override poll fields");
-        }
-        if (question.trim() === "" || bytes(question) > 1024) return runtimeError("invalid question");
-        if (options.length < 2 || options.length > 10) return runtimeError("invalid option count");
-        if (options.some((label) => label.trim() === "" || bytes(label) > 256)) return runtimeError("invalid option label");
-        if (endsAt !== null && (endsAt <= now || endsAt > now + MONTH)) return runtimeError("invalid deadline");
-        const own = options.length + 1 + (endsAt === null ? 0 : 1);
-        if (own + messageTags.length > MOST_TAGS) return runtimeError("poll tags exceed limits");
-        const replyTo = messageTags.find(([name]) => name === "e")?.[1] ?? null;
-        const id = conversations.addOwn(accountIdHex, group, { text: question, tags: [], clientToken: null, replyTo });
+        if (lastsSeconds !== null && (lastsSeconds <= 0 || lastsSeconds > MONTH)) return runtimeError("invalid deadline");
+        const endsAt = lastsSeconds === null ? null : Math.floor(Date.now() / 1000) + lastsSeconds;
+        const { question: asked, options: labels } = poll;
+        const id = conversations.addOwn(accountIdHex, group, { text: asked, tags: [], clientToken: null, replyTo: reply });
         conversations.changeMessage(accountIdHex, group, id, {
           timeline: {
             kind: 1068,
             body: plainMessageBody(""),
             poll: {
-              question,
-              options: options.map((label, index) => ({ id: String(index), label, votes: 0 })),
+              question: asked,
+              options: labels.map((label, index) => ({ id: String(index), label, votes: 0 })),
               pollType,
               participants: 0,
               localSelection: [],
