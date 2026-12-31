@@ -15,7 +15,8 @@ use crate::{
         Delivery,
         composer::{
             keeper::{Composer, ComposerChanges},
-            mdk::MdkDrafts,
+            mdk::{MdkDrafts, MdkText},
+            text::{TextComposer, TextComposerChanges},
         },
         content::delivery,
         read_marker::{self, Marked},
@@ -30,14 +31,17 @@ use crate::{
         AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase,
     },
     scope::{AccountScope, SessionState},
-    subscriptions::Opening,
+    subscriptions::{Opening, SubscriptionId},
 };
 pub use crate::{
     api::Sink,
     chats::list::ChatListRow,
     conversation::{
         SelectedMessageDraft,
-        composer::keeper::{ComposerEdit, ComposerState, DraftChange},
+        composer::{
+            keeper::{ComposerEdit, ComposerState, DraftChange},
+            text::{TextComposerPurpose, TextComposerState},
+        },
     },
     error::CommandError,
     ipc::U64Text,
@@ -107,6 +111,20 @@ crate::api! { $ messages as messages_api;
     /// in the composer again if nothing was written since. `sequence` is that of the page's next change, as for
     /// `editComposer`: the composer's state is sent with it from then on, so that one from before the Send is told apart.
     async fn send_composer(core, scope_id: U64Text, group_id_hex: String, sequence: U64Text) -> Result<bool, OpenError>;
+
+    /// A composer of an answer in a thread or of a new text for one of the account's own messages: what is written, who is
+    /// mentioned, by the members of the chat's composer, and the Send (`conversation/composer/text.rs`). An edit opens with
+    /// its message's text, as the field shows it. Each one is new: it ends with the subscription.
+    async fn open_text_composer(core, scope_id: U64Text, group_id_hex: String, purpose: TextComposerPurpose,
+        channel: Sink<TextComposerState>) -> Result<OpenedSubscription<TextComposerState>, OpenError>;
+
+    /// A change the page made to a text composer, as for `editComposer`. A reply is the message an answer goes to.
+    fn edit_text_composer(core, sub_id: U64Text, sequence: U64Text, edit: ComposerEdit) -> Result<(), CommandError>;
+
+    /// Sends what is written in a text composer: an answer in its thread, empty at once and given back when it is refused
+    /// and nothing was written since; an edit, which keeps its text and answers once MDK took it. False when nothing was
+    /// sent. `MessageTooLong` when the text with the keys of who is mentioned is too long. `sequence` as for `sendComposer`.
+    async fn send_text_composer(core, sub_id: U64Text, sequence: U64Text) -> Result<bool, OpenError>;
 
     /// Sends a text another feature made (a place, a person) as an answer to the message the composer answers; what is
     /// written stays. False when it is blank or the draft is not read yet. `sequence` as for `sendComposer`.
@@ -377,6 +395,81 @@ pub async fn send_composer(
 ) -> Result<bool, OpenError> {
     let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
     composer.send(sequence.0).await
+}
+
+pub async fn open_text_composer(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    purpose: TextComposerPurpose,
+    channel: Sink<TextComposerState>,
+) -> Result<OpenedSubscription<TextComposerState>, OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let (members, _) = composer_of(core, scope_id, &group_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let editing = matches!(purpose, TextComposerPurpose::Edit { .. });
+    let composer = TextComposer::new(MdkText::new(core, &scope, chat, purpose), editing);
+    let mut chat_state = members.follow();
+    composer.set_members(chat_state.borrow_and_update().members.clone());
+    composer.load().await;
+    let mut changes = composer.follow();
+    let snapshot = changes.borrow_and_update().clone();
+    // The chat's members, while the composer is followed.
+    let weak = Arc::downgrade(&composer);
+    tokio::spawn(async move {
+        loop {
+            let Some(composer) = weak.upgrade() else {
+                return;
+            };
+            tokio::select! {
+                changed = chat_state.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    composer.set_members(chat_state.borrow_and_update().members.clone());
+                }
+                () = composer.closed() => return,
+            }
+        }
+    });
+    core.registry().open(
+        ticket,
+        Opening {
+            source: TextComposerChanges(changes),
+            snapshot,
+            commands: composer,
+            convert: |state| state,
+            sink: channel,
+        },
+    )
+}
+
+fn text_composer(core: &Core, sub_id: U64Text) -> Result<Arc<TextComposer<MdkText>>, CommandError> {
+    core.registry()
+        .handle::<Arc<TextComposer<MdkText>>, TextComposerState>(SubscriptionId::from(sub_id))
+        .map(|handle| handle.commands().clone())
+        .ok_or(CommandError::Runtime {
+            details: "the composer is not open".to_owned(),
+        })
+}
+
+pub fn edit_text_composer(
+    core: &Core,
+    sub_id: U64Text,
+    sequence: U64Text,
+    edit: ComposerEdit,
+) -> Result<(), CommandError> {
+    text_composer(core, sub_id)?.edit(sequence.0, edit);
+    Ok(())
+}
+
+pub async fn send_text_composer(
+    core: &Core,
+    sub_id: U64Text,
+    sequence: U64Text,
+) -> Result<bool, OpenError> {
+    text_composer(core, sub_id)?.send(sequence.0).await
 }
 
 pub async fn send_prepared_text(

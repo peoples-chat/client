@@ -813,6 +813,20 @@ export const commands = {
 	 */
 	sendComposer: (scopeId: U64Text, groupIdHex: string, sequence: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("send_composer", { scopeId, groupIdHex, sequence }, options)),
 	/**
+	 *  A composer of an answer in a thread or of a new text for one of the account's own messages: what is written, who is
+	 *  mentioned, by the members of the chat's composer, and the Send (`conversation/composer/text.rs`). An edit opens with
+	 *  its message's text, as the field shows it. Each one is new: it ends with the subscription.
+	 */
+	openTextComposer: (scopeId: U64Text, groupIdHex: string, purpose: TextComposerPurpose, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<TextComposerState_Serialize>, OpenError>(__TAURI_INVOKE("open_text_composer", { scopeId, groupIdHex, purpose, channel }, options)),
+	/**  A change the page made to a text composer, as for `editComposer`. A reply is the message an answer goes to. */
+	editTextComposer: (subId: U64Text, sequence: U64Text, edit: ComposerEdit_Deserialize, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("edit_text_composer", { subId, sequence, edit }, options)),
+	/**
+	 *  Sends what is written in a text composer: an answer in its thread, empty at once and given back when it is refused
+	 *  and nothing was written since; an edit, which keeps its text and answers once MDK took it. False when nothing was
+	 *  sent. `MessageTooLong` when the text with the keys of who is mentioned is too long. `sequence` as for `sendComposer`.
+	 */
+	sendTextComposer: (subId: U64Text, sequence: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("send_text_composer", { subId, sequence }, options)),
+	/**
 	 *  Sends a text another feature made (a place, a person) as an answer to the message the composer answers; what is
 	 *  written stays. False when it is blank or the draft is not read yet. `sequence` as for `sendComposer`.
 	 */
@@ -9629,6 +9643,62 @@ export type SuggestionView_Serialize = {
 	power: PowerView,
 	/**  It differs from what the radio is set to now. */
 	changes: boolean,
+};
+
+/**  What a text composer writes. */
+export type TextComposerPurpose = 
+/**  An answer in a thread, to the message the composer answers (`ComposerEdit::Reply`): the root of the open thread. */
+{ type: "thread" } | 
+/**  A new text for one of the account's own messages. */
+{ type: "edit"; messageIdHex: string };
+
+/**  A text composer as the page shows it. */
+export type TextComposerState = TextComposerState_Serialize | TextComposerState_Deserialize;
+
+/**  A text composer as the page shows it. */
+export type TextComposerState_Deserialize = {
+	/**  What the field holds, as the composer has it: names where people are mentioned. */
+	text: string,
+	/**
+	 *  Changes when the composer set the text itself. The page puts `text` in its field then, once `sequence` is that of its
+	 *  last change.
+	 */
+	textRevision: number,
+	/**  The page's last change the composer has. */
+	sequence: U64Text,
+	/**  An edit's message as it was, as the field showed it first. None for an answer, and until the message is read. */
+	original?: string | null,
+	/**  The message of an edit is not there to change: it was not found, or is no longer the account's to change. */
+	missing: boolean,
+	/**  Whether a Send would send: something is written, and an edit changes the text. */
+	canSend: boolean,
+	/**  By how many characters the text, as it would be sent with the keys of who is mentioned, is too long. */
+	overage?: number | null,
+	/**  It is being sent. An edit keeps its text meanwhile, and takes no change. */
+	sending: boolean,
+};
+
+/**  A text composer as the page shows it. */
+export type TextComposerState_Serialize = {
+	/**  What the field holds, as the composer has it: names where people are mentioned. */
+	text: string,
+	/**
+	 *  Changes when the composer set the text itself. The page puts `text` in its field then, once `sequence` is that of its
+	 *  last change.
+	 */
+	textRevision: number,
+	/**  The page's last change the composer has. */
+	sequence: U64Text,
+	/**  An edit's message as it was, as the field showed it first. None for an answer, and until the message is read. */
+	original: string | null,
+	/**  The message of an edit is not there to change: it was not found, or is no longer the account's to change. */
+	missing: boolean,
+	/**  Whether a Send would send: something is written, and an edit changes the text. */
+	canSend: boolean,
+	/**  By how many characters the text, as it would be sent with the keys of who is mentioned, is too long. */
+	overage: number | null,
+	/**  It is being sent. An edit keeps its text meanwhile, and takes no change. */
+	sending: boolean,
 };
 
 /**  A piece of a text that draws custom emoji. */

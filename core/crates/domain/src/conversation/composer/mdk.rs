@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The composers of an account, over MDK's drafts and the account's outbox. The scope keeps them: what is written in a chat
-//! outlives its screen.
+//! outlives its screen. A text composer (`MdkText`) sends an answer in a thread or an edit.
 
 use std::{
     collections::HashMap,
@@ -12,13 +12,19 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::{
     keeper::{Composer, Drafts},
     mentions::MentionMember,
+    text::{TextComposerPurpose, TextTarget},
 };
 use crate::{
     Core,
-    api::{groups, media_write, messages},
+    api::{groups, media_write, messages, mutations, threads},
     chats::people::nicknames,
-    conversation::SelectedMessageDraft,
+    conversation::{
+        SelectedMessageDraft,
+        content::Delivery,
+        timeline::{TimelineMessageRecord, timeline_record},
+    },
     door::WeakCore,
+    error::CommandError,
     ipc::U64Text,
     runtime::RuntimePhase,
     scope::AccountScope,
@@ -146,6 +152,118 @@ impl Drafts for MdkDrafts {
         media_write::send_draft_media(&core, self.scope_id, revision, ids, new_name(), new_name())
             .await
             .map(drop)
+    }
+}
+
+/// MDK, for a text composer of one chat of one account.
+pub struct MdkText {
+    core: WeakCore,
+    scope: Weak<AccountScope>,
+    scope_id: U64Text,
+    chat: String,
+    purpose: TextComposerPurpose,
+}
+
+impl MdkText {
+    pub fn new(
+        core: &Core,
+        scope: &Arc<AccountScope>,
+        chat: String,
+        purpose: TextComposerPurpose,
+    ) -> Self {
+        Self {
+            core: core.weak(),
+            scope: Arc::downgrade(scope),
+            scope_id: scope.id().wire(),
+            chat,
+            purpose,
+        }
+    }
+
+    fn opened(&self) -> Result<(Core, Arc<AccountScope>), OpenError> {
+        match (self.core.get(), self.scope.upgrade()) {
+            (Some(core), Some(scope)) => Ok((core, scope)),
+            _ => Err(OpenError::SCOPE_CLOSED),
+        }
+    }
+
+    /// The message an edit changes, as the account reads it, while it can be edited.
+    async fn editable(&self, id: &str) -> Result<Option<TimelineMessageRecord>, OpenError> {
+        let (core, scope) = self.opened()?;
+        let own = scope.account().account_id_hex.clone();
+        let (chat, id) = (self.chat.clone(), id.to_owned());
+        let row = messages::local(core.runtime(), &scope, move |open, account| {
+            open.runtime.timeline_message(account, &chat, &id)
+        })
+        .await?;
+        Ok(row
+            .map(|row| timeline_record(&row, Some(&own)))
+            .filter(|row| row.actions.edit))
+    }
+}
+
+impl TextTarget for MdkText {
+    async fn original(&self) -> Result<Option<String>, OpenError> {
+        match &self.purpose {
+            TextComposerPurpose::Thread => Ok(None),
+            TextComposerPurpose::Edit { message_id_hex } => Ok(self
+                .editable(message_id_hex)
+                .await?
+                .map(|row| row.plaintext)),
+        }
+    }
+
+    async fn send(&self, text: String, parent: Option<String>) -> Result<(), OpenError> {
+        let (core, _) = self.opened()?;
+        match &self.purpose {
+            TextComposerPurpose::Thread => {
+                // The composer sends no answer without the message it goes to.
+                let parent = parent.ok_or(CommandError::Runtime {
+                    details: "thread parent is unavailable".to_owned(),
+                })?;
+                threads::send_thread_message(
+                    &core,
+                    self.scope_id,
+                    self.chat.clone(),
+                    parent,
+                    text,
+                    Vec::new(),
+                )
+                .await
+                .map(drop)
+            }
+            TextComposerPurpose::Edit { message_id_hex } => {
+                let row = self
+                    .editable(message_id_hex)
+                    .await?
+                    .ok_or(OpenError::Command(CommandError::InvalidEditTarget))?;
+                // A message that may not be published yet: MDK publishes the edit after it.
+                match (row.client_token, row.delivery) {
+                    (Some(token), Delivery::Sending) => {
+                        messages::edit_local_message_with_client_token(
+                            &core,
+                            self.scope_id,
+                            self.chat.clone(),
+                            token,
+                            text,
+                            Vec::new(),
+                            new_name(),
+                        )
+                        .await
+                        .map(drop)
+                    }
+                    _ => mutations::edit_message(
+                        &core,
+                        self.scope_id,
+                        self.chat.clone(),
+                        message_id_hex.clone(),
+                        text,
+                    )
+                    .await
+                    .map(drop),
+                }
+            }
+        }
     }
 }
 

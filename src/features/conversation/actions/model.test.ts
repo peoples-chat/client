@@ -144,67 +144,6 @@ describe("deleting a message that is not loaded (the media viewer's)", () => {
   });
 });
 
-describe("editing", () => {
-  it("sends the text without the blanks around it", async () => {
-    const { backend, model, shown, mine } = await open();
-    expect(await model.edit(mine, "  Better  ")).toBe(true);
-    await pass();
-    expect(shown(mine)?.timeline).toMatchObject({ plaintext: "Better", edit: { editCount: 1 } });
-    expect(backend.calls("editMessage")[0]?.at(-1)).toBe("Better");
-  });
-
-  it("says so when it fails", async () => {
-    const { backend, model, shown, mine } = await open();
-    const before = shown(mine)?.timeline.plaintext;
-    backend.fail("editMessage", { code: "InvalidEditTarget" });
-    expect(await model.edit(mine, "Better")).toBe(false);
-    expect(shown(mine)?.timeline.plaintext).toBe(before);
-    expect(toasts.active()?.title).toBe("Send failed");
-  });
-
-  it("changes nothing when the text is the same, blank, too long or another's", async () => {
-    const { backend, model, shown, mine, theirs } = await open();
-    const text = shown(mine)?.timeline.plaintext ?? "";
-    expect(await model.edit(mine, text)).toBe(true);
-    for (const wrong of [" ", "x".repeat(8001)]) expect(await model.edit(mine, wrong)).toBe(false);
-    expect(await model.edit(theirs, "Mine now")).toBe(false);
-    expect(backend.calls("editMessage")).toEqual([]);
-  });
-
-  it("is refused, silently, once the message is deleted for everyone", async () => {
-    const { backend, model, mine } = await open();
-    await model.deleteForEveryone(mine);
-    await pass();
-    expect(await model.edit(mine, "Better")).toBe(false);
-    expect(backend.calls("editMessage")).toEqual([]);
-    expect(toasts.active()).toBeFalsy();
-  });
-
-  it("is saved when the message was hidden meanwhile", async () => {
-    const { backend, model, mine } = await open();
-    const hiding = model.deleteForMe(mine);
-    expect(await model.edit(mine, "Better")).toBe(true);
-    expect(await hiding).toBe(true);
-    expect(backend.calls("editMessage")).toHaveLength(1);
-  });
-
-  it("goes by the token of a message that is not published yet", async () => {
-    const { backend, scopeId, groupIdHex, model, shown } = await open();
-    // Its row comes before it is published.
-    const sent = await unwrap(backend.commands.sendTextWithClientToken(scopeId, groupIdHex, "First", [], "token"));
-    await pass();
-    const row = shown(sent.messageIdHex)?.timeline;
-    expect(row).toBeDefined();
-    // The core says so of a row without its source.
-    if (row) Object.assign(row, { sourceMessageIdHex: null, delivery: "sending" });
-    expect(await model.edit(sent.messageIdHex, "Second")).toBe(true);
-    const [call] = backend.calls("editLocalMessageWithClientToken");
-    expect(call?.slice(2, 5)).toEqual(["token", "Second", []]);
-    expect(call?.[5]).not.toBe("token");
-    expect(backend.calls("editMessage")).toEqual([]);
-  });
-});
-
 describe("reacting", () => {
   it("is remembered, and is taken back by the same press", async () => {
     const { model, theirs, emojis } = await open({ title: "Neighbours" });

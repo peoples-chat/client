@@ -70,9 +70,9 @@ export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: T
   if (current !== null && messages?.some(({ timeline: row }) => row.messageIdHex === current)) seen.current.add(current);
   const placement = current === null ? "ready" : placementOf(window, Boolean(error), current, seen.current.has(current));
 
-  const latest = useRef({ current, placement, candidates: composing.candidates });
+  const latest = useRef({ current, placement });
   useEffect(() => {
-    latest.current = { current, placement, candidates: composing.candidates };
+    latest.current = { current, placement };
   });
   const model = useMemo(
     () =>
@@ -82,10 +82,11 @@ export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: T
         groupIdHex,
         parent: () => latest.current.current,
         placement: () => latest.current.placement,
-        members: () => latest.current.candidates,
       }),
     [backend, scopeId, groupIdHex],
   );
+  // What is written in the threads is the core's while the conversation is open.
+  useEffect(() => model.follow(), [model]);
 
   // Where the reader comes back to.
   useEffect(() => {

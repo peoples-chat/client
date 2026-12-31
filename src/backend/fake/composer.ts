@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The composers of core/crates/domain/src/conversation/composer/keeper.rs, over the fake's own commands for drafts, the
-// roster and the outbox, so that what a test makes them refuse is refused here too.
-import type { ChannelId, CommandError, ComposerEdit, ComposerState, OpenError, OpenResult, SelectedMessageDraft } from "../backend";
+// roster and the outbox, so that what a test makes them refuse is refused here too; and those of text.rs, of an answer in a
+// thread and of an edit.
+import type {
+  ChannelId,
+  CommandError,
+  ComposerEdit,
+  ComposerState,
+  OpenError,
+  OpenResult,
+  SelectedMessageDraft,
+  TextComposerPurpose,
+  TextComposerState,
+} from "../backend";
 import { personName } from "../../features/chats/text";
-import { canonical, displayed, type MentionCandidate, type MentionText, picked, reconciled, trimmed } from "../../features/conversation/composer/mentions";
+import type { MentionCandidate } from "../../features/conversation/composer/mentions";
 import { maxMessageLength, textOverage } from "../../features/conversation/composer/sizeLimit";
+import { viewed } from "./content";
 import { type FakeContext, ok } from "./context";
-import { refused } from "./scoped";
+import { canonical, displayed, type MentionText, picked, reconciled, trimmed } from "./mentions";
+import { refused, runtimeError } from "./scoped";
 
 /** As `short_key` in mdk.rs. */
 const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub);
@@ -370,6 +383,149 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
 
 export type FakeComposer = ReturnType<typeof createFakeComposer>;
 
+/** A text composer of core/crates/domain/src/conversation/composer/text.rs, with the members of the chat's composer. */
+function createFakeTextComposer(
+  context: FakeContext,
+  scopeId: string,
+  groupIdHex: string,
+  owner: string,
+  purpose: TextComposerPurpose,
+  chat: FakeComposer,
+) {
+  const commands = () => context.commands();
+  const editing = purpose.type === "edit";
+  let shown: MentionText = { text: "", mentions: [] };
+  let textRevision = 0;
+  let sequence = 0;
+  let replyTo: string | null = null;
+  /** An edit's text as it is stored, once it is read. */
+  let original: string | null = null;
+  let missing = false;
+  let sending = false;
+  const listeners = new Set<() => void>();
+  const members = () => chat.state().members;
+  const nameOf = (npub: string) => members()?.find((member) => member.npub === npub)?.displayName;
+  const outgoing = () => canonical(trimmed(shown), members());
+  const publish = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  function show(stored: string) {
+    shown = displayed(stored, nameOf);
+    textRevision += 1;
+  }
+  const state = (): TextComposerState => {
+    const sent = outgoing();
+    const changes = !editing || (original !== null && original !== sent);
+    return {
+      text: shown.text,
+      textRevision,
+      sequence: String(sequence),
+      original: original === null ? null : displayed(original, nameOf).text,
+      missing,
+      canSend: sent !== "" && changes && !missing,
+      overage: textOverage(sent),
+      sending,
+    };
+  };
+
+  /** As `MdkText::editable`: the row of an edit while it can be edited. */
+  function editable() {
+    if (purpose.type !== "edit") return undefined;
+    const row = context.conversations.of(owner, groupIdHex)?.messages.find(({ timeline }) => timeline.messageIdHex === purpose.messageIdHex);
+    const said = row && viewed(row.timeline, owner);
+    return said?.actions.edit ? said : undefined;
+  }
+
+  if (editing) {
+    const row = editable();
+    if (row) {
+      original = row.plaintext;
+      show(row.plaintext);
+    } else missing = true;
+  }
+  let known = JSON.stringify(members());
+  const stopMembers = chat.subscribe(() => {
+    const now = JSON.stringify(members());
+    if (now === known) return;
+    known = now;
+    if (original !== null && sequence === 0) show(original);
+    publish();
+  });
+
+  async function deliver(text: string): Promise<void> {
+    if (purpose.type === "thread") {
+      if (replyTo === null) throw { code: "Runtime", details: "thread parent is unavailable" };
+      await answer(commands().sendThreadMessage(scopeId, groupIdHex, replyTo, text, []));
+      return;
+    }
+    const row = editable();
+    if (!row) throw { code: "InvalidEditTarget" };
+    // A message that may not be published yet: MDK publishes the edit after it.
+    if (row.clientToken !== null && row.delivery === "sending") {
+      await answer(commands().editLocalMessageWithClientToken(scopeId, groupIdHex, row.clientToken, text, [], newName()));
+    } else await answer(commands().editMessage(scopeId, groupIdHex, purpose.messageIdHex, text));
+  }
+
+  return {
+    state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    close: stopMembers,
+    edit(next: number, change: ComposerEdit) {
+      if (next <= sequence || (editing && sending)) return;
+      sequence = next;
+      if (change.type === "text") {
+        if (change.text !== shown.text) shown = { text: change.text, mentions: reconciled(shown.mentions, shown.text, change.text) };
+      } else if (change.type === "mention") {
+        const member = members()?.find(({ accountIdHex }) => accountIdHex === change.accountIdHex);
+        if (member) {
+          shown = picked(shown, member);
+          textRevision += 1;
+        }
+      } else if (purpose.type === "thread") replyTo = change.messageIdHex ?? null;
+      publish();
+    },
+    async send(next: number): Promise<boolean> {
+      // The page shows what is here from its Send on, also when nothing is sent.
+      sequence = Math.max(sequence, next);
+      if (sending || !state().canSend || (purpose.type === "thread" && replyTo === null)) {
+        publish();
+        return false;
+      }
+      const sent = outgoing();
+      if (textOverage(sent) !== null) {
+        publish();
+        throw { code: "MessageTooLong", maximum: maxMessageLength };
+      }
+      sending = true;
+      const typed = shown;
+      if (!editing) {
+        shown = { text: "", mentions: [] };
+        textRevision += 1;
+      }
+      publish();
+      try {
+        await deliver(sent);
+        if (editing) original = sent;
+        return true;
+      } catch (error) {
+        if (!editing && sequence === next && shown.text === "") {
+          shown = typed;
+          textRevision += 1;
+        }
+        throw error;
+      } finally {
+        sending = false;
+        publish();
+      }
+    },
+  };
+}
+
+type FakeTextComposer = ReturnType<typeof createFakeTextComposer>;
+
 /** The composers of the open scope, by chat, as `AccountScope::composers`: another scope has its own. */
 const composersByContext = new WeakMap<FakeContext, { scopeId: string; byChat: Map<string, FakeComposer> }>();
 
@@ -380,6 +536,11 @@ export function composerCommands(context: FakeContext) {
   runtime.onRunning(() => {
     for (const composer of composersByContext.get(context)?.byChat.values() ?? []) composer.runtimeRunning();
   });
+
+  /** The text composers that are open, by their subscription. */
+  const textComposers = new Map<string, FakeTextComposer>();
+  const openText = (subId: string) =>
+    subscriptions.openSubscriptions().some((open) => open.subId === subId) ? textComposers.get(subId) : undefined;
 
   /** The chat's composer, made when there is none; `work` gets it, or the refusal is answered. */
   async function withComposer<Data>(
@@ -426,6 +587,43 @@ export function composerCommands(context: FakeContext) {
         }
       });
       return result.status === "error" ? result : opened;
+    },
+    async openTextComposer(scopeId: string, groupIdHex: string, purpose: TextComposerPurpose, channel: ChannelId) {
+      let opened: OpenResult<TextComposerState> = refused({ code: "scopeClosed" });
+      const result = await withComposer(scopeId, groupIdHex, (chat, made) => {
+        if (made) chat.opened();
+        const owner = subscriptions.accountOf(scopeId) ?? "";
+        const composer = createFakeTextComposer(context, scopeId, groupIdHex.trim().toLowerCase(), owner, purpose, chat);
+        opened = subscriptions.openSubscription(scopeId, channel, composer.state(), 1);
+        if (opened.status !== "ok") return composer.close();
+        const { subId } = opened.data;
+        textComposers.set(subId, composer);
+        const stop = composer.subscribe(() => {
+          if (subscriptions.openSubscriptions().some((open) => open.subId === subId)) {
+            subscriptions.sendUpdate(subId, { latest: composer.state });
+          } else {
+            stop();
+            composer.close();
+            textComposers.delete(subId);
+          }
+        });
+      });
+      return result.status === "error" ? result : opened;
+    },
+    async editTextComposer(subId: string, sequence: string, edit: ComposerEdit) {
+      const composer = openText(subId);
+      if (!composer) return runtimeError("the composer is not open");
+      composer.edit(Number(sequence), edit);
+      return ok(null);
+    },
+    async sendTextComposer(subId: string, sequence: string) {
+      const composer = openText(subId);
+      if (!composer) return runtimeError("the composer is not open");
+      try {
+        return ok(await composer.send(Number(sequence)));
+      } catch (error) {
+        return refused(error as OpenError);
+      }
     },
     async editComposer(scopeId: string, groupIdHex: string, sequence: string, edit: ComposerEdit) {
       return withComposer(scopeId, groupIdHex, (composer) => {

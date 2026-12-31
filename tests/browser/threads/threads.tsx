@@ -42,7 +42,7 @@ function Pane({ scopeId }: { scopeId: string }) {
   }, [scopeId]);
   const placement = failed ? "error" : "checking";
   const model = useMemo(
-    () => createThreadComposer({ backend, scopeId, groupIdHex, parent: () => root, placement: () => placement, members: () => [] }),
+    () => createThreadComposer({ backend, scopeId, groupIdHex, parent: () => root, placement: () => placement }),
     [scopeId, placement],
   );
   const threads: Threads & { current: string } = {

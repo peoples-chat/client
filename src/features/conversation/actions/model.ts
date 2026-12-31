@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (editMessage,
-// deleteMessageForMe, deleteMessageForEveryone, performReaction)
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (deleteMessageForMe, deleteMessageForEveryone, performReaction)
 // What is done to the messages of an open conversation. The core shows an edit, a deletion for everyone and a reaction in
 // the window from when they are asked for until MDK's rows have them, and takes them back when MDK refuses them
 // (conversation/mutations/pending.rs); a message deleted for the user leaves the window when the core has hidden it.
@@ -9,10 +8,10 @@ import { hasCode, unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
-import { isScopeClosed, newToken } from "../composer/model";
+import { isScopeClosed } from "../composer/model";
 import { addRecentReaction } from "./quickReactions";
 import { canRemoveAlone, ownEmojis } from "./reactions";
-import { canEdit, deleteCapability, editedText, pendingEditToken, type Viewer } from "./rules";
+import { deleteCapability, type Viewer } from "./rules";
 
 export interface ActionState {
   /** Deleted for the user since the chat opened: what the media viewer read before still has them. */
@@ -110,23 +109,6 @@ export function createActionModel({ backend, scopeId, groupIdHex, window, viewer
         return true;
       } catch (error) {
         failed(t("messageActions.delete-failed"), error);
-        return false;
-      }
-    },
-
-    /** Answers whether the message has this text now. */
-    async edit(id: string, text: string): Promise<boolean> {
-      const row = rowOf(id);
-      const outgoing = editedText(text);
-      if (!row || outgoing === null || row.deleted || !canEdit(row, viewer())) return false;
-      if (outgoing === row.plaintext) return true;
-      const token = pendingEditToken(row);
-      try {
-        if (token === null) await unwrap(commands.editMessage(scopeId, groupIdHex, id, outgoing));
-        else await unwrap(commands.editLocalMessageWithClientToken(scopeId, groupIdHex, token, outgoing, [], newToken()));
-        return true;
-      } catch (error) {
-        failed(t("composer.send-failed"), error);
         return false;
       }
     },

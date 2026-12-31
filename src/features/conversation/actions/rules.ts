@@ -10,7 +10,6 @@ import type { TimelineEditVersion, TimelineMessageRecord } from "../../../backen
 import type { Translate } from "../../../i18n";
 import { singleLine } from "../../chats/text";
 import { isLocalRow } from "../composer/optimistic";
-import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
 import { isText, mediaLabel, pollTitle } from "../messages/rules";
 
@@ -36,18 +35,6 @@ export const hasActions = (row: TimelineMessageRecord) => isBubble(row) && !row.
 export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.reply;
 
 export const canEdit = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.edit;
-
-/** The text an edit saves; null when it is blank or too long. It is never shortened. */
-export function editedText(text: string): string | null {
-  const trimmed = text.trim();
-  return trimmed !== "" && admitsText(trimmed) ? trimmed : null;
-}
-
-/**
- * The token of a message that may not be published yet. MDK then publishes the edit after it.
- */
-export const pendingEditToken = (row: TimelineMessageRecord) =>
-  row.clientToken && row.delivery === "sending" ? row.clientToken : null;
 
 export interface DeleteCapability {
   forMe: boolean;

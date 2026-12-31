@@ -315,6 +315,8 @@ export type {
   PersonProfile_Serialize as PersonProfile,
   PhoneSystem,
   Appearance as SystemAppearance,
+  TextComposerPurpose,
+  TextComposerState_Serialize as TextComposerState,
   ThemeChoice,
   SceneChange,
   ScenePhase,

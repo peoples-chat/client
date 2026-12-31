@@ -106,6 +106,17 @@ its draft and its members again.
 - Send hands the text to the outbox, or the draft's attachments with it (`sendDraftMedia`), and empties the composer at once.
   `MessageTooLong` changes nothing. Otherwise what the outbox refused is in the composer again if nothing was written since.
 
+An answer in a thread and an edit have a composer of their own, which MDK keeps no draft of (`openTextComposer`,
+`conversation/composer/text.rs`). It has the chat composer's members, and takes changes as that one does; it ends with its
+subscription.
+
+- An answer goes to the message the composer answers (`reply`). Send empties it at once; what MDK refused is in it again if
+  nothing was written since.
+- An edit opens with its message's text as the field shows it (`original`), and `missing` when the message is not the
+  account's to edit. It can be sent once its text, as it is sent, is another one (`canSend`). It keeps its text while it is
+  sent, takes no change meanwhile, and answers once MDK took it. A message that may not be published yet is edited by its
+  token.
+
 ## Drafts
 
 A revision is text that names MDK's own, which stays in Rust until the account's scope ends. The same revision has the same

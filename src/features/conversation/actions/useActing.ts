@@ -133,7 +133,7 @@ export function useActing(options: ActingOptions): Acting {
   const [sheet, showSheet] = useState<ActionSheet | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const [deletingSelected, setDeletingSelected] = useState(false);
-  const editing = useEditing(composing, model);
+  const editing = useEditing(composing, scopeId, groupIdHex);
 
   // Another conversation starts with none of this.
   useEffect(

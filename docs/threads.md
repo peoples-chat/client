@@ -61,5 +61,5 @@ const acting = useActing({ …, extraActions: (row) => [...threads.extraActions(
   answerable; MDK checks it on sending.
 - A failed send gives the text back to the composer and says why; MDK's "parent is unavailable" is "Original message
   unavailable".
-- The thread composer has mentions and the length limit of the conversation's composer, and no draft, attachments, polls,
-  stickers, emoji or voice (see the report of #917).
+- The thread composer is the core's ([messages.md](messages.md#the-composer)). It has mentions and the length limit of the
+  conversation's composer, and no draft, attachments, polls, stickers, emoji or voice (see the report of #917).

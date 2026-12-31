@@ -67,7 +67,7 @@ export const isScopeClosed = (error: unknown) => {
  * starts after what it told before.
  */
 let lastSequence = Date.now() * 1000;
-const nextSequence = () => {
+export const nextSequence = () => {
   lastSequence = Math.max(lastSequence + 1, Date.now() * 1000);
   return lastSequence;
 };

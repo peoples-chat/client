@@ -28,6 +28,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["pollVotes"],
   },
   {
+    why: "#756 (core split P4.11k): the core sends an answer in a thread and an edit from its text composer (openTextComposer, conversation/composer/text.rs)",
+    names: ["editLocalMessageWithClientToken", "editMessage", "sendThreadMessage"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

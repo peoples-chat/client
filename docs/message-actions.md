@@ -41,7 +41,8 @@ const message = (row) => <Message {...row} actions={actions} … />;
   know yet have none. Forward, and "Forward selected messages" in the selection bar, open [forwarding](forward.md).
 - Only own chat messages (kind 9) that are there can be edited. One that may not be published yet is edited by its token.
 - Editing replaces the composer. The draft underneath does not change. Escape ends it; the arrow up in an empty composer begins it.
-  When the message is deleted meanwhile, the text stays and saving does nothing.
+  When the message is deleted meanwhile, the text stays and saving says it failed. The core keeps the text that is sent and
+  who it mentions ([messages.md](messages.md#the-composer)).
 - Deleting for everyone: where the user can send, own messages, and valid chat messages of others for an admin of a group. It goes
   by MDK's row of that moment.
 - Deleting for me is `hideMessage`: the core keeps it on this device, for this account and conversation, and leaves it out of the

@@ -12,7 +12,8 @@ get from it what follows.
 | `model.ts` | The field's text and what the core's composer says. One for each conversation of a scope, also without its screen |
 | `optimistic.ts` | The rows of what MDK does not show yet |
 | `sizeLimit.ts` | 8,000 characters, counted as readers do |
-| `mentions.ts` | Names in the text, keys in what is stored and sent, for a thread and an edit |
+| `mentions.ts` | What is typed after an "@", and who can be picked for it |
+| `textComposer.ts` | The field's text and what the core's composer of an answer in a thread or of an edit says |
 | `availability.ts` | Whether something can be written, and what stands there if not |
 | `failedSend.ts` | Trying again and discarding |
 

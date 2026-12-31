@@ -20,13 +20,11 @@ import {
   copyText,
   deleteCapability,
   deleteRows,
-  editedText,
   exactTime,
   expiryText,
   hasActions,
   isBubble,
   isUnsent,
-  pendingEditToken,
   type Viewer,
   withVersions,
 } from "./rules";
@@ -91,19 +89,6 @@ describe("editing", () => {
   it("is also for what another device of the account sent", () => {
     expect(canEdit(record({ sender: self }), viewer)).toBe(true);
     expect(canEdit(record({ sender: self }), { ...viewer, ownAccountIdHex: self.toUpperCase() })).toBe(true);
-  });
-
-  it("trims the text and refuses one that is blank or too long", () => {
-    expect(editedText("  replacement  ")).toBe("replacement");
-    expect(editedText(" \n ")).toBeNull();
-    expect(editedText("x".repeat(8000))).toBe("x".repeat(8000));
-    expect(editedText("x".repeat(8001))).toBeNull();
-  });
-
-  it("goes by the token while the message may not be published", () => {
-    expect(pendingEditToken(own({ clientToken: "a", sourceMessageIdHex: null }))).toBe("a");
-    expect(pendingEditToken(own({ clientToken: "a" }))).toBeNull();
-    expect(pendingEditToken(own({ sourceMessageIdHex: null }))).toBeNull();
   });
 });
 

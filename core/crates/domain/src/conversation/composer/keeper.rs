@@ -843,7 +843,7 @@ pub struct DraftChange {
 }
 redact!(DraftChange);
 
-fn too_long() -> OpenError {
+pub(super) fn too_long() -> OpenError {
     OpenError::Command(CommandError::MessageTooLong {
         maximum: MAX_MESSAGE_LENGTH_U32,
     })
