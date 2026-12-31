@@ -23,7 +23,7 @@ function composing(text: string, candidates: MentionCandidate[]): ComposerSource
       send: () => false,
       resolveConflict: () => {},
     },
-    state: { replyTo: null, draft: "ready", conflicted: false, deliveries: new Map(), attachments: [] },
+    state: { replyTo: null, draft: "ready", conflicted: false, attachments: [] },
     availability: { canSend: true, inactive: null, blocked: null },
     candidates,
     open: { state: { window: null } },

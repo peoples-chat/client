@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 14082,
+  "fakeLines": 14158,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -277,7 +277,6 @@
       "src/features/media/rules.ts"
     ],
     "invalidationStatus": [
-      "src/features/conversation/composer/optimistic.ts",
       "src/features/conversation/messages/fixtures.ts",
       "src/features/search/text.ts"
     ],

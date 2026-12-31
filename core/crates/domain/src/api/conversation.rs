@@ -130,6 +130,7 @@ pub async fn open_conversation_window(
     let outbox = super::media_write::outbox_of(core, &scope, &OpenRuntime::clone(&lease));
     drop(lease);
     let uploads = scope.attachments().uploads.clone();
+    let retries = scope.outbox().retries();
     let uploading = Uploading::default();
     let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
     let commands = ConversationCommands {
@@ -178,6 +179,7 @@ pub async fn open_conversation_window(
                     &withheld.get(),
                     &names.get(),
                     &on_the_way,
+                    &retries,
                 );
                 radio.shown(&chat, diff.neighbors().clone());
                 update

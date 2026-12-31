@@ -170,6 +170,7 @@ impl Side {
                 &Default::default(),
                 &Default::default(),
                 &[],
+                &Default::default(),
             ),
             list: seen
                 .list

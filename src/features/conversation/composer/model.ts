@@ -4,7 +4,7 @@
 // (restoring the draft, the Send tap, a refused size) and OutgoingSendSizeRejection.swift (ConversationSendRecovery)
 // What is written in one conversation and its draft in MDK. It outlives the screen. What is sent goes to the core, which
 // sends it behind the screen (core/crates/domain/src/media/write/outbox.rs) and shows it in the window until it is sent.
-import type { Backend, ConversationMessage, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../../backend/backend";
+import type { Backend, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { presentError, t } from "../../../i18n";
@@ -13,7 +13,6 @@ import { sharedOrSent } from "../../notifications/question";
 import { toasts } from "../../../ui";
 import { createOutgoing, type OutgoingStore } from "../attach/outgoing";
 import { canonical, displayed, type MentionCandidate, type MentionSelection, picked, reconciled, trimmed } from "./mentions";
-import { type Deliveries, undelivered } from "./optimistic";
 import { createSendQueue } from "./sendQueue";
 import { admitsText, sizeNotice, textOverage } from "./sizeLimit";
 
@@ -29,8 +28,6 @@ export interface ComposerState {
   draft: "loading" | "ready" | "failed";
   /** The saved draft is another one than the composer's. The user chooses. */
   conflicted: boolean;
-  /** MDK's rows that are tried again, or were delivered and do not show it yet. */
-  deliveries: Deliveries;
   /** The draft's attachments, in its order (#236). */
   attachments: readonly SelectedMessageDraftAttachment[];
 }
@@ -41,11 +38,10 @@ export interface ComposerState {
  */
 export type ComposerOutline = Omit<ComposerState, "text" | "mentions">;
 
-const outlineOf = ({ replyTo, draft, conflicted, deliveries, attachments }: ComposerState): ComposerOutline => ({
+const outlineOf = ({ replyTo, draft, conflicted, attachments }: ComposerState): ComposerOutline => ({
   replyTo,
   draft,
   conflicted,
-  deliveries,
   attachments,
 });
 
@@ -90,7 +86,6 @@ export function createComposer({ backend, scopeId, groupIdHex, outgoing = create
     replyTo: null,
     draft: "loading",
     conflicted: false,
-    deliveries: new Map(),
     attachments: [],
   };
   let outline = outlineOf(state);
@@ -373,19 +368,6 @@ export function createComposer({ backend, scopeId, groupIdHex, outgoing = create
       if (replyTo !== null) edited({ replyTo: null });
       void handOver({ text, replyTo }, false);
       return true;
-    },
-
-    /** MDK's rows: one that says itself that it was sent needs no other delivery any more. */
-    observe(messages: readonly ConversationMessage[]) {
-      const deliveries = undelivered(state.deliveries, messages);
-      if (deliveries !== state.deliveries) set({ deliveries });
-    },
-    /** How a message of MDK's shows, whatever its row says; null when the row is right. */
-    setDelivery(messageIdHex: string, status: "sending" | "sent" | null) {
-      const deliveries = new Map(state.deliveries);
-      if (status === null) deliveries.delete(messageIdHex);
-      else deliveries.set(messageIdHex, status);
-      set({ deliveries });
     },
 
     /**

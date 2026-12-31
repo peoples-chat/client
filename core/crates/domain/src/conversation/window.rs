@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
+    Delivery,
+    actions::{Deletion, actions_of},
     cache::ConversionCache,
+    messages::retry::Retries,
     outgoing::{Awaiting, Outgoing, OutgoingRow},
     polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
@@ -608,6 +611,7 @@ type Shown = (
     (u32, bool),
     bool,
     Option<OutgoingRow>,
+    Option<Delivery>,
 );
 
 /// Where a row of a window comes from: MDK's page or the radio, in their order, then the messages on their way.
@@ -654,6 +658,7 @@ impl ConversationDiff {
             &Withheld::default(),
             &BTreeMap::new(),
             &[],
+            &Retries::default(),
         )
     }
 
@@ -663,7 +668,7 @@ impl ConversationDiff {
     /// the people it blocked, whose words an answer to them does not quote either. People are named by what the account
     /// calls them first (`names`, by their id in lowercase). The account's media messages on their way (`outgoing`) are
     /// at the end of a window that has the newest rows, in the order they were sent in, until MDK has a row with their
-    /// token.
+    /// token. A row of MDK's that is tried again shows as `retries` has it.
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
@@ -671,6 +676,7 @@ impl ConversationDiff {
         withheld: &Withheld,
         names: &BTreeMap<String, String>,
         outgoing: &[Outgoing],
+        retries: &Retries,
     ) -> ConversationWindowUpdate {
         let kept;
         let radio = if radio
@@ -838,7 +844,14 @@ impl ConversationDiff {
             if !closed && let Some(poll) = &timeline.poll {
                 polls.push(poll.clone());
             }
-            let shown = (references, mark, call, unquoted, thread, closed, on_its_way);
+            // A row of MDK's that is tried again shows as the retry has it (conversation/messages/retry.rs).
+            let retried = on_its_way
+                .is_none()
+                .then(|| retries.shown(&id, timeline.delivery))
+                .flatten();
+            let shown = (
+                references, mark, call, unquoted, thread, closed, on_its_way, retried,
+            );
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 let mut timeline = timeline.clone();
@@ -851,6 +864,14 @@ impl ConversationDiff {
                 }
                 if let Some(outgoing) = &shown.6 {
                     timeline.media = outgoing.media();
+                }
+                if let Some(delivery) = shown.7 {
+                    timeline.delivery = delivery;
+                    timeline.actions = actions_of(&timeline);
+                    // What is tried again has left this device: it is no longer discarded unseen.
+                    if timeline.actions.delete == Deletion::Discard {
+                        timeline.actions.delete = Deletion::Own;
+                    }
                 }
                 upserts.push(ConversationMessage {
                     timeline,

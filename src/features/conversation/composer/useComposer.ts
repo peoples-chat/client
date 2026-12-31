@@ -14,7 +14,6 @@ import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
 import { type ComposerModel, composerOf, type ComposerOutline, releaseComposer } from "./model";
-import { withDeliveries } from "./optimistic";
 import { createReadMarker } from "./readMarker";
 
 export interface Composing {
@@ -81,24 +80,15 @@ export function useComposer({
     if (runtime.phase === "running") model.runtimeRunning();
   });
 
-  const messages = window?.messages;
-  useEffect(() => {
-    if (messages) model.observe(messages);
-  }, [model, messages]);
-
   useEffect(() => outgoingStore.follow(groupIdHex), [outgoingStore, groupIdHex]);
 
   const availability = useMemo(() => availabilityOf(window), [window]);
-  const shown = useMemo((): OpenConversation => {
-    if (!window) return { conversation, state: opened };
-    return { conversation, state: { ...opened, window: withDeliveries(window, state.deliveries) } };
-  }, [conversation, opened, window, state.deliveries]);
+  const shown = useMemo((): OpenConversation => ({ conversation, state: opened }), [conversation, opened]);
 
   const place = {
     backend,
     scopeId,
     groupIdHex,
-    model,
     outgoing: outgoingStore,
     messages: () => conversation.state().window?.messages ?? [],
     canSend: () => availabilityOf(conversation.state().window)?.canSend ?? false,

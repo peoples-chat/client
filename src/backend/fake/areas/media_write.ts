@@ -198,6 +198,10 @@ export interface FakeOutgoingControl {
   onTheWay: (accountIdHex: string, groupIdHex: string) => FakeOnTheWay[];
   /** Told when a chat's messages on their way, or their uploads, changed. */
   changed: ((accountIdHex: string, groupIdHex: string) => void)[];
+  /** MDK's rows that are tried again, and those delivered whose row does not say so yet (conversation/messages/retry.rs). */
+  retried: Map<string, "sending" | "sent">;
+  /** How many retries publish the message they try; while `held`, the attempts wait. */
+  retries: { delivers: number; held: boolean; waiting: (() => void)[] };
 }
 
 /** A media message in the fake's outbox: its account, and the bytes kept of its attachments. */

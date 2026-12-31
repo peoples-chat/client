@@ -35,7 +35,6 @@ async function open(title = "Weekend trip", before?: (backend: FakeBackend) => v
   conversation.start();
   const model = createComposer({ backend, scopeId, groupIdHex });
   const messages = () => conversation.state().window?.messages ?? [];
-  conversation.subscribe(() => model.observe(messages()));
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
   return { backend, scopeId, groupIdHex, model, conversation, messages, draft };

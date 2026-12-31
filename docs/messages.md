@@ -22,12 +22,13 @@ events: what a command changes comes over the open windows.
 | `editLocalMessageWithClientToken(scopeId, groupIdHex, originalClientToken, content, tags, editClientToken)` | Edits a text or reply that was sent with a token, also before it is published. Needs text |
 | `localSendStatus(scopeId, groupIdHex, clientToken)` | `queued`, `engineOwned`, `completed` with its summary, `rejected`, or null for an unknown token |
 | `discardFailedSend(scopeId, groupIdHex, messageIdHex)` | Removes a failed send here: `discarded`, `stillSending` or `notFailedSend` |
+| `retryFailedSend(scopeId, groupIdHex, messageIdHex)` | Tries a send relays refused again: `delivered`, `failed { error }`, `gone`, or `unchanged` when it is tried already or did not fail |
 | `selectedMessageDraft(scopeId, groupIdHex)` | The draft with its revision. Unknown chat: `UnknownGroup` |
 | `saveMessageDraftInputsIfRevision(scopeId, revision, content, replyToMessageIdHex, mediaAttachments)` | Saves the draft and answers with the new revision |
 | `clearMessageDraftIfRevision(scopeId, revision)` | Removes the draft |
 | `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
 
-The first two and `discardFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
+The first two, `discardFailedSend` and `retryFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
 `runtimeUnavailable` then: saving what is typed and marking what is seen can wait until the runtime runs, as on iOS.
 
 ## Sends
@@ -50,6 +51,12 @@ The composer sends a text, an answer and what another feature made (a place, a p
 
 - Trying again takes a new token; discard the failed one. Do not delete it: that would tell the group of a message nobody
   received. Discarding removes the token too: its status is null then, and the same call would be a new send.
+- `retryFailedSend` (`conversation/messages/retry.rs`) is White Noise's Retry: up to six times, 2.5 s apart, MDK's
+  `retry_group_convergence`, until an attempt publishes something or the row says sent. An attempt that timed out may have
+  done it, so the row is read again; a group this device must be let into again is tried once. Meanwhile the open windows
+  show the row as `sending`, with no `retry` and the owner's delete; once delivered, as `sent` until MDK's row says so.
+  MDK 0.24's convergence publishes what the group owes, not a message relays refused, so such a message stays failed
+  (`api/messages_tests.rs`).
 - `stillSending` from a discard: the engine may still publish it. The row stays; let the user try again in a moment.
 - `completionUnknown` in a summary: a relay may have the message. Show it as unresolved and do not send it again.
 - MDK makes the `p` tags of the people in the text (`@npub1…`, `nostr:npub1…`, `nostr:nprofile1…`), and a reply's `e` and
@@ -99,5 +106,6 @@ never shown.
 
 The fake keeps these rules, without parsing Markdown: it knows the mentions of `fakePeople`. A send is published as soon as
 timers run. `failNextSend()` makes relays refuse the next one, `failNextSend("rejected")` makes it fail before the engine has
-it. `holdDiscards(true)` makes discards answer `stillSending`. "Ben" has the draft its row shows. The chat list does not follow what
+it. `holdDiscards(true)` makes discards answer `stillSending`. `deliverNextRetry()` makes the next retry publish its
+message, as relays that take it again would; `holdRetries(true)` makes the attempts wait. "Ben" has the draft its row shows. The chat list does not follow what
 happens here.

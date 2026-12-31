@@ -432,6 +432,7 @@ async fn window(side: &Side, group: &GroupId) -> Result<ConversationWindowUpdate
         &Default::default(),
         &Default::default(),
         &[],
+        &Default::default(),
     ))
 }
 

@@ -91,6 +91,18 @@ impl Kit {
         .map(|result| serde_json::to_value(result).expect("serialise"))
     }
 
+    async fn retry_send(&self, id: &str) -> Value {
+        let outcome = retry_failed_send(
+            self.core(),
+            self.scope_id(),
+            self.group_hex(),
+            id.to_owned(),
+        )
+        .await
+        .expect("an answer");
+        serde_json::to_value(outcome).expect("serialise")
+    }
+
     async fn draft_of(&self, group: String) -> Draft {
         selected_message_draft(self.core(), self.scope_id(), group).await
     }
@@ -601,6 +613,47 @@ async fn a_send_that_relays_refuse_fails_and_is_discarded() {
         .expect("sent");
     kit.until_row(&mut messages, &mut screen, &new.message_id_hex, delivered)
         .await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_that_relays_refused_shows_as_sending_while_it_is_tried_again() {
+    let kit = Kit::new(1).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    kit._relay.refuse_group_events(true);
+    let sent = kit.send_text("again", vec![], "again").await.expect("sent");
+    let id = sent.message_id_hex.clone();
+    kit.until_row(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["delivery"] == "failed"
+    })
+    .await;
+    assert_eq!(screen.rows[&id]["timeline"]["actions"]["retry"], true);
+
+    let (outcome, ()) = tokio::join!(kit.retry_send(&id), async {
+        let row = kit
+            .until_row(&mut messages, &mut screen, &id, |row| {
+                row["timeline"]["delivery"] == "sending"
+            })
+            .await;
+        assert_eq!(row["timeline"]["actions"]["retry"], false);
+        assert_eq!(row["timeline"]["actions"]["delete"], "own");
+        // A second press while it is tried does nothing.
+        assert_eq!(kit.retry_send(&id).await, json!({ "outcome": "unchanged" }));
+        kit._relay.refuse_group_events(false);
+    });
+    // MDK 0.24's convergence publishes what the group owes, not a message relays refused: as White Noise's retry, this
+    // one is still not sent, and shows as its row says again.
+    assert_eq!(outcome, json!({ "outcome": "failed", "error": null }));
+    kit.until_row(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["delivery"] == "failed"
+    })
+    .await;
+
+    // One that is not there is not tried.
+    assert_eq!(
+        kit.retry_send(&"00".repeat(32)).await,
+        json!({ "outcome": "gone" })
+    );
     kit.owner.shut_down().await;
 }
 

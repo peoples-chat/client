@@ -290,6 +290,7 @@ export type {
   OutgoingAttachment_Serialize as OutgoingAttachment,
   OutgoingMedia_Serialize as OutgoingMedia,
   OutgoingRow_Serialize as OutgoingRow,
+  RetryOutcome_Serialize as RetryOutcome,
   OutgoingMediaChanged,
   OutgoingMediaState_Serialize as OutgoingMediaState,
   SentDraftMedia_Serialize as SentDraftMedia,

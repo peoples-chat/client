@@ -104,6 +104,10 @@ export interface FakeBackend
    * go on when no longer held.
    */
   holdOutgoing(held: boolean): void;
+  /** The next retry of a message relays refused publishes it, as relays that take it again would. */
+  deliverNextRetry(): void;
+  /** While they are held, the attempts of a retry wait. They go on when no longer held. */
+  holdRetries(held: boolean): void;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;
   /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
@@ -202,7 +206,15 @@ export function createFakeBackend(
 
   const released: (() => void)[] = [];
   const installs: FakeContext["installs"] = { held: false, onRelease: (handler) => void released.push(handler) };
-  const outgoing: FakeContext["outgoing"] = { failures: [], held: false, waiting: [], onTheWay: () => [], changed: [] };
+  const outgoing: FakeContext["outgoing"] = {
+    failures: [],
+    held: false,
+    waiting: [],
+    onTheWay: () => [],
+    changed: [],
+    retried: new Map(),
+    retries: { delivers: 0, held: false, waiting: [] },
+  };
   const context: FakeContext = {
     emit,
     runtime,
@@ -295,6 +307,13 @@ export function createFakeBackend(
     },
     failNextOutgoing(...errors) {
       outgoing.failures.push(...errors);
+    },
+    deliverNextRetry() {
+      outgoing.retries.delivers += 1;
+    },
+    holdRetries(held) {
+      outgoing.retries.held = held;
+      if (!held) for (const release of outgoing.retries.waiting.splice(0)) release();
     },
     holdOutgoing(held) {
       outgoing.held = held;

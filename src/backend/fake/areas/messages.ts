@@ -10,6 +10,7 @@ import type {
   MessageDraftAttachmentInput,
   OpenCommandResult,
   OpenError,
+  RetryOutcome,
   SelectedMessageDraft,
 } from "../../backend";
 import { isLeft } from "../chats";
@@ -188,6 +189,42 @@ export const messages = ((context: FakeContext) => {
         }
         return ok({ outcome, mediaCiphertextSha256: [], erasurePending: false });
       });
+    },
+
+    /** As `retry_failed_send` (conversation/messages/retry.rs): up to six attempts, 2.5 s apart. */
+    async retryFailedSend(scopeId: string, groupIdHex: string, messageIdHex: string): Promise<OpenCommandResult<RetryOutcome>> {
+      const id = parsed(messageIdHex);
+      if (typeof id !== "string") return refused(id);
+      const { retried, retries } = context.outgoing;
+      let place: { accountIdHex: string; group: string } | null = null;
+      const begun = inChat<RetryOutcome>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        const row = known?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline;
+        if (!row) return ok({ outcome: "gone" });
+        if ((row.delivery !== "failed" && row.delivery !== "sending") || retried.has(id)) return ok({ outcome: "unchanged" });
+        retried.set(id, "sending");
+        place = { accountIdHex, group };
+        return ok({ outcome: "unchanged" });
+      });
+      if (place === null) return begun;
+      const { accountIdHex, group }: { accountIdHex: string; group: string } = place;
+      const tell = () => {
+        for (const listener of context.outgoing.changed) listener(accountIdHex, group);
+      };
+      tell();
+      let delivered = false;
+      for (let attempt = 0; attempt < 6 && !delivered; attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (retries.held) await new Promise<void>((resolve) => retries.waiting.push(resolve));
+        if (retries.delivers > 0) {
+          retries.delivers -= 1;
+          conversations.changeMessage(accountIdHex, group, id, { timeline: { invalidationStatus: null, sourceMessageIdHex: id } });
+          delivered = true;
+        }
+      }
+      if (delivered) retried.set(id, "sent");
+      else retried.delete(id);
+      tell();
+      return ok(delivered ? { outcome: "delivered" } : { outcome: "failed", error: null });
     },
 
     async selectedMessageDraft(scopeId: string, groupIdHex: string) {

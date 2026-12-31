@@ -622,7 +622,7 @@ mod mdk {
 
     use super::{Courier, Delivery, Notify, Outbox, OutgoingAttachment, OutgoingMedia, manifest};
     use crate::{
-        conversation::SelectedMessageDraft,
+        conversation::{SelectedMessageDraft, messages::retry::Retries},
         error::CommandError,
         ids::{group_id_from_hex, optional_message_id_hex},
         media::write::{flow::media_error, uploads::Phase},
@@ -802,18 +802,27 @@ mod mdk {
     pub struct OutboxSlot {
         outbox: OnceLock<Arc<Outbox<MdkCourier>>>,
         changes: broadcast::Sender<String>,
+        /// MDK's messages that are tried again: on their way too, so the same windows are told.
+        retries: Arc<Retries>,
     }
 
     impl Default for OutboxSlot {
         fn default() -> Self {
+            let changes = broadcast::Sender::new(64);
             Self {
                 outbox: OnceLock::new(),
-                changes: broadcast::Sender::new(64),
+                retries: Arc::new(Retries::new(changes.clone())),
+                changes,
             }
         }
     }
 
     impl OutboxSlot {
+        /// The account's messages of MDK's that are tried again (`conversation/messages/retry.rs`).
+        pub fn retries(&self) -> Arc<Retries> {
+            Arc::clone(&self.retries)
+        }
+
         /// The chats, by their id in lowercase hex, whose messages on their way changed. The open windows follow it.
         pub fn follow(&self) -> broadcast::Receiver<String> {
             self.changes.subscribe()

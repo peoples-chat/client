@@ -33,7 +33,6 @@ export const threadOutline: ComposerOutline = {
   replyTo: null,
   draft: "ready",
   conflicted: false,
-  deliveries: new Map(),
   attachments: [],
 };
 

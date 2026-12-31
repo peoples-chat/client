@@ -777,6 +777,12 @@ export const commands = {
 	 *  `local_publish_failed`: nobody has it, so nobody is told that it was deleted.
 	 */
 	discardFailedSend: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<DiscardFailedSendResult, OpenError>(__TAURI_INVOKE("discard_failed_send", { scopeId, groupIdHex, messageIdHex }, options)),
+	/**
+	 *  Tries a message of the account's that relays refused again: up to six times, 2.5 seconds apart, until relays have
+	 *  it. Its row in the open windows is sending meanwhile, and sent once it was delivered. `unchanged` when it is tried
+	 *  already or did not fail.
+	 */
+	retryFailedSend: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<RetryOutcome_Serialize, OpenError>(__TAURI_INVOKE("retry_failed_send", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**  A conversation's draft, without the bytes of its attachments. An empty one has a revision too, to save with. */
 	selectedMessageDraft: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("selected_message_draft", { scopeId, groupIdHex }, options)),
 	/**  Saves a draft if `revision` is still the current one, and answers with the new one. Attachments it does not name stay. */
@@ -8752,6 +8758,31 @@ export type RetentionSweepStatus = "noExpiredMessages" | "pruned" |
 "deferredClockSkew" | 
 /**  Something that expired is unread. */
 "deferredUnread" | "failed";
+
+/**  What a retry came to. */
+export type RetryOutcome = RetryOutcome_Serialize | RetryOutcome_Deserialize;
+
+/**  What a retry came to. */
+export type RetryOutcome_Deserialize = 
+/**  Relays have it. */
+{ outcome: "delivered" } | 
+/**  It was not delivered: the last attempt's error, if it answered one. */
+{ outcome: "failed"; error?: CommandError | null } | 
+/**  It is gone: nothing is left that failed. */
+{ outcome: "gone" } | 
+/**  It is being tried already, or it did not fail: nothing was done. */
+{ outcome: "unchanged" };
+
+/**  What a retry came to. */
+export type RetryOutcome_Serialize = 
+/**  Relays have it. */
+{ outcome: "delivered" } | 
+/**  It was not delivered: the last attempt's error, if it answered one. */
+{ outcome: "failed"; error: CommandError | null } | 
+/**  It is gone: nothing is left that failed. */
+{ outcome: "gone" } | 
+/**  It is being tried already, or it did not fail: nothing was done. */
+{ outcome: "unchanged" };
 
 export type RuntimeError = {
 	code: RuntimeErrorCode,

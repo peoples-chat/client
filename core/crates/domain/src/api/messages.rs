@@ -10,8 +10,9 @@ use marmot_app::AppError;
 
 use crate::{
     Core,
+    conversation::{Delivery, content::delivery},
     ids::{group_id_from_hex, optional_message_id_hex},
-    messages::newest_second,
+    messages::{SendSummary, newest_second, retry::attempts},
     radio::{
         self,
         overlay::{ChatOverlay, RowRadio},
@@ -26,6 +27,7 @@ pub use crate::{
     ipc::U64Text,
     messages::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
+        retry::RetryOutcome,
     },
     subscriptions::OpenError,
 };
@@ -52,6 +54,12 @@ crate::api! { $ messages as messages_api;
     /// `local_publish_failed`: nobody has it, so nobody is told that it was deleted.
     async fn discard_failed_send(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
         -> Result<DiscardFailedSendResult, OpenError>;
+
+    /// Tries a message of the account's that relays refused again: up to six times, 2.5 seconds apart, until relays have
+    /// it. Its row in the open windows is sending meanwhile, and sent once it was delivered. `unchanged` when it is tried
+    /// already or did not fail.
+    async fn retry_failed_send(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
+        -> Result<RetryOutcome, OpenError>;
 
     /// A conversation's draft, without the bytes of its attachments. An empty one has a revision too, to save with.
     async fn selected_message_draft(core, scope_id: U64Text, group_id_hex: String)
@@ -151,6 +159,53 @@ pub async fn discard_failed_send(
     let account = &scope.account().account_ref;
     let discarded = lease.runtime.discard_failed_send(account, &group, &id);
     Ok(discarded.await?.into())
+}
+
+pub async fn retry_failed_send(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_id_hex: String,
+) -> Result<RetryOutcome, OpenError> {
+    let group = group_id_from_hex(&group_id_hex)?;
+    let chat = hex::encode(group.as_slice());
+    let id = message_id(message_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let own = scope.account().account_id_hex.clone();
+    let status = || {
+        let (scope, chat, id, own) = (scope.clone(), chat.clone(), id.clone(), own.clone());
+        async move {
+            let row = local(core.runtime(), &scope, move |open, account| {
+                open.runtime.timeline_message(account, &chat, &id)
+            })
+            .await?;
+            Ok(row.map(|row| delivery(&row, Some(&own))))
+        }
+    };
+    match status().await? {
+        Some(Delivery::Failed | Delivery::Sending) => {}
+        Some(_) => return Ok(RetryOutcome::Unchanged),
+        None => return Ok(RetryOutcome::Gone),
+    }
+    let retries = scope.outbox().retries();
+    if !retries.begin(&chat, &id) {
+        return Ok(RetryOutcome::Unchanged);
+    }
+    let converge = || {
+        let group = group.clone();
+        async move {
+            let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+            let account = &scope.account().account_ref;
+            let sent = lease
+                .runtime
+                .retry_group_convergence(account, &group)
+                .await?;
+            Ok(SendSummary::from(sent).published)
+        }
+    };
+    let outcome = attempts(converge, status).await;
+    retries.end(&chat, &id, matches!(outcome, Ok(RetryOutcome::Delivered)));
+    outcome
 }
 
 pub async fn selected_message_draft(

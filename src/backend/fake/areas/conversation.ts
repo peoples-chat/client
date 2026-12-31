@@ -20,7 +20,7 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
-import { sayIn } from "../content";
+import { actionsOf, sayIn } from "../content";
 import { onTheWayRow } from "../outgoing";
 import { withThreads } from "../threads";
 import { shownRows, withheldOf } from "../withheld";
@@ -98,8 +98,24 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       .onTheWay(accountIdHex, groupIdHex)
       .filter(({ media }) => media.state.type !== "sent" && !tokens.has(media.clientToken))
       .map((item) => onTheWayRow(item, accountIdHex, shown.find(({ timeline }) => timeline.messageIdHex === item.media.replyToMessageIdHex)));
-    return { ...known, messages: shown.map((message) => closedOnTime(message, now)), onTheWay };
+    return { ...known, messages: shown.map((message) => retriedAs(closedOnTime(message, now))), onTheWay };
   };
+
+  /** A row of MDK's that is tried again shows as the retry has it (conversation/messages/retry.rs). */
+  function retriedAs(message: ConversationMessage): ConversationMessage {
+    const { timeline } = message;
+    const shown = outgoing.retried.get(timeline.messageIdHex);
+    if (shown === undefined) return message;
+    if (shown === "sent" && timeline.delivery === "sent") {
+      outgoing.retried.delete(timeline.messageIdHex);
+      return message;
+    }
+    const retried = { ...timeline, delivery: shown };
+    const actions = actionsOf(retried);
+    // What is tried again has left this device: it is no longer discarded unseen.
+    if (actions.delete === "discard") actions.delete = "own";
+    return { ...message, timeline: { ...retried, actions } };
+  }
 
   /** Reads the window again when the next poll it shows closes. */
   function closeLater(subId: string, window: Window) {

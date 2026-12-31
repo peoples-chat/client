@@ -283,13 +283,9 @@ test("a message relays refused shows as sending while it is tried again, and as 
   await ready(page);
   await page.evaluate(() => {
     window.fake.failNextSend();
-    const { retryGroupConvergence } = window.fake.commands;
-    window.fake.commands.retryGroupConvergence = async (...args) => {
-      const answer = await retryGroupConvergence(...args);
-      return answer.status === "ok" ? { ...answer, data: { ...answer.data, published: 1 } } : answer;
-    };
-    const gate = window.fake.hold("retryGroupConvergence");
-    window.release = () => gate.release();
+    // The core's attempts wait, and the first one after is published.
+    window.fake.holdRetries(true);
+    window.fake.deliverNextRetry();
   });
   await text(page).fill("Refused");
   await text(page).press("Enter");
@@ -300,7 +296,7 @@ test("a message relays refused shows as sending while it is tried again, and as 
   await expect(last).toHaveAttribute("data-status", "sending");
   await expect(page.getByTestId("failed")).toHaveCount(0);
   await shot(page, "retrying", testInfo);
-  await page.evaluate(() => window.release());
+  await page.evaluate(() => window.fake.holdRetries(false));
   await expect(last).toHaveAttribute("data-status", "sent");
   await expect(last).toContainText("Refused");
 });
