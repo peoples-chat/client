@@ -49,7 +49,10 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 
 ## Demand
 
-`fetchAttachment(backend, place, demand)` asks, and waits until the bytes are kept here. Stopping to wait stops no download.
+`acquireAttachment(scopeId, groupIdHex, target, demand, previewByteLimit)` asks, and waits until the bytes are kept here
+(`media/read/acquire.rs`): `kept` with the reference and the size, or why not. Without a demand it only looks (`notKept`).
+`acquireAttachment(backend, place, mediaType, demand)` in `src/backend/attachments.ts` makes the address of it. Stopping to wait
+stops no download.
 
 | Demand | When | Failed, cancelled or removed ones |
 | --- | --- | --- |
@@ -59,7 +62,7 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 
 Only a load the user asked for shows the retry (`failureOffersRetry`), and one whose download failed or gave up (`failed`,
 `retryExhausted`), also when it started by itself (#466). It fails with an `AttachmentReadError`: `unavailable`, `failed`,
-`noKey`, `storageBlocked` (no room), `stale` (start again). `canAwait` and `needsRetry` judge a state.
+`noKey`, `storageBlocked` (no room), `stale` (start again). The core judges each state (`awaitable`, `needs_retry`).
 
 `received` and `total` count encrypted bytes, and start again with another `attempt`.
 

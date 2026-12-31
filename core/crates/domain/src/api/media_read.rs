@@ -17,11 +17,16 @@ use crate::{
     media::{
         giphy,
         read::{
-            access::within_limit, auto_download::MediaNetwork, document, handoff, policy::Limits,
-            serve, transfers::TransferSource,
+            access::within_limit,
+            acquire::{self, Asked, Downloads, Follow},
+            auto_download::MediaNetwork,
+            document, handoff,
+            policy::Limits,
+            serve,
+            transfers::{AttachmentTransferStatus, TransferSource},
         },
     },
-    subscriptions::Opening,
+    subscriptions::{Opening, Received, SubscriptionSource},
 };
 pub use crate::{
     api::Sink,
@@ -30,17 +35,24 @@ pub use crate::{
     media::{
         giphy::RemoteGifLoad,
         read::{
-            AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry, AttachmentHandoffOpening,
-            AttachmentHandoffProgress, AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion,
-            AttachmentLocalAsset, AttachmentLocalTarget, AttachmentPageRead,
-            AttachmentTransferSnapshot, AutomaticAttachmentRequest, DocumentContent,
-            DocumentFormat, MediaAutoDownloadLevel, MediaAutoDownloadLevels, MediaAutoDownloadType,
+            AttachmentAcquisition, AttachmentControl, AttachmentDemand, AttachmentDownloadPolicy,
+            AttachmentEntry, AttachmentHandoffOpening, AttachmentHandoffProgress,
+            AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion, AttachmentLocalAsset,
+            AttachmentLocalTarget, AttachmentPageRead, AttachmentTransferSnapshot,
+            AutomaticAttachmentRequest, DocumentContent, DocumentFormat, MediaAutoDownloadLevel,
+            MediaAutoDownloadLevels, MediaAutoDownloadType,
         },
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ media_read as media_read_api;
+    /// An attachment kept here, or downloaded first when `demand` asks for it (`media/read/acquire.rs`): answers when it is
+    /// kept, or why it will not be. Without a demand it is only looked for. `previewByteLimit`: larger is not shown.
+    /// Giving up waiting stops no download.
+    async fn acquire_attachment(core, scope_id: U64Text, group_id_hex: String, target: AttachmentLocalTarget,
+        demand: Option<AttachmentDemand>, preview_byte_limit: Option<u32>) -> Result<AttachmentAcquisition, OpenError>;
+
     /// Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded.
     async fn attachment_local_assets(core, scope_id: U64Text, group_id_hex: String, targets: Vec<AttachmentLocalTarget>)
         -> Result<Vec<AttachmentLocalAsset>, OpenError>;
@@ -138,6 +150,113 @@ crate::api! { $ media_read as media_read_api;
     /// not here, is longer than the app reads (64 KiB of text, 256 KiB of a contact), or is not what it says it is.
     async fn document_preview(core, scope_id: U64Text, group_id_hex: String, target: AttachmentLocalTarget,
         reference: String, format: DocumentFormat) -> Result<Option<DocumentContent>, CommandError>;
+}
+
+/// The downloads of one attachment, through the commands below.
+struct MdkDownloads<'a> {
+    core: &'a Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+}
+
+/// A download followed: the first state, then each change.
+struct Followed {
+    first: Option<AttachmentTransferStatus>,
+    source: TransferSource,
+}
+
+impl Follow for Followed {
+    async fn next(&mut self) -> Result<Option<AttachmentTransferStatus>, OpenError> {
+        if let Some(first) = self.first.take() {
+            return Ok(Some(first));
+        }
+        loop {
+            match self.source.recv().await {
+                Received::Item(rows) => return Ok(rows.into_iter().next().map(Into::into)),
+                // One read failed; the stream goes on.
+                Received::Failed(_) => {}
+                Received::Ended(None) => return Ok(None),
+                Received::Ended(Some(error)) => return Err(error.into()),
+            }
+        }
+    }
+}
+
+impl Downloads for MdkDownloads<'_> {
+    type Follow = Followed;
+
+    async fn kept(&self) -> Result<AttachmentLocalAsset, OpenError> {
+        let assets = attachment_local_assets(
+            self.core,
+            self.scope_id,
+            self.group_id_hex.clone(),
+            vec![self.target.clone()],
+        )
+        .await?;
+        Ok(assets.into_iter().next().unwrap_or(AttachmentLocalAsset {
+            reference: None,
+            byte_count: 0,
+        }))
+    }
+
+    async fn ask(&self, demand: AttachmentDemand) -> Result<Asked, OpenError> {
+        let (core, scope_id, group) = (self.core, self.scope_id, self.group_id_hex.clone());
+        let target = self.target.clone();
+        Ok(match demand {
+            AttachmentDemand::Automatic => Asked::Status(
+                request_automatic_attachment(core, scope_id, group, target)
+                    .await?
+                    .status,
+            ),
+            AttachmentDemand::Explicit => Asked::Requested(
+                request_explicit_attachment(core, scope_id, group, target)
+                    .await?
+                    .is_some(),
+            ),
+            AttachmentDemand::Retry => Asked::Requested(
+                download_attachment_again(core, scope_id, group, target)
+                    .await?
+                    .is_some(),
+            ),
+        })
+    }
+
+    async fn follow(&self) -> Result<Followed, OpenError> {
+        let group = group_id_from_hex(&self.group_id_hex)?;
+        let scope = self.core.session().scope(self.scope_id.into())?;
+        let lease = self.core.runtime().lease()?;
+        let native = lease
+            .runtime
+            .subscribe_attachment_transfers(
+                &scope.account().account_ref,
+                &group,
+                vec![self.target.clone().into()],
+            )
+            .await?;
+        let (source, rows) = TransferSource::start(native).await?;
+        drop(lease);
+        let first = rows.into_iter().next().map(Into::into);
+        Ok(Followed { first, source })
+    }
+}
+
+pub async fn acquire_attachment(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    target: AttachmentLocalTarget,
+    demand: Option<AttachmentDemand>,
+    preview_byte_limit: Option<u32>,
+) -> Result<AttachmentAcquisition, OpenError> {
+    group_id_from_hex(&group_id_hex)?;
+    let downloads = MdkDownloads {
+        core,
+        scope_id,
+        group_id_hex,
+        target,
+    };
+    acquire::acquire(&downloads, demand, preview_byte_limit.map(u64::from)).await
 }
 
 pub async fn attachment_local_assets(

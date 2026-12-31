@@ -9,13 +9,10 @@ import {
   AttachmentReadError,
   acquireAttachment,
   attachmentPreview,
-  canAwait,
   failureOffersRetry,
-  fetchAttachment,
   findAttachment,
   galleryEntries,
   keptAttachment,
-  needsRetry,
   reportConnectivity,
   tapDemand,
 } from "./attachments";
@@ -23,7 +20,6 @@ import type {
   AttachmentLocalAsset,
   AttachmentLocalTarget,
   AttachmentTransferSnapshot,
-  AttachmentTransferState,
   MediaAttachmentOutcome,
   MediaAttachmentReference,
   OpenCommandResult,
@@ -94,6 +90,10 @@ async function open(...media: MediaAttachmentOutcome[]) {
   return { backend, commands, scopeId, message, target, place, state };
 }
 
+/** Waits for an attachment to be kept here. */
+const fetch = (backend: Parameters<typeof acquireAttachment>[0], place: AttachmentPlace, ...rest: [Parameters<typeof acquireAttachment>[3], AbortSignal?]) =>
+  acquireAttachment(backend, place, "image/png", rest[0], { signal: rest[1] });
+
 const code = async (failing: Promise<unknown>) => {
   const error = await failing.then(
     () => undefined,
@@ -126,7 +126,7 @@ describe("an attachment", () => {
 
   it("is not shown when it is too large for a preview", async () => {
     const { backend, commands, scopeId, place, target } = await open();
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const limited = acquireAttachment(backend, place(0), "image/png", "automatic", { previewByteLimit: 1000 });
     expect(await limited.catch((error: unknown) => error)).toMatchObject({ code: "previewLimitExceeded", byteCount: 48_000 });
     const assets = await data(commands.attachmentLocalAssets(scopeId, ana, [target(0), target(1), target(0)]));
@@ -149,22 +149,22 @@ describe("a demand", () => {
   it("that is automatic stays within what the user allows", async () => {
     const { backend, commands, scopeId, place, state } = await open();
     await data(commands.setMediaAutoDownload(scopeId, "video", "never"));
-    expect(await code(fetchAttachment(backend, place(1), "automatic"))).toBe("unavailable");
+    expect(await code(fetch(backend, place(1), "automatic"))).toBe("unavailable");
     expect(await state(1)).toBe("notRequested");
-    await fetchAttachment(backend, place(1), "explicit");
+    await fetch(backend, place(1), "explicit");
     expect(await state(1)).toBe("ready");
 
     await data(commands.setMediaConnectivity(false));
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("unavailable");
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("unavailable");
   });
 
   it("that is a tap starts nothing again, and a retry does", async () => {
     const { backend, place, state, target } = await open();
     for (const ended of ["failed", "cancelled", "removed", "retryExhausted"] as const) {
       backend.setAttachment(ana, target(0), { state: ended });
-      expect(await code(fetchAttachment(backend, place(0), tapDemand(false)))).toBe("unavailable");
+      expect(await code(fetch(backend, place(0), tapDemand(false)))).toBe("unavailable");
       expect(await state(0)).toBe(ended);
-      await fetchAttachment(backend, place(0), tapDemand(true));
+      await fetch(backend, place(0), tapDemand(true));
       expect(await state(0)).toBe("ready");
     }
     expect([failureOffersRetry("automatic"), failureOffersRetry("explicit"), failureOffersRetry("retry")]).toEqual([
@@ -187,74 +187,35 @@ describe("a demand", () => {
       [{ state: "failed", attempt: 0, keyUnavailable: true }, "noKey"],
     ] as const) {
       backend.setAttachment(ana, target(0), { state: "notRequested", attempt: 0, keyUnavailable: false });
-      const fetching = fetchAttachment(backend, place(0), "explicit");
-      await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
+      const fetching = fetch(backend, place(0), "explicit");
+      await vi.waitFor(() => expect(backend.calls("requestExplicitAttachment").length).toBeGreaterThan(0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       backend.setAttachment(ana, target(0), status);
       expect(await code(fetching)).toBe(expected);
-      expect(backend.openSubscriptions(), "nothing is followed any more").toHaveLength(0);
     }
   });
 
   it("that is automatic says at once when there is no key, or the download failed before", async () => {
     const { backend, place, target } = await open();
     backend.setAttachment(ana, target(0), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("noKey");
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("noKey");
     backend.setAttachment(ana, target(0), { state: "failed", attempt: 3, keyUnavailable: false });
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("failed");
-    expect(backend.openSubscriptions()).toHaveLength(0);
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("failed");
   });
 
   it("is waited for until the caller stops, which stops no download", async () => {
     const { backend, place, state } = await open();
     backend.holdDownloads(true);
     const controller = new AbortController();
-    const fetching = fetchAttachment(backend, place(0), "explicit", controller.signal);
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
+    const fetching = fetch(backend, place(0), "explicit", controller.signal);
+    await vi.waitFor(() => expect(backend.calls("requestExplicitAttachment")).toHaveLength(1));
     controller.abort();
     await expect(fetching).rejects.toThrow("aborted");
-    expect(backend.openSubscriptions()).toHaveLength(0);
     expect(await state(0)).toBe("downloading");
     backend.holdDownloads(false);
     expect(await state(0)).toBe("ready");
   });
 
-  it("that is under way ends with the account", async () => {
-    const { backend, commands, place } = await open();
-    backend.holdDownloads(true);
-    const fetching = fetchAttachment(backend, place(0), "explicit");
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
-    const [{ subId } = { subId: "" }] = backend.openSubscriptions();
-    backend.endSubscription(subId);
-    await data(commands.activateAccountScope(bob.npub));
-    expect(await code(fetching)).toBe("unavailable");
-  });
-
-  it("knows every state", () => {
-    const table: Record<AttachmentTransferState, [boolean, boolean]> = {
-      unavailable: [false, false],
-      notRequested: [false, false],
-      queued: [true, false],
-      downloading: [true, false],
-      verifyingCiphertext: [true, false],
-      decrypting: [true, false],
-      verifyingPlaintext: [true, false],
-      ready: [true, false],
-      retryScheduled: [true, false],
-      failed: [false, true],
-      cancelled: [false, true],
-      paused: [false, false],
-      removed: [false, true],
-      policyBlocked: [false, true],
-      previouslyAcquiredUnavailable: [false, true],
-      completedUnretained: [false, true],
-      retryExhausted: [false, true],
-      storageBlocked: [false, false],
-      cleanedBySetting: [false, true],
-    };
-    for (const [state, expected] of Object.entries(table)) {
-      expect([canAwait(state as AttachmentTransferState), needsRetry(state as AttachmentTransferState)], state).toEqual(expected);
-    }
-  });
 });
 
 describe("transfers", () => {
@@ -385,7 +346,7 @@ describe("a copy for another app", () => {
     const { backend, commands, scopeId, target, place } = await open();
     const lend = (name: string, index = 0) => commands.openAttachmentHandoff(scopeId, ana, target(index), name);
     expect(await data(lend("a"))).toEqual({ type: "notHeld" });
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const opened = await data(lend("a"));
     if (opened.type !== "opened") throw new Error(opened.type);
     expect(opened.handoff).toMatchObject({ byteCount: 48_000, fileName: "a.bin", mediaType: "image/png" });
@@ -446,7 +407,7 @@ describe("limits and preferences", () => {
 describe("a command", () => {
   it("is refused with bad places, after a switch of accounts, and reads wait while the runtime is suspended", async () => {
     const { backend, commands, scopeId, target, place } = await open();
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const many = Array.from({ length: 65 }, () => target(0));
     const bad = { ...target(0), messageIdHex: "zz" };
     for (const answer of [

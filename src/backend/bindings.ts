@@ -613,6 +613,12 @@ export const commands = {
 	hideScreenWhileShown: (options?: InvokeOptions) => __TAURI_INVOKE<number>("hide_screen_while_shown", undefined, options),
 	/**  That screen is gone. */
 	showScreenAgain: (hider: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("show_screen_again", { hider }, options),
+	/**
+	 *  An attachment kept here, or downloaded first when `demand` asks for it (`media/read/acquire.rs`): answers when it is
+	 *  kept, or why it will not be. Without a demand it is only looked for. `previewByteLimit`: larger is not shown.
+	 *  Giving up waiting stops no download.
+	 */
+	acquireAttachment: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, demand: AttachmentDemand | null, previewByteLimit: number | null, options?: InvokeOptions) => typedError<AttachmentAcquisition, OpenError>(__TAURI_INVOKE("acquire_attachment", { scopeId, groupIdHex, target, demand, previewByteLimit }, options)),
 	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
 	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
 	/**
@@ -2021,6 +2027,27 @@ export type ApplyOutcomeView =
 
 export type ApplyProblemView = "refused" | "noAnswer" | "linkLost";
 
+/**  What a page gets for an attachment. */
+export type AttachmentAcquisition = 
+/**  It is kept here: its address takes `reference`. `wasLocal`: it was kept before it was asked for. */
+{ type: "kept"; reference: string; byteCount: number; wasLocal: boolean } | 
+/**  It is not kept here, and was not asked for. */
+{ type: "notKept" } | 
+/**  It is kept here, and larger than the preview shows. */
+{ type: "previewLimitExceeded"; byteCount: number } | 
+/**  Larger than is ever read. */
+{ type: "tooLarge"; byteCount: number } | 
+/**  It changed meanwhile: ask again. */
+{ type: "stale" } | 
+/**  It cannot be had: the message is gone, it is paused, cancelled or removed. */
+{ type: "unavailable" } | 
+/**  The device has no room. A retry asks for it again. */
+{ type: "storageBlocked" } | 
+/**  This device has no key for it: it was sent before it joined, and no key came with the history. */
+{ type: "noKey" } | 
+/**  The download failed, or gave up, for the network or the server. A retry may help. */
+{ type: "failed" };
+
 export type AttachmentBodyRemoval = {
 	groupIdHex: string,
 	messageIdHex: string,
@@ -2073,6 +2100,15 @@ export type AttachmentControl =
 "retry" | 
 /**  Removes the bytes from this device. */
 "remove";
+
+/**  Why an attachment that is not kept here is asked for. */
+export type AttachmentDemand = 
+/**  It is on the screen. */
+"automatic" | 
+/**  An ordinary tap. It starts nothing again that failed, or was cancelled or removed. */
+"explicit" | 
+/**  The deliberate retry after a failure. It does. */
+"retry";
 
 /**  An account's limits. `automatic` is always on: what the app may download by itself is decided by network and kind. */
 export type AttachmentDownloadPolicy = {

@@ -3,6 +3,7 @@
 //! the history of a chat's attachments. The commands are in api/media_read.rs. See docs/attachments.md.
 
 pub mod access;
+pub mod acquire;
 pub mod auto_download;
 pub mod document;
 pub mod handoff;
@@ -12,6 +13,7 @@ pub mod serve;
 pub mod transfers;
 
 pub use access::{AttachmentLocalAsset, AttachmentLocalTarget};
+pub use acquire::{AttachmentAcquisition, AttachmentDemand};
 pub use auto_download::{MediaAutoDownloadLevel, MediaAutoDownloadLevels, MediaAutoDownloadType};
 pub use document::{DocumentContent, DocumentFormat, SharedContact};
 pub use handoff::{

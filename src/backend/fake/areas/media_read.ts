@@ -2,8 +2,10 @@
 // The rules are those of MDK v0.19.0: crates/marmot-app/src/runtime/attachment_access.rs, attachment_controls.rs,
 // attachment_history.rs and attachment_permission.rs, and of core/crates/domain/src/media/read/.
 import type {
+  AttachmentAcquisition,
   AttachmentCategory,
   AttachmentControl,
+  AttachmentDemand,
   AttachmentDownloadPolicy,
   AttachmentEntry,
   AttachmentHandoffOpening,
@@ -48,6 +50,19 @@ const defaultPolicy: AttachmentDownloadPolicy = {
 };
 
 /** What an ordinary tap joins or starts. */
+/** As `AttachmentTransferState::awaitable`. */
+const awaitableStates: AttachmentTransferState[] = [
+  "queued",
+  "downloading",
+  "verifyingCiphertext",
+  "decrypting",
+  "verifyingPlaintext",
+  "ready",
+  "retryScheduled",
+];
+/** As `MAX_BYTES` in media/read/acquire.rs. */
+const MAX_ACQUIRED_BYTES = 512 * 1024 * 1024;
+
 const live: AttachmentTransferState[] = [
   "notRequested",
   "queued",
@@ -150,6 +165,9 @@ export const media_read = ((context: FakeContext) => {
   }
   attachments.onChange(follow);
   conversations.onChange(follow);
+  /** The acquisitions waiting for a download, woken at each change. */
+  const waiters = new Set<() => void>();
+  attachments.onChange(() => [...waiters].forEach((waiter) => waiter()));
 
   /** One attachment the user, or the screen, asks for. */
   function onTarget<Data>(
@@ -220,7 +238,71 @@ export const media_read = ((context: FakeContext) => {
     context.library.changed();
   }
 
+  /** As `acquire` in media/read/acquire.rs. */
+  async function acquire(
+    scopeId: string,
+    groupIdHex: string,
+    target: AttachmentLocalTarget,
+    demand: AttachmentDemand | null,
+    previewByteLimit: number | null,
+  ): Promise<OpenCommandResult<AttachmentAcquisition>> {
+    const commands = context.commands();
+    const kept = async (wasLocal: boolean): Promise<OpenCommandResult<AttachmentAcquisition | null>> => {
+      const answer = await commands.attachmentLocalAssets(scopeId, groupIdHex, [target]);
+      if (answer.status === "error") return answer;
+      const [asset] = answer.data;
+      if (!asset?.reference) return ok(null);
+      const { reference, byteCount } = asset;
+      if (byteCount > MAX_ACQUIRED_BYTES) return ok({ type: "tooLarge", byteCount });
+      if (previewByteLimit !== null && byteCount > previewByteLimit) return ok({ type: "previewLimitExceeded", byteCount });
+      return ok({ type: "kept", reference, byteCount, wasLocal });
+    };
+    const before = await kept(true);
+    if (before.status === "error" || before.data) return before as OpenCommandResult<AttachmentAcquisition>;
+    if (demand === null) return ok({ type: "notKept" });
+    let awaitable: boolean;
+    if (demand === "automatic") {
+      const asked = await commands.requestAutomaticAttachment(scopeId, groupIdHex, target);
+      if (asked.status === "error") return asked;
+      const { status } = asked.data;
+      if (status.keyUnavailable) return ok({ type: "noKey" });
+      if (status.state === "failed" || status.state === "retryExhausted") return ok({ type: "failed" });
+      awaitable = awaitableStates.includes(status.state);
+    } else {
+      const asked = await (demand === "explicit" ? commands.requestExplicitAttachment : commands.downloadAttachmentAgain)(
+        scopeId,
+        groupIdHex,
+        target,
+      );
+      if (asked.status === "error") return asked;
+      awaitable = asked.data !== null;
+    }
+    if (!awaitable) return ok({ type: "unavailable" });
+    const ended = await new Promise<AttachmentAcquisition | null>((resolve) => {
+      const judge = () => {
+        const owner = subscriptions.accountOf(scopeId);
+        if (owner === undefined) return resolve({ type: "unavailable" });
+        const status = attachments.status(owner, groupIdHex.toLowerCase(), lower(target));
+        if (status.state === "ready") resolve(null);
+        else if (status.keyUnavailable) resolve({ type: "noKey" });
+        else if (status.state === "storageBlocked") resolve({ type: "storageBlocked" });
+        else if (status.state === "failed" || status.state === "retryExhausted") resolve({ type: "failed" });
+        else if (!awaitableStates.includes(status.state)) resolve({ type: "unavailable" });
+        else return;
+        waiters.delete(judge);
+      };
+      waiters.add(judge);
+      judge();
+    });
+    if (ended) return ok(ended);
+    const after = await kept(false);
+    if (after.status === "error") return after;
+    return ok(after.data ?? { type: "stale" });
+  }
+
   return {
+    acquireAttachment: acquire,
+
     async attachmentLocalAssets(
       scopeId: string,
       groupIdHex: string,
