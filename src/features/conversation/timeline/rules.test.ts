@@ -16,7 +16,6 @@ import { clusterPositions } from "./clusters";
 import { headingPadding, type HeadingPosition, headingPosition, pinnedDate, pinnedOpacity } from "./datePinning";
 import { dayHeadings, dayLabel, nextDay, startOfDay, timestampOf } from "./days";
 import {
-  compareKeys,
   destinationOf,
   hasPassed,
   isAhead,
@@ -24,7 +23,6 @@ import {
   isPassed,
   keyRange,
   type OrderKey,
-  orderKey,
   placementOf,
 } from "./downArrow";
 import { createPagingEdge, isWithinReach, retryLimit } from "./paging";
@@ -273,14 +271,10 @@ it("the divider is left out when what it stands for is on the screen anyway", ()
 });
 
 describe("the down arrow", () => {
-  const key = (timelineAt: number, change: { epoch?: string | null; id?: string; source?: string; system?: boolean } = {}): OrderKey =>
-    orderKey({
-      sourceMessageIdHex: change.source ?? null,
-      sourceEpoch: change.epoch === undefined ? "10" : change.epoch,
-      content: { type: change.system ? "system" : "text" },
-      timelineAt,
-      messageIdHex: change.id ?? "m",
-    });
+  // As the core writes a delivered message's key (read_marker.rs, `OrderKey::text`), which the page only compares.
+  const wide = (value: string | number) => String(value).padStart(20, "0");
+  const key = (timelineAt: number, change: { epoch?: string; id?: string } = {}): OrderKey =>
+    `1${wide(change.epoch ?? "10")}1${wide(timelineAt)}${change.id ?? "m"}`;
   const page = { first: key(100), last: key(200) };
   const unloaded = (wanted: OrderKey | null, hasMoreAfter = true, loaded: typeof page | null = page) =>
     placementOf({ index: null, visible: { first: 5, last: 9 }, key: wanted, loaded, hasMoreAfter });
@@ -306,16 +300,7 @@ describe("the down arrow", () => {
     expect(unloaded(key(100, { id: "l" }))).toBe("unloadedOlder");
   });
 
-  it("has MDK's order", () => {
-    const expected = [
-      key(900, { epoch: null, source: "s" }),
-      key(500, { id: "z", system: true }),
-      key(1, { id: "a" }),
-      key(0, { epoch: "11" }),
-      key(0, { epoch: "18446744073709551615" }),
-      key(0, { epoch: null }),
-    ];
-    expect([...expected].reverse().sort(compareKeys)).toEqual(expected);
+  it("knows the first and the last of what is loaded", () => {
     expect(keyRange([key(150), key(120), key(180)])).toEqual({ first: key(120), last: key(180) });
     expect(keyRange([])).toBeNull();
   });

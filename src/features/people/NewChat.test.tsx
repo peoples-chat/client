@@ -610,7 +610,8 @@ describe("a chat that could not be started", () => {
     expect(within(card).getByText("This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.")).toBeTruthy();
     expect(within(card).getByTestId("share-invite").textContent).toBe("Invite");
     expect(card.textContent).not.toMatch(/relay|key package|npub/i);
-    expect(document.activeElement).toBe(card);
+    // The card takes the focus once it is drawn.
+    await waitFor(() => expect(document.activeElement).toBe(card));
     backend.setMemberStatus(eli.accountIdHex, "selected");
     press("retry-start");
     await closed();

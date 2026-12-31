@@ -22,6 +22,7 @@ import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { actionsOf, sayIn } from "../content";
 import { onTheWayRow } from "../outgoing";
+import { placed } from "../order";
 import { withThreads } from "../threads";
 import { shownRows, withheldOf } from "../withheld";
 
@@ -450,7 +451,7 @@ function read(
   const native = withThreads(messages.slice(start, end));
   // Messages on their way are no part of the past: only a window at the end has them, after MDK's rows. MDK's anchor is
   // among its own; a window of them alone follows the latest (window.rs).
-  const rows = [...native, ...(end === messages.length ? (known.onTheWay ?? []) : [])];
+  const rows = [...native, ...(end === messages.length ? (known.onTheWay ?? []) : [])].map(placed);
   return {
     messages: rows,
     hasMoreBefore: start > 0,

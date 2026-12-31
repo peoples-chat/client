@@ -14,7 +14,6 @@ import {
   isPassed,
   keyRange,
   type OrderKey,
-  orderKey,
   placementOf,
   type Stop,
 } from "./downArrow";
@@ -284,7 +283,7 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
     const ids = window.messages.map(({ timeline }) => timeline.messageIdHex);
     const places = visible.map((id) => ids.indexOf(id)).filter((index) => index >= 0);
     const shown = places.length > 0 ? { first: Math.min(...places), last: Math.max(...places) } : null;
-    const loaded = keyRange(window.messages.map(({ timeline }) => orderKey(timeline)));
+    const loaded = keyRange(window.messages.map(({ orderKey }) => orderKey));
     firstUnreadKey = keyOf(firstUnread) ?? firstUnreadKey;
     const stop = (id: string | null, key: OrderKey | null): Stop | null => {
       if (id === null) return null;
@@ -306,7 +305,7 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
 
   function keyOf(id: string | null): OrderKey | null {
     const message = messages().find(({ timeline }) => timeline.messageIdHex === id);
-    return message ? orderKey(message.timeline) : null;
+    return message ? message.orderKey : null;
   }
 
   function noteFirstUnread(stop: Stop | null) {

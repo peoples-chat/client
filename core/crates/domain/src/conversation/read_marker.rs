@@ -52,6 +52,11 @@ impl OrderKey {
         )
     }
 
+    /// As text that sorts as the keys do: each number at its full width.
+    pub fn text(&self) -> String {
+        format!("{}{:020}{}{:020}{}", self.0, self.1, self.2, self.3, self.4)
+    }
+
     fn undelivered(&self) -> bool {
         self.0 == 2
     }

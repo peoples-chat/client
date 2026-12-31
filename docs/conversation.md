@@ -53,6 +53,8 @@ the people. The snapshot has all of them. The rest is sent whole each time.
   page is asked for meanwhile.
 - A window opened for a message that is gone opens at the latest messages, and its updates have `targetGone`.
 - A jump to a message the window has only says that the user looks at it.
+- Each message has `orderKey`, its place in MDK's order as text: compare two to know which comes first, also across
+  windows of the chat. It is not to be read.
 - The first state is what this device has stored. `header.epoch` is null then: show the messages, offer nothing, and show no
   warning because of `lifecycle`. The update with the group's live state follows by itself.
 - `anchor` is the message the window is around and how it was chosen. One that was opened or jumped to is `retained` from the

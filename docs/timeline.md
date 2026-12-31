@@ -44,7 +44,7 @@ const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex });
 - A page of 50 is asked for three screens before an end, once each time the reader comes there, twice more when it was
   overtaken. The message that is seen is told to MDK first. After a timeout no page is asked for until the next update.
 - The down arrow goes to the message a quote was tapped in, then to the first unread one, then to the end. Only the reader's
-  own scrolling passes a stop.
+  own scrolling passes a stop. A stop that left the window is placed by the `orderKey` it had.
 - Every message of the window, 200 at most, is in the page, so positions are measured and never estimated.
 
 ## Tests

@@ -3987,6 +3987,11 @@ export type ConversationMessage_Deserialize = {
 	 *  its token takes its place: what only such a row has.
 	 */
 	outgoing?: OutgoingRow_Deserialize | null,
+	/**
+	 *  Its place in MDK's order, as text that sorts as the rows do, also those of other windows of the chat. Compare it;
+	 *  do not read it.
+	 */
+	orderKey: string,
 };
 
 /**  The message with what it refers to. */
@@ -4015,6 +4020,11 @@ export type ConversationMessage_Serialize = {
 	 *  its token takes its place: what only such a row has.
 	 */
 	outgoing: OutgoingRow_Serialize | null,
+	/**
+	 *  Its place in MDK's order, as text that sorts as the rows do, also those of other windows of the chat. Compare it;
+	 *  do not read it.
+	 */
+	orderKey: string,
 };
 
 export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;

@@ -233,3 +233,32 @@ async fn the_newest_message_seen_is_marked_once_for_a_burst_and_a_runtime_is_wai
     assert_eq!(*marked.lock().expect("marks"), ["m08", "m08"]);
     assert!(!marks.with("ab", |_, marking| *marking), "done");
 }
+
+/// The page compares the keys as text (`downArrow.ts`): the text sorts as the keys do.
+#[test]
+fn as_text_a_key_sorts_as_mdk_orders() {
+    let key =
+        |rank, primary, phase, at, id: &str| OrderKey(rank, primary, phase, at, id.to_owned());
+    // Received, by epoch; what MDK recorded of the group first in its epoch; then by time and id; then the own ones that
+    // were not delivered.
+    let expected = [
+        key(0, 900, 1, 900, "s"),
+        key(1, 10, 0, 0, "z"),
+        key(1, 10, 1, 1, "a"),
+        key(1, 10, 1, 1, "b"),
+        key(1, 10, 1, 20, "a"),
+        key(1, 11, 1, 0, "m"),
+        key(1, u64::MAX, 1, 0, "m"),
+        key(2, 0, 1, 0, "m"),
+    ];
+    let mut sorted = expected.to_vec();
+    sorted.reverse();
+    sorted.sort();
+    assert_eq!(sorted, expected);
+    let mut texts: Vec<String> = expected.iter().rev().map(OrderKey::text).collect();
+    texts.sort();
+    assert_eq!(
+        texts,
+        expected.iter().map(OrderKey::text).collect::<Vec<_>>()
+    );
+}

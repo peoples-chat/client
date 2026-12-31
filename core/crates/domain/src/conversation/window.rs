@@ -556,6 +556,7 @@ impl From<app::ConversationOpenAnchorOutcome> for ConversationAnchorOutcome {
 
 /// The message with what it refers to.
 #[derive(Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationMessage {
     pub timeline: TimelineMessageRecord,
     pub references: ConversationMessageReferences,
@@ -573,6 +574,9 @@ pub struct ConversationMessage {
     /// The row is a media message of the account's on its way (`conversation/outgoing.rs`), until MDK's own row with
     /// its token takes its place: what only such a row has.
     pub outgoing: Option<OutgoingRow>,
+    /// Its place in MDK's order, as text that sorts as the rows do, also those of other windows of the chat. Compare it;
+    /// do not read it.
+    pub order_key: String,
 }
 redact!(ConversationMessage);
 
@@ -893,6 +897,7 @@ impl ConversationDiff {
                     }
                 }
                 upserts.push(ConversationMessage {
+                    order_key: super::read_marker::OrderKey::of(&timeline).text(),
                     timeline,
                     references: shown.0.clone().into(),
                     radio: shown.1.clone(),

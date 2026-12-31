@@ -268,11 +268,10 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 14908,
+  "fakeLines": 14934,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
-      "src/features/conversation/timeline/downArrow.ts",
       "src/features/media/fixtures.ts",
       "src/features/media/rules.ts"
     ],

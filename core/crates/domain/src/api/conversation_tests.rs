@@ -448,6 +448,12 @@ async fn a_window_pages_anchors_jumps_and_returns() {
     kit.drain(&mut messages, &mut screen);
     let all = screen.order();
     assert!(all.len() > 2, "{all:?}");
+    // Each row's key sorts as the window has the rows.
+    let keys: Vec<&str> = all
+        .iter()
+        .map(|id| screen.rows[id]["orderKey"].as_str().expect("a key"))
+        .collect();
+    assert!(keys.windows(2).all(|pair| pair[0] < pair[1]), "{keys:?}");
     assert_eq!(screen.state["hasMoreBefore"], false);
     assert_eq!(screen.revision().generation, before.generation);
 

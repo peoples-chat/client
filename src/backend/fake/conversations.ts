@@ -21,6 +21,7 @@ import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
 import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
 import { noActions } from "./content";
+import { orderKeyOf, placed } from "./order";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeConversation {
@@ -188,6 +189,7 @@ export function createFakeConversations(
               replies: message.replies,
               threaded: message.threaded,
               outgoing: message.outgoing,
+              orderKey: orderKeyOf({ ...message.timeline, ...timeline }),
             }
           : message,
       ),
@@ -358,7 +360,7 @@ export function createFakeConversations(
       const event = message(id, groupIdHex, sender, accountIdHex, timeline.plaintext ?? "", at);
       conversation.messages = [
         ...conversation.messages,
-        {
+        placed({
           timeline: { ...event.timeline, ...timeline },
           references: { ...event.references, ...references },
           radio,
@@ -366,7 +368,8 @@ export function createFakeConversations(
           replies: 0,
           threaded: false,
           outgoing: null,
-        },
+          orderKey: "",
+        }),
       ];
       changed();
       return id;
@@ -549,6 +552,7 @@ export function message(
     replies: 0,
     threaded: false,
     outgoing: null,
+    orderKey: orderKeyOf({ sourceMessageIdHex: messageIdHex, sourceEpoch: "1", content: { type: "text" }, timelineAt, messageIdHex }),
   };
 }
 
