@@ -45,6 +45,8 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
   says "Edited" without a version yet: `editCount` 0. An edit of a message with a token goes by MDK's row only.
 - `ReactionNotFound`: this device knows no such reaction. Look at the message again; other devices may not have caught up.
   After `unreactFromMessage` the windows show the account's reactions as `messageReactions` has them.
+- Each reaction in a window says what a press on it does (`press`, `conversation/mutations/press.rs`): `removeAll` when it is
+  the account's only reaction to the message, `add` when it is another's and one emoji (`pc_rules::emoji`), else `details`.
 - `conversation`'s `references.reactions` has some of the people; `messageReactions` has all, one for each person and emoji.
   It is empty for a message that is deleted, hidden, gone or did not reach the group. Read it again when the message changes.
 - `openReactionDetails` groups them by emoji, most first, the account last in each group, with the account's reactions

@@ -4,13 +4,13 @@
 // MessageClusterAndReactionLayoutTests.swift, MessageActionsOverlayLayoutTests.swift and ChatListSelectionTests.swift
 // (MessageBulkCopyTests) (what is checked)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConversationReactions, TimelineMessageRecord } from "../../../backend/backend";
+import type { TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
 import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
-import { canRemoveAlone, keptFilter, pressOf, reactorsOf } from "./reactions";
+import { keptFilter, reactorsOf } from "./reactions";
 import {
   availableActions,
   canCopy,
@@ -276,37 +276,6 @@ describe("quick reactions", () => {
 });
 
 describe("reactions", () => {
-  const tally = (items: [string, string[]][], omittedKinds = 0): ConversationReactions => ({
-    items: items.map(([emoji, reactors]) => ({
-      emoji,
-      count: reactors.length,
-      reactors,
-      viewerReacted: reactors.includes(self),
-      reactionMessageIdHex: null,
-    })),
-    totalCount: items.reduce((sum, [, reactors]) => sum + reactors.length, 0),
-    totalKinds: items.length + omittedKinds,
-    omittedKinds,
-  });
-
-  it("are taken back only when nothing else goes with them", () => {
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]], ["🎉", [ana]]]))).toBe(true);
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]]], 1))).toBe(false);
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]], ["🎉", [self]]]))).toBe(false);
-  });
-
-  it("are toggled by a press when they are emoji", () => {
-    const press = (emoji: string, mine = false, omitted = 0) => pressOf(emoji, tally([[emoji, [mine ? self : ana]]], omitted));
-    expect(press("❤️")).toBe("toggle");
-    expect(press("1")).toBe("showDetails");
-    expect(press("©")).toBe("showDetails");
-    expect(press(`😀${"́".repeat(100)}`)).toBe("showDetails");
-    expect(press(":party:")).toBe("showDetails");
-    expect(press(":party:", true)).toBe("toggle");
-    expect(press(":party:", true, 1)).toBe("showDetails");
-    expect(pressOf("🎉", tally([]))).toBe("showDetails");
-  });
-
   it("list the user first, then by name", () => {
     const all = [
       { emoji: "👍", senders: [ben, ana, self], count: 3 },

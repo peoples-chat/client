@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Rules that need no account and do no I/O: which characters of text from other people are kept (`chars`), that text
-//! made safe to show (`text`, `preview_text`), which hosts and addresses in it may be used (`hosts`, `address`), what a
-//! message is besides text (`content`), which links are the app's own (`links`), the names of files that are saved
-//! (`files`), and, with the feature `markdown`, a message's Markdown (`markdown`). No MDK but
-//! its Markdown parser, no Tauri. See docs/core-split/README.md, 4.2.
+//! made safe to show (`text`, `preview_text`), whether it is one emoji (`emoji`), which hosts and addresses in it may be
+//! used (`hosts`, `address`), what a message is besides text (`content`), which links are the app's own (`links`), the
+//! names of files that are saved (`files`), and, with the feature `markdown`, a message's Markdown (`markdown`). No MDK
+//! but its Markdown parser, no Tauri. See docs/core-split/README.md, 4.2.
 
 pub mod address;
 pub mod chars;
 pub mod content;
+pub mod emoji;
 pub mod files;
 pub mod hosts;
 #[cfg(feature = "markdown")]

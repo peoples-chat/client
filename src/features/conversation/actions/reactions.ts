@@ -1,29 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageReactionsModel.swift (ReactionDetailsPresentation),
-// ConversationReactionPolicy.swift, ConversationViewModel.swift (ReactionDetails) and MessageBubble.swift
-// (ReactionPillPresentation, by whitenoise-iosTests/MessageClusterAndReactionLayoutTests.swift)
-// What a press on a reaction does, and who reacted with what, from the core's groups.
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageReactionsModel.swift (ReactionDetailsPresentation)
+// and ConversationViewModel.swift (ReactionDetails)
+// Who reacted with what, from the core's groups. What a press on a reaction does is the core's (`press`,
+// core/crates/domain/src/conversation/mutations/press.rs).
 import type { ConversationReactions, EmojiGroup, ReactionDetails } from "../../../backend/backend";
-import { singleEmoji } from "../messages/rules";
-import { reactionEmoji } from "../messages/sanitize";
 
+/** What the account reacted with, for the menu's row of emoji. */
 export const ownEmojis = ({ items }: ConversationReactions) =>
   items.filter(({ viewerReacted }) => viewerReacted).map(({ emoji }) => emoji);
-
-/** Taking a reaction back takes all own ones of the message back. */
-export function canRemoveAlone(emoji: string, reactions: ConversationReactions): boolean {
-  return reactions.omittedKinds === 0 && ownEmojis(reactions).every((own) => own === emoji);
-}
-
-/** What a press on a reaction under a bubble does. */
-export function pressOf(emoji: string, reactions: ConversationReactions): "toggle" | "showDetails" {
-  const item = reactions.items.find((one) => one.emoji === emoji);
-  if (!item) return "showDetails";
-  if (item.viewerReacted) return canRemoveAlone(emoji, reactions) ? "toggle" : "showDetails";
-  return singleEmoji(emoji) === emoji && reactionEmoji(emoji) === emoji ? "toggle" : "showDetails";
-}
-
-// Everybody who reacted
 
 export interface Reactor {
   sender: string;

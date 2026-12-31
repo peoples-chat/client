@@ -15,7 +15,6 @@ import { mentionNames } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type ActionModel, createActionModel } from "./model";
-import { pressOf } from "./reactions";
 import { type ActionId, canEdit, combinedText, copyText, isBubble, isUnsent, type Viewer } from "./rules";
 import { type EditComposer, useEditing } from "./useEditing";
 
@@ -225,8 +224,9 @@ export function useActing(options: ActingOptions): Acting {
       ? (messageIdHex, emoji) => {
           const reactions = model.reactionsOf(messageIdHex);
           if (!reactions) return;
-          if (pressOf(emoji, reactions) === "toggle") void react(messageIdHex, emoji);
-          else showSheet({ type: "reactions", messageIdHex, emoji });
+          const press = reactions.items.find((item) => item.emoji === emoji)?.press ?? "details";
+          if (press === "details") showSheet({ type: "reactions", messageIdHex, emoji });
+          else void react(messageIdHex, emoji);
         }
       : undefined,
   };

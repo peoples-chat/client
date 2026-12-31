@@ -10,7 +10,6 @@ import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { isScopeClosed } from "../composer/model";
 import { addRecentReaction } from "./quickReactions";
-import { canRemoveAlone, ownEmojis } from "./reactions";
 import { deleteCapability, type Viewer } from "./rules";
 
 export interface ActionState {
@@ -114,16 +113,18 @@ export function createActionModel({ backend, scopeId, groupIdHex, window, viewer
     },
 
     /**
-     * Reacts, or takes the reaction back. Taking back would take others too: then it does nothing and answers "details",
-     * where they are listed.
+     * Reacts, or takes the reaction back. The core says which (`press`): taking back takes all own reactions, so where
+     * others would go too it does nothing and answers "details", where they are listed. An emoji chosen in the picker
+     * is added when the account did not react with it.
      */
     async toggleReaction(id: string, emoji: string): Promise<"done" | "refused" | "details"> {
       const shown = reactionsOf(id);
       if (!shown) return "refused";
-      const mine = ownEmojis(shown).includes(emoji);
-      if (mine && !canRemoveAlone(emoji, shown)) return "details";
-      if (!mine && viewer().canSend) addRecentReaction(emoji);
-      return (await perform(id, mine ? null : emoji)) ? "done" : "refused";
+      const item = shown.items.find((one) => one.emoji === emoji);
+      if (item?.viewerReacted && item.press !== "removeAll") return "details";
+      const add = !item?.viewerReacted;
+      if (add && viewer().canSend) addRecentReaction(emoji);
+      return (await perform(id, add ? emoji : null)) ? "done" : "refused";
     },
     removeOwnReactions: (id: string) => perform(id, null),
   };

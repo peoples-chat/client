@@ -16,6 +16,7 @@
         "pc-wire",
         "serde",
         "specta",
+        "unicode-properties",
         "unicode-segmentation",
         "url"
       ],
@@ -268,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 15356,
+  "fakeLines": 15381,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [

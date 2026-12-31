@@ -23,6 +23,7 @@ import { isLeft } from "../chats";
 import { viewed } from "../content";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversation } from "../conversations";
+import { pressed, type Reaction } from "../reactions";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
 import { hide, withheldOf } from "../withheld";
 
@@ -373,13 +374,13 @@ function hasExpiredUnread({ row, messages }: FakeConversation, now: number): boo
   );
 }
 
-function tally(items: ConversationReactions["items"]): ConversationReactions {
+function tally(items: readonly Reaction[]): ConversationReactions {
   const left = items.filter((item) => item.count > 0);
   left.sort((a, b) => b.count - a.count);
-  return {
+  return pressed({
     totalCount: left.reduce((sum, item) => sum + item.count, 0),
     totalKinds: left.length,
     items: left,
     omittedKinds: 0,
-  };
+  });
 }

@@ -124,6 +124,8 @@ fn references_keep_the_bounded_reactions_and_the_people() {
                     "reactors": ["alice", "bob"],
                     "viewerReacted": true,
                     "reactionMessageIdHex": "reaction",
+                    // Others are not shown: taking it back may take one of them too.
+                    "press": "details",
                 }],
                 "omittedKinds": 1,
             },

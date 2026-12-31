@@ -12,8 +12,8 @@ reacted, copy, information, and choosing several. The bubbles ([bubbles.md](bubb
 | `ActionLayer.tsx` | The sheets and dialogs, and what takes the composer's place (`ActionFooter`) |
 | `EditHistorySheet.tsx`, `InfoSheet.tsx`, `ReactionsSheet.tsx` | The sheets |
 | `useEditing.ts` | Editing in the composer |
-| `model.ts` | Deleting, editing and reacting: shown at once, taken back when MDK refuses |
-| `reactions.ts`, `rules.ts`, `quickReactions.ts` | The rules, without a screen |
+| `model.ts` | Deleting and reacting; the core shows them at once and takes them back when MDK refuses |
+| `reactions.ts`, `rules.ts`, `quickReactions.ts` | Who reacted, in order, what a message offers, and the user's own reactions |
 
 ## Using it
 
@@ -50,7 +50,9 @@ const message = (row) => <Message {...row} actions={actions} … />;
   out does not. A quote of it still shows. 0.1.16 kept it in the web view, which hands it over once.
 - A message that never left the device (`local_publish_failed`) is discarded, not deleted.
 - Taking a reaction back takes all own ones of the message back. So a press does that only when it is the only one there can be;
-  otherwise it opens who reacted, with "Remove all my reactions".
+  otherwise it opens who reacted, with "Remove all my reactions". Another's reaction is added by a press when it is one emoji;
+  a custom one or text opens who reacted. Each reaction says which (`press`: `add`, `removeAll` or `details`), from the core
+  (`core/crates/domain/src/conversation/mutations/press.rs`). The picker adds any emoji the account did not react with.
 - Additions of different reactions may overlap. Nothing overlaps taking back.
 - Who reacted is read again with every revision of the conversation. What the user just did follows the row.
 - Selected messages are deleted for everyone, so all of them must allow that. Copied, they have a blank line between; media without

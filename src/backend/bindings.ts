@@ -4118,6 +4118,8 @@ export type ConversationReaction_Deserialize = {
 	viewerReacted: boolean,
 	/**  The first reaction with this emoji, which has the picture of a custom one. */
 	reactionMessageIdHex?: string | null,
+	/**  What a press on it under the bubble does (`conversation/mutations/press.rs`). */
+	press: ReactionPress,
 };
 
 export type ConversationReaction_Serialize = {
@@ -4128,6 +4130,8 @@ export type ConversationReaction_Serialize = {
 	viewerReacted: boolean,
 	/**  The first reaction with this emoji, which has the picture of a custom one. */
 	reactionMessageIdHex: string | null,
+	/**  What a press on it under the bubble does (`conversation/mutations/press.rs`). */
+	press: ReactionPress,
 };
 
 export type ConversationReactions = ConversationReactions_Serialize | ConversationReactions_Deserialize;
@@ -8676,6 +8680,14 @@ export type ReactionDetails =
 { type: "empty" } | 
 /**  By how many reacted, most first, then by emoji. `refreshFailed`: the last read failed, and this is the one before. */
 { type: "details"; groups: EmojiGroup[]; refreshFailed: boolean };
+
+export type ReactionPress = 
+/**  The account reacts with it too (`reactToMessage`). */
+"add" | 
+/**  It is the account's only reaction: all of them go (`unreactFromMessage`). */
+"removeAll" | 
+/**  Who reacted, by emoji. */
+"details";
 
 /**  One photo or video of the strip. The page names it by its token, never by the library's id. */
 export type RecentMediaItem = RecentMediaItem_Serialize | RecentMediaItem_Deserialize;

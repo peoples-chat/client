@@ -22,6 +22,7 @@ import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
 import { noActions } from "./content";
 import { orderKeyOf, placed } from "./order";
+import { pressed } from "./reactions";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeConversation {
@@ -425,12 +426,12 @@ function seed({ row, presentation }: FakeChat, accountIdHex: string): Omit<FakeC
     answered.timeline.replyPreview = quote(quoted);
     answered.references.replyAuthor = quoted.timeline.sender;
     const reactor = others[0] ?? accountIdHex;
-    answered.references.reactions = {
+    answered.references.reactions = pressed({
       totalCount: 2,
       totalKinds: 1,
       items: [{ emoji: "👍", count: 2, reactors: [reactor, accountIdHex], viewerReacted: true, reactionMessageIdHex: null }],
       omittedKinds: 0,
-    };
+    });
   }
   return { row, presentation, messages };
 }

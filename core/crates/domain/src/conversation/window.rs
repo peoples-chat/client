@@ -17,7 +17,10 @@ use super::{
     actions::{Deletion, actions_of},
     cache::ConversionCache,
     messages::retry::Retries,
-    mutations::pending::PendingActions,
+    mutations::{
+        pending::PendingActions,
+        press::{ReactionPress, press},
+    },
     outgoing::{Awaiting, Outgoing, OutgoingRow},
     polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
@@ -341,6 +344,8 @@ pub struct ConversationReaction {
     pub viewer_reacted: bool,
     /// The first reaction with this emoji, which has the picture of a custom one.
     pub reaction_message_id_hex: Option<String>,
+    /// What a press on it under the bubble does (`conversation/mutations/press.rs`).
+    pub press: ReactionPress,
 }
 redact!(ConversationReaction);
 
@@ -356,18 +361,22 @@ redact!(ConversationReactions);
 
 impl From<presentation::ConversationReactions> for ConversationReactions {
     fn from(value: presentation::ConversationReactions) -> Self {
+        let presses: Vec<ReactionPress> =
+            value.items.iter().map(|item| press(item, &value)).collect();
         Self {
             total_count: saturating_u32(value.total_count),
             total_kinds: saturating_u32(value.total_kinds),
             items: value
                 .items
                 .into_iter()
-                .map(|item| ConversationReaction {
+                .zip(presses)
+                .map(|(item, press)| ConversationReaction {
                     emoji: item.emoji,
                     count: saturating_u32(item.count),
                     reactors: item.reactors,
                     viewer_reacted: item.viewer_reacted,
                     reaction_message_id_hex: item.reaction_message_id_hex,
+                    press,
                 })
                 .collect(),
             omitted_kinds: saturating_u32(value.omitted_kinds),

@@ -7008,6 +7008,19 @@
    ]
   },
   {
+   "name": "unicode-properties",
+   "version": "0.1.5",
+   "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+   "ecosystem": "cargo",
+   "repository": "https://github.com/unicode-rs/unicode-properties",
+   "notices": [
+    341,
+    22,
+    129,
+    342
+   ]
+  },
+  {
    "name": "unicode-segmentation",
    "version": "1.13.3",
    "license": "MIT OR Apache-2.0",
@@ -7027,7 +7040,7 @@
    "repository": "https://github.com/RustCrypto/traits",
    "notices": [
     6,
-    342
+    343
    ]
   },
   {
@@ -7038,7 +7051,7 @@
    "repository": "https://github.com/RustCrypto/traits",
    "notices": [
     6,
-    343
+    344
    ]
   },
   {
@@ -7058,7 +7071,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/briansmith/untrusted",
    "notices": [
-    344
+    345
    ]
   },
   {
@@ -7079,7 +7092,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/denoland/rust-urlpattern",
    "notices": [
-    345
+    346
    ]
   },
   {
@@ -7089,9 +7102,9 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/hsivonen/utf_types",
    "notices": [
-    346,
+    347,
     61,
-    347
+    348
    ]
   },
   {
@@ -7112,9 +7125,9 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/hsivonen/utf8_iter",
    "notices": [
-    348,
+    349,
     61,
-    347
+    348
    ]
   },
   {
@@ -7125,7 +7138,7 @@
    "repository": "https://github.com/uuid-rs/uuid",
    "notices": [
     22,
-    349
+    350
    ]
   },
   {
@@ -7147,7 +7160,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/seanmonstar/want",
    "notices": [
-    350
+    351
    ]
   },
   {
@@ -7280,8 +7293,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/daxpedda/web-time",
    "notices": [
-    351,
-    352
+    352,
+    353
    ]
   },
   {
@@ -7291,7 +7304,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/tauri-apps/webkit2gtk-rs",
    "notices": [
-    353
+    354
    ]
   },
   {
@@ -7301,7 +7314,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/tauri-apps/webkit2gtk-rs",
    "notices": [
-    354
+    355
    ]
   },
   {
@@ -7311,7 +7324,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/rustls/webpki-roots",
    "notices": [
-    355
+    356
    ]
   },
   {
@@ -7321,7 +7334,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/rustls/webpki-roots",
    "notices": [
-    355
+    356
    ]
   },
   {
@@ -7331,7 +7344,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/livekit/rust-sdks",
    "notices": [
-    356
+    357
    ]
   },
   {
@@ -7366,7 +7379,7 @@
    "repository": "https://github.com/image-rs/weezl",
    "notices": [
     22,
-    357
+    358
    ]
   },
   {
@@ -7377,7 +7390,7 @@
    "repository": "https://github.com/retep998/winapi-rs",
    "notices": [
     73,
-    358
+    359
    ]
   },
   {
@@ -7416,8 +7429,8 @@
    "repository": "https://github.com/tauri-apps/tauri-plugin-vibrancy",
    "notices": [
     22,
-    359,
-    360
+    360,
+    361
    ]
   },
   {
@@ -7427,8 +7440,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7438,8 +7451,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7449,8 +7462,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7460,8 +7473,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7471,8 +7484,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7482,8 +7495,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7493,8 +7506,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7504,8 +7517,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7515,8 +7528,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7526,8 +7539,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7537,8 +7550,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7548,8 +7561,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7559,8 +7572,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7570,8 +7583,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7581,8 +7594,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7592,8 +7605,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7603,8 +7616,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7614,8 +7627,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7625,8 +7638,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7636,8 +7649,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7647,8 +7660,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7658,8 +7671,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7669,8 +7682,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7691,8 +7704,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7702,8 +7715,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7713,8 +7726,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7724,8 +7737,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7735,8 +7748,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7746,8 +7759,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7757,8 +7770,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7768,8 +7781,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7779,8 +7792,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7790,8 +7803,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7801,8 +7814,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7812,8 +7825,8 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/microsoft/windows-rs",
    "notices": [
-    361,
-    362
+    362,
+    363
    ]
   },
   {
@@ -7823,7 +7836,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/winnow-rs/winnow",
    "notices": [
-    363
+    364
    ]
   },
   {
@@ -7846,7 +7859,7 @@
    "repository": "https://github.com/RustCrypto/elliptic-curves",
    "notices": [
     6,
-    364
+    365
    ]
   },
   {
@@ -7867,8 +7880,8 @@
    "repository": "https://github.com/tauri-apps/wry",
    "notices": [
     22,
-    365,
-    366
+    366,
+    367
    ]
   },
   {
@@ -7910,7 +7923,7 @@
    "repository": "https://github.com/psychon/x11rb",
    "notices": [
     61,
-    367
+    368
    ]
   },
   {
@@ -7921,7 +7934,7 @@
    "repository": "https://github.com/psychon/x11rb",
    "notices": [
     61,
-    367
+    368
    ]
   },
   {
@@ -7931,7 +7944,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek",
    "notices": [
-    368
+    369
    ]
   },
   {
@@ -7961,7 +7974,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -7971,7 +7984,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -7981,7 +7994,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -7991,7 +8004,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -8001,7 +8014,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -8011,7 +8024,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -8032,7 +8045,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zcheapstr/",
    "notices": [
-    370
+    371
    ]
   },
   {
@@ -8042,9 +8055,9 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/google/zerocopy",
    "notices": [
-    371,
     372,
-    373
+    373,
+    374
    ]
   },
   {
@@ -8054,9 +8067,9 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/google/zerocopy",
    "notices": [
-    371,
     372,
-    373
+    373,
+    374
    ]
   },
   {
@@ -8138,7 +8151,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/trifectatechfoundation/zlib-rs",
    "notices": [
-    374
+    375
    ]
   },
   {
@@ -8158,7 +8171,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zruntime",
    "notices": [
-    375
+    376
    ]
   },
   {
@@ -8169,8 +8182,8 @@
    "repository": "https://github.com/etemesi254/zune-image",
    "notices": [
     61,
-    376,
-    377
+    377,
+    378
    ]
   },
   {
@@ -8181,8 +8194,8 @@
    "repository": "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg",
    "notices": [
     61,
-    376,
-    377
+    377,
+    378
    ]
   },
   {
@@ -8192,7 +8205,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -8202,7 +8215,7 @@
    "ecosystem": "cargo",
    "repository": "https://github.com/z-galaxy/zbus/",
    "notices": [
-    369
+    370
    ]
   },
   {
@@ -8559,6 +8572,7 @@
   "MIT License\n\nCopyright (c) 2023 Hack Ink\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
   "UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 1991-2023 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.",
   "Licensed under the Apache License, Version 2.0\n<LICENSE-APACHE or\nhttp://www.apache.org/licenses/LICENSE-2.0> or the MIT\nlicense <LICENSE-MIT or http://opensource.org/licenses/MIT>,\nat your option. All files in the project carrying such\nnotice may not be copied, modified, or distributed except\naccording to those terms.",
+  "UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 1991-2026 Unicode, Inc.\n\nNOTICE TO USER: Carefully read the following legal agreement. BY\nDOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR\nSOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE\nTERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT\nDOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of data files and any associated documentation (the \"Data Files\") or\nsoftware and any associated documentation (the \"Software\") to deal in the\nData Files or Software without restriction, including without limitation\nthe rights to use, copy, modify, merge, publish, distribute, and/or sell\ncopies of the Data Files or Software, and to permit persons to whom the\nData Files or Software are furnished to do so, provided that either (a)\nthis copyright and permission notice appear with all copies of the Data\nFiles or Software, or (b) this copyright and permission notice appear in\nassociated Documentation.\n\nTHE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY\nKIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF\nTHIRD PARTY RIGHTS.\n\nIN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE\nBE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,\nOR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,\nWHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,\nARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA\nFILES OR SOFTWARE.\n\nExcept as contained in this notice, the name of a copyright holder shall\nnot be used in advertising or otherwise to promote the sale, use or other\ndealings in these Data Files or Software without prior written\nauthorization of the copyright holder.",
   "Copyright (c) 2019-2020 RustCrypto Developers\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.",
   "Copyright (c) 2019-2025 RustCrypto Developers\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.",
   "// Copyright 2015-2016 Brian Smith.\n//\n// Permission to use, copy, modify, and/or distribute this software for any\n// purpose with or without fee is hereby granted, provided that the above\n// copyright notice and this permission notice appear in all copies.\n//\n// THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHORS DISCLAIM ALL WARRANTIES\n// WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\n// MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR\n// ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\n// WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\n// ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\n// OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
