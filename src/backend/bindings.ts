@@ -6468,6 +6468,11 @@ export type MessageActions = {
 	/**  Where the account can send. MDK edits a chat message of its sender that reached the group, and no comment. */
 	edit: boolean,
 	delete: Deletion,
+	/**
+	 *  A poll that is open and reached the group, where the account can send. One a recipient confirmed reached it, also
+	 *  when it was invalidated (question Q4).
+	 */
+	vote: boolean,
 };
 
 /**  What a bubble draws of a message's text. */

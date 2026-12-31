@@ -754,6 +754,37 @@ async fn a_vote_changed_at_once_is_the_one_that_counts() {
     kit.owner.shut_down().await;
 }
 
+/// MDK says whether a poll is open when it reads the row, and reads it again only when something else changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_poll_on_the_screen_closes_at_its_deadline() {
+    let kit = Kit::new(0).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let single = PollType::SingleChoice;
+    let poll = kit.poll("Now?", &["Yes", "No"], single, Some(2), None);
+    let id = sent_one(poll.await);
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["actions"]["vote"] == true
+        })
+        .await;
+    assert_eq!(row["timeline"]["poll"]["open"], true);
+    let ends_at = row["timeline"]["poll"]["endsAt"]
+        .as_u64()
+        .expect("a deadline");
+
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["open"] == false
+        })
+        .await;
+    assert_eq!(row["timeline"]["actions"]["vote"], false);
+    assert!(
+        sweep::now_ms() / 1_000 > ends_at,
+        "not before its last second"
+    );
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_poll_has_choices_a_deadline_and_context() {
     let kit = Kit::new(1).await;

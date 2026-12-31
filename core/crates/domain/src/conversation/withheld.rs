@@ -19,7 +19,7 @@ use std::{
 use marmot_app::{AppError, MarmotAppRuntime, RuntimeBlockListSubscription};
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use super::hidden::HiddenMessages;
+use super::{hidden::HiddenMessages, polls::clock::PollClosing};
 use crate::{
     chats::people::nicknames::{Nicknames, WindowNames},
     radio::overlay::Fed,
@@ -121,14 +121,15 @@ impl WindowWithheld {
     }
 }
 
-/// A window's source that also follows what its chat withholds, MDK's block list and the messages hidden in it, and the
-/// names the account gives others. A change of any gives [`Fed::Over`], so the window is converted again from MDK's last
-/// state.
+/// A window's source that also follows what its chat withholds, MDK's block list and the messages hidden in it, the
+/// names the account gives others, and when the next poll it shows closes. A change of any gives [`Fed::Over`], so the
+/// window is converted again from MDK's last state.
 pub struct Withholding<S> {
     inner: S,
     blocks: Option<RuntimeBlockListSubscription>,
     hidden: Option<broadcast::Receiver<HiddenChange>>,
     names: Option<(broadcast::Receiver<String>, WindowNames)>,
+    closing: Option<PollClosing>,
     owner: String,
     group: String,
     folder: Option<PathBuf>,
@@ -150,6 +151,7 @@ impl<S> Withholding<S> {
             blocks: Some(blocks),
             hidden: Some(hidden),
             names: None,
+            closing: None,
             owner,
             group,
             folder,
@@ -160,6 +162,12 @@ impl<S> Withholding<S> {
     /// Follows the names the account gives (`changes`), into `names`.
     pub fn naming(mut self, changes: broadcast::Receiver<String>, names: WindowNames) -> Self {
         self.names = Some((changes, names));
+        self
+    }
+
+    /// Follows when the polls of the window close.
+    pub fn closing(mut self, polls: PollClosing) -> Self {
+        self.closing = Some(polls);
         self
     }
 
@@ -186,6 +194,7 @@ enum Change {
     Blocks(Option<marmot_app::BlockListSnapshot>),
     Hidden(Result<HiddenChange, RecvError>),
     Names(Result<String, RecvError>),
+    PollClosed,
 }
 
 async fn next_list(blocks: &mut Option<RuntimeBlockListSubscription>) -> Change {
@@ -198,6 +207,16 @@ async fn next_list(blocks: &mut Option<RuntimeBlockListSubscription>) -> Change 
 async fn next_names(names: &mut Option<(broadcast::Receiver<String>, WindowNames)>) -> Change {
     match names {
         Some((changes, _)) => Change::Names(changes.recv().await),
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_closed(closing: &mut Option<PollClosing>) -> Change {
+    match closing {
+        Some(closing) => {
+            closing.closed().await;
+            Change::PollClosed
+        }
         None => std::future::pending().await,
     }
 }
@@ -225,6 +244,7 @@ where
                 change = next_list(&mut self.blocks) => change,
                 change = next_hidden(&mut self.hidden) => change,
                 change = next_names(&mut self.names) => change,
+                change = next_closed(&mut self.closing) => change,
             };
             match change {
                 Change::Blocks(Some(list)) => {
@@ -258,6 +278,7 @@ where
                     return Received::Item(Fed::Over);
                 }
                 Change::Names(Err(RecvError::Closed)) => self.names = None,
+                Change::PollClosed => return Received::Item(Fed::Over),
             }
         }
     }

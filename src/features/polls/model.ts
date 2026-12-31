@@ -7,7 +7,7 @@ import { unwrap } from "../../backend/call";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
 import { isScopeClosed } from "../conversation/composer/model";
-import { isOpen, type PollSubmission, reached, sameSelection, toggledSelection } from "./rules";
+import { type PollSubmission, sameSelection, toggledSelection } from "./rules";
 
 /** What the account chose and MDK does not show yet, by the poll's message. */
 export type PendingSelections = ReadonlyMap<string, readonly string[]>;
@@ -59,8 +59,7 @@ export function createPollModel({ backend, scopeId, groupIdHex, messages, canSen
     setPending(id, null);
   }
 
-  const canVote = (row: TimelineMessageRecord) =>
-    canSend() && reached(row) && row.poll !== null && isOpen(row.poll, Date.now());
+  const canVote = (row: TimelineMessageRecord) => canSend() && row.actions.vote;
 
   return {
     pending: () => pending,

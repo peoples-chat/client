@@ -278,6 +278,17 @@ describe("a poll", () => {
     expect(message(id)?.timeline.poll?.localSelection).toEqual(["0", "2"]);
   });
 
+  it("is closed by the window at its deadline, and voted in until then (polls/clock.rs)", async () => {
+    const { commands, scopeId, message } = await chat(ana);
+    const id = idOf(await data(commands.createPoll(scopeId, ana, "Now?", ["a", "b"], "singleChoice", 60, null)));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(message(id)?.timeline).toMatchObject({ poll: { open: true }, actions: { vote: true } });
+    await vi.advanceTimersByTimeAsync(60_999);
+    expect(message(id)?.timeline.poll?.open).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(message(id)?.timeline).toMatchObject({ poll: { open: false }, actions: { vote: false } });
+  });
+
   it("is refused when it is not well formed, and says what is wrong", async () => {
     const { commands, scopeId, last } = await chat(ana);
     const before = last().messages.length;

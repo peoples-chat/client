@@ -144,7 +144,8 @@ pub async fn open_conversation_window(
         folder,
         withheld.clone(),
     )
-    .naming(name_changes, names.clone());
+    .naming(name_changes, names.clone())
+    .closing(diff.polls().follow());
     registry.open(
         ticket,
         Opening {

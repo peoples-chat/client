@@ -14,7 +14,7 @@ import { PollCard } from "./PollCard";
 import { PollComposer } from "./PollComposer";
 import { PollIcon } from "./PollIcon";
 import { PollVotesSheet } from "./PollVotesSheet";
-import { offersVotes, type PollSubmission, reached } from "./rules";
+import { offersVotes, type PollSubmission } from "./rules";
 
 export interface PollsOptions {
   composing: Composing;
@@ -104,7 +104,7 @@ export function usePolls(options: PollsOptions): Polls {
           poll={row.poll}
           members={composing.open.state.window?.header.memberCount ?? null}
           pending={pending.get(row.messageIdHex) ?? null}
-          onVote={canSend && reached(row) ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
+          onVote={canSend && row.actions.vote ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
           onViewVotes={offersVotes(row) ? () => showVotes(row) : undefined}
         />
       ),

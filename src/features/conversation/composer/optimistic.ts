@@ -118,7 +118,7 @@ function rowOf(
       mine: true,
       delivery: send.phase === "failed" ? "failed" : "sending",
       // A row of the page's own has no menu: the composer retries and discards it.
-      actions: { retry: false, reply: false, forward: false, copy: false, edit: false, delete: "none" },
+      actions: { retry: false, reply: false, forward: false, copy: false, edit: false, delete: "none", vote: false },
       sticker: null,
       timelineAt: send.sentAt,
       receivedAt: send.sentAt,

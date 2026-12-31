@@ -8,6 +8,7 @@ use specta::Type;
 
 use crate::{conversation::PollType, ipc::redact};
 
+pub mod clock;
 pub mod draft;
 
 impl From<PollType> for app::PollType {

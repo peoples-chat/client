@@ -32,7 +32,8 @@ const acting = useActing({ …, extraActions: polls.extraActions });
 
 - 2 to 10 different options, 256 bytes each; a question of 1024. Blank options do not count. Capitals and accents make no
   difference. Text loses its controls, and line breaks become spaces.
-- It ends never, or an hour, a day or a week after it is sent. It closes on the screen at that time.
+- It ends never, or an hour, a day or a week after it is sent. It closes on the screen at that time, or up to ten seconds
+  later after the computer slept.
 - Direct chats have polls too. A poll written while answering a message answers it.
 - The composer closes when MDK took the poll, or when nothing can be written there any more.
 - A vote replaces the one before, and cannot be taken back here. (MDK v0.20.0 can withdraw a vote; the app does not offer it yet.) Only what MDK counted is shown; a vote on its way has a

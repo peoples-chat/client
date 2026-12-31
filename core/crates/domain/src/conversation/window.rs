@@ -13,6 +13,7 @@ use specta::Type;
 
 use super::{
     cache::ConversionCache,
+    polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
     withheld::Withheld,
 };
@@ -593,13 +594,15 @@ pub struct ConversationWindowUpdate {
 redact!(ConversationWindowUpdate);
 
 /// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, whether the
-/// quote it has is of somebody blocked, and is left out, and its place in the threads (`replies`, `threaded`).
+/// quote it has is of somebody blocked, and is left out, its place in the threads (`replies`, `threaded`), and whether
+/// its poll closed since MDK read it.
 type Shown = (
     presentation::ConversationMessageReferences,
     Option<MessageRadio>,
     Option<CallLine>,
     bool,
     (u32, bool),
+    bool,
 );
 
 /// What a window's front end has. Every snapshot is given to it once, in order.
@@ -611,6 +614,7 @@ pub struct ConversationDiff {
     drafts: DraftRevisions,
     /// MDK's rows around each radio row of the last update.
     neighbors: HashMap<String, Neighbors>,
+    polls: PollClock,
 }
 
 impl ConversationDiff {
@@ -722,6 +726,7 @@ impl ConversationDiff {
         let mut before = std::mem::take(&mut self.references);
         let mut order = Vec::with_capacity(slots.len());
         let mut upserts = Vec::new();
+        let mut polls = Vec::new();
         let mut native_index = HashMap::with_capacity(page.messages.len());
         for slot in &slots {
             let (row, trusted, references, call) = match *slot {
@@ -765,12 +770,23 @@ impl ConversationDiff {
                 .as_ref()
                 .is_some_and(|thread| loaded.contains(thread.parent_message_id_hex.as_str()));
             let thread = (replies.get(id.as_str()).copied().unwrap_or(0), threaded);
-            let shown = (references, mark, call, unquoted, thread);
+            let closed = timeline
+                .poll
+                .as_ref()
+                .is_some_and(|poll| self.polls.closed(poll));
+            if !closed && let Some(poll) = &timeline.poll {
+                polls.push(poll.clone());
+            }
+            let shown = (references, mark, call, unquoted, thread, closed);
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 let mut timeline = timeline.clone();
                 if unquoted {
                     timeline.reply_preview = None;
+                }
+                if let Some(poll) = timeline.poll.as_mut().filter(|_| closed) {
+                    poll.open = false;
+                    timeline.actions.vote = false;
                 }
                 upserts.push(ConversationMessage {
                     timeline,
@@ -784,6 +800,7 @@ impl ConversationDiff {
             order.push(id.clone());
             self.references.insert(id, shown);
         }
+        self.polls.set_next(&polls);
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();
         self.cache
@@ -853,6 +870,18 @@ impl ConversationDiff {
     /// MDK's rows around each radio row of the last update.
     pub fn neighbors(&self) -> &HashMap<String, Neighbors> {
         &self.neighbors
+    }
+
+    /// When the polls it shows close. The window's source follows it, to be converted again then.
+    pub fn polls(&self) -> &PollClock {
+        &self.polls
+    }
+
+    /// Reads its polls against `clock`.
+    #[must_use]
+    pub fn with_clock(mut self, clock: PollClock) -> Self {
+        self.polls = clock;
+        self
     }
 }
 

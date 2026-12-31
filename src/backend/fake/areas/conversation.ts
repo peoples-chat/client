@@ -61,6 +61,19 @@ interface Window {
   sentPeople: ConversationIdentity[];
   /** How many members the header counted when the window was read last. */
   members?: number;
+  /** Reads it again when the next poll it shows closes. */
+  closing?: ReturnType<typeof setTimeout>;
+}
+
+/** A timer waits no longer. A poll can: the window is read then, and waits again. */
+const LONGEST_WAIT = 2 ** 31 - 1;
+
+/** MDK says whether a poll is open when it reads the row; the window closes one after its last second (polls/clock.rs). */
+function closedOnTime(message: ConversationMessage, nowMs: number): ConversationMessage {
+  const { timeline } = message;
+  const { poll } = timeline;
+  if (!poll?.open || poll.endsAt === null || nowMs < (poll.endsAt + 1) * 1000) return message;
+  return { ...message, timeline: { ...timeline, poll: { ...poll, open: false }, actions: { ...timeline.actions, vote: false } } };
 }
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
@@ -76,8 +89,24 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     if (!known) return undefined;
     const shown = shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex));
     for (const { timeline } of shown) sayIn(timeline, accountIdHex);
-    return { ...known, messages: shown };
+    const now = Date.now();
+    return { ...known, messages: shown.map((message) => closedOnTime(message, now)) };
   };
+
+  /** Reads the window again when the next poll it shows closes. */
+  function closeLater(subId: string, window: Window) {
+    clearTimeout(window.closing);
+    window.closing = undefined;
+    const ends = window.shown.messages.flatMap(({ timeline: { poll } }) => (poll?.open && poll.endsAt !== null ? [poll.endsAt] : []));
+    if (ends.length === 0) return;
+    const wait = Math.min(LONGEST_WAIT, Math.max(0, (Math.min(...ends) + 1) * 1000 - Date.now()));
+    window.closing = setTimeout(() => {
+      window.closing = undefined;
+      if (!isOpen(subId)) return;
+      replace(subId, window, window.position, false);
+      closeLater(subId, window);
+    }, wait);
+  }
 
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
 
@@ -131,6 +160,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     window.members = members;
     if (!commanded && !recounted && JSON.stringify(shown) === JSON.stringify(before)) return;
     window.shown = shown;
+    closeLater(subId, window);
     window.sequence += 1;
     if (moved) window.viewport = window.sequence;
     const latest = () => sent(window, chatOf(window.accountIdHex, window.groupIdHex) ?? known);
@@ -231,6 +261,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       if (opened.status === "ok") {
         const { subId } = opened.data;
         windows.set(subId, window);
+        closeLater(subId, window);
         // The group's live state comes soon after the local one.
         setTimeout(() => isOpen(subId) && replace(subId, window, window.position, false, true), 0);
       }

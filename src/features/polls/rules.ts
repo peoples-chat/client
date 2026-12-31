@@ -4,18 +4,7 @@
 // What a poll shows and takes, without a screen.
 import { commandErrorOf, type PollIssue, type PollProjection, type PollType, type TimelineMessageRecord } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
-import { isLocalRow } from "../conversation/composer/optimistic";
 import { messageBody } from "../conversation/messages/sanitize";
-
-/** MDK says whether it is open when it reads the row. One on the screen still closes at its deadline. */
-export function isOpen({ open, endsAt }: PollProjection, nowMs: number): boolean {
-  return open && (endsAt === null || nowMs / 1000 <= endsAt);
-}
-
-/** How long until a poll on the screen closes; null when it does not. */
-export function closesIn(poll: PollProjection, nowMs: number): number | null {
-  return poll.endsAt !== null && isOpen(poll, nowMs) ? Math.max(0, (poll.endsAt + 1) * 1000 - nowMs) : null;
-}
 
 /**
  * The selection that pressing an option makes; null when it changes nothing. MDK v0.19.0 takes no empty one, so a vote can be
@@ -46,10 +35,6 @@ export function optionState(optionId: string, poll: PollProjection, pending: rea
   const selected = poll.localSelection.includes(optionId);
   return { selected, changing: open && pending !== null && pending.includes(optionId) !== selected };
 }
-
-/** Whether the row got to the group, so that it can be voted in. */
-export const reached = (row: TimelineMessageRecord) =>
-  !row.deleted && !isLocalRow(row.messageIdHex) && row.delivery !== "sending" && row.delivery !== "failed";
 
 /** Nobody who voted is nobody to show. */
 export const offersVotes = (row: TimelineMessageRecord) => !row.deleted && (row.poll?.participants ?? 0) > 0;

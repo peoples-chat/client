@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/PollMessageViews.swift (PollMessageCard, PollOptionRow,
 // PollResultProgressStyle). Looks after the linocut design: a card of its own, and people for votes.
 // A poll. Who sent it and when is the bubble's, and stands on the card's last line (messages.css).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { PollProjection } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { Icon, LiveArt, Spinner } from "../../ui";
@@ -10,33 +10,7 @@ import { voting } from "../../ui/art/LiveArt";
 import { useDisplayLocale } from "../conversation/messages/useMarkdown";
 import { PollIcon } from "./PollIcon";
 import "./polls.css";
-import { closesIn, footerText, fraction, isOpen, optionState, pollText } from "./rules";
-
-/** A timer cannot wait longer, in milliseconds. A poll can. */
-const longest = 2 ** 31 - 1;
-
-/** Whether it can still be voted in: until its deadline, also while it stays on the screen. */
-function useOpen(poll: PollProjection): boolean {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const run = () => {
-      clearTimeout(timer);
-      const at = Date.now();
-      setNow(at);
-      const wait = closesIn(poll, at);
-      if (wait !== null) timer = setTimeout(run, Math.min(wait, longest));
-    };
-    run();
-    // A device that slept is late.
-    document.addEventListener("visibilitychange", run);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", run);
-    };
-  }, [poll]);
-  return isOpen(poll, now);
-}
+import { footerText, fraction, optionState, pollText } from "./rules";
 
 export function PollCard({
   poll,
@@ -50,13 +24,14 @@ export function PollCard({
   pending: readonly string[] | null;
   /** How many people are in the group, with the user; null until that is known. */
   members?: number | null;
-  /** Without it the account cannot vote here. */
+  /** Without it the account cannot vote here: the message's `vote`, where the account can send. */
   onVote?: (optionId: string) => void;
   onViewVotes?: () => void;
 }) {
   const t = useT();
   const locale = useDisplayLocale();
-  const open = useOpen(poll);
+  // The window closes it at its deadline, also while it is on the screen.
+  const { open } = poll;
   const question = pollText(poll.question);
   const everyone = Math.min(most, Math.max(members ?? 0, poll.participants, 1));
   return (

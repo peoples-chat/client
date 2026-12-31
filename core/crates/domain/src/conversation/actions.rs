@@ -28,6 +28,9 @@ pub struct MessageActions {
     /// Where the account can send. MDK edits a chat message of its sender that reached the group, and no comment.
     pub edit: bool,
     pub delete: Deletion,
+    /// A poll that is open and reached the group, where the account can send. One a recipient confirmed reached it, also
+    /// when it was invalidated (question Q4).
+    pub vote: bool,
 }
 
 /// How a message can be deleted.
@@ -107,6 +110,8 @@ pub(crate) fn actions_of(record: &TimelineMessageRecord) -> MessageActions {
         copy,
         edit: record.mine && chat && valid,
         delete,
+        vote: record.poll.as_ref().is_some_and(|poll| poll.open)
+            && matches!(record.delivery, Delivery::Sent | Delivery::Received),
     }
 }
 

@@ -58,6 +58,7 @@ fn a_message_of_somebody_else_is_answered_forwarded_copied_and_moderated() {
             copy: true,
             edit: false,
             delete: Deletion::Moderated,
+            vote: false,
         }
     );
     // What did not reach the group is deleted from this device only.
@@ -150,4 +151,43 @@ fn another_app_s_event_is_copied_as_a_whole() {
     let actions = of(&event);
     assert!(actions.copy && !actions.forward);
     assert_eq!(actions.delete, Deletion::ForMe);
+}
+
+/// A poll of somebody else's that reached the group.
+fn poll(open: bool) -> app::TimelineMessageRecord {
+    let mut row = theirs();
+    row.kind = 1068;
+    row.poll = Some(app::PollProjection {
+        question: "Tea?".into(),
+        options: Vec::new(),
+        poll_type: app::PollType::SingleChoice,
+        participants: 0,
+        local_selection: Vec::new(),
+        creator: id(0xab),
+        ends_at: None,
+        open,
+    });
+    row
+}
+
+#[test]
+fn a_poll_is_voted_in_while_it_is_open_once_it_reached_the_group() {
+    assert!(of(&poll(true)).vote);
+    assert!(!of(&poll(false)).vote, "closed");
+    assert!(!of(&theirs()).vote, "no poll");
+    let mut gone = poll(true);
+    gone.deleted = true;
+    assert!(!of(&gone).vote);
+
+    let mut own = poll(true);
+    own.direction = "sent".into();
+    own.sender = ME.into();
+    assert!(of(&own).vote);
+    own.source_message_id_hex = None;
+    assert!(!of(&own).vote, "on its way");
+    own.invalidation_status = Some("local_publish_failed".into());
+    assert!(!of(&own).vote, "it never left");
+    // A recipient confirmed it: it reached the group (question Q4).
+    own.recipient_confirmed = true;
+    assert!(of(&own).vote);
 }

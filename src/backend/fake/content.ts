@@ -127,7 +127,15 @@ function quotes({ tags, replyToMessageIdHex }: TimelineMessageRecord): boolean {
 // What a message allows (actions.rs)
 
 const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);
-export const noActions: MessageActions = { retry: false, reply: false, forward: false, copy: false, edit: false, delete: "none" };
+export const noActions: MessageActions = {
+  retry: false,
+  reply: false,
+  forward: false,
+  copy: false,
+  edit: false,
+  delete: "none",
+  vote: false,
+};
 const isText = ({ type }: MessageContent) => ["text", "location", "contact", "remoteGif"].includes(type);
 
 export function actionsOf(row: TimelineMessageRecord): MessageActions {
@@ -149,6 +157,7 @@ export function actionsOf(row: TimelineMessageRecord): MessageActions {
     copy,
     edit: row.mine && chat && valid,
     delete: row.mine ? (unsent ? "discard" : "own") : chat && valid ? "moderated" : "forMe",
+    vote: (row.poll?.open ?? false) && (row.delivery === "sent" || row.delivery === "received"),
   };
 }
 

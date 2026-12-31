@@ -6,17 +6,14 @@ import { BackendError } from "../../backend/call";
 import { t } from "../../i18n";
 import { fakePoll } from "./fixtures";
 import {
-  closesIn,
   emptyDraft,
   footerText,
   fraction,
-  isOpen,
   issueTexts,
   offersVotes,
   optionState,
   type PollDraft,
   pollText,
-  reached,
   refusedFor,
   submissionOf,
   toggledSelection,
@@ -51,21 +48,7 @@ describe("choosing", () => {
   });
 });
 
-describe("the deadline and the results", () => {
-  it("closes after its last second, also when MDK read it as open", () => {
-    const poll = fakePoll({ endsAt: 1000 });
-    expect(isOpen(poll, 1_000_000)).toBe(true);
-    expect(isOpen(poll, 1_001_000)).toBe(false);
-    expect(isOpen(fakePoll({ open: false }), 0)).toBe(false);
-    expect(isOpen(fakePoll(), 9e12)).toBe(true);
-  });
-
-  it("is looked at again when it closes", () => {
-    expect(closesIn(fakePoll({ endsAt: 1000 }), 990_000)).toBe(11_000);
-    expect(closesIn(fakePoll({ endsAt: 1000 }), 1_002_000)).toBeNull();
-    expect(closesIn(fakePoll(), 0)).toBeNull();
-  });
-
+describe("the results", () => {
   it("shares by voters", () => {
     expect(fraction(0, 0)).toBe(0);
     expect(fraction(1, 4)).toBe(0.25);
@@ -79,21 +62,8 @@ describe("the deadline and the results", () => {
     expect(footerText(fakePoll({ participants: 1 }), true, "en-US", t)).toBe("1 vote");
   });
 
-  it("is offered to be voted in when the group has it, and to be looked at when somebody voted", () => {
-    const row = {
-      messageIdHex: "01",
-      direction: "received",
-      sender: "02",
-      sourceMessageIdHex: "01",
-      delivery: "received",
-      deleted: false,
-      poll: fakePoll({ participants: 1 }),
-    } as TimelineMessageRecord;
-    expect(reached(row)).toBe(true);
-    expect(reached({ ...row, deleted: true })).toBe(false);
-    expect(reached({ ...row, delivery: "sending" })).toBe(false);
-    expect(reached({ ...row, delivery: "failed" })).toBe(false);
-    expect(reached({ ...row, delivery: "sent" })).toBe(true);
+  it("is offered to be looked at when somebody voted", () => {
+    const row = { deleted: false, poll: fakePoll({ participants: 1 }) } as TimelineMessageRecord;
     expect(offersVotes(row)).toBe(true);
     expect(offersVotes({ ...row, deleted: true })).toBe(false);
     expect(offersVotes({ ...row, poll: fakePoll() })).toBe(false);
