@@ -40,6 +40,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["mediaUploadLimits"],
   },
   {
+    why: "#756 (core split P4.12b): the core's composer adds the files and the voice notes to the draft, follows their copies and takes attachments out of it (conversation/composer/attach.rs, voice.rs)",
+    names: ["stageDraftAttachment", "draftTransferProgress", "cancelDraftTransfer", "saveMessageDraftInputsIfRevision"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

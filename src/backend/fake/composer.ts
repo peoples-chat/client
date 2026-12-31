@@ -19,6 +19,8 @@ import type {
   SelectedMessageDraftAttachment,
   StagingTile,
   TextComposerPurpose,
+  VoiceOutcome,
+  VoiceRecording,
   TextComposerState,
 } from "../backend";
 import { personName } from "../../features/chats/text";
@@ -93,6 +95,8 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
   let leaseCount = 0;
   const listeners = new Set<() => void>();
   let staging: Tile[] = [];
+  /** What the composer had when a hold on the microphone began, as voice.rs keeps it. */
+  let hold: string | null = null;
   let rejections: AttachmentRejection[] = [];
   let settleMembers = () => {};
   const membersSettled = new Promise<void>((resolve) => (settleMembers = resolve));
@@ -428,6 +432,54 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
     await endChange(change.lease);
   }
 
+  const snapshot = () => JSON.stringify([shown.text, attachments.map(({ id }) => id), replyTo]);
+
+  /** As `voice_file_name`. */
+  function voiceFileName(mediaType: string): string {
+    const subtype = mediaType.split(";")[0]?.split("/")[1]?.trim() ?? "";
+    const extension = ["", "mp4", "x-m4a", "aac"].includes(subtype) ? "m4a" : subtype;
+    return `voice-${Math.floor(Date.now() / 1000)}.${extension}`;
+  }
+
+  /** As `add_voice`. */
+  async function addVoice(recording: VoiceRecording, sendsWhenReady: boolean, editing: boolean, quality: MediaQuality): Promise<VoiceOutcome> {
+    const atHoldStart = hold;
+    hold = null;
+    const most = FAKE_UPLOAD_LIMITS.maxAttachmentCount;
+    if (attachments.filter((attachment) => !isAudio(attachment)).length >= most) return { type: "limitReached", maxCount: most };
+    const sends = sendsWhenReady && !editing && atHoldStart === snapshot();
+    if (shown.text === "") publish();
+    else {
+      // A voice note goes alone: the text goes.
+      shown = { text: "", mentions: [] };
+      textRevision += 1;
+      edited();
+    }
+    const { lease, draft: current } = await beginChange();
+    const attachmentId = crypto.randomUUID();
+    try {
+      const draftNow = await clearedForAudio(current);
+      const request = {
+        attachmentId,
+        source: recording.source,
+        fileName: voiceFileName(recording.mediaType),
+        mediaType: recording.mediaType,
+        quality,
+        voice: true,
+        durationSeconds: recording.durationSeconds,
+        waveformSamples: recording.waveformSamples,
+      };
+      const staged = await answer(commands().stageDraftAttachment(scopeId, draftNow.revision, request, newName()));
+      if (staged.type === "staged") {
+        adopt(staged.draft);
+        return { type: "added", attachmentId, sends };
+      }
+      return staged;
+    } finally {
+      await endChange(lease);
+    }
+  }
+
   async function removeAttachment(id: string): Promise<void> {
     const tile = tileOf(id);
     if (tile?.shown.copying) {
@@ -578,6 +630,10 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
     add,
     stage,
     removeAttachment,
+    addVoice,
+    holdBegan() {
+      hold = snapshot();
+    },
     dismiss(id: string) {
       rejections = rejections.filter((rejection) => rejection.id !== id);
       publish();
@@ -856,15 +912,6 @@ export function composerCommands(context: FakeContext) {
         return null;
       });
     },
-    async beginDraftChange(scopeId: string, groupIdHex: string) {
-      return withComposer(scopeId, groupIdHex, (composer) => composer.beginChange());
-    },
-    async endDraftChange(scopeId: string, groupIdHex: string, lease: string) {
-      return withComposer(scopeId, groupIdHex, async (composer) => {
-        await composer.endChange(lease);
-        return null;
-      });
-    },
     async addComposerAttachments(scopeId: string, groupIdHex: string, files: AttachmentCandidate[], inline: boolean, replacing: string[]) {
       return withComposer(scopeId, groupIdHex, (composer) => composer.add(files, inline, replacing));
     },
@@ -882,6 +929,22 @@ export function composerCommands(context: FakeContext) {
         await composer.removeAttachment(id);
         return null;
       });
+    },
+    async beginComposerVoiceHold(scopeId: string, groupIdHex: string) {
+      return withComposer(scopeId, groupIdHex, (composer) => {
+        composer.holdBegan();
+        return null;
+      });
+    },
+    async addComposerVoiceNote(
+      scopeId: string,
+      groupIdHex: string,
+      recording: VoiceRecording,
+      sendsWhenReady: boolean,
+      editing: boolean,
+      quality: MediaQuality,
+    ) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.addVoice(recording, sendsWhenReady, editing, quality));
     },
     async dismissComposerRejection(scopeId: string, groupIdHex: string, id: string) {
       return withComposer(scopeId, groupIdHex, (composer) => {

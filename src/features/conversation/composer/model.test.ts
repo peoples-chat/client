@@ -369,24 +369,6 @@ describe("a draft that changed elsewhere", () => {
   });
 });
 
-describe("a change of the draft's attachments", () => {
-  test("gets the draft with what was typed saved, and the composer reads it again after", async () => {
-    const { model, backend } = await open();
-    model.setText("With a file");
-    const seen = await model.changeDraft(async (current) => {
-      expect(current.draft?.content).toBe("With a file");
-      // Nothing else changes the draft meanwhile.
-      model.setText("Later");
-      await pass(saveDelay * 2);
-      expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(1);
-      return current.revision;
-    });
-    expect(seen).toEqual(expect.any(String));
-    await pass(saveDelay);
-    expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(2);
-  });
-});
-
 describe("a text another feature made (#1008, sendPreparedComposerText)", () => {
   const place = "https://maps.apple.com/?ll=1,2";
 

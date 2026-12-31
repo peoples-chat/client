@@ -69,7 +69,7 @@ pub(super) struct Tile {
 }
 
 /// A new name: 32 hexadecimal digits.
-fn new_id() -> String {
+pub(super) fn new_id() -> String {
     hex::encode(random_bytes())
 }
 
@@ -95,7 +95,7 @@ pub(super) fn new_uuid() -> String {
     )
 }
 
-fn is_audio(attachment: &SelectedMessageDraftAttachment) -> bool {
+pub(super) fn is_audio(attachment: &SelectedMessageDraftAttachment) -> bool {
     MediaAttachmentKind::of_source(Some(&attachment.media_type), Some(&attachment.file_name))
         == MediaAttachmentKind::Audio
 }
@@ -332,7 +332,7 @@ impl<D: Drafts> Composer<D> {
 
     /// Before sound goes into the draft: the earlier sound and the text leave it, as White Noise's `appendMediaDraft` has
     /// it.
-    async fn cleared_for_audio(
+    pub(super) async fn cleared_for_audio(
         &self,
         current: crate::conversation::SelectedMessageDraft,
     ) -> Result<crate::conversation::SelectedMessageDraft, OpenError> {

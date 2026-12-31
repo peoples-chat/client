@@ -40,7 +40,7 @@ pub use crate::{
         SelectedMessageDraft,
         composer::{
             keeper::{
-                ComposerEdit, ComposerState, DraftChange,
+                ComposerEdit, ComposerState,
                 attach::{AttachmentRejection, StagingTile},
             },
             text::{TextComposerPurpose, TextComposerState},
@@ -141,14 +141,6 @@ crate::api! { $ messages as messages_api;
 
     /// Saves what is written in a composer now, as when the app goes to the background.
     async fn flush_composer(core, scope_id: U64Text, group_id_hex: String) -> Result<(), OpenError>;
-
-    /// Begins a change of a draft's attachments: what is written is saved first, and nothing else changes the draft until
-    /// `endDraftChange` with the lease. Answers with the draft to change.
-    async fn begin_draft_change(core, scope_id: U64Text, group_id_hex: String) -> Result<DraftChange, OpenError>;
-
-    /// Ends a change of a draft: the composer reads it again.
-    async fn end_draft_change(core, scope_id: U64Text, group_id_hex: String, lease: U64Text)
-        -> Result<(), OpenError>;
 
     /// The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
     /// window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
@@ -504,30 +496,6 @@ pub async fn flush_composer(
 ) -> Result<(), OpenError> {
     let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
     composer.flush().await;
-    Ok(())
-}
-
-pub async fn begin_draft_change(
-    core: &Core,
-    scope_id: U64Text,
-    group_id_hex: String,
-) -> Result<DraftChange, OpenError> {
-    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
-    let (lease, draft) = composer.begin_change().await?;
-    Ok(DraftChange {
-        lease: U64Text(lease),
-        draft,
-    })
-}
-
-pub async fn end_draft_change(
-    core: &Core,
-    scope_id: U64Text,
-    group_id_hex: String,
-    lease: U64Text,
-) -> Result<(), OpenError> {
-    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
-    composer.end_change(lease.0).await;
     Ok(())
 }
 

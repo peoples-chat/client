@@ -1,50 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (beginVoicePress, endVoicePress,
-// stopLockedVoiceRecording, addVoiceRecording, appendMediaDraft), ComposerBar.swift (ComposerDictationPresentation.sendsOnFinish),
-// MessageMediaAttachment.swift (MediaDraftProcessor.preparedVoiceAttachment, draftsKept) and whitenoise-mac/whitenoise-mac/Core/
-// WorkspaceState+Media.swift (toggleVoiceRecording, finishVoiceRecording)
-// A recording becomes the draft's voice note: it takes the place of an earlier one and of the text, and is sent at once when the
-// hold ended it and nothing else changed the composer meanwhile.
+// stopLockedVoiceRecording, addVoiceRecording) and whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Media.swift
+// (toggleVoiceRecording, finishVoiceRecording)
+// A recording becomes the draft's voice note: the core's composer puts it in place of an earlier one and of the text, and
+// says whether the hold that ended it sends it (conversation/composer/voice.rs). The page records, and keeps the bytes of the
+// last recording to play it back.
 import type { Backend } from "../../backend/backend";
-import { bytesSource, stageAttachment } from "../../backend/uploads";
+import { unwrap } from "../../backend/call";
+import { bytesSource } from "../../backend/uploads";
 import { attachmentRefusalText } from "../../i18n/attachmentRefusal";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
-import { type AttachModel, clearedForAudio, draftsKept, isAudio } from "../conversation/attach/model";
+import { type AttachModel, isAudio } from "../conversation/attach/model";
 import type { ComposerModel } from "../conversation/composer/model";
 import { sendQuality } from "../media/quality";
 import type { RecordingFailure, VoiceRecording } from "./recorder";
 
-/** As White Noise's picker: ten attachments in a message. */
-export const maxAttachmentCount = 10;
-
-export { draftsKept, isAudio };
-
-/** What the composer had when a hold began: its text, its attachments and what it answers. */
-export interface ComposerSnapshot {
-  text: string;
-  attachmentIds: readonly string[];
-  replyTo: string | null;
-}
-
-export function snapshotOf(composer: Pick<ComposerModel, "state">): ComposerSnapshot {
-  const { text, attachments, replyTo } = composer.state();
-  return { text, attachmentIds: attachments.map(({ id }) => id), replyTo };
-}
-
-const sameSnapshot = (a: ComposerSnapshot, b: ComposerSnapshot) =>
-  a.text === b.text && a.replyTo === b.replyTo && a.attachmentIds.join() === b.attachmentIds.join();
-
-/** A finished hold sends its recording, unless it edits a message or something else changed the composer meanwhile. */
-export const sendsOnFinish = (isEditing: boolean, atHoldStart: ComposerSnapshot | null, now: ComposerSnapshot) =>
-  !isEditing && atHoldStart !== null && sameSnapshot(atHoldStart, now);
-
-/** "voice-<seconds>.m4a", as the recorder names its file. */
-export function voiceFileName(mediaType: string, now = Date.now()): string {
-  const subtype = mediaType.split(";")[0]?.split("/")[1] ?? "";
-  const extension = subtype === "mp4" || subtype === "x-m4a" || subtype === "aac" || subtype === "" ? "m4a" : subtype;
-  return `voice-${Math.floor(now / 1000)}.${extension}`;
-}
+export { isAudio };
 
 /** The toast of a recording that could not start. */
 export function recordingFailureText(failure: RecordingFailure): string {
@@ -59,7 +31,8 @@ export interface VoiceOptions {
 }
 
 export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions) {
-  let baseline: ComposerSnapshot | null = null;
+  const { commands } = backend;
+  const { groupIdHex } = composer;
   /** The bytes of the last recording, by its attachment's id, so that it is played back without reading it from MDK. */
   const recorded = new Map<string, Blob>();
   let adding = 0;
@@ -76,9 +49,9 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
     /** A recording is on its way into the draft. */
     adding: () => adding > 0,
 
-    /** A hold began: what the composer has now decides whether its recording is sent at once. */
+    /** A hold began: what the composer has now decides whether its recording is sent at once. After what was typed. */
     holdBegan() {
-      baseline = snapshotOf(composer);
+      void composer.inTurn(() => commands.beginComposerVoiceHold(scopeId, groupIdHex));
     },
 
     recordingFailed(failure: RecordingFailure) {
@@ -93,41 +66,37 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
      * when nothing else changed the composer since the hold began. False when it was not added.
      */
     async add(recording: VoiceRecording, { sendsWhenReady = false, isEditing = false, canSend = true, onSent }: AddOptions = {}) {
-      const atHoldStart = baseline;
-      baseline = null;
-      const sends = sendsWhenReady && sendsOnFinish(isEditing, atHoldStart, snapshotOf(composer));
-      const kept = draftsKept(composer.state().attachments, true);
-      if (kept.length >= maxAttachmentCount) {
-        toasts.warning({ title: t("attach.limit-reached", { count: maxAttachmentCount }) });
-        return false;
-      }
-      const attachmentId = crypto.randomUUID();
       adding += 1;
       changed();
-      // A voice note goes alone: the text goes.
-      composer.setText("");
       try {
-        const outcome = await composer.changeDraft(async (current) => {
-          const { draft, removed } = await clearedForAudio(backend, scopeId, current);
-          for (const id of removed) recorded.delete(id);
-          const request = {
-            attachmentId,
-            source: await bytesSource(recording.blob),
-            fileName: voiceFileName(recording.mediaType),
-            mediaType: recording.mediaType,
-            quality: sendQuality(),
-            voice: true,
-            durationSeconds: recording.durationSeconds,
-            waveformSamples: recording.waveformSamples,
-          };
-          return stageAttachment(backend, scopeId, draft.revision, request).done;
-        });
+        const source = await bytesSource(recording.blob);
+        const { mediaType, durationSeconds, waveformSamples } = recording;
+        const outcome = await composer.inTurn(() =>
+          unwrap(
+            commands.addComposerVoiceNote(
+              scopeId,
+              groupIdHex,
+              { source, mediaType, durationSeconds, waveformSamples },
+              sendsWhenReady,
+              isEditing,
+              sendQuality(),
+            ),
+          ),
+        );
+        if (outcome.type === "limitReached") {
+          toasts.warning({ title: t("attach.limit-reached", { count: outcome.maxCount }) });
+          return false;
+        }
         if (outcome.type === "refused") {
           toasts.error({ title: t("voice.could-not-add"), message: attachmentRefusalText(outcome.refusal) });
           return false;
         }
-        if (outcome.type !== "staged") return false;
-        recorded.set(attachmentId, recording.blob);
+        if (outcome.type !== "added") return false;
+        // It took the place of any other sound.
+        recorded.clear();
+        recorded.set(outcome.attachmentId, recording.blob);
+        if (outcome.sends) attach.send(canSend, onSent);
+        return true;
       } catch (error) {
         toasts.error(presentError(t("voice.could-not-add"), error));
         return false;
@@ -135,8 +104,6 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
         adding -= 1;
         changed();
       }
-      if (sends) attach.send(canSend, onSent);
-      return true;
     },
 
     /** Takes the voice note out of the draft. */

@@ -10,7 +10,6 @@ import type {
   ComposerEdit,
   ComposerState as Kept,
   MentionMember,
-  SelectedMessageDraft,
   SelectedMessageDraftAttachment,
   StagingTile,
 } from "../../../backend/backend";
@@ -265,18 +264,6 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       return true;
     },
 
-    /**
-     * Changes the draft's attachments (#236): what is typed is saved first, so `work` gets the draft as the composer has it,
-     * and nothing else changes the draft until it is done. The core reads it again after.
-     */
-    async changeDraft<T>(work: (current: SelectedMessageDraft) => Promise<T>): Promise<T> {
-      const { lease, draft } = await queued(() => unwrap(commands.beginDraftChange(scopeId, groupIdHex)));
-      try {
-        return await work(draft);
-      } finally {
-        await commands.endDraftChange(scopeId, groupIdHex, lease);
-      }
-    },
     /** The draft's revision as known, for reading its attachments. */
     revision: () => core?.revision ?? null,
     /** Tells the core something after the changes told before, as `files` that empty the text for sound. */

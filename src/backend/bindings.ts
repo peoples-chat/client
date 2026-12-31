@@ -771,6 +771,17 @@ export const commands = {
 	removeComposerAttachment: (scopeId: U64Text, groupIdHex: string, id: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("remove_composer_attachment", { scopeId, groupIdHex, id }, options)),
 	/**  A refusal of a file the user has read. */
 	dismissComposerRejection: (scopeId: U64Text, groupIdHex: string, id: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("dismiss_composer_rejection", { scopeId, groupIdHex, id }, options)),
+	/**
+	 *  A hold on the microphone began (`conversation/composer/voice.rs`): what the composer has now decides whether the
+	 *  recording it ends is sent at once.
+	 */
+	beginComposerVoiceHold: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("begin_composer_voice_hold", { scopeId, groupIdHex }, options)),
+	/**
+	 *  A recording into a composer's draft as its voice note, in place of the text and of an earlier sound. `sendsWhenReady`:
+	 *  the hold ended it; the answer says to send it when nothing else changed the composer since the hold began and no
+	 *  message is being edited (`editing`). Refused when the message has as many attachments as it may.
+	 */
+	addComposerVoiceNote: (scopeId: U64Text, groupIdHex: string, recording: VoiceRecording, sendsWhenReady: boolean, editing: boolean, quality: MediaQuality, options?: InvokeOptions) => typedError<VoiceOutcome, OpenError>(__TAURI_INVOKE("add_composer_voice_note", { scopeId, groupIdHex, recording, sendsWhenReady, editing, quality }, options)),
 	/**  The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in. */
 	outgoingMedia: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize[], OpenError>(__TAURI_INVOKE("outgoing_media", { scopeId, groupIdHex }, options)),
 	/**
@@ -858,13 +869,6 @@ export const commands = {
 	resolveComposerConflict: (scopeId: U64Text, groupIdHex: string, keepsOwn: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("resolve_composer_conflict", { scopeId, groupIdHex, keepsOwn }, options)),
 	/**  Saves what is written in a composer now, as when the app goes to the background. */
 	flushComposer: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("flush_composer", { scopeId, groupIdHex }, options)),
-	/**
-	 *  Begins a change of a draft's attachments: what is written is saved first, and nothing else changes the draft until
-	 *  `endDraftChange` with the lease. Answers with the draft to change.
-	 */
-	beginDraftChange: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<DraftChange_Serialize, OpenError>(__TAURI_INVOKE("begin_draft_change", { scopeId, groupIdHex }, options)),
-	/**  Ends a change of a draft: the composer reads it again. */
-	endDraftChange: (scopeId: U64Text, groupIdHex: string, lease: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("end_draft_change", { scopeId, groupIdHex, lease }, options)),
 	/**
 	 *  The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
 	 *  window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
@@ -4829,21 +4833,6 @@ export type DraftAttachmentUpload_Deserialize =
 export type DraftAttachmentUpload_Serialize = 
 /**  In the order they were named. Send them with `sendMessageDraftWithUploads` and the same revision. */
 { type: "uploaded"; uploadId: U64Text; attachments: UploadedAttachment_Serialize[] } | { type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
-
-/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
-export type DraftChange = DraftChange_Serialize | DraftChange_Deserialize;
-
-/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
-export type DraftChange_Deserialize = {
-	lease: U64Text,
-	draft: SelectedMessageDraft_Deserialize,
-};
-
-/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
-export type DraftChange_Serialize = {
-	lease: U64Text,
-	draft: SelectedMessageDraft_Serialize,
-};
 
 /**  Whether the draft was read. Until it is, nothing is sent: what was saved would be lost. */
 export type DraftLoad = "loading" | "ready" | "failed";
@@ -10498,6 +10487,24 @@ export type UserSearchState_Serialize = {
 export type VisibleChat = {
 	accountRef: string,
 	groupIdHex: string,
+};
+
+/**  How a recording went into the draft. */
+export type VoiceOutcome = 
+/**  In the draft by this name. `sends`: the hold that ended it sends it now, as Send would. */
+{ type: "added"; attachmentId: string; sends: boolean } | 
+/**  The message has as many attachments as it may, the voice note it replaces left out. */
+{ type: "limitReached"; maxCount: number } | { type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
+
+/**  A recording the page made. */
+export type VoiceRecording = {
+	/**  Its bytes, from the web view. */
+	source: AttachmentSource,
+	/**  What the recorder says it made, as `audio/mp4`. */
+	mediaType: string,
+	durationSeconds: number | null,
+	/**  Its levels as the recorder measured them; they are made 36 heights. */
+	waveformSamples: (number | null)[],
 };
 
 /**  An option and who voted for it, in MDK's order. Who chose several is under each. */

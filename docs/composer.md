@@ -34,8 +34,8 @@ const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
 - An invitation has no composer: `availability` is null.
 - `leading` and `trailing` are for the buttons of other features; `idle` is what a phone shows where the send button comes.
 - `attachments` is the draft's files, see [attach.md](attach.md): their tray shows above the text, they are something to send, and
-  Send waits for them. The core's composer has them in `state.attachments`; `changeDraft` changes them while nothing else
-  changes the draft.
+  Send waits for them. The core's composer has them in `state.attachments`, and those on their way in `state.staging`; it
+  changes them while nothing else changes the draft.
 - `composing.candidates` are who can be mentioned: the core's `members`, with what tells two of one name apart.
 
 ## Rules

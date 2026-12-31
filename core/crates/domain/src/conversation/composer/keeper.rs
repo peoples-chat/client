@@ -209,6 +209,8 @@ struct Inner {
     rejections: Vec<AttachmentRejection>,
     /// The most attachments a message has.
     most: u32,
+    /// What the composer had when a hold on the microphone began.
+    hold: Option<voice::Snapshot>,
 }
 
 impl Inner {
@@ -329,6 +331,7 @@ impl<D: Drafts> Composer<D> {
             staging: Vec::new(),
             rejections: Vec::new(),
             most: drafts.limits().max_attachment_count,
+            hold: None,
         };
         let (changes, _) = watch::channel(inner.state());
         let composer = Arc::new_cyclic(|this| Self {
@@ -879,15 +882,6 @@ impl SubscriptionSource for ComposerChanges {
     }
 }
 
-/// A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change.
-#[derive(Clone, PartialEq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct DraftChange {
-    pub lease: U64Text,
-    pub draft: SelectedMessageDraft,
-}
-redact!(DraftChange);
-
 pub(super) fn too_long() -> OpenError {
     OpenError::Command(CommandError::MessageTooLong {
         maximum: MAX_MESSAGE_LENGTH_U32,
@@ -896,6 +890,8 @@ pub(super) fn too_long() -> OpenError {
 
 #[path = "attach.rs"]
 pub mod attach;
+#[path = "voice.rs"]
+pub mod voice;
 
 #[cfg(test)]
 #[path = "keeper_tests.rs"]

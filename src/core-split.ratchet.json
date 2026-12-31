@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 15669,
+  "fakeLines": 15732,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -325,7 +325,6 @@
       "src/features/voice/usePlayback.ts"
     ],
     "polling": [
-      "src/backend/uploads.ts",
       "src/features/radio/RadioLog.tsx",
       "src/features/search/SharedMediaLibrary.tsx",
       "src/features/settings/account/RemoteSigner.tsx"
@@ -395,10 +394,6 @@
     [
       "src/features/onboarding/relays/address.ts",
       "maxRelays"
-    ],
-    [
-      "src/features/voice/model.ts",
-      "maxAttachmentCount"
     ],
     [
       "src/features/conversation/forward/rules.ts",

@@ -33,7 +33,6 @@ events: what a command changes comes over the open windows.
 | `sendPreparedText(scopeId, groupIdHex, sequence, text)` | Sends a text another feature made, as an answer to the message being answered |
 | `resolveComposerConflict(scopeId, groupIdHex, keepsOwn)` | Ends a conflict: what is written is saved over the other draft, or that one is shown |
 | `flushComposer(scopeId, groupIdHex)` | Saves what is written now |
-| `beginDraftChange(scopeId, groupIdHex)`, `endDraftChange(scopeId, groupIdHex, lease)` | A change of the draft's attachments: the draft, with what is written saved, and nothing else changes it until the end |
 | `markSeen(scopeId, groupIdHex, messageIdsHex)` | The messages of a chat on the screen, none when the app is not in front. The core marks the newest of them read |
 | `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
 

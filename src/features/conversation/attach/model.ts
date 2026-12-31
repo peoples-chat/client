@@ -11,7 +11,6 @@ import type {
   AttachmentRejection,
   Backend,
   MediaAttachmentKind,
-  SelectedMessageDraft,
   SelectedMessageDraftAttachment,
   StagingTile,
 } from "../../../backend/backend";
@@ -54,35 +53,6 @@ export function nameOf(file: Pick<File, "name" | "type">, origin: Origin): strin
 
 export const isAudio = ({ mediaType, fileName }: Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">) =>
   kindOf(mediaType, fileName) === "audio";
-
-/** The draft's attachments that stay beside a new one: new sound takes the place of the earlier sound (`draftsKept`). */
-export const draftsKept = <T extends Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">>(
-  drafts: readonly T[],
-  addingAudio: boolean,
-): readonly T[] => (addingAudio ? drafts.filter((draft) => !isAudio(draft)) : drafts);
-
-/**
- * Before a voice note goes into the draft: the earlier sound and the text leave it, as White Noise's `appendMediaDraft` has
- * it. Answers the draft, and the attachments taken out.
- */
-export async function clearedForAudio(
-  backend: Backend,
-  scopeId: string,
-  current: SelectedMessageDraft,
-): Promise<{ draft: SelectedMessageDraft; removed: string[] }> {
-  const removed = (current.draft?.mediaAttachments ?? []).filter(isAudio).map(({ id }) => id);
-  if (removed.length === 0 && (current.draft?.content ?? "") === "") return { draft: current, removed };
-  const draft = await unwrap(
-    backend.commands.saveMessageDraftInputsIfRevision(
-      scopeId,
-      current.revision,
-      "",
-      current.draft?.replyToMessageIdHex ?? null,
-      removed.map((id) => ({ type: "removed" as const, id })),
-    ),
-  );
-  return { draft, removed };
-}
 
 export interface AttachOptions {
   backend: Backend;

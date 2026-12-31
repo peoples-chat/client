@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: the cases of whitenoise-ios/whitenoise-iosTests (ComposerDictationPresentation.sendsOnFinish,
-// MediaDraftProcessor.draftsKept and preparedVoiceAttachment, appendMediaDraft) and of ConversationView.addVoiceRecording
+// Translated from White Noise: the cases of whitenoise-ios/whitenoise-iosTests (MediaDraftProcessor.preparedVoiceAttachment,
+// appendMediaDraft) and of ConversationView.addVoiceRecording. Those of sendsOnFinish, draftsKept and the file's name are the
+// core's: core/crates/domain/src/conversation/composer/keeper_tests.rs.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CommandError } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
@@ -12,7 +13,7 @@ import { createAttachments } from "../conversation/attach/model";
 import { createComposer } from "../conversation/composer/model";
 import { setSendQuality } from "../media/quality";
 import { spokenWav } from "./fixtures";
-import { createVoice, draftsKept, recordingFailureText, sendsOnFinish, voiceFileName } from "./model";
+import { createVoice, recordingFailureText } from "./model";
 import { RecordingFailure, type VoiceRecording } from "./recorder";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
@@ -48,29 +49,6 @@ const recording = (seconds = 3): VoiceRecording => ({
 });
 
 describe("the rules", () => {
-  test("a hold sends at its end only when the composer is as it was and nothing is edited", () => {
-    const before = { text: "", attachmentIds: [], replyTo: null };
-    expect(sendsOnFinish(false, before, { ...before })).toBe(true);
-    expect(sendsOnFinish(true, before, { ...before })).toBe(false);
-    expect(sendsOnFinish(false, null, before)).toBe(false);
-    expect(sendsOnFinish(false, before, { ...before, text: "Hi" })).toBe(false);
-    expect(sendsOnFinish(false, before, { ...before, attachmentIds: ["a"] })).toBe(false);
-    expect(sendsOnFinish(false, before, { ...before, replyTo: "ab" })).toBe(false);
-  });
-
-  test("new sound takes the place of other sound, and of nothing else; anything else keeps everything", () => {
-    const of = (fileName: string, mediaType: string) => ({ fileName, mediaType });
-    const drafts = [of("a.m4a", "audio/mp4"), of("b.jpg", "image/jpeg"), of("c.mp3", "audio/mpeg")];
-    expect(draftsKept(drafts, true)).toEqual([of("b.jpg", "image/jpeg")]);
-    expect(draftsKept(drafts, false)).toEqual(drafts);
-  });
-
-  test("names a recording voice-<seconds>, as the recorder does", () => {
-    const at = Date.parse("2026-03-02T09:30:00Z");
-    expect(voiceFileName("audio/mp4", at)).toBe(`voice-${at / 1000}.m4a`);
-    expect(voiceFileName("audio/webm;codecs=opus", at)).toBe(`voice-${at / 1000}.webm`);
-  });
-
   test("says White Noise's sentences when it cannot record", () => {
     expect(recordingFailureText(new RecordingFailure("permissionDenied"))).toBe("Microphone access is needed to record voice messages.");
     expect(recordingFailureText(new RecordingFailure("startFailed"))).toBe("Voice recording could not start.");

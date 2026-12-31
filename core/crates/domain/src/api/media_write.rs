@@ -29,6 +29,7 @@ use crate::{
     scope::AccountScope,
 };
 pub use crate::{
+    conversation::composer::keeper::voice::{VoiceOutcome, VoiceRecording},
     error::CommandError,
     ipc::U64Text,
     media::write::{
@@ -133,6 +134,16 @@ crate::api! { $ media_write as media_write_api;
 
     /// A refusal of a file the user has read.
     fn dismiss_composer_rejection(core, scope_id: U64Text, group_id_hex: String, id: String) -> Result<(), OpenError>;
+
+    /// A hold on the microphone began (`conversation/composer/voice.rs`): what the composer has now decides whether the
+    /// recording it ends is sent at once.
+    fn begin_composer_voice_hold(core, scope_id: U64Text, group_id_hex: String) -> Result<(), OpenError>;
+
+    /// A recording into a composer's draft as its voice note, in place of the text and of an earlier sound. `sendsWhenReady`:
+    /// the hold ended it; the answer says to send it when nothing else changed the composer since the hold began and no
+    /// message is being edited (`editing`). Refused when the message has as many attachments as it may.
+    async fn add_composer_voice_note(core, scope_id: U64Text, group_id_hex: String, recording: VoiceRecording,
+        sends_when_ready: bool, editing: bool, quality: MediaQuality) -> Result<VoiceOutcome, OpenError>;
 
     /// The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in.
     async fn outgoing_media(core, scope_id: U64Text, group_id_hex: String) -> Result<Vec<OutgoingMedia>, OpenError>;
@@ -518,6 +529,31 @@ pub fn dismiss_composer_rejection(
     let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
     composer.dismiss(&id);
     Ok(())
+}
+
+pub fn begin_composer_voice_hold(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.hold_began();
+    Ok(())
+}
+
+pub async fn add_composer_voice_note(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    recording: VoiceRecording,
+    sends_when_ready: bool,
+    editing: bool,
+    quality: MediaQuality,
+) -> Result<VoiceOutcome, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer
+        .add_voice(recording, sends_when_ready, editing, quality)
+        .await
 }
 
 #[cfg(test)]

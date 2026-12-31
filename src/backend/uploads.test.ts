@@ -8,7 +8,8 @@ import type { DraftAttachmentRequest, OpenCommandResult, TransferProgress } from
 import { createFakeBackend, fakePeople } from "./fake";
 import { FAKE_TRANSFER_STEP_MS, FAKE_UPLOAD_LIMITS } from "./fake/areas/media_write";
 import { createTauriBackend } from "./tauri";
-import { bytesSource, PROGRESS_POLL_MS, stageAttachment } from "./uploads";
+import type { Backend } from "./backend";
+import { bytesSource } from "./uploads";
 
 const [alice] = fakePeople;
 if (!alice) throw new Error("the fake knows nobody");
@@ -39,6 +40,14 @@ const picture = (attachmentId: string): DraftAttachmentRequest => ({
   source: { type: "bytes", base64: btoa("pretend this is a photo") },
   fileName: "Holiday photo.png",
   mediaType: "image/png",
+});
+
+/** As the core's composer asks for progress. */
+const progressEvery = 250;
+
+/** Adds an attachment to the draft of `revision`, as the core's composer does. */
+const stageAttachment = (backend: Backend, scopeId: string, revision: string, request: DraftAttachmentRequest) => ({
+  done: data(backend.commands.stageDraftAttachment(scopeId, revision, request, crypto.randomUUID())),
 });
 
 /** Runs the fake's timers until `promise` settles. */
@@ -114,7 +123,7 @@ describe("adding to the draft", () => {
     expect(attachment?.plaintextSize).toBe(3);
   });
 
-  it("knows the limits the screens check before reading a file", async () => {
+  it("knows the limits the core checks before a file is read", async () => {
     const { commands } = await signedIn();
     expect(await commands.mediaUploadLimits()).toEqual(FAKE_UPLOAD_LIMITS);
     expect(FAKE_UPLOAD_LIMITS.maxAttachmentCount).toBe(10);
@@ -142,7 +151,7 @@ describe("sending the draft behind the screen (#1080)", () => {
     expect(atob((await data(commands.readOutgoingMedia(scopeId, "m1", 0, "0", 4))) ?? "")).toBe("pret");
     const seen: TransferProgress[] = [];
     for (let step = 0; step < 4; step += 1) {
-      await vi.advanceTimersByTimeAsync(PROGRESS_POLL_MS);
+      await vi.advanceTimersByTimeAsync(progressEvery);
       const progress = await data(commands.draftTransferProgress(scopeId, "m1"));
       if (progress) seen.push(progress);
     }

@@ -34,6 +34,8 @@ there: one that is not the current one is `MessageDraftRevisionConflict`.
 | `reserveComposerAttachments(scopeId, groupIdHex, kinds)` | Tiles for what the Mac's picker still copies (#1078); `addComposerAttachments` takes their place |
 | `removeComposerAttachment(scopeId, groupIdHex, id)` | Takes an attachment out of the draft, cancels one on its way in, or takes a tile of the picker away |
 | `dismissComposerRejection(scopeId, groupIdHex, id)` | A refusal the user has read |
+| `beginComposerVoiceHold(scopeId, groupIdHex)` | A hold on the microphone began: what the composer has now decides whether its recording is sent at once |
+| `addComposerVoiceNote(scopeId, groupIdHex, recording, sendsWhenReady, editing, quality)` | A recording into the draft as its voice note, in place of the text and of an earlier sound: `added` with its id and whether to send it now, `limitReached`, `refused` or `cancelled` |
 | `stageDraftAttachment(scopeId, revision, request, transferId)` | Makes an attachment ready and adds it to the draft, after its others: `staged` with the new draft, `refused`, or `cancelled` |
 | `uploadDraftAttachments(scopeId, revision, attachmentIds, transferId)` | Uploads the draft's attachments in this order: `uploaded` with `uploadId`, `refused`, or `cancelled` |
 | `sendMessageDraftWithUploads(scopeId, revision, uploadId, clientToken)` | Sends the draft with them and clears it |
@@ -58,9 +60,8 @@ Adding, uploading and sending are what the user asks for, and bring a suspended 
   is `InvalidMessageDraft`. What MDK says about the media is `InvalidMediaReference`, as in White Noise.
 - Removing an attachment is a save of the draft with `{ type: "removed", id }` ([messages.md](messages.md)).
 
-`uploads.ts` has `stageAttachment(...)`, which answers a `Transfer` with `done`, `cancel()` and progress every 250 ms; the voice
-note uses it until it is the core's.
-`bytesSource(blob)` makes bytes of a paste, a drop or a recording. `attachmentRefusalText(refusal)`
+The page calls none of the draft's commands above any more: the core's composer does, and asks for a copy's progress every
+250 ms. `uploads.ts` has `bytesSource(blob)`, which makes bytes of a paste, a drop or a recording. `attachmentRefusalText(refusal)`
 (`src/i18n/attachmentRefusal.ts`) gives White Noise's sentence. The composer no longer uploads and sends a draft itself: it
 sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWithUploads` stay, with no caller in the app.
 

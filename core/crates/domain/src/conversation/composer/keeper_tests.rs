@@ -7,7 +7,11 @@ use std::collections::{HashSet, VecDeque};
 
 use nostr::prelude::{Keys, ToBech32};
 
-use super::{attach::PROGRESS_EVERY, *};
+use super::{
+    attach::PROGRESS_EVERY,
+    voice::{VoiceOutcome, VoiceRecording, voice_file_name},
+    *,
+};
 use crate::{
     chats::list::EpochMs,
     conversation::SelectedMessageDraftContent,
@@ -40,6 +44,8 @@ struct Store {
     cancelled: HashSet<String>,
     refusing_files: VecDeque<AttachmentRefusal>,
     removes: u32,
+    /// What each staging asked for: the file's name, whether it is a voice note, and its length.
+    requests: Vec<(Option<String>, bool, Option<f64>)>,
 }
 
 #[derive(Clone, Default)]
@@ -207,6 +213,11 @@ impl Drafts for Fake {
         tokio::time::sleep(takes).await;
         let mut store = self.with();
         store.copying.remove(&transfer_id);
+        store.requests.push((
+            request.file_name.clone(),
+            request.voice,
+            request.duration_seconds,
+        ));
         if store.cancelled.contains(&transfer_id) {
             return Ok(DraftAttachmentStaging::Cancelled);
         }
@@ -978,4 +989,123 @@ async fn a_media_message_s_send_ends_the_refusals() {
     assert_eq!(composer.state().rejections.len(), 1);
     assert!(composer.send(1).await.expect("sent"));
     assert!(composer.state().rejections.is_empty());
+}
+
+fn recording(seconds: f64) -> VoiceRecording {
+    VoiceRecording {
+        source: bytes(),
+        media_type: "audio/mp4".to_owned(),
+        duration_seconds: seconds,
+        waveform_samples: vec![0.5; 36],
+    }
+}
+
+async fn record(composer: &Composer<Fake>, sends_when_ready: bool, editing: bool) -> VoiceOutcome {
+    composer
+        .add_voice(
+            recording(3.0),
+            sends_when_ready,
+            editing,
+            MediaQuality::Standard,
+        )
+        .await
+        .expect("added")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_goes_in_place_of_the_text_and_of_the_earlier_sound() {
+    let fake = Fake::default();
+    fake.with().draft = Some((
+        "words".to_owned(),
+        Some("cd".to_owned()),
+        vec!["sound-old".to_owned(), "picture".to_owned()],
+    ));
+    let composer = open(&fake).await;
+    let VoiceOutcome::Added {
+        attachment_id,
+        sends,
+    } = record(&composer, false, false).await
+    else {
+        panic!("added");
+    };
+    assert!(!sends, "nothing is sent without being asked to");
+    pass(SAVE_DELAY).await;
+    assert_eq!(
+        draft_files(&fake),
+        vec!["picture".to_owned(), format!("sound-{attachment_id}")]
+    );
+    let state = composer.state();
+    assert_eq!(state.text, "");
+    assert_eq!(state.attachments.len(), 2);
+    let (content, reply, _) = fake.with().draft.clone().expect("draft");
+    assert_eq!((content.as_str(), reply.as_deref()), ("", Some("cd")));
+    let (name, voice, length) = fake.with().requests[0].clone();
+    let name = name.expect("a name");
+    assert!(name.starts_with("voice-") && name.ends_with(".m4a"));
+    assert!(voice);
+    assert_eq!(length, Some(3.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hold_sends_at_its_end_only_when_the_composer_is_as_it_was_and_nothing_is_edited() {
+    let fake = Fake::default();
+    let composer = open(&fake).await;
+    let sends = |outcome: VoiceOutcome| match outcome {
+        VoiceOutcome::Added { sends, .. } => sends,
+        _ => panic!("added"),
+    };
+    composer.hold_began();
+    assert!(sends(record(&composer, true, false).await));
+
+    composer.hold_began();
+    assert!(!sends(record(&composer, false, false).await), "a tap");
+    composer.hold_began();
+    assert!(!sends(record(&composer, true, true).await), "an edit");
+    assert!(!sends(record(&composer, true, false).await), "no hold");
+
+    let mut page = Page(0);
+    composer.hold_began();
+    page.text(&composer, "Hi");
+    assert!(!sends(record(&composer, true, false).await), "typed");
+    composer.hold_began();
+    page.reply(&composer, Some("ab"));
+    assert!(!sends(record(&composer, true, false).await), "answers");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_is_refused_when_the_message_has_as_many_as_it_may_but_the_sound_it_replaces() {
+    let fake = Fake::default();
+    let most = LIMITS.max_attachment_count as usize;
+    let pictures: Vec<String> = (0..most).map(|index| format!("p{index}")).collect();
+    fake.with().draft = Some((String::new(), None, pictures.clone()));
+    let composer = open(&fake).await;
+    assert!(
+        record(&composer, false, false).await
+            == VoiceOutcome::LimitReached {
+                max_count: LIMITS.max_attachment_count
+            }
+    );
+    assert!(fake.with().requests.is_empty());
+
+    let mut fewer = pictures[1..].to_vec();
+    fewer.push("sound-old".to_owned());
+    fake.changed_elsewhere("");
+    fake.with().draft = Some((String::new(), None, fewer));
+    let composer = open(&fake).await;
+    assert!(matches!(
+        record(&composer, false, false).await,
+        VoiceOutcome::Added { .. }
+    ));
+    assert_eq!(draft_files(&fake).len(), most);
+}
+
+#[test]
+fn a_recording_is_named_voice_and_its_seconds_as_the_recorder_does() {
+    assert_eq!(
+        voice_file_name("audio/mp4", 1_772_443_800),
+        "voice-1772443800.m4a"
+    );
+    assert_eq!(voice_file_name("audio/webm;codecs=opus", 7), "voice-7.webm");
+    assert_eq!(voice_file_name("audio/x-m4a", 7), "voice-7.m4a");
+    assert_eq!(voice_file_name("", 7), "voice-7.m4a");
 }
