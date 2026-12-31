@@ -18,6 +18,7 @@ use specta::Type;
 use tokio::sync::{OwnedMutexGuard, watch};
 use unicode_segmentation::UnicodeSegmentation;
 
+use self::attach::{AttachmentRejection, StagingTile, Tile};
 use super::mentions::{
     MentionMember, MentionText, canonical, displayed, picked, reconciled, trimmed,
 };
@@ -28,6 +29,9 @@ use crate::{
     },
     error::CommandError,
     ipc::{U64Text, redact},
+    media::write::{
+        DraftAttachmentRequest, DraftAttachmentStaging, TransferProgress, limits::MediaUploadLimits,
+    },
     runtime::{RuntimeError, RuntimeErrorCode},
     subscriptions::{OpenError, Received, SubscriptionSource},
 };
@@ -77,6 +81,12 @@ pub struct ComposerState {
     /// Who can be mentioned: the chat's members but the account, by the names the account knows them by. None while they
     /// are not known.
     pub members: Option<Vec<MentionMember>>,
+    /// The files on their way into the draft, in the order they came, and those the Mac's picker still copies.
+    pub staging: Vec<StagingTile>,
+    /// The files that were refused (`attach.rs`).
+    pub rejections: Vec<AttachmentRejection>,
+    /// How many more files the message can take, at least one: what the photo picker is opened for.
+    pub room: u32,
 }
 redact!(ComposerState);
 
@@ -123,6 +133,30 @@ pub trait Drafts: Send + Sync + 'static {
         revision: U64Text,
         ids: Vec<String>,
     ) -> impl Future<Output = Result<(), OpenError>> + Send;
+    /// What the screens refuse before reading a file.
+    fn limits(&self) -> MediaUploadLimits;
+    /// Prepares an attachment and adds it to the draft of `revision`; `transfer_id` follows and cancels the copy.
+    fn stage(
+        &self,
+        revision: U64Text,
+        request: DraftAttachmentRequest,
+        transfer_id: String,
+    ) -> impl Future<Output = Result<DraftAttachmentStaging, OpenError>> + Send;
+    /// How far the copy `transfer_id` is; none when no copy of that name is under way.
+    fn progress(
+        &self,
+        transfer_id: String,
+    ) -> impl Future<Output = Option<TransferProgress>> + Send;
+    /// Cancels the copy `transfer_id`: its stage answers `cancelled`.
+    fn cancel(&self, transfer_id: String) -> impl Future<Output = ()> + Send;
+    /// Saves the draft of `revision` with this text and answer and without the attachments `ids`.
+    fn remove(
+        &self,
+        revision: U64Text,
+        content: String,
+        reply_to: Option<String>,
+        ids: Vec<String>,
+    ) -> impl Future<Output = Result<SelectedMessageDraft, OpenError>> + Send;
 }
 
 /// What a draft holds. The text is canonical.
@@ -171,6 +205,10 @@ struct Inner {
     members: Option<Vec<MentionMember>>,
     /// Which save is the one to make: an older timer saves nothing.
     saves: u64,
+    staging: Vec<Tile>,
+    rejections: Vec<AttachmentRejection>,
+    /// The most attachments a message has.
+    most: u32,
 }
 
 impl Inner {
@@ -224,6 +262,9 @@ impl Inner {
             revision: self.selected.as_ref().map(|draft| draft.revision),
             overage: overage(&sent),
             members: self.members.clone(),
+            staging: self.staging.iter().map(|tile| tile.shown.clone()).collect(),
+            rejections: self.rejections.clone(),
+            room: self.room(self.most),
         }
     }
 }
@@ -285,6 +326,9 @@ impl<D: Drafts> Composer<D> {
             claimed: HashSet::new(),
             members: None,
             saves: 0,
+            staging: Vec::new(),
+            rejections: Vec::new(),
+            most: drafts.limits().max_attachment_count,
         };
         let (changes, _) = watch::channel(inner.state());
         let composer = Arc::new_cyclic(|this| Self {
@@ -632,6 +676,7 @@ impl<D: Drafts> Composer<D> {
                 inner.claimed.extend(ids.iter().cloned());
                 let claimed = inner.claimed.clone();
                 inner.attachments.retain(|item| !claimed.contains(&item.id));
+                inner.rejections.clear();
                 self.publish(&inner);
             }
             (taken, ids)
@@ -848,6 +893,9 @@ pub(super) fn too_long() -> OpenError {
         maximum: MAX_MESSAGE_LENGTH_U32,
     })
 }
+
+#[path = "attach.rs"]
+pub mod attach;
 
 #[cfg(test)]
 #[path = "keeper_tests.rs"]

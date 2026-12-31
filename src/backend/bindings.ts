@@ -748,6 +748,29 @@ export const commands = {
 	 *  messages on their way as it may: nothing is sent then. `outgoingMediaChanged` tells when it was sent or failed.
 	 */
 	sendOutgoingText: (scopeId: U64Text, groupIdHex: string, text: string, replyToMessageIdHex: string | null, outgoingId: string, clientToken: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize, OpenError>(__TAURI_INVOKE("send_outgoing_text", { scopeId, groupIdHex, text, replyToMessageIdHex, outgoingId, clientToken }, options)),
+	/**
+	 *  Files for a composer's draft, before they are read (`conversation/composer/attach.rs`): each answer is the tile to
+	 *  bring its file by (`stageComposerAttachment`), or none when it was not taken. What does not fit is refused at once
+	 *  with its reason (the state's `rejections`, which those of earlier files leave), and new sound takes the place of the
+	 *  text. `inline`: the files come as bytes from the web view. `replacing`: the tiles `reserveComposerAttachments` gave
+	 *  them, in the same order; a file whose tile was taken out meanwhile is not taken.
+	 */
+	addComposerAttachments: (scopeId: U64Text, groupIdHex: string, files: AttachmentCandidate_Deserialize[], inline: boolean, replacing: string[], options?: InvokeOptions) => typedError<(string | null)[], OpenError>(__TAURI_INVOKE("add_composer_attachments", { scopeId, groupIdHex, files, inline, replacing }, options)),
+	/**
+	 *  The file of a tile `addComposerAttachments` gave, into the draft after what it has, as `stageDraftAttachment` adds
+	 *  one; sound in place of the draft's earlier sound and text. The tile shows how far the copy is, and goes when it ends;
+	 *  a refusal stays in `rejections`. Answers when it ended. A tile taken out meanwhile adds nothing.
+	 */
+	stageComposerAttachment: (scopeId: U64Text, groupIdHex: string, id: string, source: AttachmentSource, quality: MediaQuality, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("stage_composer_attachment", { scopeId, groupIdHex, id, source, quality }, options)),
+	/**
+	 *  Tiles for what the Mac's picker is still copying (#1078), of these kinds, in this order: their ids, for
+	 *  `addComposerAttachments` when the files come, or `removeComposerAttachment`.
+	 */
+	reserveComposerAttachments: (scopeId: U64Text, groupIdHex: string, kinds: MediaAttachmentKind[], options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("reserve_composer_attachments", { scopeId, groupIdHex, kinds }, options)),
+	/**  Takes an attachment out of a composer's draft. One on its way in is cancelled, and a tile of the picker goes. */
+	removeComposerAttachment: (scopeId: U64Text, groupIdHex: string, id: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("remove_composer_attachment", { scopeId, groupIdHex, id }, options)),
+	/**  A refusal of a file the user has read. */
+	dismissComposerRejection: (scopeId: U64Text, groupIdHex: string, id: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("dismiss_composer_rejection", { scopeId, groupIdHex, id }, options)),
 	/**  The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in. */
 	outgoingMedia: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize[], OpenError>(__TAURI_INVOKE("outgoing_media", { scopeId, groupIdHex }, options)),
 	/**
@@ -2016,6 +2039,27 @@ export type AttachmentBodyRemovalPage = {
 /**  Why an attachment went from this device. */
 export type AttachmentBodyRemovalState = "cleanedBySetting" | "removed" | "completedUnretained" | "unavailable";
 
+/**  A file the user picked, pasted or dropped, before it is read. */
+export type AttachmentCandidate = AttachmentCandidate_Serialize | AttachmentCandidate_Deserialize;
+
+/**  A file the user picked, pasted or dropped, before it is read. */
+export type AttachmentCandidate_Deserialize = {
+	/**  None for a pasted picture, which has no name of its own. */
+	name?: string | null,
+	/**  What the system says it is; empty when it says nothing. */
+	mediaType: string,
+	size: number,
+};
+
+/**  A file the user picked, pasted or dropped, before it is read. */
+export type AttachmentCandidate_Serialize = {
+	/**  None for a pasted picture, which has no name of its own. */
+	name: string | null,
+	/**  What the system says it is; empty when it says nothing. */
+	mediaType: string,
+	size: number,
+};
+
 export type AttachmentCategory = "image" | "video" | "audio" | "file" | "rejected";
 
 export type AttachmentControl = 
@@ -2203,6 +2247,27 @@ export type AttachmentRefusal =
 { reason: "exceedsTransferLimit"; attachmentCount: number } | 
 /**  "That attachment could not be prepared." The file could not be read or written. */
 { reason: "sourceUnavailable" };
+
+/**  A file that was refused. It stays until it is dismissed, files are added again, or the message is sent. */
+export type AttachmentRejection = AttachmentRejection_Serialize | AttachmentRejection_Deserialize;
+
+/**  A file that was refused. It stays until it is dismissed, files are added again, or the message is sent. */
+export type AttachmentRejection_Deserialize = {
+	id: string,
+	/**  None for a pasted picture. */
+	name?: string | null,
+	kind: MediaAttachmentKind,
+	reason: RejectionReason,
+};
+
+/**  A file that was refused. It stays until it is dismissed, files are added again, or the message is sent. */
+export type AttachmentRejection_Serialize = {
+	id: string,
+	/**  None for a pasted picture. */
+	name: string | null,
+	kind: MediaAttachmentKind,
+	reason: RejectionReason,
+};
 
 export type AttachmentRole = "shared" | 
 /**  A custom emoji's picture: not for a gallery. */
@@ -3699,6 +3764,12 @@ export type ComposerState_Deserialize = {
 	 *  are not known.
 	 */
 	members?: MentionMember[] | null,
+	/**  The files on their way into the draft, in the order they came, and those the Mac's picker still copies. */
+	staging: StagingTile_Deserialize[],
+	/**  The files that were refused (`attach.rs`). */
+	rejections: AttachmentRejection_Deserialize[],
+	/**  How many more files the message can take, at least one: what the photo picker is opened for. */
+	room: number,
 };
 
 /**  A composer as the page shows it. */
@@ -3729,6 +3800,12 @@ export type ComposerState_Serialize = {
 	 *  are not known.
 	 */
 	members: MentionMember[] | null,
+	/**  The files on their way into the draft, in the order they came, and those the Mac's picker still copies. */
+	staging: StagingTile_Serialize[],
+	/**  The files that were refused (`attach.rs`). */
+	rejections: AttachmentRejection_Serialize[],
+	/**  How many more files the message can take, at least one: what the photo picker is opened for. */
+	room: number,
 };
 
 /**  Something that says that somebody else has the account's key. */
@@ -6502,6 +6579,8 @@ export type MatchQuality = "exact" | "prefix" | "contains";
 
 export type MatchedField = "name" | "nip05" | "displayName" | "about" | "npub" | "pubkey";
 
+export type MediaAttachmentKind = "image" | "video" | "audio" | "document" | "unsupported";
+
 /**  One attachment, at its place among all of the message's, rejected ones included. */
 export type MediaAttachmentOutcome = MediaAttachmentOutcome_Serialize | MediaAttachmentOutcome_Deserialize;
 
@@ -8760,6 +8839,15 @@ export type RecoveredOnboarding = {
 	next: AccountNext,
 };
 
+/**  Why a file was not taken. */
+export type RejectionReason = { type: "tooLarge"; limitBytes: number } | 
+/**  A video over what may be picked (#1083, #1084): the media servers would not take it, or it is too large to shrink. */
+{ type: "videoTooLarge"; limitBytes: number } | { type: "unreadable" } | { type: "limitReached"; maxCount: number } | { type: "exceedsBatchLimit" } | 
+/**  Read, and not added to the draft: why, as White Noise says it (`src/i18n/attachmentRefusal.ts`). */
+{ type: "refused"; refusal: AttachmentRefusal } | 
+/**  Adding it failed. */
+{ type: "failed"; error: OpenError };
+
 export type RelayEndpointClassification = RelayEndpointClassification_Serialize | RelayEndpointClassification_Deserialize;
 
 export type RelayEndpointClassification_Deserialize = {
@@ -9552,6 +9640,33 @@ export type SignedOutAccount_Serialize = {
 	/**  None when another device had signed it out already. */
 	outcome: SignOutOutcome_Serialize | null,
 	next: AccountNext,
+};
+
+/**  A file on its way into the draft, or one the Mac's picker is still copying (#1078). */
+export type StagingTile = StagingTile_Serialize | StagingTile_Deserialize;
+
+/**  A file on its way into the draft, or one the Mac's picker is still copying (#1078). */
+export type StagingTile_Deserialize = {
+	id: string,
+	/**  None for a pasted picture, and while the picker copies it. */
+	name?: string | null,
+	kind: MediaAttachmentKind,
+	/**  0 to 1, once known. */
+	progress?: number | null,
+	/**  The picker is still copying it: it has no name yet. */
+	copying: boolean,
+};
+
+/**  A file on its way into the draft, or one the Mac's picker is still copying (#1078). */
+export type StagingTile_Serialize = {
+	id: string,
+	/**  None for a pasted picture, and while the picker copies it. */
+	name: string | null,
+	kind: MediaAttachmentKind,
+	/**  0 to 1, once known. */
+	progress: number | null,
+	/**  The picker is still copying it: it has no name yet. */
+	copying: boolean,
 };
 
 export type Sticker = Sticker_Serialize | Sticker_Deserialize;

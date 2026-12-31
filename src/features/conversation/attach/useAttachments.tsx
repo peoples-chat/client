@@ -142,11 +142,12 @@ export function useAttachments({
   const pickPhotos = async () => {
     if (picking.current) return;
     picking.current = true;
-    let reserved: string[] = [];
+    const reserving: { tiles?: Promise<string[]> } = {};
     try {
-      const picked = await pickMedia(backend, await model.room(), (kinds) => {
-        if (accepts && reserved.length === 0) reserved = model.reserve(kinds);
+      const picked = await pickMedia(backend, model.room(), (kinds) => {
+        if (accepts && !reserving.tiles) reserving.tiles = model.reserve(kinds);
       });
+      const reserved = (await reserving.tiles) ?? [];
       if (picked && picked.length > 0 && accepts) void model.add(picked, "picked", reserved);
       else {
         model.unreserve(reserved);

@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt
 // (AppSelfUpdateContent: Confirming, Downloading, Verified and Error; formatApkSize). The download is the back end's and
 // cannot be cancelled (docs/updates.md), so the progress dialog is hidden instead; the band keeps showing it.
-import { formattedLimit } from "../conversation/attach/admission";
+import { formattedLimit } from "../conversation/attach/limit";
 import { useT } from "../../i18n";
 import { AlertDialog, Button } from "../../ui";
 import { downloadShare } from "./rules";

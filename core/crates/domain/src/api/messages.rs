@@ -39,12 +39,16 @@ pub use crate::{
     conversation::{
         SelectedMessageDraft,
         composer::{
-            keeper::{ComposerEdit, ComposerState, DraftChange},
+            keeper::{
+                ComposerEdit, ComposerState, DraftChange,
+                attach::{AttachmentRejection, StagingTile},
+            },
             text::{TextComposerPurpose, TextComposerState},
         },
     },
     error::CommandError,
     ipc::U64Text,
+    media::write::admission::RejectionReason,
     messages::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
         retry::RetryOutcome,
@@ -339,7 +343,7 @@ pub async fn clear_message_draft_if_revision(
 }
 
 /// The chat's composer in the scope.
-fn composer_of(
+pub(crate) fn composer_of(
     core: &Core,
     scope_id: U64Text,
     group_id_hex: &str,

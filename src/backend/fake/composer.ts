@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The composers of core/crates/domain/src/conversation/composer/keeper.rs, over the fake's own commands for drafts, the
-// roster and the outbox, so that what a test makes them refuse is refused here too; and those of text.rs, of an answer in a
-// thread and of an edit.
+// The composers of core/crates/domain/src/conversation/composer/keeper.rs, with the files of attach.rs, over the fake's own
+// commands for drafts, the roster and the outbox, so that what a test makes them refuse is refused here too; and those of
+// text.rs, of an answer in a thread and of an edit.
 import type {
+  AttachmentCandidate,
+  AttachmentRejection,
+  AttachmentSource,
   ChannelId,
   CommandError,
   ComposerEdit,
   ComposerState,
+  DraftAttachmentStaging,
+  MediaAttachmentKind,
+  MediaQuality,
   OpenError,
   OpenResult,
   SelectedMessageDraft,
+  SelectedMessageDraftAttachment,
+  StagingTile,
   TextComposerPurpose,
   TextComposerState,
 } from "../backend";
 import { personName } from "../../features/chats/text";
 import type { MentionCandidate } from "../../features/conversation/composer/mentions";
 import { maxMessageLength, textOverage } from "../../features/conversation/composer/sizeLimit";
+import { kindOf } from "../../features/media/rules";
+import { admit } from "./admission";
+import { FAKE_UPLOAD_LIMITS } from "./areas/media_write";
 import { viewed } from "./content";
 import { type FakeContext, ok } from "./context";
 import { canonical, displayed, type MentionText, picked, reconciled, trimmed } from "./mentions";
@@ -27,6 +38,20 @@ const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…$
 /** As `SAVE_DELAY` and `LOAD_DELAYS` in keeper.rs. */
 export const saveDelay = 250;
 export const loadDelays = [250, 500, 1000, 2000];
+/** As `PROGRESS_EVERY` in attach.rs. */
+const progressEvery = 250;
+
+/** A tile as attach.rs keeps it. */
+interface Tile {
+  shown: StagingTile;
+  /** What it may take of the message's bound. */
+  cost: number;
+  /** Taken out before its file came: it is not added. */
+  withdrawn: boolean;
+  mediaType: string;
+}
+
+const isAudio = ({ mediaType, fileName }: SelectedMessageDraftAttachment) => kindOf(mediaType, fileName) === "audio";
 
 interface Contents {
   text: string;
@@ -67,6 +92,8 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
   const leases = new Map<string, () => void>();
   let leaseCount = 0;
   const listeners = new Set<() => void>();
+  let staging: Tile[] = [];
+  let rejections: AttachmentRejection[] = [];
   let settleMembers = () => {};
   const membersSettled = new Promise<void>((resolve) => (settleMembers = resolve));
 
@@ -83,6 +110,9 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
     revision: selected?.revision ?? null,
     overage: textOverage(canonical(trimmed(shown), members)),
     members: members && members.map(({ accountIdHex, npub, displayName }) => ({ accountIdHex, npub, displayName })),
+    staging: staging.map(({ shown }) => ({ ...shown })),
+    rejections,
+    room: Math.max(1, FAKE_UPLOAD_LIMITS.maxAttachmentCount - attachments.length - staging.length),
   });
   const publish = () => {
     for (const listener of [...listeners]) listener();
@@ -214,6 +244,213 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
   }
   const tooLong = (): CommandError => ({ code: "MessageTooLong", maximum: maxMessageLength });
 
+  async function beginChange(): Promise<{ lease: string; draft: SelectedMessageDraft }> {
+    saves += 1;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let begun: (value: SelectedMessageDraft) => void = () => {};
+    let refused: (error: unknown) => void = () => {};
+    const current = new Promise<SelectedMessageDraft>((resolve, reject) => {
+      begun = resolve;
+      refused = reject;
+    });
+    void queued(async () => {
+      try {
+        if (dirty && !conflicted && draft !== "loading") {
+          dirty = false;
+          try {
+            begun(await store(contents()));
+          } catch (error) {
+            dirty = true;
+            if (codeOf(error) === "MessageDraftRevisionConflict") conflicted = true;
+            publish();
+            throw error;
+          }
+        } else begun(selected ?? (await read()));
+      } catch (error) {
+        refused(error);
+        if (dirty) scheduleSave();
+        return;
+      }
+      await held;
+    });
+    const draftNow = await current;
+    leaseCount += 1;
+    const lease = String(leaseCount);
+    leases.set(lease, release);
+    return { lease, draft: draftNow };
+  }
+  async function endChange(lease: string) {
+    const release = leases.get(lease);
+    if (!release) return;
+    leases.delete(lease);
+    await read().catch(() => undefined);
+    release();
+    if (dirty) scheduleSave();
+  }
+
+  /** A refusal of a file, as `Inner::rejection`. */
+  const rejection = (name: string | null, kind: MediaAttachmentKind, reason: AttachmentRejection["reason"]): AttachmentRejection => ({
+    id: newName(),
+    name,
+    kind,
+    reason,
+  });
+
+  function reserve(kinds: readonly MediaAttachmentKind[]): string[] {
+    const ids = kinds.map(() => newName());
+    ids.forEach((id, index) => {
+      const kind = kinds[index] as MediaAttachmentKind;
+      staging.push({ shown: { id, name: null, kind, progress: null, copying: true }, cost: 0, withdrawn: false, mediaType: "" });
+    });
+    publish();
+    return ids;
+  }
+
+  function add(candidates: readonly AttachmentCandidate[], inline: boolean, replacing: readonly string[]): (string | null)[] {
+    const reserved = (id: string) => staging.some(({ shown }) => shown.copying && shown.id === id);
+    const wanted = candidates.map((_, index) => {
+      const tile = replacing[index];
+      return tile === undefined || reserved(tile);
+    });
+    staging = staging.filter(({ shown }) => !(shown.copying && replacing.includes(shown.id)));
+    const answers: (string | null)[] = candidates.map(() => null);
+    const places = wanted.flatMap((taken, index) => (taken ? [index] : []));
+    if (places.length === 0) {
+      publish();
+      return answers;
+    }
+    const taken = places.map((index) => candidates[index] as AttachmentCandidate);
+    const kindOfCandidate = ({ name, mediaType }: AttachmentCandidate) => (name ? kindOf(mediaType, name) : "image");
+    // New sound is measured beside what stays: not the sound it replaces.
+    const addingAudio = taken.some((candidate) => candidate.name && kindOfCandidate(candidate) === "audio");
+    const adding = staging.filter(({ shown }) => !addingAudio || shown.kind !== "audio").map(({ cost }) => cost);
+    const existing = attachments.filter((attachment) => !addingAudio || !isAudio(attachment)).map(({ plaintextSize }) => plaintextSize);
+    const admitted = admit(taken, FAKE_UPLOAD_LIMITS, existing, adding, inline);
+    const refused: AttachmentRejection[] = [];
+    let sound = false;
+    places.forEach((place, index) => {
+      const candidate = taken[index] as AttachmentCandidate;
+      const answer = admitted[index];
+      const kind = kindOfCandidate(candidate);
+      const name = candidate.name ?? null;
+      if (!answer || "reason" in answer) {
+        if (answer) refused.push(rejection(name, kind, answer.reason));
+        return;
+      }
+      const id = newName();
+      sound ||= kind === "audio";
+      staging.push({ shown: { id, name, kind, progress: null, copying: false }, cost: answer.cost, withdrawn: false, mediaType: candidate.mediaType });
+      answers[place] = id;
+    });
+    rejections = refused;
+    if (sound && shown.text !== "") {
+      // Sound goes alone: the text goes, as for a voice note.
+      shown = { text: "", mentions: [] };
+      textRevision += 1;
+      edited();
+    } else publish();
+    return answers;
+  }
+
+  /** Before sound goes into the draft: the earlier sound and the text leave it. */
+  async function clearedForAudio(current: SelectedMessageDraft): Promise<SelectedMessageDraft> {
+    const now = current.draft;
+    if (!now) return current;
+    const sounds = now.mediaAttachments.filter(isAudio).map(({ id }) => id);
+    if (sounds.length === 0 && now.content === "") return current;
+    const removed = sounds.map((id) => ({ type: "removed" as const, id }));
+    const cleared = await answer(commands().saveMessageDraftInputsIfRevision(scopeId, current.revision, "", now.replyToMessageIdHex, removed));
+    adopt(cleared);
+    return cleared;
+  }
+
+  const tileOf = (id: string) => staging.find(({ shown }) => shown.id === id);
+
+  /** Asks how far the copy of tile `id` is until the tile is gone. */
+  function followProgress(id: string) {
+    let last: number | null = null;
+    const timer = setInterval(() => {
+      if (!tileOf(id)) return clearInterval(timer);
+      void commands()
+        .draftTransferProgress(scopeId, id)
+        .then((answered) => {
+          const fraction = answered.status === "ok" ? (answered.data?.fraction ?? null) : null;
+          const tile = tileOf(id);
+          if (fraction === null || fraction === last || !tile) return;
+          last = fraction;
+          tile.shown.progress = fraction;
+          publish();
+        });
+    }, progressEvery);
+  }
+
+  /** The tile goes as its file comes into the draft, or with what refused it. */
+  function settle(tile: Tile, outcome: DraftAttachmentStaging | { type: "failed"; error: OpenError }) {
+    staging = staging.filter(({ shown }) => shown.id !== tile.shown.id);
+    if (outcome.type === "staged") return adopt(outcome.draft);
+    if (outcome.type === "refused") rejections = [...rejections, rejection(tile.shown.name, tile.shown.kind, { type: "refused", refusal: outcome.refusal })];
+    if (outcome.type === "failed") rejections = [...rejections, rejection(tile.shown.name, tile.shown.kind, { type: "failed", error: outcome.error })];
+    publish();
+  }
+
+  async function stage(id: string, source: AttachmentSource, quality: MediaQuality): Promise<void> {
+    const tile = staging.find(({ shown }) => shown.id === id && !shown.copying);
+    if (!tile) return;
+    let change: { lease: string; draft: SelectedMessageDraft };
+    try {
+      change = await beginChange();
+    } catch (error) {
+      return settle(tile, { type: "failed", error: error as OpenError });
+    }
+    let outcome: DraftAttachmentStaging | { type: "failed"; error: OpenError };
+    try {
+      if (tileOf(id)?.withdrawn !== false) outcome = { type: "cancelled" };
+      else {
+        const draftNow = tile.shown.kind === "audio" ? await clearedForAudio(change.draft) : change.draft;
+        const request = {
+          attachmentId: newName(),
+          source,
+          fileName: tile.shown.name,
+          mediaType: tile.mediaType || null,
+          quality,
+          voice: false,
+          durationSeconds: null,
+          waveformSamples: [],
+        };
+        followProgress(id);
+        outcome = await answer(commands().stageDraftAttachment(scopeId, draftNow.revision, request, id));
+      }
+    } catch (error) {
+      outcome = { type: "failed", error: error as OpenError };
+    }
+    settle(tile, outcome);
+    await endChange(change.lease);
+  }
+
+  async function removeAttachment(id: string): Promise<void> {
+    const tile = tileOf(id);
+    if (tile?.shown.copying) {
+      staging = staging.filter(({ shown }) => shown.id !== id);
+      return publish();
+    }
+    if (tile) {
+      tile.withdrawn = true;
+      await commands().cancelDraftTransfer(scopeId, id);
+      return;
+    }
+    const { lease, draft: current } = await beginChange();
+    try {
+      const now = current.draft;
+      if (now) {
+        const removed = [{ type: "removed" as const, id }];
+        await answer(commands().saveMessageDraftInputsIfRevision(scopeId, current.revision, now.content, now.replyToMessageIdHex, removed));
+      }
+    } finally {
+      await endChange(lease);
+    }
+  }
+
   refreshMembers();
   load();
 
@@ -287,6 +524,7 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
       dirty = false;
       for (const id of ids) claimed.add(id);
       attachments = attachments.filter(({ id }) => !claimed.has(id));
+      rejections = [];
       publish();
       try {
         await queued(async () => {
@@ -334,49 +572,15 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
         conflicted = false;
         publish();
       }),
-    async beginChange(): Promise<{ lease: string; draft: SelectedMessageDraft }> {
-      saves += 1;
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      let begun: (value: SelectedMessageDraft) => void = () => {};
-      let refused: (error: unknown) => void = () => {};
-      const current = new Promise<SelectedMessageDraft>((resolve, reject) => {
-        begun = resolve;
-        refused = reject;
-      });
-      void queued(async () => {
-        try {
-          if (dirty && !conflicted && draft !== "loading") {
-            dirty = false;
-            try {
-              begun(await store(contents()));
-            } catch (error) {
-              dirty = true;
-              if (codeOf(error) === "MessageDraftRevisionConflict") conflicted = true;
-              publish();
-              throw error;
-            }
-          } else begun(selected ?? (await read()));
-        } catch (error) {
-          refused(error);
-          if (dirty) scheduleSave();
-          return;
-        }
-        await held;
-      });
-      const draftNow = await current;
-      leaseCount += 1;
-      const lease = String(leaseCount);
-      leases.set(lease, release);
-      return { lease, draft: draftNow };
-    },
-    async endChange(lease: string) {
-      const release = leases.get(lease);
-      if (!release) return;
-      leases.delete(lease);
-      await read().catch(() => undefined);
-      release();
-      if (dirty) scheduleSave();
+    beginChange,
+    endChange,
+    reserve,
+    add,
+    stage,
+    removeAttachment,
+    dismiss(id: string) {
+      rejections = rejections.filter((rejection) => rejection.id !== id);
+      publish();
     },
   };
 }
@@ -658,6 +862,30 @@ export function composerCommands(context: FakeContext) {
     async endDraftChange(scopeId: string, groupIdHex: string, lease: string) {
       return withComposer(scopeId, groupIdHex, async (composer) => {
         await composer.endChange(lease);
+        return null;
+      });
+    },
+    async addComposerAttachments(scopeId: string, groupIdHex: string, files: AttachmentCandidate[], inline: boolean, replacing: string[]) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.add(files, inline, replacing));
+    },
+    async stageComposerAttachment(scopeId: string, groupIdHex: string, id: string, source: AttachmentSource, quality: MediaQuality) {
+      return withComposer(scopeId, groupIdHex, async (composer) => {
+        await composer.stage(id, source, quality);
+        return null;
+      });
+    },
+    async reserveComposerAttachments(scopeId: string, groupIdHex: string, kinds: MediaAttachmentKind[]) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.reserve(kinds));
+    },
+    async removeComposerAttachment(scopeId: string, groupIdHex: string, id: string) {
+      return withComposer(scopeId, groupIdHex, async (composer) => {
+        await composer.removeAttachment(id);
+        return null;
+      });
+    },
+    async dismissComposerRejection(scopeId: string, groupIdHex: string, id: string) {
+      return withComposer(scopeId, groupIdHex, (composer) => {
+        composer.dismiss(id);
         return null;
       });
     },

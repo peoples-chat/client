@@ -12,7 +12,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use specta::Type;
 
-use super::messages::for_user;
+use super::messages::{composer_of, for_user};
 use crate::{
     Core,
     conversation::SelectedMessageDraft,
@@ -34,8 +34,12 @@ pub use crate::{
     media::write::{
         DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits,
         TransferProgress,
+        admission::AttachmentCandidate,
         chosen::{ChooseOutcome, ChooserKind},
+        kinds::MediaAttachmentKind,
         outbox::OutgoingMedia,
+        prepare::AttachmentSource,
+        quality::MediaQuality,
     },
     messages::LocalSendAcceptance,
     subscriptions::OpenError,
@@ -103,6 +107,32 @@ crate::api! { $ media_write as media_write_api;
     async fn send_outgoing_text(core, scope_id: U64Text, group_id_hex: String, text: String,
         reply_to_message_id_hex: Option<String>, outgoing_id: String, client_token: String)
         -> Result<OutgoingMedia, OpenError>;
+
+    /// Files for a composer's draft, before they are read (`conversation/composer/attach.rs`): each answer is the tile to
+    /// bring its file by (`stageComposerAttachment`), or none when it was not taken. What does not fit is refused at once
+    /// with its reason (the state's `rejections`, which those of earlier files leave), and new sound takes the place of the
+    /// text. `inline`: the files come as bytes from the web view. `replacing`: the tiles `reserveComposerAttachments` gave
+    /// them, in the same order; a file whose tile was taken out meanwhile is not taken.
+    fn add_composer_attachments(core, scope_id: U64Text, group_id_hex: String, files: Vec<AttachmentCandidate>,
+        inline: bool, replacing: Vec<String>) -> Result<Vec<Option<String>>, OpenError>;
+
+    /// The file of a tile `addComposerAttachments` gave, into the draft after what it has, as `stageDraftAttachment` adds
+    /// one; sound in place of the draft's earlier sound and text. The tile shows how far the copy is, and goes when it ends;
+    /// a refusal stays in `rejections`. Answers when it ended. A tile taken out meanwhile adds nothing.
+    async fn stage_composer_attachment(core, scope_id: U64Text, group_id_hex: String, id: String,
+        source: AttachmentSource, quality: MediaQuality) -> Result<(), OpenError>;
+
+    /// Tiles for what the Mac's picker is still copying (#1078), of these kinds, in this order: their ids, for
+    /// `addComposerAttachments` when the files come, or `removeComposerAttachment`.
+    fn reserve_composer_attachments(core, scope_id: U64Text, group_id_hex: String, kinds: Vec<MediaAttachmentKind>)
+        -> Result<Vec<String>, OpenError>;
+
+    /// Takes an attachment out of a composer's draft. One on its way in is cancelled, and a tile of the picker goes.
+    async fn remove_composer_attachment(core, scope_id: U64Text, group_id_hex: String, id: String)
+        -> Result<(), OpenError>;
+
+    /// A refusal of a file the user has read.
+    fn dismiss_composer_rejection(core, scope_id: U64Text, group_id_hex: String, id: String) -> Result<(), OpenError>;
 
     /// The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in.
     async fn outgoing_media(core, scope_id: U64Text, group_id_hex: String) -> Result<Vec<OutgoingMedia>, OpenError>;
@@ -432,6 +462,62 @@ pub(super) fn outbox_of(
         || folder_in(core.device_folder(), OUTBOX_DIRECTORY).join(&account_id_hex),
         notify,
     )
+}
+
+pub fn add_composer_attachments(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    files: Vec<AttachmentCandidate>,
+    inline: bool,
+    replacing: Vec<String>,
+) -> Result<Vec<Option<String>>, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    Ok(composer.add(&files, inline, &replacing))
+}
+
+pub async fn stage_composer_attachment(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+    source: AttachmentSource,
+    quality: MediaQuality,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.stage(&id, source, quality).await;
+    Ok(())
+}
+
+pub fn reserve_composer_attachments(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    kinds: Vec<MediaAttachmentKind>,
+) -> Result<Vec<String>, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    Ok(composer.reserve(&kinds))
+}
+
+pub async fn remove_composer_attachment(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.remove_attachment(&id).await
+}
+
+pub fn dismiss_composer_rejection(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.dismiss(&id);
+    Ok(())
 }
 
 #[cfg(test)]

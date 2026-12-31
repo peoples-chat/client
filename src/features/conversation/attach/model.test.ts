@@ -97,6 +97,7 @@ describe("adding", () => {
     expect(refused?.name).toBe("setup.exe");
     expect(rejectionText(refused ?? { reason: { type: "unreadable" } })).toBe("That file type is not supported.");
     attach.dismiss(refused?.id ?? "");
+    await pass();
     expect(attach.state().rejections).toEqual([]);
 
     const again = attach.add([new File(["MZ"], "setup.exe", { type: "application/x-msdownload" })], "dropped");
@@ -259,7 +260,8 @@ describe("what the Mac's picker is still copying", () => {
 
   test("shows a tile for each at once, which its file takes the place of", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     expect(attach.state().staging.map(({ kind, copying, name }) => [kind, copying, name])).toEqual([
       ["image", true, null],
       ["video", true, null],
@@ -268,8 +270,8 @@ describe("what the Mac's picker is still copying", () => {
     const adding = attach.add(await photoAndVideo(backend), "picked", ids);
     await pass();
     expect(attach.state().staging.map(({ name, copying }) => [name, copying])).toEqual([
-      ["IMG_0001.jpg", undefined],
-      ["IMG_0002.mov", undefined],
+      ["IMG_0001.jpg", false],
+      ["IMG_0002.mov", false],
     ]);
     await settle();
     await adding;
@@ -279,7 +281,8 @@ describe("what the Mac's picker is still copying", () => {
 
   test("one pick is one tile each: the same answer a second time is not added", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["video"]);
+    const ids = await attach.reserve(["video"]);
+    await pass();
     const [, video] = await photoAndVideo(backend);
     // A second copy of the same video, as a second delivery would make it.
     const picker = backend.photosPicker;
@@ -298,8 +301,10 @@ describe("what the Mac's picker is still copying", () => {
 
   test("a tile taken out while its file is copied goes at once, and its file is deleted when it comes", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     await attach.remove(ids[1] ?? "");
+    await pass();
     expect(attach.state().staging.map(({ kind }) => kind)).toEqual(["image"]);
     const adding = attach.add(await photoAndVideo(backend), "picked", ids);
     await settle();
@@ -310,9 +315,11 @@ describe("what the Mac's picker is still copying", () => {
 
   test("nothing came, or fewer than were chosen: the tiles go", async () => {
     const { attach, composer, backend } = await onMac();
-    attach.unreserve(attach.reserve(["video"]));
+    attach.unreserve(await attach.reserve(["video"]));
+    await pass();
     expect(attach.state().staging).toEqual([]);
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     const [image] = await photoAndVideo(backend);
     const adding = attach.add(image ? [image] : [], "picked", ids);
     await settle();

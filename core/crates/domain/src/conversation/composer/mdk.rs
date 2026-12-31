@@ -21,11 +21,16 @@ use crate::{
     conversation::{
         SelectedMessageDraft,
         content::Delivery,
+        messages::MessageDraftAttachmentInput,
         timeline::{TimelineMessageRecord, timeline_record},
     },
     door::WeakCore,
     error::CommandError,
     ipc::U64Text,
+    media::write::{
+        DraftAttachmentRequest, DraftAttachmentStaging, TransferProgress,
+        limits::{self, MediaUploadLimits},
+    },
     runtime::RuntimePhase,
     scope::AccountScope,
     subscriptions::OpenError,
@@ -152,6 +157,58 @@ impl Drafts for MdkDrafts {
         media_write::send_draft_media(&core, self.scope_id, revision, ids, new_name(), new_name())
             .await
             .map(drop)
+    }
+
+    fn limits(&self) -> MediaUploadLimits {
+        limits::LIMITS
+    }
+
+    async fn stage(
+        &self,
+        revision: U64Text,
+        request: DraftAttachmentRequest,
+        transfer_id: String,
+    ) -> Result<DraftAttachmentStaging, OpenError> {
+        let core = self.core()?;
+        media_write::stage_draft_attachment(&core, self.scope_id, revision, request, transfer_id)
+            .await
+    }
+
+    async fn progress(&self, transfer_id: String) -> Option<TransferProgress> {
+        let core = self.core().ok()?;
+        media_write::draft_transfer_progress(&core, self.scope_id, transfer_id)
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn cancel(&self, transfer_id: String) {
+        if let Ok(core) = self.core() {
+            let _ = media_write::cancel_draft_transfer(&core, self.scope_id, transfer_id).await;
+        }
+    }
+
+    async fn remove(
+        &self,
+        revision: U64Text,
+        content: String,
+        reply_to: Option<String>,
+        ids: Vec<String>,
+    ) -> Result<SelectedMessageDraft, OpenError> {
+        let core = self.core()?;
+        let removed = ids
+            .into_iter()
+            .map(|id| MessageDraftAttachmentInput::Removed { id })
+            .collect();
+        messages::save_message_draft_inputs_if_revision(
+            &core,
+            self.scope_id,
+            revision,
+            content,
+            reply_to,
+            removed,
+        )
+        .await
     }
 }
 

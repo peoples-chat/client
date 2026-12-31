@@ -3,12 +3,22 @@
 // whitenoise-ios/whitenoise-iosTests/ComposerModelTests.swift and ConversationDraftStoreTests.swift.
 //! A composer over a draft store and an outbox in memory, in paused time.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use nostr::prelude::{Keys, ToBech32};
 
-use super::*;
-use crate::{chats::list::EpochMs, conversation::SelectedMessageDraftContent};
+use super::{attach::PROGRESS_EVERY, *};
+use crate::{
+    chats::list::EpochMs,
+    conversation::SelectedMessageDraftContent,
+    media::write::{
+        admission::{AttachmentCandidate, RejectionReason},
+        kinds::MediaAttachmentKind,
+        limits::LIMITS,
+        prepare::{AttachmentRefusal, AttachmentSource},
+        quality::MediaQuality,
+    },
+};
 
 /// MDK's draft of the chat: its revision and what it holds.
 #[derive(Default)]
@@ -24,6 +34,12 @@ struct Store {
     members: Vec<MentionMember>,
     /// How long a read takes.
     slow: Duration,
+    /// How long a file takes to come into the draft, and the copies under way and cancelled.
+    staging_takes: Duration,
+    copying: HashSet<String>,
+    cancelled: HashSet<String>,
+    refusing_files: VecDeque<AttachmentRefusal>,
+    removes: u32,
 }
 
 #[derive(Clone, Default)]
@@ -66,11 +82,13 @@ impl Fake {
     }
 }
 
+/// A picture, or sound when its id begins with "sound".
 fn attachment(id: &str) -> SelectedMessageDraftAttachment {
+    let sound = id.starts_with("sound");
     SelectedMessageDraftAttachment {
         id: id.to_owned(),
-        file_name: "a.jpg".to_owned(),
-        media_type: "image/jpeg".to_owned(),
+        file_name: if sound { "a.m4a" } else { "a.jpg" }.to_owned(),
+        media_type: if sound { "audio/mp4" } else { "image/jpeg" }.to_owned(),
         plaintext_size: 1,
         dim: None,
         thumbhash: None,
@@ -169,6 +187,90 @@ impl Drafts for Fake {
         store.draft = (!kept.is_empty()).then(|| (String::new(), None, kept));
         store.sent.push((text, reply, ids));
         Ok(())
+    }
+
+    fn limits(&self) -> MediaUploadLimits {
+        LIMITS
+    }
+
+    async fn stage(
+        &self,
+        revision: U64Text,
+        request: DraftAttachmentRequest,
+        transfer_id: String,
+    ) -> Result<DraftAttachmentStaging, OpenError> {
+        let takes = {
+            let mut store = self.with();
+            store.copying.insert(transfer_id.clone());
+            store.staging_takes
+        };
+        tokio::time::sleep(takes).await;
+        let mut store = self.with();
+        store.copying.remove(&transfer_id);
+        if store.cancelled.contains(&transfer_id) {
+            return Ok(DraftAttachmentStaging::Cancelled);
+        }
+        if let Some(refusal) = store.refusing_files.pop_front() {
+            return Ok(DraftAttachmentStaging::Refused { refusal });
+        }
+        if revision.0 != store.revision {
+            return Err(conflict());
+        }
+        let sound = request
+            .media_type
+            .is_some_and(|media_type| media_type.starts_with("audio/"));
+        let id = if sound {
+            format!("sound-{}", request.attachment_id)
+        } else {
+            request.attachment_id
+        };
+        store.revision += 1;
+        let (content, reply, mut files) = store.draft.take().unwrap_or_default();
+        files.push(id);
+        store.draft = Some((content, reply, files));
+        Ok(DraftAttachmentStaging::Staged {
+            draft: Self::selected(&store),
+        })
+    }
+
+    async fn progress(&self, transfer_id: String) -> Option<TransferProgress> {
+        self.with()
+            .copying
+            .contains(&transfer_id)
+            .then_some(TransferProgress {
+                processed_bytes: 1,
+                fraction: Some(0.5),
+            })
+    }
+
+    async fn cancel(&self, transfer_id: String) {
+        self.with().cancelled.insert(transfer_id);
+    }
+
+    async fn remove(
+        &self,
+        revision: U64Text,
+        content: String,
+        reply_to: Option<String>,
+        ids: Vec<String>,
+    ) -> Result<SelectedMessageDraft, OpenError> {
+        let mut store = self.with();
+        if revision.0 != store.revision {
+            return Err(conflict());
+        }
+        store.revision += 1;
+        store.removes += 1;
+        let files: Vec<String> = store
+            .draft
+            .take()
+            .map(|(_, _, files)| files)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| !ids.contains(id))
+            .collect();
+        store.draft = (!content.is_empty() || reply_to.is_some() || !files.is_empty())
+            .then_some((content, reply_to, files));
+        Ok(Self::selected(&store))
     }
 }
 
@@ -649,4 +751,231 @@ async fn a_change_of_the_draft_has_what_was_typed_and_nothing_else_changes_it_me
     assert!(!composer.state().conflicted);
     // A lease that is not known ends nothing.
     composer.end_change(lease).await;
+}
+
+fn picture(size: u64) -> AttachmentCandidate {
+    AttachmentCandidate {
+        name: Some("cat.jpg".to_owned()),
+        media_type: "image/jpeg".to_owned(),
+        size,
+    }
+}
+
+fn sound() -> AttachmentCandidate {
+    AttachmentCandidate {
+        name: Some("song.m4a".to_owned()),
+        media_type: "audio/mp4".to_owned(),
+        size: 1000,
+    }
+}
+
+fn bytes() -> AttachmentSource {
+    AttachmentSource::Bytes {
+        base64: "AA==".to_owned(),
+    }
+}
+
+fn draft_files(fake: &Fake) -> Vec<String> {
+    fake.with()
+        .draft
+        .as_ref()
+        .map(|(_, _, files)| files.clone())
+        .unwrap_or_default()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_that_fits_gets_a_tile_and_one_too_large_is_refused_before_it_is_read() {
+    let fake = Fake::default();
+    let composer = open(&fake).await;
+    let answers = composer.add(
+        &[picture(1000), picture(LIMITS.max_image_source_bytes + 1)],
+        false,
+        &[],
+    );
+    assert!(answers[0].is_some());
+    assert_eq!(answers[1], None);
+    let state = composer.state();
+    assert_eq!(state.staging.len(), 1);
+    assert_eq!(state.staging[0].id, answers[0].clone().expect("tile"));
+    assert_eq!(state.staging[0].name.as_deref(), Some("cat.jpg"));
+    assert_eq!(state.rejections.len(), 1);
+    assert_eq!(
+        state.rejections[0].reason,
+        RejectionReason::TooLarge {
+            limit_bytes: LIMITS.max_image_source_bytes
+        }
+    );
+    assert_eq!(state.room, LIMITS.max_attachment_count - 1);
+
+    composer.add(&[picture(1000)], false, &[]);
+    assert!(composer.state().rejections.is_empty(), "files added again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_staged_file_takes_its_tile_s_place_in_the_draft() {
+    let fake = Fake::default();
+    fake.with().staging_takes = Duration::from_secs(1);
+    let composer = open(&fake).await;
+    let mut page = Page(0);
+    page.text(&composer, "look");
+    let id = composer.add(&[picture(1000)], false, &[])[0]
+        .clone()
+        .expect("tile");
+    let staging = {
+        let composer = composer.clone();
+        let id = id.clone();
+        tokio::spawn(async move { composer.stage(&id, bytes(), MediaQuality::Standard).await })
+    };
+    pass(PROGRESS_EVERY).await;
+    assert_eq!(composer.state().staging[0].progress, Some(0.5));
+    assert_eq!(
+        fake.saved(),
+        Some(("look".to_owned(), None)),
+        "what is typed is saved first"
+    );
+    pass(Duration::from_secs(1)).await;
+    staging.await.expect("staged");
+    let state = composer.state();
+    assert!(state.staging.is_empty());
+    assert_eq!(state.attachments.len(), 1);
+    assert_eq!(draft_files(&fake), vec![state.attachments[0].id.clone()]);
+    let name = &state.attachments[0].id;
+    assert_eq!(
+        (name.len(), name.as_bytes()[14], name.matches('-').count()),
+        (36, b'4', 4),
+        "a UUID, as White Noise names them"
+    );
+    assert_eq!(state.text, "look");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_file_stays_beside_the_others_until_it_is_dismissed() {
+    let fake = Fake::default();
+    fake.with()
+        .refusing_files
+        .push_back(AttachmentRefusal::UnsupportedImage);
+    let composer = open(&fake).await;
+    let id = composer.add(&[picture(1000)], false, &[])[0]
+        .clone()
+        .expect("tile");
+    composer.stage(&id, bytes(), MediaQuality::Standard).await;
+    let state = composer.state();
+    assert!(state.staging.is_empty());
+    assert!(state.attachments.is_empty());
+    assert_eq!(
+        state.rejections[0].reason,
+        RejectionReason::Refused {
+            refusal: AttachmentRefusal::UnsupportedImage
+        }
+    );
+    composer.dismiss(&state.rejections[0].id);
+    assert!(composer.state().rejections.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_taken_out_on_its_way_in_is_cancelled_and_not_added() {
+    let fake = Fake::default();
+    fake.with().staging_takes = Duration::from_secs(1);
+    let composer = open(&fake).await;
+    let id = composer.add(&[picture(1000)], false, &[])[0]
+        .clone()
+        .expect("tile");
+    let staging = {
+        let composer = composer.clone();
+        let id = id.clone();
+        tokio::spawn(async move { composer.stage(&id, bytes(), MediaQuality::Standard).await })
+    };
+    pass(Duration::from_millis(100)).await;
+    composer.remove_attachment(&id).await.expect("removed");
+    pass(Duration::from_secs(1)).await;
+    staging.await.expect("staged");
+    let state = composer.state();
+    assert!(state.staging.is_empty());
+    assert!(state.attachments.is_empty());
+    assert!(state.rejections.is_empty(), "a cancel is not a refusal");
+    assert!(draft_files(&fake).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_attachment_of_the_draft_is_taken_out_and_the_text_stays() {
+    let fake = Fake::default();
+    fake.with().draft = Some((
+        "hi".to_owned(),
+        None,
+        vec!["one".to_owned(), "two".to_owned()],
+    ));
+    let composer = open(&fake).await;
+    composer.remove_attachment("one").await.expect("removed");
+    pass(Duration::ZERO).await;
+    assert_eq!(draft_files(&fake), vec!["two".to_owned()]);
+    let state = composer.state();
+    assert_eq!(state.attachments.len(), 1);
+    assert_eq!(state.text, "hi");
+    assert_eq!(state.room, LIMITS.max_attachment_count - 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_sound_takes_the_place_of_the_text_and_of_the_earlier_sound() {
+    let fake = Fake::default();
+    fake.with().draft = Some((
+        "words".to_owned(),
+        Some("cd".to_owned()),
+        vec!["sound-old".to_owned(), "picture".to_owned()],
+    ));
+    let composer = open(&fake).await;
+    let revision = composer.state().text_revision;
+    let id = composer.add(&[sound()], false, &[])[0]
+        .clone()
+        .expect("tile");
+    let state = composer.state();
+    assert_eq!(state.text, "", "the page empties its field");
+    assert_eq!(state.text_revision, revision + 1);
+    composer.stage(&id, bytes(), MediaQuality::Standard).await;
+    pass(SAVE_DELAY).await;
+    let files = draft_files(&fake);
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0], "picture");
+    assert!(files[1].starts_with("sound-") && files[1] != "sound-old");
+    let (content, reply, _) = fake.with().draft.clone().expect("draft");
+    assert_eq!(content, "");
+    assert_eq!(reply.as_deref(), Some("cd"), "the answer stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_picker_s_tiles_show_at_once_and_the_files_take_their_place() {
+    let fake = Fake::default();
+    let composer = open(&fake).await;
+    let reserved = composer.reserve(&[MediaAttachmentKind::Video, MediaAttachmentKind::Image]);
+    let state = composer.state();
+    assert_eq!(state.staging.len(), 2);
+    assert!(
+        state
+            .staging
+            .iter()
+            .all(|tile| tile.copying && tile.name.is_none())
+    );
+    assert_eq!(state.staging[0].kind, MediaAttachmentKind::Video);
+
+    composer
+        .remove_attachment(&reserved[1])
+        .await
+        .expect("removed");
+    let answers = composer.add(&[picture(10), picture(20)], false, &reserved);
+    assert!(answers[0].is_some());
+    assert_eq!(answers[1], None, "its tile was taken out meanwhile");
+    let state = composer.state();
+    assert_eq!(state.staging.len(), 1);
+    assert!(!state.staging[0].copying);
+    assert!(state.rejections.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_media_message_s_send_ends_the_refusals() {
+    let fake = Fake::default();
+    fake.with().draft = Some((String::new(), None, vec!["one".to_owned()]));
+    let composer = open(&fake).await;
+    composer.add(&[picture(LIMITS.max_image_source_bytes + 1)], false, &[]);
+    assert_eq!(composer.state().rejections.len(), 1);
+    assert!(composer.send(1).await.expect("sent"));
+    assert!(composer.state().rejections.is_empty());
 }

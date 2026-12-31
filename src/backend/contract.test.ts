@@ -36,6 +36,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["castPollVote"],
   },
   {
+    why: "#756 (core split P4.12a): the core's composer measures what is added against the limits (media/write/admission.rs)",
+    names: ["mediaUploadLimits"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

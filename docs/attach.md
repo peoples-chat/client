@@ -6,9 +6,8 @@ and what the tray shows while the files are added and sent. The commands under i
 | File | What it holds |
 | --- | --- |
 | `options.ts` | What + offers and in which order, as White Noise's `ComposerAttachmentOption` |
-| `admission.ts` | What is refused before a file is read: count, size, nothing in it, too much together |
-| `model.ts` | One conversation's attachments: adding, refusing, removing, sending. One per composer |
-| `rejection.ts` | The sentences of a refusal |
+| `model.ts` | One conversation's attachments as the core's composer keeps them: adding, removing, sending. One per composer |
+| `rejection.ts`, `limit.ts` | The sentences of a refusal, and a limit as the user reads it |
 | `preview.ts` | A picture's tile, read from MDK's draft |
 | `AttachButton.tsx` | + : a sheet of options on a phone, a menu on a desktop, a note where media cannot be sent |
 | `Tray.tsx` | The tiles: picture, video, sound, file; on their way in; refused; uploading; failed |
@@ -39,6 +38,8 @@ screen is touched (`phone`), Files always.
 - Refused before reading, with the Mac's sentences: more than 10 in a message, an empty file, a picture above 50 MiB, anything
   else above 512 MiB, and together more than MDK's 900 MiB (a picture counts as the 10 MiB it can become). Files from the web
   view come as bytes, so here anything above 50 MiB is too large. What the back end refuses has White Noise's sentence too.
+  The core decides it and keeps the tiles and the refusals (`core/crates/domain/src/conversation/composer/attach.rs`); the
+  page reads a file only once the core gave it a tile.
 - A refused file stays in the tray, in red, until it is dismissed, files are added again, or the message is sent.
 - A pasted file is attached and the text field gets nothing; text is pasted as text. A picture pasted as such is a "Pasted image".
 - Files dropped anywhere on the conversation are attached; while they are over it, it says so.

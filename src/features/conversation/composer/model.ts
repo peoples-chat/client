@@ -5,12 +5,14 @@
 // saves the draft, keeps who is mentioned and sends. The field's text is the page's, for each keystroke; every change goes
 // to the core with a sequence, and what the core says back is shown once it has all of them.
 import type {
+  AttachmentRejection,
   Backend,
   ComposerEdit,
   ComposerState as Kept,
   MentionMember,
   SelectedMessageDraft,
   SelectedMessageDraftAttachment,
+  StagingTile,
 } from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
@@ -32,6 +34,11 @@ export interface ComposerState {
   attachments: readonly SelectedMessageDraftAttachment[];
   /** Who can be mentioned, by the names the account knows them by; empty while they are not known. */
   members: readonly MentionMember[];
+  /** The files on their way into the draft, and those refused, as the core keeps them (`attach.rs`). */
+  staging: readonly StagingTile[];
+  rejections: readonly AttachmentRejection[];
+  /** How many more the message can take, at least one: what the photo picker is opened for. */
+  room: number;
 }
 
 /**
@@ -40,13 +47,7 @@ export interface ComposerState {
  */
 export type ComposerOutline = Omit<ComposerState, "text">;
 
-const outlineOf = ({ replyTo, draft, conflicted, attachments, members }: ComposerState): ComposerOutline => ({
-  replyTo,
-  draft,
-  conflicted,
-  attachments,
-  members,
-});
+const outlineOf = ({ text: _, ...outline }: ComposerState): ComposerOutline => outline;
 
 const sameOutline = (a: ComposerOutline, b: ComposerOutline) =>
   (Object.keys(a) as (keyof ComposerOutline)[]).every((key) => a[key] === b[key]);
@@ -86,7 +87,17 @@ export interface ComposerOptions {
 
 export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions) {
   const { commands } = backend;
-  let state: ComposerState = { text: "", replyTo: null, draft: "loading", conflicted: false, attachments: none, members: none };
+  let state: ComposerState = {
+    text: "",
+    replyTo: null,
+    draft: "loading",
+    conflicted: false,
+    attachments: none,
+    members: none,
+    staging: none,
+    rejections: none,
+    room: 1,
+  };
   let outline = outlineOf(state);
   /** What the core said last. */
   let core: Kept | null = null;
@@ -148,6 +159,9 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       conflicted: next.conflicted,
       attachments: taken ? none : steady(state.attachments, next.attachments),
       members: steady(state.members, next.members ?? none),
+      staging: steady(state.staging, next.staging),
+      rejections: taken ? none : steady(state.rejections, next.rejections),
+      room: next.room,
     });
   }
 
@@ -157,6 +171,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
   }
 
   return {
+    groupIdHex,
     state: () => state,
     /** The same object until something but the text changes. */
     outline: () => outline,
@@ -210,7 +225,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       told = sequence;
       taken = state.attachments.length > 0;
       const before = { text: state.text, replyTo: state.replyTo };
-      set({ text: "", replyTo: null, attachments: taken ? none : state.attachments });
+      set({ text: "", replyTo: null, attachments: taken ? none : state.attachments, rejections: taken ? none : state.rejections });
       void queued(async () => {
         try {
           if (await unwrap(commands.sendComposer(scopeId, groupIdHex, String(sequence)))) {
@@ -264,6 +279,8 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     },
     /** The draft's revision as known, for reading its attachments. */
     revision: () => core?.revision ?? null,
+    /** Tells the core something after the changes told before, as `files` that empty the text for sound. */
+    inTurn: <T>(work: () => Promise<T>): Promise<T> => queued(work),
 
     /** Ends a conflict: the composer's text is saved over the other one, or the other one is shown. */
     async resolveConflict(keepsOwn: boolean): Promise<void> {

@@ -63,8 +63,8 @@ redact!(ChooseOutcome);
 const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "svg",
 ];
-/// Films (`UTType.movie`).
-const MOVIE_EXTENSIONS: &[&str] = &["mov", "mp4", "m4v"];
+/// Films (`UTType.movie`). A file of one of these names, without a type, is taken as a video (`admission.rs`).
+pub(crate) const MOVIE_EXTENSIONS: &[&str] = &["mov", "mp4", "m4v"];
 /// Sound (`UTType.audio`).
 const AUDIO_EXTENSIONS: &[&str] = &["m4a", "mp3", "wav", "aac"];
 
