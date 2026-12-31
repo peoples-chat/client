@@ -151,6 +151,7 @@ fn poll() -> PollProjection {
         poll_type: PollType::MultipleChoice,
         participants: 2,
         local_selection: Vec::new(),
+        pending_selection: None,
         creator: "a".to_owned(),
         ends_at: None,
         open: true,

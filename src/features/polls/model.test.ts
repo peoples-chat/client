@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-macTests/PollTests.swift (the view model)
+// What a press votes for, and the vote on its way, are the core's; here, the fake's as the core has them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Commands, CommandError } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
@@ -30,13 +31,16 @@ async function open({ poll = fakePoll(), overrides = {} as Partial<Commands>, se
   const conversation = createConversationWindow({ backend, scopeId, groupIdHex });
   conversation.start();
   const place = { canSend: true };
-  const messages = () => conversation.state().window?.messages ?? [];
-  const model = createPollModel({ backend, scopeId, groupIdHex, messages, canSend: () => place.canSend });
-  conversation.subscribe(() => model.observe(messages()));
+  const model = createPollModel({ backend, scopeId, groupIdHex, canSend: () => place.canSend });
   await pass();
-  const shown = () => messages().find(({ timeline }) => timeline.messageIdHex === id)?.timeline.poll;
+  const shown = () => conversation.state().window?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline.poll;
   const cast = () => backend.calls("castPollVote").map((call) => call[3]);
-  return { backend, scopeId, groupIdHex, id, model, place, shown, cast, pending: () => model.pending().get(id) };
+  /** The vote on its way, as the window shows it. */
+  const pending = async () => {
+    await pass();
+    return shown()?.pendingSelection ?? null;
+  };
+  return { backend, scopeId, groupIdHex, id, model, place, shown, cast, pending };
 }
 
 /** Votes that answer when the test says so. */
@@ -54,14 +58,13 @@ describe("a vote", () => {
     const { backend, model, id, pending, shown, cast } = await open({ poll: fakePoll({ pollType: "multipleChoice" }) });
     const gate = backend.hold("castPollVote");
     const voted = model.vote(id, "1");
-    expect(pending()).toEqual(["1"]);
+    expect(await pending()).toEqual(["1"]);
     expect(shown()?.localSelection).toEqual([]);
     gate.release();
     await voted;
-    await pass();
     expect(cast()).toEqual([["1"]]);
+    expect(await pending()).toBeNull();
     expect(shown()?.localSelection).toEqual(["1"]);
-    expect(pending()).toBeUndefined();
   });
 
   it("builds on the one under way", async () => {
@@ -69,6 +72,7 @@ describe("a vote", () => {
     const { model, id, cast } = await open({ poll: fakePoll({ pollType: "multipleChoice" }), overrides });
     void model.vote(id, "0");
     void model.vote(id, "2");
+    await pass();
     expect(cast()).toEqual([["0"], ["0", "2"]]);
   });
 
@@ -80,10 +84,10 @@ describe("a vote", () => {
     await pass();
     answers[0]?.(busy);
     await older;
-    expect(pending()).toEqual(["1"]);
+    expect(await pending()).toEqual(["1"]);
     answers[1]?.(busy);
     await newer;
-    expect(pending()).toBeUndefined();
+    expect(await pending()).toBeNull();
   });
 
   it("that fails leaves the one before, which may still be counted", async () => {
@@ -94,31 +98,31 @@ describe("a vote", () => {
     await pass();
     answers[1]?.(busy);
     await newer;
-    expect(pending()).toEqual(["0"]);
+    expect(await pending()).toEqual(["0"]);
     answers[0]?.();
     await older;
-    expect(pending()).toEqual(["0"]);
+    expect(await pending()).toEqual(["0"]);
   });
 
-  it("back to what is counted ends, though no row says so", async () => {
+  it("back to what is counted shows what is counted", async () => {
     const { answers, overrides } = heldVotes();
-    const { model, id, pending } = await open({ poll: fakePoll({ localSelection: ["0"], participants: 1 }), overrides });
+    const { model, id, pending, cast } = await open({ poll: fakePoll({ localSelection: ["0"], participants: 1 }), overrides });
     const away = model.vote(id, "1");
+    expect(await pending()).toEqual(["1"]);
     const back = model.vote(id, "0");
-    await pass();
+    expect(await pending()).toBeNull();
     answers[0]?.(busy);
-    await away;
-    expect(pending()).toEqual(["0"]);
     answers[1]?.();
-    await back;
-    expect(pending()).toBeUndefined();
+    await Promise.all([away, back]);
+    expect(await pending()).toBeNull();
+    expect(cast()).toEqual([["1"], ["0"]]);
   });
 
   it("that fails is said", async () => {
     const { backend, model, id, pending } = await open({ poll: fakePoll({ localSelection: ["0"], participants: 1 }) });
     backend.fail("castPollVote", busy);
     await model.vote(id, "1");
-    expect(pending()).toBeUndefined();
+    expect(await pending()).toBeNull();
     expect(toasts.active()).toMatchObject({ style: "error", title: "Vote failed", diagnostic: "AccountWorkerBusy" });
   });
 
@@ -137,15 +141,17 @@ describe("a vote", () => {
       expect(closed.cast()).toEqual([]);
     }
     const left = await open();
+    await left.model.vote("00".repeat(32), "0");
     left.place.canSend = false;
     await left.model.vote(left.id, "0");
-    await left.model.vote("00", "0");
     expect(left.cast()).toEqual([]);
+    expect(left.backend.calls("voteInPoll")).toHaveLength(1);
   });
 
-  it("for what is chosen already sends nothing", async () => {
+  it("for what is chosen already, or for no option of the poll, sends nothing", async () => {
     const { model, id, cast } = await open({ poll: fakePoll({ localSelection: ["0"], participants: 1 }) });
     await model.vote(id, "0");
+    await model.vote(id, "9");
     expect(cast()).toEqual([]);
   });
 });

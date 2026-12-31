@@ -317,3 +317,92 @@ fn the_totals_count_what_is_on_its_way() {
     );
     assert_eq!(changed.items[2].reactors, vec![OWN.to_owned()]);
 }
+
+// Votes in a poll, after whitenoise-mac/whitenoise-macTests/PollTests.swift (the view model) and the page's tests of
+// src/features/polls/model.ts before they moved.
+
+fn poll_row(selection: &[&str]) -> app::TimelineMessageRecord {
+    let mut row = row("When?", false, None);
+    row.poll = Some(
+        serde_json::from_value(json!({
+            "question": "When?",
+            "options": [],
+            "poll_type": "single_choice",
+            "participants": 0,
+            "local_selection": selection,
+            "creator": OWN,
+            "ends_at": null,
+            "open": true,
+        }))
+        .expect("a poll"),
+    );
+    row
+}
+
+fn ids(all: &[&str]) -> Vec<String> {
+    all.iter().map(|id| (*id).to_owned()).collect()
+}
+
+/// What a window shows of the vote, after it laid what is on its way over `row`.
+fn shown_vote(pending: &PendingActions, row: &app::TimelineMessageRecord) -> Option<Vec<String>> {
+    pending.applied(row, &mut references(Vec::new()), OWN);
+    pending.vote_of(ID)
+}
+
+#[test]
+fn a_vote_shows_until_the_row_has_it() {
+    let pending = PendingActions::default();
+    let number = pending.begin_vote(CHAT, ID, ids(&["1"]));
+    assert_eq!(shown_vote(&pending, &poll_row(&[])), Some(ids(&["1"])));
+    pending.end_vote(CHAT, ID, number, false);
+    assert_eq!(shown_vote(&pending, &poll_row(&[])), Some(ids(&["1"])));
+    assert_eq!(shown_vote(&pending, &poll_row(&["1"])), None);
+    assert!(pending.lock().is_empty());
+}
+
+#[test]
+fn the_newest_vote_shows_and_a_refused_one_leaves_the_one_before() {
+    let pending = PendingActions::default();
+    let older = pending.begin_vote(CHAT, ID, ids(&["0"]));
+    let newer = pending.begin_vote(CHAT, ID, ids(&["1"]));
+    assert_eq!(pending.vote_of(ID), Some(ids(&["1"])));
+    pending.end_vote(CHAT, ID, newer, true);
+    assert_eq!(pending.vote_of(ID), Some(ids(&["0"])));
+    // It may still be counted: it shows until the row has it.
+    pending.end_vote(CHAT, ID, older, false);
+    assert_eq!(shown_vote(&pending, &poll_row(&[])), Some(ids(&["0"])));
+}
+
+#[test]
+fn nothing_is_left_when_all_are_refused() {
+    let pending = PendingActions::default();
+    let older = pending.begin_vote(CHAT, ID, ids(&["0"]));
+    let newer = pending.begin_vote(CHAT, ID, ids(&["1"]));
+    pending.end_vote(CHAT, ID, older, true);
+    assert_eq!(pending.vote_of(ID), Some(ids(&["1"])));
+    pending.end_vote(CHAT, ID, newer, true);
+    assert_eq!(pending.vote_of(ID), None);
+    assert!(pending.lock().is_empty());
+}
+
+#[test]
+fn a_vote_back_to_what_is_counted_ends_once_a_window_shows_the_row() {
+    let pending = PendingActions::default();
+    let away = pending.begin_vote(CHAT, ID, ids(&["1"]));
+    let back = pending.begin_vote(CHAT, ID, ids(&["0"]));
+    pending.end_vote(CHAT, ID, away, true);
+    pending.end_vote(CHAT, ID, back, false);
+    // MDK's row had it all along: no row of it comes, and the window shows the row again for the change.
+    assert_eq!(shown_vote(&pending, &poll_row(&["0"])), None);
+}
+
+#[test]
+fn a_taken_vote_ends_those_before_it() {
+    let pending = PendingActions::default();
+    let older = pending.begin_vote(CHAT, ID, ids(&["0"]));
+    let newer = pending.begin_vote(CHAT, ID, ids(&["1"]));
+    pending.end_vote(CHAT, ID, newer, false);
+    // The older one, refused after, takes nothing back.
+    pending.end_vote(CHAT, ID, older, true);
+    assert_eq!(pending.vote_of(ID), Some(ids(&["1"])));
+}

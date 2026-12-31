@@ -18,6 +18,7 @@ They take the scope's id and fail with an `OpenError`, as those in [messages.md]
 | `retryGroupConvergence(scopeId, groupIdHex)` | Publishes what is pending, without a new message |
 | `createPoll(scopeId, groupIdHex, question, options, pollType, endsAt, messageTags)` | Asks a group |
 | `castPollVote(scopeId, groupIdHex, pollEventIdHex, optionIds)` | Votes, or replaces the vote |
+| `voteInPoll(scopeId, groupIdHex, pollEventIdHex, optionId)` | A press on an option: votes with it, or takes it in or out of the vote. Nothing where it changes nothing |
 | `updateMessageRetention(scopeId, groupIdHex, disappearingMessageSecs)` | Sets the group's timer; 0 is off. A change of the group, so only an admin can |
 | `messageReactions(scopeId, groupIdHex, messageIdHex)` | Everybody who reacted |
 | `openReactionDetails(scopeId, groupIdHex, messageIdHex, channel)` | Everybody who reacted, by emoji, kept current: a subscription |
@@ -67,6 +68,13 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
 such as a reply's `e`: at most 32 with the poll's own (`option`, `polltype`, `endsAt`, `response`), which they cannot be. A vote
 has at least one option, and one only in a `singleChoice` poll. The app cannot take a vote back (MDK can since v0.20.0; not offered yet). All of this is `Runtime`
 when it is wrong. A poll's tally is on its message; `pollVotes` has blocked people too, since the tally counts them.
+
+`voteInPoll` is what the screen asks (`conversation/polls/choice.rs`): in a `singleChoice` poll the option, in a
+`multipleChoice` one the vote with the option taken in or out, from the newest vote on its way or else what MDK counted, in
+the poll's order. Nothing is sent when that is the vote already, or none, or the message is no poll the account can vote
+in (`actions.vote`). The vote is the row's `pendingSelection` from then until MDK's row counts it, as an edit is laid over
+the rows (`conversation/mutations/pending.rs`); a vote that is refused goes, and the newest of the others is shown. A
+closed poll shows none.
 
 ## Disappearing messages
 

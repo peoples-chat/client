@@ -86,11 +86,46 @@ export function replyOf(replyTo: string | null) {
   return replyTo === null || replyTo.trim() === "" ? null : parsedId(replyTo);
 }
 
+/** As the core's `choice::toggled`: what a press on an option votes for; null when it changes nothing. */
+function toggled(current: readonly string[], optionId: string, { pollType, options }: PollProjection): string[] | null {
+  const order = options.map(({ id }) => id);
+  if (!order.includes(optionId)) return null;
+  if (pollType === "singleChoice") return current.length === 1 && current[0] === optionId ? null : [optionId];
+  const selected = new Set(current);
+  if (!selected.delete(optionId)) selected.add(optionId);
+  const next = order.filter((id) => selected.has(id));
+  return next.length > 0 ? next : null;
+}
+
+/** As the core's `choice::same`. */
+const same = (a: readonly string[] | null, b: readonly string[] | null) =>
+  a === null || b === null ? a === b : a.length === b.length && a.every((id) => b.includes(id));
+
 export const polls = ((context: FakeContext) => {
   const { conversations, safety, subscriptions } = context;
   const { inChat } = scopedCommands(context);
   /** The open votes sheets, and what asks each for more. */
   const sheets = new Map<string, () => void>();
+  /**
+   * The votes on their way by account and poll, the oldest first, as the core's `PendingActions` has them
+   * (mutations/pending.rs): the newest is the row's `pendingSelection` until the row counts it.
+   */
+  const votesOnTheWay = new Map<string, { number: number; selection: string[] }[]>();
+  let numbered = 0;
+
+  function showVote(accountIdHex: string, group: string, id: string) {
+    const key = `${accountIdHex} ${id}`;
+    const poll = conversations.of(accountIdHex, group)?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline.poll;
+    if (!poll) return;
+    let newest = votesOnTheWay.get(key)?.at(-1)?.selection ?? null;
+    if (same(newest, poll.localSelection)) {
+      votesOnTheWay.delete(key);
+      newest = null;
+    }
+    if (!same(poll.pendingSelection ?? null, newest)) {
+      conversations.changeMessage(accountIdHex, group, id, { timeline: { poll: { ...poll, pendingSelection: newest } } });
+    }
+  }
 
   return {
     async createPoll(
@@ -126,12 +161,43 @@ export const polls = ((context: FakeContext) => {
               creator: accountIdHex,
               endsAt,
               open: true,
+              pendingSelection: null,
             },
           },
         });
         conversations.publish(accountIdHex, group, id);
         return ok(summaryOf(id));
       });
+    },
+
+    async voteInPoll(scopeId: string, groupIdHex: string, pollEventIdHex: string, optionId: string) {
+      const id = parsedId(pollEventIdHex);
+      if (typeof id !== "string") return refused(id);
+      type Begun = { accountIdHex: string; group: string; number: number; selection: string[] } | null;
+      const begun = inChat<Begun>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        const row = known?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline;
+        const poll = row?.poll;
+        const over = poll?.endsAt !== null && poll?.endsAt !== undefined && Date.now() / 1000 > poll.endsAt;
+        if (!row || row.deleted || !poll || !row.actions.vote || over) return ok(null);
+        const key = `${accountIdHex} ${id}`;
+        const selection = toggled(votesOnTheWay.get(key)?.at(-1)?.selection ?? poll.localSelection, optionId, poll);
+        if (!selection) return ok(null);
+        numbered += 1;
+        votesOnTheWay.set(key, [...(votesOnTheWay.get(key) ?? []), { number: numbered, selection }]);
+        showVote(accountIdHex, group, id);
+        return ok({ accountIdHex, group, number: numbered, selection });
+      });
+      if (begun.status === "error") return begun;
+      if (begun.data === null) return ok(null);
+      const { accountIdHex, group, number, selection } = begun.data;
+      const sent = await context.commands().castPollVote(scopeId, groupIdHex, id, selection);
+      // Refused, the newest of the others is shown; taken, the older ones are over.
+      const key = `${accountIdHex} ${id}`;
+      const left = (votesOnTheWay.get(key) ?? []).filter(({ number: one }) => (sent.status === "error" ? one !== number : one >= number));
+      if (left.length > 0) votesOnTheWay.set(key, left);
+      else votesOnTheWay.delete(key);
+      showVote(accountIdHex, group, id);
+      return sent.status === "error" ? sent : ok(null);
     },
 
     async castPollVote(scopeId: string, groupIdHex: string, pollEventIdHex: string, optionIds: string[]) {

@@ -80,7 +80,9 @@ function closedOnTime(message: ConversationMessage, nowMs: number): Conversation
   const { timeline } = message;
   const { poll } = timeline;
   if (!poll?.open || poll.endsAt === null || nowMs < (poll.endsAt + 1) * 1000) return message;
-  return { ...message, timeline: { ...timeline, poll: { ...poll, open: false }, actions: { ...timeline.actions, vote: false } } };
+  // A poll that closed takes no vote: one on its way is not shown (window.rs).
+  const closed = { ...poll, open: false, pendingSelection: null };
+  return { ...message, timeline: { ...timeline, poll: closed, actions: { ...timeline.actions, vote: false } } };
 }
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });

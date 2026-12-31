@@ -14,14 +14,12 @@ import { footerText, fraction, optionState, pollText } from "./rules";
 
 export function PollCard({
   poll,
-  pending,
   members = null,
   onVote,
   onViewVotes,
 }: {
+  /** With the account's vote on its way, `pendingSelection`. */
   poll: PollProjection;
-  /** A vote on its way. */
-  pending: readonly string[] | null;
   /** How many people are in the group, with the user; null until that is known. */
   members?: number | null;
   /** Without it the account cannot vote here: the message's `vote`, where the account can send. */
@@ -49,14 +47,14 @@ export function PollCard({
               option={option}
               places={everyone}
               share={fraction(option.votes, poll.participants)}
-              {...optionState(option.id, poll, pending, open)}
+              {...optionState(option.id, poll, open)}
               onVote={open && onVote ? () => onVote(option.id) : undefined}
             />
           </li>
         ))}
       </ul>
       <p className="poll-footer" data-testid="poll-footer">
-        {open && pending && (
+        {open && poll.pendingSelection && (
           <span className="poll-sending" role="status" data-testid="poll-sending">
             <Spinner size={14} />
             <span className="ui-visually-hidden">{t("polls.sending")}</span>

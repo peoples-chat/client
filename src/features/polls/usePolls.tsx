@@ -3,7 +3,7 @@
 // MessageMediaViews.swift (ConversationMessageRow: who can vote) and ComposerAttachmentMenu.swift, and
 // whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (when the sheet closes)
 // The polls of an open conversation, for the screen. See docs/polls.md.
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PollProjection, TimelineMessageRecord } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
@@ -45,28 +45,15 @@ export function usePolls(options: PollsOptions): Polls {
   const { composing, scopeId, accountIdHex, groupIdHex, editing = false, onSent } = options;
   const t = useT();
   const backend = useBackend();
-  const { conversation } = composing.open;
   const canSend = composing.availability?.canSend ?? false;
   const latest = useRef({ composing, canSend });
   useLayoutEffect(() => {
     latest.current = { composing, canSend };
   });
   const model = useMemo(
-    () =>
-      createPollModel({
-        backend,
-        scopeId,
-        groupIdHex,
-        messages: () => conversation.state().window?.messages ?? [],
-        canSend: () => latest.current.canSend,
-      }),
-    [backend, scopeId, groupIdHex, conversation],
+    () => createPollModel({ backend, scopeId, groupIdHex, canSend: () => latest.current.canSend }),
+    [backend, scopeId, groupIdHex],
   );
-  const pending = useSyncExternalStore(model.subscribe, model.pending);
-  const messages = composing.open.state.window?.messages;
-  useEffect(() => {
-    if (messages) model.observe(messages);
-  }, [model, messages]);
 
   const [open, setOpen] = useState<Open | null>(null);
   // Another conversation starts with none of this.
@@ -99,7 +86,6 @@ export function usePolls(options: PollsOptions): Polls {
         <PollCard
           poll={row.poll}
           members={composing.open.state.window?.header.memberCount ?? null}
-          pending={pending.get(row.messageIdHex) ?? null}
           onVote={canSend && row.actions.vote ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
           onViewVotes={offersVotes(row) ? () => showVotes(row) : undefined}
         />

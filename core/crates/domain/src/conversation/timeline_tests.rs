@@ -263,6 +263,7 @@ fn a_poll_keeps_its_tally_and_this_accounts_vote() {
             "creator": "alice",
             "endsAt": 9,
             "open": true,
+            "pendingSelection": null,
         })
     );
     assert_eq!(

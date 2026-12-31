@@ -49,6 +49,9 @@ pub struct PollProjection {
     pub participants: u32,
     /// What this account voted for.
     pub local_selection: Vec<String>,
+    /// What the account voted for since, on its way until MDK shows it (`voteInPoll`, conversation/mutations/pending.rs).
+    /// Only a window's rows have it.
+    pub pending_selection: Option<Vec<String>>,
     pub creator: String,
     #[specta(type = Option<u32>)]
     pub ends_at: Option<u64>,
@@ -72,6 +75,7 @@ impl From<app::PollProjection> for PollProjection {
             poll_type: value.poll_type.into(),
             participants: count(value.participants),
             local_selection: value.local_selection,
+            pending_selection: None,
             creator: value.creator,
             ends_at: value.ends_at,
             open: value.open,

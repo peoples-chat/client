@@ -125,6 +125,7 @@ mod tests {
             poll_type: PollType::SingleChoice,
             participants: 0,
             local_selection: Vec::new(),
+            pending_selection: None,
             creator: String::new(),
             ends_at,
             open,

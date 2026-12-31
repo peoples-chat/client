@@ -8,6 +8,7 @@ use specta::Type;
 
 use crate::{conversation::PollType, ipc::redact};
 
+pub mod choice;
 pub mod clock;
 pub mod draft;
 pub mod votes;

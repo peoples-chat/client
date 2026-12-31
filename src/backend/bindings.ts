@@ -1250,6 +1250,13 @@ export const commands = {
 	/**  Votes in an open poll, or replaces what the account voted for. At least one option; only one of a `singleChoice` poll. */
 	castPollVote: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, optionIds: string[], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("cast_poll_vote", { scopeId, groupIdHex, pollEventIdHex, optionIds }, options)),
 	/**
+	 *  A press on an option of an open poll: in a poll of one choice the account votes for it, in one of several it takes
+	 *  it in or out of its vote, from what the poll shows with the account's votes on their way. Nothing when nothing would
+	 *  be chosen then, or the message is no poll the account can vote in. The vote shows on the window's row as
+	 *  `pendingSelection` until MDK's row has it, and goes when MDK refuses it.
+	 */
+	voteInPoll: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, optionId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("vote_in_poll", { scopeId, groupIdHex, pollEventIdHex, optionId }, options)),
+	/**
 	 *  Who votes for what, 1 to 100 votes. For more, both `after` fields come from the last vote there is. Blocked people are in
 	 *  it, since the tally counts them. Nothing for a message that is hidden, deleted or no poll.
 	 */
@@ -8007,6 +8014,11 @@ export type PollProjection_Deserialize = {
 	participants: number,
 	/**  What this account voted for. */
 	localSelection: string[],
+	/**
+	 *  What the account voted for since, on its way until MDK shows it (`voteInPoll`, conversation/mutations/pending.rs).
+	 *  Only a window's rows have it.
+	 */
+	pendingSelection?: string[] | null,
 	creator: string,
 	endsAt?: number | null,
 	open: boolean,
@@ -8019,6 +8031,11 @@ export type PollProjection_Serialize = {
 	participants: number,
 	/**  What this account voted for. */
 	localSelection: string[],
+	/**
+	 *  What the account voted for since, on its way until MDK shows it (`voteInPoll`, conversation/mutations/pending.rs).
+	 *  Only a window's rows have it.
+	 */
+	pendingSelection: string[] | null,
 	creator: string,
 	endsAt: number | null,
 	open: boolean,

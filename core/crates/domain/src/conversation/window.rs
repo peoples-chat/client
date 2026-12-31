@@ -612,7 +612,7 @@ redact!(ConversationWindowUpdate);
 
 /// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, whether the
 /// quote it has is of somebody blocked, and is left out, its place in the threads (`replies`, `threaded`), and whether
-/// its poll closed since MDK read it, and what it has as a message on its way.
+/// its poll closed since MDK read it, what it has as a message on its way, and the account's vote on its way.
 type Shown = (
     presentation::ConversationMessageReferences,
     Option<MessageRadio>,
@@ -622,6 +622,7 @@ type Shown = (
     bool,
     Option<OutgoingRow>,
     Option<Delivery>,
+    Option<Vec<String>>,
 );
 
 /// Where a row of a window comes from: MDK's page or the radio, in their order, then the messages on their way.
@@ -805,6 +806,7 @@ impl ConversationDiff {
             .collect();
         for placed in placed {
             let mut on_its_way = None;
+            let mut vote = None;
             let (row, trusted, references, call) = match placed {
                 Placed::Outgoing(index) => {
                     let item = &outgoing[index];
@@ -834,6 +836,7 @@ impl ConversationDiff {
                     let row = pending
                         .applied(&page.messages[index], &mut references, &self.own)
                         .map_or(Cow::Borrowed(&page.messages[index]), Cow::Owned);
+                    vote = pending.vote_of(&row.message_id_hex);
                     (row, trusted, references, call)
                 }
                 Placed::Slot(Slot::Radio(index)) => {
@@ -872,8 +875,10 @@ impl ConversationDiff {
                 .is_none()
                 .then(|| retries.shown(&id, timeline.delivery))
                 .flatten();
+            // A poll that closed takes no vote.
+            let vote = vote.filter(|_| !closed);
             let shown = (
-                references, mark, call, unquoted, thread, closed, on_its_way, retried,
+                references, mark, call, unquoted, thread, closed, on_its_way, retried, vote,
             );
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
@@ -884,6 +889,9 @@ impl ConversationDiff {
                 if let Some(poll) = timeline.poll.as_mut().filter(|_| closed) {
                     poll.open = false;
                     timeline.actions.vote = false;
+                }
+                if let Some(poll) = timeline.poll.as_mut() {
+                    poll.pending_selection.clone_from(&shown.8);
                 }
                 if let Some(outgoing) = &shown.6 {
                     timeline.media = outgoing.media();

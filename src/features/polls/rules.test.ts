@@ -16,35 +16,19 @@ import {
   pollText,
   refusedFor,
   submissionOf,
-  toggledSelection,
   withoutOption,
   withOption,
 } from "./rules";
 
-describe("choosing", () => {
-  it("replaces a single choice, and ignores the one there is", () => {
-    const poll = fakePoll();
-    expect(toggledSelection([], "1", poll)).toEqual(["1"]);
-    expect(toggledSelection(["1"], "2", poll)).toEqual(["2"]);
-    expect(toggledSelection(["1"], "1", poll)).toBeNull();
-  });
-
-  it("adds and takes out in the options' order, but never the last one", () => {
-    const poll = fakePoll({ pollType: "multipleChoice" });
-    expect(toggledSelection(["2"], "0", poll)).toEqual(["0", "2"]);
-    expect(toggledSelection(["0", "2"], "2", poll)).toEqual(["0"]);
-    expect(toggledSelection(["0"], "0", poll)).toBeNull();
-  });
-
-  it("knows the poll's options only", () => expect(toggledSelection([], "9", fakePoll())).toBeNull());
-
+describe("an option", () => {
   it("shows what is counted, and what a vote on its way changes", () => {
-    const poll = fakePoll({ localSelection: ["0"] });
-    expect(optionState("0", poll, null, true)).toEqual({ selected: true, changing: false });
-    expect(optionState("0", poll, ["1"], true)).toEqual({ selected: true, changing: true });
-    expect(optionState("1", poll, ["1"], true)).toEqual({ selected: false, changing: true });
-    expect(optionState("2", poll, ["1"], true)).toEqual({ selected: false, changing: false });
-    expect(optionState("1", poll, ["1"], false)).toEqual({ selected: false, changing: false });
+    const counted = fakePoll({ localSelection: ["0"] });
+    const poll = fakePoll({ localSelection: ["0"], pendingSelection: ["1"] });
+    expect(optionState("0", counted, true)).toEqual({ selected: true, changing: false });
+    expect(optionState("0", poll, true)).toEqual({ selected: true, changing: true });
+    expect(optionState("1", poll, true)).toEqual({ selected: false, changing: true });
+    expect(optionState("2", poll, true)).toEqual({ selected: false, changing: false });
+    expect(optionState("1", poll, false)).toEqual({ selected: false, changing: false });
   });
 });
 

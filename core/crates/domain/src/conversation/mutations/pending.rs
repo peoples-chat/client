@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (editMessage,
-// deleteMessageForEveryone, performReaction: what shows before MDK answers, and is taken back when it refuses)
+// deleteMessageForEveryone, performReaction: what shows before MDK answers, and is taken back when it refuses) and
+// whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationViewModel.swift (votePoll, discardFailedPollVote,
+// clearProjectedPollSelections)
 //! What the account did to messages and MDK's rows do not show yet: an edit, a deletion for everyone, reactions added or
-//! taken back. The windows lay it over MDK's rows, as they lay a retry over them, until the rows show it; a refusal takes
-//! back only what it changed.
+//! taken back, a vote in a poll. The windows lay it over MDK's rows, as they lay a retry over them, until the rows show it;
+//! a refusal takes back only what it changed.
 
 use std::{
     collections::{BTreeSet, HashMap},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use marmot_app as app;
 use marmot_app::conversation_presentation as presentation;
 use tokio::sync::broadcast;
+
+use crate::conversation::polls::choice::same;
 
 /// An edit on its way.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +60,8 @@ struct Pending {
     reactions: ReactionChange,
     /// The reactions asked for and not answered.
     running: Vec<ReactionOperation>,
+    /// The votes in a poll that were not refused and MDK's row does not show, the oldest first: the newest is shown.
+    votes: Vec<(u64, Vec<String>)>,
 }
 
 impl Pending {
@@ -61,6 +70,7 @@ impl Pending {
             && self.edit.is_none()
             && self.reactions.is_empty()
             && self.running.is_empty()
+            && self.votes.is_empty()
     }
 }
 
@@ -75,6 +85,8 @@ pub struct ReactionBegun {
 pub struct PendingActions {
     by_message: Mutex<HashMap<String, Pending>>,
     changes: broadcast::Sender<String>,
+    /// The last vote's number.
+    votes: AtomicU64,
 }
 
 impl Default for PendingActions {
@@ -89,6 +101,7 @@ impl PendingActions {
         Self {
             by_message: Mutex::default(),
             changes,
+            votes: AtomicU64::new(0),
         }
     }
 
@@ -204,6 +217,31 @@ impl PendingActions {
         });
     }
 
+    /// A vote in the poll `id` is on its way: it is shown until MDK's row shows it. Answers its number.
+    pub fn begin_vote(&self, chat: &str, id: &str, selection: Vec<String>) -> u64 {
+        let number = self.votes.fetch_add(1, Ordering::Relaxed) + 1;
+        self.change(chat, id, |pending| pending.votes.push((number, selection)));
+        number
+    }
+
+    /// Ends a vote. Refused, the newest of the others is shown, or MDK's row. Taken, the older ones are over.
+    pub fn end_vote(&self, chat: &str, id: &str, number: u64, refused: bool) {
+        self.change(chat, id, |pending| {
+            if refused {
+                pending.votes.retain(|(one, _)| *one != number);
+            } else {
+                pending.votes.retain(|(one, _)| *one >= number);
+            }
+        });
+    }
+
+    /// The account's vote in a poll on its way, as it is shown: the newest.
+    pub fn vote_of(&self, id: &str) -> Option<Vec<String>> {
+        let all = self.lock();
+        let (_, newest) = all.get(&id.to_ascii_lowercase())?.votes.last()?;
+        Some(newest.clone())
+    }
+
     /// The account's reactions to a message with those on their way: `own` is what MDK says it has.
     pub fn own_reactions(&self, id: &str, mut own: BTreeSet<String>) -> BTreeSet<String> {
         let all = self.lock();
@@ -245,6 +283,15 @@ impl PendingActions {
         let pending = all.get_mut(&id)?;
         if pending.deleting && row.deleted {
             pending.deleting = false;
+        }
+        // The row shows the newest vote: it and those before it are over.
+        let shows_vote = pending.votes.last().is_some_and(|(_, newest)| {
+            row.poll
+                .as_ref()
+                .is_some_and(|poll| same(&poll.local_selection, newest))
+        });
+        if shows_vote {
+            pending.votes.clear();
         }
         let latest = row
             .edit

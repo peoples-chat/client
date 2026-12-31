@@ -6,33 +6,13 @@ import { commandErrorOf, type PollIssue, type PollProjection, type PollType, typ
 import type { MessageKey, Translate } from "../../i18n";
 import { messageBody } from "../conversation/messages/sanitize";
 
-/**
- * The selection that pressing an option makes; null when it changes nothing. MDK v0.19.0 takes no empty one, so a vote can be
- * changed and not taken back.
- */
-export function toggledSelection(
-  current: readonly string[],
-  optionId: string,
-  { pollType, options }: Pick<PollProjection, "pollType" | "options">,
-): string[] | null {
-  const order = options.map(({ id }) => id);
-  if (!order.includes(optionId)) return null;
-  if (pollType === "singleChoice") return current.length === 1 && current[0] === optionId ? null : [optionId];
-  const selected = new Set(current);
-  if (!selected.delete(optionId)) selected.add(optionId);
-  const next = order.filter((id) => selected.has(id));
-  return next.length > 0 ? next : null;
-}
-
-export const sameSelection = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
-
 /** The share of the voters who chose an option. */
 export const fraction = (votes: number, participants: number) => (participants > 0 ? Math.min(1, votes / participants) : 0);
 
-/** What an option shows: what MDK counted, and whether a vote on its way changes that. */
-export function optionState(optionId: string, poll: PollProjection, pending: readonly string[] | null, open: boolean) {
+/** What an option shows: what MDK counted, and whether the account's vote on its way (the core's) changes that. */
+export function optionState(optionId: string, poll: PollProjection, open: boolean) {
   const selected = poll.localSelection.includes(optionId);
+  const pending = poll.pendingSelection ?? null;
   return { selected, changing: open && pending !== null && pending.includes(optionId) !== selected };
 }
 

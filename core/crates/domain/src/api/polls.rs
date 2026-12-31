@@ -7,10 +7,11 @@ use std::sync::Arc;
 use super::messages::{for_user, local, message_id, reply_tags};
 use crate::{
     Core,
+    conversation::timeline_record,
     ids::group_id_from_hex,
     messages::newest_second,
     polls::{
-        draft,
+        choice, draft,
         votes::{self, VotesChanges, VotesCommands},
     },
     subscriptions::{Opening, SubscriptionId},
@@ -40,6 +41,13 @@ crate::api! { $ polls as polls_api;
     /// Votes in an open poll, or replaces what the account voted for. At least one option; only one of a `singleChoice` poll.
     async fn cast_poll_vote(core, scope_id: U64Text, group_id_hex: String, poll_event_id_hex: String,
         option_ids: Vec<String>) -> Result<SendSummary, OpenError>;
+
+    /// A press on an option of an open poll: in a poll of one choice the account votes for it, in one of several it takes
+    /// it in or out of its vote, from what the poll shows with the account's votes on their way. Nothing when nothing would
+    /// be chosen then, or the message is no poll the account can vote in. The vote shows on the window's row as
+    /// `pendingSelection` until MDK's row has it, and goes when MDK refuses it.
+    async fn vote_in_poll(core, scope_id: U64Text, group_id_hex: String, poll_event_id_hex: String, option_id: String)
+        -> Result<(), OpenError>;
 
     /// Who votes for what, 1 to 100 votes. For more, both `after` fields come from the last vote there is. Blocked people are in
     /// it, since the tally counts them. Nothing for a message that is hidden, deleted or no poll.
@@ -134,6 +142,43 @@ pub async fn create_poll(
         )
     });
     Ok(sent.await?.into())
+}
+
+pub async fn vote_in_poll(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    poll_event_id_hex: String,
+    option_id: String,
+) -> Result<(), OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let poll = message_id(poll_event_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let own = scope.account().account_id_hex.clone();
+    let row = {
+        let (chat, poll) = (chat.clone(), poll.clone());
+        local(core.runtime(), &scope, move |open, account| {
+            open.runtime.timeline_message(account, &chat, &poll)
+        })
+        .await?
+    };
+    let Some(record) = row.map(|row| timeline_record(&row, Some(&own))) else {
+        return Ok(());
+    };
+    let Some(projection) = record.poll.filter(|_| record.actions.vote) else {
+        return Ok(());
+    };
+    let pending = scope.outbox().pending();
+    let current = pending
+        .vote_of(&poll)
+        .unwrap_or_else(|| projection.local_selection.clone());
+    let Some(selection) = choice::toggled(&current, &option_id, &projection) else {
+        return Ok(());
+    };
+    let number = pending.begin_vote(&chat, &poll, selection.clone());
+    let sent = cast_poll_vote(core, scope_id, group_id_hex, poll.clone(), selection).await;
+    pending.end_vote(&chat, &poll, number, sent.is_err());
+    sent.map(drop)
 }
 
 pub async fn cast_poll_vote(

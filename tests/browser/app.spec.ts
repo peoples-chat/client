@@ -284,6 +284,7 @@ test.describe("a conversation in the app", () => {
               creator: sender ?? "",
               endsAt: null,
               open: true,
+              pendingSelection: null,
               options: ["Dune", "Emma"].map((label, index) => ({ id: String(index), label, votes: 0 })),
             },
           },

@@ -9,7 +9,7 @@ const person = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const [self, ana, ben, carla] = [person(0), person(1), person(2), person(3)];
 
 export function fakePoll(poll: Partial<Omit<PollProjection, "options">> & { options?: string[] } = {}): PollProjection {
-  const { options = ["Tacos", "Ramen", "Pizza"], ...rest } = poll;
+  const { options = ["Tacos", "Ramen", "Pizza"], pendingSelection = null, ...rest } = poll;
   return {
     question: "Where should we have lunch on Friday?",
     pollType: "singleChoice",
@@ -19,6 +19,7 @@ export function fakePoll(poll: Partial<Omit<PollProjection, "options">> & { opti
     endsAt: null,
     open: true,
     ...rest,
+    pendingSelection,
     options: options.map((label, index) => ({ id: String(index), label, votes: 0 })),
   };
 }

@@ -1111,3 +1111,69 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
     }
     kit.owner.shut_down().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_on_an_option_votes_and_shows_on_the_window_until_mdk_has_it() {
+    let kit = Kit::new(0).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let several = PollType::MultipleChoice;
+    let id = sent_one(
+        kit.poll("When?", &["Today", "Tomorrow"], several, None, None)
+            .await,
+    );
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["actions"]["vote"] == true
+    })
+    .await;
+    let press = async |option: &str| {
+        vote_in_poll(
+            kit.core(),
+            kit.id(),
+            kit.group_hex(),
+            id.to_uppercase(),
+            option.to_owned(),
+        )
+        .await
+    };
+    let shown = |row: &Value| {
+        (
+            row["timeline"]["poll"]["localSelection"].clone(),
+            row["timeline"]["poll"]["pendingSelection"].clone(),
+        )
+    };
+
+    press("0").await.expect("voted");
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["localSelection"] == json!(["0"])
+        })
+        .await;
+    // Once MDK's row has it, nothing is on its way.
+    let row = if row["timeline"]["poll"]["pendingSelection"].is_null() {
+        row
+    } else {
+        kit.row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["pendingSelection"].is_null()
+        })
+        .await
+    };
+    assert_eq!(shown(&row), (json!(["0"]), Value::Null));
+
+    // Several are taken in, in the poll's order; taking out the last one is no vote.
+    press("1").await.expect("voted");
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["poll"]["localSelection"] == json!(["0", "1"])
+    })
+    .await;
+    press("0").await.expect("voted");
+    press("1").await.expect("nothing");
+    press("9").await.expect("nothing");
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["localSelection"] == json!(["1"])
+                && row["timeline"]["poll"]["pendingSelection"].is_null()
+        })
+        .await;
+    assert_eq!(row["timeline"]["poll"]["options"][1]["votes"], 1);
+    kit.owner.shut_down().await;
+}

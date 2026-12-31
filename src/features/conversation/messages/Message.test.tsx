@@ -655,7 +655,7 @@ describe("lines and cards", () => {
 
   it("show what is left of a message as other features draw it", async () => {
     const parts: MessageParts = { attachments: () => <b>a picture</b>, poll: () => <b>a poll</b>, sticker: () => <b>a sticker</b> };
-    const poll = { question: "Tea?", options: [], pollType: "singleChoice" as const, participants: 0, localSelection: [], creator: "", endsAt: null, open: true };
+    const poll = { question: "Tea?", options: [], pollType: "singleChoice" as const, participants: 0, localSelection: [], creator: "", endsAt: null, open: true, pendingSelection: null };
     const sticker = { packCoordinate: "", shortcode: "", plaintextSha256: "" };
     const events = [...stateMessages().slice(-1), said({ kind: 1068, poll }), said({ sticker })];
     await show(events, { parts });
