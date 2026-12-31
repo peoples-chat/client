@@ -712,7 +712,7 @@ export const commands = {
 	 *  send it with `sendMessageDraftWithUploads` and the same revision. `transferId` follows and cancels it.
 	 */
 	uploadDraftAttachments: (scopeId: U64Text, revision: U64Text, attachmentIds: string[], transferId: string, options?: InvokeOptions) => typedError<DraftAttachmentUpload_Serialize, OpenError>(__TAURI_INVOKE("upload_draft_attachments", { scopeId, revision, attachmentIds, transferId }, options)),
-	/**  Sends the draft with its uploaded attachments and clears it, as `sendMessageDraftWithClientToken` does without them. */
+	/**  Sends the draft with its uploaded attachments and clears it, as `sendOutgoingText` sends a text without them. */
 	sendMessageDraftWithUploads: (scopeId: U64Text, revision: U64Text, uploadId: U64Text, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_message_draft_with_uploads", { scopeId, revision, uploadId, clientToken }, options)),
 	/**  Forgets an upload that will not be sent, as when the draft changed. One that is not known is no error. */
 	releaseDraftUpload: (scopeId: U64Text, uploadId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("release_draft_upload", { scopeId, uploadId }, options)),
@@ -736,7 +736,15 @@ export const commands = {
 	 *  when it was sent or failed.
 	 */
 	sendDraftMedia: (scopeId: U64Text, revision: U64Text, attachmentIds: string[], outgoingId: string, clientToken: string, options?: InvokeOptions) => typedError<SentDraftMedia_Serialize, OpenError>(__TAURI_INVOKE("send_draft_media", { scopeId, revision, attachmentIds, outgoingId, clientToken }, options)),
-	/**  The chat's media messages on their way: sending, failed, and those just sent, in the order they were sent in. */
+	/**
+	 *  Sends a text behind the screen, as `sendDraftMedia` sends attachments: it is in the account's outbox from now on and
+	 *  admitted there, after the chat's messages before it, as an answer to `replyToMessageIdHex` when that is given. The
+	 *  text is as it is sent, with the keys of who is mentioned. Answers at once with the message (`outgoingId`, a name of the
+	 *  front end's). `MessageTooLong` when it is longer than `limits` allows, `GroupSendQueueFull` when the chat has as many
+	 *  messages on their way as it may: nothing is sent then. `outgoingMediaChanged` tells when it was sent or failed.
+	 */
+	sendOutgoingText: (scopeId: U64Text, groupIdHex: string, text: string, replyToMessageIdHex: string | null, outgoingId: string, clientToken: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize, OpenError>(__TAURI_INVOKE("send_outgoing_text", { scopeId, groupIdHex, text, replyToMessageIdHex, outgoingId, clientToken }, options)),
+	/**  The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in. */
 	outgoingMedia: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize[], OpenError>(__TAURI_INVOKE("outgoing_media", { scopeId, groupIdHex }, options)),
 	/**
 	 *  Sends a failed message again from its kept attachments, with a new `clientToken`. Null when there is no failed message
@@ -757,18 +765,11 @@ export const commands = {
 	 *  `imeta`.
 	 */
 	sendTextWithClientToken: (scopeId: U64Text, groupIdHex: string, text: string, tags: string[][], clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_text_with_client_token", { scopeId, groupIdHex, text, tags, clientToken }, options)),
-	/**  The same for an answer to a message. MDK makes its `e` and `q` tags and refuses them in `tags`. */
-	replyToMessageWithClientToken: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, text: string, tags: string[][], clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("reply_to_message_with_client_token", { scopeId, groupIdHex, targetMessageIdHex, text, tags, clientToken }, options)),
 	/**
 	 *  Edits a text or reply that was sent with a token, also before it is published. The edit has a token of its own. It does
 	 *  not inherit tags; MDK makes its `e` tag and those of the people mentioned.
 	 */
 	editLocalMessageWithClientToken: (scopeId: U64Text, groupIdHex: string, originalClientToken: string, content: string, tags: string[][], editClientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("edit_local_message_with_client_token", { scopeId, groupIdHex, originalClientToken, content, tags, editClientToken }, options)),
-	/**
-	 *  Sends the draft with this revision and clears it in the same step: do not clear it again. When another revision is the
-	 *  current one it is `MessageDraftRevisionConflict`, and nothing is sent.
-	 */
-	sendMessageDraftWithClientToken: (scopeId: U64Text, revision: U64Text, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_message_draft_with_client_token", { scopeId, revision, clientToken }, options)),
 	/**  How far a send got, also after a restart. None when this device knows no send with the token. */
 	localSendStatus: (scopeId: U64Text, groupIdHex: string, clientToken: string, options?: InvokeOptions) => typedError<LocalSendStatus | null, OpenError>(__TAURI_INVOKE("local_send_status", { scopeId, groupIdHex, clientToken }, options)),
 	/**
@@ -1495,7 +1496,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","PollRefused","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","RatchetTreeBlobUploadFailed","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","PassphraseTooShort","PollRefused","MessageTooLong","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","RadioChannel","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -3486,7 +3487,9 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them. */
 { code: "PassphraseTooShort"; minimum: number } | 
 /**  Ours: a new poll is not sent, and `issue` says what to change. */
-{ code: "PollRefused"; issue: PollIssue } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
+{ code: "PollRefused"; issue: PollIssue } | 
+/**  Ours: a text of more than `maximum` characters, as a reader counts them, is not sent. It is never shortened. */
+{ code: "MessageTooLong"; maximum: number } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
 /**  Prompt the user to reconnect their signer. */
 { code: "ExternalSignerUnavailable"; account: string } | 
 /**  The signer is for another account. Not retryable. */
@@ -5964,6 +5967,8 @@ export type Limits = {
 	/**  The fewest options a new poll has, and the most. */
 	pollOptionsMinimum: number,
 	pollOptionsMaximum: number,
+	/**  The most characters a message's text has, as a reader counts them, with the keys of who is mentioned. */
+	messageLengthMaximum: number,
 };
 
 export type LinkAction = LinkAction_Serialize | LinkAction_Deserialize;

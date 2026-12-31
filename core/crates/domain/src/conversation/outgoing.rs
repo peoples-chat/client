@@ -6,12 +6,17 @@
 //! row with their token is there. Each is a row of MDK's as it will be once it was admitted, and is converted as one; what
 //! only a message on its way has, its attachments as they will be sent and how far its upload is, comes beside it.
 
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use marmot_app::{self as app, conversation_presentation as presentation};
 use serde::Serialize;
 use specta::Type;
 use tokio::sync::{broadcast, broadcast::error::RecvError, watch};
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::media::{EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference};
 use crate::{
@@ -21,6 +26,18 @@ use crate::{
 
 /// How often a window reads the uploads of its messages on their way, as White Noise's progress store does.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+
+/// Characters of a text as a reader counts them (White Noise's `ContentSanitizer.maxMessageLength`). A longer one is
+/// refused with `MessageTooLong`, never shortened.
+pub const MAX_MESSAGE_LENGTH: usize = 8_000;
+/// The same, as the page is told it (`limits`) and `MessageTooLong` says it.
+pub const MAX_MESSAGE_LENGTH_U32: u32 = 8_000;
+
+/// Whether a text is short enough to be sent.
+pub fn admits_text(text: &str) -> bool {
+    // No character is shorter than one byte.
+    text.len() <= MAX_MESSAGE_LENGTH || text.graphemes(true).count() <= MAX_MESSAGE_LENGTH
+}
 
 /// The row id of a message on its way: no message of MDK's has it.
 pub fn row_id(outgoing_id: &str) -> String {
@@ -67,6 +84,45 @@ impl OutgoingRow {
                 },
             )
             .collect()
+    }
+}
+
+/// The messages on their way a window showed, by their outbox id, until it has MDK's row with their token. A window
+/// shows one that is sending or failed; one that was sent only while it is here, as MDK's row comes a moment after the
+/// outbox says sent. So a sent one whose row is gone (discarded, deleted for the account, expired), or further back than
+/// the page, or sent before the window opened, is not shown.
+#[derive(Default)]
+pub struct Awaiting(HashSet<String>);
+
+impl Awaiting {
+    /// The indexes in `outgoing` of those the window shows. `claimed` are the tokens of MDK's rows of the page; `at_end`
+    /// says whether the page reaches the newest message, without which none is shown.
+    pub fn shown(
+        &mut self,
+        outgoing: &[Outgoing],
+        claimed: &HashSet<&str>,
+        at_end: bool,
+    ) -> Vec<usize> {
+        self.0
+            .retain(|id| outgoing.iter().any(|item| &item.media.id == id));
+        let mut shown = Vec::new();
+        for (index, item) in outgoing.iter().enumerate() {
+            let media = &item.media;
+            if claimed.contains(media.client_token.as_str()) {
+                self.0.remove(&media.id);
+                continue;
+            }
+            if !at_end {
+                continue;
+            }
+            if media.state != OutgoingMediaState::Sent {
+                self.0.insert(media.id.clone());
+            }
+            if self.0.contains(&media.id) {
+                shown.push(index);
+            }
+        }
+        shown
     }
 }
 

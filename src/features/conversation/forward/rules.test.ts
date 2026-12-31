@@ -81,7 +81,7 @@ describe("a message", () => {
     expect(canForward(record({ kind: 1068 }))).toBe(false);
     expect(canForward(record({ kind: 7 }))).toBe(false);
     expect(canForward(record({ kind: 1210 }))).toBe(false);
-    expect(canForward(record({ messageIdHex: "pending:1" }))).toBe(false);
+    expect(canForward(record({ messageIdHex: "outgoing:1" }))).toBe(false);
   });
 
   it("does not forward the pictures of custom emoji in its text, which alone make nothing to forward", () => {

@@ -16,11 +16,12 @@ use super::messages::for_user;
 use crate::{
     Core,
     conversation::SelectedMessageDraft,
+    ids::{group_id_from_hex, optional_message_id_hex},
     ipc::redact,
     media::write::{
         chosen::allowed_extensions,
         flow, limits,
-        outbox::{MdkCourier, Outbox, OutgoingMediaChanged, send_draft},
+        outbox::{MdkCourier, Outbox, OutgoingMediaChanged, send_draft, text_manifest},
         prepare::StagingDirectory,
     },
     ports::{CoreEvent, OpenPanel},
@@ -66,7 +67,7 @@ crate::api! { $ media_write as media_write_api;
     async fn upload_draft_attachments(core, scope_id: U64Text, revision: U64Text, attachment_ids: Vec<String>,
         transfer_id: String) -> Result<DraftAttachmentUpload, OpenError>;
 
-    /// Sends the draft with its uploaded attachments and clears it, as `sendMessageDraftWithClientToken` does without them.
+    /// Sends the draft with its uploaded attachments and clears it, as `sendOutgoingText` sends a text without them.
     async fn send_message_draft_with_uploads(core, scope_id: U64Text, revision: U64Text, upload_id: U64Text,
         client_token: String) -> Result<LocalSendAcceptance, OpenError>;
 
@@ -94,7 +95,16 @@ crate::api! { $ media_write as media_write_api;
     async fn send_draft_media(core, scope_id: U64Text, revision: U64Text, attachment_ids: Vec<String>,
         outgoing_id: String, client_token: String) -> Result<SentDraftMedia, OpenError>;
 
-    /// The chat's media messages on their way: sending, failed, and those just sent, in the order they were sent in.
+    /// Sends a text behind the screen, as `sendDraftMedia` sends attachments: it is in the account's outbox from now on and
+    /// admitted there, after the chat's messages before it, as an answer to `replyToMessageIdHex` when that is given. The
+    /// text is as it is sent, with the keys of who is mentioned. Answers at once with the message (`outgoingId`, a name of the
+    /// front end's). `MessageTooLong` when it is longer than `limits` allows, `GroupSendQueueFull` when the chat has as many
+    /// messages on their way as it may: nothing is sent then. `outgoingMediaChanged` tells when it was sent or failed.
+    async fn send_outgoing_text(core, scope_id: U64Text, group_id_hex: String, text: String,
+        reply_to_message_id_hex: Option<String>, outgoing_id: String, client_token: String)
+        -> Result<OutgoingMedia, OpenError>;
+
+    /// The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in.
     async fn outgoing_media(core, scope_id: U64Text, group_id_hex: String) -> Result<Vec<OutgoingMedia>, OpenError>;
 
     /// Sends a failed message again from its kept attachments, with a new `clientToken`. Null when there is no failed message
@@ -281,6 +291,35 @@ pub async fn send_draft_media(
     )
     .await?;
     Ok(SentDraftMedia { outgoing, draft })
+}
+
+pub async fn send_outgoing_text(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    text: String,
+    reply_to_message_id_hex: Option<String>,
+    outgoing_id: String,
+    client_token: String,
+) -> Result<OutgoingMedia, OpenError> {
+    group_id_from_hex(&group_id_hex)?;
+    let reply_to = optional_message_id_hex(reply_to_message_id_hex)?;
+    token_fits(&client_token)?;
+    let sent_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let manifest = text_manifest(
+        outgoing_id,
+        group_id_hex,
+        client_token,
+        text,
+        reply_to,
+        sent_at,
+    )?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let open = OpenRuntime::clone(&lease);
+    drop(lease);
+    Ok(outbox_of(core, &scope, &open).add(manifest)?)
 }
 
 pub async fn outgoing_media(

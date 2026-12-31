@@ -19,9 +19,7 @@ events: what a command changes comes over the open windows.
 | Command | What it does |
 | --- | --- |
 | `sendTextWithClientToken(scopeId, groupIdHex, text, tags, clientToken)` | Sends text: `{ clientToken, messageIdHex }` |
-| `replyToMessageWithClientToken(scopeId, groupIdHex, targetMessageIdHex, text, tags, clientToken)` | Answers a message. Needs text |
 | `editLocalMessageWithClientToken(scopeId, groupIdHex, originalClientToken, content, tags, editClientToken)` | Edits a text or reply that was sent with a token, also before it is published. Needs text |
-| `sendMessageDraftWithClientToken(scopeId, revision, clientToken)` | Sends a draft and clears it in one step |
 | `localSendStatus(scopeId, groupIdHex, clientToken)` | `queued`, `engineOwned`, `completed` with its summary, `rejected`, or null for an unknown token |
 | `discardFailedSend(scopeId, groupIdHex, messageIdHex)` | Removes a failed send here: `discarded`, `stillSending` or `notFailedSend` |
 | `selectedMessageDraft(scopeId, groupIdHex)` | The draft with its revision. Unknown chat: `UnknownGroup` |
@@ -29,10 +27,14 @@ events: what a command changes comes over the open windows.
 | `clearMessageDraftIfRevision(scopeId, revision)` | Removes the draft |
 | `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
 
-The first four and `discardFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
+The first two and `discardFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
 `runtimeUnavailable` then: saving what is typed and marking what is seen can wait until the runtime runs, as on iOS.
 
 ## Sends
+
+The composer sends a text, an answer and what another feature made (a place, a person) through the account's outbox:
+`sendOutgoingText` in [uploads.md](uploads.md#sending-behind-the-screen-1080). The outbox admits it with MDK's
+`submit_tagged_text` or `submit_tagged_reply`, so what follows holds for it too.
 
 - A command answers once the message is stored on this device. It is in the conversation by then, with `clientToken`, so a
   screen can match it to the row it showed first. MDK publishes it by itself, also after a restart.
@@ -51,8 +53,8 @@ The first four and `discardFailedSend` are what the user asks for, and bring a s
 - `stillSending` from a discard: the engine may still publish it. The row stays; let the user try again in a moment.
 - `completionUnknown` in a summary: a relay may have the message. Show it as unresolved and do not send it again.
 - MDK makes the `p` tags of the people in the text (`@npub1…`, `nostr:npub1…`, `nostr:nprofile1…`), and a reply's `e` and
-  `q`. `tags` are for others, such as NIP-30 `emoji`: at most 64, of 16 KiB together, with a name, and no `imeta`. A reply
-  refuses `e` and `q` in them, an edit `e`. All of this is `Runtime`; nothing was sent.
+  `q`. `tags` are for others, such as NIP-30 `emoji`: at most 64, of 16 KiB together, with a name, and no `imeta`. An edit
+  refuses `e` in them. All of this is `Runtime`; nothing was sent.
 - MDK does not refuse a send in a chat whose invitation is not accepted. Ask the window's `capabilities.canSend` first.
 - A message's time is a whole second, which MDK takes from the clock when it admits the message, and MDK orders the
   messages of one second by their event id, which is chance. So an account's sends to a group never share a second
@@ -76,11 +78,10 @@ another one after each clear.
 - Save with the revision of the last answer, not with what a window showed later: White Noise iOS does not let live data move
   the revision behind an unchanged composer.
 - A composer that becomes empty clears the draft.
-- Sending a draft clears it when the message is stored, and only that draft: what was typed since stays. Do not clear it. Try
-  again with the same revision and token.
+- A send does not clear the draft: the composer, emptied by Send, saves the empty draft as it saves any change.
 - `mediaAttachments` names attachments the draft has: `retained` puts them first in that order, `removed` deletes them. One it
-  does not name stays. Attachments are added by the media commands, and a draft that has some cannot be sent before they
-  bring the uploads (`InvalidMessageDraft`).
+  does not name stays. Attachments are added by the media commands, and `sendDraftMedia` sends them
+  ([uploads.md](uploads.md)).
 
 ## Read state
 

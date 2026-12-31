@@ -268,11 +268,10 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 14054,
+  "fakeLines": 14082,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
-      "src/features/conversation/composer/optimistic.ts",
       "src/features/conversation/timeline/downArrow.ts",
       "src/features/media/fixtures.ts",
       "src/features/media/rules.ts"
@@ -283,12 +282,10 @@
       "src/features/search/text.ts"
     ],
     "errorDetails": [
-      "src/features/conversation/composer/sizeLimit.ts",
       "src/features/conversation/threads/rules.ts",
       "src/i18n/userFacingError.ts"
     ],
     "nostrKind": [
-      "src/features/conversation/composer/optimistic.ts",
       "src/features/conversation/messages/fixtures.ts",
       "src/features/polls/fixtures.ts",
       "src/features/search/text.ts"

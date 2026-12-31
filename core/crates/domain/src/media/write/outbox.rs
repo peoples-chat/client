@@ -4,11 +4,12 @@
 // OutgoingSendQueue.swift, over White Noise's MDK v0.19.0: crates/marmot-app/src/runtime/draft_files.rs
 // (open_message_draft_attachment_handoff), runtime/local_submissions.rs (upload_media_files_with_client_token,
 // submit_media_attachments, local_send_status)
-//! Media messages on their way (#1080). On Send the draft's attachments are copied out of the draft into files of the
+//! Messages on their way (#1080). On Send the draft's attachments are copied out of the draft into files of the
 //! outbox, the draft lets go of them and of its text, and the message is uploaded and admitted here, behind the screen: the
-//! composer is free at once. A message that failed stays, with its files, until it is sent again or discarded. What is on
-//! its way is written down beside its files, so a message the app quit on is there again, as failed, when the app opens.
-//! See docs/uploads.md.
+//! composer is free at once. A text goes the same way without files, so that a chat's messages are admitted in the order
+//! they were sent, whatever each waits for. A message that failed stays, with its files, until it is sent again or
+//! discarded. What is on its way is written down beside its files, so a message the app quit on is there again, as failed,
+//! when the app opens. See docs/uploads.md.
 
 use std::{
     collections::HashMap,
@@ -23,12 +24,18 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::JoinHandle;
 
-use crate::{error::CommandError, ipc::redact};
+use crate::{
+    conversation::outgoing::{MAX_MESSAGE_LENGTH_U32, admits_text},
+    error::CommandError,
+    ipc::redact,
+};
 
 /// The file beside a message's attachments that says what it is.
 const MANIFEST: &str = "message.json";
 /// Messages that were sent stay listed for a while, until the conversation shows MDK's row of each.
 const SENT_KEPT: usize = 32;
+/// How many of a chat's messages may be on their way at a time. One more is refused with `GroupSendQueueFull`.
+pub const ON_THE_WAY_MAXIMUM: usize = 200;
 
 /// An attachment of a message on its way: what the draft said of it.
 #[derive(Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -260,6 +267,7 @@ impl<C: Courier> Outbox<C> {
                     details: "an outgoing message needs a name of its own".to_owned(),
                 });
             }
+            room(&entries, &manifest.group_id_hex)?;
             let entry = Entry {
                 manifest: Manifest {
                     failed: false,
@@ -306,6 +314,9 @@ impl<C: Courier> Outbox<C> {
                 return Err(CommandError::Runtime {
                     details: "an outgoing message needs a name of its own".to_owned(),
                 });
+            }
+            if begun.is_none() {
+                room(&entries, &manifest.group_id_hex)?;
             }
             write_manifest(&self.folder(&id), &manifest);
             let entry = Entry {
@@ -481,6 +492,67 @@ impl<C: Courier> Outbox<C> {
     }
 }
 
+/// Whether the front end's name for a message can name its folder: up to 64 letters, digits and dashes.
+pub fn fits_as_name(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A text to send as it is, with what it answers, or why it is not sent: empty, or longer than a text may be.
+pub fn text_manifest(
+    id: String,
+    group_id_hex: String,
+    client_token: String,
+    text: String,
+    reply_to_message_id_hex: Option<String>,
+    sent_at: u64,
+) -> Result<Manifest, CommandError> {
+    if !fits_as_name(&id) {
+        return Err(CommandError::InvalidMessageDraft {
+            details: "an outgoing message needs a name of its own".to_owned(),
+        });
+    }
+    if text.trim().is_empty() {
+        return Err(CommandError::InvalidMessageDraft {
+            details: "a text message has text".to_owned(),
+        });
+    }
+    if !admits_text(&text) {
+        return Err(CommandError::MessageTooLong {
+            maximum: MAX_MESSAGE_LENGTH_U32,
+        });
+    }
+    Ok(manifest(
+        id,
+        group_id_hex.to_ascii_lowercase(),
+        client_token,
+        text,
+        reply_to_message_id_hex,
+        sent_at,
+        Vec::new(),
+    ))
+}
+
+/// Refuses a message when its chat has as many on their way as it may.
+fn room(entries: &[Entry], group_id_hex: &str) -> Result<(), CommandError> {
+    let waiting = entries
+        .iter()
+        .filter(|entry| {
+            entry.state == OutgoingMediaState::Sending
+                && entry
+                    .manifest
+                    .group_id_hex
+                    .eq_ignore_ascii_case(group_id_hex)
+        })
+        .count();
+    if waiting < ON_THE_WAY_MAXIMUM {
+        Ok(())
+    } else {
+        Err(CommandError::GroupSendQueueFull {
+            group_id_hex: group_id_hex.to_ascii_lowercase(),
+        })
+    }
+}
+
 fn read_manifests(dir: &Path) -> Vec<Manifest> {
     let Ok(folders) = fs::read_dir(dir) else {
         return Vec::new();
@@ -552,15 +624,17 @@ mod mdk {
     use crate::{
         conversation::SelectedMessageDraft,
         error::CommandError,
-        ids::group_id_from_hex,
+        ids::{group_id_from_hex, optional_message_id_hex},
         media::write::{flow::media_error, uploads::Phase},
         messages::newest_second,
+        radio,
         runtime::OpenRuntime,
         scope::AccountScope,
         subscriptions::OpenError,
     };
 
-    /// Carries a message to MDK: uploads its files, then admits it in the chat's order of sends.
+    /// Carries a message to MDK: uploads its files, then admits it in the chat's order of sends. One without files is a
+    /// text, as the composer sends it.
     pub struct MdkCourier {
         scope: Weak<AccountScope>,
         open: OpenRuntime,
@@ -575,6 +649,9 @@ mod mdk {
     impl Courier for MdkCourier {
         async fn deliver(&self, delivery: Delivery) -> Result<(), CommandError> {
             let scope = self.scope.upgrade().ok_or_else(closed)?;
+            if delivery.files.is_empty() {
+                return self.deliver_text(&scope, delivery).await;
+            }
             let uploads = scope.attachments().uploads.clone();
             uploads.bind(&scope);
             let sizes = delivery
@@ -665,6 +742,62 @@ mod mdk {
         }
     }
 
+    impl MdkCourier {
+        /// Admits a text, or an answer, in the chat's order of sends. A text alone can go by radio too.
+        async fn deliver_text(
+            &self,
+            scope: &Arc<AccountScope>,
+            delivery: Delivery,
+        ) -> Result<(), CommandError> {
+            let group = group_id_from_hex(&delivery.group_id_hex)?;
+            let target = optional_message_id_hex(delivery.reply_to_message_id_hex)?;
+            let account = scope.account().account_ref.clone();
+            let newest = newest_second(&self.open, &account, &delivery.group_id_hex).await;
+            let radio_text = target.is_none().then(|| delivery.text.clone());
+            let before = radio::scope::now_seconds();
+            let (text, token) = (delivery.text, delivery.client_token);
+            let accepted = scope
+                .sends()
+                .admitted(&delivery.group_id_hex, newest, || async {
+                    match target {
+                        Some(target) => {
+                            self.open
+                                .runtime
+                                .submit_tagged_reply(
+                                    &account,
+                                    &group,
+                                    target,
+                                    text,
+                                    Vec::new(),
+                                    token,
+                                )
+                                .await
+                        }
+                        None => {
+                            self.open
+                                .runtime
+                                .submit_tagged_text(&account, &group, text, Vec::new(), token)
+                                .await
+                        }
+                    }
+                })
+                .await
+                .map_err(CommandError::from)?;
+            if let Some(text) = radio_text {
+                let sent_between = before..=radio::scope::now_seconds();
+                let group = hex::encode(group.as_slice());
+                radio::scope::after_submit(
+                    scope,
+                    &group,
+                    &accepted.message_id_hex,
+                    text,
+                    sent_between,
+                );
+            }
+            Ok(())
+        }
+    }
+
     /// An account's outbox, opened at its first use, and the chats whose messages on their way changed.
     pub struct OutboxSlot {
         outbox: OnceLock<Arc<Outbox<MdkCourier>>>,
@@ -737,10 +870,7 @@ mod mdk {
             }
             .into()
         };
-        if id.is_empty()
-            || id.len() > 64
-            || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
+        if !super::fits_as_name(&id) {
             return Err(invalid("an outgoing message needs a name of its own"));
         }
         if attachment_ids.is_empty() {

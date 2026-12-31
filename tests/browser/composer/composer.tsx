@@ -13,6 +13,7 @@ import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
+import { OutgoingNotices } from "../../../src/features/conversation/attach/OutgoingNotices";
 import { Composer, type ComposerHandle, FailedSendDialog } from "../../../src/features/conversation/composer/Composer";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
@@ -189,7 +190,8 @@ function List() {
   ));
 }
 
-const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pane: Scoped } } };
+// A message that failed on its way is told as in the app.
+const screens: Screens = { Overlay: OutgoingNotices, sections: { ...appScreens.sections, chats: { List, Pane: Scoped } } };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>

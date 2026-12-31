@@ -156,8 +156,10 @@ describe("Sent under the user's newest message (U10)", () => {
       send("first of mine");
       await said("first of mine");
       send("second of mine");
-      await waitFor(() => expect(sentWords()).toHaveLength(1));
-      expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent").textContent).toBe("Sent");
+      // It is shown once the core has it (the outbox), and the word moves to it when it went out.
+      await said("second of mine");
+      await waitFor(() => expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent").textContent).toBe("Sent"));
+      expect(sentWords()).toHaveLength(1);
       act(() => void backend.receiveMessage(group, "an answer"));
       await said("an answer");
       expect(sentWords()).toHaveLength(1);

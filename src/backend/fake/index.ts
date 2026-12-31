@@ -99,7 +99,10 @@ export interface FakeBackend
   holdInstalls(held: boolean): void;
   /** The next uploads of media messages on their way fail with these errors, one each (#1080). */
   failNextOutgoing(...errors: CommandError[]): void;
-  /** While they are held, uploads of media messages on their way stop after their first quarter. They go on when no longer held. */
+  /**
+   * While they are held, uploads of media messages on their way stop after their first quarter, and texts wait to be sent. They
+   * go on when no longer held.
+   */
   holdOutgoing(held: boolean): void;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;

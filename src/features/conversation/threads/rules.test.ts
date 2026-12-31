@@ -106,7 +106,7 @@ describe("the actions", () => {
     expect(offersThread(message(a).timeline, null)).toBe(true);
     expect(offersThread(message(x, a).timeline, a)).toBe(true);
     expect(offersThread(message(a).timeline, a)).toBe(false);
-    expect(offersThread({ messageIdHex: "pending:1" }, null)).toBe(false);
+    expect(offersThread({ messageIdHex: "outgoing:1" }, null)).toBe(false);
   });
 });
 

@@ -413,6 +413,9 @@ command_error! {
     /// Ours: a new poll is not sent, and `issue` says what to change.
     #[error("poll refused: {issue}")]
     PollRefused { issue: PollIssue },
+    /// Ours: a text of more than `maximum` characters, as a reader counts them, is not sent. It is never shortened.
+    #[error("message longer than {maximum} characters")]
+    MessageTooLong { maximum: u32 },
     #[error("encrypted secret-key export failed: {details}")]
     EncryptionFailed { details: String },
     #[error("io error: {details}")]

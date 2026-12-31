@@ -136,27 +136,6 @@ export const messages = ((context: FakeContext) => {
       );
     },
 
-    async replyToMessageWithClientToken(
-      scopeId: string,
-      groupIdHex: string,
-      targetMessageIdHex: string,
-      text: string,
-      tags: string[][],
-      clientToken: string,
-    ) {
-      const replyTo = parsed(targetMessageIdHex);
-      if (typeof replyTo !== "string") return refused(replyTo);
-      return inChat(scopeId, groupIdHex, true, (accountIdHex, group) =>
-        sendOwn(
-          accountIdHex,
-          group,
-          { text, tags, replyTo },
-          () => badReply(text, tags) ?? { text, tags, clientToken, replyTo },
-          clientToken,
-        ),
-      );
-    },
-
     async editLocalMessageWithClientToken(
       scopeId: string,
       groupIdHex: string,
@@ -183,25 +162,6 @@ export const messages = ((context: FakeContext) => {
           const messageIdHex = conversations.edit(accountIdHex, group, original.messageIdHex, content);
           return { messageIdHex, settle: () => completed(messageIdHex) };
         });
-      });
-    },
-
-    async sendMessageDraftWithClientToken(scopeId: string, revision: string, clientToken: string) {
-      return inDraft(scopeId, revision, true, (accountIdHex, group, known) => {
-        const own = (): OwnMessage | { error: OpenError } => {
-          const { draft } = known;
-          if (draft.revision !== revision) return conflict;
-          if (!draft.draft) return fail({ code: "InvalidMessageDraft", details: "draft is empty" });
-          if (draft.draft.mediaAttachments.length > 0) {
-            return fail({ code: "InvalidMessageDraft", details: "prepared media must match the selected draft" });
-          }
-          const { content: text, replyToMessageIdHex: replyTo } = draft.draft;
-          const bad = replyTo === null ? undefined : badReply(text, []);
-          if (bad) return bad;
-          conversations.setDraft(accountIdHex, group, null);
-          return { text, tags: [], clientToken, replyTo };
-        };
-        return sendOwn(accountIdHex, group, { revision }, own, clientToken);
       });
     },
 
@@ -322,7 +282,3 @@ const completed = (messageIdHex: string): LocalSendStatus => ({
 
 const invalidDraft = (details: string) => fail({ code: "InvalidMessageDraft", details });
 
-function badReply(text: string, tags: string[][]): { error: OpenError } | undefined {
-  if (text.trim() === "") return { error: { code: "Runtime", details: "reply requires non-empty text" } };
-  return badTags(tags, ["e", "q"]);
-}

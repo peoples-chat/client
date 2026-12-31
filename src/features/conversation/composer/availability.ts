@@ -26,22 +26,20 @@ const closedText: Record<ComposerClosed, MessageKey> = {
 const gettingReady: Availability = { canSend: false, inactive: null, blocked: "composer.getting-ready" };
 
 /**
- * Null for an invitation, which is accepted or declined before anything can be written. `canStage`: fewer sends wait than
- * the composer takes, until what is on its way is the core's (P4.11).
+ * Null for an invitation, which is accepted or declined before anything can be written. A chat with as many messages on
+ * their way as the core takes refuses the next one when it is sent (`GroupSendQueueFull`).
  */
-export function availabilityOf(window: ConversationState | null, canStage = true): Availability | null {
+export function availabilityOf(window: ConversationState | null): Availability | null {
   if (window === null) return gettingReady;
   const composer = window.header.composer;
   switch (composer.state) {
     case "invitation":
       return null;
     case "gettingReady":
-      return canStage ? gettingReady : { canSend: false, inactive: "composer.waiting-for-pending", blocked: null };
+      return gettingReady;
     case "closed":
       return { canSend: false, inactive: closedText[composer.reason], blocked: null };
     case "open":
-      return canStage
-        ? { canSend: true, inactive: null, blocked: null }
-        : { canSend: false, inactive: "composer.waiting-for-pending", blocked: null };
+      return { canSend: true, inactive: null, blocked: null };
   }
 }

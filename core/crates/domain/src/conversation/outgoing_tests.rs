@@ -3,7 +3,7 @@
 //! of `withPending` and the progress of `createOutgoing` (src/features/conversation/composer/optimistic.ts,
 //! attach/outgoing.ts) before they moved.
 
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use super::*;
 use crate::conversation::{
@@ -134,4 +134,39 @@ async fn a_window_is_converted_again_when_its_chat_s_messages_change_and_while_o
             .await
             .is_err()
     );
+}
+
+#[test]
+fn a_sent_one_is_shown_only_until_the_window_has_mdk_s_row_of_it() {
+    let named = |id: &str, token: &str, state: OutgoingMediaState| {
+        let mut item = outgoing(state, false, None);
+        item.media.id = id.into();
+        item.media.client_token = token.into();
+        item
+    };
+    let none = HashSet::new();
+    let mut awaiting = Awaiting::default();
+    // Sent before the window opened: MDK has it, wherever its row is.
+    let before = [named("old", "t-old", OutgoingMediaState::Sent)];
+    assert!(awaiting.shown(&before, &none, true).is_empty());
+
+    let sending = [
+        named("m1", "t1", OutgoingMediaState::Sending),
+        named("m2", "t2", OutgoingMediaState::Failed { error: None }),
+    ];
+    assert_eq!(awaiting.shown(&sending, &none, true), vec![0, 1]);
+    // Not at the end: none, and each comes back with the end.
+    assert!(awaiting.shown(&sending, &none, false).is_empty());
+    assert_eq!(awaiting.shown(&sending, &none, true), vec![0, 1]);
+
+    // Sent, MDK's row not yet there: it stays until the row is.
+    let sent = [named("m1", "t1", OutgoingMediaState::Sent)];
+    assert_eq!(awaiting.shown(&sent, &none, true), vec![0]);
+    let mdk = HashSet::from(["t1"]);
+    assert!(awaiting.shown(&sent, &mdk, true).is_empty());
+    // MDK's row gone since (discarded, deleted for the account): it is not shown again.
+    assert!(awaiting.shown(&sent, &none, true).is_empty());
+    // One that was sent again after it failed is on its way again.
+    let again = [named("m2", "t3", OutgoingMediaState::Sending)];
+    assert_eq!(awaiting.shown(&again, &none, true), vec![0]);
 }

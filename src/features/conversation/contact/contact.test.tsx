@@ -95,12 +95,12 @@ describe("Contact in +", () => {
   it("sends each person chosen as a message of their own, nostr: and their npub, in the order chosen, and closes", async () => {
     const sent: string[] = [];
     await show(ana);
-    const send = backend.commands.sendTextWithClientToken;
-    backend.commands.sendTextWithClientToken = vi.fn((scopeId, groupIdHex, text, tags, token) => {
+    const send = backend.commands.sendOutgoingText;
+    backend.commands.sendOutgoingText = vi.fn((scopeId, groupIdHex, text, replyTo, id, token) => {
       sent.push(text);
       expect(groupIdHex).toBe(ana);
-      expect(tags).toEqual([]);
-      return send(scopeId, groupIdHex, text, tags, token);
+      expect(replyTo).toBeNull();
+      return send(scopeId, groupIdHex, text, replyTo, id, token);
     });
     const picker = await openPicker();
     fireEvent.click(await rowOf(picker, "Cleo Hart"));
@@ -160,43 +160,37 @@ describe("Contact in +", () => {
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Share a contact" }).textContent).toContain("2 selected"));
   });
 
-  // #1059: through the composer's queue, as a shared location: a refused one stays as a failed bubble to try again.
+  // #1059: through the core's outbox, as a shared location: one that failed stays as a failed bubble to try again.
   it("keeps one that could not be sent as a failed bubble, sends nothing twice, and tries it again on request", async () => {
     await show(ana);
-    const send = backend.commands.sendTextWithClientToken;
-    const failing = vi.fn(async () => ({ status: "error" as const, error: { code: "runtime", message: "down" } }));
-    backend.commands.sendTextWithClientToken = failing as unknown as Commands["sendTextWithClientToken"];
+    backend.failNextOutgoing({ code: "Runtime", details: "down" });
     const picker = await openPicker();
     fireEvent.click(await rowOf(picker, "Bo Marsh"));
     await act(async () => fireEvent.click(picker.getByTestId("contact-picker-send")));
 
     const notice = await screen.findByTestId("failed-notice");
     expect(notice.textContent).toContain("Not delivered. Tap for options.");
-    expect(failing).toHaveBeenCalledOnce();
+    expect(backend.calls("sendOutgoingText")).toHaveLength(1);
     // The failed row is the card, not the key.
     const failed = notice.closest("[data-testid=message]") as HTMLElement;
     expect(failed.getAttribute("data-state")).toBe("failed");
     expect(within(failed).getByTestId("contact-card-name").textContent).toBe("Bo Marsh");
 
-    const sent: string[] = [];
-    backend.commands.sendTextWithClientToken = vi.fn((scopeId, groupIdHex, text, tags, token) => {
-      sent.push(text);
-      return send(scopeId, groupIdHex, text, tags, token);
-    });
     fireEvent.click(notice);
     await act(async () => fireEvent.click(within(await screen.findByTestId("failed-send")).getByTestId("failed-retry")));
-    await waitFor(() => expect(sent).toEqual([`nostr:${bo.npub}`]));
     await waitFor(() => expect(screen.queryByTestId("failed-notice")).toBeNull());
-    expect(cards()).toHaveLength(1);
+    expect(backend.calls("retryOutgoingMedia")).toHaveLength(1);
+    expect(backend.calls("sendOutgoingText")).toHaveLength(1);
+    await waitFor(() => expect(cards()).toHaveLength(1));
   });
 
   it("answers the message being answered, as a shared location does", async () => {
     await show(ana);
     const replies: string[] = [];
-    const reply = backend.commands.replyToMessageWithClientToken;
-    backend.commands.replyToMessageWithClientToken = vi.fn((scopeId, groupIdHex, target, text, tags, token) => {
-      replies.push(text);
-      return reply(scopeId, groupIdHex, target, text, tags, token);
+    const send = backend.commands.sendOutgoingText;
+    backend.commands.sendOutgoingText = vi.fn((scopeId, groupIdHex, text, replyTo, id, token) => {
+      if (replyTo !== null) replies.push(text);
+      return send(scopeId, groupIdHex, text, replyTo, id, token);
     });
     const [last] = screen.getAllByTestId("message").slice(-1);
     fireEvent.contextMenu(within(last as HTMLElement).getByTestId("bubble"));

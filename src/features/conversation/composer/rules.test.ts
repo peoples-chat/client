@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What can be written, what a size error is, and messages that were not sent.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CommandError, ComposerClosed } from "../../../backend/backend";
-import { BackendError, unwrap } from "../../../backend/call";
+import { unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
@@ -15,7 +16,7 @@ import { availabilityOf } from "./availability";
 import { deliveryAttempts, deliveryDelay, discardSend, retrySend } from "./failedSend";
 import { createComposer } from "./model";
 import { withDeliveries } from "./optimistic";
-import { isSizeRejection, textOverage } from "./sizeLimit";
+import { maxMessageLength, textOverage } from "./sizeLimit";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const pass = (milliseconds = 0) => vi.advanceTimersByTimeAsync(milliseconds);
@@ -46,7 +47,6 @@ describe("what can be written", () => {
     const { window } = await open();
     expect(availabilityOf(window)).toEqual({ canSend: true, inactive: null, blocked: null });
     expect(availabilityOf(null)).toMatchObject({ canSend: false, inactive: null, blocked: "composer.getting-ready" });
-    expect(availabilityOf(window, false)).toMatchObject({ canSend: false, inactive: "composer.waiting-for-pending" });
   });
 
   test("not in an invitation", async () => {
@@ -66,25 +66,24 @@ describe("what can be written", () => {
     const { window } = await open();
     const closed = { ...window, header: { ...window.header, composer: { state: "closed" as const, reason } } };
     expect(availabilityOf(closed)).toEqual({ canSend: false, inactive: text, blocked: null });
-    expect(availabilityOf(closed, false)).toEqual({ canSend: false, inactive: text, blocked: null });
   });
 
   test("getting ready", async () => {
     const { window } = await open();
     const waiting = { ...window, header: { ...window.header, composer: { state: "gettingReady" as const } } };
     expect(availabilityOf(waiting)).toEqual({ canSend: false, inactive: null, blocked: "composer.getting-ready" });
-    expect(availabilityOf(waiting, false)).toMatchObject({ inactive: "composer.waiting-for-pending" });
   });
 });
 
-test("size errors", () => {
+test("how much too long a text is, by the core's limit", async () => {
   expect(textOverage("a".repeat(8000))).toBeNull();
   expect(textOverage("a".repeat(8001))).toBe(1);
-  expect(isSizeRejection({ code: "EventTooLarge", artifact: "applicationMessage", sizeClass: "over4Mib" })).toBe(true);
-  expect(isSizeRejection({ code: "EventTooLarge", artifact: "commit", sizeClass: "over4Mib" })).toBe(false);
-  expect(isSizeRejection(new BackendError({ code: "Runtime", details: "Message too long" }))).toBe(true);
-  expect(isSizeRejection({ code: "Runtime", details: "no" })).toBe(false);
-  expect(isSizeRejection(new Error("too large"))).toBe(false);
+  // One limit: the core's, which refuses a longer text (`MessageTooLong`).
+  const outgoing = readFileSync("core/crates/domain/src/conversation/outgoing.rs", "utf8");
+  expect(outgoing).toContain(`pub const MAX_MESSAGE_LENGTH: usize = ${maxMessageLength.toLocaleString("en").replace(",", "_")};`);
+  expect(outgoing).toContain(`pub const MAX_MESSAGE_LENGTH_U32: u32 = ${maxMessageLength.toLocaleString("en").replace(",", "_")};`);
+  const { messageLengthMaximum } = await createFakeBackend().commands.limits();
+  expect(messageLengthMaximum).toBe(maxMessageLength);
 });
 
 describe("a message MDK could not deliver", () => {

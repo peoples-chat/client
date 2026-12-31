@@ -96,7 +96,7 @@ export function useEditing(composing: Composing, model: ActionModel) {
     if (!session || session.saving || !canSend) return false;
     const outgoing = outgoingOf(session);
     if (!admitsText(outgoing)) {
-      toasts.error(sizeNotice(t, true));
+      toasts.error(sizeNotice(t));
       return false;
     }
     if (!canSaveOf(session, outgoing) || editedText(outgoing) === null) return false;

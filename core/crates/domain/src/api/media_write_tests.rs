@@ -697,6 +697,64 @@ async fn a_draft_s_picture_is_staged_and_sent_behind_the_screen_through_the_comm
     kit.owner.shut_down().await;
 }
 
+/// A text goes the same way, without files: in the window from its Send until MDK's row takes its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_is_sent_behind_the_screen_and_shown_until_mdk_has_it() {
+    let (_server, kit) = MediaServer::kit().await;
+    let (core, id, group) = (kit.core(), kit.id(), kit.group_hex());
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let send = |text: String, outgoing: &str, token: &str| {
+        send_outgoing_text(
+            core,
+            id,
+            group.clone(),
+            text,
+            None,
+            outgoing.to_owned(),
+            token.to_owned(),
+        )
+    };
+    let long = send("a".repeat(8_001), "text-0", "token-0").await;
+    let long = json(long.map(|_| ()).expect_err("refused"));
+    assert_eq!(long, json!({ "code": "MessageTooLong", "maximum": 8000 }));
+    let sent = json(
+        send("Hello there".to_owned(), "text-1", "token-t1")
+            .await
+            .expect("sent"),
+    );
+    assert_eq!(sent["state"]["type"], "sending");
+    assert_eq!(sent["attachments"], json!([]));
+
+    while !screen.rows.contains_key("outgoing:text-1") {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let row = &screen.rows["outgoing:text-1"];
+    assert_eq!(row["timeline"]["plaintext"], "Hello there");
+    assert_eq!(row["timeline"]["content"]["type"], "text");
+    assert_eq!(row["timeline"]["delivery"], "sending");
+    assert_eq!(row["timeline"]["media"], json!([]));
+    assert_eq!(row["outgoing"]["attachments"], json!([]));
+    while screen.rows.contains_key("outgoing:text-1") || !mdk_row(&screen, "token-t1") {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let mdk = screen
+        .rows
+        .values()
+        .find(|row| row["timeline"]["clientToken"] == "token-t1")
+        .expect("MDK's row");
+    assert_eq!(mdk["timeline"]["plaintext"], "Hello there");
+    assert_eq!(mdk["timeline"]["mine"], true);
+    kit.owner.shut_down().await;
+}
+
+/// MDK's row of a send: its token, and no `outgoing`.
+fn mdk_row(screen: &Screen, token: &str) -> bool {
+    screen
+        .rows
+        .values()
+        .any(|row| row["timeline"]["clientToken"] == token && row["outgoing"].is_null())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sent_video_carries_its_size() {
     use crate::media::write::video_dim::sample::{QUARTER_TURN, video};

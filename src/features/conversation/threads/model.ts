@@ -33,7 +33,6 @@ export const threadOutline: ComposerOutline = {
   replyTo: null,
   draft: "ready",
   conflicted: false,
-  pending: [],
   deliveries: new Map(),
   attachments: [],
 };
@@ -92,7 +91,7 @@ export function createThreadComposer({ backend, scopeId, groupIdHex, parent, pla
       const text = outgoing();
       if (text === "") return false;
       if (!admitsText(text)) {
-        toasts.error(sizeNotice(t, true));
+        toasts.error(sizeNotice(t));
         return false;
       }
       const typed = state;

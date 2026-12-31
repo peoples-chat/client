@@ -85,7 +85,7 @@ describe("editing", () => {
     expect(canEdit(record(), viewer)).toBe(false);
     expect(canEdit(own({ invalidationStatus: "rejected" }), viewer)).toBe(false);
     for (const kind of [5, 7, 1009, 1068, 1201, 1210, 4242]) expect(canEdit(own({ kind }), viewer)).toBe(false);
-    expect(canEdit(own({ messageIdHex: "pending:1" }), viewer)).toBe(false);
+    expect(canEdit(own({ messageIdHex: "outgoing:1" }), viewer)).toBe(false);
   });
 
   it("is also for what another device of the account sent", () => {
@@ -179,7 +179,7 @@ describe("the menu", () => {
   it("is there for bubbles MDK knows", () => {
     expect(hasActions(record())).toBe(true);
     expect(hasActions(record({ deleted: true }))).toBe(false);
-    expect(hasActions(own({ messageIdHex: "pending:1" }))).toBe(false);
+    expect(hasActions(own({ messageIdHex: "outgoing:1" }))).toBe(false);
     for (const kind of [5, 7, 1009, 1202, 1210]) expect(isBubble(record({ kind }))).toBe(false);
     expect(isBubble(record({ kind: 1201, plaintext: "no JSON" }))).toBe(false);
     expect(isBubble(record({ kind: 1201, plaintext: '{"text":"Reading"}' }))).toBe(true);

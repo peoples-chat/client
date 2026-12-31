@@ -23,8 +23,9 @@ import type {
 } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { ownSends } from "./messages";
 import type { FakeOnTheWay } from "../outgoing";
-import { bytes, refused, runtimeError, scopedCommands } from "../scoped";
+import { bytes, parsedId, refused, runtimeError, scopedCommands } from "../scoped";
 
 const MiB = 1024 * 1024;
 const TAG = 16;
@@ -208,12 +209,18 @@ interface FakeOutgoing {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The most characters of a text, as the core's `MAX_MESSAGE_LENGTH`. */
+export const FAKE_MESSAGE_LENGTH = 8000;
+const FAKE_ON_THE_WAY_MAXIMUM = 200;
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Longer than a text may be, in characters as a reader counts them. */
+const tooLong = (text: string) => text.length > FAKE_MESSAGE_LENGTH && [...segmenter.segment(text)].length > FAKE_MESSAGE_LENGTH;
 const hex = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export const media_write = ((context: FakeContext) => {
   const { conversations } = context;
-  const { inScope } = scopedCommands(context);
+  const { inScope, inChat } = scopedCommands(context);
   const transfers = new Map<string, Transfer>();
   const uploads = new Map<string, Upload>();
   /** The bytes each attachment came with, as binary text, by its id. */
@@ -227,6 +234,7 @@ export const media_write = ((context: FakeContext) => {
   const outbox: FakeOutgoing[] = [];
   /** The end of each chat's line: what its next message waits for. */
   const lines = new Map<string, Promise<void>>();
+  const { sendOwn } = ownSends(context);
 
   function told({ accountIdHex, message }: FakeOutgoing) {
     context.emit("outgoingMediaChanged", { accountIdHex, groupIdHex: message.groupIdHex, id: message.id });
@@ -243,11 +251,26 @@ export const media_write = ((context: FakeContext) => {
       .filter((item) => item.accountIdHex === accountIdHex && item.message.groupIdHex.toLowerCase() === groupIdHex.toLowerCase())
       .map(({ message }) => ({ media: message, progress: progressOf(message.id)?.fraction ?? null }));
 
+  /** A text after the chat's messages before it, as `submitTaggedText` or `submitTaggedReply` sends it. */
+  async function deliverText(item: FakeOutgoing) {
+    const control = context.outgoing;
+    if (control.held) await new Promise<void>((resolve) => control.waiting.push(resolve));
+    const failure = control.failures.shift();
+    const { accountIdHex, message } = item;
+    const { text, clientToken, replyToMessageIdHex: replyTo, groupIdHex } = message;
+    const answer = failure
+      ? refused(failure)
+      : sendOwn(accountIdHex, groupIdHex, { text, replyTo }, () => ({ text, tags: [], clientToken, replyTo }), clientToken);
+    item.message = { ...message, state: answer.status === "ok" ? { type: "sent" } : { type: "failed", error: answer.error as CommandError } };
+    told(item);
+  }
+
   /** Uploads it after the chat's messages before it, then sends it as `submitMediaAttachments` does. */
   function deliver(item: FakeOutgoing) {
     const key = `${item.accountIdHex} ${item.message.groupIdHex}`;
     const send = async () => {
       const control = context.outgoing;
+      if (item.message.attachments.length === 0) return deliverText(item);
       const sizes = item.message.attachments.map(({ plaintextSize }) => plaintextSize);
       const transfer = start(item.message.id, "upload", sizes);
       if (transfer) {
@@ -305,6 +328,12 @@ export const media_write = ((context: FakeContext) => {
 
   const outgoingOf = (accountIdHex: string, id: string) =>
     outbox.find((item) => item.accountIdHex === accountIdHex && item.message.id === id);
+  /** A chat takes so many messages on their way, as the core's outbox (`ON_THE_WAY_MAXIMUM`). */
+  const full = (accountIdHex: string, groupIdHex: string) =>
+    outbox.filter(
+      ({ accountIdHex: account, message }) =>
+        account === accountIdHex && message.groupIdHex === groupIdHex && message.state.type === "sending",
+    ).length >= FAKE_ON_THE_WAY_MAXIMUM;
 
   /** The conversation whose draft has the revision now, or the conflict. */
   function current(accountIdHex: string, revision: string) {
@@ -524,6 +553,45 @@ export const media_write = ((context: FakeContext) => {
         if (context.radio.internet()) setTimeout(publish, 0);
         else context.radio.sentOffline(accountIdHex, groupIdHex, messageIdHex, publish);
         return ok({ clientToken, messageIdHex });
+      });
+    },
+
+    async sendOutgoingText(
+      scopeId: string,
+      groupIdHex: string,
+      text: string,
+      replyToMessageIdHex: string | null,
+      outgoingId: string,
+      clientToken: string,
+    ) {
+      return inChat<OutgoingMedia>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        if (!known) return refused({ code: "Runtime", details: "not found" });
+        if (clientToken === "" || bytes(clientToken) > 128) return runtimeError("client token must contain 1 to 128 UTF-8 bytes");
+        if (!/^[A-Za-z0-9-]{1,64}$/.test(outgoingId) || outbox.some(({ message }) => message.id === outgoingId)) {
+          return fail({ code: "InvalidMessageDraft", details: "an outgoing message needs a name of its own" });
+        }
+        // As `optional_message_id_hex` in core/crates/marmot/src/ids.rs: a blank target answers nothing.
+        const target = replyToMessageIdHex?.trim() ? parsedId(replyToMessageIdHex) : null;
+        if (target !== null && typeof target !== "string") return refused(target);
+        if (text.trim() === "") return fail({ code: "InvalidMessageDraft", details: "a text message has text" });
+        if (tooLong(text)) return fail({ code: "MessageTooLong", maximum: FAKE_MESSAGE_LENGTH });
+        if (full(accountIdHex, group)) return fail({ code: "GroupSendQueueFull", groupIdHex: group });
+        const message: OutgoingMedia = {
+          id: outgoingId,
+          groupIdHex: group,
+          clientToken,
+          text,
+          replyToMessageIdHex: target,
+          sentAt: Math.floor(Date.now() / 1000),
+          attachments: [],
+          state: { type: "sending" },
+          handingOver: false,
+        };
+        const item: FakeOutgoing = { accountIdHex, message, bytes: [] };
+        outbox.push(item);
+        told(item);
+        deliver(item);
+        return ok(message);
       });
     },
 

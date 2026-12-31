@@ -2,32 +2,24 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (staging and submitting),
 // whitenoise-ios/whitenoise-ios/Core/ConversationDraftStore.swift, whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift
 // (restoring the draft, the Send tap, a refused size) and OutgoingSendSizeRejection.swift (ConversationSendRecovery)
-// What is written in one conversation, its draft in MDK, and the messages on their way. It outlives the screen: what was
-// sent is still sent when the reader leaves.
-import type {
-  Backend,
-  ConversationMessage,
-  MessageContent,
-  SelectedMessageDraft,
-  SelectedMessageDraftAttachment,
-} from "../../../backend/backend";
+// What is written in one conversation and its draft in MDK. It outlives the screen. What is sent goes to the core, which
+// sends it behind the screen (core/crates/domain/src/media/write/outbox.rs) and shows it in the window until it is sent.
+import type { Backend, ConversationMessage, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
-import { presentError, t, userFacingError } from "../../../i18n";
+import { presentError, t } from "../../../i18n";
 import { asRuntimeError } from "../../../runtime/runtimeError";
 import { sharedOrSent } from "../../notifications/question";
 import { toasts } from "../../../ui";
+import { createOutgoing, type OutgoingStore } from "../attach/outgoing";
 import { canonical, displayed, type MentionCandidate, type MentionSelection, picked, reconciled, trimmed } from "./mentions";
-import { type Deliveries, maxPending, type PendingSend, unclaimed, undelivered } from "./optimistic";
+import { type Deliveries, undelivered } from "./optimistic";
 import { createSendQueue } from "./sendQueue";
-import { admitsText, isSizeRejection, sizeNotice, textOverage } from "./sizeLimit";
+import { admitsText, sizeNotice, textOverage } from "./sizeLimit";
 
 export const saveDelay = 250;
 /** How long a draft that could not be read is waited for, while the runtime says it runs. */
 export const loadDelays = [250, 500, 1000, 2000];
-/** How often a retry looks whether the runtime has started, and how long it waits in between. */
-export const warmUpChecks = 10;
-export const warmUpDelay = 500;
 
 export interface ComposerState {
   text: string;
@@ -37,7 +29,6 @@ export interface ComposerState {
   draft: "loading" | "ready" | "failed";
   /** The saved draft is another one than the composer's. The user chooses. */
   conflicted: boolean;
-  pending: readonly PendingSend[];
   /** MDK's rows that are tried again, or were delivered and do not show it yet. */
   deliveries: Deliveries;
   /** The draft's attachments, in its order (#236). */
@@ -50,11 +41,10 @@ export interface ComposerState {
  */
 export type ComposerOutline = Omit<ComposerState, "text" | "mentions">;
 
-const outlineOf = ({ replyTo, draft, conflicted, pending, deliveries, attachments }: ComposerState): ComposerOutline => ({
+const outlineOf = ({ replyTo, draft, conflicted, deliveries, attachments }: ComposerState): ComposerOutline => ({
   replyTo,
   draft,
   conflicted,
-  pending,
   deliveries,
   attachments,
 });
@@ -88,9 +78,11 @@ export interface ComposerOptions {
   backend: Backend;
   scopeId: string;
   groupIdHex: string;
+  /** The scope's messages on their way, which a send joins. By default one of the composer's own. */
+  outgoing?: OutgoingStore;
 }
 
-export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions) {
+export function createComposer({ backend, scopeId, groupIdHex, outgoing = createOutgoing(backend, scopeId, null) }: ComposerOptions) {
   const { commands } = backend;
   let state: ComposerState = {
     text: "",
@@ -98,31 +90,23 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     replyTo: null,
     draft: "loading",
     conflicted: false,
-    pending: [],
     deliveries: new Map(),
     attachments: [],
   };
   let outline = outlineOf(state);
   const listeners = new Set<() => void>();
-  /** Saves and sends, one at a time: each needs the revision the one before it made. */
+  /** Reads and saves, one at a time: each needs the revision the one before it made. */
   const queue = createSendQueue();
   /** Null until it is read, and when it may have changed behind what is known. */
   let selected: SelectedMessageDraft | null = null;
   /** Changed since it was saved. */
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Sends that have not taken their draft yet. It must stay until then, whatever the composer holds now. */
-  let queuedSends = 0;
-  /** The send whose text the draft did not take, because another one was saved. */
-  let conflictedSend: string | null = null;
   let loading = false;
   /** The draft's attachments a media message took at its Send; the draft lets go of them a moment later (#1080). */
   const claimed = new Set<string>();
-  /** Texts sent while a media message before them is on its way wait here, so that they are admitted after it. */
-  const textLine = createSendQueue();
-  /** Settles once the media messages sent so far are no longer on their way. */
-  let mediaSettled: Promise<void> = Promise.resolve();
-  let mediaOnTheWay = 0;
+  /** Sends that the core has not answered yet. */
+  let handingOver = 0;
   let members: readonly MentionCandidate[] | null = null;
   /** Settles when the members are known, or will not be. */
   let settleMembers = () => {};
@@ -192,23 +176,16 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
   function save(): Promise<void> {
     clearTimeout(timer);
     return queue.enqueue(async () => {
-      if (!dirty || state.conflicted || state.draft === "loading" || queuedSends > 0) return;
+      if (!dirty || state.conflicted || state.draft === "loading") return;
       const now = contents();
       dirty = false;
       try {
-        if (isBlank(now) && holdsFailedSend(selected ?? (await read()))) return;
         await store(now);
       } catch (error) {
         dirty = true;
         if (hasCode(error, "MessageDraftRevisionConflict")) set({ conflicted: true });
       }
     });
-  }
-
-  /** A send that was refused left its text in the draft, where it survives the app, until something else is saved. */
-  function holdsFailedSend(draft: SelectedMessageDraft): boolean {
-    const saved = stored(draft);
-    return state.pending.some((send) => send.phase === "failed" && sameContents(send, saved));
   }
 
   /** Reads the saved draft. What was typed meanwhile stays. */
@@ -227,9 +204,6 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
         } else if (sameContents(contents(), before) && !dirty) {
           set({ draft: "ready" });
           if (!sameContents(saved, before)) show(saved);
-          // It is in the composer again.
-          const isBack = (send: PendingSend) => send.phase === "failed" && !isBlank(saved) && sameContents(send, saved);
-          if (state.pending.some(isBack)) set({ pending: state.pending.filter((send) => !isBack(send)) });
         } else {
           set({ draft: "ready" });
         }
@@ -257,120 +231,27 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     return null;
   }
 
-  const sendOf = (id: string) => state.pending.find((send) => send.id === id);
-
-  function changeSend(id: string, change: Partial<PendingSend>) {
-    set({ pending: state.pending.map((send) => (send.id === id ? { ...send, ...change } : send)) });
-  }
-
-  function dropSend(id: string) {
-    set({ pending: state.pending.filter((send) => send.id !== id) });
-  }
-
-  /** Whether a send that failed may have been admitted all the same. */
-  async function mayBeAdmitted(send: PendingSend, error: unknown): Promise<"admitted" | "unknown" | "refused"> {
-    // Those come before MDK was asked.
-    if (isUnavailable(error) || isScopeClosed(error)) return "refused";
+  /**
+   * Hands a text to the core, which sends it behind the screen after the chat's messages before it. Refused, nothing was
+   * sent: what was taken is in the composer again when `restores` and nothing was written since, and the refusal is told.
+   */
+  async function handOver(taken: Contents, restores: boolean) {
+    handingOver += 1;
     try {
-      const status = await unwrap(commands.localSendStatus(scopeId, groupIdHex, send.clientToken));
-      if (status === null) return hasCode(error, "AccountWorkerResponseTimedOut") ? "unknown" : "refused";
-      return status.type === "rejected" ? "refused" : "admitted";
-    } catch {
-      // That nobody knows is no evidence that it failed.
-      return "unknown";
-    }
-  }
-
-  function refused(send: PendingSend, error: unknown, restores: boolean) {
-    if (isScopeClosed(error)) {
-      changeSend(send.id, { phase: "failed" });
-      return;
-    }
-    if (restores && isSizeRejection(error)) {
-      const isFree = state.text === "" && state.replyTo === null;
-      if (isFree) {
-        dropSend(send.id);
-        show(send);
-        dirty = true;
-      } else {
-        changeSend(send.id, { phase: "failed" });
-      }
-      toasts.error(sizeNotice(t, isFree));
-      return;
-    }
-    changeSend(send.id, { phase: "failed" });
-    toasts.error(presentError(t("composer.send-failed"), error));
-  }
-
-  /** Text as it is, without a draft. */
-  const sendDirectly = ({ text, replyTo, clientToken }: PendingSend) =>
-    replyTo === null
-      ? commands.sendTextWithClientToken(scopeId, groupIdHex, text, [], clientToken)
-      : commands.replyToMessageWithClientToken(scopeId, groupIdHex, replyTo, text, [], clientToken);
-
-  async function admit(send: PendingSend, restores: boolean, call: () => ReturnType<typeof sendDirectly>) {
-    try {
-      await unwrap(call());
-      changeSend(send.id, { phase: "accepted" });
+      await outgoing.sendText(groupIdHex, taken.text, taken.replyTo);
       // A new account's first message is the moment it is asked to allow notifications (#397).
       sharedOrSent();
     } catch (error) {
-      const outcome = await mayBeAdmitted(send, error);
-      if (outcome === "refused") return refused(send, error, restores);
-      changeSend(send.id, { phase: outcome === "admitted" ? "accepted" : "unknown" });
-      if (outcome === "unknown") toasts.warning({ title: userFacingError(error) });
-    }
-  }
-
-  /** Sends what MDK's draft holds then, which clears it in one step. */
-  async function submit(send: PendingSend) {
-    try {
-      let draft: SelectedMessageDraft;
-      try {
-        draft = await store(send);
-      } catch (error) {
-        if (!isUnavailable(error)) throw error;
-        // Only a send brings the runtime back. What the draft still holds is cleared after it.
-        await admit(send, true, () => sendDirectly(send));
+      const free = restores && state.text === "" && state.replyTo === null;
+      if (free) {
+        show(taken);
         dirty = true;
-        return;
+        scheduleSave();
       }
-      await admit(send, true, () => commands.sendMessageDraftWithClientToken(scopeId, draft.revision, send.clientToken));
-      await read().catch(() => undefined);
-    } catch (error) {
-      if (hasCode(error, "MessageDraftRevisionConflict")) {
-        conflictedSend ??= send.id;
-        set({ conflicted: true });
-      }
-      refused(send, error, true);
+      toasts.error(free && hasCode(error, "MessageTooLong") ? sizeNotice(t) : presentError(t("composer.send-failed"), error));
     } finally {
-      queuedSends -= 1;
-      if (dirty) scheduleSave();
+      handingOver -= 1;
     }
-  }
-
-  /** Waits for a runtime that is starting, but not for long. */
-  async function warmedUp() {
-    for (let check = 0; check < warmUpChecks; check += 1) {
-      if ((await commands.runtimeState()).phase !== "starting") return;
-      await wait(warmUpDelay);
-    }
-  }
-
-  const canStage = () => state.pending.filter(({ phase }) => phase !== "failed").length < maxPending;
-
-  function staged(text: string, shown: string, replyTo: string | null, content?: MessageContent): PendingSend {
-    const token = newToken();
-    return {
-      ...(content && { content }),
-      id: token,
-      clientToken: token,
-      text,
-      shown,
-      replyTo,
-      sentAt: Math.floor(Date.now() / 1000),
-      phase: "pending",
-    };
   }
 
   void load();
@@ -389,7 +270,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     /** The screen is shown: the saved draft may be a newer one. */
     opened() {
       if (state.draft === "failed") set({ draft: "loading" });
-      if (!dirty && queuedSends === 0 && !state.conflicted) void load();
+      if (!dirty && !state.conflicted) void load();
     },
     /** The runtime runs again: what had to wait is done. */
     runtimeRunning() {
@@ -401,18 +282,11 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     /** Saves now, as when the reader leaves. */
     flush: () => (dirty ? save() : Promise.resolve()),
     /**
-     * Nothing of it lives only here: nobody shows it, the draft is saved, no send is on its way or failed, there is no
-     * conflict, and nothing is read, saved or staged. Such a composer can go; the next one reads the draft from MDK.
+     * Nothing of it lives only here: nobody shows it, the draft is saved, no send waits for the core's answer, there is no
+     * conflict, and nothing is read or saved. Such a composer can go; the next one reads the draft from MDK.
      */
     idle: () =>
-      listeners.size === 0 &&
-      !dirty &&
-      queuedSends === 0 &&
-      state.pending.length === 0 &&
-      !state.conflicted &&
-      !loading &&
-      !queue.busy() &&
-      !textLine.busy(),
+      listeners.size === 0 && !dirty && handingOver === 0 && !state.conflicted && !loading && !queue.busy(),
 
     /** Who can be mentioned; null when that cannot be known. */
     setMembers(known: readonly MentionCandidate[] | null) {
@@ -436,36 +310,23 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     overage: () => textOverage(canonical(trimmed({ text: state.text, mentions: [...state.mentions] }), members)),
 
     /**
-     * Sends what is written. The row is there and the composer empty when it returns true; else nothing changed. `canSend`:
-     * whether MDK allows it now.
+     * Sends what is written, through the core: the composer is empty when it returns true, and the core shows the message
+     * as on its way; else nothing changed. `canSend`: whether MDK allows it now.
      */
     send(canSend: boolean): boolean {
-      if (!canSend || state.draft === "loading" || !canStage()) return false;
-      const outgoing = trimmed({ text: state.text, mentions: [...state.mentions] });
-      const text = canonical(outgoing, members);
+      if (!canSend || state.draft === "loading") return false;
+      const text = canonical(trimmed({ text: state.text, mentions: [...state.mentions] }), members);
       if (!admitsText(text)) {
-        toasts.error(sizeNotice(t, true));
+        toasts.error(sizeNotice(t));
         return false;
       }
       if (text === "") return false;
-      const send = staged(text, outgoing.text, state.replyTo);
-      clearTimeout(timer);
-      if (mediaOnTheWay > 0 || textLine.busy()) {
-        // After the media messages before it (OutgoingSendQueue): it goes as it is, and the draft is emptied by a save.
-        set({ text: "", mentions: [], replyTo: null, pending: [...state.pending, send] });
-        const before = mediaSettled;
-        void textLine.enqueue(async () => {
-          await before;
-          await admit(send, true, () => sendDirectly(send));
-        });
-        dirty = true;
-        scheduleSave();
-        return true;
-      }
-      dirty = false;
-      queuedSends += 1;
-      set({ text: "", mentions: [], replyTo: null, pending: [...state.pending, send] });
-      void queue.enqueue(() => submit(send));
+      const taken = { text, replyTo: state.replyTo };
+      // The draft lets go of it: the message is the core's now.
+      set({ text: "", mentions: [], replyTo: null });
+      dirty = true;
+      scheduleSave();
+      void handOver(taken, true);
       return true;
     },
 
@@ -481,14 +342,6 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       dirty = false;
       set({ text: "", mentions: [], replyTo: null, attachments: state.attachments.filter(({ id }) => !claimed.has(id)) });
       return taken;
-    },
-    /** The texts sent after it wait until `settled`: the media message is then sent, or failed. */
-    mediaOnItsWay(settled: Promise<void>) {
-      mediaOnTheWay += 1;
-      const done = settled.finally(() => {
-        mediaOnTheWay -= 1;
-      });
-      mediaSettled = Promise.all([mediaSettled, done]).then(() => undefined);
     },
     /** The back end did not take the media message: what was taken is in the composer again, if nothing was written since. */
     giveBack(taken: { text: string; replyTo: string | null }, ids: readonly string[]) {
@@ -514,50 +367,18 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
      * Sends a text another feature made, as an answer to the message being answered, as White Noise's
      * `sendPreparedComposerText` does for a shared location. What is typed stays in the composer. False when nothing was sent.
      */
-    sendText(text: string, canSend: boolean, content?: MessageContent): boolean {
-      if (!canSend || state.draft === "loading" || !canStage() || text === "" || !admitsText(text)) return false;
-      const send = staged(text, text, state.replyTo, content);
-      if (state.replyTo !== null) edited({ replyTo: null });
-      set({ pending: [...state.pending, send] });
-      void queue.enqueue(() => admit(send, false, () => sendDirectly(send)));
+    sendText(text: string, canSend: boolean): boolean {
+      if (!canSend || state.draft === "loading" || text === "" || !admitsText(text)) return false;
+      const replyTo = state.replyTo;
+      if (replyTo !== null) edited({ replyTo: null });
+      void handOver({ text, replyTo }, false);
       return true;
     },
 
-    /** Tries a refused send again, with a new token in the same row. */
-    async retry(id: string, canSend: () => boolean): Promise<void> {
-      if (sendOf(id)?.phase !== "failed") return;
-      if (!navigator.onLine) {
-        toasts.warning({ title: t("composer.retry-offline") });
-        return;
-      }
-      await warmedUp();
-      // It may have been tried or discarded meanwhile.
-      const failed = sendOf(id);
-      if (failed?.phase !== "failed") return;
-      if (!canSend()) {
-        toasts.error({ title: t("composer.send-failed") });
-        return;
-      }
-      const again = { ...failed, clientToken: newToken(), phase: "pending" as const };
-      changeSend(id, again);
-      await queue.enqueue(() => admit(again, false, () => sendDirectly(again)));
-      // The draft may hold it still.
-      dirty = true;
-      scheduleSave();
-    },
-    /** Removes a refused send, which nobody has. */
-    discard(id: string) {
-      if (sendOf(id)?.phase !== "failed") return;
-      dropSend(id);
-      dirty = true;
-      scheduleSave();
-    },
-
-    /** MDK's rows: a send that is among them needs none of its own any more. */
+    /** MDK's rows: one that says itself that it was sent needs no other delivery any more. */
     observe(messages: readonly ConversationMessage[]) {
-      const pending = unclaimed(state.pending, messages);
       const deliveries = undelivered(state.deliveries, messages);
-      if (pending !== state.pending || deliveries !== state.deliveries) set({ pending, deliveries });
+      if (deliveries !== state.deliveries) set({ deliveries });
     },
     /** How a message of MDK's shows, whatever its row says; null when the row is right. */
     setDelivery(messageIdHex: string, status: "sending" | "sent" | null) {
@@ -609,11 +430,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       try {
         await queue.enqueue(async () => {
           const fresh = await read();
-          const send = conflictedSend === null ? undefined : sendOf(conflictedSend);
-          if (keepsOwn && send?.phase === "failed" && isBlank(contents())) {
-            // What was sent is the own draft.
-            await store(send);
-          } else if (keepsOwn) {
+          if (keepsOwn) {
             dirty = true;
             scheduleSave();
           } else {
@@ -621,7 +438,6 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
             dirty = false;
             show(stored(fresh));
           }
-          conflictedSend = null;
           set({ conflicted: false });
         });
       } catch (error) {

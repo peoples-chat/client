@@ -91,11 +91,12 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     const shown = shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex));
     for (const { timeline } of shown) sayIn(timeline, accountIdHex);
     const now = Date.now();
-    // The account's media messages on their way, until a row with their token is there (conversation/outgoing.rs).
+    // The account's messages on their way, until a row with their token is there (conversation/window.rs). The fake has
+    // that row before it says sent, so a sent one is never shown: its row may be gone since (discarded, deleted for the account).
     const tokens = new Set(known.messages.map(({ timeline }) => timeline.clientToken));
     const onTheWay = outgoing
       .onTheWay(accountIdHex, groupIdHex)
-      .filter(({ media }) => !tokens.has(media.clientToken))
+      .filter(({ media }) => media.state.type !== "sent" && !tokens.has(media.clientToken))
       .map((item) => onTheWayRow(item, accountIdHex, shown.find(({ timeline }) => timeline.messageIdHex === item.media.replyToMessageIdHex)));
     return { ...known, messages: shown.map((message) => closedOnTime(message, now)), onTheWay };
   };

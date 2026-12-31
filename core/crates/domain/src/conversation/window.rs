@@ -13,7 +13,7 @@ use specta::Type;
 
 use super::{
     cache::ConversionCache,
-    outgoing::{Outgoing, OutgoingRow},
+    outgoing::{Awaiting, Outgoing, OutgoingRow},
     polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
     withheld::Withheld,
@@ -629,6 +629,8 @@ pub struct ConversationDiff {
     polls: PollClock,
     /// The account that reads the window: its messages on their way are its own.
     own: String,
+    /// The messages on their way it showed, until it has MDK's rows of them.
+    awaiting: Awaiting,
 }
 
 impl ConversationDiff {
@@ -752,13 +754,11 @@ impl ConversationDiff {
             .iter()
             .filter_map(|message| message.client_token.as_deref())
             .collect();
-        let on_the_way = outgoing
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| {
-                !page.has_more_after && !claimed.contains(item.media.client_token.as_str())
-            })
-            .map(|(index, _)| Placed::Outgoing(index));
+        let on_the_way = self
+            .awaiting
+            .shown(outgoing, &claimed, !page.has_more_after)
+            .into_iter()
+            .map(Placed::Outgoing);
         let placed: Vec<Placed> = slots
             .iter()
             .copied()

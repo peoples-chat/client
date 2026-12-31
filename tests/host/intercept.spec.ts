@@ -50,15 +50,15 @@ test("a send that the test fails is not sent, and the next one is", async ({ pag
   const field = page.getByTestId("composer-text");
   await expect(field).toHaveValue("I will be a bit");
 
-  await (await host(page)).evaluate((host) => host.fail("sendMessageDraftWithClientToken", { code: "UserBlocked" }));
+  await (await host(page)).evaluate((host) => host.fail("sendOutgoingText", { code: "UserBlocked" }));
   await field.fill("Not this one");
   await field.press("Enter");
-  await expect.poll(async () => (await host(page)).evaluate((host) => host.calls("sendMessageDraftWithClientToken").length)).toBe(1);
+  await expect.poll(async () => (await host(page)).evaluate((host) => host.calls("sendOutgoingText").length)).toBe(1);
   // By test id: a toast's words are in the page twice.
   await expect(page.getByTestId("toast").filter({ hasText: "Send failed" })).toBeVisible();
 
   await field.fill("But this one");
   await field.press("Enter");
   await expect(page.getByTestId("action-row").filter({ hasText: "But this one" })).toBeVisible();
-  expect(await (await host(page)).evaluate((host) => host.calls("sendMessageDraftWithClientToken").length)).toBe(2);
+  expect(await (await host(page)).evaluate((host) => host.calls("sendOutgoingText").length)).toBe(2);
 });

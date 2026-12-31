@@ -352,7 +352,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
     send(canSend: boolean, onSent?: () => void): boolean {
       if (!canSend || !this.canSend() || composer.state().draft === "loading") return false;
       if (composer.overage() !== null) {
-        toasts.error(sizeNotice(t, true));
+        toasts.error(sizeNotice(t));
         return false;
       }
       const attachments = composer.state().attachments;
@@ -368,7 +368,6 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
         replyToMessageIdHex: taken.replyTo,
         attachments: attachments.map(outgoingAttachment),
       });
-      composer.mediaOnItsWay(outgoing.whenSettled([id]));
       set({ rejections: [] });
       onSent?.();
       const run = async () => {

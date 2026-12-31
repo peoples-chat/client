@@ -14,7 +14,7 @@ import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
 import { type ComposerModel, composerOf, type ComposerOutline, releaseComposer } from "./model";
-import { maxPending, withDeliveries, withPending } from "./optimistic";
+import { withDeliveries } from "./optimistic";
 import { createReadMarker } from "./readMarker";
 
 export interface Composing {
@@ -53,7 +53,12 @@ export function useComposer({
   const backend = useBackend();
   const { conversation, state: opened } = open;
   const { window } = opened;
-  const model = useMemo(() => composerOf({ backend, scopeId, groupIdHex }), [backend, scopeId, groupIdHex]);
+  // The messages on their way (#1080), which the back end sends: what is written joins them.
+  const outgoingStore = useMemo(() => outgoingOf(backend, scopeId, accountIdHex), [backend, scopeId, accountIdHex]);
+  const model = useMemo(
+    () => composerOf({ backend, scopeId, groupIdHex, outgoing: outgoingStore }),
+    [backend, scopeId, groupIdHex, outgoingStore],
+  );
   // Not the text: only the composer follows that (`Entry`), so typing does not redraw the conversation and its timeline.
   const state = useSyncExternalStore(model.subscribe, model.outline);
   const onVisible = useReadMarker({ open, scopeId, groupIdHex });
@@ -81,17 +86,13 @@ export function useComposer({
     if (messages) model.observe(messages);
   }, [model, messages]);
 
-  // The media messages on their way (#1080), which the back end sends.
-  const outgoingStore = useMemo(() => outgoingOf(backend, scopeId, accountIdHex), [backend, scopeId, accountIdHex]);
   useEffect(() => outgoingStore.follow(groupIdHex), [outgoingStore, groupIdHex]);
 
-  const waiting = state.pending.filter(({ phase }) => phase !== "failed").length;
-  const availability = useMemo(() => availabilityOf(window, waiting < maxPending), [window, waiting]);
+  const availability = useMemo(() => availabilityOf(window), [window]);
   const shown = useMemo((): OpenConversation => {
     if (!window) return { conversation, state: opened };
-    const rows = withDeliveries(withPending(window, state.pending, accountIdHex, groupIdHex), state.deliveries);
-    return { conversation, state: { ...opened, window: rows } };
-  }, [conversation, opened, window, state.pending, state.deliveries, accountIdHex, groupIdHex]);
+    return { conversation, state: { ...opened, window: withDeliveries(window, state.deliveries) } };
+  }, [conversation, opened, window, state.deliveries]);
 
   const place = {
     backend,
@@ -100,10 +101,7 @@ export function useComposer({
     model,
     outgoing: outgoingStore,
     messages: () => conversation.state().window?.messages ?? [],
-    canSend() {
-      const inFlight = model.state().pending.filter(({ phase }) => phase !== "failed").length;
-      return availabilityOf(conversation.state().window, inFlight < maxPending)?.canSend ?? false;
-    },
+    canSend: () => availabilityOf(conversation.state().window)?.canSend ?? false,
   };
   return {
     model,

@@ -7,7 +7,6 @@ import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { outgoingIdOf, type OutgoingStore } from "../attach/outgoing";
 import { type ComposerModel, isScopeClosed } from "./model";
-import { pendingIdOf } from "./optimistic";
 
 export const deliveryAttempts = 6;
 export const deliveryDelay = 2500;
@@ -32,9 +31,7 @@ interface Place {
  * yet (#933), so it is left out here (docs/ui-decisions.md).
  */
 export async function retrySend(place: Place, messageIdHex: string): Promise<void> {
-  const { model, canSend } = place;
-  const pending = pendingIdOf(messageIdHex);
-  if (pending !== null) return model.retry(pending, canSend);
+  const { model } = place;
   const outgoing = outgoingIdOf(messageIdHex);
   if (outgoing !== null) return retryOutgoing(place, outgoing);
   if (!navigator.onLine) {
@@ -55,7 +52,7 @@ export async function retrySend(place: Place, messageIdHex: string): Promise<voi
   }
 }
 
-/** Sends a media message that failed again, from the copies its attachments were kept in (#1080). */
+/** Sends a message the core had on its way that failed again: a text, or media from the copies kept of it (#1080). */
 async function retryOutgoing({ outgoing, canSend }: Place, id: string) {
   if (!navigator.onLine) {
     toasts.warning({ title: t("composer.retry-offline") });
@@ -129,8 +126,6 @@ export async function discardSend(
   messageIdHex: string,
   deleteForMe: (messageIdHex: string) => void,
 ) {
-  const pending = pendingIdOf(messageIdHex);
-  if (pending !== null) return model.discard(pending);
   const media = outgoingIdOf(messageIdHex);
   if (media !== null) {
     try {

@@ -18,8 +18,6 @@ use std::{
     time::Duration,
 };
 
-use unicode_segmentation::UnicodeSegmentation;
-
 use super::presenter::NotificationChannel;
 use crate::{
     ipc::redact,
@@ -27,9 +25,8 @@ use crate::{
     ports::notifier::{ActionContext, ActionKind, ActionTitles, LocalNotification, Route},
 };
 
-/// Characters as the reader counts them. A longer reply is refused, never shortened (White Noise's
-/// `ContentSanitizer.maxMessageLength`, as the composer's `src/features/conversation/composer/sizeLimit.ts`).
-pub const MAX_MESSAGE_LENGTH: usize = 8_000;
+/// A reply is as long as any text: a longer one is refused, never shortened.
+pub use crate::conversation::outgoing::{MAX_MESSAGE_LENGTH, admits_text};
 /// How long one action may take: `runNotificationAction`'s deadline.
 pub const ACTION_DEADLINE: Duration = Duration::from_secs(20);
 /// Kept for closing the storage before the system's background time ends.
@@ -105,11 +102,6 @@ pub fn operation(kind: ActionKind, text: Option<&str>, route: Route) -> Option<O
 pub fn outgoing_reply_text(text: Option<&str>) -> Option<String> {
     let trimmed = text?.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
-}
-
-pub fn admits_text(text: &str) -> bool {
-    // No character is shorter than one byte.
-    text.len() <= MAX_MESSAGE_LENGTH || text.graphemes(true).count() <= MAX_MESSAGE_LENGTH
 }
 
 /// How long the action may take, or None when the system's time left cannot hold the work and the closing of the storage.

@@ -45,7 +45,7 @@ export const attach = {
   "outgoing-failed": "Not sent",
   /** The notice of a media message that failed, in the app and from the system: it names the chat. */
   "outgoing-failed-title": "Not sent to {chat}",
-  "outgoing-failed-body": "A message with attachments could not be sent. Open the chat to try again or delete it.",
+  "outgoing-failed-body": "A message could not be sent. Open the chat to try again or delete it.",
   /** The composer's camera button (m-chat). */
   "take-photo": "Take a photo",
   "too-large-limit": "That attachment is too large to send. The limit is {limit}.",

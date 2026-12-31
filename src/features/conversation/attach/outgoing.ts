@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (stage: the bubble is parked at
 // the Send tap; submitMedia and settleRejectedSubmission: a failed media send stays as a failed bubble and is told) and
-// The media messages of a scope on their way (#1080): sent from the outbox in the back end (core/crates/domain/src/media/write/outbox.rs).
-// Their rows are the window's (conversation/outgoing.rs); what is kept here is when each is settled, for the texts sent
-// after it, and which failed, to tell.
+// The messages of a scope on their way (#1080), texts and media: sent from the outbox in the back end
+// (core/crates/domain/src/media/write/outbox.rs), in each chat's order of sends. Their rows are the window's
+// (conversation/outgoing.rs); what is kept here is which failed, to tell, and what a retry or a discard names.
 import type { Backend, OutgoingAttachment, OutgoingMedia } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { newToken } from "../composer/model";
@@ -27,7 +27,8 @@ export interface Beginning {
 
 const none: readonly Outgoing[] = [];
 
-export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: string) {
+/** `accountIdHex`: the scope's account, whose changes are followed; null for whichever the scope's are. */
+export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: string | null) {
   const { commands } = backend;
   const byGroup = new Map<string, readonly Outgoing[]>();
   /** Read, or being read: the chats whose messages are known here. */
@@ -86,7 +87,7 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
 
   void backend
     .listen("outgoingMediaChanged", ({ accountIdHex: account, groupIdHex }) => {
-      if (account.toLowerCase() === accountIdHex.toLowerCase()) void read(groupIdHex);
+      if (accountIdHex === null || account.toLowerCase() === accountIdHex.toLowerCase()) void read(groupIdHex);
     })
     .catch(() => undefined);
 
@@ -119,7 +120,7 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
         ...beginning,
         sentAt: Math.floor(Date.now() / 1000),
         state: { type: "sending" },
-        handingOver: true,
+        handingOver: beginning.attachments.length > 0,
         begun: true,
       };
       setGroup(beginning.groupIdHex, [...(byGroup.get(beginning.groupIdHex) ?? none), item]);
@@ -137,17 +138,20 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
       if (place) setGroup(place.groupIdHex, (byGroup.get(place.groupIdHex) ?? none).filter((item) => item.id !== id));
     },
 
-    /** Settles once none of these is being sent any more, however it ended. */
-    whenSettled(ids: readonly string[]): Promise<void> {
-      const waiting = () => ids.some((id) => find(id)?.found.state.type === "sending");
-      if (!waiting()) return Promise.resolve();
-      return new Promise((resolve) => {
-        const stop = this.subscribe(() => {
-          if (waiting()) return;
-          stop();
-          resolve();
-        });
-      });
+    /**
+     * Sends a text behind the screen, after the chat's messages before it (`sendOutgoingText`). Throws the refusal: then
+     * nothing was sent.
+     */
+    async sendText(groupIdHex: string, text: string, replyTo: string | null): Promise<void> {
+      const id = newToken();
+      const clientToken = newToken();
+      this.begin({ id, groupIdHex, clientToken, text, replyToMessageIdHex: replyTo, attachments: [] });
+      try {
+        this.answered(await unwrap(commands.sendOutgoingText(scopeId, groupIdHex, text, replyTo, id, clientToken)));
+      } catch (error) {
+        this.abandon(id);
+        throw error;
+      }
     },
 
     /** Sends a failed message again from its kept files. */

@@ -96,19 +96,19 @@ describe("a send", () => {
   });
 
   it("names the people it mentions and the message it answers", async () => {
-    const { commands, scopeId, last, message } = await chat(bookClub);
+    const { commands, scopeId, last } = await chat(bookClub);
     const target = last().messages[1]?.timeline;
     if (!target) throw new Error("no message");
     const text = `hi @${bob.npub}`;
-    const emoji = ["emoji", "party", "https://example.com/party.png"];
     const answer = await data(
-      commands.replyToMessageWithClientToken(scopeId, bookClub, target.messageIdHex.toUpperCase(), text, [emoji], "reply"),
+      commands.sendOutgoingText(scopeId, bookClub, text, target.messageIdHex.toUpperCase(), "out-reply", "reply"),
     );
-    const row = message(answer.messageIdHex);
+    expect(answer.replyToMessageIdHex).toBe(target.messageIdHex);
+    await vi.advanceTimersByTimeAsync(10);
+    const row = last().messages.find(({ timeline }) => timeline.clientToken === "reply");
     expect(row?.timeline).toMatchObject({
       replyToMessageIdHex: target.messageIdHex,
       replyPreview: { messageIdHex: target.messageIdHex, plaintext: target.plaintext },
-      tags: [{ values: emoji }],
     });
     expect(row?.references).toMatchObject({ mentions: [bob.accountIdHex], replyAuthor: target.sender });
     expect(last().identities.has(bob.accountIdHex)).toBe(true);
@@ -211,13 +211,14 @@ describe("a send", () => {
     expect(await commands.sendTextWithClientToken(scopeId, left, "text", [], "a")).toEqual(
       fail({ code: "GroupRemoved", groupIdHex: left }),
     );
-    expect(await commands.replyToMessageWithClientToken(scopeId, ana, target, " ", [], "a")).toMatchObject(runtimeError);
-    expect(await commands.replyToMessageWithClientToken(scopeId, ana, target, "text", [["e", target]], "a")).toMatchObject(
-      runtimeError,
-    );
+    expect(await commands.sendOutgoingText(scopeId, ana, " ", target, "out-a", "a")).toMatchObject({
+      error: { code: "InvalidMessageDraft" },
+    });
     for (const id of ["", " ", "zz", "abcd"]) {
       const refused = { error: { code: "InvalidHex" } };
-      expect(await commands.replyToMessageWithClientToken(scopeId, ana, id, "text", [], "a")).toMatchObject(refused);
+      if (id.trim() !== "") {
+        expect(await commands.sendOutgoingText(scopeId, ana, "text", id, "out-a", "a")).toMatchObject(refused);
+      }
       expect(await commands.discardFailedSend(scopeId, ana, id)).toMatchObject(refused);
       expect(await commands.markTimelineMessageRead(scopeId, ana, id)).toMatchObject(refused);
     }
@@ -273,30 +274,6 @@ describe("a draft", () => {
     expect(twice).toMatchObject(invalid);
     expect((await save([{ type: "removed", id: "a" }])).status).toBe("ok");
   });
-
-  it("is sent once, and what was typed since stays", async () => {
-    const { commands, scopeId, last, message } = await chat(ana);
-    const empty = last().draft.revision;
-    expect(await commands.sendMessageDraftWithClientToken(scopeId, empty, "a")).toMatchObject({
-      error: { code: "InvalidMessageDraft" },
-    });
-    const reply = last().messages[0]?.timeline.messageIdHex ?? "";
-    const saved = await data(commands.saveMessageDraftInputsIfRevision(scopeId, empty, "from a draft", reply, []));
-    expect(await commands.sendMessageDraftWithClientToken(scopeId, empty, "a")).toEqual(conflict);
-    const sent = await data(commands.sendMessageDraftWithClientToken(scopeId, saved.revision, "draft"));
-    expect(last().draft.draft).toBeNull();
-    expect(message(sent.messageIdHex)?.timeline).toMatchObject({
-      plaintext: "from a draft",
-      clientToken: "draft",
-      replyToMessageIdHex: reply,
-    });
-
-    const { revision } = last().draft;
-    const typed = await data(commands.saveMessageDraftInputsIfRevision(scopeId, revision, "next", null, []));
-    expect(await data(commands.sendMessageDraftWithClientToken(scopeId, saved.revision, "draft"))).toEqual(sent);
-    expect(await commands.sendMessageDraftWithClientToken(scopeId, saved.revision, "second")).toEqual(conflict);
-    expect(last().draft).toEqual(typed);
-  });
 });
 
 describe("what was read", () => {
@@ -338,9 +315,10 @@ describe("a command", () => {
       commands.clearMessageDraftIfRevision(scopeId, revision),
       commands.markTimelineMessageRead(scopeId, ana, id),
     ];
+    let sent = 0;
     const asked = () => [
       commands.sendTextWithClientToken(scopeId, ana, "text", [], "a"),
-      commands.replyToMessageWithClientToken(scopeId, ana, id, "text", [], "b"),
+      commands.sendOutgoingText(scopeId, ana, "text", id, `out-${(sent += 1)}`, "b"),
       commands.editLocalMessageWithClientToken(scopeId, ana, "a", "text", [], "c"),
       commands.discardFailedSend(scopeId, ana, id),
     ];
@@ -350,7 +328,7 @@ describe("a command", () => {
     backend.setRuntimePhase("running");
 
     await commands.activateAccountScope(bob.npub);
-    const late = [...waiting(), ...asked(), commands.sendMessageDraftWithClientToken(scopeId, revision, "d")];
+    const late = [...waiting(), ...asked()];
     for (const answer of await Promise.all(late)) expect(answer).toMatchObject({ error: { code: "scopeClosed" } });
     // The other account's draft is not reached by this one's revision.
     const other = await data(commands.activateAccountScope(bob.npub));
@@ -365,9 +343,8 @@ describe("a command", () => {
     });
     const { commands } = createTauriBackend();
     await commands.sendTextWithClientToken("1", "ab", "text", [["emoji", "a"]], "token");
-    await commands.replyToMessageWithClientToken("1", "ab", "cd", "text", [], "token");
+    await commands.sendOutgoingText("1", "ab", "text", "cd", "out", "token");
     await commands.editLocalMessageWithClientToken("1", "ab", "token", "text", [], "edit");
-    await commands.sendMessageDraftWithClientToken("1", "7", "token");
     await commands.localSendStatus("1", "ab", "token");
     await commands.discardFailedSend("1", "ab", "cd");
     await commands.selectedMessageDraft("1", "ab");
@@ -380,12 +357,11 @@ describe("a command", () => {
     const at = { scopeId, groupIdHex };
     expect(calls).toEqual([
       ["send_text_with_client_token", { ...at, text: "text", tags: [["emoji", "a"]], clientToken }],
-      ["reply_to_message_with_client_token", { ...at, targetMessageIdHex: "cd", text: "text", tags: [], clientToken }],
+      ["send_outgoing_text", { ...at, text: "text", replyToMessageIdHex: "cd", outgoingId: "out", clientToken }],
       [
         "edit_local_message_with_client_token",
         { ...at, originalClientToken: "token", content: "text", tags: [], editClientToken: "edit" },
       ],
-      ["send_message_draft_with_client_token", { scopeId, revision: "7", clientToken }],
       ["local_send_status", { ...at, clientToken }],
       ["discard_failed_send", { ...at, messageIdHex: "cd" }],
       ["selected_message_draft", at],
@@ -413,7 +389,7 @@ describe("a command", () => {
     backend.fail("sendTextWithClientToken", { code: "GroupSendQueueFull", groupIdHex: "ab" });
     expect(await commands.sendTextWithClientToken(scopeId, ana, "text", [], "token")).toEqual(full);
     expectTypeOf<
-      Extract<Awaited<ReturnType<Commands["sendMessageDraftWithClientToken"]>>, { status: "error" }>["error"]
+      Extract<Awaited<ReturnType<Commands["sendOutgoingText"]>>, { status: "error" }>["error"]
     >().toEqualTypeOf<OpenError>();
     expectTypeOf<SelectedMessageDraft["revision"]>().toEqualTypeOf<string>();
     // The bytes of an attachment do not cross.

@@ -8,7 +8,7 @@ import type { TimelineMessageRecord } from "../../backend/backend";
 import type { Composing } from "../conversation/composer/useComposer";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { LocationCard } from "./LocationCard";
-import { locationText, placeOf } from "./location";
+import { locationText } from "./location";
 import { hasGeolocation, type PositionResult } from "./position";
 import { ShareLocationSheet } from "./ShareLocationSheet";
 
@@ -63,7 +63,7 @@ export function useLocation({ composing, editing = false, onSent, locate }: Loca
         onClose={() => setOpen(false)}
         onSend={(location) => {
           const { composing: now, canSend: allowed } = latest.current;
-          if (!now.model.sendText(locationText(location), allowed, { type: "location", ...placeOf(location) })) return false;
+          if (!now.model.sendText(locationText(location), allowed)) return false;
           onSent?.();
           return true;
         }}

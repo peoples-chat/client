@@ -32,11 +32,9 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
 }
 
-const sendingFails = (page: Page, code: string, times = 1) =>
-  page.evaluate(
-    ([name, count]) => window.fake.fail("sendMessageDraftWithClientToken", { code: name } as never, count as number),
-    [code, times] as const,
-  );
+/** The next message on its way fails in the core, after Send took it. */
+const sendingFails = (page: Page, code: string) =>
+  page.evaluate((name) => window.fake.failNextOutgoing({ code: name } as never), code);
 
 test("an empty composer", async ({ page }, testInfo) => {
   await open(page);
@@ -53,10 +51,8 @@ test("an empty composer", async ({ page }, testInfo) => {
 test("Return sends, at once and in order, and Shift and Return makes a new line", async ({ page }, testInfo) => {
   await open(page);
   await ready(page);
-  await page.evaluate(() => {
-    const gate = window.fake.hold("sendMessageDraftWithClientToken");
-    window.release = () => gate.release();
-  });
+  // The core has them at once; they stay on their way until released.
+  await page.evaluate(() => window.fake.holdOutgoing(true));
   await text(page).fill("First");
   await text(page).press("Shift+Enter");
   await text(page).pressSequentially("with two lines");
@@ -72,7 +68,7 @@ test("Return sends, at once and in order, and Shift and Return makes a new line"
   await expect(bubbles(page).last()).toBeInViewport();
   await expect(bubbles(page).nth(-2)).toHaveText(/First\s+with two lines/);
   await shot(page, "sending", testInfo);
-  await page.evaluate(() => window.release());
+  await page.evaluate(() => window.fake.holdOutgoing(false));
   await expect(bubbles(page).last()).toHaveAttribute("data-status", "sent");
   await expect(bubbles(page).nth(-2)).toHaveAttribute("data-status", "sent");
   await expect(bubbles(page).filter({ hasText: "Second" })).toHaveCount(1);
@@ -230,7 +226,7 @@ test("somebody is mentioned, with keys and with a press", async ({ page }, testI
   await text(page).press("Enter");
   await expect(text(page)).toHaveValue("");
   await expect
-    .poll(() => page.evaluate(() => window.fake.calls("saveMessageDraftInputsIfRevision").at(-1)?.[2]))
+    .poll(() => page.evaluate(() => window.fake.calls("sendOutgoingText").at(-1)?.[2]))
     .toMatch(/^Hi @npub1\w{58} and @npub1\w{58}$/);
 });
 
@@ -252,11 +248,11 @@ test("a text that is too long is not sent", async ({ page }, testInfo) => {
 test("a message that was not sent can be tried again and deleted", async ({ page }, testInfo) => {
   await open(page);
   await ready(page);
-  await sendingFails(page, "UserBlocked", 2);
+  await sendingFails(page, "UserBlocked");
   await text(page).fill("Hello?");
   await text(page).press("Enter");
   await expect(bubbles(page).last()).toHaveAttribute("data-status", "failed");
-  await expect(page.getByText("Send failed")).toBeVisible();
+  await expect(page.getByTestId("toast").filter({ hasText: "Not sent" })).toBeVisible();
   await shot(page, "failed", testInfo);
   await page.getByTestId("failed").click();
   await expect(page.getByRole("dialog", { name: "Message not sent" })).toBeVisible();
@@ -265,6 +261,7 @@ test("a message that was not sent can be tried again and deleted", async ({ page
   await page.getByTestId("failed-retry").click();
   await expect(bubbles(page).last()).toHaveAttribute("data-status", "sent");
 
+  await sendingFails(page, "UserBlocked");
   await text(page).fill("Again?");
   await text(page).press("Enter");
   await page.getByTestId("failed").click();

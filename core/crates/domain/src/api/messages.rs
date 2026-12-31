@@ -38,20 +38,10 @@ crate::api! { $ messages as messages_api;
     async fn send_text_with_client_token(core, scope_id: U64Text, group_id_hex: String, text: String,
         tags: Vec<Vec<String>>, client_token: String) -> Result<LocalSendAcceptance, OpenError>;
 
-    /// The same for an answer to a message. MDK makes its `e` and `q` tags and refuses them in `tags`.
-    async fn reply_to_message_with_client_token(core, scope_id: U64Text, group_id_hex: String,
-        target_message_id_hex: String, text: String, tags: Vec<Vec<String>>, client_token: String)
-        -> Result<LocalSendAcceptance, OpenError>;
-
     /// Edits a text or reply that was sent with a token, also before it is published. The edit has a token of its own. It does
     /// not inherit tags; MDK makes its `e` tag and those of the people mentioned.
     async fn edit_local_message_with_client_token(core, scope_id: U64Text, group_id_hex: String,
         original_client_token: String, content: String, tags: Vec<Vec<String>>, edit_client_token: String)
-        -> Result<LocalSendAcceptance, OpenError>;
-
-    /// Sends the draft with this revision and clears it in the same step: do not clear it again. When another revision is the
-    /// current one it is `MessageDraftRevisionConflict`, and nothing is sent.
-    async fn send_message_draft_with_client_token(core, scope_id: U64Text, revision: U64Text, client_token: String)
         -> Result<LocalSendAcceptance, OpenError>;
 
     /// How far a send got, also after a restart. None when this device knows no send with the token.
@@ -111,28 +101,6 @@ pub async fn send_text_with_client_token(
     Ok(accepted.into())
 }
 
-pub async fn reply_to_message_with_client_token(
-    core: &Core,
-    scope_id: U64Text,
-    group_id_hex: String,
-    target_message_id_hex: String,
-    text: String,
-    tags: Vec<Vec<String>>,
-    client_token: String,
-) -> Result<LocalSendAcceptance, OpenError> {
-    let group = group_id_from_hex(&group_id_hex)?;
-    let target = message_id(target_message_id_hex)?;
-    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
-    let account = &scope.account().account_ref;
-    let newest = newest_second(&lease, account, &group_id_hex).await;
-    let sent = scope.sends().admitted(&group_id_hex, newest, || {
-        lease
-            .runtime
-            .submit_tagged_reply(account, &group, target, text, tags, client_token)
-    });
-    Ok(sent.await?.into())
-}
-
 pub async fn edit_local_message_with_client_token(
     core: &Core,
     scope_id: U64Text,
@@ -153,48 +121,6 @@ pub async fn edit_local_message_with_client_token(
         edit_client_token,
     );
     Ok(sent.await?.into())
-}
-
-pub async fn send_message_draft_with_client_token(
-    core: &Core,
-    scope_id: U64Text,
-    revision: U64Text,
-    client_token: String,
-) -> Result<LocalSendAcceptance, OpenError> {
-    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
-    let revision = scope.drafts().get(revision)?;
-    let group_id_hex = revision.group_id_hex().to_owned();
-    let group = group_id_from_hex(&group_id_hex)?;
-    let account = &scope.account().account_ref;
-    let newest = newest_second(&lease, account, &group_id_hex).await;
-    // Text alone, without a reply, can go by radio too; the radio checks that MDK's id is the one a packet rebuilds.
-    let radio_text = scope
-        .radio()
-        .current()
-        .and_then(|_| {
-            lease
-                .app
-                .selected_message_draft(account, &hex::encode(group.as_slice()))
-                .ok()
-        })
-        .and_then(|selected| selected.draft)
-        .filter(|draft| {
-            draft.reply_to_message_id_hex.is_none() && draft.media_attachments.is_empty()
-        })
-        .map(|draft| draft.content);
-    let before = radio::scope::now_seconds();
-    let sent = scope.sends().admitted(&group_id_hex, newest, || {
-        lease
-            .runtime
-            .submit_message_draft(account, &group, revision, Vec::new(), client_token)
-    });
-    let accepted = sent.await?;
-    if let Some(text) = radio_text {
-        let sent_between = before..=radio::scope::now_seconds();
-        let group = hex::encode(group.as_slice());
-        radio::scope::after_submit(&scope, &group, &accepted.message_id_hex, text, sent_between);
-    }
-    Ok(accepted.into())
 }
 
 pub async fn local_send_status(

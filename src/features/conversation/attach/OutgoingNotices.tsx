@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (settleRejectedSubmission: a send
 // that failed is told, "Send failed") and whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (a notification of a chat
 // that is not on screen)
-// A media message that failed while it was sent behind the screen (#1080) is told wherever the user is: in the app, and by the
+// A message that failed while it was sent behind the screen (#1080), with attachments or without, is told wherever the user is: in the app, and by the
 // system when the app is in the background or another chat is open.
 import { useEffect, useRef } from "react";
 import { useApp, useNavigation } from "../../../app/context";

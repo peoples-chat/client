@@ -62,15 +62,14 @@ export function useContactShare({
 
   /**
    * Each person as a message of their own, in the order they were chosen (picked.forEach { sendSharedUser(it) }), through
-   * the composer's queue as White Noise's `sendPreparedComposerText`: the row is there at once, and one that is refused
-   * stays as a failed bubble to try again (#1059).
+   * the composer as White Noise's `sendPreparedComposerText`: the core shows it at once and sends it in the chat's order,
+   * and one that fails stays as a failed bubble to try again (#1059).
    */
   const send = (people: readonly Person[]) => {
     setPicking(false);
     for (const person of people) {
       const { composing: now, canShare: allowed } = live.current;
-      const shared = { type: "contact" as const, accountIdHex: person.accountIdHex, npub: person.npub };
-      if (!now.model.sendText(contactShareText(person.npub), allowed, shared)) return;
+      if (!now.model.sendText(contactShareText(person.npub), allowed)) return;
       live.current.onSent?.();
     }
   };

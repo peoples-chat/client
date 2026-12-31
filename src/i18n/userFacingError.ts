@@ -105,6 +105,8 @@ const general: Record<Exclude<ErrorCode, keyof typeof specific>, ErrorKey> = {
   PassphraseTooShort: "errors.passphrase-too-short",
   // The poll's sheet says what is wrong, by field.
   PollRefused: "errors.something-went-wrong",
+  // The composer says it in its own words, with what happened to the text.
+  MessageTooLong: "errors.something-went-wrong",
   EncryptionFailed: "errors.encryption-failed",
   Io: "errors.io",
   ExternalSignerUnavailable: "errors.signer-unavailable",

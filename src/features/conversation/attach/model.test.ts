@@ -41,8 +41,8 @@ async function open(
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const groupIdHex = groupOf(title);
   before?.(backend);
-  const composer = createComposer({ backend, scopeId, groupIdHex });
   const outgoing = createOutgoing(backend, scopeId, self);
+  const composer = createComposer({ backend, scopeId, groupIdHex, outgoing });
   const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing });
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
@@ -411,16 +411,20 @@ describe("sending", () => {
     expect(outgoing.list(groupIdHex)).toEqual([]);
   });
 
-  test("a text sent meanwhile waits for it and keeps its place", async () => {
+  test("a text sent meanwhile waits for it in the core and keeps its place", async () => {
     const opened = await withFiles((fake) => fake.holdOutgoing(true));
-    const { attach, composer, backend } = opened;
+    const { attach, composer, backend, groupIdHex, outgoing } = opened;
     attach.send(true);
     await pass();
     composer.setText("After the photos");
     expect(composer.send(true)).toBe(true);
     await settle(4);
-    expect(composer.state().pending.map(({ shown }) => shown)).toEqual(["After the photos"]);
-    expect(backend.calls("sendTextWithClientToken")).toHaveLength(0);
+    // Both are on their way, in the order they were sent; neither reached MDK.
+    expect(outgoing.list(groupIdHex).map(({ text, state }) => [text, state.type])).toEqual([
+      ["The plans", "sending"],
+      ["After the photos", "sending"],
+    ]);
+    expect((await timeline(opened)).map(({ plaintext }) => plaintext)).not.toContain("After the photos");
     backend.holdOutgoing(false);
     await settle();
     const rows = (await timeline(opened)).map(({ plaintext }) => plaintext);

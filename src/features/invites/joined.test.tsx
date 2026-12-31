@@ -158,7 +158,7 @@ describe("the chat they joined", () => {
     const [hi] = await within(conversation).findAllByTestId("quick-reply");
     await waitFor(() => expect(hi?.hasAttribute("disabled")).toBe(false));
     fireEvent.click(hi as HTMLElement);
-    await waitFor(() => expect(backend.calls("sendTextWithClientToken").map(([, group, text]) => [group, text])).toEqual([
+    await waitFor(() => expect(backend.calls("sendOutgoingText").map(([, group, text]) => [group, text])).toEqual([
       [groupIdHex, "Hi Mor!"],
     ]));
     expect(within(conversation).queryByTestId("quick-replies")).toBeNull();

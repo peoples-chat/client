@@ -93,7 +93,7 @@ describe("a message's Report", () => {
     expect(eligibility(theirs, { ...is, group: false, teamAvailable: true }).toTeam).toBe(true);
     // A line is no message, and a message on its way has no id the group knows.
     expect(eligibility(theirs, { ...is, bubble: false }).author).toBeNull();
-    expect(eligibility({ ...theirs, messageIdHex: "pending:1" }, is).toGroup).toBe(false);
+    expect(eligibility({ ...theirs, messageIdHex: "outgoing:1" }, is).toGroup).toBe(false);
   });
 
   it("offers the reasons of White Noise, in its order", () => {
