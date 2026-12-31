@@ -21,6 +21,7 @@ import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../c
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { sayIn } from "../content";
+import { onTheWayRow } from "../outgoing";
 import { withThreads } from "../threads";
 import { shownRows, withheldOf } from "../withheld";
 
@@ -79,18 +80,24 @@ function closedOnTime(message: ConversationMessage, nowMs: number): Conversation
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
 
-export const conversation = (({ subscriptions, runtime, conversations, groups, safety, kept }: FakeContext) => {
+export const conversation = (({ subscriptions, runtime, conversations, groups, safety, kept, outgoing }: FakeContext) => {
   const windows = new Map<string, Window>();
   let generations = 0;
 
   /** A chat as the account sees it: without what it deleted for itself and what the people it blocked wrote. */
-  const chatOf = (accountIdHex: string, groupIdHex: string): FakeConversation | undefined => {
+  const chatOf = (accountIdHex: string, groupIdHex: string): (FakeConversation & { onTheWay: ConversationMessage[] }) | undefined => {
     const known = conversations.of(accountIdHex, groupIdHex);
     if (!known) return undefined;
     const shown = shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex));
     for (const { timeline } of shown) sayIn(timeline, accountIdHex);
     const now = Date.now();
-    return { ...known, messages: shown.map((message) => closedOnTime(message, now)) };
+    // The account's media messages on their way, until a row with their token is there (conversation/outgoing.rs).
+    const tokens = new Set(known.messages.map(({ timeline }) => timeline.clientToken));
+    const onTheWay = outgoing
+      .onTheWay(accountIdHex, groupIdHex)
+      .filter(({ media }) => !tokens.has(media.clientToken))
+      .map((item) => onTheWayRow(item, accountIdHex, shown.find(({ timeline }) => timeline.messageIdHex === item.media.replyToMessageIdHex)));
+    return { ...known, messages: shown.map((message) => closedOnTime(message, now)), onTheWay };
   };
 
   /** Reads the window again when the next poll it shows closes. */
@@ -187,6 +194,13 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
   kept.namesChanged.push((owner) => {
     for (const [subId, window] of windows) {
       if (isOpen(subId) && window.accountIdHex.toLowerCase() === owner) replace(subId, window, window.position, true);
+    }
+  });
+  outgoing.changed.push((accountIdHex, groupIdHex) => {
+    for (const [subId, window] of windows) {
+      if (isOpen(subId) && window.accountIdHex === accountIdHex && window.groupIdHex === groupIdHex.toLowerCase()) {
+        replace(subId, window, window.position, false);
+      }
     }
   });
   safety.onBlockedChange((accountIdHex) => {
@@ -330,7 +344,12 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
 }) satisfies FakeArea;
 
 /** The rows around a position, or null when the message it names is gone. */
-function read(known: FakeConversation, position: Position, prior: ConversationMessage[], live: boolean): Shown | null {
+function read(
+  known: FakeConversation & { onTheWay?: ConversationMessage[] },
+  position: Position,
+  prior: ConversationMessage[],
+  live: boolean,
+): Shown | null {
   const { messages } = known;
   const find = (id: string) => messages.findIndex((message) => idOf(message) === id);
   const { target, limit } = position;
@@ -361,7 +380,10 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
     end = Math.min(messages.length, start + limit);
     start = Math.max(0, end - limit);
   }
-  const rows = withThreads(messages.slice(start, end));
+  const native = withThreads(messages.slice(start, end));
+  // Messages on their way are no part of the past: only a window at the end has them, after MDK's rows. MDK's anchor is
+  // among its own; a window of them alone follows the latest (window.rs).
+  const rows = [...native, ...(end === messages.length ? (known.onTheWay ?? []) : [])];
   return {
     messages: rows,
     hasMoreBefore: start > 0,
@@ -369,7 +391,9 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
     anchor:
       rows.length === 0
         ? { kind: "empty", index: null }
-        : { kind, index: key >= 0 ? key - start : rows.length - 1 },
+        : native.length === 0
+          ? { kind: "latest", index: rows.length - 1 }
+          : { kind, index: key >= 0 ? key - start : native.length - 1 },
     live,
     draft: known.draft,
     row: known.row,

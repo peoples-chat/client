@@ -431,6 +431,7 @@ async fn window(side: &Side, group: &GroupId) -> Result<ConversationWindowUpdate
         &side.overlay.chat(&chat),
         &Default::default(),
         &Default::default(),
+        &[],
     ))
 }
 

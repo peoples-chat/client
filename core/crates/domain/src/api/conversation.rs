@@ -17,6 +17,7 @@ use crate::{
     conversation::{
         ConversationCommands, ConversationDiff,
         hidden::HiddenMessages,
+        outgoing::{Outgoing, Uploading},
         target_message,
         withheld::{WindowWithheld, Withheld, Withholding},
     },
@@ -25,6 +26,7 @@ use crate::{
         self,
         overlay::{Fed, RadioFed, Replay},
     },
+    runtime::OpenRuntime,
     scope::AccountScope,
     subscriptions::{Opening, SubscriptionRegistry},
 };
@@ -123,7 +125,12 @@ pub async fn open_conversation_window(
     .await??;
     // The radio's messages of the chat lie over MDK's rows (#1030).
     let radio = radio::scope::overlay(&scope, &lease);
+    // And the account's media messages on their way, followed before they are read.
+    let outbox_changes = scope.outbox().follow();
+    let outbox = super::media_write::outbox_of(core, &scope, &OpenRuntime::clone(&lease));
     drop(lease);
+    let uploads = scope.attachments().uploads.clone();
+    let uploading = Uploading::default();
     let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
     let commands = ConversationCommands {
         window: source.window_handle(),
@@ -145,7 +152,8 @@ pub async fn open_conversation_window(
         withheld.clone(),
     )
     .naming(name_changes, names.clone())
-    .closing(diff.polls().follow());
+    .closing(diff.polls().follow())
+    .outgoing(uploading.follow(outbox_changes, chat.clone()));
     registry.open(
         ticket,
         Opening {
@@ -153,11 +161,23 @@ pub async fn open_conversation_window(
             commands,
             source,
             convert: move |item| {
+                let on_the_way: Vec<Outgoing> = outbox
+                    .list(&chat)
+                    .into_iter()
+                    .map(|media| Outgoing {
+                        progress: uploads
+                            .progress(&media.id)
+                            .and_then(|progress| progress.fraction),
+                        media,
+                    })
+                    .collect();
+                uploading.set(on_the_way.iter().any(Outgoing::uploading));
                 let update = diff.update_with(
                     replay.take(item),
                     &radio.chat(&chat),
                     &withheld.get(),
                     &names.get(),
+                    &on_the_way,
                 );
                 radio.shown(&chat, diff.neighbors().clone());
                 update

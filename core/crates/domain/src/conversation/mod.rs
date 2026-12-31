@@ -14,6 +14,7 @@ mod markdown;
 mod media;
 pub mod messages;
 pub mod mutations;
+pub mod outgoing;
 pub mod polls;
 pub mod search;
 pub mod stickers;

@@ -23,6 +23,7 @@ import type {
 } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import type { FakeOnTheWay } from "../outgoing";
 import { bytes, refused, runtimeError, scopedCommands } from "../scoped";
 
 const MiB = 1024 * 1024;
@@ -192,6 +193,10 @@ export interface FakeOutgoingControl {
   held: boolean;
   /** What waits while they are held. */
   waiting: (() => void)[];
+  /** A chat's messages on their way, and how far each upload is, which its window lays over its rows (outgoing.ts). */
+  onTheWay: (accountIdHex: string, groupIdHex: string) => FakeOnTheWay[];
+  /** Told when a chat's messages on their way, or their uploads, changed. */
+  changed: ((accountIdHex: string, groupIdHex: string) => void)[];
 }
 
 /** A media message in the fake's outbox: its account, and the bytes kept of its attachments. */
@@ -225,7 +230,18 @@ export const media_write = ((context: FakeContext) => {
 
   function told({ accountIdHex, message }: FakeOutgoing) {
     context.emit("outgoingMediaChanged", { accountIdHex, groupIdHex: message.groupIdHex, id: message.id });
+    moved({ accountIdHex, message });
   }
+
+  /** Its window reads it again, as the core's does while it is uploaded. */
+  function moved({ accountIdHex, message }: Pick<FakeOutgoing, "accountIdHex" | "message">) {
+    for (const listener of context.outgoing.changed) listener(accountIdHex, message.groupIdHex);
+  }
+
+  context.outgoing.onTheWay = (accountIdHex, groupIdHex) =>
+    outbox
+      .filter((item) => item.accountIdHex === accountIdHex && item.message.groupIdHex.toLowerCase() === groupIdHex.toLowerCase())
+      .map(({ message }) => ({ media: message, progress: progressOf(message.id)?.fraction ?? null }));
 
   /** Uploads it after the chat's messages before it, then sends it as `submitMediaAttachments` does. */
   function deliver(item: FakeOutgoing) {
@@ -238,9 +254,10 @@ export const media_write = ((context: FakeContext) => {
         try {
           // The first quarter, then a hold stops it where it is, as a slow upload would.
           const whole = 3 * Math.max(0, ...sizes.map((size) => size + TAG));
-          await run(transfer, 1, whole / 4);
+          const step = () => moved(item);
+          await run(transfer, 1, whole / 4, step);
           if (control.held) await new Promise<void>((resolve) => control.waiting.push(resolve));
-          await run(transfer, 4, whole);
+          await run(transfer, 4, whole, step);
         } finally {
           transfers.delete(item.message.id);
         }
@@ -306,13 +323,25 @@ export const media_write = ((context: FakeContext) => {
   }
 
   /** Runs the steps of a transfer. False when it was cancelled. */
-  async function run(transfer: Transfer, steps: number, total: number): Promise<boolean> {
+  async function run(transfer: Transfer, steps: number, total: number, onStep?: () => void): Promise<boolean> {
     for (let step = 1; step <= steps; step += 1) {
       await sleep(FAKE_TRANSFER_STEP_MS);
       if (transfer.cancelled) return false;
       transfer.processed = Math.max(transfer.processed, Math.round((total * step) / steps));
+      onStep?.();
     }
     return !transfer.cancelled;
+  }
+
+  /** How far a copy or an upload is (`draftTransferProgress`). */
+  function progressOf(transferId: string): TransferProgress | null {
+    const transfer = transfers.get(transferId);
+    if (!transfer) return null;
+    const [only] = transfer.sizes;
+    const one = transfer.sizes.length === 1 && only !== undefined && only > 0;
+    const whole = transfer.phase === "copy" ? (only ?? 0) : 3 * ((only ?? 0) + TAG);
+    const fraction = one ? Math.min(1, transfer.processed / whole) : null;
+    return { processedBytes: transfer.processed, fraction };
   }
 
   return {
@@ -537,6 +566,7 @@ export const media_write = ((context: FakeContext) => {
         sentAt: Math.floor(Date.now() / 1000),
         attachments,
         state: { type: "sending" },
+        handingOver: false,
       };
       const item: FakeOutgoing = { accountIdHex, message, bytes: attachmentIds.map((id) => kept.get(id)) };
       // The draft lets go of them, of its text and of its answer.
@@ -589,6 +619,7 @@ export const media_write = ((context: FakeContext) => {
         const item = outgoingOf(accountIdHex, outgoingId);
         if (item?.message.state.type !== "failed") return ok(false);
         outbox.splice(outbox.indexOf(item), 1);
+        moved(item);
         return ok(true);
       });
     },
@@ -614,15 +645,7 @@ export const media_write = ((context: FakeContext) => {
     },
 
     async draftTransferProgress(scopeId: string, transferId: string) {
-      return inScope<TransferProgress | null>(scopeId, false, () => {
-        const transfer = transfers.get(transferId);
-        if (!transfer) return ok(null);
-        const [only] = transfer.sizes;
-        const one = transfer.sizes.length === 1 && only !== undefined && only > 0;
-        const whole = transfer.phase === "copy" ? (only ?? 0) : 3 * ((only ?? 0) + TAG);
-        const fraction = one ? Math.min(1, transfer.processed / whole) : null;
-        return ok({ processedBytes: transfer.processed, fraction });
-      });
+      return inScope<TransferProgress | null>(scopeId, false, () => ok(progressOf(transferId)));
     },
 
     async cancelDraftTransfer(scopeId: string, transferId: string) {

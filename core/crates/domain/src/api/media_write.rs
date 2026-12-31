@@ -373,7 +373,7 @@ fn folder_in(folder: Option<&std::path::Path>, name: &str) -> std::path::PathBuf
 }
 
 /// The account's outbox, opened at its first use with what an earlier run of the app left there.
-fn outbox_of(
+pub(super) fn outbox_of(
     core: &Core,
     scope: &Arc<AccountScope>,
     open: &OpenRuntime,

@@ -166,6 +166,84 @@ async fn a_message_is_sending_then_sent_and_its_files_go() {
 }
 
 #[tokio::test]
+async fn a_message_is_shown_from_the_send_while_its_files_are_handed_over_and_keeps_its_place() {
+    let (mut opened, courier) = open(Script::default());
+    let first = manifest(
+        "m1".to_owned(),
+        "aa".to_owned(),
+        "t1".to_owned(),
+        "First".to_owned(),
+        None,
+        1_700_000_000,
+        vec![attachment("a1", "harbour.jpg")],
+    );
+    let begun = opened.outbox.begin(first.clone()).expect("begun");
+    assert!(begun.handing_over && begun.state == OutgoingMediaState::Sending);
+    assert!(next(&mut opened).await.handing_over, "told");
+    assert!(
+        !opened.outbox.folder("m1").join(MANIFEST).exists(),
+        "nothing is written down before its files are there"
+    );
+    assert!(opened.outbox.begin(first).is_err(), "a name of its own");
+    opened
+        .outbox
+        .add(message(&opened, "m2", "aa", "t2", "Second"))
+        .expect("added");
+    next(&mut opened).await;
+
+    // Once its files are there it is sent, in its place before the one that came after it.
+    let added = opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "First"))
+        .expect("added");
+    assert!(!added.handing_over);
+    let listed: Vec<_> = opened
+        .outbox
+        .list("aa")
+        .into_iter()
+        .map(|shown| shown.id)
+        .collect();
+    assert_eq!(listed, ["m1", "m2"]);
+    while opened
+        .outbox
+        .list("aa")
+        .iter()
+        .any(|shown| shown.state != OutgoingMediaState::Sent)
+    {
+        next(&mut opened).await;
+    }
+    assert_eq!(courier.0.delivered.lock().unwrap().len(), 2);
+
+    // One whose files could not be handed over is forgotten: it is in the draft still.
+    let third = manifest(
+        "m3".to_owned(),
+        "aa".to_owned(),
+        "t3".to_owned(),
+        String::new(),
+        None,
+        1_700_000_001,
+        vec![attachment("a3", "dune.jpg")],
+    );
+    opened.outbox.begin(third).expect("begun");
+    next(&mut opened).await;
+    opened.outbox.abandon("m3");
+    assert_eq!(next(&mut opened).await.id, "m3", "told");
+    assert!(
+        opened
+            .outbox
+            .list("aa")
+            .iter()
+            .all(|shown| shown.id != "m3")
+    );
+    opened.outbox.abandon("m1");
+    assert_eq!(
+        opened.outbox.list("aa").len(),
+        2,
+        "only one that is handed over is abandoned"
+    );
+}
+
+#[tokio::test]
 async fn a_failed_message_keeps_its_files_and_a_retry_sends_them_with_a_new_token() {
     let script = Script::default();
     script

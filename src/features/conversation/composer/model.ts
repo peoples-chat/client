@@ -18,7 +18,7 @@ import { asRuntimeError } from "../../../runtime/runtimeError";
 import { sharedOrSent } from "../../notifications/question";
 import { toasts } from "../../../ui";
 import { canonical, displayed, type MentionCandidate, type MentionSelection, picked, reconciled, trimmed } from "./mentions";
-import { type Deliveries, maxPending, nextOrder, type PendingSend, unclaimed, undelivered } from "./optimistic";
+import { type Deliveries, maxPending, type PendingSend, unclaimed, undelivered } from "./optimistic";
 import { createSendQueue } from "./sendQueue";
 import { admitsText, isSizeRejection, sizeNotice, textOverage } from "./sizeLimit";
 
@@ -369,7 +369,6 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       shown,
       replyTo,
       sentAt: Math.floor(Date.now() / 1000),
-      order: nextOrder(),
       phase: "pending",
     };
   }
@@ -474,9 +473,9 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
      * Takes what is written and the attachments `ids` for a media message at its Send (#1080): the composer is empty at once.
      * The text is canonical, with the keys of who is mentioned.
      */
-    takeForMedia(ids: readonly string[]): { text: string; shown: string; replyTo: string | null } {
+    takeForMedia(ids: readonly string[]): { text: string; replyTo: string | null } {
       const outgoing = trimmed({ text: state.text, mentions: [...state.mentions] });
-      const taken = { text: canonical(outgoing, members), shown: outgoing.text, replyTo: state.replyTo };
+      const taken = { text: canonical(outgoing, members), replyTo: state.replyTo };
       for (const id of ids) claimed.add(id);
       clearTimeout(timer);
       dirty = false;

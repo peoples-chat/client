@@ -289,6 +289,7 @@ export type {
   OnboardingSingleDeviceNotice_Serialize as OnboardingSingleDeviceNotice,
   OutgoingAttachment_Serialize as OutgoingAttachment,
   OutgoingMedia_Serialize as OutgoingMedia,
+  OutgoingRow_Serialize as OutgoingRow,
   OutgoingMediaChanged,
   OutgoingMediaState_Serialize as OutgoingMediaState,
   SentDraftMedia_Serialize as SentDraftMedia,

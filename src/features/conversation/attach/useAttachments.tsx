@@ -15,7 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { TimelineMessageRecord } from "../../../backend/backend";
+import type { OutgoingRow, TimelineMessageRecord } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { t as translate, useT } from "../../../i18n";
 import { Icon, toasts } from "../../../ui";
@@ -29,7 +29,6 @@ import { AttachButton, CameraButton, type RecentStrip } from "./AttachButton";
 import { chooseFiles, releaseChosen } from "./chooseFiles";
 import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
-import { outgoingIdOf } from "./outgoing";
 import type { PhotoCard } from "../../media/polaroid/Polaroids";
 import { OutgoingAttachments, outgoingPhotos, OutgoingPolaroids } from "./OutgoingAttachments";
 import { Tray } from "./Tray";
@@ -53,10 +52,10 @@ export interface Attachments {
   state: AttachState;
   /** For the composer's `leading`. */
   button: ReactNode;
-  /** The attachments of a media message on its way (#1080), for its bubble; null for any other row. */
-  part: (row: TimelineMessageRecord) => ReactNode;
+  /** The attachments of a media message on its way (#1080), for its bubble: `outgoing` of its row. Null for any other row. */
+  part: (row: TimelineMessageRecord, outgoing: OutgoingRow | null) => ReactNode;
   /** The same as polaroids, when it has nothing but photos. */
-  photos: (row: TimelineMessageRecord, card: PhotoCard) => ReactNode;
+  photos: (row: TimelineMessageRecord, outgoing: OutgoingRow | null, card: PhotoCard) => ReactNode;
   /** The camera of m-chat, for a phone's empty composer: the system camera. Null where there is none or media cannot be sent. */
   camera: ReactNode;
   /** For the composer's `attachments`. */
@@ -214,15 +213,13 @@ export function useAttachments({
     model,
     state,
     button,
-    part(row) {
-      const id = outgoingIdOf(row.messageIdHex);
-      const item = id === null ? undefined : outgoing.list(groupIdHex).find((one) => one.id === id);
-      return item ? <OutgoingAttachments outgoing={item} scopeId={scopeId} /> : null;
+    part(row, onTheWay) {
+      if (onTheWay === null) return null;
+      return <OutgoingAttachments outgoing={{ row: onTheWay, failed: row.delivery === "failed" }} scopeId={scopeId} />;
     },
-    photos(row, card) {
-      const id = outgoingIdOf(row.messageIdHex);
-      const item = id === null ? undefined : outgoing.list(groupIdHex).find((one) => one.id === id);
-      return item && outgoingPhotos(item) ? <OutgoingPolaroids outgoing={item} scopeId={scopeId} card={card} /> : null;
+    photos(row, onTheWay, card) {
+      if (onTheWay === null || !outgoingPhotos(onTheWay)) return null;
+      return <OutgoingPolaroids outgoing={{ row: onTheWay, failed: row.delivery === "failed" }} scopeId={scopeId} card={card} />;
     },
     camera: accepts && options.includes("camera") ? <CameraButton onFiles={(files) => add(files, "picked")} /> : null,
     composer: {

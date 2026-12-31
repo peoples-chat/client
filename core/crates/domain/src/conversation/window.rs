@@ -13,6 +13,7 @@ use specta::Type;
 
 use super::{
     cache::ConversionCache,
+    outgoing::{Outgoing, OutgoingRow},
     polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
     withheld::Withheld,
@@ -549,7 +550,7 @@ impl From<app::ConversationOpenAnchorOutcome> for ConversationAnchorOutcome {
 }
 
 /// The message with what it refers to.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, PartialEq, Serialize, Type)]
 pub struct ConversationMessage {
     pub timeline: TimelineMessageRecord,
     pub references: ConversationMessageReferences,
@@ -564,6 +565,9 @@ pub struct ConversationMessage {
     /// It answers a message the window has in a thread, so it is shown in that thread and not in the conversation. One
     /// whose parent is not loaded is shown where it is, as the reply it also is.
     pub threaded: bool,
+    /// The row is a media message of the account's on its way (`conversation/outgoing.rs`), until MDK's own row with
+    /// its token takes its place: what only such a row has.
+    pub outgoing: Option<OutgoingRow>,
 }
 redact!(ConversationMessage);
 
@@ -595,7 +599,7 @@ redact!(ConversationWindowUpdate);
 
 /// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, whether the
 /// quote it has is of somebody blocked, and is left out, its place in the threads (`replies`, `threaded`), and whether
-/// its poll closed since MDK read it.
+/// its poll closed since MDK read it, and what it has as a message on its way.
 type Shown = (
     presentation::ConversationMessageReferences,
     Option<MessageRadio>,
@@ -603,7 +607,15 @@ type Shown = (
     bool,
     (u32, bool),
     bool,
+    Option<OutgoingRow>,
 );
+
+/// Where a row of a window comes from: MDK's page or the radio, in their order, then the messages on their way.
+#[derive(Clone, Copy)]
+enum Placed {
+    Slot(Slot),
+    Outgoing(usize),
+}
 
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
@@ -615,6 +627,8 @@ pub struct ConversationDiff {
     /// MDK's rows around each radio row of the last update.
     neighbors: HashMap<String, Neighbors>,
     polls: PollClock,
+    /// The account that reads the window: its messages on their way are its own.
+    own: String,
 }
 
 impl ConversationDiff {
@@ -622,7 +636,8 @@ impl ConversationDiff {
     pub fn new(drafts: DraftRevisions, own: String) -> Self {
         Self {
             drafts,
-            cache: ConversionCache::for_account(Some(own)),
+            cache: ConversionCache::for_account(Some(own.clone())),
+            own,
             ..Self::default()
         }
     }
@@ -636,6 +651,7 @@ impl ConversationDiff {
             &ChatOverlay::default(),
             &Withheld::default(),
             &BTreeMap::new(),
+            &[],
         )
     }
 
@@ -643,13 +659,16 @@ impl ConversationDiff {
     /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
     /// passes it. What the account does not see (`withheld`) is left out: a message it deleted for itself, and those of
     /// the people it blocked, whose words an answer to them does not quote either. People are named by what the account
-    /// calls them first (`names`, by their id in lowercase).
+    /// calls them first (`names`, by their id in lowercase). The account's media messages on their way (`outgoing`) are
+    /// at the end of a window that has the newest rows, in the order they were sent in, until MDK has a row with their
+    /// token.
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
         radio: &ChatOverlay,
         withheld: &Withheld,
         names: &BTreeMap<String, String>,
+        outgoing: &[Outgoing],
     ) -> ConversationWindowUpdate {
         let kept;
         let radio = if radio
@@ -728,9 +747,51 @@ impl ConversationDiff {
         let mut upserts = Vec::new();
         let mut polls = Vec::new();
         let mut native_index = HashMap::with_capacity(page.messages.len());
-        for slot in &slots {
-            let (row, trusted, references, call) = match *slot {
-                Slot::Native(position) => {
+        let claimed: HashSet<&str> = page
+            .messages
+            .iter()
+            .filter_map(|message| message.client_token.as_deref())
+            .collect();
+        let on_the_way = outgoing
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| {
+                !page.has_more_after && !claimed.contains(item.media.client_token.as_str())
+            })
+            .map(|(index, _)| Placed::Outgoing(index));
+        let placed: Vec<Placed> = slots
+            .iter()
+            .copied()
+            .map(Placed::Slot)
+            .chain(on_the_way)
+            .collect();
+        let by_id: HashMap<&str, &app::TimelineMessageRecord> = visible
+            .iter()
+            .map(|&index| {
+                (
+                    page.messages[index].message_id_hex.as_str(),
+                    &page.messages[index],
+                )
+            })
+            .collect();
+        for placed in placed {
+            let mut on_its_way = None;
+            let (row, trusted, references, call) = match placed {
+                Placed::Outgoing(index) => {
+                    let item = &outgoing[index];
+                    let target = item
+                        .media
+                        .reply_to_message_id_hex
+                        .as_deref()
+                        .and_then(|id| by_id.get(id).copied());
+                    let Some(row) = item.record(&self.own, target) else {
+                        continue;
+                    };
+                    let references = item.references(&self.own, target, &identities);
+                    on_its_way = Some(item.row());
+                    (Cow::Owned(row), false, references, None)
+                }
+                Placed::Slot(Slot::Native(position)) => {
                     let index = visible[position];
                     native_index.insert(index, order.len());
                     let Some(references) = native_references.get_mut(index).and_then(Option::take)
@@ -746,7 +807,7 @@ impl ConversationDiff {
                         call,
                     )
                 }
-                Slot::Radio(index) => {
+                Placed::Slot(Slot::Radio(index)) => {
                     let radio_row = &radio.rows[index];
                     let Some(row) = radio_record(radio_row) else {
                         continue;
@@ -777,7 +838,7 @@ impl ConversationDiff {
             if !closed && let Some(poll) = &timeline.poll {
                 polls.push(poll.clone());
             }
-            let shown = (references, mark, call, unquoted, thread, closed);
+            let shown = (references, mark, call, unquoted, thread, closed, on_its_way);
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 let mut timeline = timeline.clone();
@@ -788,6 +849,9 @@ impl ConversationDiff {
                     poll.open = false;
                     timeline.actions.vote = false;
                 }
+                if let Some(outgoing) = &shown.6 {
+                    timeline.media = outgoing.media();
+                }
                 upserts.push(ConversationMessage {
                     timeline,
                     references: shown.0.clone().into(),
@@ -795,6 +859,7 @@ impl ConversationDiff {
                     call: shown.2.clone(),
                     replies: thread.0,
                     threaded: thread.1,
+                    outgoing: shown.6.clone(),
                 });
             }
             order.push(id.clone());

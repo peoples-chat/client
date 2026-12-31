@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13942,
+  "fakeLines": 14054,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -331,7 +331,6 @@
     ],
     "polling": [
       "src/backend/uploads.ts",
-      "src/features/conversation/attach/outgoing.ts",
       "src/features/radio/RadioLog.tsx",
       "src/features/search/SharedMediaLibrary.tsx",
       "src/features/settings/account/RemoteSigner.tsx"

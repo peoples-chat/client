@@ -199,7 +199,7 @@ export function createFakeBackend(
 
   const released: (() => void)[] = [];
   const installs: FakeContext["installs"] = { held: false, onRelease: (handler) => void released.push(handler) };
-  const outgoing: FakeContext["outgoing"] = { failures: [], held: false, waiting: [] };
+  const outgoing: FakeContext["outgoing"] = { failures: [], held: false, waiting: [], onTheWay: () => [], changed: [] };
   const context: FakeContext = {
     emit,
     runtime,

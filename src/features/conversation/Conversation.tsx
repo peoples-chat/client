@@ -227,8 +227,9 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
         // A media message on its way shows what this device has of it, and how its upload goes (#1080).
         // Photos lie on the page as polaroids.
-        photos: (one, card) => attachments.photos(one, card) ?? (emoji.attachments(one) ? null : media.photos(one, card)),
-        attachments: (one) => attachments.part(one) ?? emoji.attachments(one) ?? media.attachments(one),
+        photos: (one, card) =>
+          attachments.photos(one, row.message.outgoing ?? null, card) ?? (emoji.attachments(one) ? null : media.photos(one, card)),
+        attachments: (one) => attachments.part(one, row.message.outgoing ?? null) ?? emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
         // A text that is a place (White Noise's maps link) or a person (`nostr:npub…`, White Noise's contact share) is

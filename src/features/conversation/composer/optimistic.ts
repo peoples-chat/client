@@ -2,10 +2,10 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/TimelineStore.swift (the optimistic rows) and
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (the record of a staged send)
 // What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place. A media message on
-// its way (#1080) has its row here too.
+// its way (#1080) is a row of the core's (conversation/outgoing.rs).
 import type { ConversationMessage, MessageContent } from "../../../backend/backend";
 import type { ConversationState } from "../../../backend/conversation";
-import { type Outgoing, outgoingIdOf, outgoingRowId } from "../attach/outgoing";
+import { outgoingIdOf } from "../attach/outgoing";
 import { plainMessageBody } from "../messages/plainBody";
 
 export type SendPhase =
@@ -28,18 +28,9 @@ export interface PendingSend {
   replyTo: string | null;
   /** Unix seconds. */
   sentAt: number;
-  /** Milliseconds, for its place among the media messages on their way (#1080). */
-  order?: number;
   phase: SendPhase;
   /** What its row shows until the core's takes its place: a place or a person that was shared, else a text. */
   content?: MessageContent;
-}
-
-let lastOrder = 0;
-/** A send's place among those on their way: milliseconds, and later than the one before, also when the clock stands still. */
-export function nextOrder(): number {
-  lastOrder = Math.max(Date.now(), lastOrder + 1);
-  return lastOrder;
 }
 
 /** More than these are not waited for at a time. */
@@ -53,47 +44,8 @@ export const pendingIdOf = (messageIdHex: string) =>
 /** A row of this device's that MDK does not have yet: a text or a media message on its way. Nothing is done to it but a retry. */
 export const isLocalRow = (messageIdHex: string) => pendingIdOf(messageIdHex) !== null || outgoingIdOf(messageIdHex) !== null;
 
-/** A media message on its way (#1080), as a row: its attachments as they will be sent, without where they will be. */
-function outgoingRowOf(item: Outgoing, sender: string, target: ConversationMessage | undefined): ConversationMessage {
-  const send: PendingSend = {
-    id: item.id,
-    clientToken: item.clientToken,
-    text: item.text,
-    shown: item.shown ?? item.text,
-    replyTo: item.replyToMessageIdHex,
-    sentAt: item.sentAt,
-    phase: item.state.type === "failed" ? "failed" : "pending",
-  };
-  const row = rowOf(send, sender, item.groupIdHex, target, outgoingRowId(item.id));
-  const media = item.attachments.map(
-    (attachment, attachmentIndex): ConversationMessage["timeline"]["media"][number] => ({
-      type: "accepted",
-      attachmentIndex,
-      reference: {
-        locators: [],
-        ciphertextSha256: "",
-        plaintextSha256: "",
-        nonceHex: "",
-        fileName: attachment.fileName,
-        mediaType: attachment.mediaType,
-        version: "v2",
-        sourceEpoch: "0",
-        sourceEpochIdentity: null,
-        dim: attachment.dim,
-        thumbhash: attachment.thumbhash,
-      },
-    }),
-  );
-  return { ...row, timeline: { ...row.timeline, media, body: plainMessageBody(send.shown) } };
-}
-
-function rowOf(
-  send: PendingSend,
-  sender: string,
-  groupIdHex: string,
-  target: ConversationMessage | undefined,
-  id = rowIdOf(send),
-): ConversationMessage {
+function rowOf(send: PendingSend, sender: string, groupIdHex: string, target: ConversationMessage | undefined): ConversationMessage {
+  const id = rowIdOf(send);
   return {
     timeline: {
       clientToken: send.clientToken,
@@ -168,6 +120,7 @@ function rowOf(
     call: null,
     replies: 0,
     threaded: false,
+    outgoing: null,
   };
 }
 
@@ -220,32 +173,13 @@ export function unclaimed<Send extends { clientToken: string }>(pending: readonl
 }
 
 /**
- * The window with the sends MDK's rows do not show yet, at the end and in the order they were sent in: texts and media
- * messages on their way (#1080) alike. They are no part of the past, so a window that does not reach the end has none.
+ * The window with the texts MDK's rows do not show yet, at the end and in the order they were sent in, after the core's
+ * rows of media messages on their way. They are no part of the past, so a window that does not reach the end has none.
  */
-export function withPending(
-  window: ConversationState,
-  pending: readonly PendingSend[],
-  accountIdHex: string,
-  groupIdHex: string,
-  outgoing: readonly Outgoing[] = [],
-) {
+export function withPending(window: ConversationState, pending: readonly PendingSend[], accountIdHex: string, groupIdHex: string) {
   const texts = window.hasMoreAfter ? [] : unclaimed(pending, window.messages);
-  const media = window.hasMoreAfter ? [] : unclaimed(outgoing, window.messages);
-  if (texts.length + media.length === 0) return window;
+  if (texts.length === 0) return window;
   const targets = new Map(window.messages.map((message) => [message.timeline.messageIdHex, message]));
-  const rows = [
-    ...texts.map((send) => ({
-      order: send.order ?? send.sentAt * 1000,
-      row: rowOf(send, accountIdHex, groupIdHex, targets.get(send.replyTo ?? "")),
-    })),
-    ...media.map((item) => ({
-      order: item.order,
-      row: outgoingRowOf(item, accountIdHex, targets.get(item.replyToMessageIdHex ?? "")),
-    })),
-  ]
-    // Stable: what was sent in the same millisecond keeps its order.
-    .sort((a, b) => a.order - b.order)
-    .map(({ row }) => row);
+  const rows = texts.map((send) => rowOf(send, accountIdHex, groupIdHex, targets.get(send.replyTo ?? "")));
   return { ...window, messages: [...window.messages, ...rows] };
 }

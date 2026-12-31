@@ -3824,6 +3824,11 @@ export type ConversationMessage_Deserialize = {
 	 *  whose parent is not loaded is shown where it is, as the reply it also is.
 	 */
 	threaded: boolean,
+	/**
+	 *  The row is a media message of the account's on its way (`conversation/outgoing.rs`), until MDK's own row with
+	 *  its token takes its place: what only such a row has.
+	 */
+	outgoing?: OutgoingRow_Deserialize | null,
 };
 
 /**  The message with what it refers to. */
@@ -3847,6 +3852,11 @@ export type ConversationMessage_Serialize = {
 	 *  whose parent is not loaded is shown where it is, as the reply it also is.
 	 */
 	threaded: boolean,
+	/**
+	 *  The row is a media message of the account's on its way (`conversation/outgoing.rs`), until MDK's own row with
+	 *  its token takes its place: what only such a row has.
+	 */
+	outgoing: OutgoingRow_Serialize | null,
 };
 
 export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;
@@ -7578,6 +7588,8 @@ export type OutgoingMedia_Deserialize = {
 	sentAt: number,
 	attachments: OutgoingAttachment_Deserialize[],
 	state: OutgoingMediaState_Deserialize,
+	/**  Its attachments are still being copied out of the draft: none of them can be read yet. */
+	handingOver: boolean,
 };
 
 /**  A media message on its way, as the conversation shows it until MDK's row with its token is there. */
@@ -7594,6 +7606,35 @@ export type OutgoingMedia_Serialize = {
 	sentAt: number,
 	attachments: OutgoingAttachment_Serialize[],
 	state: OutgoingMediaState_Serialize,
+	/**  Its attachments are still being copied out of the draft: none of them can be read yet. */
+	handingOver: boolean,
+};
+
+/**  What a row of a message on its way has beside its record. */
+export type OutgoingRow = OutgoingRow_Serialize | OutgoingRow_Deserialize;
+
+/**  What a row of a message on its way has beside its record. */
+export type OutgoingRow_Deserialize = {
+	/**  The outbox's name of it: `retryOutgoingMedia`, `discardOutgoingMedia` and `readOutgoingMedia` take it. */
+	id: string,
+	/**  As they will be sent, in their order. */
+	attachments: OutgoingAttachment_Deserialize[],
+	/**  Its attachments are still being copied out of the draft: none of them can be read yet. */
+	handingOver: boolean,
+	/**  How far its upload is, in thousandths. Null when MDK does not say, as for an upload of several attachments. */
+	progress?: number | null,
+};
+
+/**  What a row of a message on its way has beside its record. */
+export type OutgoingRow_Serialize = {
+	/**  The outbox's name of it: `retryOutgoingMedia`, `discardOutgoingMedia` and `readOutgoingMedia` take it. */
+	id: string,
+	/**  As they will be sent, in their order. */
+	attachments: OutgoingAttachment_Serialize[],
+	/**  Its attachments are still being copied out of the draft: none of them can be read yet. */
+	handingOver: boolean,
+	/**  How far its upload is, in thousandths. Null when MDK does not say, as for an upload of several attachments. */
+	progress: number | null,
 };
 
 /**  What MDK was publishing when a relay refused the event as too large. */

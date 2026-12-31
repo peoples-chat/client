@@ -365,7 +365,6 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
         groupIdHex,
         clientToken,
         text: taken.text,
-        shown: taken.shown,
         replyToMessageIdHex: taken.replyTo,
         attachments: attachments.map(outgoingAttachment),
       });

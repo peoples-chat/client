@@ -187,6 +187,7 @@ export function createFakeConversations(
               call: message.call ?? null,
               replies: message.replies,
               threaded: message.threaded,
+              outgoing: message.outgoing,
             }
           : message,
       ),
@@ -364,6 +365,7 @@ export function createFakeConversations(
           call,
           replies: 0,
           threaded: false,
+          outgoing: null,
         },
       ];
       changed();
@@ -445,7 +447,7 @@ function seedDraft({ row, preview }: FakeChat): SelectedMessageDraft["draft"] {
 }
 
 /** What an answer shows of the message it answers. */
-function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
+export function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
   const { messageIdHex, sender, plaintext, body, kind } = timeline;
   return {
     messageIdHex,
@@ -479,7 +481,7 @@ const friday: MessageBody = {
   previewLinks: ["https://example.com/"],
 };
 
-function message(
+export function message(
   messageIdHex: string,
   groupIdHex: string,
   sender: string,
@@ -546,6 +548,7 @@ function message(
     // A window counts them (./threads.ts).
     replies: 0,
     threaded: false,
+    outgoing: null,
   };
 }
 

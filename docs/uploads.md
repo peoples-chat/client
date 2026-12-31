@@ -75,6 +75,10 @@ sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWi
 - The upload is `upload_media_files_with_client_token` (upload only), and the message is admitted with
   `submit_media_attachments` in the chat's order of sends (`SendOrder`). A chat's messages go one after the other, in the
   order of their Sends; other chats do not wait. `draftTransferProgress(scopeId, outgoingId)` says how far its upload is.
+- An open window has the chat's messages on their way as rows of the account's at its end (`conversation/outgoing.rs`), from
+  the Send until MDK's row with the same token is there: a row is `outgoing:<outgoingId>`, its `outgoing` has the
+  attachments, whether they are still being copied out of the draft (`handingOver`) and how far the upload is, in
+  thousandths. The window reads that every 250 ms while one is uploaded. A window that is not at the end has none of them.
 - A failure that MDK admitted all the same (`local_send_status`) counts as sent, as White Noise's `recoverSubmission`.
 - Sent, the copies go. Failed, they stay until Retry or Delete. They also stay when the window is closed to the tray: the
   back end goes on. **When the app quits mid-upload**, the upload is lost (MDK keeps no half upload); when the app opens again
@@ -182,5 +186,5 @@ has no `dim`.
 `readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A picked file
 has 48 000 bytes, and only a handle the fake picker or open panel gave is taken. A copy takes one step and an upload four, of
 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and cancelling can be seen. A send adds the message with its attachments,
-which count as kept here. Its open panel (`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or
+which count as kept here, and an open window of its chat has it at its end, with each step of its upload. Its open panel (`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or
 a PDF and keeps each opening; without it the fake is a plain browser, whose + has the web view's file field.

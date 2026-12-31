@@ -296,6 +296,7 @@ export function withActions(window: ConversationState, state: ActionState, own: 
         call: message.call ?? null,
         replies: message.replies,
         threaded: message.threaded,
+        outgoing: message.outgoing,
       },
     ];
   });
