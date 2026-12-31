@@ -58,7 +58,7 @@ async function chat(groupIdHex: string) {
     return state;
   };
   const message = (id: string) => last().messages.find(({ timeline }) => timeline.messageIdHex === id);
-  return { backend, commands, scopeId, last, message };
+  return { backend, commands, scopeId, last, message, subId: opened.subId };
 }
 
 describe("a send", () => {
@@ -301,6 +301,29 @@ describe("what was read", () => {
     expect(await data(commands.markTimelineMessageRead(scopeId, "abcd", "00".repeat(32)))).toBeNull();
     expect(backend.calls("markTimelineMessageRead")).toHaveLength(5);
   });
+
+  it("is the newest message seen in an open window, once the scrolling stops, and never one before what was read", async () => {
+    const { backend, commands, scopeId, last, subId } = await chat(bookClub);
+    const ids = last().messages.map(({ timeline }) => timeline.messageIdHex);
+    const marked = () => backend.calls("markTimelineMessageRead").map(([, , id]) => ids.indexOf(id));
+    const see = (from: number, to: number) => commands.markSeen(scopeId, bookClub.toUpperCase(), ids.slice(from, to));
+    await see(0, 3);
+    await see(2, ids.length - 1);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(marked()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(marked()).toEqual([ids.length - 2]);
+    expect(last().readState.unreadCount).toBe(1);
+    await see(0, 3);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(marked()).toEqual([ids.length - 2]);
+    // Nothing is seen without a window.
+    await commands.closeSubscription(subId);
+    await see(0, ids.length);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(marked()).toEqual([ids.length - 2]);
+    expect(await commands.markSeen(scopeId, "zz", [])).toMatchObject({ error: { code: "InvalidHex" } });
+  });
 });
 
 describe("a command", () => {
@@ -351,6 +374,7 @@ describe("a command", () => {
     await commands.saveMessageDraftInputsIfRevision("1", "7", "text", "cd", [{ type: "retained", id: "a" }]);
     await commands.clearMessageDraftIfRevision("1", "7");
     await commands.markTimelineMessageRead("1", "ab", "cd");
+    await commands.markSeen("1", "ab", ["cd"]);
     const scopeId = "1";
     const groupIdHex = "ab";
     const clientToken = "token";
@@ -377,6 +401,7 @@ describe("a command", () => {
       ],
       ["clear_message_draft_if_revision", { scopeId, revision: "7" }],
       ["mark_timeline_message_read", { ...at, messageIdHex: "cd" }],
+      ["mark_seen", { ...at, messageIdsHex: ["cd"] }],
     ]);
   });
 

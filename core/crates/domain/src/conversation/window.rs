@@ -410,7 +410,7 @@ impl From<presentation::ConversationMessageReferences> for ConversationMessageRe
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationOpenReadState {
     pub initialized: bool,

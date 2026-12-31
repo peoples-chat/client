@@ -15,6 +15,7 @@ import type {
   ConversationWindowUpdate,
   OpenError,
   SelectedMessageDraft,
+  TimelineMessageRecord,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
@@ -80,8 +81,11 @@ function closedOnTime(message: ConversationMessage, nowMs: number): Conversation
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
 
-export const conversation = (({ subscriptions, runtime, conversations, groups, safety, kept, outgoing }: FakeContext) => {
+export const conversation = ((context: FakeContext) => {
+  const { subscriptions, runtime, conversations, groups, safety, kept, outgoing } = context;
   const windows = new Map<string, Window>();
+  /** What is on the screen in each chat, and the timer of its burst of scrolling. */
+  const seen = new Map<string, { ids: readonly string[]; timer?: ReturnType<typeof setTimeout> }>();
   let generations = 0;
 
   /** A chat as the account sees it: without what it deleted for itself and what the people it blocked wrote. */
@@ -345,6 +349,32 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       return command(subId, revision, null, ({ position }) => ({ ...position, target: { type: "latest" }, before: null }));
     },
 
+    /**
+     * The core's read marker (conversation/read_marker.rs), plainly: the newest message on the screen that an open window
+     * has and that can be marked, once the scrolling stops, when it is after what was read. One that fails is not tried
+     * again until the screen changes.
+     */
+    async markSeen(scopeId: string, groupIdHex: string, messageIdsHex: string[]) {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      const group = groupIdHex.trim().toLowerCase();
+      if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+      const windowOf = () =>
+        [...windows].find(([subId, window]) => isOpen(subId) && window.accountIdHex === accountIdHex && window.groupIdHex === group)?.[1];
+      const chat = seen.get(`${scopeId} ${group}`) ?? { ids: [] };
+      seen.set(`${scopeId} ${group}`, chat);
+      chat.ids = windowOf() ? messageIdsHex.map((id) => id.toLowerCase()) : [];
+      chat.timer ??= setTimeout(() => {
+        chat.timer = undefined;
+        const rows = windowOf()?.shown.messages.map(({ timeline }) => timeline) ?? [];
+        const newest = rows.filter((row) => chat.ids.includes(row.messageIdHex) && markable(row)).at(-1);
+        const lastRead = conversations.of(accountIdHex, group)?.row.lastReadMessageIdHex;
+        const read = rows.findIndex(({ messageIdHex }) => messageIdHex === lastRead);
+        if (newest && rows.indexOf(newest) > read) void context.commands().markTimelineMessageRead(scopeId, group, newest.messageIdHex);
+      }, 100);
+      return ok(null);
+    },
+
     async jumpConversationWindowToMessage(
       subId: string,
       revision: ConversationWindowRevision,
@@ -359,6 +389,12 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     },
   };
 }) satisfies FakeArea;
+
+/** Chat messages, polls, thread messages and what the group system says, that were delivered and are not deleted. */
+const markable = ({ deleted, sourceMessageIdHex, sourceEpoch, content: { type } }: TimelineMessageRecord) =>
+  !deleted &&
+  (sourceMessageIdHex !== null || sourceEpoch !== null) &&
+  ["text", "location", "contact", "remoteGif", "poll", "system"].includes(type);
 
 /** The rows around a position, or null when the message it names is gone. */
 function read(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (the composer's lifetime and when
 // rows are marked as read) and ComposerMentionSupport.swift (who can be mentioned)
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigation } from "../../../app/context";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
@@ -14,7 +14,6 @@ import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
 import { type ComposerModel, composerOf, type ComposerOutline, releaseComposer } from "./model";
-import { createReadMarker } from "./readMarker";
 
 export interface Composing {
   model: ComposerModel;
@@ -60,7 +59,7 @@ export function useComposer({
   );
   // Not the text: only the composer follows that (`Entry`), so typing does not redraw the conversation and its timeline.
   const state = useSyncExternalStore(model.subscribe, model.outline);
-  const onVisible = useReadMarker({ open, scopeId, groupIdHex });
+  const onVisible = useReadMarker({ scopeId, groupIdHex });
   const candidates = useCandidates({ open, scopeId, groupIdHex, model });
 
   useEffect(() => {
@@ -164,13 +163,16 @@ function useCandidates({
 
 const none: readonly MentionCandidate[] = [];
 
-/** Marks what is on the screen as read while the app is in front. */
-function useReadMarker({ open, scopeId, groupIdHex }: { open: OpenConversation; scopeId: string; groupIdHex: string }) {
-  const backend = useBackend();
+/** Tells the core what is on the screen while the app is in front, and nothing while it is not; the core marks it read. */
+function useReadMarker({ scopeId, groupIdHex }: { scopeId: string; groupIdHex: string }) {
+  const { commands } = useBackend();
   const { appActive } = useNavigation();
   const [onScreen, setOnScreen] = useState(() => document.visibilityState === "visible");
-  const marker = useMemo(() => createReadMarker({ backend, scopeId, groupIdHex }), [backend, scopeId, groupIdHex]);
-  const { window } = open.state;
+  const [visible, setVisible] = useState<readonly string[]>([]);
+  const active = appActive && onScreen;
+  const seen = active ? visible : nothing;
+  /** What the core was told last: a chat that showed nothing yet, as an invitation, tells it nothing. */
+  const told = useRef<readonly string[]>([]);
 
   useEffect(() => {
     const changed = () => setOnScreen(document.visibilityState === "visible");
@@ -178,14 +180,11 @@ function useReadMarker({ open, scopeId, groupIdHex }: { open: OpenConversation; 
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
   useEffect(() => {
-    marker.start();
-    return () => marker.stop();
-  }, [marker]);
-  const active = appActive && onScreen;
-  useEffect(() => marker.setActive(active), [marker, active]);
-  useEffect(() => marker.update(window), [marker, window]);
-  useBackendEvent("runtimeStateChanged", ({ state }) => {
-    if (state.phase === "running") marker.resume();
-  });
-  return marker.setVisible;
+    if (seen.length === told.current.length && seen.every((id, index) => id === told.current[index])) return;
+    told.current = seen;
+    void commands.markSeen(scopeId, groupIdHex, [...seen]);
+  }, [commands, scopeId, groupIdHex, seen]);
+  return useCallback((ids: string[]) => setVisible(ids), []);
 }
+
+const nothing: readonly string[] = [];

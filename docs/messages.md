@@ -26,6 +26,7 @@ events: what a command changes comes over the open windows.
 | `selectedMessageDraft(scopeId, groupIdHex)` | The draft with its revision. Unknown chat: `UnknownGroup` |
 | `saveMessageDraftInputsIfRevision(scopeId, revision, content, replyToMessageIdHex, mediaAttachments)` | Saves the draft and answers with the new revision |
 | `clearMessageDraftIfRevision(scopeId, revision)` | Removes the draft |
+| `markSeen(scopeId, groupIdHex, messageIdsHex)` | The messages of a chat on the screen, none when the app is not in front. The core marks the newest of them read |
 | `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
 
 The first two, `discardFailedSend` and `retryFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
@@ -97,6 +98,14 @@ also clears the user's own unread mark. Opening or paging a window marks nothing
 ([chats.md](chats.md)) sets where a new chat starts. Call it for what is really visible, and not for each row: one mark
 covers all before it.
 
+A conversation does not call it: it says with `markSeen` what is on the screen, at every change, and the core marks
+(`conversation/read_marker.rs`). Only the rows of an open window of the chat count, and of them the newest in MDK's order
+that is a text, a poll or a line of the group, is not deleted and was delivered; an own message is marked once it is, though
+nothing on the screen moved. One mark is made 100 ms after the scrolling stops, and only when it is after what was read, also
+on another device. When what was read is not among the loaded rows, nothing before the first unread one is marked. A mark
+that fails is tried five times; while the runtime does not run it waits for it. A mark that is due is made also when the app
+went to the background or the window closed since; what is seen after the window closed is not marked.
+
 ## Privacy
 
 Text, tags, tokens and ids are in no log, and the types have a `Debug` that shows their name only. `details` of an error are
@@ -107,5 +116,6 @@ never shown.
 The fake keeps these rules, without parsing Markdown: it knows the mentions of `fakePeople`. A send is published as soon as
 timers run. `failNextSend()` makes relays refuse the next one, `failNextSend("rejected")` makes it fail before the engine has
 it. `holdDiscards(true)` makes discards answer `stillSending`. `deliverNextRetry()` makes the next retry publish its
-message, as relays that take it again would; `holdRetries(true)` makes the attempts wait. "Ben" has the draft its row shows. The chat list does not follow what
+message, as relays that take it again would; `holdRetries(true)` makes the attempts wait. `markSeen` marks with `markTimelineMessageRead`, plainly: a mark that
+fails is not tried again until the screen changes, and an own message is not marked when it is delivered. "Ben" has the draft its row shows. The chat list does not follow what
 happens here.

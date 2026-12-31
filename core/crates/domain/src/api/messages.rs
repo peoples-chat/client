@@ -10,14 +10,21 @@ use marmot_app::AppError;
 
 use crate::{
     Core,
-    conversation::{Delivery, content::delivery},
+    api::conversation::until_scope_closes,
+    conversation::{
+        Delivery,
+        content::delivery,
+        read_marker::{self, Marked},
+    },
     ids::{group_id_from_hex, optional_message_id_hex},
     messages::{SendSummary, newest_second, retry::attempts},
     radio::{
         self,
         overlay::{ChatOverlay, RowRadio},
     },
-    runtime::{AppRuntime, OpenRuntime, RuntimeLease},
+    runtime::{
+        AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase,
+    },
     scope::{AccountScope, SessionState},
 };
 pub use crate::{
@@ -73,6 +80,12 @@ crate::api! { $ messages as messages_api;
     /// Removes a draft and its attachments if `revision` is still the current one.
     async fn clear_message_draft_if_revision(core, scope_id: U64Text, revision: U64Text)
         -> Result<SelectedMessageDraft, OpenError>;
+
+    /// The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
+    /// window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
+    /// what was read; as one's own message, once it is delivered. Without an open window of the chat, nothing is marked.
+    async fn mark_seen(core, scope_id: U64Text, group_id_hex: String, message_ids_hex: Vec<String>)
+        -> Result<(), OpenError>;
 
     /// Marks a message the user saw, and all before it, as read. One's own messages count too. None when MDK has no row for
     /// the chat.
@@ -258,6 +271,63 @@ pub async fn clear_message_draft_if_revision(
     })
     .await?;
     Ok(scope.drafts().selected(draft))
+}
+
+pub async fn mark_seen(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_ids_hex: Vec<String>,
+) -> Result<(), OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let scope = core.session().scope(scope_id.into())?;
+    let marks = scope.read_marks().clone();
+    let ids = message_ids_hex
+        .into_iter()
+        .map(|id| id.to_ascii_lowercase())
+        .collect();
+    let start = marks.with(&chat, |marker, marking| {
+        let start = marker.seen(ids) && !*marking;
+        *marking |= start;
+        start
+    });
+    if start {
+        let core = core.clone();
+        tokio::spawn(async move {
+            let marking = read_marker::marking(
+                &marks,
+                &chat,
+                |id| {
+                    let (core, chat) = (core.clone(), chat.clone());
+                    async move {
+                        match mark_timeline_message_read(&core, scope_id, chat, id).await {
+                            Ok(_) => Marked::Done,
+                            Err(OpenError::Runtime(RuntimeError {
+                                code: RuntimeErrorCode::RuntimeUnavailable,
+                            })) => Marked::Unavailable,
+                            Err(_) => Marked::Failed,
+                        }
+                    }
+                },
+                || running(core.runtime()),
+            );
+            // A mark of an account that is no longer active is not made.
+            if until_scope_closes(&scope, marking).await.is_err() {
+                marks.with(&chat, |_, marking| *marking = false);
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Until the runtime runs.
+async fn running(runtime: &AppRuntime) {
+    let mut states = runtime.subscribe();
+    while states.borrow_and_update().phase != RuntimePhase::Running {
+        if states.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// The message a command is about. A blank id is `InvalidHex` too.

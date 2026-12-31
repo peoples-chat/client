@@ -247,6 +247,7 @@ export function createFakeBackend(
     photosPicker: phone?.share ?? (fileDialog !== null && computer === "macos" ? macPhotos : null),
     updates,
     seedChats,
+    commands: () => commands,
   };
   const commands = Object.fromEntries(
     Object.entries({ ...allCommands(context), ...overrides }).map(([name, command]) => [

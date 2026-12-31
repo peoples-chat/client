@@ -16,6 +16,7 @@ pub mod messages;
 pub mod mutations;
 pub mod outgoing;
 pub mod polls;
+pub mod read_marker;
 pub mod search;
 pub mod stickers;
 mod timeline;

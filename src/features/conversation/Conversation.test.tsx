@@ -89,6 +89,27 @@ describe("an open chat", () => {
     expect(screen.getByTestId("open-group-details")).toBeTruthy();
   });
 
+  it("tells the core what is on the screen while it is in front, and that nothing is while it is hidden", async () => {
+    // jsdom lays nothing out: every row is on the screen.
+    const box = { top: 0, bottom: 10, left: 0, right: 10, width: 10, height: 10, x: 0, y: 0, toJSON: () => ({}) };
+    const laidOut = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(box);
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    const seen = () => backend.calls("markSeen").filter(([, groupIdHex]) => groupIdHex === club).map(([, , ids]) => ids);
+    await waitFor(() => expect(seen().at(-1)?.length).toBeGreaterThan(0));
+    const shown = seen().at(-1);
+    // The core marks the newest of them.
+    await waitFor(() => expect(backend.calls("markTimelineMessageRead").map(([, groupIdHex]) => groupIdHex)).toEqual([club]));
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(seen().at(-1)).toEqual([]));
+    hidden.mockRestore();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(seen().at(-1)).toEqual(shown));
+    laidOut.mockRestore();
+  });
+
   it("is another conversation for another chat", async () => {
     await show();
     await open(club);

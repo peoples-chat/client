@@ -16,7 +16,6 @@ get from it what follows.
 | `availability.ts` | Whether something can be written, and what stands there if not |
 | `sendStatus.ts` | How far an own message got |
 | `failedSend.ts` | Trying again and discarding |
-| `readMarker.ts` | What was seen is read |
 
 ## Using it
 
@@ -59,7 +58,8 @@ const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
   a search with something in it or another field. A composer that comes later (an invitation accepted, a thread closed) takes
   no focus. A phone never does: it would raise the keyboard. `tests/browser/composer-focus.spec.ts`.
 - Nothing is sent before the draft was read. One that cannot be read does not hold up sending.
-- What is seen is marked as read 100 ms later, the newest only, never back, and only while the app is in front.
+- `composing.onVisible` tells the core what is on the screen while the app is in front, and that nothing is when it goes to the
+  background or the window is hidden (`markSeen`, [messages.md](messages.md)).
 
 ## Tests
 

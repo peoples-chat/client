@@ -4,7 +4,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use tokio::task::JoinHandle;
 use super::Around;
 use crate::{
     calls::CallSlot,
+    conversation::read_marker::ReadMarks,
     emoji::{installs::EmojiInstalls, library::LibrarySlot},
     ipc::{U64Text, redact},
     media::{read::ScopeAttachments, write::outbox::OutboxSlot},
@@ -63,6 +64,8 @@ pub struct AccountScope {
     attachments: ScopeAttachments,
     /// The account's media messages on their way (#1080), once something asked for them. See media/write/outbox.rs.
     outbox: OutboxSlot,
+    /// How far the account read in each chat. See conversation/read_marker.rs.
+    read_marks: Arc<ReadMarks>,
     /// The account's radio path, once something asked for it. See api/radio.rs.
     radio: RadioSlot,
     /// The account's calls, once something asked for them. See api/calls.rs.
@@ -107,6 +110,7 @@ impl AccountScope {
             library: LibrarySlot::default(),
             attachments: ScopeAttachments::default(),
             outbox: OutboxSlot::default(),
+            read_marks: Arc::default(),
             radio: RadioSlot::default(),
             calls: CallSlot::default(),
             owned: Mutex::default(),
@@ -147,6 +151,10 @@ impl AccountScope {
 
     pub fn outbox(&self) -> &OutboxSlot {
         &self.outbox
+    }
+
+    pub fn read_marks(&self) -> &Arc<ReadMarks> {
+        &self.read_marks
     }
 
     /// The draft revisions the account's front end was given.

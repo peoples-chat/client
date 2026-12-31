@@ -790,6 +790,12 @@ export const commands = {
 	/**  Removes a draft and its attachments if `revision` is still the current one. */
 	clearMessageDraftIfRevision: (scopeId: U64Text, revision: U64Text, options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("clear_message_draft_if_revision", { scopeId, revision }, options)),
 	/**
+	 *  The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
+	 *  window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
+	 *  what was read; as one's own message, once it is delivered. Without an open window of the chat, nothing is marked.
+	 */
+	markSeen: (scopeId: U64Text, groupIdHex: string, messageIdsHex: string[], options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("mark_seen", { scopeId, groupIdHex, messageIdsHex }, options)),
+	/**
 	 *  Marks a message the user saw, and all before it, as read. One's own messages count too. None when MDK has no row for
 	 *  the chat.
 	 */

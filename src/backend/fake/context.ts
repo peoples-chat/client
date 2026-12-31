@@ -90,6 +90,8 @@ export interface FakeContext {
   updates: FakeUpdatesState;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
+  /** The fake's commands as the page calls them, for what the core does through a command of its own. */
+  commands(): Commands;
 }
 
 /** An area's commands. Its state is in the function, so every fake back end starts afresh. */

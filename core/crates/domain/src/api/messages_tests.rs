@@ -740,6 +740,98 @@ async fn what_was_seen_is_read_and_nothing_goes_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_newest_message_on_the_screen_is_read_while_the_chat_s_window_is_open() {
+    let kit = Kit::new(0).await;
+    let (peer, group) = kit.invited().await;
+    let lease = kit.owner.lease().expect("lease");
+    let account = kit.scope.account().account_id_hex.clone();
+    let group_hex = hex::encode(group.as_slice());
+    tokio::time::timeout(Duration::from_secs(60), async {
+        use marmot_app::AppError::AccountWorkerBusy;
+        while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
+            assert!(matches!(error, AccountWorkerBusy));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("accepted in time");
+    lease
+        .runtime
+        .initialize_chat_read_state(&account, &group_hex)
+        .expect("a start");
+    for text in ["one", "two", "three"] {
+        // Messages have their time in seconds.
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        let sent = lease
+            .runtime
+            .send_message(&peer, &group, text.as_bytes().to_vec());
+        sent.await.expect("send");
+    }
+    let read = |unread: u64| {
+        let row = lease.runtime.chat_list_row(&account, &group_hex);
+        row.expect("read")
+            .is_some_and(|row| row.unread_count == unread)
+    };
+    until(|| read(3)).await;
+    let seen = |ids: &[&String]| {
+        let ids = ids.iter().map(|id| id.to_uppercase()).collect();
+        mark_seen(kit.core(), kit.scope_id(), group_hex.to_uppercase(), ids)
+    };
+
+    let (opened, mut messages) = kit
+        .open_in(group_hex.clone(), latest(), Some(50), 0)
+        .await
+        .expect("open");
+    let mut screen = Screen::default();
+    screen.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
+    let texts = |screen: &Screen| -> Vec<(String, String)> {
+        screen
+            .rows
+            .iter()
+            .filter(|(_, row)| row["timeline"]["kind"] == 9)
+            .map(|(id, row)| {
+                (
+                    row["timeline"]["plaintext"]
+                        .as_str()
+                        .expect("text")
+                        .to_owned(),
+                    id.clone(),
+                )
+            })
+            .collect()
+    };
+    while texts(&screen).len() < 3 {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let ids: std::collections::BTreeMap<_, _> = texts(&screen).into_iter().collect();
+    seen(&[&ids["one"], &ids["two"]]).await.expect("seen");
+    until(|| read(1)).await;
+    let row = lease
+        .runtime
+        .chat_list_row(&account, &group_hex)
+        .expect("read")
+        .expect("a row");
+    assert_eq!(row.last_read_message_id_hex.as_ref(), Some(&ids["two"]));
+
+    // Scrolling back marks nothing.
+    seen(&[&ids["one"]]).await.expect("seen");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(read(1));
+
+    // Nor what is seen after the window closed.
+    crate::api::subscriptions::close_subscription(kit.core(), opened.sub_id)
+        .await
+        .expect("closed");
+    seen(&[&ids["three"]]).await.expect("seen");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(read(1));
+    let bad = mark_seen(kit.core(), kit.scope_id(), "zz".to_owned(), vec![]).await;
+    assert_eq!(code(bad), "InvalidHex");
+    drop(lease);
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn messages_sent_at_once_keep_their_order_on_both_sides() {
     let kit = Kit::new(0).await;
     let (peer, group) = kit.invited().await;

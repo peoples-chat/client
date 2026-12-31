@@ -18,6 +18,7 @@ use crate::{
         ConversationCommands, ConversationDiff,
         hidden::HiddenMessages,
         outgoing::{Outgoing, Uploading},
+        read_marker::WindowPlaces,
         target_message,
         withheld::{WindowWithheld, Withheld, Withholding},
     },
@@ -131,6 +132,7 @@ pub async fn open_conversation_window(
     drop(lease);
     let uploads = scope.attachments().uploads.clone();
     let retries = scope.outbox().retries();
+    let mut places = WindowPlaces::open(scope.read_marks().clone(), chat.clone());
     let uploading = Uploading::default();
     let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
     let commands = ConversationCommands {
@@ -182,6 +184,7 @@ pub async fn open_conversation_window(
                     &retries,
                 );
                 radio.shown(&chat, diff.neighbors().clone());
+                places.shown(&update);
                 update
             },
             sink: channel,
