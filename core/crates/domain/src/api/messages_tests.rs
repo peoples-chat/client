@@ -898,12 +898,21 @@ async fn a_composer_keeps_what_is_written_in_mdk_s_draft_and_sends_it() {
     };
     edit(1, json!({ "type": "text", "text": "and now" })).expect("taken");
     edit(2, json!({ "type": "reply", "messageIdHex": null })).expect("taken");
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let draft = kit.draft().await.draft.expect("a draft");
-    assert_eq!(
-        (draft.content.as_str(), draft.reply_to_message_id_hex),
-        ("and now", None)
-    );
+    // Saved after a pause, and later still when the machine is busy.
+    let mut waited = 0;
+    loop {
+        let draft = kit.draft().await.draft.expect("a draft");
+        if (
+            draft.content.as_str(),
+            draft.reply_to_message_id_hex.as_deref(),
+        ) == ("and now", None)
+        {
+            break;
+        }
+        assert!(waited < 10_000, "not saved: {:?}", draft.content);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        waited += 100;
+    }
 
     assert!(
         send_composer(kit.core(), kit.scope_id(), group.clone(), U64Text(3))

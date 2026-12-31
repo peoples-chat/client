@@ -179,7 +179,11 @@ describe("a deletion", () => {
 describe("reactions", () => {
   it("are added once for each emoji, listed and taken back", async () => {
     const { commands, scopeId, message, theirs } = await chat(ana);
-    const react = (emoji: string) => data(commands.reactToMessage(scopeId, ana, theirs, emoji));
+    const react = async (emoji: string) => {
+      const sent = await data(commands.reactToMessage(scopeId, ana, theirs, emoji));
+      if (sent === null) throw new Error("nothing was sent");
+      return sent;
+    };
     const thumb = idOf(await react("👍"));
     await react("👍");
     await react("🔥");

@@ -169,7 +169,6 @@ impl Side {
                 &self.overlay.chat(&chat),
                 &Default::default(),
                 &Default::default(),
-                &[],
                 &Default::default(),
             ),
             list: seen

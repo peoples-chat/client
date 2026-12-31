@@ -847,10 +847,16 @@ export const commands = {
 	 *  windows of the chat, its search and its gallery leave it out from then on.
 	 */
 	hideMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("hide_message", { scopeId, groupIdHex, messageIdHex }, options)),
-	/**  Adds a reaction: at most 64 characters, without control characters. */
-	reactToMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("react_to_message", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
-	/**  Takes all of the account's reactions to a message back. */
-	unreactFromMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("unreact_from_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
+	/**
+	 *  Adds a reaction: at most 64 characters, without control characters. None, and nothing is sent, while the same one
+	 *  or a taking back of the message's is on its way.
+	 */
+	reactToMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary | null, OpenError>(__TAURI_INVOKE("react_to_message", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
+	/**
+	 *  Takes all of the account's reactions to a message back. None, and nothing is sent, while any reaction of the account
+	 *  to it is on its way. `ReactionNotFound` when this device knows none: the windows then show those MDK says there are.
+	 */
+	unreactFromMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary | null, OpenError>(__TAURI_INVOKE("unreact_from_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
 	/**
 	 *  Takes the account's reactions with exactly this emoji back. `ReactionNotFound` when this device knows none: look at the
 	 *  message again, since other devices may not have caught up.

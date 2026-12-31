@@ -622,7 +622,9 @@ mod mdk {
 
     use super::{Courier, Delivery, Notify, Outbox, OutgoingAttachment, OutgoingMedia, manifest};
     use crate::{
-        conversation::{SelectedMessageDraft, messages::retry::Retries},
+        conversation::{
+            SelectedMessageDraft, messages::retry::Retries, mutations::pending::PendingActions,
+        },
         error::CommandError,
         ids::{group_id_from_hex, optional_message_id_hex},
         media::write::{flow::media_error, uploads::Phase},
@@ -804,6 +806,8 @@ mod mdk {
         changes: broadcast::Sender<String>,
         /// MDK's messages that are tried again: on their way too, so the same windows are told.
         retries: Arc<Retries>,
+        /// The edits, deletions and reactions on their way, which the same windows show.
+        pending: Arc<PendingActions>,
     }
 
     impl Default for OutboxSlot {
@@ -812,6 +816,7 @@ mod mdk {
             Self {
                 outbox: OnceLock::new(),
                 retries: Arc::new(Retries::new(changes.clone())),
+                pending: Arc::new(PendingActions::new(changes.clone())),
                 changes,
             }
         }
@@ -821,6 +826,11 @@ mod mdk {
         /// The account's messages of MDK's that are tried again (`conversation/messages/retry.rs`).
         pub fn retries(&self) -> Arc<Retries> {
             Arc::clone(&self.retries)
+        }
+
+        /// The account's edits, deletions and reactions on their way (`conversation/mutations/pending.rs`).
+        pub fn pending(&self) -> Arc<PendingActions> {
+            Arc::clone(&self.pending)
         }
 
         /// The chats, by their id in lowercase hex, whose messages on their way changed. The open windows follow it.

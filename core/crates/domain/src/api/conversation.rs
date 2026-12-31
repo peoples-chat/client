@@ -15,7 +15,7 @@ use crate::{
     Core,
     chats::people::nicknames::{Nicknames, WindowNames},
     conversation::{
-        ConversationCommands, ConversationDiff,
+        ConversationCommands, ConversationDiff, OnItsWay,
         hidden::HiddenMessages,
         outgoing::{Outgoing, Uploading},
         read_marker::WindowPlaces,
@@ -132,6 +132,7 @@ pub async fn open_conversation_window(
     drop(lease);
     let uploads = scope.attachments().uploads.clone();
     let retries = scope.outbox().retries();
+    let pending = scope.outbox().pending();
     let mut places = WindowPlaces::open(scope.read_marks().clone(), chat.clone());
     let uploading = Uploading::default();
     let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
@@ -164,7 +165,7 @@ pub async fn open_conversation_window(
             commands,
             source,
             convert: move |item| {
-                let on_the_way: Vec<Outgoing> = outbox
+                let outgoing: Vec<Outgoing> = outbox
                     .list(&chat)
                     .into_iter()
                     .map(|media| Outgoing {
@@ -174,14 +175,18 @@ pub async fn open_conversation_window(
                         media,
                     })
                     .collect();
-                uploading.set(on_the_way.iter().any(Outgoing::uploading));
+                uploading.set(outgoing.iter().any(Outgoing::uploading));
+                let mine = OnItsWay {
+                    outgoing,
+                    retries: Arc::clone(&retries),
+                    pending: Arc::clone(&pending),
+                };
                 let update = diff.update_with(
                     replay.take(item),
                     &radio.chat(&chat),
                     &withheld.get(),
                     &names.get(),
-                    &on_the_way,
-                    &retries,
+                    &mine,
                 );
                 radio.shown(&chat, diff.neighbors().clone());
                 places.shown(&update);

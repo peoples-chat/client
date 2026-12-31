@@ -14,7 +14,7 @@ import { copyText as copyToClipboard, type MessageActions } from "../messages/ac
 import { mentionNames } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
-import { type ActionModel, createActionModel, withActions } from "./model";
+import { type ActionModel, createActionModel } from "./model";
 import { pressOf } from "./reactions";
 import { type ActionId, canEdit, combinedText, copyText, isBubble, isUnsent, type Viewer } from "./rules";
 import { type EditComposer, useEditing } from "./useEditing";
@@ -62,7 +62,7 @@ export interface Acting {
   options: ActingOptions;
   model: ActionModel;
   viewer: Viewer;
-  /** For the timeline, in place of the composer's: with what was done to the messages. */
+  /** The conversation, for the timeline: the core's window has what was done to the messages. */
   open: OpenConversation;
   /** For `useMessageActions`. */
   bubble: Pick<MessageActions, "showFailed" | "showEdits" | "showReactions" | "toggleReaction">;
@@ -120,23 +120,13 @@ export function useActing(options: ActingOptions): Acting {
         backend,
         scopeId,
         groupIdHex,
-        ownAccountIdHex: accountIdHex,
         window: () => latest.current.conversation.state.window,
         viewer: () => latest.current.viewer,
       }),
-    [backend, scopeId, groupIdHex, accountIdHex],
+    [backend, scopeId, groupIdHex],
   );
   const state = useSyncExternalStore(model.subscribe, model.state);
-  const messages = conversation.state.window?.messages;
-  useEffect(() => {
-    if (messages) model.observe(messages);
-  }, [model, messages]);
-
-  const open = useMemo((): OpenConversation => {
-    const { window } = conversation.state;
-    if (!window) return conversation;
-    return { ...conversation, state: { ...conversation.state, window: withActions(window, state, accountIdHex) } };
-  }, [conversation, state, accountIdHex]);
+  const open = conversation;
   const shown = open.state.window?.messages ?? [];
 
   const [menu, setMenu] = useState<MenuTarget | null>(null);

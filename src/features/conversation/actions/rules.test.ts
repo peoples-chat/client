@@ -10,7 +10,7 @@ import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
-import { canRemoveAlone, detailsContent, keptFilter, pressOf, type ReactionsRead, reactorsOf, unconfirmed, withChange } from "./reactions";
+import { canRemoveAlone, detailsContent, keptFilter, pressOf, type ReactionsRead, reactorsOf } from "./reactions";
 import {
   availableActions,
   canCopy,
@@ -302,24 +302,6 @@ describe("reactions", () => {
     totalCount: items.reduce((sum, [, reactors]) => sum + reactors.length, 0),
     totalKinds: items.length + omittedKinds,
     omittedKinds,
-  });
-  const change = (added: string[], removed: string[] = []) => ({ added: new Set(added), removed: new Set(removed) });
-
-  it("show before MDK has them", () => {
-    const before = tally([["👍", [self, ana]], ["🎉", [self]]], 1);
-    const after = withChange(before, change(["🔥"], ["👍", "🎉"]), self);
-    expect(after.items.map(({ emoji, count, viewerReacted }) => [emoji, count, viewerReacted])).toEqual([
-      ["👍", 1, false],
-      ["🔥", 1, true],
-    ]);
-    expect(after).toMatchObject({ totalCount: 2, totalKinds: 3, omittedKinds: 1 });
-    expect(withChange(tally([["👍", [ana]]]), change(["👍"]), self).items[0]).toMatchObject({ count: 2, reactors: [ana, self] });
-    expect(withChange(before, undefined, self)).toBe(before);
-  });
-
-  it("need nothing of their own once MDK shows them", () => {
-    const left = unconfirmed(change(["👍", "🔥"], ["🎉", "🚀"]), tally([["👍", [self]], ["🎉", [self]]]));
-    expect([[...left.added], [...left.removed]]).toEqual([["🔥"], ["🎉"]]);
   });
 
   it("are taken back only when nothing else goes with them", () => {

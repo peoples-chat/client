@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use cgka_traits::app_event::MARMOT_APP_EVENT_KIND_CHAT;
 use marmot_app::{self as app, conversation_presentation as presentation};
@@ -16,6 +17,7 @@ use super::{
     actions::{Deletion, actions_of},
     cache::ConversionCache,
     messages::retry::Retries,
+    mutations::pending::PendingActions,
     outgoing::{Awaiting, Outgoing, OutgoingRow},
     polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
@@ -621,6 +623,18 @@ enum Placed {
     Outgoing(usize),
 }
 
+/// What the account has on its way, as a window lays it over MDK's rows.
+#[derive(Default)]
+pub struct OnItsWay {
+    /// Its media messages, at the end of a window that has the newest rows, in the order they were sent in, until MDK has
+    /// a row with their token.
+    pub outgoing: Vec<Outgoing>,
+    /// A row of MDK's that is tried again shows as these have it.
+    pub retries: Arc<Retries>,
+    /// And its edits, deletions and reactions as these have them.
+    pub pending: Arc<PendingActions>,
+}
+
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ConversationDiff {
@@ -657,8 +671,7 @@ impl ConversationDiff {
             &ChatOverlay::default(),
             &Withheld::default(),
             &BTreeMap::new(),
-            &[],
-            &Retries::default(),
+            &OnItsWay::default(),
         )
     }
 
@@ -666,18 +679,20 @@ impl ConversationDiff {
     /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
     /// passes it. What the account does not see (`withheld`) is left out: a message it deleted for itself, and those of
     /// the people it blocked, whose words an answer to them does not quote either. People are named by what the account
-    /// calls them first (`names`, by their id in lowercase). The account's media messages on their way (`outgoing`) are
-    /// at the end of a window that has the newest rows, in the order they were sent in, until MDK has a row with their
-    /// token. A row of MDK's that is tried again shows as `retries` has it.
+    /// calls them first (`names`, by their id in lowercase). What the account has on its way shows as `OnItsWay` says.
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
         radio: &ChatOverlay,
         withheld: &Withheld,
         names: &BTreeMap<String, String>,
-        outgoing: &[Outgoing],
-        retries: &Retries,
+        mine: &OnItsWay,
     ) -> ConversationWindowUpdate {
+        let OnItsWay {
+            outgoing,
+            retries,
+            pending,
+        } = mine;
         let kept;
         let radio = if radio
             .rows
@@ -800,18 +815,18 @@ impl ConversationDiff {
                 Placed::Slot(Slot::Native(position)) => {
                     let index = visible[position];
                     native_index.insert(index, order.len());
-                    let Some(references) = native_references.get_mut(index).and_then(Option::take)
+                    let Some(mut references) =
+                        native_references.get_mut(index).and_then(Option::take)
                     else {
                         continue;
                     };
                     let trusted = snapshot.page.authenticated_system_content(index).is_some();
                     let call = call_lines.remove(&index);
-                    (
-                        Cow::Borrowed(&page.messages[index]),
-                        trusted,
-                        references,
-                        call,
-                    )
+                    // What the account did and the row does not show yet (conversation/mutations/pending.rs).
+                    let row = pending
+                        .applied(&page.messages[index], &mut references, &self.own)
+                        .map_or(Cow::Borrowed(&page.messages[index]), Cow::Owned);
+                    (row, trusted, references, call)
                 }
                 Placed::Slot(Slot::Radio(index)) => {
                     let radio_row = &radio.rows[index];

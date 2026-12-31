@@ -12,8 +12,8 @@ They take the scope's id and fail with an `OpenError`, as those in [messages.md]
 | --- | --- |
 | `editMessage(scopeId, groupIdHex, targetMessageIdHex, content)` | Replaces the text of an own message. `InvalidEditTarget` when it is none, is gone or did not reach the group. One whose send failed (`local_publish_failed`) can be edited |
 | `deleteMessage(scopeId, groupIdHex, targetMessageIdHex)` | Marks a message as deleted for the group: an own one, or anybody's chat message for an admin. Otherwise `Runtime` (see below) |
-| `reactToMessage(scopeId, groupIdHex, targetMessageIdHex, emoji)` | Adds a reaction of 1 to 64 characters |
-| `unreactFromMessage(scopeId, groupIdHex, targetMessageIdHex)` | Takes all own reactions back |
+| `reactToMessage(scopeId, groupIdHex, targetMessageIdHex, emoji)` | Adds a reaction of 1 to 64 characters. `null`, and nothing is sent, while the same one or a taking back is on its way |
+| `unreactFromMessage(scopeId, groupIdHex, targetMessageIdHex)` | Takes all own reactions back. `null`, and nothing is sent, while a reaction to the message is on its way |
 | `unreactFromMessageMatching(…, emoji)` | Takes those with this emoji back |
 | `retryGroupConvergence(scopeId, groupIdHex)` | Publishes what is pending, without a new message |
 | `createPoll(scopeId, groupIdHex, question, options, pollType, endsAt, messageTags)` | Asks a group |
@@ -35,7 +35,12 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
   refused before anything is sent: `Runtime`, whose details are "invalid app message payload: an available chat message and
   group admin authority are required to remove another account's content".
 - A failed send (`local_publish_failed`) is discarded, not deleted: nobody has it.
+- An edit, a deletion for everyone, a reaction and a taking back show in the chat's windows from when they are asked for
+  until MDK's rows have them, or a newer edit; a refusal takes back only what it changed, so others that came since stay
+  (`conversation/mutations/pending.rs`). A deletion that shows so has no `deletionSource` of MDK's yet: `"unknown"`. An edit
+  says "Edited" without a version yet: `editCount` 0. An edit of a message with a token goes by MDK's row only.
 - `ReactionNotFound`: this device knows no such reaction. Look at the message again; other devices may not have caught up.
+  After `unreactFromMessage` the windows show the account's reactions as `messageReactions` has them.
 - `conversation`'s `references.reactions` has some of the people; `messageReactions` has all, one for each person and emoji.
   It is empty for a message that is deleted, hidden, gone or did not reach the group. Read it again when the message changes.
 - Cursors have two fields, which come together from the version, vote or message at the page's edge. Half a cursor and a

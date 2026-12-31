@@ -2,15 +2,17 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/message.rs (edits, deletions, reactions,
 // expiry), timeline.rs (reactions, edit history, pages) and group.rs (the timer).
 //! Edits, deletions, reactions and disappearing messages. Every command names the scope it is for, as those in messages.rs
-//! do. See docs/mutations.md.
+//! do. An edit, a deletion for everyone and a reaction show in the windows of the chat from when they are asked for until
+//! MDK's rows have them, and go when MDK refuses them (conversation/mutations/pending.rs). See docs/mutations.md.
 
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use super::messages::{for_user, local, message_id};
 use crate::{
     Core,
     conversation::{
         hidden::HiddenMessages,
+        mutations::pending::{ReactionOperation, own_emojis_of},
         withheld::{HiddenChange, Withheld},
     },
     error::CommandError,
@@ -42,13 +44,15 @@ crate::api! { $ mutations as mutations_api;
     async fn hide_message(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
         -> Result<(), OpenError>;
 
-    /// Adds a reaction: at most 64 characters, without control characters.
+    /// Adds a reaction: at most 64 characters, without control characters. None, and nothing is sent, while the same one
+    /// or a taking back of the message's is on its way.
     async fn react_to_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String,
-        emoji: String) -> Result<SendSummary, OpenError>;
+        emoji: String) -> Result<Option<SendSummary>, OpenError>;
 
-    /// Takes all of the account's reactions to a message back.
+    /// Takes all of the account's reactions to a message back. None, and nothing is sent, while any reaction of the account
+    /// to it is on its way. `ReactionNotFound` when this device knows none: the windows then show those MDK says there are.
     async fn unreact_from_message(core, scope_id: U64Text, group_id_hex: String, target_message_id_hex: String)
-        -> Result<SendSummary, OpenError>;
+        -> Result<Option<SendSummary>, OpenError>;
 
     /// Takes the account's reactions with exactly this emoji back. `ReactionNotFound` when this device knows none: look at the
     /// message again, since other devices may not have caught up.
@@ -97,11 +101,18 @@ pub async fn edit_message(
     let group = group_id_from_hex(&group_id_hex)?;
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let chat = hex::encode(group.as_slice());
+    let pending = scope.outbox().pending();
+    pending.edit(&chat, &target, content.clone());
     let account = &scope.account().account_ref;
     let sent = lease
         .runtime
-        .edit_message(account, &group, &target, &content);
-    Ok(sent.await?.into())
+        .edit_message(account, &group, &target, &content)
+        .await;
+    if sent.is_err() {
+        pending.edit_refused(&chat, &target, &content);
+    }
+    Ok(sent?.into())
 }
 
 pub async fn delete_message(
@@ -113,9 +124,15 @@ pub async fn delete_message(
     let group = group_id_from_hex(&group_id_hex)?;
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let chat = hex::encode(group.as_slice());
+    let pending = scope.outbox().pending();
+    pending.deleting(&chat, &target, true);
     let account = &scope.account().account_ref;
-    let sent = lease.runtime.delete_message(account, &group, &target);
-    Ok(sent.await?.into())
+    let sent = lease.runtime.delete_message(account, &group, &target).await;
+    if sent.is_err() {
+        pending.deleting(&chat, &target, false);
+    }
+    Ok(sent?.into())
 }
 
 pub async fn hide_message(
@@ -156,15 +173,23 @@ pub async fn react_to_message(
     group_id_hex: String,
     target_message_id_hex: String,
     emoji: String,
-) -> Result<SendSummary, OpenError> {
+) -> Result<Option<SendSummary>, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let chat = hex::encode(group.as_slice());
+    let pending = scope.outbox().pending();
+    let Some(begun) = pending.begin_reaction(&chat, &target, ReactionOperation::Add(emoji.clone()))
+    else {
+        return Ok(None);
+    };
     let account = &scope.account().account_ref;
     let sent = lease
         .runtime
-        .react_to_message(account, &group, &target, &emoji);
-    Ok(sent.await?.into())
+        .react_to_message(account, &group, &target, &emoji)
+        .await;
+    pending.end_reaction(&chat, &target, &begun, sent.is_err());
+    Ok(Some(sent?.into()))
 }
 
 pub async fn unreact_from_message(
@@ -172,13 +197,37 @@ pub async fn unreact_from_message(
     scope_id: U64Text,
     group_id_hex: String,
     target_message_id_hex: String,
-) -> Result<SendSummary, OpenError> {
+) -> Result<Option<SendSummary>, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let chat = hex::encode(group.as_slice());
+    let pending = scope.outbox().pending();
+    let Some(begun) = pending.begin_reaction(&chat, &target, ReactionOperation::RemoveAll) else {
+        return Ok(None);
+    };
     let account = &scope.account().account_ref;
-    let sent = lease.runtime.unreact_from_message(account, &group, &target);
-    Ok(sent.await?.into())
+    let sent = lease
+        .runtime
+        .unreact_from_message(account, &group, &target)
+        .await
+        .map_err(CommandError::from);
+    let not_found = matches!(sent, Err(CommandError::ReactionNotFound));
+    pending.end_reaction(&chat, &target, &begun, sent.is_err() && !not_found);
+    if not_found {
+        // Nothing to take back on this device: MDK says which the account has, and those show.
+        let (owner, id) = (scope.account().account_id_hex.clone(), target.clone());
+        let group = chat.clone();
+        let read = local(core.runtime(), &scope, move |open, account| {
+            open.runtime.message_reactions(account, &group, &id)
+        })
+        .await;
+        if let Ok(read) = read {
+            let own: BTreeSet<String> = own_emojis_of(&read, &owner);
+            pending.reconciled(&chat, &target, &own);
+        }
+    }
+    Ok(Some(sent?.into()))
 }
 
 pub async fn unreact_from_message_matching(

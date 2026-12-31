@@ -2,56 +2,13 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageReactionsModel.swift (ReactionDetailsPresentation),
 // ConversationReactionPolicy.swift, ConversationViewModel.swift (ReactionDetails) and MessageBubble.swift
 // (ReactionPillPresentation, by whitenoise-iosTests/MessageClusterAndReactionLayoutTests.swift)
-// Reactions as they show before MDK answers, and everybody who reacted.
+// What a press on a reaction does, and everybody who reacted.
 import type { ConversationReactions, TimelineUserReaction } from "../../../backend/backend";
 import { singleEmoji } from "../messages/rules";
 import { reactionEmoji } from "../messages/sanitize";
 
-/** What the user asked for and MDK's rows do not show yet, for one message. */
-export interface ReactionChange {
-  added: ReadonlySet<string>;
-  removed: ReadonlySet<string>;
-}
-
-export const noChange: ReactionChange = { added: new Set(), removed: new Set() };
-export const isEmptyChange = ({ added, removed }: ReactionChange) => added.size === 0 && removed.size === 0;
-
 export const ownEmojis = ({ items }: ConversationReactions) =>
   items.filter(({ viewerReacted }) => viewerReacted).map(({ emoji }) => emoji);
-
-export function withChange(reactions: ConversationReactions, change: ReactionChange | undefined, own: string): ConversationReactions {
-  if (!change || isEmptyChange(change)) return reactions;
-  const items = reactions.items.flatMap((item) => {
-    if (change.removed.has(item.emoji) && item.viewerReacted) {
-      const left = { ...item, count: item.count - 1, viewerReacted: false, reactors: item.reactors.filter((id) => id !== own) };
-      return left.count > 0 ? [left] : [];
-    }
-    if (change.added.has(item.emoji) && !item.viewerReacted) {
-      return [{ ...item, count: item.count + 1, viewerReacted: true, reactors: [...item.reactors, own] }];
-    }
-    return [item];
-  });
-  for (const emoji of change.added) {
-    if (items.some((item) => item.emoji === emoji)) continue;
-    items.push({ emoji, count: 1, reactors: [own], viewerReacted: true, reactionMessageIdHex: null });
-  }
-  const sum = (all: ConversationReactions["items"]) => all.reduce((count, item) => count + item.count, 0);
-  return {
-    items,
-    totalCount: reactions.totalCount - sum(reactions.items) + sum(items),
-    totalKinds: items.length + reactions.omittedKinds,
-    omittedKinds: reactions.omittedKinds,
-  };
-}
-
-/** Without what MDK's row shows by now: kept, it would change a later reaction. */
-export function unconfirmed(change: ReactionChange, reactions: ConversationReactions): ReactionChange {
-  const own = new Set(ownEmojis(reactions));
-  return {
-    added: new Set([...change.added].filter((emoji) => !own.has(emoji))),
-    removed: new Set([...change.removed].filter((emoji) => own.has(emoji))),
-  };
-}
 
 /** Taking a reaction back takes all own ones of the message back. */
 export function canRemoveAlone(emoji: string, reactions: ConversationReactions): boolean {

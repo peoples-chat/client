@@ -4,6 +4,7 @@
 //! What edits, deletions, reactions and disappearing messages are on the wire. The commands are in api/mutations.rs.
 //! See docs/mutations.md.
 
+pub mod pending;
 pub mod sweep;
 
 use marmot_app as app;

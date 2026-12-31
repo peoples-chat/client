@@ -7,6 +7,7 @@ use super::*;
 use crate::{
     api::{mutations::*, polls::*},
     conversation::PollType,
+    conversation::mutations::pending::ReactionOperation,
     messages::SendSummary,
     mutations::{RetentionSweepReport, sweep},
     runtime::RuntimePhase,
@@ -46,10 +47,13 @@ impl Kit {
             emoji.to_owned(),
         )
         .await
+        .map(|sent| sent.expect("nothing on its way"))
     }
 
     async fn unreact(&self, target: &str) -> Sent {
-        unreact_from_message(self.core(), self.id(), self.group_hex(), target.to_owned()).await
+        unreact_from_message(self.core(), self.id(), self.group_hex(), target.to_owned())
+            .await
+            .map(|sent| sent.expect("nothing on its way"))
     }
 
     async fn unreact_matching(&self, target: &str, emoji: &str) -> Sent {
@@ -281,6 +285,11 @@ fn emojis(reactions: &Value) -> Vec<&str> {
     emojis
 }
 
+/// Deleted as MDK's row has it, which says who deleted it: what is on its way says nobody.
+fn deleted_by_mdk(row: &Value) -> bool {
+    row["timeline"]["deleted"] == true && row["timeline"]["deletionSource"] != "unknown"
+}
+
 fn sent_one(answer: Sent) -> String {
     let summary = answer.expect("sent");
     assert_eq!(summary.message_ids.len(), 1);
@@ -297,6 +306,7 @@ async fn an_edit_replaces_the_text_and_its_versions_are_kept() {
     let row = kit
         .row_that(&mut messages, &mut screen, &id, |row| {
             row["timeline"]["plaintext"] == "second **text**"
+                && row["timeline"]["edit"]["editCount"] == 1
         })
         .await;
     assert_eq!(row["timeline"]["edit"]["editCount"], 1);
@@ -355,9 +365,7 @@ async fn only_an_available_own_message_is_edited() {
 
     let deletion = sent_one(kit.delete(&id.to_uppercase()).await);
     let row = kit
-        .row_that(&mut messages, &mut screen, &id, |row| {
-            row["timeline"]["deleted"] == true
-        })
+        .row_that(&mut messages, &mut screen, &id, deleted_by_mdk)
         .await;
     // Their own message, though they made the group: on MDK v0.22.0 an admin takes back their own as its author.
     assert_eq!(row["timeline"]["deletionSource"], "author");
@@ -417,15 +425,87 @@ async fn reactions_are_added_listed_and_taken_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_is_on_its_way_shows_in_the_window_and_overlaps_nothing() {
+    let kit = Kit::new(1).await;
+    let (mut messages, mut screen, id) = kit.last_message().await;
+    let chat = kit.group_hex().to_ascii_lowercase();
+    let pending = kit.scope.outbox().pending();
+    // As a command does while MDK has not answered.
+    let begun = pending
+        .begin_reaction(&chat, &id, ReactionOperation::Add("👍".to_owned()))
+        .expect("begun");
+    pending.edit(&chat, &id, "on its **way**".to_owned());
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["references"]["reactions"]["totalCount"] == 1
+                && row["timeline"]["plaintext"] == "on its **way**"
+        })
+        .await;
+    assert_eq!(
+        row["references"]["reactions"]["items"][0]["viewerReacted"],
+        true
+    );
+    assert!(row["timeline"]["edit"].is_object(), "it says Edited");
+    assert!(row["timeline"]["body"].to_string().contains("way"));
+    let again = react_to_message(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        id.clone(),
+        "👍".to_owned(),
+    );
+    assert!(again.await.expect("answered").is_none(), "nothing was sent");
+    let back = unreact_from_message(kit.core(), kit.id(), kit.group_hex(), id.clone());
+    assert!(back.await.expect("answered").is_none(), "nothing was sent");
+
+    // Refused: all is as MDK's row has it.
+    pending.end_reaction(&chat, &id, &begun, true);
+    pending.edit_refused(&chat, &id, "on its **way**");
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["references"]["reactions"]["totalCount"] == 0
+            && row["timeline"]["plaintext"] != "on its **way**"
+    })
+    .await;
+    pending.deleting(&chat, &id, true);
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["deleted"] == true
+    })
+    .await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_back_what_this_device_does_not_know_keeps_what_mdk_says() {
+    let kit = Kit::new(1).await;
+    let (mut messages, mut screen, id) = kit.last_message().await;
+    assert_eq!(code(kit.unreact(&id).await), "ReactionNotFound");
+    // Nothing of that taking back is left to hide a later reaction.
+    sent_one(kit.react(&id, "👍").await);
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["references"]["reactions"]["totalCount"] == 1
+        })
+        .await;
+    assert_eq!(
+        row["references"]["reactions"]["items"][0]["viewerReacted"],
+        true
+    );
+    sent_one(kit.unreact(&id).await);
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["references"]["reactions"]["totalCount"] == 0
+    })
+    .await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_deleted_message_has_no_reactions() {
     let kit = Kit::new(1).await;
     let (mut messages, mut screen, id) = kit.last_message().await;
     sent_one(kit.react(&id, "👍").await);
     kit.delete(&id).await.expect("deleted");
-    kit.row_that(&mut messages, &mut screen, &id, |row| {
-        row["timeline"]["deleted"] == true
-    })
-    .await;
+    kit.row_that(&mut messages, &mut screen, &id, deleted_by_mdk)
+        .await;
     assert_eq!(wire(kit.reactions(&id).await), json!([]));
     // Nothing is pending once all was published.
     assert_eq!(kit.retry().await.expect("tried").published, 0);
@@ -565,9 +645,7 @@ async fn a_member_changes_neither_the_timer_nor_what_others_wrote() {
     let (mut messages, mut screen, mine) = kit.window_with("mine").await;
     let deletion = sent_one(kit.delete(&mine).await);
     let row = kit
-        .row_that(&mut messages, &mut screen, &mine, |row| {
-            row["timeline"]["deleted"] == true
-        })
+        .row_that(&mut messages, &mut screen, &mine, deleted_by_mdk)
         .await;
     assert_eq!(row["timeline"]["deletionSource"], "author");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
@@ -590,7 +668,7 @@ async fn an_admin_deletes_what_a_member_wrote() {
         "admins remove, they do not edit"
     );
     let deletion = sent_one(kit.delete(&id).await);
-    let deleted = |row: &Value| row["timeline"]["deleted"] == true;
+    let deleted = deleted_by_mdk;
     let row = kit.row_that(&mut messages, &mut screen, &id, deleted).await;
     assert_eq!(row["timeline"]["deletionSource"], "admin");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);

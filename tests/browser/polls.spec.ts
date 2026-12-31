@@ -15,6 +15,9 @@ async function open(page: Page, search = "") {
   await page.goto(`/tests/browser/polls/index.html?${search}`);
   await page.getByTestId("open-chat").click();
   await expect(page.getByTestId("poll").last()).toBeInViewport();
+  // The chat is marked read first (100 ms after it is shown): a change of the window while the votes are shown reads them
+  // again.
+  await page.clock.runFor(1_000);
 }
 
 const closed = (page: Page) => page.getByTestId("poll").filter({ hasText: "Which day" });
