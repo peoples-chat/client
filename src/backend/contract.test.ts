@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#756 (core split P4.11g): the core reads who reacted for the reactions sheet (openReactionDetails, conversation/mutations/reactors.rs)",
+    names: ["messageReactions"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

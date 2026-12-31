@@ -499,6 +499,74 @@ async fn taking_back_what_this_device_does_not_know_keeps_what_mdk_says() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn who_reacted_is_kept_current_while_it_is_followed() {
+    let kit = Kit::new(1).await;
+    let (_, _, id) = kit.last_message().await;
+    let (sender, mut details) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_reaction_details(
+        kit.core(),
+        kit.id(),
+        kit.group_hex().to_uppercase(),
+        id.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    assert_eq!(
+        serde_json::to_value(&opened.snapshot).expect("serialise")["type"],
+        "loading"
+    );
+    let mut until = async |passes: &dyn Fn(&Value) -> bool| loop {
+        let message: Value = tokio::time::timeout(Duration::from_secs(60), details.recv())
+            .await
+            .expect("details in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    };
+    until(&|data| data["type"] == "empty").await;
+
+    sent_one(kit.react(&id, "👍").await);
+    let shown = until(&|data| data["type"] == "details").await;
+    let own = kit.scope.account().account_id_hex.clone();
+    assert_eq!(
+        shown["groups"],
+        json!([{ "emoji": "👍", "senders": [own], "count": 1 }])
+    );
+    assert_eq!(shown["refreshFailed"], false);
+    // What is on its way counts before MDK has it.
+    let chat = kit.group_hex().to_ascii_lowercase();
+    let pending = kit.scope.outbox().pending();
+    let begun = pending
+        .begin_reaction(&chat, &id, ReactionOperation::Add("🎉".to_owned()))
+        .expect("begun");
+    until(&|data| {
+        data["groups"]
+            .as_array()
+            .is_some_and(|groups| groups.len() == 2)
+    })
+    .await;
+    pending.end_reaction(&chat, &id, &begun, true);
+    until(&|data| {
+        data["groups"]
+            .as_array()
+            .is_some_and(|groups| groups.len() == 1)
+    })
+    .await;
+
+    sent_one(kit.unreact(&id).await);
+    until(&|data| data["type"] == "empty").await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_deleted_message_has_no_reactions() {
     let kit = Kit::new(1).await;
     let (mut messages, mut screen, id) = kit.last_message().await;

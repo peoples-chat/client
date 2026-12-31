@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageDetailsSheets.swift (ReactionDetailsSheet) and
 // MessageReactionsModel.swift (MessageReactionsModel)
-// Everybody who reacted to a message. It is read again whenever the conversation changes.
-import { useEffect, useRef, useState } from "react";
-import { unwrap } from "../../../backend/call";
+// Everybody who reacted to a message, as the core keeps them (conversation/mutations/reactors.rs).
+import { useEffect, useState } from "react";
+import type { ReactionDetails } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
-import { useBackendEvent } from "../../../backend/hooks";
+import { followSubscription } from "../../../backend/subscription";
 import { useT, userFacingError } from "../../../i18n";
 import { Button, EmptyState, ErrorState, ListRow, LoadingState, Sheet } from "../../../ui";
 import { PersonAvatar } from "../../people/PersonAvatar";
@@ -15,9 +15,11 @@ import { npubOf } from "../messages/bech32";
 import { nameOf } from "../messages/rules";
 import { elided, reactionEmoji } from "../messages/sanitize";
 import { PersonName } from "./InfoSheet";
-import { detailsContent, keptFilter, reactorsOf, type ReactionsRead } from "./reactions";
+import { keptFilter, reactorsOf } from "./reactions";
 import { shortKey } from "./rules";
 import type { Acting } from "./useActing";
+
+type ReactionDetailsError = Extract<ReactionDetails, { type: "failed" }>["error"];
 
 /** A read is fast: only a slow one says that it loads. */
 export const loadingDelay = 300;
@@ -34,38 +36,31 @@ export function ReactionsSheet({
   onClose: () => void;
 }) {
   const t = useT();
-  const { commands } = useBackend();
+  const backend = useBackend();
   const { scopeId, groupIdHex, composing } = acting.options;
   const { ownAccountIdHex: own, canSend } = acting.viewer;
   const { window } = acting.open.state;
-  const [read, setRead] = useState<ReactionsRead>({ phase: "loading", reactions: null, error: null });
+  const [content, setContent] = useState<ReactionDetails>({ type: "loading" });
+  /** Retry opens it again, which reads it again. */
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState(initialEmoji);
-  const token = useRef(0);
 
-  const revision = window ? JSON.stringify(window.revision) : "";
-  useBackendEvent("runtimeStateChanged", ({ state }) => {
-    if (state.phase === "running") setAttempt((count) => count + 1);
-  });
   useEffect(() => {
-    token.current += 1;
-    const current = token.current;
-    setRead((before) => ({ ...before, phase: "loading" }));
-    unwrap(commands.messageReactions(scopeId, groupIdHex, messageIdHex)).then(
-      (reactions) => {
-        if (token.current === current) setRead({ phase: "loaded", reactions, error: null });
-      },
-      (error: unknown) => {
-        if (token.current === current) setRead((before) => ({ ...before, phase: "failed", error }));
+    // What was shown stays until the next read: a retry after a failed refresh keeps the groups.
+    return followSubscription<ReactionDetails>(
+      backend,
+      (channel) => backend.commands.openReactionDetails(scopeId, groupIdHex, messageIdHex, channel),
+      {
+        onSnapshot: (snapshot) => setContent((before) => (snapshot.type === "loading" && before.type === "details" ? before : snapshot)),
+        onUpdate: setContent,
+        onError: (error) =>
+          setContent((before) =>
+            before.type === "details" ? { ...before, refreshFailed: true } : { type: "failed", error: error as ReactionDetailsError },
+          ),
       },
     );
-    return () => {
-      token.current += 1;
-    };
-  }, [commands, scopeId, groupIdHex, messageIdHex, revision, attempt]);
+  }, [backend, scopeId, groupIdHex, messageIdHex, attempt]);
 
-  const projected = window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.references.reactions ?? null;
-  const content = detailsContent(read, projected, own);
   const filter = keptFilter(chosen, content);
 
   const isLoading = content.type === "loading";

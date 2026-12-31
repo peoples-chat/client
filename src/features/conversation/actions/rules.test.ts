@@ -4,13 +4,13 @@
 // MessageClusterAndReactionLayoutTests.swift, MessageActionsOverlayLayoutTests.swift and ChatListSelectionTests.swift
 // (MessageBulkCopyTests) (what is checked)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConversationReactions, TimelineMessageRecord, TimelineUserReaction } from "../../../backend/backend";
+import type { ConversationReactions, TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
 import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
-import { canRemoveAlone, detailsContent, keptFilter, pressOf, type ReactionsRead, reactorsOf } from "./reactions";
+import { canRemoveAlone, keptFilter, pressOf, reactorsOf } from "./reactions";
 import {
   availableActions,
   canCopy,
@@ -322,44 +322,6 @@ describe("reactions", () => {
     expect(pressOf("🎉", tally([]))).toBe("showDetails");
   });
 
-  const by = (emoji: string, sender: string): TimelineUserReaction => ({
-    reactionMessageIdHex: hex("33"),
-    targetMessageIdHex: hex("11"),
-    sender,
-    emoji,
-    reactedAt: 1,
-  });
-  const loaded = (...reactions: TimelineUserReaction[]): ReactionsRead => ({ phase: "loaded", reactions, error: null });
-  const loading: ReactionsRead = { phase: "loading", reactions: null, error: null };
-  const failed: ReactionsRead = { phase: "failed", reactions: null, error: "x" };
-  const groups = (content: ReturnType<typeof detailsContent>) =>
-    content.type === "details" ? content.groups.map(({ emoji, senders }) => [emoji, senders]) : content.type;
-
-  it("are listed at once when the row names everybody", () => {
-    expect(groups(detailsContent(loading, tally([["👍", [ana]]]), self))).toEqual([["👍", [ana]]]);
-    expect(groups(detailsContent(loading, tally([["👍", [ana]]], 1), self))).toBe("loading");
-    expect(groups(detailsContent(loading, null, self))).toBe("loading");
-  });
-
-  it("are all that was read, by how many there are", () => {
-    const content = detailsContent(loaded(by("🎉", ana), by("👍", ana), by("👍", ben), by("👍", ben)), null, self);
-    expect(groups(content)).toEqual([["👍", [ana, ben]], ["🎉", [ana]]]);
-  });
-
-  it("follow the row in what the user just did", () => {
-    const read = loaded(by("👍", self), by("👍", ana), by("🎉", ben));
-    expect(groups(detailsContent(read, tally([["👍", [ana]], ["🔥", [self]]]), self))).toEqual([["👍", [ana]], ["🔥", [self]]]);
-    // A row that leaves kinds out says nothing of those it does not have.
-    expect(groups(detailsContent(read, tally([], 2), self))).toEqual([["👍", [ana, self]], ["🎉", [ben]]]);
-  });
-
-  it("say when there are none, or they could not be read", () => {
-    expect(detailsContent(loaded(), null, self).type).toBe("empty");
-    expect(detailsContent(failed, tally([["👍", [ana]]]), self).type).toBe("failed");
-    expect(detailsContent({ ...loaded(by("👍", ana)), phase: "failed" }, null, self)).toMatchObject({ refreshFailed: true });
-    expect(detailsContent({ ...loaded(), phase: "failed" }, null, self).type).toBe("failed");
-  });
-
   it("list the user first, then by name", () => {
     const all = [
       { emoji: "👍", senders: [ben, ana, self], count: 3 },
@@ -375,7 +337,7 @@ describe("reactions", () => {
   });
 
   it("keep the chosen emoji until the list has it no more", () => {
-    const details = detailsContent(loaded(by("👍", ana)), null, self);
+    const details = { type: "details" as const, groups: [{ emoji: "👍", senders: [ana], count: 1 }], refreshFailed: false };
     expect(keptFilter("🎉", { type: "loading" })).toBe("🎉");
     expect(keptFilter("👍", details)).toBe("👍");
     expect(keptFilter("🎉", details)).toBeNull();

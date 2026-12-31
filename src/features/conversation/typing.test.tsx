@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { type AppContextValue, useApp } from "../../app/context";
 import { appScreens } from "../../app/screens";
-import type { ConversationWindowUpdate, SubscriptionMessage } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
@@ -82,32 +81,6 @@ async function openClub(width: 390 | 1280 = 1280, backend = createFakeBackend())
   // The saved draft is read: the mic can be used.
   await waitFor(() => expect(button("voice-mic").disabled).toBe(false));
   return field;
-}
-
-/** A fake back end that can also send the window an update which only moves its revision. */
-function withRevisionOnly() {
-  const backend = createFakeBackend();
-  let last: { handler: (message: SubscriptionMessage<ConversationWindowUpdate>) => void; subId: string; data: ConversationWindowUpdate } | null =
-    null;
-  const channel = backend.channel;
-  backend.channel = <T,>(handler: (message: SubscriptionMessage<T>) => void) =>
-    channel<T>((message) => {
-      if (message.type === "update" && typeof message.data === "object" && message.data !== null && "order" in message.data) {
-        const follow = handler as unknown as (message: SubscriptionMessage<ConversationWindowUpdate>) => void;
-        last = { handler: follow, subId: message.subId, data: message.data as unknown as ConversationWindowUpdate };
-      }
-      handler(message);
-    });
-  /** As Rust's when a vote or reaction was taken back and the same one given by another: no message comes again. */
-  const sendRevisionOnly = () => {
-    if (!last) throw new Error("the window had an update");
-    const { handler, subId, data } = last;
-    const revision = { ...data.revision, sequence: String(Number(data.revision.sequence) + 1) };
-    last = { handler, subId, data: { ...data, revision } };
-    const update = { ...data, revision, upserts: [], removed: [], identityUpserts: [], identitiesRemoved: [] };
-    act(() => handler({ type: "update", subId, data: update }));
-  };
-  return { backend, sendRevisionOnly };
 }
 
 /** Types one character at a time, as a keyboard does. */
@@ -215,19 +188,18 @@ describe("typing in the composer", () => {
   });
 });
 
-describe("an update that only moves the revision", () => {
-  it("makes the open reactions sheet read the reactions again", async () => {
-    const { backend, sendRevisionOnly } = withRevisionOnly();
+describe("the reactions sheet", () => {
+  it("follows who reacted, as the core says it", async () => {
+    const backend = createFakeBackend();
     await openClub(1280, backend);
     await settle();
     fireEvent.click(screen.getAllByTestId("who-reacted")[0] as HTMLElement);
     await screen.findByTestId("reactions-sheet");
-    await waitFor(() => expect(backend.calls("messageReactions").length).toBe(1));
-
-    // Who reacted can change without the tally (ReactionsSheet): each revision is read again.
-    sendRevisionOnly();
-    await waitFor(() => expect(backend.calls("messageReactions").length).toBe(2));
-    sendRevisionOnly();
-    await waitFor(() => expect(backend.calls("messageReactions").length).toBe(3));
+    const filters = () => screen.queryAllByTestId("reaction-filter").length;
+    await waitFor(() => expect(filters()).toBeGreaterThan(1));
+    const before = filters();
+    const [scopeId = "", groupIdHex = "", messageIdHex = ""] = backend.calls("openReactionDetails")[0] ?? [];
+    await act(async () => void (await backend.commands.reactToMessage(scopeId, groupIdHex, messageIdHex, "🦄")));
+    await waitFor(() => expect(filters()).toBe(before + 1));
   });
 });

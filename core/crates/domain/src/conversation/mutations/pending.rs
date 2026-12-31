@@ -204,6 +204,23 @@ impl PendingActions {
         });
     }
 
+    /// The account's reactions to a message with those on their way: `own` is what MDK says it has.
+    pub fn own_reactions(&self, id: &str, mut own: BTreeSet<String>) -> BTreeSet<String> {
+        let all = self.lock();
+        let Some(change) = all
+            .get(&id.to_ascii_lowercase())
+            .map(|pending| &pending.reactions)
+        else {
+            return own;
+        };
+        if change.remove_all {
+            own.clear();
+        }
+        own.retain(|emoji| !change.removed.contains(emoji));
+        own.extend(change.added.iter().cloned());
+        own
+    }
+
     /// Taking back found nothing to take on this device: what MDK says the account has is what is not taken back.
     pub fn reconciled(&self, chat: &str, id: &str, own: &BTreeSet<String>) {
         self.change(chat, id, |pending| {

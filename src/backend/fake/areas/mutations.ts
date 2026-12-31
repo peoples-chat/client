@@ -3,9 +3,12 @@
 // and deletions) and client/retention.rs, and crates/storage-sqlite/src/app/chat_list.rs (what expired unread) and
 // timeline/edits.rs.
 import type {
+  ChannelId,
   ConversationMessage,
+  EmojiGroup,
   ConversationReactions,
   OpenCommandResult,
+  ReactionDetails,
   RetentionSweepGroupOutcome,
   RetentionSweepReport,
   SecureDeleteExpiredResult,
@@ -26,8 +29,23 @@ import { hide, withheldOf } from "../withheld";
 /** What the sweep leaves to the next pass, because clocks differ. */
 const SKEW_SECONDS = 5;
 
+/** As the core's `emoji_groups`: most first, then by emoji; the account last in each. */
+function emojiGroups(read: readonly TimelineUserReaction[], own: string): EmojiGroup[] {
+  const senders = new Map<string, string[]>();
+  for (const { emoji, sender } of read) {
+    if (emoji === "" || sender === "") continue;
+    const all = senders.get(emoji) ?? [];
+    if (!all.includes(sender)) all.push(sender);
+    senders.set(emoji, all);
+  }
+  const ownLast = (all: string[]) => [...all.filter((id) => id !== own), ...all.filter((id) => id === own)];
+  return [...senders]
+    .map(([emoji, all]) => ({ emoji, senders: ownLast(all), count: all.length }))
+    .sort((a, b) => b.count - a.count || (a.emoji < b.emoji ? -1 : a.emoji > b.emoji ? 1 : 0));
+}
+
 export const mutations = ((context: FakeContext) => {
-  const { conversations, groups, kept, safety } = context;
+  const { conversations, groups, kept, safety, subscriptions } = context;
   const { inScope, inChat } = scopedCommands(context);
 
   const find = (known: FakeConversation | undefined, id: string) =>
@@ -204,6 +222,39 @@ export const mutations = ((context: FakeContext) => {
           ),
         );
       });
+    },
+
+    /**
+     * As the core's (conversation/mutations/reactors.rs): read when opened and whenever the chat changes; the fake's rows
+     * have the account's reactions at once.
+     */
+    async openReactionDetails(scopeId: string, groupIdHex: string, messageIdHex: string, channel: ChannelId) {
+      let shown: ReactionDetails = { type: "loading" };
+      const opened = subscriptions.openSubscription(scopeId, channel, shown, 1);
+      if (opened.status !== "ok") return opened;
+      const { subId } = opened.data;
+      const group = groupIdHex.trim().toLowerCase();
+      const isOpen = () => subscriptions.openSubscriptions().some((open) => open.subId === subId);
+      const read = async () => {
+        if (!isOpen()) return;
+        const answer = await context.commands().messageReactions(scopeId, groupIdHex, messageIdHex);
+        if (!isOpen()) return;
+        let next: ReactionDetails;
+        if (answer.status === "ok") {
+          const own = subscriptions.accountOf(scopeId) ?? "";
+          const groups = emojiGroups(answer.data, own);
+          next = groups.length > 0 ? { type: "details", groups, refreshFailed: false } : { type: "empty" };
+        } else if (shown.type === "details") next = { ...shown, refreshFailed: true };
+        else next = { type: "failed", error: answer.error };
+        if (JSON.stringify(next) === JSON.stringify(shown)) return;
+        shown = next;
+        subscriptions.sendUpdate(subId, { latest: () => shown });
+      };
+      conversations.onChange((_, changed) => {
+        if (changed === group) void read();
+      });
+      void read();
+      return opened;
     },
 
     async messageEditHistory(

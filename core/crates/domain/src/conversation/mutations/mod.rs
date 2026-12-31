@@ -5,6 +5,7 @@
 //! See docs/mutations.md.
 
 pub mod pending;
+pub mod reactors;
 pub mod sweep;
 
 use marmot_app as app;

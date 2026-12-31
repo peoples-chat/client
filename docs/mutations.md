@@ -20,6 +20,7 @@ They take the scope's id and fail with an `OpenError`, as those in [messages.md]
 | `castPollVote(scopeId, groupIdHex, pollEventIdHex, optionIds)` | Votes, or replaces the vote |
 | `updateMessageRetention(scopeId, groupIdHex, disappearingMessageSecs)` | Sets the group's timer; 0 is off. A change of the group, so only an admin can |
 | `messageReactions(scopeId, groupIdHex, messageIdHex)` | Everybody who reacted |
+| `openReactionDetails(scopeId, groupIdHex, messageIdHex, channel)` | Everybody who reacted, by emoji, kept current: a subscription |
 | `messageEditHistory(scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit)` | 1 to 100 accepted versions, without the first text |
 | `pollVotes(scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit)` | Who voted for what, 1 to 100 votes |
 | `timelineMessages(scopeId, query)` | Messages that were searched for, or a page of them |
@@ -43,6 +44,10 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
   After `unreactFromMessage` the windows show the account's reactions as `messageReactions` has them.
 - `conversation`'s `references.reactions` has some of the people; `messageReactions` has all, one for each person and emoji.
   It is empty for a message that is deleted, hidden, gone or did not reach the group. Read it again when the message changes.
+- `openReactionDetails` groups them by emoji, most first, the account last in each group, with the account's reactions
+  on their way (`conversation/mutations/reactors.rs`). It is read again when MDK says the chat changed, when the account's
+  reactions on their way change, and when the runtime runs again: `loading`, then `empty` or `details`. A read that fails
+  is `failed`, or `details` with `refreshFailed` when there were groups. Opened again, it is read again.
 - Cursors have two fields, which come together from the version, vote or message at the page's edge. Half a cursor and a
   limit out of range are `Runtime`.
 - `timelineMessages` is for search and lists. Conversations open a window. Its pages have no `groupSystem`: only a window

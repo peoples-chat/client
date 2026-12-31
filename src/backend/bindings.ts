@@ -867,6 +867,12 @@ export const commands = {
 	 *  fails.
 	 */
 	retryGroupConvergence: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("retry_group_convergence", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Everybody who reacted to a message, by emoji, with the account's reactions on their way: read when it is opened, and
+	 *  again when MDK says the chat changed, when the account's reactions on their way change, and when the runtime runs
+	 *  again. Opened again, it is read again.
+	 */
+	openReactionDetails: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ReactionDetails>, OpenError>(__TAURI_INVOKE("open_reaction_details", { scopeId, groupIdHex, messageIdHex, channel }, options)),
 	/**  Everybody who reacted, in order of time. None for a message that is gone, hidden, deleted or did not reach the group. */
 	messageReactions: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<TimelineUserReaction[], OpenError>(__TAURI_INVOKE("message_reactions", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**
@@ -4710,6 +4716,13 @@ export type DraftChange_Serialize = {
 /**  Whether the draft was read. Until it is, nothing is sent: what was saved would be lost. */
 export type DraftLoad = "loading" | "ready" | "failed";
 
+/**  Those who reacted with one emoji: the others in MDK's order, then the account. */
+export type EmojiGroup = {
+	emoji: string,
+	senders: string[],
+	count: number,
+};
+
 /**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
 export type EmojiSet = EmojiSet_Serialize | EmojiSet_Deserialize;
 
@@ -8552,6 +8565,17 @@ export type Reach =
 "radio" | 
 /**  Neither: messages wait for a relay. */
 "unreachable";
+
+/**  What the sheet shows. */
+export type ReactionDetails = 
+/**  Not read yet. */
+{ type: "loading" } | 
+/**  The first read failed, or every read since there were none. */
+{ type: "failed"; error: OpenError } | 
+/**  Nobody reacted. */
+{ type: "empty" } | 
+/**  By how many reacted, most first, then by emoji. `refreshFailed`: the last read failed, and this is the one before. */
+{ type: "details"; groups: EmojiGroup[]; refreshFailed: boolean };
 
 /**  One photo or video of the strip. The page names it by its token, never by the library's id. */
 export type RecentMediaItem = RecentMediaItem_Serialize | RecentMediaItem_Deserialize;

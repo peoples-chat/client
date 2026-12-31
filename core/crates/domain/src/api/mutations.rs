@@ -5,14 +5,19 @@
 //! do. An edit, a deletion for everyone and a reaction show in the windows of the chat from when they are asked for until
 //! MDK's rows have them, and go when MDK refuses them (conversation/mutations/pending.rs). See docs/mutations.md.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
+
+use tokio::sync::watch;
 
 use super::messages::{for_user, local, message_id};
 use crate::{
     Core,
     conversation::{
         hidden::HiddenMessages,
-        mutations::pending::{ReactionOperation, own_emojis_of},
+        mutations::{
+            pending::{ReactionOperation, own_emojis_of},
+            reactors::{self, DetailsChanges},
+        },
         withheld::{HiddenChange, Withheld},
     },
     error::CommandError,
@@ -20,13 +25,15 @@ use crate::{
     mutations::sweep,
 };
 pub use crate::{
+    api::Sink,
+    conversation::mutations::reactors::{EmojiGroup, ReactionDetails},
     ipc::{TimelineMessageQuery, U64Text},
     messages::SendSummary,
     mutations::{
         RetentionSweepReport, SecureDeleteExpiredResult, TimelineEditHistoryPage, TimelinePage,
         TimelinePosition, TimelineUserReaction,
     },
-    subscriptions::OpenError,
+    subscriptions::{OpenError, OpenedSubscription, Opening},
 };
 
 crate::api! { $ mutations as mutations_api;
@@ -62,6 +69,12 @@ crate::api! { $ mutations as mutations_api;
     /// Tries again to publish what the group has pending, without a new message. `published` 0: nothing was pending, or it still
     /// fails.
     async fn retry_group_convergence(core, scope_id: U64Text, group_id_hex: String) -> Result<SendSummary, OpenError>;
+
+    /// Everybody who reacted to a message, by emoji, with the account's reactions on their way: read when it is opened, and
+    /// again when MDK says the chat changed, when the account's reactions on their way change, and when the runtime runs
+    /// again. Opened again, it is read again.
+    async fn open_reaction_details(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String,
+        channel: Sink<ReactionDetails>) -> Result<OpenedSubscription<ReactionDetails>, OpenError>;
 
     /// Everybody who reacted, in order of time. None for a message that is gone, hidden, deleted or did not reach the group.
     async fn message_reactions(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
@@ -275,6 +288,37 @@ pub async fn message_reactions(
     })
     .await?;
     Ok(reactions.into_iter().map(Into::into).collect())
+}
+
+pub async fn open_reaction_details(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_id_hex: String,
+    channel: Sink<ReactionDetails>,
+) -> Result<OpenedSubscription<ReactionDetails>, OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let id = message_id(message_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let (details, changes) = watch::channel(ReactionDetails::Loading);
+    tokio::spawn(reactors::keep(
+        core.weak(),
+        Arc::downgrade(&scope),
+        chat,
+        id,
+        details,
+    ));
+    core.registry().open(
+        ticket,
+        Opening {
+            source: DetailsChanges(changes),
+            snapshot: ReactionDetails::Loading,
+            commands: (),
+            convert: |details| details,
+            sink: channel,
+        },
+    )
 }
 
 pub async fn message_edit_history(
