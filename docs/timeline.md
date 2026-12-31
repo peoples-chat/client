@@ -6,7 +6,7 @@ nothing of bubbles (#222) or the composer (#224); they give it and get from it w
 | File | What it holds |
 | --- | --- |
 | `conversationWindow.ts`, `useConversationWindow.ts` | One conversation's window, kept open, and its commands |
-| `intent.ts` | Running a command: three tries when stale, none when it may still happen |
+| `intent.ts` | What the reader wants of the window |
 | `viewport.ts` | The scroll position: opening, holding still, paging, the down arrow, the pinned date |
 | `Timeline.tsx` | What is drawn |
 | `days.ts`, `datePinning.ts`, `paging.ts`, `bottom.ts`, `downArrow.ts`, `clusters.ts` | The rules, without a screen |

@@ -5,18 +5,16 @@
 
 use std::{collections::BTreeMap, future::Future, path::Path, sync::Arc, time::Duration};
 
-use marmot_app::{
-    ConversationOpenQuery, ConversationWindowError, ConversationWindowHandle,
-    ConversationWindowSnapshot,
-};
+use marmot_app::{ConversationOpenQuery, ConversationWindowError, ConversationWindowSnapshot};
 use tokio::sync::oneshot;
 
 use crate::{
     Core,
     chats::people::nicknames::{Nicknames, WindowNames},
     conversation::{
-        ConversationCommands, ConversationDiff, OnItsWay,
+        ConversationAnchorOutcome, ConversationCommands, ConversationDiff, OnItsWay,
         hidden::HiddenMessages,
+        navigation::{Action, Navigator, PAGE, Seen},
         outgoing::{Outgoing, Uploading},
         read_marker::WindowPlaces,
         target_message,
@@ -34,8 +32,8 @@ use crate::{
 pub use crate::{
     api::Sink,
     conversation::{
-        ConversationOpenTarget, ConversationPageDirection, ConversationWindowRevision,
-        ConversationWindowUpdate,
+        ConversationOpenTarget, ConversationPageDirection, ConversationWindowUpdate,
+        navigation::{WindowJump, WindowPage},
     },
     error::CommandError,
     ipc::U64Text,
@@ -47,28 +45,27 @@ const DEFAULT_TIMEOUT_MS: u32 = 30_000;
 
 crate::api! { $ conversation as conversation_api;
     /// Opens a live window over a conversation: 1 to 200 messages, or null for 50. It marks nothing as read. Its first state
-    /// is the local one, without the group's live state.
+    /// is the local one, without the group's live state. A message that is gone opens it at the latest ones, with
+    /// `targetGone`.
     async fn open_conversation_window(core, scope_id: U64Text, group_id_hex: String, target: ConversationOpenTarget,
         initial_rows: Option<u32>, timeout_ms: u32, channel: Sink<ConversationWindowUpdate>)
         -> Result<OpenedSubscription<ConversationWindowUpdate>, OpenError>;
 
-    /// Adds 1 to 200 messages on one side of the window, which keeps 200 at most. They come over the channel; the answer is
-    /// the revision they come with. A full window can stay as it is: say first which message is visible.
-    async fn page_conversation_window(core, sub_id: U64Text, revision: ConversationWindowRevision,
-        direction: ConversationPageDirection, count: u32, timeout_ms: u32)
-        -> Result<ConversationWindowRevision, CommandError>;
+    /// Adds 50 messages on one side of the window, which keeps 200 at most, around `visibleMessageIdHex`, the message the
+    /// user looks at, if the window has it. They come over the channel before the answer.
+    async fn page_conversation_window(core, sub_id: U64Text, direction: ConversationPageDirection,
+        visible_message_id_hex: Option<String>) -> Result<WindowPage, CommandError>;
 
-    /// Says which message the user is looking at. It has to be in the window. It marks nothing as read.
-    async fn set_conversation_window_anchor(core, sub_id: U64Text, revision: ConversationWindowRevision,
-        message_id_hex: String, timeout_ms: u32) -> Result<ConversationWindowRevision, CommandError>;
+    /// Says which message the user is looking at, when the window has it. It marks nothing as read. It answers at once.
+    fn set_conversation_window_anchor(core, sub_id: U64Text, message_id_hex: String) -> Result<(), CommandError>;
 
-    /// Follows new messages again. The window keeps its size.
-    async fn return_conversation_window_to_latest(core, sub_id: U64Text, revision: ConversationWindowRevision,
-        timeout_ms: u32) -> Result<ConversationWindowRevision, CommandError>;
+    /// Follows new messages again, unless it does. The window keeps its size.
+    async fn return_conversation_window_to_latest(core, sub_id: U64Text) -> Result<(), CommandError>;
 
-    /// Moves the window to a message, or refuses and stays when it is no longer there.
-    async fn jump_conversation_window_to_message(core, sub_id: U64Text, revision: ConversationWindowRevision,
-        message_id_hex: String, timeout_ms: u32) -> Result<ConversationWindowRevision, CommandError>;
+    /// Moves the window to a message, or only says that the user looks at it when the window has it. It stays where it
+    /// was when the message is gone.
+    async fn jump_conversation_window_to_message(core, sub_id: U64Text, message_id_hex: String)
+        -> Result<WindowJump, CommandError>;
 }
 
 pub async fn open_conversation_window(
@@ -108,22 +105,31 @@ pub async fn open_conversation_window(
         .await?
     };
     let withheld = WindowWithheld::new(withheld);
-    let query = ConversationOpenQuery {
-        target: target.try_into()?,
-        limit: initial_rows.unwrap_or(FIRST_ROWS) as usize,
-    };
+    let limit = initial_rows.unwrap_or(FIRST_ROWS) as usize;
+    let asked_for_message = matches!(target, ConversationOpenTarget::Message { .. });
+    let target = target.try_into()?;
     let ticket = registry.ticket(scope.id())?;
     let lease = runtime.lease()?;
-    let source = Box::pin(until_scope_closes(
-        &scope,
-        deadline(
-            timeout_ms,
-            lease
-                .runtime
-                .open_conversation_window(&scope.account().account_ref, &group, query),
+    let opening = |target| {
+        let query = ConversationOpenQuery { target, limit };
+        Box::pin(until_scope_closes(
+            &scope,
+            deadline(
+                timeout_ms,
+                lease
+                    .runtime
+                    .open_conversation_window(&scope.account().account_ref, &group, query),
+            ),
+        ))
+    };
+    // A message that is gone opens the latest ones, which says so.
+    let (source, target_gone) = match opening(target).await? {
+        Err(CommandError::ConversationWindowMessageNotRetained) if asked_for_message => (
+            opening(marmot_app::ConversationOpenTarget::Latest).await??,
+            true,
         ),
-    ))
-    .await??;
+        opened => (opened?, false),
+    };
     // The radio's messages of the chat lie over MDK's rows (#1030).
     let radio = radio::scope::overlay(&scope, &lease);
     // And the account's media messages on their way, followed before they are read.
@@ -136,9 +142,15 @@ pub async fn open_conversation_window(
     let mut places = WindowPlaces::open(scope.read_marks().clone(), chat.clone());
     let uploading = Uploading::default();
     let mut diff = ConversationDiff::new(scope.drafts().clone(), owner.clone());
+    let navigator = Navigator::new(!matches!(
+        ConversationAnchorOutcome::from(source.snapshot.anchor).kind,
+        crate::conversation::ConversationAnchorKind::FirstUnread
+            | crate::conversation::ConversationAnchorKind::Message
+    ));
     let commands = ConversationCommands {
         window: source.window_handle(),
         generation: source.snapshot.revision.generation.clone(),
+        navigator: Arc::clone(&navigator),
         radio: Some(radio.clone()),
     };
     let snapshot = source.snapshot.clone();
@@ -181,13 +193,15 @@ pub async fn open_conversation_window(
                     retries: Arc::clone(&retries),
                     pending: Arc::clone(&pending),
                 };
-                let update = diff.update_with(
+                let mut update = diff.update_with(
                     replay.take(item),
                     &radio.chat(&chat),
                     &withheld.get(),
                     &names.get(),
                     &mine,
                 );
+                update.awaiting_page = navigator.observe(Seen::of(&update));
+                update.target_gone = target_gone;
                 radio.shown(&chat, diff.neighbors().clone());
                 places.shown(&update);
                 update
@@ -200,60 +214,68 @@ pub async fn open_conversation_window(
 pub async fn page_conversation_window(
     core: &Core,
     sub_id: U64Text,
-    revision: ConversationWindowRevision,
     direction: ConversationPageDirection,
-    count: u32,
-    timeout_ms: u32,
-) -> Result<ConversationWindowRevision, CommandError> {
-    let open = OpenWindow::find(core.registry(), sub_id, revision)?;
-    let direction = direction.into();
-    open.run(timeout_ms, |window, revision| async move {
-        window.page(&revision, direction, count as usize).await
-    })
-    .await
+    visible_message_id_hex: Option<String>,
+) -> Result<WindowPage, CommandError> {
+    let open = OpenWindow::find(core.registry(), sub_id)?;
+    let visible = visible_message_id_hex.map(target_message).transpose()?;
+    open.handle
+        .until_closed(
+            open.navigator()
+                .page(direction, visible, |action, sequence| {
+                    open.execute(action, sequence)
+                }),
+        )
+        .await
+        .ok_or(CommandError::ConversationWindowClosed)?
 }
 
-pub async fn set_conversation_window_anchor(
+pub fn set_conversation_window_anchor(
     core: &Core,
     sub_id: U64Text,
-    revision: ConversationWindowRevision,
     message_id_hex: String,
-    timeout_ms: u32,
-) -> Result<ConversationWindowRevision, CommandError> {
-    let open = OpenWindow::find(core.registry(), sub_id, revision)?;
-    let id = open.native_id(target_message(message_id_hex)?);
-    open.run(timeout_ms, |window, revision| async move {
-        window.set_visible_anchor(&revision, &id).await
-    })
-    .await
+) -> Result<(), CommandError> {
+    let open = OpenWindow::find(core.registry(), sub_id)?;
+    let id = target_message(message_id_hex)?;
+    // Only a hint, which waits for the commands before it.
+    tokio::spawn(async move {
+        let navigator = open.navigator();
+        let execute = |action, sequence| open.execute(action, sequence);
+        open.handle
+            .until_closed(navigator.anchor(id, &execute))
+            .await;
+    });
+    Ok(())
 }
 
 pub async fn return_conversation_window_to_latest(
     core: &Core,
     sub_id: U64Text,
-    revision: ConversationWindowRevision,
-    timeout_ms: u32,
-) -> Result<ConversationWindowRevision, CommandError> {
-    let open = OpenWindow::find(core.registry(), sub_id, revision)?;
-    open.run(timeout_ms, |window, revision| async move {
-        window.return_to_latest(&revision).await
-    })
-    .await
+) -> Result<(), CommandError> {
+    let open = OpenWindow::find(core.registry(), sub_id)?;
+    open.handle
+        .until_closed(
+            open.navigator()
+                .latest(|action, sequence| open.execute(action, sequence)),
+        )
+        .await
+        .ok_or(CommandError::ConversationWindowClosed)?
 }
 
 pub async fn jump_conversation_window_to_message(
     core: &Core,
     sub_id: U64Text,
-    revision: ConversationWindowRevision,
     message_id_hex: String,
-    timeout_ms: u32,
-) -> Result<ConversationWindowRevision, CommandError> {
-    let open = OpenWindow::find(core.registry(), sub_id, revision)?;
-    let id = open.native_id(target_message(message_id_hex)?);
-    open.run(timeout_ms, |window, revision| async move {
-        window.jump_to_message(&revision, &id).await
-    })
-    .await
+) -> Result<WindowJump, CommandError> {
+    let open = OpenWindow::find(core.registry(), sub_id)?;
+    let id = target_message(message_id_hex)?;
+    open.handle
+        .until_closed(
+            open.navigator()
+                .jump(id, |action, sequence| open.execute(action, sequence)),
+        )
+        .await
+        .ok_or(CommandError::ConversationWindowClosed)?
 }
 
 /// Zero is 30 seconds. MDK finishes a command it accepted also after that: its result comes over the channel.
@@ -272,50 +294,59 @@ pub async fn deadline<T>(
         .map_err(Into::into)
 }
 
-/// An open window, and the state of it that a command is for.
+/// An open window.
 pub struct OpenWindow {
     handle: crate::subscriptions::SubscriptionHandle<
         ConversationCommands,
         Fed<ConversationWindowSnapshot>,
     >,
-    revision: marmot_app::ConversationWindowRevision,
 }
 
 impl OpenWindow {
-    fn native_id(&self, id: String) -> String {
-        self.handle.commands().native_id(id)
-    }
-
-    pub fn find(
-        registry: &SubscriptionRegistry,
-        sub_id: U64Text,
-        revision: ConversationWindowRevision,
-    ) -> Result<Self, CommandError> {
+    pub fn find(registry: &SubscriptionRegistry, sub_id: U64Text) -> Result<Self, CommandError> {
         let handle = registry
             .handle::<ConversationCommands, Fed<ConversationWindowSnapshot>>(sub_id.into())
             .ok_or(CommandError::ConversationWindowClosed)?;
-        let revision = handle.commands().revision(revision)?;
-        Ok(Self { handle, revision })
+        Ok(Self { handle })
     }
 
-    /// Runs a command and sends the window it answers with over the channel, unless the stream was first.
-    pub async fn run<F>(
-        self,
-        timeout_ms: u32,
-        command: impl FnOnce(ConversationWindowHandle, marmot_app::ConversationWindowRevision) -> F,
-    ) -> Result<ConversationWindowRevision, CommandError>
-    where
-        F: Future<Output = Result<ConversationWindowSnapshot, ConversationWindowError>>,
-    {
-        let work = command(self.handle.commands().window.clone(), self.revision);
+    fn navigator(&self) -> Arc<Navigator> {
+        Arc::clone(&self.handle.commands().navigator)
+    }
+
+    /// Runs `action` for the state `sequence` and sends the window it answers with over the channel, unless the stream
+    /// was first. The sequence it answers with.
+    pub async fn execute(&self, action: Action, sequence: u64) -> Result<u64, CommandError> {
+        let commands = self.handle.commands();
+        let (window, revision) = (commands.window.clone(), commands.revision(sequence));
+        let work = async move {
+            match action {
+                Action::Page(direction) => {
+                    window
+                        .page(&revision, direction.into(), PAGE as usize)
+                        .await
+                }
+                Action::Anchor(id) => {
+                    window
+                        .set_visible_anchor(&revision, &commands.native_id(id))
+                        .await
+                }
+                Action::Latest => window.return_to_latest(&revision).await,
+                Action::Jump(id) => {
+                    window
+                        .jump_to_message(&revision, &commands.native_id(id))
+                        .await
+                }
+            }
+        };
         let snapshot = self
             .handle
-            .until_closed(deadline(timeout_ms, work))
+            .until_closed(deadline(0, work))
             .await
             .ok_or(CommandError::ConversationWindowClosed)??;
-        let revision = snapshot.revision.clone().into();
+        let sequence = snapshot.revision.sequence;
         self.handle.publish(Fed::Native(snapshot));
-        Ok(revision)
+        Ok(sequence)
     }
 }
 

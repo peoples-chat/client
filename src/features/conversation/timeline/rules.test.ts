@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-ios: TimelineDatePinningTests, TimelinePaginationVisibilityTests, TimelineDownArrowStopsTests,
-// TimelineBottomTests, MessageClusterAndReactionLayoutTests, and the rules of ConversationWindowIntent.
-import { describe, expect, it, vi } from "vitest";
-import type { ConversationMessage, ConversationWindowRevision } from "../../../backend/backend";
-import { BackendError } from "../../../backend/call";
+// TimelineBottomTests and MessageClusterAndReactionLayoutTests. ConversationWindowIntent is the core's
+// (conversation/navigation_tests.rs).
+import { describe, expect, it } from "vitest";
+import type { ConversationMessage } from "../../../backend/backend";
 import { createFakeConversations } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
 import { createFakeGroups } from "../../../backend/fake/groups";
@@ -27,119 +27,7 @@ import {
   orderKey,
   placementOf,
 } from "./downArrow";
-import { createPageAdmission, isAfter, needsLatestCommand, runCommand } from "./intent";
 import { createPagingEdge, isWithinReach, retryLimit } from "./paging";
-
-const at = (sequence: number, generation = "g"): ConversationWindowRevision => ({ generation, sequence: String(sequence) });
-const failure = (code: "ConversationWindowStale" | "ConversationWindowTimedOut" | "ConversationWindowNotReady" | "ConversationWindowClosed") =>
-  new BackendError({ code });
-
-describe("running a command", () => {
-  const steps = {
-    isCurrent: () => true,
-    revision: () => at(1) as ConversationWindowRevision | null,
-    waitForUpdate: async () => {},
-    execute: async () => "done",
-  };
-
-  it("answers with the result", async () => {
-    expect(await runCommand(steps)).toEqual({ type: "applied", value: "done" });
-  });
-
-  it("tries a stale one three times, each with the revision that is shown then", async () => {
-    let shown = 0;
-    const tried: string[] = [];
-    const waited: string[] = [];
-    const result = await runCommand({
-      ...steps,
-      revision: () => at(shown),
-      waitForUpdate: async (revision) => {
-        waited.push(revision.sequence);
-        shown += 1;
-      },
-      execute: async (revision) => {
-        tried.push(revision.sequence);
-        throw failure("ConversationWindowStale");
-      },
-    });
-    expect(tried).toEqual(["0", "1", "2"]);
-    expect(waited).toEqual(["0", "1"]);
-    expect(result).toMatchObject({ type: "rejected" });
-  });
-
-  it("succeeds on a later try", async () => {
-    const execute = vi.fn().mockRejectedValueOnce(failure("ConversationWindowStale")).mockResolvedValue("done");
-    expect(await runCommand({ ...steps, execute })).toEqual({ type: "applied", value: "done" });
-  });
-
-  it.each(["ConversationWindowTimedOut", "ConversationWindowNotReady"] as const)("does not repeat %s: it may still happen", async (code) => {
-    const execute = vi.fn().mockRejectedValue(failure(code));
-    expect(await runCommand({ ...steps, execute })).toMatchObject({ type: "awaitingProjection" });
-    expect(execute).toHaveBeenCalledOnce();
-  });
-
-  it("does not repeat any other error", async () => {
-    for (const error of [failure("ConversationWindowClosed"), new Error("refused")]) {
-      const execute = vi.fn().mockRejectedValue(error);
-      expect(await runCommand({ ...steps, execute })).toEqual({ type: "rejected", error });
-      expect(execute).toHaveBeenCalledOnce();
-    }
-  });
-
-  it("is superseded before, while and without a window", async () => {
-    const execute = vi.fn().mockResolvedValue("done");
-    expect(await runCommand({ ...steps, isCurrent: () => false, execute })).toEqual({ type: "superseded" });
-    expect(await runCommand({ ...steps, revision: () => null, execute })).toEqual({ type: "superseded" });
-    expect(execute).not.toHaveBeenCalled();
-    const current = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
-    expect(await runCommand({ ...steps, isCurrent: current, execute })).toEqual({ type: "superseded" });
-  });
-});
-
-describe("a page that timed out", () => {
-  it("blocks the next until the same window is later", () => {
-    const admission = createPageAdmission();
-    admission.awaitCompletion(at(3), at(3));
-    expect(admission.isAwaiting()).toBe(true);
-    admission.observe(at(3));
-    admission.observe(at(9, "other"));
-    expect(admission.isAwaiting()).toBe(true);
-    admission.observe(at(4));
-    expect(admission.isAwaiting()).toBe(false);
-  });
-
-  it("does not block when a later one is shown already, or the window was opened again", () => {
-    const admission = createPageAdmission();
-    admission.awaitCompletion(at(3), at(4));
-    expect(admission.isAwaiting()).toBe(false);
-    admission.awaitCompletion(at(3), null);
-    admission.reset();
-    expect(admission.isAwaiting()).toBe(false);
-  });
-
-  it("compares sequences larger than JavaScript counts", () => {
-    const large = { generation: "g", sequence: "18446744073709551614" };
-    expect(isAfter({ generation: "g", sequence: "18446744073709551615" }, large)).toBe(true);
-    expect(isAfter(large, large)).toBe(false);
-    expect(isAfter(large, large, true)).toBe(true);
-  });
-});
-
-it("following the tail needs a command only when something would change", () => {
-  const following = {
-    hasWindow: true,
-    intent: { type: "followingLatest" as const },
-    hasMoreAfter: false,
-    pendingAnchor: null,
-    navigationFailed: false,
-  };
-  expect(needsLatestCommand(following)).toBe(false);
-  expect(needsLatestCommand({ ...following, hasWindow: false })).toBe(true);
-  expect(needsLatestCommand({ ...following, intent: { type: "history", messageIdHex: null } })).toBe(true);
-  expect(needsLatestCommand({ ...following, hasMoreAfter: true })).toBe(true);
-  expect(needsLatestCommand({ ...following, pendingAnchor: "a" })).toBe(true);
-  expect(needsLatestCommand({ ...following, navigationFailed: true })).toBe(true);
-});
 
 function message(id: string, timelineAt: number, change: Partial<ConversationMessage["timeline"]> = {}): ConversationMessage {
   const runtime = createFakeRuntime(() => {});

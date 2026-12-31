@@ -16,7 +16,10 @@ use super::{
 use crate::{
     Core,
     api::conversation::{self as api, OpenWindow, deadline},
-    conversation::{ConversationCommands, ConversationDiff},
+    conversation::{
+        ConversationCommands, ConversationDiff,
+        navigation::{Action, WindowJump, WindowPage},
+    },
     radio::overlay::Fed,
     radio::{RadioMessage, RadioStore},
     runtime::AppRuntime,
@@ -253,54 +256,35 @@ impl Kit {
         screen.apply(&message["data"]);
     }
 
-    /// Follows the window until the screen shows what a command answered.
-    async fn until(
-        &self,
-        messages: &mut Messages,
-        screen: &mut Screen,
-        answer: Result<ConversationWindowRevision, CommandError>,
-    ) {
-        let wanted = answer.expect("the command").sequence.0;
-        while screen.sequence() < wanted {
-            self.next(messages, screen).await;
+    /// Puts on the screen what was sent: a command's window is sent before it answers.
+    fn drain(&self, messages: &mut Messages, screen: &mut Screen) {
+        while let Ok(message) = messages.try_recv() {
+            assert_eq!(message["type"], "update", "{message}");
+            let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+            self.registry().acknowledge(sub_id.into());
+            screen.apply(&message["data"]);
         }
     }
 
     async fn page(
         &self,
         id: U64Text,
-        revision: ConversationWindowRevision,
         direction: ConversationPageDirection,
-        count: u32,
-    ) -> Result<ConversationWindowRevision, CommandError> {
-        api::page_conversation_window(self.core(), id, revision, direction, count, 0).await
+        visible: Option<&str>,
+    ) -> Result<WindowPage, CommandError> {
+        api::page_conversation_window(self.core(), id, direction, visible.map(str::to_owned)).await
     }
 
-    async fn anchor(
-        &self,
-        id: U64Text,
-        revision: ConversationWindowRevision,
-        message: &str,
-    ) -> Result<ConversationWindowRevision, CommandError> {
-        api::set_conversation_window_anchor(self.core(), id, revision, message.to_owned(), 0).await
+    fn anchor(&self, id: U64Text, message: &str) -> Result<(), CommandError> {
+        api::set_conversation_window_anchor(self.core(), id, message.to_owned())
     }
 
-    async fn latest(
-        &self,
-        id: U64Text,
-        revision: ConversationWindowRevision,
-    ) -> Result<ConversationWindowRevision, CommandError> {
-        api::return_conversation_window_to_latest(self.core(), id, revision, 0).await
+    async fn latest(&self, id: U64Text) -> Result<(), CommandError> {
+        api::return_conversation_window_to_latest(self.core(), id).await
     }
 
-    async fn jump(
-        &self,
-        id: U64Text,
-        revision: ConversationWindowRevision,
-        message: &str,
-    ) -> Result<ConversationWindowRevision, CommandError> {
-        api::jump_conversation_window_to_message(self.core(), id, revision, message.to_owned(), 0)
-            .await
+    async fn jump(&self, id: U64Text, message: &str) -> Result<WindowJump, CommandError> {
+        api::jump_conversation_window_to_message(self.core(), id, message.to_owned()).await
     }
 }
 
@@ -360,7 +344,7 @@ impl Screen {
         self.state["upserts"].as_array().expect("a list").len()
     }
 
-    fn revision(&self) -> ConversationWindowRevision {
+    fn revision(&self) -> crate::conversation::ConversationWindowRevision {
         serde_json::from_value(self.state["revision"].clone()).expect("a revision")
     }
 
@@ -451,49 +435,59 @@ async fn a_window_pages_anchors_jumps_and_returns() {
     let kit = Kit::new(6).await;
     let (id, mut messages, mut screen) = kit.open_live(latest(), 2).await;
     let before = screen.revision();
+    // It follows the latest already: nothing is asked of MDK.
+    kit.latest(id).await.expect("latest");
+    kit.drain(&mut messages, &mut screen);
+    assert_eq!(screen.revision(), before);
 
-    let answer = kit
-        .page(id, before.clone(), ConversationPageDirection::Older, 2)
+    let newest = screen.order()[1].clone();
+    let page = kit
+        .page(id, ConversationPageDirection::Older, Some(&newest))
         .await;
-    kit.until(&mut messages, &mut screen, answer).await;
-    assert_eq!(screen.order().len(), 4);
-    assert_eq!(screen.upserts(), 2, "only the new rows");
+    assert_eq!(page.expect("a page"), WindowPage::Added);
+    kit.drain(&mut messages, &mut screen);
+    let all = screen.order();
+    assert!(all.len() > 2, "{all:?}");
+    assert_eq!(screen.state["hasMoreBefore"], false);
     assert_eq!(screen.revision().generation, before.generation);
-    assert_eq!(
-        code(kit.latest(id, before).await),
-        "ConversationWindowStale"
-    );
 
-    let oldest = screen.order()[0].clone();
-    let answer = kit
-        .anchor(id, screen.revision(), &oldest.to_uppercase())
-        .await;
-    kit.until(&mut messages, &mut screen, answer).await;
-    assert_eq!(screen.anchor(), ("retained".to_owned(), oldest.clone()));
-    assert_eq!(screen.upserts(), 0);
-
-    let answer = kit.jump(id, screen.revision(), &oldest).await;
-    kit.until(&mut messages, &mut screen, answer).await;
-    assert_eq!(screen.anchor(), ("message".to_owned(), oldest.clone()));
-    assert_eq!(screen.state["hasMoreBefore"], true);
-
-    // It stays there when a message comes, and says that there is more.
-    let shown = screen.order();
-    kit.send_later("later").await;
-    while screen.state["hasMoreAfter"] == false {
+    let oldest = all[0].clone();
+    kit.anchor(id, &oldest.to_uppercase()).expect("anchored");
+    while screen.anchor() != ("retained".to_owned(), oldest.clone()) {
         kit.next(&mut messages, &mut screen).await;
     }
-    assert_eq!(screen.order()[0], shown[0]);
+    // The window has it: a jump only says that the user looks at it.
+    let landed = kit.jump(id, &oldest).await.expect("a jump");
+    assert_eq!(landed, WindowJump::Landed);
+    assert_eq!(screen.anchor(), ("retained".to_owned(), oldest.clone()));
 
-    let answer = kit.latest(id, screen.revision()).await;
-    kit.until(&mut messages, &mut screen, answer).await;
-    assert_eq!(screen.anchor().0, "latest");
-    assert_eq!(screen.texts().last().map(String::as_str), Some("later"));
+    // A window of two at the latest jumps to it.
+    let (other, mut others, mut elsewhere) = kit.open_live(latest(), 2).await;
+    assert!(!elsewhere.order().contains(&oldest));
+    let landed = kit.jump(other, &oldest).await.expect("a jump");
+    assert_eq!(landed, WindowJump::Landed);
+    kit.drain(&mut others, &mut elsewhere);
+    assert_eq!(elsewhere.anchor(), ("message".to_owned(), oldest.clone()));
+    assert_eq!(elsewhere.state["hasMoreAfter"], true);
+
+    // It stays there when a message comes.
+    let shown = elsewhere.order();
+    kit.send_later("later").await;
+    kit.latest(id).await.expect("latest");
+    kit.drain(&mut others, &mut elsewhere);
+    assert_eq!(elsewhere.order()[0], shown[0]);
+
+    kit.latest(other).await.expect("latest");
+    kit.drain(&mut others, &mut elsewhere);
+    while elsewhere.texts().last().map(String::as_str) != Some("later") {
+        kit.next(&mut others, &mut elsewhere).await;
+    }
+    assert_eq!(elsewhere.anchor().0, "latest");
 
     // Following the latest again, it shows what comes.
     kit.send_later("latest").await;
-    while screen.texts().last().map(String::as_str) != Some("latest") {
-        kit.next(&mut messages, &mut screen).await;
+    while elsewhere.texts().last().map(String::as_str) != Some("latest") {
+        kit.next(&mut others, &mut elsewhere).await;
     }
     kit.owner.shut_down().await;
 }
@@ -503,64 +497,40 @@ async fn bad_commands_are_refused_and_leave_the_window_as_it_is() {
     let kit = Kit::new(3).await;
     let (id, mut messages, mut screen) = kit.open_live(latest(), 2).await;
     let now = screen.revision();
-    let newest = screen.order()[1].clone();
-
-    for count in [0, 201] {
-        let refused = kit
-            .page(id, now.clone(), ConversationPageDirection::Newer, count)
-            .await;
-        assert_eq!(code(refused), "ConversationWindowInvalidLimit");
-    }
     let missing = "00".repeat(32);
+    // An anchor the window does not have is nothing; a jump to a message that is gone finds nothing.
+    kit.anchor(id, &missing).expect("nothing");
     assert_eq!(
-        code(kit.anchor(id, now.clone(), &missing).await),
-        "ConversationWindowAnchorOutside"
-    );
-    assert_eq!(
-        code(kit.jump(id, now.clone(), &missing).await),
-        "ConversationWindowMessageNotRetained"
+        kit.jump(id, &missing).await.expect("an answer"),
+        WindowJump::NotFound
     );
     for bad in [" ", ""] {
+        assert_eq!(code(kit.anchor(id, bad)), "ConversationWindowInvalidTarget");
         assert_eq!(
-            code(kit.anchor(id, now.clone(), bad).await),
+            code(kit.jump(id, bad).await),
             "ConversationWindowInvalidTarget"
         );
-        assert_eq!(
-            code(kit.jump(id, now.clone(), bad).await),
-            "ConversationWindowInvalidTarget"
-        );
+        let page = kit
+            .page(id, ConversationPageDirection::Older, Some(bad))
+            .await;
+        assert_eq!(code(page), "ConversationWindowInvalidTarget");
     }
     for bad in ["zz", "abcd"] {
-        assert_eq!(code(kit.anchor(id, now.clone(), bad).await), "InvalidHex");
-        assert_eq!(code(kit.jump(id, now.clone(), bad).await), "InvalidHex");
+        assert_eq!(code(kit.anchor(id, bad)), "InvalidHex");
+        assert_eq!(code(kit.jump(id, bad).await), "InvalidHex");
     }
-    let mut other = now.clone();
-    other.generation.push('x');
-    assert_eq!(
-        code(kit.latest(id, other.clone()).await),
-        "ConversationWindowWrongGeneration"
-    );
-    // What the command names is looked at after which window it is for.
-    assert_eq!(
-        code(kit.jump(id, other.clone(), "zz").await),
-        "ConversationWindowWrongGeneration"
-    );
-    let mut ahead = now.clone();
-    ahead.sequence.0 += 1;
-    assert_eq!(code(kit.latest(id, ahead).await), "ConversationWindowStale");
-
-    // The old revision still works.
-    let answer = kit.jump(id, now, &newest).await;
-    kit.until(&mut messages, &mut screen, answer).await;
-    assert_eq!(screen.anchor(), ("message".to_owned(), newest.clone()));
+    kit.drain(&mut messages, &mut screen);
+    assert_eq!(screen.revision().generation, now.generation);
+    assert_eq!(screen.order().len(), 2);
 
     kit.registry().close(id.into()).await;
-    let now = screen.revision();
+    assert_eq!(code(kit.anchor(id, "zz")), "ConversationWindowClosed");
     for closed in [
-        kit.latest(id, now.clone()).await,
-        kit.anchor(id, other, "zz").await,
-        kit.jump(id, now.clone(), "zz").await,
-        kit.page(id, now, ConversationPageDirection::Older, 0).await,
+        kit.latest(id).await.map(|()| Value::Null),
+        kit.jump(id, "zz").await.map(|_| Value::Null),
+        kit.page(id, ConversationPageDirection::Older, None)
+            .await
+            .map(|_| Value::Null),
     ] {
         assert_eq!(code(closed), "ConversationWindowClosed");
     }
@@ -591,11 +561,17 @@ async fn a_window_opens_where_it_is_asked_to() {
     screen.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
     assert_eq!(screen.anchor().0, "latest");
 
+    // A message that is gone opens the latest ones, and says so.
+    let (opened, _messages) = kit
+        .open(message(&"00".repeat(32)), Some(2))
+        .await
+        .expect("open");
+    let mut screen = Screen::default();
+    screen.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
+    assert_eq!(screen.anchor().0, "latest");
+    assert_eq!(screen.state["targetGone"], true);
+
     for (target, expected) in [
-        (
-            message(&"00".repeat(32)),
-            "ConversationWindowMessageNotRetained",
-        ),
         (message(" "), "ConversationWindowInvalidTarget"),
         (message("zz"), "InvalidHex"),
     ] {
@@ -730,15 +706,15 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
     let snapshot = handle
         .commands()
         .window
-        .return_to_latest(&handle.commands().revision(screen.revision()).expect("ours"))
+        .return_to_latest(&handle.commands().revision(screen.sequence()))
         .await
         .expect("a window");
-    let open = OpenWindow::find(kit.registry(), id, screen.revision()).expect("open");
-    let waiting = open.run(0, |_, _| std::future::pending());
+    // A command that waits, as one does while MDK opens the chat's state.
+    let waiting = handle.until_closed(std::future::pending::<()>());
     let (answer, ()) = tokio::join!(waiting, async {
         kit.registry().close(id.into()).await;
     });
-    assert_eq!(code(answer), "ConversationWindowClosed");
+    assert!(answer.is_none());
     while messages.try_recv().is_ok() {}
     assert_eq!(handle.publish(Fed::Native(snapshot)), Published::Closed);
     assert!(messages.try_recv().is_err());
@@ -816,8 +792,12 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
     );
 
     // Anchoring on the radio row anchors on MDK's row before it.
-    let answer = kit.anchor(sub, screen.revision(), &id).await;
-    kit.until(&mut messages, &mut screen, answer).await;
+    let open = OpenWindow::find(kit.registry(), sub).expect("open");
+    let answer = open
+        .execute(Action::Anchor(id.clone()), screen.sequence())
+        .await;
+    assert!(answer.expect("anchored") >= screen.sequence());
+    kit.drain(&mut messages, &mut screen);
     assert_eq!(screen.anchor().1, screen.order()[1]);
 
     // Reading it.

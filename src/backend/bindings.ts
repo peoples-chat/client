@@ -196,20 +196,24 @@ export const commands = {
 	setGroupArchived: (scopeId: U64Text, groupIdHex: string, archived: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_group_archived", { scopeId, groupIdHex, archived }, options)),
 	/**
 	 *  Opens a live window over a conversation: 1 to 200 messages, or null for 50. It marks nothing as read. Its first state
-	 *  is the local one, without the group's live state.
+	 *  is the local one, without the group's live state. A message that is gone opens it at the latest ones, with
+	 *  `targetGone`.
 	 */
 	openConversationWindow: (scopeId: U64Text, groupIdHex: string, target: ConversationOpenTarget, initialRows: number | null, timeoutMs: number, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ConversationWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_conversation_window", { scopeId, groupIdHex, target, initialRows, timeoutMs, channel }, options)),
 	/**
-	 *  Adds 1 to 200 messages on one side of the window, which keeps 200 at most. They come over the channel; the answer is
-	 *  the revision they come with. A full window can stay as it is: say first which message is visible.
+	 *  Adds 50 messages on one side of the window, which keeps 200 at most, around `visibleMessageIdHex`, the message the
+	 *  user looks at, if the window has it. They come over the channel before the answer.
 	 */
-	pageConversationWindow: (subId: U64Text, revision: ConversationWindowRevision, direction: ConversationPageDirection, count: number, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("page_conversation_window", { subId, revision, direction, count, timeoutMs }, options)),
-	/**  Says which message the user is looking at. It has to be in the window. It marks nothing as read. */
-	setConversationWindowAnchor: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("set_conversation_window_anchor", { subId, revision, messageIdHex, timeoutMs }, options)),
-	/**  Follows new messages again. The window keeps its size. */
-	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
-	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
-	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
+	pageConversationWindow: (subId: U64Text, direction: ConversationPageDirection, visibleMessageIdHex: string | null, options?: InvokeOptions) => typedError<WindowPage, CommandError>(__TAURI_INVOKE("page_conversation_window", { subId, direction, visibleMessageIdHex }, options)),
+	/**  Says which message the user is looking at, when the window has it. It marks nothing as read. It answers at once. */
+	setConversationWindowAnchor: (subId: U64Text, messageIdHex: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_conversation_window_anchor", { subId, messageIdHex }, options)),
+	/**  Follows new messages again, unless it does. The window keeps its size. */
+	returnConversationWindowToLatest: (subId: U64Text, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId }, options)),
+	/**
+	 *  Moves the window to a message, or only says that the user looks at it when the window has it. It stays where it
+	 *  was when the message is gone.
+	 */
+	jumpConversationWindowToMessage: (subId: U64Text, messageIdHex: string, options?: InvokeOptions) => typedError<WindowJump, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, messageIdHex }, options)),
 	/**  Which computer this is; none on a phone. */
 	desktopSystem: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopSystem | null>("desktop_system", undefined, options),
 	/**  The chat the user has open, or none. A notification of it is not shown while the window has the focus. */
@@ -4162,6 +4166,10 @@ export type ConversationWindowUpdate_Deserialize = {
 	anchor: ConversationAnchorOutcome_Deserialize,
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  A page timed out and may still come: no other is asked for until this is false again. */
+	awaitingPage: boolean,
+	/**  The window was opened for a message that is gone, and is at the latest ones instead. */
+	targetGone: boolean,
 };
 
 /**  A window's new state, as what is different from the one before. The first has every message and identity. */
@@ -4185,6 +4193,10 @@ export type ConversationWindowUpdate_Serialize = {
 	anchor: ConversationAnchorOutcome_Serialize,
 	hasMoreBefore: boolean,
 	hasMoreAfter: boolean,
+	/**  A page timed out and may still come: no other is asked for until this is false again. */
+	awaitingPage: boolean,
+	/**  The window was opened for a message that is gone, and is at the latest ones instead. */
+	targetGone: boolean,
 };
 
 export type CopySecretOutcome = 
@@ -10364,6 +10376,24 @@ export type WhyView_Serialize =
 { kind: "contacts"; using: number; withRadio: number } | 
 /**  The community preset of `country` (its English name), from `sourceSite`, the host of `sourceUrl`. */
 { kind: "community"; country: string; sourceTitle: string; sourceUrl: string | null; sourceSite: string | null };
+
+/**  Where a jump ended. */
+export type WindowJump = 
+/**  The window has the message. */
+"landed" | 
+/**  MDK no longer has it; the window stays where it was. */
+"notFound" | 
+/**  The reader moved on first. */
+"superseded";
+
+/**  What a page did. */
+export type WindowPage = 
+/**  Its messages are in the window the page was sent. */
+"added" | 
+/**  MDK is still making it: it comes with a later state, and no other page is asked for until then. */
+"waiting" | 
+/**  The reader moved on first. */
+"superseded";
 
 /**  What each stage of removing an account's data did. */
 export type WipeOutcome = WipeOutcome_Serialize | WipeOutcome_Deserialize;

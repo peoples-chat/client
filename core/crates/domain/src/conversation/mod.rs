@@ -16,6 +16,7 @@ mod markdown;
 mod media;
 pub mod messages;
 pub mod mutations;
+pub mod navigation;
 pub mod outgoing;
 pub mod polls;
 pub mod read_marker;

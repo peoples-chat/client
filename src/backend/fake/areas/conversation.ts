@@ -11,7 +11,6 @@ import type {
   ConversationMessage,
   ConversationOpenTarget,
   ConversationPageDirection,
-  ConversationWindowRevision,
   ConversationWindowUpdate,
   OpenError,
   SelectedMessageDraft,
@@ -28,6 +27,8 @@ import { shownRows, withheldOf } from "../withheld";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
+/** As the core's `navigation::PAGE`. */
+const PAGE = 50;
 
 type Target = ConversationOpenTarget | { type: "anchor"; messageIdHex: string };
 
@@ -53,9 +54,12 @@ interface Window {
   groupIdHex: string;
   generation: string;
   sequence: number;
-  /** The first sequence that shows what the latest command moved to. */
-  viewport: number;
   position: Position;
+  /** It was opened for a message that is gone. */
+  targetGone: boolean;
+  /** As the core's navigator (conversation/navigation.rs): it follows the latest, and the message the reader looks at. */
+  following: boolean;
+  pendingAnchor: string | null;
   shown: Shown;
   /** What the front end was sent last: an update that waited goes out as the change from it. */
   sent: ConversationMessage[];
@@ -170,6 +174,8 @@ export const conversation = ((context: FakeContext) => {
       anchor,
       hasMoreBefore,
       hasMoreAfter,
+      awaitingPage: false,
+      targetGone: window.targetGone,
     };
   }
 
@@ -180,7 +186,6 @@ export const conversation = ((context: FakeContext) => {
     const before = window.shown;
     const shown = read(known, position, before.messages, live);
     if (shown === null) return;
-    const moved = JSON.stringify(position) !== JSON.stringify(window.position);
     window.position = retained(position, shown);
     // The header counts the members: a committed leave changes it, with no message.
     const members = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex)?.memberIds.length;
@@ -190,7 +195,6 @@ export const conversation = ((context: FakeContext) => {
     window.shown = shown;
     closeLater(subId, window);
     window.sequence += 1;
-    if (moved) window.viewport = window.sequence;
     const latest = () => sent(window, chatOf(window.accountIdHex, window.groupIdHex) ?? known);
     subscriptions.sendUpdate(subId, { latest });
   }
@@ -230,27 +234,41 @@ export const conversation = ((context: FakeContext) => {
     }
   });
 
-  function command(
+  /** A window's command: the fake has its newest state, so nothing is overtaken. */
+  function command<Data>(
     subId: string,
-    revision: ConversationWindowRevision,
     messageIdHex: string | null,
-    move: (window: Window, id: string) => Position | CommandError,
+    work: (window: Window, id: string, holds: (id: string) => boolean) => Data | CommandError,
   ) {
     const window = windows.get(subId);
     if (!window || !isOpen(subId)) return fail({ code: "ConversationWindowClosed" });
-    if (revision.generation !== window.generation) return fail({ code: "ConversationWindowWrongGeneration" });
     const id = messageIdHex === null ? "" : parsed(messageIdHex);
     if (typeof id !== "string") return fail(id);
-    const sequence = Number(revision.sequence);
-    if (sequence < window.viewport || sequence > window.sequence) return fail({ code: "ConversationWindowStale" });
-    const next = move(window, id);
-    if ("code" in next) return fail(next);
+    const holds = (target: string) => window.shown.messages.some((message) => idOf(message) === target);
+    const answer = work(window, id, holds);
+    if (typeof answer === "object" && answer !== null && "code" in answer) return fail(answer);
+    return ok(answer);
+  }
+
+  /** Moves the window, unless the message it names is gone. */
+  function move(subId: string, window: Window, next: Position): boolean {
     const known = chatOf(window.accountIdHex, window.groupIdHex);
-    if (known && read(known, next, window.shown.messages, true) === null) {
-      return fail({ code: "ConversationWindowMessageNotRetained" });
-    }
+    if (known && read(known, next, window.shown.messages, true) === null) return false;
     replace(subId, window, next, true);
-    return ok({ generation: window.generation, sequence: String(window.sequence) });
+    return true;
+  }
+
+  /** As the navigator's `anchor`: nothing when the window is around it already, or no longer has it. */
+  function anchor(subId: string, window: Window, id: string, holds: (id: string) => boolean) {
+    if (!holds(id)) return;
+    const { anchor: at, messages } = window.shown;
+    const unchanged = window.pendingAnchor === id || (at.index !== null && idOf(messages[at.index]) === id);
+    const wasFollowing = window.following;
+    window.following = false;
+    if (!wasFollowing && unchanged) return;
+    window.pendingAnchor = id;
+    const index = messages.findIndex((message) => idOf(message) === id);
+    move(subId, window, { ...window.position, target: { type: "anchor", messageIdHex: id }, before: index });
   }
 
   return {
@@ -278,6 +296,9 @@ export const conversation = ((context: FakeContext) => {
         limit,
         before: null,
       };
+      // A message that is gone opens the latest ones, which says so.
+      const targetGone = read(known, position, [], false) === null;
+      if (targetGone) Object.assign(position, { target: { type: "latest" } });
       const shown = read(known, position, [], false);
       if (shown === null) return refused({ code: "ConversationWindowMessageNotRetained" });
       generations += 1;
@@ -286,8 +307,10 @@ export const conversation = ((context: FakeContext) => {
         groupIdHex: group,
         generation: `fake-conversation-${generations}`,
         sequence: 0,
-        viewport: 0,
         position: retained(position, shown),
+        targetGone,
+        following: shown.anchor.kind !== "firstUnread" && shown.anchor.kind !== "message",
+        pendingAnchor: null,
         shown,
         sent: [],
         sentPeople: [],
@@ -303,50 +326,42 @@ export const conversation = ((context: FakeContext) => {
       return opened;
     },
 
-    async pageConversationWindow(
-      subId: string,
-      revision: ConversationWindowRevision,
-      direction: ConversationPageDirection,
-      count: number,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, null, ({ position, shown }) => {
-        if (count < 1 || count > MOST_ROWS) return { code: "ConversationWindowInvalidLimit" };
+    async pageConversationWindow(subId: string, direction: ConversationPageDirection, visibleMessageIdHex: string | null) {
+      return command(subId, visibleMessageIdHex, (window, visible, holds) => {
+        if (visible !== "") anchor(subId, window, visible, holds);
+        const { position, shown } = window;
         let { target, before } = position;
         if (direction === "older" && target.type === "latest" && shown.messages.length > 0) {
           target = { type: "anchor", messageIdHex: idOf(shown.messages.at(-1)) };
           before = shown.messages.length - 1;
         }
-        const limit = Math.min(position.limit + count, MOST_ROWS);
-        return {
+        const limit = Math.min(position.limit + PAGE, MOST_ROWS);
+        move(subId, window, {
           target,
           limit,
           before:
             direction === "older"
-              ? Math.min((before ?? 0) + count, limit - 1)
-              : Math.max(0, (before ?? 0) - (position.limit + count - limit)),
-        };
+              ? Math.min((before ?? 0) + PAGE, limit - 1)
+              : Math.max(0, (before ?? 0) - (position.limit + PAGE - limit)),
+        });
+        return "added" as const;
       });
     },
 
-    async setConversationWindowAnchor(
-      subId: string,
-      revision: ConversationWindowRevision,
-      messageIdHex: string,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, messageIdHex, (window, id) => {
-        const index = window.shown.messages.findIndex((message) => idOf(message) === id);
-        if (index < 0) {
-          const current = Number(revision.sequence) === window.sequence;
-          return { code: current ? "ConversationWindowAnchorOutside" : "ConversationWindowStale" };
-        }
-        return { ...window.position, target: { type: "anchor", messageIdHex: id }, before: index };
+    async setConversationWindowAnchor(subId: string, messageIdHex: string) {
+      return command(subId, messageIdHex, (window, id, holds) => {
+        anchor(subId, window, id, holds);
+        return null;
       });
     },
 
-    async returnConversationWindowToLatest(subId: string, revision: ConversationWindowRevision, _timeoutMs: number) {
-      return command(subId, revision, null, ({ position }) => ({ ...position, target: { type: "latest" }, before: null }));
+    async returnConversationWindowToLatest(subId: string) {
+      return command(subId, null, (window) => {
+        if (window.following && !window.shown.hasMoreAfter && window.pendingAnchor === null) return null;
+        Object.assign(window, { following: true, pendingAnchor: null });
+        move(subId, window, { ...window.position, target: { type: "latest" }, before: null });
+        return null;
+      });
     },
 
     /**
@@ -375,17 +390,16 @@ export const conversation = ((context: FakeContext) => {
       return ok(null);
     },
 
-    async jumpConversationWindowToMessage(
-      subId: string,
-      revision: ConversationWindowRevision,
-      messageIdHex: string,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, messageIdHex, ({ position }, id) => ({
-        ...position,
-        target: { type: "message", messageIdHex: id },
-        before: null,
-      }));
+    async jumpConversationWindowToMessage(subId: string, messageIdHex: string) {
+      return command(subId, messageIdHex, (window, id, holds) => {
+        Object.assign(window, { following: false, pendingAnchor: null });
+        if (holds(id)) {
+          anchor(subId, window, id, holds);
+          return "landed" as const;
+        }
+        const moved = move(subId, window, { ...window.position, target: { type: "message", messageIdHex: id }, before: null });
+        return moved && holds(id) ? ("landed" as const) : ("notFound" as const);
+      });
     },
   };
 }) satisfies FakeArea;

@@ -273,9 +273,8 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
 
   function requestPage(direction: "older" | "newer") {
     // MDK keeps the window around the message the reader sees, also when it is full.
-    const id = visible[0];
-    if (id !== undefined) conversation.setVisibleAnchor(id);
-    void (direction === "older" ? conversation.loadOlder() : conversation.loadNewer());
+    const id = visible[0] ?? null;
+    void (direction === "older" ? conversation.loadOlder(id) : conversation.loadNewer(id));
   }
 
   function stops(): { replyOrigin: Stop | null; firstUnread: Stop | null } {
@@ -362,12 +361,13 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
   }
 
   async function show(id: string, at: "center" | "top" = "center"): Promise<boolean> {
-    conversation.supersedeNavigation();
     generation += 1;
     const own = generation;
     navigations += 1;
     try {
-      if (!conversation.holds(id)) {
+      // A message the window has is landed on at once; the core is told, and drops what waited for the place before.
+      if (conversation.holds(id)) void conversation.jumpTo(id);
+      else {
         const outcome = await conversation.jumpTo(id);
         if (own !== generation || outcome.type === "superseded") return true;
         if (outcome.type === "failed") {
@@ -382,7 +382,6 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
         if (own !== generation) return true;
       }
       land({ type: at, id });
-      conversation.setVisibleAnchor(id);
       return true;
     } finally {
       navigations -= 1;

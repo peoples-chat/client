@@ -599,6 +599,10 @@ pub struct ConversationWindowUpdate {
     pub anchor: ConversationAnchorOutcome,
     pub has_more_before: bool,
     pub has_more_after: bool,
+    /// A page timed out and may still come: no other is asked for until this is false again.
+    pub awaiting_page: bool,
+    /// The window was opened for a message that is gone, and is at the latest ones instead.
+    pub target_gone: bool,
 }
 redact!(ConversationWindowUpdate);
 
@@ -965,6 +969,8 @@ impl ConversationDiff {
             anchor,
             has_more_before: page.has_more_before,
             has_more_after: page.has_more_after,
+            awaiting_page: false,
+            target_gone: false,
         }
     }
 
@@ -1054,6 +1060,8 @@ fn radio_references(
 pub struct ConversationCommands {
     pub window: app::ConversationWindowHandle,
     pub generation: String,
+    /// What the reader asks of it, one at a time.
+    pub navigator: std::sync::Arc<super::navigation::Navigator>,
     /// The radio rows laid over the window, if any.
     pub radio: Option<RadioOverlay>,
 }
@@ -1067,18 +1075,12 @@ impl ConversationCommands {
         }
     }
 
-    /// The revision in MDK's form. One of another window is refused.
-    pub fn revision(
-        &self,
-        revision: ConversationWindowRevision,
-    ) -> Result<app::ConversationWindowRevision, CommandError> {
-        if revision.generation != self.generation {
-            return Err(CommandError::ConversationWindowWrongGeneration);
+    /// The revision of this window with `sequence`, in MDK's form.
+    pub fn revision(&self, sequence: u64) -> app::ConversationWindowRevision {
+        app::ConversationWindowRevision {
+            generation: self.generation.clone(),
+            sequence,
         }
-        Ok(app::ConversationWindowRevision {
-            generation: revision.generation,
-            sequence: revision.sequence.0,
-        })
     }
 }
 
