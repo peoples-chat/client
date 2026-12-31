@@ -831,6 +831,104 @@ async fn the_newest_message_on_the_screen_is_read_while_the_chat_s_window_is_ope
     kit.owner.shut_down().await;
 }
 
+/// The composer's next state that passes.
+async fn until_composer(
+    kit: &Kit,
+    messages: &mut Messages,
+    passes: impl Fn(&Value) -> bool,
+) -> Value {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(60), messages.recv())
+            .await
+            .expect("a state in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_composer_keeps_what_is_written_in_mdk_s_draft_and_sends_it() {
+    let kit = Kit::new(0).await;
+    let group = kit.group_hex();
+    let first = kit.draft().await;
+    kit.save(
+        first.revision,
+        "from before",
+        Some(&"cd".repeat(32)),
+        json!([]),
+    )
+    .await
+    .expect("saved");
+    let (sender, mut messages) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_composer(
+        kit.core(),
+        kit.scope_id(),
+        group.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    let state = serde_json::to_value(&opened.snapshot).expect("serialise");
+    let ready = |state: &Value| state["draft"] == "ready";
+    let state = if ready(&state) {
+        state
+    } else {
+        until_composer(&kit, &mut messages, ready).await
+    };
+    assert_eq!(state["text"], "from before");
+    assert_eq!(state["replyToMessageIdHex"], "cd".repeat(32));
+
+    let edit = |sequence: u64, edit: Value| {
+        let edit = serde_json::from_value(edit).expect("an edit");
+        edit_composer(
+            kit.core(),
+            kit.scope_id(),
+            group.clone(),
+            U64Text(sequence),
+            edit,
+        )
+    };
+    edit(1, json!({ "type": "text", "text": "and now" })).expect("taken");
+    edit(2, json!({ "type": "reply", "messageIdHex": null })).expect("taken");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let draft = kit.draft().await.draft.expect("a draft");
+    assert_eq!(
+        (draft.content.as_str(), draft.reply_to_message_id_hex),
+        ("and now", None)
+    );
+
+    assert!(
+        send_composer(kit.core(), kit.scope_id(), group.clone(), U64Text(3))
+            .await
+            .expect("sent")
+    );
+    until_composer(&kit, &mut messages, |state| state["text"] == "").await;
+    let outgoing =
+        crate::api::media_write::outgoing_media(kit.core(), kit.scope_id(), group.clone())
+            .await
+            .expect("read");
+    assert_eq!(outgoing.len(), 1, "the outbox has it");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(kit.draft().await.draft.is_none(), "the draft let go of it");
+    let bad = edit_composer(
+        kit.core(),
+        kit.scope_id(),
+        "zz".to_owned(),
+        U64Text(3),
+        serde_json::from_value(json!({ "type": "text", "text": "" })).expect("an edit"),
+    );
+    assert_eq!(code(bad), "InvalidHex");
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn messages_sent_at_once_keep_their_order_on_both_sides() {
     let kit = Kit::new(0).await;

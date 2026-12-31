@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
+    names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
+  },
+  {
     why: "docs/uploads.md: the composer sends media behind the screen (sendDraftMedia); the upload-then-send of a draft stays for a send that has to wait for its answer",
     names: ["uploadDraftAttachments", "sendMessageDraftWithUploads", "releaseDraftUpload"],
   },

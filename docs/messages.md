@@ -9,6 +9,7 @@ over `marmot-app`: MDK stores a message before it publishes it, keeps the drafts
 | `messages/draft.rs` | `DraftRevisions`: the numbers of MDK's draft revisions; what a save does with attachments |
 | `messages/order.rs` | `SendOrder`: an account's sends to a group in seconds that follow each other |
 | `conversation/window.rs` | `SelectedMessageDraft`, a draft as windows and commands show it |
+| `conversation/composer/` | Each chat's composer: what is written, its draft, who can be mentioned, and its sends |
 
 ## Commands
 
@@ -26,6 +27,13 @@ events: what a command changes comes over the open windows.
 | `selectedMessageDraft(scopeId, groupIdHex)` | The draft with its revision. Unknown chat: `UnknownGroup` |
 | `saveMessageDraftInputsIfRevision(scopeId, revision, content, replyToMessageIdHex, mediaAttachments)` | Saves the draft and answers with the new revision |
 | `clearMessageDraftIfRevision(scopeId, revision)` | Removes the draft |
+| `openComposer(scopeId, groupIdHex, channel)` | Follows the chat's composer (below) |
+| `editComposer(scopeId, groupIdHex, sequence, edit)` | A change the page made: the text, a person picked, the message to answer |
+| `sendComposer(scopeId, groupIdHex, sequence)` | Sends what is written, with the draft's attachments when it has some: true, or false when nothing was sent |
+| `sendPreparedText(scopeId, groupIdHex, sequence, text)` | Sends a text another feature made, as an answer to the message being answered |
+| `resolveComposerConflict(scopeId, groupIdHex, keepsOwn)` | Ends a conflict: what is written is saved over the other draft, or that one is shown |
+| `flushComposer(scopeId, groupIdHex)` | Saves what is written now |
+| `beginDraftChange(scopeId, groupIdHex)`, `endDraftChange(scopeId, groupIdHex, lease)` | A change of the draft's attachments: the draft, with what is written saved, and nothing else changes it until the end |
 | `markSeen(scopeId, groupIdHex, messageIdsHex)` | The messages of a chat on the screen, none when the app is not in front. The core marks the newest of them read |
 | `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
 
@@ -76,6 +84,28 @@ The composer sends a text, an answer and what another feature made (a place, a p
   MDK would refuse the same text in the same second as the same event; this makes that impossible too.
 - `GroupRemoved`, `GroupDisbanding` and `UserBlocked`: nothing was sent. `GroupSendQueueFull`: let the user try again.
 
+## The composer
+
+The core keeps one composer for each chat the account's scope opened (`conversation/composer/`, translated from White
+Noise's `ComposerModel` and `ConversationDraftStore`). It outlives the screen: opened again, it is the same one, and reads
+its draft and its members again.
+
+- The page keeps the field's text, for each keystroke, and tells each change with `editComposer` and a sequence that grows
+  with each change of the page. One older than a change the composer has is not taken. A Send carries the next sequence too.
+  The composer's state says the last sequence it has: the page shows its text and its answer once that is the page's last,
+  and so takes what the composer set itself (a draft read, a person picked, a Send, a text given back) and nothing from
+  before a Send.
+- The draft is saved 250 ms after the last change, and cleared when nothing is written. Until it was read, nothing is saved
+  and nothing sent: what was saved would be lost. A draft that cannot be read while the runtime does not run is read again
+  after 250, 500, 1000 and 2000 ms, and when it runs again; otherwise `draft` is `failed` with `loadError`, and the chat
+  shown again reads it again. What was typed meanwhile stays.
+- A draft that changed elsewhere is `conflicted`; nothing is saved until the user chooses.
+- The text says the names of who is mentioned; the draft and what is sent say `@npub1…`. A name becomes a mention when it was
+  picked (`mention`), or when one member has it. `members` are the chat's members but the account, by the names the account
+  gave them, else their own, else a short key. `overage` counts the text as it is sent.
+- Send hands the text to the outbox, or the draft's attachments with it (`sendDraftMedia`), and empties the composer at once.
+  `MessageTooLong` changes nothing. Otherwise what the outbox refused is in the composer again if nothing was written since.
+
 ## Drafts
 
 A revision is text that names MDK's own, which stays in Rust until the account's scope ends. The same revision has the same
@@ -86,7 +116,8 @@ another one after each clear.
 - Save with the revision of the last answer, not with what a window showed later: White Noise iOS does not let live data move
   the revision behind an unchanged composer.
 - A composer that becomes empty clears the draft.
-- A send does not clear the draft: the composer, emptied by Send, saves the empty draft as it saves any change.
+- A send does not clear the draft: the composer, emptied by Send, saves the empty draft as it saves any change. A media
+  message takes its attachments from the draft, which lets go of them.
 - `mediaAttachments` names attachments the draft has: `retained` puts them first in that order, `removed` deletes them. One it
   does not name stays. Attachments are added by the media commands, and `sendDraftMedia` sends them
   ([uploads.md](uploads.md)).

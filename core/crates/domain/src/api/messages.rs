@@ -13,6 +13,10 @@ use crate::{
     api::conversation::until_scope_closes,
     conversation::{
         Delivery,
+        composer::{
+            keeper::{Composer, ComposerChanges},
+            mdk::MdkDrafts,
+        },
         content::delivery,
         read_marker::{self, Marked},
     },
@@ -26,17 +30,22 @@ use crate::{
         AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase,
     },
     scope::{AccountScope, SessionState},
+    subscriptions::Opening,
 };
 pub use crate::{
+    api::Sink,
     chats::list::ChatListRow,
-    conversation::SelectedMessageDraft,
+    conversation::{
+        SelectedMessageDraft,
+        composer::keeper::{ComposerEdit, ComposerState, DraftChange},
+    },
     error::CommandError,
     ipc::U64Text,
     messages::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
         retry::RetryOutcome,
     },
-    subscriptions::OpenError,
+    subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ messages as messages_api;
@@ -80,6 +89,44 @@ crate::api! { $ messages as messages_api;
     /// Removes a draft and its attachments if `revision` is still the current one.
     async fn clear_message_draft_if_revision(core, scope_id: U64Text, revision: U64Text)
         -> Result<SelectedMessageDraft, OpenError>;
+
+    /// A chat's composer: what is written, the draft it is kept in, who can be mentioned, and each change of them. It
+    /// outlives the screen: opened again it is the same one, and reads its draft and members again. Saving, conflicts,
+    /// mentions and sending are the composer's (`conversation/composer/`); the page shows it and tells it each change.
+    async fn open_composer(core, scope_id: U64Text, group_id_hex: String, channel: Sink<ComposerState>)
+        -> Result<OpenedSubscription<ComposerState>, OpenError>;
+
+    /// A change the page made to a composer. `sequence` grows with each change of the page; one older than a change the
+    /// composer has is not taken. The draft is saved 250 ms after the last change.
+    fn edit_composer(core, scope_id: U64Text, group_id_hex: String, sequence: U64Text, edit: ComposerEdit)
+        -> Result<(), OpenError>;
+
+    /// Sends what is written in a composer, with the draft's attachments when it has some, through the outbox: the composer
+    /// is empty then. False when nothing was sent: the draft is not read yet, or nothing is written. `MessageTooLong` and
+    /// nothing changes when the text, with the keys of who is mentioned, is too long. Refused otherwise, what was taken is
+    /// in the composer again if nothing was written since. `sequence` is that of the page's next change, as for
+    /// `editComposer`: the composer's state is sent with it from then on, so that one from before the Send is told apart.
+    async fn send_composer(core, scope_id: U64Text, group_id_hex: String, sequence: U64Text) -> Result<bool, OpenError>;
+
+    /// Sends a text another feature made (a place, a person) as an answer to the message the composer answers; what is
+    /// written stays. False when it is blank or the draft is not read yet. `sequence` as for `sendComposer`.
+    async fn send_prepared_text(core, scope_id: U64Text, group_id_hex: String, sequence: U64Text, text: String)
+        -> Result<bool, OpenError>;
+
+    /// Ends a composer's conflict: its text is saved over the other one, or the other one is shown.
+    async fn resolve_composer_conflict(core, scope_id: U64Text, group_id_hex: String, keeps_own: bool)
+        -> Result<(), OpenError>;
+
+    /// Saves what is written in a composer now, as when the app goes to the background.
+    async fn flush_composer(core, scope_id: U64Text, group_id_hex: String) -> Result<(), OpenError>;
+
+    /// Begins a change of a draft's attachments: what is written is saved first, and nothing else changes the draft until
+    /// `endDraftChange` with the lease. Answers with the draft to change.
+    async fn begin_draft_change(core, scope_id: U64Text, group_id_hex: String) -> Result<DraftChange, OpenError>;
+
+    /// Ends a change of a draft: the composer reads it again.
+    async fn end_draft_change(core, scope_id: U64Text, group_id_hex: String, lease: U64Text)
+        -> Result<(), OpenError>;
 
     /// The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
     /// window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
@@ -271,6 +318,120 @@ pub async fn clear_message_draft_if_revision(
     })
     .await?;
     Ok(scope.drafts().selected(draft))
+}
+
+/// The chat's composer in the scope.
+fn composer_of(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: &str,
+) -> Result<(Arc<Composer<MdkDrafts>>, bool), OpenError> {
+    let chat = hex::encode(group_id_from_hex(group_id_hex)?.as_slice());
+    let scope = core.session().scope(scope_id.into())?;
+    Ok(scope.composers().of(core, &scope, &chat))
+}
+
+pub async fn open_composer(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    channel: Sink<ComposerState>,
+) -> Result<OpenedSubscription<ComposerState>, OpenError> {
+    let (composer, made) = composer_of(core, scope_id, &group_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    if !made {
+        composer.opened();
+    }
+    let mut changes = composer.follow();
+    let snapshot = changes.borrow_and_update().clone();
+    core.registry().open(
+        ticket,
+        Opening {
+            source: ComposerChanges(changes),
+            snapshot,
+            commands: (),
+            convert: |state| state,
+            sink: channel,
+        },
+    )
+}
+
+pub fn edit_composer(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    sequence: U64Text,
+    edit: ComposerEdit,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.edit(sequence.0, edit);
+    Ok(())
+}
+
+pub async fn send_composer(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    sequence: U64Text,
+) -> Result<bool, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.send(sequence.0).await
+}
+
+pub async fn send_prepared_text(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    sequence: U64Text,
+    text: String,
+) -> Result<bool, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.send_prepared(sequence.0, text).await
+}
+
+pub async fn resolve_composer_conflict(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    keeps_own: bool,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.resolve_conflict(keeps_own).await
+}
+
+pub async fn flush_composer(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.flush().await;
+    Ok(())
+}
+
+pub async fn begin_draft_change(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<DraftChange, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    let (lease, draft) = composer.begin_change().await?;
+    Ok(DraftChange {
+        lease: U64Text(lease),
+        draft,
+    })
+}
+
+pub async fn end_draft_change(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    lease: U64Text,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.end_change(lease.0).await;
+    Ok(())
 }
 
 pub async fn mark_seen(

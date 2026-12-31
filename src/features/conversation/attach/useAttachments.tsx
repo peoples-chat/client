@@ -98,11 +98,7 @@ export function useAttachments({
 }: AttachmentsSetup): Attachments {
   const backend = useBackend();
   const { model: composer, state: composerState, availability } = composing;
-  const { outgoing } = composing;
-  const model = useMemo(
-    () => attachmentsOf({ backend, scopeId, groupIdHex, composer, outgoing }),
-    [backend, scopeId, groupIdHex, composer, outgoing],
-  );
+  const model = useMemo(() => attachmentsOf({ backend, scopeId, composer }), [backend, scopeId, composer]);
   const state = useSyncExternalStore(model.subscribe, model.state);
   const [dragDepth, setDragDepth] = useState(0);
   const capability = useShareCapability();

@@ -4,6 +4,7 @@
 
 pub mod actions;
 mod cache;
+pub mod composer;
 pub mod content;
 pub mod custom_emoji;
 pub mod emoji;

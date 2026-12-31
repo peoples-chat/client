@@ -9,7 +9,6 @@ import { FAKE_TRANSFER_STEP_MS } from "../../backend/fake/areas/media_write";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { createAttachments } from "../conversation/attach/model";
-import { createOutgoing } from "../conversation/attach/outgoing";
 import { createComposer } from "../conversation/composer/model";
 import { setSendQuality } from "../media/quality";
 import { spokenWav } from "./fixtures";
@@ -34,7 +33,8 @@ async function open() {
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
+  composer.follow();
+  const attach = createAttachments({ backend, scopeId, composer });
   const voice = createVoice({ backend, scopeId, composer, attach });
   await pass();
   return { backend, scopeId, composer, attach, voice };

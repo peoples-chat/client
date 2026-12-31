@@ -16,7 +16,6 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/f
 import { seedChats } from "../../backend/fake/chats";
 import { fakeReference } from "../media/fixtures";
 import { toasts } from "../../ui";
-import { composerOf } from "./composer/model";
 import { compactRetention, headerSecondary, memberSubtitle } from "./header";
 import { t } from "../../i18n";
 
@@ -143,20 +142,17 @@ describe("an open chat", () => {
     await waitFor(() => expect(field.value).toBe("there"));
   });
 
-  it("keeps its composer while shown, and drops it once left and saved; what was typed comes back", async () => {
+  it("saves what was typed once left, and shows it again; the core keeps it", async () => {
     await show();
     await open(club);
     await said("The next one is on Friday");
-    const place = { backend, scopeId: windows(club)[0]?.[0] ?? "", groupIdHex: club };
-    const shown = composerOf(place);
-    // StrictMode mounted it twice: it is still the same one.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-    expect(composerOf(place)).toBe(shown);
-
+    const scopeId = windows(club)[0]?.[0] ?? "";
     fireEvent.change(screen.getByTestId("composer-text"), { target: { value: "for the club" } });
     await open(direct);
     await said("See you at eight");
-    await waitFor(() => expect(composerOf(place)).not.toBe(shown));
+    await waitFor(async () =>
+      expect((await unwrap(backend.commands.selectedMessageDraft(scopeId, club))).draft?.content).toBe("for the club"),
+    );
     await open(club);
     await waitFor(() => expect((screen.getByTestId("composer-text") as HTMLTextAreaElement).value).toBe("for the club"));
   });

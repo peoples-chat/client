@@ -598,6 +598,15 @@ impl WeakCore {
 }
 
 impl Core {
+    /// The core, for what it keeps and what must not keep it.
+    pub(crate) fn weak(&self) -> WeakCore {
+        let weak = WeakCore::default();
+        let _ = weak.0.set(Arc::downgrade(&self.0));
+        weak
+    }
+}
+
+impl Core {
     /// A core over `runtime`, which whoever runs the core owns and starts. `about` is the build of whoever runs it:
     /// its version is the one the updater compares. What the core tells goes to `events`.
     pub fn builder(runtime: AppRuntime, about: AppInfo, events: Arc<dyn EventSink>) -> CoreBuilder {

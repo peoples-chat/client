@@ -14,6 +14,7 @@ import type {
   SelectedMessageDraft,
 } from "../../backend";
 import { isLeft } from "../chats";
+import { composerCommands } from "../composer";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversation, OwnMessage } from "../conversations";
 import { badTags, bytes, parsedId as parsed, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
@@ -131,6 +132,8 @@ export const messages = ((context: FakeContext) => {
   }
 
   return {
+    ...composerCommands(context),
+
     async sendTextWithClientToken(scopeId: string, groupIdHex: string, text: string, tags: string[][], clientToken: string) {
       return inChat(scopeId, groupIdHex, true, (accountIdHex, group) =>
         sendOwn(accountIdHex, group, { text, tags }, () => badTags(tags) ?? { text, tags, clientToken, replyTo: null }, clientToken),

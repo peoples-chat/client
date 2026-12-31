@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { unwrap } from "../../../backend/call";
 import { createFakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
-import { createComposer, saveDelay } from "../composer/model";
+import { saveDelay } from "../../../backend/fake/composer";
+import { createComposer } from "../composer/model";
 import { createConversationWindow, type ConversationWindowState } from "./conversationWindow";
 import { sameData, sameOnScreen } from "./shown";
 
@@ -30,6 +31,7 @@ describe("an update of the window", () => {
     const { backend, scopeId, conversation } = await openClub();
     const before = conversation.state();
     const composer = createComposer({ backend, scopeId, groupIdHex: club });
+    composer.follow();
     await pass();
     composer.setText("Half a thought");
     await pass(saveDelay + 10);

@@ -268,7 +268,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 14197,
+  "fakeLines": 14675,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -294,7 +294,6 @@
       "src/features/conversation/actions/ReactionsSheet.tsx",
       "src/features/conversation/actions/rules.ts",
       "src/features/conversation/composer/mentions.ts",
-      "src/features/conversation/composer/model.ts",
       "src/features/conversation/contact/ContactCard.tsx",
       "src/features/conversation/contact/rules.ts",
       "src/features/conversation/messages/Message.tsx",

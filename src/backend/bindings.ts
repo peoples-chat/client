@@ -790,6 +790,41 @@ export const commands = {
 	/**  Removes a draft and its attachments if `revision` is still the current one. */
 	clearMessageDraftIfRevision: (scopeId: U64Text, revision: U64Text, options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("clear_message_draft_if_revision", { scopeId, revision }, options)),
 	/**
+	 *  A chat's composer: what is written, the draft it is kept in, who can be mentioned, and each change of them. It
+	 *  outlives the screen: opened again it is the same one, and reads its draft and members again. Saving, conflicts,
+	 *  mentions and sending are the composer's (`conversation/composer/`); the page shows it and tells it each change.
+	 */
+	openComposer: (scopeId: U64Text, groupIdHex: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ComposerState_Serialize>, OpenError>(__TAURI_INVOKE("open_composer", { scopeId, groupIdHex, channel }, options)),
+	/**
+	 *  A change the page made to a composer. `sequence` grows with each change of the page; one older than a change the
+	 *  composer has is not taken. The draft is saved 250 ms after the last change.
+	 */
+	editComposer: (scopeId: U64Text, groupIdHex: string, sequence: U64Text, edit: ComposerEdit_Deserialize, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("edit_composer", { scopeId, groupIdHex, sequence, edit }, options)),
+	/**
+	 *  Sends what is written in a composer, with the draft's attachments when it has some, through the outbox: the composer
+	 *  is empty then. False when nothing was sent: the draft is not read yet, or nothing is written. `MessageTooLong` and
+	 *  nothing changes when the text, with the keys of who is mentioned, is too long. Refused otherwise, what was taken is
+	 *  in the composer again if nothing was written since. `sequence` is that of the page's next change, as for
+	 *  `editComposer`: the composer's state is sent with it from then on, so that one from before the Send is told apart.
+	 */
+	sendComposer: (scopeId: U64Text, groupIdHex: string, sequence: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("send_composer", { scopeId, groupIdHex, sequence }, options)),
+	/**
+	 *  Sends a text another feature made (a place, a person) as an answer to the message the composer answers; what is
+	 *  written stays. False when it is blank or the draft is not read yet. `sequence` as for `sendComposer`.
+	 */
+	sendPreparedText: (scopeId: U64Text, groupIdHex: string, sequence: U64Text, text: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("send_prepared_text", { scopeId, groupIdHex, sequence, text }, options)),
+	/**  Ends a composer's conflict: its text is saved over the other one, or the other one is shown. */
+	resolveComposerConflict: (scopeId: U64Text, groupIdHex: string, keepsOwn: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("resolve_composer_conflict", { scopeId, groupIdHex, keepsOwn }, options)),
+	/**  Saves what is written in a composer now, as when the app goes to the background. */
+	flushComposer: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("flush_composer", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Begins a change of a draft's attachments: what is written is saved first, and nothing else changes the draft until
+	 *  `endDraftChange` with the lease. Answers with the draft to change.
+	 */
+	beginDraftChange: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<DraftChange_Serialize, OpenError>(__TAURI_INVOKE("begin_draft_change", { scopeId, groupIdHex }, options)),
+	/**  Ends a change of a draft: the composer reads it again. */
+	endDraftChange: (scopeId: U64Text, groupIdHex: string, lease: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("end_draft_change", { scopeId, groupIdHex, lease }, options)),
+	/**
 	 *  The messages of a chat on the screen while the app is in front, none when it is not. The newest of them the chat's open
 	 *  window has, and that can be marked, is marked as read once the scrolling stops for 100 ms, unless it is not newer than
 	 *  what was read; as one's own message, once it is delivered. Without an open window of the chat, nothing is marked.
@@ -3567,6 +3602,90 @@ export type ComposerClosed =
 /**  Removed, or the group is gone from this device. */
 "inactive";
 
+/**  A change the page made. */
+export type ComposerEdit = ComposerEdit_Serialize | ComposerEdit_Deserialize;
+
+/**  A change the page made. */
+export type ComposerEdit_Deserialize = 
+/**  What the field holds now. */
+{ type: "text"; text: string } | 
+/**  The member picked for what is typed after the "@" at the end. */
+{ type: "mention"; accountIdHex: string } | 
+/**  The message to answer, or none. */
+{ type: "reply"; messageIdHex?: string | null };
+
+/**  A change the page made. */
+export type ComposerEdit_Serialize = 
+/**  What the field holds now. */
+{ type: "text"; text: string } | 
+/**  The member picked for what is typed after the "@" at the end. */
+{ type: "mention"; accountIdHex: string } | 
+/**  The message to answer, or none. */
+{ type: "reply"; messageIdHex: string | null };
+
+/**  A composer as the page shows it. */
+export type ComposerState = ComposerState_Serialize | ComposerState_Deserialize;
+
+/**  A composer as the page shows it. */
+export type ComposerState_Deserialize = {
+	/**  What the field holds, as the composer has it: names where people are mentioned. */
+	text: string,
+	/**
+	 *  Changes when the composer set the text itself. The page puts `text` in its field then, once `sequence` is that of its
+	 *  last change.
+	 */
+	textRevision: number,
+	/**  The page's last change the composer has. */
+	sequence: U64Text,
+	replyToMessageIdHex?: string | null,
+	draft: DraftLoad,
+	/**  Why the draft could not be read, when it could not. */
+	loadError?: OpenError | null,
+	/**  The saved draft is another one than the composer's. The user chooses (`resolveComposerConflict`). */
+	conflicted: boolean,
+	/**  The draft's attachments, in its order, but those a media message took at its Send. */
+	attachments: SelectedMessageDraftAttachment_Deserialize[],
+	/**  The draft's revision as known, for reading its attachments. */
+	revision?: U64Text | null,
+	/**  By how many characters the text, as it would be sent with the keys of who is mentioned, is too long. */
+	overage?: number | null,
+	/**
+	 *  Who can be mentioned: the chat's members but the account, by the names the account knows them by. None while they
+	 *  are not known.
+	 */
+	members?: MentionMember[] | null,
+};
+
+/**  A composer as the page shows it. */
+export type ComposerState_Serialize = {
+	/**  What the field holds, as the composer has it: names where people are mentioned. */
+	text: string,
+	/**
+	 *  Changes when the composer set the text itself. The page puts `text` in its field then, once `sequence` is that of its
+	 *  last change.
+	 */
+	textRevision: number,
+	/**  The page's last change the composer has. */
+	sequence: U64Text,
+	replyToMessageIdHex: string | null,
+	draft: DraftLoad,
+	/**  Why the draft could not be read, when it could not. */
+	loadError: OpenError | null,
+	/**  The saved draft is another one than the composer's. The user chooses (`resolveComposerConflict`). */
+	conflicted: boolean,
+	/**  The draft's attachments, in its order, but those a media message took at its Send. */
+	attachments: SelectedMessageDraftAttachment_Serialize[],
+	/**  The draft's revision as known, for reading its attachments. */
+	revision: U64Text | null,
+	/**  By how many characters the text, as it would be sent with the keys of who is mentioned, is too long. */
+	overage: number | null,
+	/**
+	 *  Who can be mentioned: the chat's members but the account, by the names the account knows them by. None while they
+	 *  are not known.
+	 */
+	members: MentionMember[] | null,
+};
+
 /**  Something that says that somebody else has the account's key. */
 export type CompromiseWarningItem = CompromiseWarningItem_Serialize | CompromiseWarningItem_Deserialize;
 
@@ -4566,6 +4685,24 @@ export type DraftAttachmentUpload_Deserialize =
 export type DraftAttachmentUpload_Serialize = 
 /**  In the order they were named. Send them with `sendMessageDraftWithUploads` and the same revision. */
 { type: "uploaded"; uploadId: U64Text; attachments: UploadedAttachment_Serialize[] } | { type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
+
+/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
+export type DraftChange = DraftChange_Serialize | DraftChange_Deserialize;
+
+/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
+export type DraftChange_Deserialize = {
+	lease: U64Text,
+	draft: SelectedMessageDraft_Deserialize,
+};
+
+/**  A change of the draft the page makes: the draft as the composer has it, and the lease that ends the change. */
+export type DraftChange_Serialize = {
+	lease: U64Text,
+	draft: SelectedMessageDraft_Serialize,
+};
+
+/**  Whether the draft was read. Until it is, nothing is sent: what was saved would be lost. */
+export type DraftLoad = "loading" | "ready" | "failed";
 
 /**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
 export type EmojiSet = EmojiSet_Serialize | EmojiSet_Deserialize;
@@ -6449,6 +6586,13 @@ export type MemberResolutionStatus = "selected" | "missingKeyPackage" |
 "missingInboxRoute" | 
 /**  The relays did not answer. It can be tried again. */
 "incomplete";
+
+/**  Somebody in the chat who can be mentioned, as the account calls them. */
+export type MentionMember = {
+	accountIdHex: string,
+	npub: string,
+	displayName: string,
+};
 
 /**  What a menu item asks the page to do. */
 export type MenuCommand = 

@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The composers of core/crates/domain/src/conversation/composer/keeper.rs, over the fake's own commands for drafts, the
+// roster and the outbox, so that what a test makes them refuse is refused here too.
+import type { ChannelId, CommandError, ComposerEdit, ComposerState, OpenError, OpenResult, SelectedMessageDraft } from "../backend";
+import { personName } from "../../features/chats/text";
+import { canonical, displayed, type MentionCandidate, type MentionText, picked, reconciled, trimmed } from "../../features/conversation/composer/mentions";
+import { maxMessageLength, textOverage } from "../../features/conversation/composer/sizeLimit";
+import { type FakeContext, ok } from "./context";
+import { refused } from "./scoped";
+
+/** As `short_key` in mdk.rs. */
+const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub);
+
+/** As `SAVE_DELAY` and `LOAD_DELAYS` in keeper.rs. */
+export const saveDelay = 250;
+export const loadDelays = [250, 500, 1000, 2000];
+
+interface Contents {
+  text: string;
+  replyTo: string | null;
+}
+
+const blank = ({ text, replyTo }: Contents) => text.trim() === "" && replyTo === null;
+const same = (a: Contents, b: Contents) => a.text === b.text && a.replyTo === b.replyTo;
+const storedOf = ({ draft }: SelectedMessageDraft): Contents => ({ text: draft?.content ?? "", replyTo: draft?.replyToMessageIdHex ?? null });
+const codeOf = (error: unknown) => (typeof error === "object" && error !== null && "code" in error ? String(error.code) : "");
+const newName = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** An answer of a fake command, or what it refused with. */
+async function answer<T>(result: Promise<{ status: "ok"; data: T } | { status: "error"; error: unknown }>): Promise<T> {
+  const done = await result;
+  if (done.status === "error") throw done.error;
+  return done.data;
+}
+
+export function createFakeComposer(context: FakeContext, scopeId: string, groupIdHex: string, owner: string) {
+  const commands = () => context.commands();
+  let shown: MentionText = { text: "", mentions: [] };
+  let replyTo: string | null = null;
+  let draft: ComposerState["draft"] = "loading";
+  let loadError: OpenError | null = null;
+  let conflicted = false;
+  let attachments: ComposerState["attachments"] = [];
+  let textRevision = 0;
+  let sequence = 0;
+  let selected: SelectedMessageDraft | null = null;
+  let dirty = false;
+  let loading = false;
+  const claimed = new Set<string>();
+  let members: MentionCandidate[] | null = null;
+  let saves = 0;
+  /** One read or save at a time. */
+  let queue: Promise<unknown> = Promise.resolve();
+  const leases = new Map<string, () => void>();
+  let leaseCount = 0;
+  const listeners = new Set<() => void>();
+  let settleMembers = () => {};
+  const membersSettled = new Promise<void>((resolve) => (settleMembers = resolve));
+
+  const contents = (): Contents => ({ text: canonical(shown, members), replyTo });
+  const state = (): ComposerState => ({
+    text: shown.text,
+    textRevision,
+    sequence: String(sequence),
+    replyToMessageIdHex: replyTo,
+    draft,
+    loadError,
+    conflicted,
+    attachments,
+    revision: selected?.revision ?? null,
+    overage: textOverage(canonical(trimmed(shown), members)),
+    members: members && members.map(({ accountIdHex, npub, displayName }) => ({ accountIdHex, npub, displayName })),
+  });
+  const publish = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  function show(next: Contents) {
+    shown = displayed(next.text, (npub) => members?.find((member) => member.npub === npub)?.displayName);
+    replyTo = next.replyTo;
+    textRevision += 1;
+  }
+  function adopt(next: SelectedMessageDraft) {
+    selected = next;
+    const all = next.draft?.mediaAttachments ?? [];
+    for (const id of claimed) if (!all.some((attachment) => attachment.id === id)) claimed.delete(id);
+    attachments = all.filter(({ id }) => !claimed.has(id));
+    publish();
+  }
+  function scheduleSave() {
+    saves += 1;
+    const wanted = saves;
+    setTimeout(() => {
+      if (saves === wanted) void save();
+    }, saveDelay);
+  }
+  function edited() {
+    dirty = true;
+    publish();
+    scheduleSave();
+  }
+  /** Runs `work` after what is queued, and holds the queue until it ends. */
+  function queued<T>(work: () => Promise<T>): Promise<T> {
+    const done = queue.then(work, work);
+    queue = done.catch(() => undefined);
+    return done;
+  }
+  async function read() {
+    selected = null;
+    const next = await answer(commands().selectedMessageDraft(scopeId, groupIdHex));
+    adopt(next);
+    return next;
+  }
+  async function store(next: Contents) {
+    const current = selected ?? (await read());
+    if (same(storedOf(current), next)) return current;
+    const holdsFiles = (current.draft?.mediaAttachments.length ?? 0) > 0;
+    if (blank(next) && !holdsFiles) {
+      if (current.draft === null) return current;
+      const cleared = await answer(commands().clearMessageDraftIfRevision(scopeId, current.revision));
+      adopt(cleared);
+      return cleared;
+    }
+    const saved = await answer(commands().saveMessageDraftInputsIfRevision(scopeId, current.revision, next.text, next.replyTo, []));
+    adopt(saved);
+    return saved;
+  }
+  const save = () =>
+    queued(async () => {
+      if (!dirty || conflicted || draft === "loading") return;
+      const now = contents();
+      dirty = false;
+      try {
+        await store(now);
+      } catch (error) {
+        dirty = true;
+        if (codeOf(error) === "MessageDraftRevisionConflict") conflicted = true;
+        publish();
+      }
+    });
+  async function readPatiently(): Promise<SelectedMessageDraft | null> {
+    for (const delay of [...loadDelays, null]) {
+      try {
+        return await read();
+      } catch (error) {
+        if (codeOf(error) === "scopeClosed") return null;
+        if (delay === null || codeOf(error) !== "runtimeUnavailable") {
+          if (draft === "loading") loadError = error as OpenError;
+          return null;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+    return null;
+  }
+  function load() {
+    if (loading) return;
+    loading = true;
+    void queued(async () => {
+      if (!(dirty && draft === "ready")) {
+        const before = contents();
+        const next = await readPatiently();
+        if (next?.draft?.content.includes("@npub1")) await membersSettled;
+        if (next === null) {
+          if (draft === "loading") draft = "failed";
+        } else {
+          const untouched = same(contents(), before) && !dirty;
+          draft = "ready";
+          loadError = null;
+          if (untouched && !same(storedOf(next), before)) show(storedOf(next));
+        }
+        publish();
+      }
+      loading = false;
+      if (dirty) scheduleSave();
+    });
+  }
+  function refreshMembers() {
+    void answer(commands().groupRoster(scopeId, groupIdHex)).then(
+      (roster) => {
+        const names = context.kept.names.get(owner.toLowerCase());
+        members = roster.members
+          .filter(({ isSelf }) => !isSelf)
+          .map(({ memberIdHex, npub, displayName }) => ({
+            accountIdHex: memberIdHex,
+            npub,
+            displayName: personName(names?.get(memberIdHex)) ?? personName(displayName) ?? shortKey(npub),
+          }));
+        settleMembers();
+        publish();
+      },
+      () => settleMembers(),
+    );
+  }
+  function giveBack(taken: Contents, ids: readonly string[]) {
+    for (const id of ids) claimed.delete(id);
+    if (selected) adopt(selected);
+    if (shown.text === "" && replyTo === null && !blank(taken)) {
+      show(taken);
+      edited();
+    } else publish();
+  }
+  const tooLong = (): CommandError => ({ code: "MessageTooLong", maximum: maxMessageLength });
+
+  refreshMembers();
+  load();
+
+  return {
+    state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    opened() {
+      const failed = draft === "failed";
+      if (failed) {
+        draft = "loading";
+        loadError = null;
+        publish();
+      }
+      refreshMembers();
+      if (failed || (!dirty && !conflicted)) load();
+    },
+    runtimeRunning() {
+      if (draft === "failed") {
+        draft = "loading";
+        loadError = null;
+        publish();
+        load();
+      } else if (dirty) void save();
+    },
+    flush: () => (dirty ? save() : Promise.resolve()),
+    edit(next: number, change: { type: "text"; text: string } | { type: "mention"; accountIdHex: string } | { type: "reply"; messageIdHex: string | null }) {
+      if (next <= sequence) return;
+      sequence = next;
+      if (change.type === "text") {
+        if (change.text === shown.text) return publish();
+        shown = { text: change.text, mentions: reconciled(shown.mentions, shown.text, change.text) };
+      } else if (change.type === "mention") {
+        const member = members?.find(({ accountIdHex }) => accountIdHex === change.accountIdHex);
+        if (!member) return publish();
+        shown = picked({ text: shown.text, mentions: [...shown.mentions] }, member);
+        textRevision += 1;
+      } else {
+        const reply = change.messageIdHex?.toLowerCase() ?? null;
+        if (reply === replyTo) return publish();
+        replyTo = reply;
+      }
+      edited();
+    },
+    async send(next: number): Promise<boolean> {
+      sequence = Math.max(sequence, next);
+      const text = canonical(trimmed(shown), members);
+      const ids = attachments.map(({ id }) => id);
+      if (draft === "loading" || textOverage(text) !== null || (text === "" && ids.length === 0)) {
+        publish();
+        if (draft !== "loading" && textOverage(text) !== null) throw tooLong();
+        return false;
+      }
+      const taken = { text, replyTo };
+      shown = { text: "", mentions: [] };
+      replyTo = null;
+      textRevision += 1;
+      if (ids.length === 0) {
+        edited();
+        try {
+          await answer(commands().sendOutgoingText(scopeId, groupIdHex, taken.text, taken.replyTo, newName(), newName()));
+          return true;
+        } catch (error) {
+          giveBack(taken, []);
+          throw error;
+        }
+      }
+      saves += 1;
+      dirty = false;
+      for (const id of ids) claimed.add(id);
+      attachments = attachments.filter(({ id }) => !claimed.has(id));
+      publish();
+      try {
+        await queued(async () => {
+          try {
+            const current = selected ?? (await read());
+            const saved = await answer(commands().saveMessageDraftInputsIfRevision(scopeId, current.revision, taken.text, taken.replyTo, []));
+            await answer(commands().sendDraftMedia(scopeId, saved.revision, ids, newName(), newName()));
+          } finally {
+            await read().catch(() => undefined);
+          }
+        });
+        if (!blank(contents())) edited();
+        return true;
+      } catch (error) {
+        giveBack(taken, ids);
+        throw error;
+      }
+    },
+    async sendPrepared(next: number, text: string): Promise<boolean> {
+      sequence = Math.max(sequence, next);
+      if (draft === "loading" || text.trim() === "" || textOverage(text) !== null) {
+        publish();
+        if (textOverage(text) !== null) throw tooLong();
+        return false;
+      }
+      const reply = replyTo;
+      if (reply !== null) {
+        replyTo = null;
+        edited();
+      } else publish();
+      await answer(commands().sendOutgoingText(scopeId, groupIdHex, text, reply, newName(), newName()));
+      return true;
+    },
+    resolveConflict: (keepsOwn: boolean) =>
+      queued(async () => {
+        const fresh = await read();
+        if (keepsOwn) {
+          dirty = true;
+          scheduleSave();
+        } else {
+          saves += 1;
+          dirty = false;
+          show(storedOf(fresh));
+        }
+        conflicted = false;
+        publish();
+      }),
+    async beginChange(): Promise<{ lease: string; draft: SelectedMessageDraft }> {
+      saves += 1;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let begun: (value: SelectedMessageDraft) => void = () => {};
+      let refused: (error: unknown) => void = () => {};
+      const current = new Promise<SelectedMessageDraft>((resolve, reject) => {
+        begun = resolve;
+        refused = reject;
+      });
+      void queued(async () => {
+        try {
+          if (dirty && !conflicted && draft !== "loading") {
+            dirty = false;
+            try {
+              begun(await store(contents()));
+            } catch (error) {
+              dirty = true;
+              if (codeOf(error) === "MessageDraftRevisionConflict") conflicted = true;
+              publish();
+              throw error;
+            }
+          } else begun(selected ?? (await read()));
+        } catch (error) {
+          refused(error);
+          if (dirty) scheduleSave();
+          return;
+        }
+        await held;
+      });
+      const draftNow = await current;
+      leaseCount += 1;
+      const lease = String(leaseCount);
+      leases.set(lease, release);
+      return { lease, draft: draftNow };
+    },
+    async endChange(lease: string) {
+      const release = leases.get(lease);
+      if (!release) return;
+      leases.delete(lease);
+      await read().catch(() => undefined);
+      release();
+      if (dirty) scheduleSave();
+    },
+  };
+}
+
+export type FakeComposer = ReturnType<typeof createFakeComposer>;
+
+/** The composers of the open scope, by chat, as `AccountScope::composers`: another scope has its own. */
+const composersByContext = new WeakMap<FakeContext, { scopeId: string; byChat: Map<string, FakeComposer> }>();
+
+/** The commands of core/crates/domain/src/api/messages.rs that are a composer's. */
+export function composerCommands(context: FakeContext) {
+  const { subscriptions, runtime } = context;
+  // As `follow_runtime`: what waited for the runtime is done when it runs again.
+  runtime.onRunning(() => {
+    for (const composer of composersByContext.get(context)?.byChat.values() ?? []) composer.runtimeRunning();
+  });
+
+  /** The chat's composer, made when there is none; `work` gets it, or the refusal is answered. */
+  async function withComposer<Data>(
+    scopeId: string,
+    groupIdHex: string,
+    work: (composer: FakeComposer, made: boolean) => Promise<Data> | Data,
+  ): Promise<{ status: "ok"; data: Data } | { status: "error"; error: OpenError }> {
+    const owner = subscriptions.accountOf(scopeId);
+    if (owner === undefined) return refused({ code: "scopeClosed" });
+    const group = groupIdHex.trim().toLowerCase();
+    if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+    let known = composersByContext.get(context);
+    if (known?.scopeId !== scopeId) {
+      known = { scopeId, byChat: new Map() };
+      composersByContext.set(context, known);
+    }
+    let composer = known.byChat.get(group);
+    const made = composer === undefined;
+    if (!composer) {
+      composer = createFakeComposer(context, scopeId, group, owner);
+      known.byChat.set(group, composer);
+    }
+    try {
+      return ok(await work(composer, made));
+    } catch (error) {
+      return refused(error as OpenError);
+    }
+  }
+
+  return {
+    async openComposer(scopeId: string, groupIdHex: string, channel: ChannelId) {
+      let opened: OpenResult<ComposerState> = refused({ code: "scopeClosed" });
+      const result = await withComposer(scopeId, groupIdHex, (composer, made) => {
+        if (!made) composer.opened();
+        // As `ComposerChanges::IN_FLIGHT`: one at a time, the latest state.
+        opened = subscriptions.openSubscription(scopeId, channel, composer.state(), 1);
+        if (opened.status === "ok") {
+          const { subId } = opened.data;
+          const stop = composer.subscribe(() => {
+            if (subscriptions.openSubscriptions().some((open) => open.subId === subId)) {
+              subscriptions.sendUpdate(subId, { latest: composer.state });
+            } else stop();
+          });
+        }
+      });
+      return result.status === "error" ? result : opened;
+    },
+    async editComposer(scopeId: string, groupIdHex: string, sequence: string, edit: ComposerEdit) {
+      return withComposer(scopeId, groupIdHex, (composer) => {
+        composer.edit(Number(sequence), {
+          ...edit,
+          ...(edit.type === "reply" ? { messageIdHex: edit.messageIdHex ?? null } : {}),
+        } as Parameters<FakeComposer["edit"]>[1]);
+        return null;
+      });
+    },
+    async sendComposer(scopeId: string, groupIdHex: string, sequence: string) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.send(Number(sequence)));
+    },
+    async sendPreparedText(scopeId: string, groupIdHex: string, sequence: string, text: string) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.sendPrepared(Number(sequence), text));
+    },
+    async resolveComposerConflict(scopeId: string, groupIdHex: string, keepsOwn: boolean) {
+      return withComposer(scopeId, groupIdHex, async (composer) => {
+        await composer.resolveConflict(keepsOwn);
+        return null;
+      });
+    },
+    async flushComposer(scopeId: string, groupIdHex: string) {
+      return withComposer(scopeId, groupIdHex, async (composer) => {
+        await composer.flush();
+        return null;
+      });
+    },
+    async beginDraftChange(scopeId: string, groupIdHex: string) {
+      return withComposer(scopeId, groupIdHex, (composer) => composer.beginChange());
+    },
+    async endDraftChange(scopeId: string, groupIdHex: string, lease: string) {
+      return withComposer(scopeId, groupIdHex, async (composer) => {
+        await composer.endChange(lease);
+        return null;
+      });
+    },
+  };
+}

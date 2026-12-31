@@ -5,7 +5,7 @@
 // WorkspaceState+Media.swift (toggleVoiceRecording, finishVoiceRecording)
 // A recording becomes the draft's voice note: it takes the place of an earlier one and of the text, and is sent at once when the
 // hold ended it and nothing else changed the composer meanwhile.
-import type { Backend, DraftAttachmentStaging, SelectedMessageDraft } from "../../backend/backend";
+import type { Backend } from "../../backend/backend";
 import { bytesSource, stageAttachment } from "../../backend/uploads";
 import { attachmentRefusalText } from "../../i18n/attachmentRefusal";
 import { presentError, t } from "../../i18n";
@@ -120,8 +120,7 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
             durationSeconds: recording.durationSeconds,
             waveformSamples: recording.waveformSamples,
           };
-          const answer: DraftAttachmentStaging = await stageAttachment(backend, scopeId, draft.revision, request).done;
-          return { draft: answer.type === "staged" ? (answer.draft as SelectedMessageDraft) : draft, value: answer };
+          return stageAttachment(backend, scopeId, draft.revision, request).done;
         });
         if (outcome.type === "refused") {
           toasts.error({ title: t("voice.could-not-add"), message: attachmentRefusalText(outcome.refusal) });

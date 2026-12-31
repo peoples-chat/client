@@ -1,29 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (stage: the bubble is parked at
-// the Send tap; submitMedia and settleRejectedSubmission: a failed media send stays as a failed bubble and is told) and
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (submitMedia and
+// settleRejectedSubmission: a failed media send stays as a failed bubble and is told)
 // The messages of a scope on their way (#1080), texts and media: sent from the outbox in the back end
 // (core/crates/domain/src/media/write/outbox.rs), in each chat's order of sends. Their rows are the window's
 // (conversation/outgoing.rs); what is kept here is which failed, to tell, and what a retry or a discard names.
-import type { Backend, OutgoingAttachment, OutgoingMedia } from "../../../backend/backend";
+import type { Backend, OutgoingMedia } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { newToken } from "../composer/model";
 
 /** A message on its way. */
-export interface Outgoing extends OutgoingMedia {
-  /** Begun here, and the back end does not have it yet. */
-  begun: boolean;
-}
-
-/** What `begin` takes: the message as it is at the Send tap, before the back end has it. */
-export interface Beginning {
-  id: string;
-  groupIdHex: string;
-  clientToken: string;
-  /** With the keys of who is mentioned, as it is sent. */
-  text: string;
-  replyToMessageIdHex: string | null;
-  attachments: OutgoingAttachment[];
-}
+export type Outgoing = OutgoingMedia;
 
 const none: readonly Outgoing[] = [];
 
@@ -56,18 +42,22 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
     return undefined;
   };
 
-  /** The back end's message. A message that failed is told. */
-  function merged(previous: Outgoing | undefined, next: OutgoingMedia): Outgoing {
-    if (previous?.state.type === "sending" && next.state.type === "failed") {
+  /**
+   * The back end's message. A message that failed is told: one that was sending, or one that is new in a chat that was read
+   * before (it can fail before it is read as sending). What had failed when its chat was first read is not.
+   */
+  function merged(previous: Outgoing | undefined, next: OutgoingMedia, isNew: boolean): Outgoing {
+    if ((previous?.state.type === "sending" || (previous === undefined && isNew)) && next.state.type === "failed") {
       const failed = { ...previous, ...next };
       queueMicrotask(() => {
         for (const listener of [...failureListeners]) listener(failed);
       });
     }
-    return { ...next, begun: false };
+    return next;
   }
 
   async function read(groupIdHex: string) {
+    const readBefore = known.has(groupIdHex);
     known.add(groupIdHex);
     const asked = (reads.get(groupIdHex) ?? 0) + 1;
     reads.set(groupIdHex, asked);
@@ -79,10 +69,15 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
     }
     if (reads.get(groupIdHex) !== asked) return;
     const before = byGroup.get(groupIdHex) ?? none;
-    const answered = new Set(answer.map(({ id }) => id));
-    // Those the back end does not have yet: begun here, and on their way to it.
-    const begun = before.filter((item) => !answered.has(item.id) && item.begun);
-    setGroup(groupIdHex, [...answer.map((next) => merged(before.find(({ id }) => id === next.id), next)), ...begun]);
+    setGroup(groupIdHex, answer.map((next) => merged(before.find(({ id }) => id === next.id), next, readBefore)));
+  }
+
+  /** The back end's answer about one. */
+  function answered(outgoing: OutgoingMedia) {
+    const before = byGroup.get(outgoing.groupIdHex) ?? none;
+    const previous = before.find(({ id }) => id === outgoing.id);
+    const next = merged(previous, outgoing, true);
+    setGroup(outgoing.groupIdHex, previous ? before.map((item) => (item.id === outgoing.id ? next : item)) : [...before, next]);
   }
 
   void backend
@@ -114,52 +109,12 @@ export function createOutgoing(backend: Backend, scopeId: string, accountIdHex: 
       };
     },
 
-    /** The message is sending from now on, before the back end has it. */
-    begin(beginning: Beginning) {
-      const item: Outgoing = {
-        ...beginning,
-        sentAt: Math.floor(Date.now() / 1000),
-        state: { type: "sending" },
-        handingOver: beginning.attachments.length > 0,
-        begun: true,
-      };
-      setGroup(beginning.groupIdHex, [...(byGroup.get(beginning.groupIdHex) ?? none), item]);
-    },
-    /** The back end has it now. */
-    answered(outgoing: OutgoingMedia) {
-      const before = byGroup.get(outgoing.groupIdHex) ?? none;
-      const previous = before.find(({ id }) => id === outgoing.id);
-      const next = merged(previous, outgoing);
-      setGroup(outgoing.groupIdHex, previous ? before.map((item) => (item.id === outgoing.id ? next : item)) : [...before, next]);
-    },
-    /** The back end did not take it: it is in the composer again. */
-    abandon(id: string) {
-      const place = find(id);
-      if (place) setGroup(place.groupIdHex, (byGroup.get(place.groupIdHex) ?? none).filter((item) => item.id !== id));
-    },
-
-    /**
-     * Sends a text behind the screen, after the chat's messages before it (`sendOutgoingText`). Throws the refusal: then
-     * nothing was sent.
-     */
-    async sendText(groupIdHex: string, text: string, replyTo: string | null): Promise<void> {
-      const id = newToken();
-      const clientToken = newToken();
-      this.begin({ id, groupIdHex, clientToken, text, replyToMessageIdHex: replyTo, attachments: [] });
-      try {
-        this.answered(await unwrap(commands.sendOutgoingText(scopeId, groupIdHex, text, replyTo, id, clientToken)));
-      } catch (error) {
-        this.abandon(id);
-        throw error;
-      }
-    },
-
     /** Sends a failed message again from its kept files. */
     async retry(id: string): Promise<void> {
       const place = find(id);
       if (place?.found.state.type !== "failed") return;
       const answer = await unwrap(commands.retryOutgoingMedia(scopeId, id, newToken()));
-      if (answer) this.answered(answer);
+      if (answer) answered(answer);
       else await read(place.groupIdHex);
     },
     /** Removes a failed message and its kept files. */

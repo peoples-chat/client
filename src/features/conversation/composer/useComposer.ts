@@ -3,17 +3,14 @@
 // rows are marked as read) and ComposerMentionSupport.swift (who can be mentioned)
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigation } from "../../../app/context";
-import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
-import { useBackendEvent } from "../../../backend/hooks";
-import { personName } from "../../chats/text";
 import { useDistinctions } from "../../people/useDistinctions";
 import { outgoingOf, type OutgoingStore } from "../attach/outgoing";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
-import { type ComposerModel, composerOf, type ComposerOutline, releaseComposer } from "./model";
+import { type ComposerModel, composerOf, type ComposerOutline } from "./model";
 
 export interface Composing {
   model: ComposerModel;
@@ -34,8 +31,6 @@ export interface Composing {
   discard: (messageIdHex: string, deleteForMe: (messageIdHex: string) => void) => Promise<void>;
 }
 
-const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub);
-
 /** The composer of an open conversation, and how far it is read. */
 export function useComposer({
   open,
@@ -53,17 +48,20 @@ export function useComposer({
   const { window } = opened;
   // The messages on their way (#1080), which the back end sends: what is written joins them.
   const outgoingStore = useMemo(() => outgoingOf(backend, scopeId, accountIdHex), [backend, scopeId, accountIdHex]);
-  const model = useMemo(
-    () => composerOf({ backend, scopeId, groupIdHex, outgoing: outgoingStore }),
-    [backend, scopeId, groupIdHex, outgoingStore],
-  );
+  const model = useMemo(() => composerOf({ backend, scopeId, groupIdHex }), [backend, scopeId, groupIdHex]);
   // Not the text: only the composer follows that (`Entry`), so typing does not redraw the conversation and its timeline.
   const state = useSyncExternalStore(model.subscribe, model.outline);
   const onVisible = useReadMarker({ scopeId, groupIdHex });
-  const candidates = useCandidates({ open, scopeId, groupIdHex, model });
+  const distinctionOf = useDistinctions(scopeId);
+  const candidates = useMemo(
+    () => state.members.map((member) => ({ ...member, distinction: distinctionOf(member.accountIdHex) })),
+    [state.members, distinctionOf],
+  );
+  // Members come and go with the epochs: opened again, the core reads them again, and the draft too.
+  const epoch = opened.window?.header.epoch ?? null;
+  useEffect(() => model.follow(), [model, epoch]);
 
   useEffect(() => {
-    model.opened();
     // The web view can be gone before it is shown again.
     const leave = () => {
       if (document.visibilityState === "hidden") void model.flush();
@@ -71,13 +69,9 @@ export function useComposer({
     document.addEventListener("visibilitychange", leave);
     return () => {
       document.removeEventListener("visibilitychange", leave);
-      // Once saved, an idle composer goes; one that is shown again by then, or still busy, stays.
-      void model.flush().then(() => releaseComposer({ backend, scopeId, groupIdHex }, model));
+      void model.flush();
     };
-  }, [model, backend, scopeId, groupIdHex]);
-  useBackendEvent("runtimeStateChanged", ({ state: runtime }) => {
-    if (runtime.phase === "running") model.runtimeRunning();
-  });
+  }, [model]);
 
   useEffect(() => outgoingStore.follow(groupIdHex), [outgoingStore, groupIdHex]);
 
@@ -104,64 +98,6 @@ export function useComposer({
     discard: (id, deleteForMe) => discardSend(place, id, deleteForMe),
   };
 }
-
-/** The other members, by the names the conversation shows. */
-function useCandidates({
-  open,
-  scopeId,
-  groupIdHex,
-  model,
-}: {
-  open: OpenConversation;
-  scopeId: string;
-  groupIdHex: string;
-  model: ComposerModel;
-}): readonly MentionCandidate[] {
-  const { commands } = useBackend();
-  const { window } = open.state;
-  const [roster, setRoster] = useState<{ model: ComposerModel; members: MentionCandidate[] }>();
-  const isOpen = window !== null;
-  // Members come and go with the epochs.
-  const epoch = window?.header.epoch ?? null;
-  const identities = useRef(window?.identities);
-  useEffect(() => {
-    identities.current = window?.identities;
-  });
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let current = true;
-    unwrap(commands.groupRoster(scopeId, groupIdHex)).then(
-      ({ members }) => {
-        if (!current) return;
-        const others = members
-          .filter(({ isSelf }) => !isSelf)
-          .map(({ memberIdHex, npub, displayName }) => ({
-            accountIdHex: memberIdHex,
-            npub,
-            displayName:
-              personName(displayName) ?? personName(identities.current?.get(memberIdHex)?.displayName) ?? shortKey(npub),
-          }));
-        setRoster({ model, members: others });
-        model.setMembers(others);
-      },
-      () => {
-        if (current) model.setMembers(null);
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [commands, scopeId, groupIdHex, model, isOpen, epoch]);
-  const members = roster?.model === model ? roster.members : none;
-  const distinctionOf = useDistinctions(scopeId);
-  return useMemo(
-    () => members.map((member) => ({ ...member, distinction: distinctionOf(member.accountIdHex) })),
-    [members, distinctionOf],
-  );
-}
-
-const none: readonly MentionCandidate[] = [];
 
 /** Tells the core what is on the screen while the app is in front, and nothing while it is not; the core marks it read. */
 function useReadMarker({ scopeId, groupIdHex }: { scopeId: string; groupIdHex: string }) {

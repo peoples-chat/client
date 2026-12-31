@@ -402,6 +402,9 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
     const own = generation;
     movedAway = false;
     atBottom = true;
+    // Whatever the reader scrolled is over: a row that comes after the landing, as a message just sent, is followed too.
+    userScrolling = false;
+    clearTimeout(idle);
     view.set({ ...view.get(), showsScrollDown: false });
     navigations += 1;
     try {

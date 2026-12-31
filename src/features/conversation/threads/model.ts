@@ -34,6 +34,7 @@ export const threadOutline: ComposerOutline = {
   draft: "ready",
   conflicted: false,
   attachments: [],
+  members: [],
 };
 
 export function createThreadComposer({ backend, scopeId, groupIdHex, parent, placement, members, onSent }: ThreadComposerOptions) {

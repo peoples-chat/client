@@ -14,7 +14,6 @@ import { createComposer } from "../composer/model";
 import { AttachButton } from "./AttachButton";
 import { chooseFiles } from "./chooseFiles";
 import { createAttachments } from "./model";
-import { createOutgoing } from "./outgoing";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const groupIdHex = seedChats(self).find(({ row }) => row.title === "Weekend trip")?.row.groupIdHex ?? "";
@@ -34,7 +33,8 @@ async function open(changes: Partial<FakeFileDialog> = {}) {
   const backend = createFakeBackend({}, { fileDialog: dialog });
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
+  composer.follow();
+  const attach = createAttachments({ backend, scopeId, composer });
   await pass();
   return { backend, dialog, composer, attach, scopeId };
 }

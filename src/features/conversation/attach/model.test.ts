@@ -11,7 +11,8 @@ import { toasts } from "../../../ui";
 import { setSendQuality } from "../../media/quality";
 import { asPickedFile, type PickedFile } from "../../share/pickMedia";
 import { fakeShare } from "../../../backend/fake/areas/share";
-import { createComposer, saveDelay } from "../composer/model";
+import { saveDelay } from "../../../backend/fake/composer";
+import { createComposer } from "../composer/model";
 import { maxMessageLength } from "../composer/sizeLimit";
 import { createAttachments } from "./model";
 import { createOutgoing } from "./outgoing";
@@ -42,8 +43,9 @@ async function open(
   const groupIdHex = groupOf(title);
   before?.(backend);
   const outgoing = createOutgoing(backend, scopeId, self);
-  const composer = createComposer({ backend, scopeId, groupIdHex, outgoing });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing });
+  const composer = createComposer({ backend, scopeId, groupIdHex });
+  composer.follow();
+  const attach = createAttachments({ backend, scopeId, composer });
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
   return { backend, scopeId, groupIdHex, composer, attach, outgoing, draft };
@@ -345,12 +347,12 @@ describe("sending", () => {
     expect(sent).toHaveBeenCalledOnce();
     expect(composer.state().text).toBe("");
     expect(composer.state().attachments).toEqual([]);
-    const [shown] = outgoing.list(groupIdHex);
-    expect(shown).toMatchObject({ text: "The plans", state: { type: "sending" }, handingOver: true });
-    expect(shown?.attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Plan.pdf"]);
     await pass();
-    // The back end has it, and the draft let go of it.
-    expect(outgoing.list(groupIdHex)[0]).toMatchObject({ state: { type: "sending" }, handingOver: false });
+    // The core has it, and the draft let go of it.
+    const [shown] = outgoing.list(groupIdHex);
+    expect(shown).toMatchObject({ text: "The plans", state: { type: "sending" }, handingOver: false });
+    expect(shown?.attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Plan.pdf"]);
+    expect(composer.state()).toMatchObject({ text: "", attachments: [] });
     expect(await draft()).toBeNull();
     expect(backend.calls("sendDraftMedia")[0]?.[2]).toHaveLength(2);
     await settle();
@@ -436,7 +438,6 @@ describe("sending", () => {
     backend.fail("sendDraftMedia", { code: "MessageDraftRevisionConflict" });
     const error = vi.spyOn(toasts, "error");
     attach.send(true);
-    expect(outgoing.list(groupIdHex)).toHaveLength(1);
     await settle();
     expect(outgoing.list(groupIdHex)).toEqual([]);
     expect(composer.state().text).toBe("The plans");
@@ -458,6 +459,7 @@ describe("sending", () => {
   test("does not send a text that is too long", async () => {
     const { attach, composer, backend } = await withFiles();
     composer.setText("x".repeat(maxMessageLength + 1));
+    await pass();
     expect(attach.send(true)).toBe(false);
     expect(toasts.active()?.title).toBe("Message too long");
     expect(backend.calls("sendDraftMedia")).toHaveLength(0);

@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-iosTests/ConversationDraftStoreTests.swift and
 // OutgoingSendResponsivenessTests.swift (what is checked)
+// The rules of the draft, of mentions and of sending are the core's (conversation/composer/keeper_tests.rs); here is what
+// the screen shows of them, and when.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CommandError, ConversationMessage } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
+import { loadDelays, saveDelay } from "../../../backend/fake/composer";
 import { toasts } from "../../../ui";
 import { onSharedOrSent } from "../../notifications/question";
 import { createConversationWindow } from "../timeline/conversationWindow";
-import { composerOf, createComposer, loadDelays, releaseComposer, saveDelay } from "./model";
+import { composerOf, createComposer } from "./model";
 import { maxMessageLength } from "./sizeLimit";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
-const [, ana, ben] = fakePeople;
+const [, ana] = fakePeople;
 const groupOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 const busy: CommandError = { code: "AccountWorkerBusy" };
 const full: CommandError = { code: "GroupSendQueueFull", groupIdHex: "" };
@@ -34,10 +37,11 @@ async function open(title = "Weekend trip", before?: (backend: FakeBackend) => v
   const conversation = createConversationWindow({ backend, scopeId, groupIdHex });
   conversation.start();
   const model = createComposer({ backend, scopeId, groupIdHex });
+  const stop = model.follow();
   const messages = () => conversation.state().window?.messages ?? [];
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
-  return { backend, scopeId, groupIdHex, model, conversation, messages, draft };
+  return { backend, scopeId, groupIdHex, model, stop, conversation, messages, draft };
 }
 
 const text = ({ timeline }: ConversationMessage) => timeline.plaintext;
@@ -67,19 +71,20 @@ describe("the draft", () => {
     expect(model.state().text).toBe((await draft())?.content);
   });
 
-  test("is saved once the typing stops, and cleared when nothing is left", async () => {
+  test("is told each change, and saved once the typing stops", async () => {
     const { model, backend, draft } = await open();
     for (const typed of ["H", "He", "Hel"]) {
       model.setText(typed);
       await pass(saveDelay - 1);
     }
+    expect(backend.calls("editComposer").map(([, , , edit]) => edit)).toEqual(
+      ["H", "He", "Hel"].map((typed) => ({ type: "text", text: typed })),
+    );
     expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(0);
     await pass(1);
-    expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(1);
     expect((await draft())?.content).toBe("Hel");
     model.setText("");
-    await pass(saveDelay);
-    expect(backend.calls("clearMessageDraftIfRevision")).toHaveLength(1);
+    await model.flush();
     expect(await draft()).toBeNull();
   });
 
@@ -95,23 +100,22 @@ describe("the draft", () => {
   });
 
   test("holds the keys of who is mentioned, and shows names", async () => {
-    const { model, scopeId, groupIdHex, backend, draft } = await open();
-    const members = [{ accountIdHex: ana?.accountIdHex ?? "", npub: ana?.npub ?? "", displayName: "Ana" }];
-    model.setMembers(members);
+    const { model, backend, scopeId, groupIdHex, draft } = await open();
+    const member = model.state().members.find(({ accountIdHex }) => accountIdHex === ana?.accountIdHex);
+    expect(member).toMatchObject({ npub: ana?.npub });
     model.setText("Hi @a");
-    model.pickMention(members[0] ?? { accountIdHex: "", npub: "", displayName: "" });
+    model.pickMention({ ...member, accountIdHex: member?.accountIdHex ?? "", npub: "", displayName: "" });
     await model.flush();
+    expect(model.state().text).toBe(`Hi @${member?.displayName} `);
     expect((await draft())?.content).toBe(`Hi @${ana?.npub} `);
+    // Another page's composer shows the names too.
     const again = createComposer({ backend, scopeId, groupIdHex });
+    again.follow();
     await pass();
-    // It waits for the names.
-    expect(again.state().draft).toBe("loading");
-    again.setMembers(members);
-    await pass();
-    expect(again.state().text).toBe("Hi @Ana ");
+    expect(again.state().text).toBe(`Hi @${member?.displayName} `);
   });
 
-  test("does not replace what was typed while it was read", async () => {
+  test("is not taken in place of what was typed while it was read", async () => {
     let gate = { release() {} };
     const { model, draft } = await open("Ben", (backend) => {
       gate = backend.hold("selectedMessageDraft");
@@ -125,34 +129,26 @@ describe("the draft", () => {
     expect((await draft())?.content).toBe("Mine");
   });
 
-  test("is read again while the runtime is not there, and only then", async () => {
-    const { model, backend } = await open("Ben", (fake) => fake.setRuntimePhase("starting"));
-    const total = loadDelays.reduce((sum, delay) => sum + delay, 0);
-    await pass(total);
-    expect(backend.calls("selectedMessageDraft")).toHaveLength(loadDelays.length + 1);
+  test("that cannot be read is said, and read again when the chat is shown again", async () => {
+    const { model, stop, backend } = await open("Ben", (fake) => fake.fail("selectedMessageDraft", busy));
     expect(model.state().draft).toBe("failed");
     expect(toasts.active()?.title).toBe("Couldn’t load draft");
-    backend.setRuntimePhase("running");
-    model.runtimeRunning();
+    stop();
+    model.follow();
     await pass();
     expect(model.state().draft).toBe("ready");
     expect(model.state().text).not.toBe("");
-
-    const other = await open("Ben", (fake) => fake.fail("selectedMessageDraft", busy));
-    expect(other.model.state().draft).toBe("failed");
-    expect(other.backend.calls("selectedMessageDraft")).toHaveLength(1);
+    expect(backend.calls("selectedMessageDraft").length).toBeGreaterThan(1);
   });
 
-  test("is saved when the runtime is back", async () => {
-    const { model, backend, draft } = await open();
-    backend.setRuntimePhase("suspended");
-    model.setText("Later");
-    await pass(saveDelay);
+  test("is read once the runtime runs", async () => {
+    const { model, backend } = await open("Ben", (fake) => fake.setRuntimePhase("starting"));
+    await pass(loadDelays.reduce((sum, delay) => sum + delay, 0));
+    expect(model.state().draft).toBe("loading");
     backend.setRuntimePhase("running");
-    expect(await draft()).toBeNull();
-    model.runtimeRunning();
-    await pass();
-    expect((await draft())?.content).toBe("Later");
+    await pass(4000);
+    expect(model.state().draft).toBe("ready");
+    expect(model.state().text).not.toBe("");
   });
 
   test("that changed elsewhere is a conflict the user ends", async () => {
@@ -177,48 +173,16 @@ describe("the draft", () => {
     expect(composerOf({ backend, scopeId, groupIdHex })).toBe(first);
     expect(composerOf({ backend, scopeId: "another", groupIdHex })).not.toBe(first);
   });
-});
 
-describe("a composer whose screen is gone", () => {
-  test("is dropped when idle, and the next one reads the saved draft", async () => {
-    const { backend, scopeId, groupIdHex } = await open("Ben");
-    const place = { backend, scopeId, groupIdHex };
-    const first = composerOf(place);
-    await pass();
-    first.setText("Saved");
-    await first.flush();
-    expect(first.idle()).toBe(true);
-    expect(releaseComposer(place, first)).toBe(true);
-    const next = composerOf(place);
-    expect(next).not.toBe(first);
-    await pass();
-    expect(next.state().text).toBe("Saved");
-  });
-
-  test("stays while it is shown, holds unsaved text, is reading, or hands a send over", async () => {
-    const { backend, scopeId, groupIdHex } = await open();
-    const place = { backend, scopeId, groupIdHex };
-    const composer = composerOf(place);
-    // Reading the draft.
-    expect(composer.idle()).toBe(false);
-    await pass();
-
-    const stop = composer.subscribe(() => {});
-    expect(releaseComposer(place, composer)).toBe(false);
+  test("outlives its screen: the next one shows what was written", async () => {
+    const { model, stop, backend, scopeId, groupIdHex } = await open();
+    model.setText("Not saved yet");
     stop();
-
-    composer.setText("Unsaved");
-    expect(releaseComposer(place, composer)).toBe(false);
-    await composer.flush();
-
-    const gate = backend.hold("sendOutgoingText");
-    expect(composer.send(true)).toBe(true);
-    await composer.flush();
-    expect(releaseComposer(place, composer)).toBe(false);
-    gate.release();
     await pass();
-    // What is on its way is the core's: nothing of it lives here.
-    expect(releaseComposer(place, composer)).toBe(true);
+    const next = createComposer({ backend, scopeId, groupIdHex });
+    next.follow();
+    await pass();
+    expect(next.state().text).toBe("Not saved yet");
   });
 });
 
@@ -232,6 +196,9 @@ describe("sending", () => {
     model.setText("  Hello\nthere ");
     expect(model.send(true)).toBe(true);
     expect(model.state()).toMatchObject({ text: "", replyTo: null });
+    await pass();
+    // What the core said before the Send is not shown again.
+    expect(model.state().text).toBe("");
     const [call] = backend.calls("sendOutgoingText");
     expect(call?.slice(0, 4)).toEqual([scopeId, groupIdHex, "Hello\nthere", null]);
     gate.release();
@@ -249,8 +216,8 @@ describe("sending", () => {
     model.setReply(target?.timeline.messageIdHex ?? null);
     model.setText("Yes");
     model.send(true);
-    expect(backend.calls("sendOutgoingText")[0]?.[3]).toBe(target?.timeline.messageIdHex);
     await pass();
+    expect(backend.calls("sendOutgoingText")[0]?.[3]).toBe(target?.timeline.messageIdHex);
     expect(messages().at(-1)?.timeline.replyToMessageIdHex).toBe(target?.timeline.messageIdHex);
   });
 
@@ -275,31 +242,25 @@ describe("sending", () => {
     expect(model.send(false)).toBe(false);
     const long = "👩‍👩‍👧".repeat(maxMessageLength + 2);
     model.setText(long);
+    await pass();
     expect(model.overage()).toBe(2);
     expect(model.send(true)).toBe(false);
     expect(model.state().text).toBe(long);
     expect(toasts.active()).toMatchObject({ title: "Message too long", message: "Shorten your message, then send again." });
     model.setText("👩‍👩‍👧".repeat(maxMessageLength));
-    expect(model.overage()).toBeNull();
     await pass();
+    expect(model.overage()).toBeNull();
     expect(backend.calls("sendOutgoingText")).toEqual([]);
   });
 
-  test("works while the runtime is suspended, and the draft goes once it runs", async () => {
-    const { model, backend, messages, draft } = await open();
-    model.setText("Wake");
-    await model.flush();
-    backend.setRuntimePhase("suspended");
-    model.setText("Wake up");
-    model.send(true);
+  test("of a text too long that was typed just now is refused by the core, and it stays", async () => {
+    const { model } = await open();
+    const long = "x".repeat(maxMessageLength + 1);
+    model.setText(long);
+    expect(model.send(true)).toBe(true);
     await pass();
-    expect(backend.calls("sendOutgoingText")).toHaveLength(1);
-    backend.setRuntimePhase("running");
-    model.runtimeRunning();
-    await pass(saveDelay);
-    expect(await draft()).toBeNull();
-    await pass(10_000);
-    expect(messages().map(text)).toContain("Wake up");
+    expect(model.state().text).toBe(long);
+    expect(toasts.active()?.title).toBe("Message too long");
   });
 
   test("is the moment a new account is asked to allow notifications, once the core took it, and not when refused (#397)", async () => {
@@ -318,11 +279,16 @@ describe("sending", () => {
     stop();
   });
 
-  test("counts the text as it is sent", async () => {
+  test("counts the text as the core does, with the keys of who is mentioned", async () => {
     const { model } = await open();
-    model.setMembers([{ accountIdHex: "", npub: ben?.npub ?? "", displayName: "Ben" }]);
-    model.setText(`@Ben ${"x".repeat(maxMessageLength - 5)}`);
-    expect(model.overage()).toBe(60);
+    const member = model.state().members[0];
+    model.setText(`@${member?.displayName.slice(0, 1)}`);
+    model.pickMention({ accountIdHex: member?.accountIdHex ?? "", npub: "", displayName: "" });
+    await pass();
+    const named = model.state().text;
+    model.setText(`${named}${"x".repeat(maxMessageLength - named.length)}`);
+    await pass();
+    expect(model.overage()).toBe(`@${member?.npub} `.length - named.length);
   });
 });
 
@@ -351,6 +317,24 @@ describe("a send the core refuses", () => {
     await pass();
     expect(model.state().text).toBe("Long");
     expect(toasts.active()).toMatchObject({ title: "Message too long", message: "Shorten your message, then send again." });
+  });
+
+  test("that did not reach it is put back here, and the core is told", async () => {
+    const { model, backend, messages, draft } = await open();
+    const target = messages()[0]?.timeline.messageIdHex ?? null;
+    backend.fail("sendComposer", { code: "UserBlocked" });
+    model.setReply(target);
+    model.setText("Hello");
+    model.send(true);
+    expect(model.state().text).toBe("");
+    await pass(saveDelay);
+    expect(model.state()).toMatchObject({ text: "Hello", replyTo: target });
+    expect(toasts.active()?.title).toBe("Send failed");
+    expect(await draft()).toMatchObject({ content: "Hello", replyToMessageIdHex: target });
+    // The core shows it again from now on.
+    model.setText("Hello again");
+    await model.flush();
+    expect(model.state().text).toBe("Hello again");
   });
 
   test("leaves what was typed since", async () => {
@@ -385,6 +369,24 @@ describe("a draft that changed elsewhere", () => {
   });
 });
 
+describe("a change of the draft's attachments", () => {
+  test("gets the draft with what was typed saved, and the composer reads it again after", async () => {
+    const { model, backend } = await open();
+    model.setText("With a file");
+    const seen = await model.changeDraft(async (current) => {
+      expect(current.draft?.content).toBe("With a file");
+      // Nothing else changes the draft meanwhile.
+      model.setText("Later");
+      await pass(saveDelay * 2);
+      expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(1);
+      return current.revision;
+    });
+    expect(seen).toEqual(expect.any(String));
+    await pass(saveDelay);
+    expect(backend.calls("saveMessageDraftInputsIfRevision")).toHaveLength(2);
+  });
+});
+
 describe("a text another feature made (#1008, sendPreparedComposerText)", () => {
   const place = "https://maps.apple.com/?ll=1,2";
 
@@ -395,8 +397,9 @@ describe("a text another feature made (#1008, sendPreparedComposerText)", () => 
     model.setReply(target);
     await model.flush();
     expect(model.sendText(place, true)).toBe(true);
-    expect(backend.calls("sendOutgoingText").map(([, , sent, replyTo]) => [sent, replyTo])).toEqual([[place, target]]);
+    expect(model.state()).toMatchObject({ text: "Still typing", replyTo: null });
     await pass(saveDelay);
+    expect(backend.calls("sendOutgoingText").map(([, , sent, replyTo]) => [sent, replyTo])).toEqual([[place, target]]);
     expect(messages().at(-1)?.timeline.plaintext).toBe(place);
     expect(model.state()).toMatchObject({ text: "Still typing", replyTo: null });
     expect((await draft())?.content).toBe("Still typing");

@@ -34,6 +34,7 @@ async function open(title = "Weekend trip") {
   const conversation = createConversationWindow({ backend, scopeId, groupIdHex });
   conversation.start();
   const model = createComposer({ backend, scopeId, groupIdHex });
+  model.follow();
   await pass();
   const messages = () => conversation.state().window?.messages ?? [];
   const outgoing = createOutgoing(backend, scopeId, self);

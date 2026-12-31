@@ -10,23 +10,20 @@ import type {
   Backend,
   DraftAttachmentStaging,
   MediaUploadLimits,
-  OutgoingAttachment,
   SelectedMessageDraft,
   SelectedMessageDraftAttachment,
 } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { bytesSource, stageAttachment, type Transfer } from "../../../backend/uploads";
 import { attachmentRefusalText } from "../../../i18n/attachmentRefusal";
-import { presentError, t, userFacingError } from "../../../i18n";
+import { userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { sendQuality } from "../../media/quality";
 import { kindOf, type MediaKind } from "../../media/rules";
 import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia";
-import { type ComposerModel, newToken } from "../composer/model";
-import { sizeNotice } from "../composer/sizeLimit";
+import type { ComposerModel } from "../composer/model";
 import { admit, budgetCost, type Candidate, type RejectionReason } from "./admission";
 import { type ChosenFile, isChosen, releaseChosen } from "./chooseFiles";
-import type { OutgoingStore } from "./outgoing";
 
 /** What can be added: the web view's files, the phone picker's copies, and the files of a computer's open panel. */
 export type AddedFile = File | PickedFile | ChosenFile;
@@ -109,34 +106,12 @@ export async function clearedForAudio(
 export interface AttachOptions {
   backend: Backend;
   scopeId: string;
-  groupIdHex: string;
   composer: ComposerModel;
-  /** Where a media message goes at its Send (#1080). */
-  outgoing: OutgoingStore;
 }
 
 const empty: AttachState = { staging: [], rejections: [] };
 
-/** What the outbox keeps of a draft's attachment. */
-const outgoingAttachment = ({
-  id,
-  fileName,
-  mediaType,
-  plaintextSize,
-  dim,
-  thumbhash,
-  durationSeconds,
-}: SelectedMessageDraftAttachment): OutgoingAttachment => ({
-  id,
-  fileName,
-  mediaType,
-  plaintextSize,
-  dim: dim ?? null,
-  thumbhash: thumbhash ?? null,
-  durationSeconds: durationSeconds ?? null,
-});
-
-export function createAttachments({ backend, scopeId, groupIdHex, composer, outgoing }: AttachOptions) {
+export function createAttachments({ backend, scopeId, composer }: AttachOptions) {
   const { commands } = backend;
   let state = empty;
   const listeners = new Set<() => void>();
@@ -183,7 +158,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
     const name = nameOf(file, origin);
     try {
       const outcome = await composer.changeDraft(async (current) => {
-        if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
+        if (withdrawn.has(item.id)) return { type: "cancelled" } as DraftAttachmentStaging;
         // Sound takes the place of the earlier sound and of the text, whatever it comes from.
         const draft = item.kind === "audio" ? (await clearedForAudio(backend, scopeId, current)).draft : current;
         const request = {
@@ -201,8 +176,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
           changeStaging(item.id, { progress: fraction }),
         );
         transfers.set(item.id, transfer);
-        const answer: DraftAttachmentStaging = await transfer.done;
-        return { draft: answer.type === "staged" ? (answer.draft as SelectedMessageDraft) : draft, value: answer };
+        return transfer.done;
       });
       if (outcome.type === "refused") {
         set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: attachmentRefusalText(outcome.refusal) })] });
@@ -313,8 +287,8 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
         return;
       }
       try {
-        await composer.changeDraft(async (current) => {
-          const draft = await unwrap(
+        await composer.changeDraft((current) =>
+          unwrap(
             commands.saveMessageDraftInputsIfRevision(
               scopeId,
               current.revision,
@@ -322,9 +296,8 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
               current.draft?.replyToMessageIdHex ?? null,
               [{ type: "removed", id }],
             ),
-          );
-          return { draft, value: undefined };
-        });
+          ),
+        );
       } catch (error) {
         toasts.error({ title: userFacingError(error) });
       }
@@ -345,50 +318,13 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
 
     /**
      * Sends the draft's attachments with the text and the answer, at once (#1080, ComposerModel.stage): the composer is empty
-     * and the message is in the conversation as sending when this returns true. The back end copies the attachments out of the
-     * draft and uploads and sends them behind the screen (`sendDraftMedia`); the conversation follows it there. Should the back
-     * end not take it, everything is in the composer again.
+     * and the core shows the message in the conversation as sending when this returns true. The core uploads and sends them
+     * behind the screen; should it not take the message, everything is in the composer again.
      */
     send(canSend: boolean, onSent?: () => void): boolean {
-      if (!canSend || !this.canSend() || composer.state().draft === "loading") return false;
-      if (composer.overage() !== null) {
-        toasts.error(sizeNotice(t));
-        return false;
-      }
-      const attachments = composer.state().attachments;
-      const ids = attachments.map(({ id }) => id);
-      const id = crypto.randomUUID();
-      const clientToken = newToken();
-      const taken = composer.takeForMedia(ids);
-      outgoing.begin({
-        id,
-        groupIdHex,
-        clientToken,
-        text: taken.text,
-        replyToMessageIdHex: taken.replyTo,
-        attachments: attachments.map(outgoingAttachment),
-      });
+      if (!this.canSend() || !composer.send(canSend)) return false;
       set({ rejections: [] });
       onSent?.();
-      const run = async () => {
-        try {
-          const sent = await composer.changeDraft(async (current) => {
-            // The message is what the composer had at the Send, whatever was saved of it.
-            const draft = await unwrap(
-              commands.saveMessageDraftInputsIfRevision(scopeId, current.revision, taken.text, taken.replyTo, []),
-            );
-            const answer = await unwrap(commands.sendDraftMedia(scopeId, draft.revision, ids, id, clientToken));
-            return { draft: answer.draft, value: answer.outgoing };
-          });
-          outgoing.answered(sent);
-          composer.resave();
-        } catch (error) {
-          outgoing.abandon(id);
-          composer.giveBack(taken, ids);
-          toasts.error(presentError(t("composer.send-failed"), error));
-        }
-      };
-      void run();
       return true;
     },
   };
