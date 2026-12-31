@@ -352,12 +352,23 @@ export const commands = {
 	/**  Reads and checks the stored picture of an installed emoji, for the web view. Never the network. */
 	readInstalledCustomEmoji: (scopeId: U64Text, coordinate: string, shortcode: string, options?: InvokeOptions) => typedError<InstalledCustomEmojiAsset_Serialize, OpenError>(__TAURI_INVOKE("read_installed_custom_emoji", { scopeId, coordinate, shortcode }, options)),
 	/**
-	 *  Sends attachments of a message of `sourceGroupIdHex` into `destinationGroupIdHex` as one new message, with `caption` under
-	 *  them: the bytes kept on this device, encrypted again for that chat. 1 to 10 attachments, 50 MiB together. One that is not
-	 *  kept here is refused (`invalidMediaReference`), and nothing is sent. `clientToken` is new for each message; MDK refuses a
-	 *  token it took before (`runtime`), and `localSendStatus` answers what that one sent. Answers once MDK stored the message.
+	 *  The chats a forward can go to, in the order of the list: those where the user can write, the open one too, and no
+	 *  chat of two with somebody the user blocked. Fails as a whole.
 	 */
-	forwardAttachments: (scopeId: U64Text, sourceGroupIdHex: string, attachments: ForwardedAttachment_Deserialize[], destinationGroupIdHex: string, caption: string | null, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("forward_attachments", { scopeId, sourceGroupIdHex, attachments, destinationGroupIdHex, caption, clientToken }, options)),
+	forwardDestinations: (scopeId: U64Text, options?: InvokeOptions) => typedError<PresentedChatRow_Serialize[], OpenError>(__TAURI_INVOKE("forward_destinations", { scopeId }, options)),
+	/**
+	 *  Prepares a forward of `messages` of `groupIdHex`, as the window shows them, in their order: the first 30. Every
+	 *  attachment that is not kept here is downloaded first; what cannot be had, or makes a message carry more than 50 MiB,
+	 *  is named in `unavailable` and left out. Answers once every attachment is kept or cannot be had; nothing is sent.
+	 */
+	prepareForward: (scopeId: U64Text, groupIdHex: string, messages: ForwardSource_Deserialize[], options?: InvokeOptions) => typedError<PreparedForward, OpenError>(__TAURI_INVOKE("prepare_forward", { scopeId, groupIdHex, messages }, options)),
+	/**
+	 *  Sends a prepared forward to each of `destinations`, five at most, one after the other: text as text, attachments with
+	 *  the text as their caption, the bytes kept here encrypted again for that chat. A chat stops at its first failure; the
+	 *  others go on. Sent again, what already went into a chat is not sent twice. The forward is kept while the account is,
+	 *  unless the account prepared many after it (`invalidMediaReference`).
+	 */
+	sendForward: (scopeId: U64Text, forwardId: U64Text, destinations: string[], options?: InvokeOptions) => typedError<ForwardResult, OpenError>(__TAURI_INVOKE("send_forward", { scopeId, forwardId, destinations }, options)),
 	/**
 	 *  Asks to leave. An admin may have to step down first (`AdminCannotSelfRemove`). The request outlives the app: when this
 	 *  fails, read the group before another attempt.
@@ -5129,34 +5140,58 @@ export type FollowAvailability_Serialize = {
 	source: FollowAvailabilitySource,
 };
 
-/**
- *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
- *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
- */
-export type ForwardedAttachment = ForwardedAttachment_Serialize | ForwardedAttachment_Deserialize;
+/**  How a forward went: the chats that have everything, and those that do not, each in the order they were given. */
+export type ForwardResult = {
+	succeeded: string[],
+	failed: string[],
+};
 
-/**
- *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
- *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
- */
-export type ForwardedAttachment_Deserialize = {
-	target: AttachmentLocalTarget,
+/**  A message to forward, as the window shows it. */
+export type ForwardSource = ForwardSource_Serialize | ForwardSource_Deserialize;
+
+/**  An attachment of a message to forward, as the window shows it. */
+export type ForwardSourceMedia = ForwardSourceMedia_Serialize | ForwardSourceMedia_Deserialize;
+
+/**  An attachment of a message to forward, as the window shows it. */
+export type ForwardSourceMedia_Deserialize = {
+	attachmentIndex: number,
 	fileName: string,
 	mediaType: string,
 	dim?: string | null,
 	thumbhash?: string | null,
 };
 
-/**
- *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
- *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
- */
-export type ForwardedAttachment_Serialize = {
-	target: AttachmentLocalTarget,
+/**  An attachment of a message to forward, as the window shows it. */
+export type ForwardSourceMedia_Serialize = {
+	attachmentIndex: number,
 	fileName: string,
 	mediaType: string,
 	dim: string | null,
 	thumbhash: string | null,
+};
+
+/**  A message to forward, as the window shows it. */
+export type ForwardSource_Deserialize = {
+	messageIdHex: string,
+	/**  None while MDK does not know the message: its attachments cannot be had. */
+	sourceMessageIdHex?: string | null,
+	text: string,
+	/**  All its attachments, in their order; `null` for one MDK rejected. */
+	media: (ForwardSourceMedia_Deserialize | null)[],
+	/**  The places in `media` of the pictures of custom emoji drawn in its text. They are not forwarded. */
+	emojiPictures: number[],
+};
+
+/**  A message to forward, as the window shows it. */
+export type ForwardSource_Serialize = {
+	messageIdHex: string,
+	/**  None while MDK does not know the message: its attachments cannot be had. */
+	sourceMessageIdHex: string | null,
+	text: string,
+	/**  All its attachments, in their order; `null` for one MDK rejected. */
+	media: (ForwardSourceMedia_Serialize | null)[],
+	/**  The places in `media` of the pictures of custom emoji drawn in its text. They are not forwarded. */
+	emojiPictures: number[],
 };
 
 /**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */
@@ -8221,6 +8256,19 @@ export type PreferencesErrorCode =
 
 export type PreferencesFailure = {
 	code: PreferencesErrorCode,
+};
+
+/**  A prepared forward. */
+export type PreparedForward = {
+	/**  What `sendForward` sends. */
+	forwardId: U64Text,
+	/**
+	 *  The names of the files that cannot be had, in their order; `null` for one without a name. Show them before anything
+	 *  is sent: they are never left out silently.
+	 */
+	unavailable: (string | null)[],
+	/**  Whether anything is left to send without them. */
+	sendable: boolean,
 };
 
 export type PresentationResolution = "cached" | "lastKnown" | "fallback";

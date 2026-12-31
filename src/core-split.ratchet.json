@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 15814,
+  "fakeLines": 15925,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -402,10 +402,6 @@
     [
       "src/features/conversation/forward/rules.ts",
       "maxDestinationCount"
-    ],
-    [
-      "src/features/conversation/forward/rules.ts",
-      "maxForwardedBytes"
     ],
     [
       "src/features/search/engine.ts",

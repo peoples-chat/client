@@ -6,10 +6,13 @@ app does (`whitenoise-mac/Features/Forwarding/`, `Core/MessageForwarding.swift`)
 
 | File | What it holds |
 | --- | --- |
-| `src/features/conversation/forward/rules.ts` | What can be forwarded, to which chats, the limits, the question about missing files |
-| `src/features/conversation/forward/model.ts` | The chats offered, what is sent (the plan), sending it |
+| `src/features/conversation/forward/rules.ts` | What can be forwarded, what the core is given of a message, searching and choosing the chats, the question about missing files |
+| `src/features/conversation/forward/model.ts` | The core's commands, the names of missing files |
 | `src/features/conversation/forward/ForwardSheet.tsx` | The "Forward To" sheet |
-| `core/crates/domain/src/api/forward.rs`, `core/crates/domain/src/conversation/forward/` | `forwardAttachments` |
+| `core/crates/domain/src/conversation/forward/plan.rs` | What a forward sends, the 30 messages, the tokens, sending it to each chat |
+| `core/crates/domain/src/conversation/forward/destinations.rs` | The chats a forward can go to |
+| `core/crates/domain/src/conversation/forward/mod.rs` | Sending attachments again into another chat |
+| `core/crates/domain/src/api/forward.rs` | `forwardDestinations`, `prepareForward`, `sendForward` |
 
 The message actions ([message-actions.md](message-actions.md)) open it: Forward in a message's menu, after Reply, and "Forward
 selected messages" in the selection bar, which ends the selection.
@@ -34,28 +37,30 @@ selected messages" in the selection bar, which ends the selection.
   token for as long as the sheet is open, so sending again does not repeat what went. A call that failed but that MDK took (by
   `localSendStatus`) counts as sent. The sheet cannot be closed while it sends; closing it while files are fetched stops that.
 
-## `forwardAttachments`
+## The commands
 
-`forwardAttachments(scopeId, sourceGroupIdHex, attachments, destinationGroupIdHex, caption, clientToken)` answers a
-`LocalSendAcceptance` or an `OpenError`.
+- `forwardDestinations(scopeId)` answers the chats a forward can go to, as `PresentedChatRow`s in the order of the list, or an
+  `OpenError` for the whole.
+- `prepareForward(scopeId, groupIdHex, messages)` takes a `ForwardSource` for each message, as the window shows it: its ids,
+  its text, its attachments (`null` for a rejected one) and the places of its custom emoji pictures. It answers a
+  `PreparedForward` once every attachment is kept or cannot be had: `forwardId`, the names of the files that cannot be had
+  (`null` for one without a name, which the sheet calls "Attachment"), and whether anything is left to send. Nothing is sent.
+  The sheet stops waiting when it is closed; the downloads go on.
+- `sendForward(scopeId, forwardId, destinations)` sends it to at most five chats and answers a `ForwardResult`: the chats
+  that have everything, and those that do not. The account keeps its last eight forwards; an older one, or more than five
+  chats, is `InvalidMediaReference`, and the sheet counts every chat as failed.
 
-A reference cannot be copied to another chat: its key is the group's. So Rust reads the bytes this device keeps of each
+A reference cannot be copied to another chat: its key is the group's. So the core reads the bytes this device keeps of each
 attachment (`attachment_local_assets`, `read_attachment_asset`) and has MDK upload and send them into the other chat
-(`upload_media_with_client_token`, `send: true`), encrypted for it, as one message with `caption` (none when blank).
-
-- `attachments` are 1 to 10 `ForwardedAttachment`s: `target` (an `AttachmentLocalTarget` of the source chat), `fileName`,
-  `mediaType`, `dim`, `thumbhash`, as the timeline's reference has them, so the copy is laid out as the original is.
-- One that is not kept here, or more than 50 MiB together, is `InvalidMediaReference`, and nothing is sent. The front end has
-  them downloaded before (above).
-- The same token sends nothing again: MDK refuses it (`Runtime`), and `localSendStatus` answers what that token sent. The
-  front end asks it after every failed call, so a forward sent again after a failure does not repeat what went.
-- No text, name or key of a message is logged: `ForwardedAttachment`'s `Debug` shows nothing.
-
-Text goes with `sendTextWithClientToken` ([messages.md](messages.md)).
+(`upload_media_with_client_token`, `send: true`), encrypted for it, as one message with the text as its caption (none when
+blank), the name, type, size and placeholder as the original has them. Text goes as `sendTextWithClientToken` sends it
+([messages.md](messages.md)). The same token sends nothing again: MDK refuses it, and the core asks `local_send_status` what
+it sent after every failed send. No text, name or key of a message is logged: the `Debug` of the forward's types shows nothing.
 
 ## Tests
 
-- Rust: `core/crates/domain/src/conversation/forward/` (limits, captions, nothing logged) and `core/crates/domain/src/api/forward_tests.rs`, over a real runtime with a
-  relay and a media server in the process.
-- Front end: `rules.test.ts`, `model.test.ts`, `ForwardSheet.test.tsx` with the fake (`forwardAttachments` in `src/backend/fake/areas/messages.ts`), and
+- Rust: `core/crates/domain/src/conversation/forward/` (the plan, the limits, the tokens, sending to each chat, the chats
+  offered, captions, nothing logged) and `core/crates/domain/src/api/forward_tests.rs`, over a real runtime with a relay and a
+  media server in the process.
+- Front end: `rules.test.ts`, `model.test.ts`, `ForwardSheet.test.tsx` with the fake (`src/backend/fake/areas/forward.ts`), and
   `tests/browser/forward.spec.ts` at both widths in light and dark (screenshots in `evidence/915/`).

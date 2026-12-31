@@ -9,7 +9,10 @@ use marmot_app::{MediaUploadAttachmentRequest, MediaUploadRequest};
 use super::{attachments::MediaServer, *};
 use crate::{
     api::{
-        forward::forward_attachments,
+        forward::{
+            ForwardSource, ForwardSourceMedia, forward_attachments, forward_destinations,
+            prepare_forward, send_forward,
+        },
         media_read::{
             attachment_history_page, attachment_local_assets, attachment_transfer_snapshot,
         },
@@ -261,4 +264,79 @@ async fn one_to_ten_attachments_are_forwarded() {
         )
         .await;
     assert_eq!(code(many.expect_err("refused")), "InvalidMediaReference");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prepared_forward_goes_into_the_other_chat_once() {
+    let (_server, kit) = MediaServer::kit().await;
+    let other = kit.second_group().await;
+    let other_hex = hex::encode(other.as_slice());
+    let offered = forward_destinations(kit.core(), kit.id())
+        .await
+        .expect("the chats");
+    let offered: Vec<_> = offered
+        .iter()
+        .map(|chat| chat.row.group_id_hex.as_str())
+        .collect();
+    assert!(offered.contains(&other_hex.as_str()), "{offered:?}");
+    assert!(
+        offered.contains(&kit.group_hex().as_str()),
+        "the open chat too"
+    );
+
+    let source = kit.sent_picture().await;
+    let message = ForwardSource {
+        message_id_hex: source.message_id_hex.clone(),
+        source_message_id_hex: Some(source.source_message_id_hex.clone()),
+        text: " Look ".to_owned(),
+        media: vec![
+            Some(ForwardSourceMedia {
+                attachment_index: 0,
+                file_name: "photo.png".to_owned(),
+                media_type: "image/png".to_owned(),
+                dim: Some("4x3".to_owned()),
+                thumbhash: None,
+            }),
+            None,
+        ],
+        emoji_pictures: vec![],
+    };
+    let prepared = prepare_forward(kit.core(), kit.id(), kit.group_hex(), vec![message])
+        .await
+        .expect("prepared");
+    assert_eq!(prepared.unavailable, [None], "the rejected one");
+    assert!(prepared.sendable);
+
+    let to = vec![other_hex.clone()];
+    let sent = send_forward(kit.core(), kit.id(), prepared.forward_id, to.clone());
+    assert_eq!(sent.await.expect("sent").succeeded, to);
+    // Sent again, nothing goes twice.
+    let again = send_forward(kit.core(), kit.id(), prepared.forward_id, to.clone());
+    assert_eq!(again.await.expect("sent again").succeeded, to);
+    let lease = kit.owner.lease().expect("lease");
+    let account = &kit.scope.account().account_ref;
+    let query = marmot_app::AppMessageQuery {
+        group_id_hex: Some(other_hex.clone()),
+        kinds: None,
+        limit: Some(10),
+    };
+    let records = lease
+        .runtime
+        .messages_with_query(account, query)
+        .expect("the messages");
+    let copies: Vec<_> = records
+        .iter()
+        .filter(|record| record.plaintext == "Look")
+        .collect();
+    assert_eq!(copies.len(), 1, "one copy, with the caption trimmed");
+    drop(lease);
+
+    let unknown = send_forward(kit.core(), kit.id(), U64Text(999), to).await;
+    assert_eq!(code(unknown.expect_err("refused")), "InvalidMediaReference");
+    let many = vec![other_hex; 6];
+    let too_many = send_forward(kit.core(), kit.id(), prepared.forward_id, many).await;
+    assert_eq!(
+        code(too_many.expect_err("refused")),
+        "InvalidMediaReference"
+    );
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-macTests/ForwardingTests.swift (what is fetched, what is sent through
 // the destination's attachment send, how unavailable files are reported before anything goes out) and the forwarding of
-// whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (each chat on its own), with the fake back end.
+// whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (each chat on its own), with the fake back end, which
+// plans and sends as the core does (core/crates/domain/src/conversation/forward/plan_tests.rs tests the core's).
 import { afterEach, describe, expect, it } from "vitest";
 import type { TimelineMessageRecord } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
@@ -10,7 +11,7 @@ import { seedChats } from "../../../backend/fake/chats";
 import type { FakeEvent } from "../../../backend/fake/conversations";
 import { t } from "../../../i18n";
 import { ana, fakeReference, self, withMedia } from "../../media/fixtures";
-import { loadDestinations, makePlan, sendPlan, tokenBook } from "./model";
+import { loadDestinations, makePlan, sendPlan } from "./model";
 
 const idOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 const source = idOf("Book club");
@@ -33,10 +34,9 @@ async function messagesOf(scopeId: string, groupIdHex: string) {
 
 const text = (plaintext: string) => withMedia(ana, plaintext);
 const titles = (rows: { row: { title: string } }[]) => rows.map(({ row }) => row.title);
-const counter = () => {
-  let made = 0;
-  return () => `token-${(made += 1)}`;
-};
+/** What the user sent into a chat, newest last. */
+const sentInto = async (scopeId: string, groupIdHex: string) =>
+  (await messagesOf(scopeId, groupIdHex)).filter(({ sender }) => sender === self);
 
 describe("the chats offered", () => {
   it("are those of the list where the user can write, the open one too", async () => {
@@ -57,33 +57,31 @@ describe("the chats offered", () => {
 
   it("fail to load as a whole", async () => {
     const { scopeId } = await start();
-    backend.fail("chatListIds", { code: "ChatPresentationNotReady" });
+    backend.fail("forwardDestinations", { code: "ChatPresentationNotReady" });
     await expect(loadDestinations(backend, scopeId)).rejects.toThrow();
   });
 });
 
 describe("what a forward sends", () => {
-  it("is fetched first: text as it is, every attachment that can be had, downloaded if it is not kept", async () => {
+  it("is fetched first: every attachment that can be had, downloaded if it is not kept", async () => {
     const { scopeId, rows } = await start([
       text("  Hello  "),
       withMedia(ana, "Look", fakeReference("photo.jpg", "image/jpeg", { dim: "640x480", thumbhash: "thumb" })),
       withMedia(ana, "", fakeReference("notes.pdf", "application/pdf"), fakeReference("memo.m4a", "audio/mp4")),
     ]);
     const plan = await makePlan(backend, scopeId, source, rows, t);
-    expect(plan.unavailable).toEqual([]);
-    expect(plan.messages.map(({ text: said }) => said)).toEqual(["Hello", "Look", ""]);
-    const [, photo, files] = plan.messages;
-    expect(photo?.attachments).toEqual([
-      {
-        target: { messageIdHex: rows[1]?.messageIdHex, sourceMessageIdHex: rows[1]?.messageIdHex, attachmentIndex: 0 },
-        fileName: "photo.jpg",
-        mediaType: "image/jpeg",
-        dim: "640x480",
-        thumbhash: "thumb",
-      },
-    ]);
-    expect(files?.attachments.map(({ fileName }) => fileName)).toEqual(["notes.pdf", "memo.m4a"]);
+    expect(plan).toMatchObject({ unavailable: [], sendable: true });
     expect(backend.calls("requestExplicitAttachment")).toHaveLength(3);
+    // What the core is given of each message: what the window shows of it.
+    const [, from, sources] = backend.calls("prepareForward")[0] ?? [];
+    expect(from).toBe(source);
+    expect(sources?.[1]).toEqual({
+      messageIdHex: rows[1]?.messageIdHex,
+      sourceMessageIdHex: rows[1]?.messageIdHex,
+      text: "Look",
+      media: [{ attachmentIndex: 0, fileName: "photo.jpg", mediaType: "image/jpeg", dim: "640x480", thumbhash: "thumb" }],
+      emojiPictures: [],
+    });
   });
 
   it("names what cannot be had, and keeps a caption whose files are all gone", async () => {
@@ -96,11 +94,20 @@ describe("what a forward sends", () => {
     backend.setAttachment(source, { messageIdHex: first?.messageIdHex ?? "", sourceMessageIdHex: first?.messageIdHex ?? "", attachmentIndex: 0 }, { state: "unavailable" });
     backend.setAttachment(source, { messageIdHex: third?.messageIdHex ?? "", sourceMessageIdHex: third?.messageIdHex ?? "", attachmentIndex: 1 }, { state: "unavailable" });
     const plan = await makePlan(backend, scopeId, source, rows, t);
-    expect(plan.unavailable).toEqual(["gone.jpg", "Attachment", "missing.pdf"]);
-    expect(plan.messages).toEqual([
-      { text: "Caption", attachments: [] },
-      { text: "Both", attachments: [expect.objectContaining({ fileName: "clip.mov" })] },
+    expect(plan).toMatchObject({ unavailable: ["gone.jpg", "Attachment", "missing.pdf"], sendable: true });
+    await sendPlan(backend, scopeId, plan, [weekend]);
+    const there = (await sentInto(scopeId, weekend)).slice(-2);
+    expect(there.map(({ plaintext, media }) => [plaintext, media.length])).toEqual([
+      ["Caption", 0],
+      ["Both", 1],
     ]);
+  });
+
+  it("has nothing to send when nothing can be had", async () => {
+    const { scopeId, rows } = await start([withMedia(ana, "", fakeReference("gone.jpg", "image/jpeg"))]);
+    const [row] = rows;
+    backend.setAttachment(source, { messageIdHex: row?.messageIdHex ?? "", sourceMessageIdHex: row?.messageIdHex ?? "", attachmentIndex: 0 }, { state: "unavailable" });
+    expect(await makePlan(backend, scopeId, source, rows, t)).toMatchObject({ unavailable: ["gone.jpg"], sendable: false });
   });
 
   it("stops when the sheet is closed", async () => {
@@ -115,17 +122,12 @@ describe("sending a forward", () => {
   it("sends each message to each chat in order, text as text and files with their caption", async () => {
     const { scopeId, rows } = await start([text("First"), withMedia(ana, "Look", fakeReference("photo.jpg", "image/jpeg", { dim: "4x3" }))]);
     const plan = await makePlan(backend, scopeId, source, rows, t);
-    const result = await sendPlan(backend, scopeId, source, plan, [weekend, neighbours], tokenBook(counter()));
+    const result = await sendPlan(backend, scopeId, plan, [weekend, neighbours]);
     expect(result).toEqual({ succeeded: [weekend, neighbours], failed: [] });
 
     expect(backend.calls("sendTextWithClientToken").map(([, group, said]) => [group, said])).toEqual([
       [weekend, "First"],
       [neighbours, "First"],
-    ]);
-    const forwarded = backend.calls("forwardAttachments");
-    expect(forwarded.map(([, from, attachments, to, caption]) => [from, attachments.length, to, caption])).toEqual([
-      [source, 1, weekend, "Look"],
-      [source, 1, neighbours, "Look"],
     ]);
     const there = (await messagesOf(scopeId, weekend)).slice(-2);
     expect(there.map(({ plaintext, sender }) => [plaintext, sender])).toEqual([
@@ -141,22 +143,22 @@ describe("sending a forward", () => {
   it("sends an attachment alone without a caption", async () => {
     const { scopeId, rows } = await start([withMedia(ana, "", fakeReference("photo.jpg", "image/jpeg"))]);
     const plan = await makePlan(backend, scopeId, source, rows, t);
-    await sendPlan(backend, scopeId, source, plan, [weekend], tokenBook(counter()));
-    expect(backend.calls("forwardAttachments")[0]?.[4]).toBeNull();
+    await sendPlan(backend, scopeId, plan, [weekend]);
+    const [alone] = (await sentInto(scopeId, weekend)).slice(-1);
+    expect([alone?.plaintext, alone?.media.length]).toEqual(["", 1]);
     expect(backend.calls("sendTextWithClientToken")).toHaveLength(0);
   });
 
   it("goes on with the other chats when one fails, and does not send twice what went when sent again", async () => {
     const { scopeId, rows } = await start([text("One"), text("Two")]);
     const plan = await makePlan(backend, scopeId, source, rows, t);
-    const tokens = tokenBook(counter());
     backend.fail("sendTextWithClientToken", { code: "Runtime", details: "PRIVATE" }, 1);
     // The first chat fails at "One", and stops there; the second has both.
-    const result = await sendPlan(backend, scopeId, source, plan, [weekend, neighbours], tokens);
+    const result = await sendPlan(backend, scopeId, plan, [weekend, neighbours]);
     expect(result).toEqual({ succeeded: [neighbours], failed: [weekend] });
     expect((await messagesOf(scopeId, neighbours)).slice(-2).map(({ plaintext }) => plaintext)).toEqual(["One", "Two"]);
 
-    const again = await sendPlan(backend, scopeId, source, plan, [weekend], tokens);
+    const again = await sendPlan(backend, scopeId, plan, [weekend]);
     expect(again).toEqual({ succeeded: [weekend], failed: [] });
     const sent = (await messagesOf(scopeId, weekend)).filter(({ sender }) => sender === self).map(({ plaintext }) => plaintext);
     expect(sent.slice(-2)).toEqual(["One", "Two"]);
@@ -171,7 +173,7 @@ describe("sending a forward", () => {
       await real(...args);
       throw new Error("cut off");
     };
-    expect(await sendPlan(backend, scopeId, source, plan, [weekend], tokenBook(counter()))).toEqual({ succeeded: [weekend], failed: [] });
+    expect(await sendPlan(backend, scopeId, plan, [weekend])).toEqual({ succeeded: [weekend], failed: [] });
   });
 
   it("fails a chat whose attachment is no longer kept", async () => {
@@ -179,13 +181,13 @@ describe("sending a forward", () => {
     const plan = await makePlan(backend, scopeId, source, rows, t);
     const row = rows[0];
     backend.setAttachment(source, { messageIdHex: row?.messageIdHex ?? "", sourceMessageIdHex: row?.messageIdHex ?? "", attachmentIndex: 0 }, { state: "unavailable" });
-    expect(await sendPlan(backend, scopeId, source, plan, [weekend], tokenBook(counter()))).toEqual({ succeeded: [], failed: [weekend] });
+    expect(await sendPlan(backend, scopeId, plan, [weekend])).toEqual({ succeeded: [], failed: [weekend] });
   });
-});
 
-describe("the tokens", () => {
-  it("are one per message and chat, the same when asked again", () => {
-    const tokenOf = tokenBook(counter());
-    expect([tokenOf("a", 0), tokenOf("a", 1), tokenOf("b", 0), tokenOf("a", 0)]).toEqual(["token-1", "token-2", "token-3", "token-1"]);
+  it("fails every chat when the core refuses the forward as a whole", async () => {
+    const { scopeId, rows } = await start([text("Hi")]);
+    const plan = await makePlan(backend, scopeId, source, rows, t);
+    backend.fail("sendForward", { code: "InvalidMediaReference", details: "the forward is no longer prepared" });
+    expect(await sendPlan(backend, scopeId, plan, [weekend, neighbours])).toEqual({ succeeded: [], failed: [weekend, neighbours] });
   });
 });

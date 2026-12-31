@@ -57,7 +57,7 @@ export interface AttachmentSource {
 }
 
 /** Stops waiting when `signal` aborts; what the core does goes on. */
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+export function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
   signal.throwIfAborted();
   return new Promise<T>((resolve, reject) => {

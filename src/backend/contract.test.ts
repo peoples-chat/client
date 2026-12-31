@@ -48,6 +48,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["requestAutomaticAttachment", "requestExplicitAttachment", "downloadAttachmentAgain", "openAttachmentTransfers"],
   },
   {
+    why: "#756 (core split P4.12d): the core sends a forward's text and asks what a send that failed did (sendForward, conversation/forward/plan.rs)",
+    names: ["sendTextWithClientToken", "localSendStatus"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

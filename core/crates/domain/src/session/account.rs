@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use super::Around;
 use crate::{
     calls::CallSlot,
-    conversation::{composer::mdk::Composers, read_marker::ReadMarks},
+    conversation::{composer::mdk::Composers, forward::plan::Forwards, read_marker::ReadMarks},
     emoji::{installs::EmojiInstalls, library::LibrarySlot},
     ipc::{U64Text, redact},
     media::{read::ScopeAttachments, write::outbox::OutboxSlot},
@@ -66,6 +66,8 @@ pub struct AccountScope {
     outbox: OutboxSlot,
     /// What is written in each chat. See conversation/composer/.
     composers: Composers,
+    /// The forwards the account prepared. See conversation/forward/plan.rs.
+    forwards: Forwards,
     /// How far the account read in each chat. See conversation/read_marker.rs.
     read_marks: Arc<ReadMarks>,
     /// The account's radio path, once something asked for it. See api/radio.rs.
@@ -113,6 +115,7 @@ impl AccountScope {
             attachments: ScopeAttachments::default(),
             outbox: OutboxSlot::default(),
             composers: Composers::default(),
+            forwards: Forwards::default(),
             read_marks: Arc::default(),
             radio: RadioSlot::default(),
             calls: CallSlot::default(),
@@ -158,6 +161,10 @@ impl AccountScope {
 
     pub fn composers(&self) -> &Composers {
         &self.composers
+    }
+
+    pub fn forwards(&self) -> &Forwards {
+        &self.forwards
     }
 
     pub fn read_marks(&self) -> &Arc<ReadMarks> {

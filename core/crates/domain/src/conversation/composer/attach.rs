@@ -79,8 +79,8 @@ fn random_bytes() -> [u8; 16] {
     bytes
 }
 
-/// An attachment's name in the draft: a random UUID, as White Noise makes them.
-pub(super) fn new_uuid() -> String {
+/// An attachment's name in the draft, and a forward's client token: a random UUID, as White Noise makes them.
+pub(crate) fn new_uuid() -> String {
     let mut bytes = random_bytes();
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
