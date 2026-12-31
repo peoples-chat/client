@@ -1237,6 +1237,14 @@ export const commands = {
 	 */
 	pollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, afterVotedAt: number | null, afterVoterAccountIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<PollVotePage, OpenError>(__TAURI_INVOKE("poll_votes", { scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit }, options)),
 	/**
+	 *  Who voted for what in a poll, as the votes sheet shows it: every option and who chose it, with who the account
+	 *  blocked marked, a page of 50 at a time. Read again from the start, as many as there were, when MDK says the chat
+	 *  changed and when the runtime runs again. `poll` is null once the poll is deleted or is none.
+	 */
+	openPollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PollVotes_Serialize>, OpenError>(__TAURI_INVOKE("open_poll_votes", { scopeId, groupIdHex, pollEventIdHex, channel }, options)),
+	/**  The next page of an open votes sheet, or, after a read failed, that read again. Nothing while there is no more. */
+	morePollVotes: (subId: U64Text, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("more_poll_votes", { subId }, options)),
+	/**
 	 *  The radio this device sends with, or the paired one while the app opens it again, whether this device can pair one,
 	 *  whether the radio's address is shared, the airtime the app used in the last hour of what it may, and what it sent on
 	 *  air in the last two days.
@@ -7995,6 +8003,45 @@ export type PollVotePage = {
 	hasMoreAfter: boolean,
 };
 
+/**  What the sheet shows. */
+export type PollVotes = PollVotes_Serialize | PollVotes_Deserialize;
+
+/**  What the sheet shows. */
+export type PollVotes_Deserialize = {
+	/**  None until it was read, and once it is gone. */
+	poll?: PollProjection_Deserialize | null,
+	/**  The poll was deleted, or is none. */
+	gone: boolean,
+	/**  Every option, also those nobody chose. */
+	groups: VoteGroup[],
+	/**  How many of those who voted were read. */
+	voters: number,
+	hasMoreAfter: boolean,
+	loading: boolean,
+	/**  The last read failed: what was read before stays, and `morePollVotes` tries it again. */
+	failed: boolean,
+	/**  A first page came: no votes means that there are none. */
+	hasLoaded: boolean,
+};
+
+/**  What the sheet shows. */
+export type PollVotes_Serialize = {
+	/**  None until it was read, and once it is gone. */
+	poll: PollProjection_Serialize | null,
+	/**  The poll was deleted, or is none. */
+	gone: boolean,
+	/**  Every option, also those nobody chose. */
+	groups: VoteGroup[],
+	/**  How many of those who voted were read. */
+	voters: number,
+	hasMoreAfter: boolean,
+	loading: boolean,
+	/**  The last read failed: what was read before stays, and `morePollVotes` tries it again. */
+	failed: boolean,
+	/**  A first page came: no votes means that there are none. */
+	hasLoaded: boolean,
+};
+
 /**  What the suggestion does with the transmit power: never a contact's or a community's. */
 export type PowerView = 
 /**  The radio's own. */
@@ -10215,6 +10262,20 @@ export type UserSearchState_Serialize = {
 export type VisibleChat = {
 	accountRef: string,
 	groupIdHex: string,
+};
+
+/**  An option and who voted for it, in MDK's order. Who chose several is under each. */
+export type VoteGroup = {
+	option: PollOptionResult,
+	voters: Voter[],
+};
+
+/**  Somebody who voted for an option. */
+export type Voter = {
+	accountIdHex: string,
+	votedAt: number,
+	/**  The account blocked them. They stay: the tally counts them. */
+	blocked: boolean,
 };
 
 /**  One notification with its English words, for a caller that has no translation. */

@@ -9,14 +9,13 @@
 | `PollComposer.tsx` | A new poll |
 | `PollVotesSheet.tsx` | Who voted for what |
 | `model.ts` | Asking, and votes that are on their way |
-| `votes.ts` | The votes, a page at a time |
 | `rules.ts` | What a poll shows and takes, without a screen |
 | `fixtures.ts` | Polls of every kind, for tests |
 
 ## Using it
 
 ```tsx
-const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked, onSent: () => timeline.current?.showLatest() });
+const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, onSent: () => timeline.current?.showLatest() });
 const acting = useActing({ …, extraActions: polls.extraActions });
 <Message … parts={{ poll: polls.part }} />
 <Composer … leading={<PollButton polls={polls} />} />
@@ -25,7 +24,6 @@ const acting = useActing({ …, extraActions: polls.extraActions });
 
 - In the app the menu of attachments has the entry, in place of the button: `polls.openComposer`, where `polls.canCreate`
   (`src/features/conversation/Conversation.tsx`). There View Votes is in one menu with the safety actions.
-- `blocked` is `useSafety`'s: the keys of who is blocked, in lower case.
 - `tests/browser/polls/polls.tsx` puts the polls together alone, with the button.
 
 ## Rules
@@ -42,4 +40,4 @@ const acting = useActing({ …, extraActions: polls.extraActions });
   the second after the account's last send to the group (`messages/order.rs`, as messages do): a vote changed at once
   counted half of the time, and its spinner stayed (#1037).
 - There is no voting where nothing can be written, nor in a poll that did not get to the group. The votes can be seen there.
-- Who voted is read again with every revision of the conversation. The list stays until the new one is there.
+- The core keeps who voted (`openPollVotes`, [mutations.md](mutations.md)): the sheet shows what it says, and asks for more.

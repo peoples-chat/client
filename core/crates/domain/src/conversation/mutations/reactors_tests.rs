@@ -4,7 +4,12 @@
 use serde_json::json;
 
 use super::*;
-use crate::{conversation::mutations::pending::ReactionOperation, error::CommandError};
+use marmot_app::MarmotAppEvent;
+
+use crate::{
+    conversation::{follow::touches, mutations::pending::ReactionOperation},
+    error::CommandError,
+};
 
 const OWN: &str = "own";
 

@@ -23,8 +23,6 @@ export interface PollsOptions {
   groupIdHex: string;
   /** A sent message is being edited: nothing else is written then. */
   editing?: boolean;
-  /** The people the account blocked, in lower case. */
-  blocked?: ReadonlySet<string>;
   /** After a poll was sent, as for `timeline.showLatest()`. */
   onSent?: () => void;
 }
@@ -43,10 +41,8 @@ export interface Polls {
 
 type Open = { type: "composer" } | { type: "votes"; messageIdHex: string; poll: PollProjection };
 
-const nobody: ReadonlySet<string> = new Set();
-
 export function usePolls(options: PollsOptions): Polls {
-  const { composing, scopeId, accountIdHex, groupIdHex, editing = false, blocked = nobody, onSent } = options;
+  const { composing, scopeId, accountIdHex, groupIdHex, editing = false, onSent } = options;
   const t = useT();
   const backend = useBackend();
   const { conversation } = composing.open;
@@ -128,7 +124,6 @@ export function usePolls(options: PollsOptions): Polls {
             ownAccountIdHex={accountIdHex}
             messageIdHex={open.messageIdHex}
             poll={open.poll}
-            blocked={blocked}
             onClose={() => setOpen(null)}
           />
         )}

@@ -2,13 +2,30 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/message.rs (polls) and timeline.rs (votes)
 //! Polls. Every command names the scope it is for, as those in messages.rs do. See docs/mutations.md.
 
+use std::sync::Arc;
+
 use super::messages::{for_user, local, message_id, reply_tags};
 use crate::{
-    Core, error::CommandError, ids::group_id_from_hex, messages::newest_second, polls::draft,
+    Core,
+    ids::group_id_from_hex,
+    messages::newest_second,
+    polls::{
+        draft,
+        votes::{self, VotesChanges, VotesCommands},
+    },
+    subscriptions::{Opening, SubscriptionId},
 };
 pub use crate::{
-    conversation::PollType, ipc::U64Text, messages::SendSummary, polls::PollVotePage,
-    subscriptions::OpenError,
+    api::Sink,
+    conversation::PollType,
+    error::CommandError,
+    ipc::U64Text,
+    messages::SendSummary,
+    polls::{
+        PollVotePage,
+        votes::{PollVotes, VoteGroup, Voter},
+    },
+    subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ polls as polls_api;
@@ -29,6 +46,58 @@ crate::api! { $ polls as polls_api;
     async fn poll_votes(core, scope_id: U64Text, group_id_hex: String, poll_event_id_hex: String,
         after_voted_at: Option<u32>, after_voter_account_id_hex: Option<String>, limit: u32)
         -> Result<PollVotePage, OpenError>;
+
+    /// Who voted for what in a poll, as the votes sheet shows it: every option and who chose it, with who the account
+    /// blocked marked, a page of 50 at a time. Read again from the start, as many as there were, when MDK says the chat
+    /// changed and when the runtime runs again. `poll` is null once the poll is deleted or is none.
+    async fn open_poll_votes(core, scope_id: U64Text, group_id_hex: String, poll_event_id_hex: String,
+        channel: Sink<PollVotes>) -> Result<OpenedSubscription<PollVotes>, OpenError>;
+
+    /// The next page of an open votes sheet, or, after a read failed, that read again. Nothing while there is no more.
+    fn more_poll_votes(core, sub_id: U64Text) -> Result<(), CommandError>;
+}
+
+pub async fn open_poll_votes(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    poll_event_id_hex: String,
+    channel: Sink<PollVotes>,
+) -> Result<OpenedSubscription<PollVotes>, OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let poll = message_id(poll_event_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let (first, commands, shown, changes, asked) = votes::opened();
+    tokio::spawn(votes::keep(
+        core.weak(),
+        Arc::downgrade(&scope),
+        chat,
+        poll,
+        shown,
+        asked,
+    ));
+    core.registry().open(
+        ticket,
+        Opening {
+            source: VotesChanges(changes),
+            snapshot: first,
+            commands,
+            convert: |votes| votes,
+            sink: channel,
+        },
+    )
+}
+
+pub fn more_poll_votes(core: &Core, sub_id: U64Text) -> Result<(), CommandError> {
+    let handle = core
+        .registry()
+        .handle::<VotesCommands, PollVotes>(SubscriptionId::from(sub_id))
+        .ok_or(CommandError::Runtime {
+            details: "the votes are not open".to_owned(),
+        })?;
+    handle.commands().more();
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)] // as many as the front end gives

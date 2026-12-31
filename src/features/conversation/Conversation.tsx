@@ -141,7 +141,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     ],
   });
   const editing = acting.edit !== null;
-  const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
+  const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, onSent: showLatest });
   const location = useLocation({ composing, editing, onSent: showLatest });
   const contacts = useContactShare({ composing, scopeId, accountIdHex, editing, onSent: showLatest });
 

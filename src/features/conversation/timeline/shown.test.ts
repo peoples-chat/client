@@ -43,15 +43,12 @@ describe("an update of the window", () => {
     expect(sameOnScreen(before, after)).toBe(true);
   });
 
-  test("that only moves the revision is passed on: the votes and reactions sheets read again for it", async () => {
+  test("that only moves the revision shows nothing new: the votes and reactions sheets follow the core", async () => {
     const { conversation } = await openClub();
     const before = conversation.state() as ConversationWindowState & { window: NonNullable<ConversationWindowState["window"]> };
     const { revision } = before.window;
     const next = { ...revision, sequence: String(Number(revision.sequence) + 1) };
-    // Rust sends no message again when a vote or reaction was taken back and the same one given by another (window.rs, `update`).
-    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: next } })).toBe(false);
-    // The same revision, read again, is the same.
-    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: { ...revision } } })).toBe(true);
+    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: next } })).toBe(true);
   });
 
   test("that brings a message shows something new", async () => {

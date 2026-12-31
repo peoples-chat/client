@@ -11,17 +11,17 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use marmot_app::{self as app, MarmotAppEvent};
+use marmot_app as app;
 use serde::Serialize;
 use specta::Type;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::watch;
 
 use super::pending::{PendingActions, own_emojis_of};
 use crate::{
     api::messages::local,
+    conversation::follow::ChatChanges,
     door::WeakCore,
     ipc::redact,
-    runtime::RuntimePhase,
     scope::AccountScope,
     subscriptions::{OpenError, Received, SubscriptionSource},
 };
@@ -119,21 +119,6 @@ pub fn after_read(
     }
 }
 
-/// Whether `event` says that something of the chat changed for `account`.
-fn touches(event: &MarmotAppEvent, account: &str, chat: &str) -> bool {
-    match event {
-        MarmotAppEvent::MessageReceived(received) => {
-            received.account_id_hex.eq_ignore_ascii_case(account)
-                && hex::encode(received.message.group_id.as_slice()) == chat
-        }
-        MarmotAppEvent::ProjectionUpdated(projected) => {
-            projected.account_id_hex.eq_ignore_ascii_case(account)
-                && projected.update.group_id_hex.eq_ignore_ascii_case(chat)
-        }
-        _ => false,
-    }
-}
-
 /// What a sheet follows: the latest details.
 pub struct DetailsChanges(pub watch::Receiver<ReactionDetails>);
 
@@ -159,23 +144,14 @@ pub(crate) async fn keep(
     id: String,
     details: watch::Sender<ReactionDetails>,
 ) {
-    let Some((mut states, mut pending_changes, pending)) = core.get().and_then(|core| {
-        let scope = scope.upgrade()?;
-        let outbox = scope.outbox();
-        Some((
-            core.runtime().subscribe(),
-            outbox.follow(),
-            outbox.pending(),
-        ))
+    let Some((mut changes, pending)) = scope.upgrade().and_then(|scope| {
+        let changes = ChatChanges::new(core.clone(), &scope, chat.clone())?;
+        Some((changes, scope.outbox().pending()))
     }) else {
         return;
     };
     loop {
-        // What may change it is followed before it is read.
-        let mut events = core
-            .get()
-            .and_then(|core| core.runtime().lease().ok())
-            .map(|lease| lease.runtime.subscribe_events());
+        changes.listen();
         let Some(read) = read(&core, &scope, &chat, &id, &pending).await else {
             return;
         };
@@ -185,49 +161,9 @@ pub(crate) async fn keep(
             *shown = next;
             changed
         });
-        let Some(owner) = scope
-            .upgrade()
-            .map(|scope| scope.account().account_id_hex.clone())
-        else {
-            return;
-        };
-        let running = states.borrow_and_update().phase == RuntimePhase::Running;
         tokio::select! {
             () = details.closed() => return,
-            () = async {
-                match events.as_mut() {
-                    Some(events) => loop {
-                        match events.recv().await {
-                            Some(event) if touches(&event, &owner, &chat) => return,
-                            Some(_) => {}
-                            // The runtime stopped: it is read again when it runs.
-                            None => std::future::pending::<()>().await,
-                        }
-                    },
-                    None => std::future::pending().await,
-                }
-            } => {}
-            () = async {
-                loop {
-                    match pending_changes.recv().await {
-                        Ok(changed) if changed == chat => return,
-                        Ok(_) => {}
-                        Err(broadcast::error::RecvError::Lagged(_)) => return,
-                        Err(broadcast::error::RecvError::Closed) => std::future::pending::<()>().await,
-                    }
-                }
-            } => {}
-            () = async {
-                let mut was = running;
-                while states.changed().await.is_ok() {
-                    let now = states.borrow_and_update().phase == RuntimePhase::Running;
-                    if now && !was {
-                        return;
-                    }
-                    was = now;
-                }
-                std::future::pending::<()>().await;
-            } => {}
+            () = changes.changed() => {}
         }
     }
 }

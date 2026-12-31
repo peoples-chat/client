@@ -46,7 +46,6 @@ const self = people[0] ?? "";
 const title = params.get("chat") ?? "Book club";
 const groupIdHex = seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 Object.assign(window, { fake: backend, group: groupIdHex, people, polls: [] });
-const blocked = new Set(params.has("blocked") ? people.slice(2, 3) : []);
 
 function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
@@ -59,7 +58,6 @@ function Pane({ scopeId }: { scopeId: string }) {
     accountIdHex: self,
     groupIdHex,
     editing,
-    blocked,
     onSent: () => timeline.current?.showLatest(),
   });
   const acting = useActing({
@@ -118,6 +116,7 @@ function Scoped() {
     void commands.activateAccountScope(self).then((answer) => {
       if (answer.status !== "ok") return;
       backend.setUnread(groupIdHex, 0);
+      if (params.has("blocked")) backend.setBlockedUsers(people.slice(2, 3));
       window.polls = pollEvents(Math.floor(Date.now() / 1000), params.has("blank")).map(({ event, votes }) => {
         const id = backend.receiveEvent(groupIdHex, event);
         for (const [voter, options] of votes ?? []) backend.receivePollVote(groupIdHex, id, voter, options);

@@ -23,6 +23,8 @@ They take the scope's id and fail with an `OpenError`, as those in [messages.md]
 | `openReactionDetails(scopeId, groupIdHex, messageIdHex, channel)` | Everybody who reacted, by emoji, kept current: a subscription |
 | `messageEditHistory(scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit)` | 1 to 100 accepted versions, without the first text |
 | `pollVotes(scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit)` | Who voted for what, 1 to 100 votes |
+| `openPollVotes(scopeId, groupIdHex, pollEventIdHex, channel)` | Who voted for what, by option, kept current: a subscription |
+| `morePollVotes(subId)` | The next page of an open `openPollVotes`, or the read that failed, again |
 | `timelineMessages(scopeId, query)` | Messages that were searched for, or a page of them |
 | `secureDeleteExpired(scopeId, groupIdHex)` | Wipes what expired in a group |
 | `sweepExpiredRetention(scopeId)` | The same in all groups, except what is unread or only just expired |
@@ -48,6 +50,11 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
   on their way (`conversation/mutations/reactors.rs`). It is read again when MDK says the chat changed, when the account's
   reactions on their way change, and when the runtime runs again: `loading`, then `empty` or `details`. A read that fails
   is `failed`, or `details` with `refreshFailed` when there were groups. Opened again, it is read again.
+- `openPollVotes` reads 50 votes at a time, one read at a time, and every option with who chose it, those the account
+  blocked marked (`conversation/polls/votes.rs`). When MDK says the chat changed, or the runtime runs again, it reads from
+  the start as many as there were, up to 20 pages. `poll` is null until it was read; `gone` once it was deleted. A read
+  that fails keeps what there was, with `failed`; `morePollVotes` then reads it again. The block list is read with each
+  read.
 - Cursors have two fields, which come together from the version, vote or message at the page's edge. Half a cursor and a
   limit out of range are `Runtime`.
 - `timelineMessages` is for search and lists. Conversations open a window. Its pages have no `groupSystem`: only a window

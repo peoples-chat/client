@@ -1,13 +1,85 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules are those of MDK v0.19.0: crates/traits/src/polls.rs and crates/marmot-app/src/messages/intents.rs.
 import { plainMessageBody } from "../../../features/conversation/messages/plainBody";
-import type { PollType, PollVotePage, SendSummary } from "../../backend";
+import type {
+  ChannelId,
+  PollProjection,
+  PollType,
+  PollVote,
+  PollVotePage,
+  PollVotes,
+  SendSummary,
+  VoteGroup,
+} from "../../backend";
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { checked } from "../pollDraft";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
 
 const MONTH = 30 * 24 * 60 * 60;
+/** As the core's `votes::PAGE` and `MAX_REFRESH_PAGES`. */
+const PAGE = 50;
+const MAX_REFRESH_PAGES = 20;
+
+type Cursor = { votedAt: number; voterAccountIdHex: string };
+type Operation = { type: "first" } | { type: "next"; after: Cursor } | { type: "refresh" };
+interface Votes {
+  votes: PollVote[];
+  cursor: Cursor | null;
+  hasMoreAfter: boolean;
+  hasLoaded: boolean;
+}
+type Known = { type: "nothing" } | { type: "poll"; poll: PollProjection } | { type: "gone" };
+
+/** As the core's `read_pages`. */
+async function readPages(
+  page: (after: Cursor | null, limit: number) => Promise<PollVotePage | undefined>,
+  after: Cursor | null,
+  target: number,
+): Promise<Votes | undefined> {
+  const read: Votes = { votes: [], cursor: after, hasMoreAfter: false, hasLoaded: true };
+  for (let pages = 0; pages < MAX_REFRESH_PAGES; pages += 1) {
+    const next = await page(read.cursor, PAGE);
+    if (!next) return undefined;
+    const last = next.votes.at(-1);
+    if (last) read.cursor = { votedAt: last.votedAt, voterAccountIdHex: last.voterAccountIdHex };
+    read.hasMoreAfter = next.hasMoreAfter && next.votes.length > 0;
+    for (const vote of next.votes) {
+      if (!read.votes.some((known) => known.voterAccountIdHex === vote.voterAccountIdHex)) read.votes.push(vote);
+    }
+    if (!read.hasMoreAfter || read.votes.length >= target) break;
+  }
+  return read;
+}
+
+/** As the core's `Votes::after`. */
+function after(was: Votes, operation: Operation, read: Votes): Votes {
+  if (operation.type !== "next") return read;
+  const votes = [...was.votes];
+  for (const vote of read.votes) {
+    if (!votes.some((known) => known.voterAccountIdHex === vote.voterAccountIdHex)) votes.push(vote);
+  }
+  return { votes, cursor: read.cursor ?? was.cursor, hasMoreAfter: read.hasMoreAfter, hasLoaded: true };
+}
+
+/** As the core's `shown`. */
+function shownOf(known: Known, votes: Votes, blocked: ReadonlySet<string>, loading: boolean, failed: boolean): PollVotes {
+  if (known.type === "gone") {
+    return { poll: null, gone: true, groups: [], voters: 0, hasMoreAfter: false, loading: false, failed: false, hasLoaded: true };
+  }
+  const poll = known.type === "poll" ? known.poll : null;
+  const groups: VoteGroup[] = (poll?.options ?? []).map((option) => ({
+    option,
+    voters: votes.votes
+      .filter(({ optionIds }) => optionIds.includes(option.id))
+      .map(({ voterAccountIdHex, votedAt }) => ({
+        accountIdHex: voterAccountIdHex,
+        votedAt,
+        blocked: blocked.has(voterAccountIdHex.toLowerCase()),
+      })),
+  }));
+  return { poll, gone: false, groups, voters: votes.votes.length, hasMoreAfter: votes.hasMoreAfter, loading, failed, hasLoaded: votes.hasLoaded };
+}
 
 /** What a send answers: nothing, or a message by its id (`reply_tags` in api/messages.rs). */
 export function replyOf(replyTo: string | null) {
@@ -15,8 +87,10 @@ export function replyOf(replyTo: string | null) {
 }
 
 export const polls = ((context: FakeContext) => {
-  const { conversations } = context;
+  const { conversations, safety, subscriptions } = context;
   const { inChat } = scopedCommands(context);
+  /** The open votes sheets, and what asks each for more. */
+  const sheets = new Map<string, () => void>();
 
   return {
     async createPoll(
@@ -92,6 +166,100 @@ export const polls = ((context: FakeContext) => {
         );
         return ok({ votes: rest.slice(0, limit), hasMoreAfter: rest.length > limit });
       });
+    },
+
+    /** As the core's `votes::keep`: one read at a time, again whenever the chat changes. */
+    async openPollVotes(scopeId: string, groupIdHex: string, pollEventIdHex: string, channel: ChannelId) {
+      const group = groupIdHex.trim().toLowerCase();
+      if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+      const id = parsedId(pollEventIdHex);
+      if (typeof id !== "string") return refused(id);
+      let shown = shownOf({ type: "nothing" }, { votes: [], cursor: null, hasMoreAfter: false, hasLoaded: false }, new Set(), true, false);
+      const opened = subscriptions.openSubscription(scopeId, channel, shown, 1);
+      if (opened.status !== "ok") return opened;
+      const { subId } = opened.data;
+      const isOpen = () => {
+        const open = subscriptions.openSubscriptions().some((sheet) => sheet.subId === subId);
+        if (!open) sheets.delete(subId);
+        return open;
+      };
+      const show = (next: PollVotes) => {
+        if (JSON.stringify(next) === JSON.stringify(shown)) return;
+        shown = next;
+        subscriptions.sendUpdate(subId, { latest: () => shown });
+      };
+      let votes: Votes = { votes: [], cursor: null, hasMoreAfter: false, hasLoaded: false };
+      let known: Known = { type: "nothing" };
+      let blocked: ReadonlySet<string> = new Set();
+      let failed: Operation | null = null;
+      let running = false;
+      let changed = false;
+      let asked = 0;
+
+      const page = async (cursor: Cursor | null, limit: number) => {
+        const answer = await context
+          .commands()
+          .pollVotes(scopeId, groupIdHex, pollEventIdHex, cursor?.votedAt ?? null, cursor?.voterAccountIdHex ?? null, limit);
+        return answer.status === "ok" ? answer.data : undefined;
+      };
+      const run = async (operation: Operation) => {
+        running = true;
+        changed = false;
+        show({ ...shown, loading: true });
+        const account = subscriptions.accountOf(scopeId);
+        if (account === undefined) return;
+        const row = conversations.of(account, group)?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline;
+        const list = new Set(safety.blocked(account).users.map(({ publicKey }) => publicKey.toLowerCase()));
+        failed = null;
+        if (!row?.poll || row.deleted) {
+          known = { type: "gone" };
+          votes = { votes: [], cursor: null, hasMoreAfter: false, hasLoaded: false };
+        } else {
+          known = { type: "poll", poll: row.poll };
+          blocked = list;
+          const target =
+            operation.type === "refresh" ? Math.max(votes.votes.length, PAGE) : 1;
+          const read = await readPages(page, operation.type === "next" ? operation.after : null, target);
+          if (!isOpen()) return;
+          if (read) votes = after(votes, operation, read);
+          else failed = operation;
+        }
+        show(shownOf(known, votes, blocked, false, failed !== null));
+        running = false;
+        next();
+      };
+      const next = () => {
+        if (running || !isOpen()) return;
+        if (changed) {
+          void run(votes.hasLoaded ? { type: "refresh" } : { type: "first" });
+          return;
+        }
+        while (asked > 0) {
+          asked -= 1;
+          if (failed) return void run(failed);
+          if (votes.hasMoreAfter && votes.cursor) return void run({ type: "next", after: votes.cursor });
+        }
+      };
+      sheets.set(subId, () => {
+        asked += 1;
+        next();
+      });
+      conversations.onChange((_, chat) => {
+        if (chat !== group) return;
+        changed = true;
+        next();
+      });
+      void run({ type: "first" });
+      return opened;
+    },
+
+    async morePollVotes(subId: string) {
+      const more = sheets.get(subId);
+      if (!more || !subscriptions.openSubscriptions().some((sheet) => sheet.subId === subId)) {
+        return runtimeError("the votes are not open");
+      }
+      more();
+      return ok(null);
     },
   };
 }) satisfies FakeArea;

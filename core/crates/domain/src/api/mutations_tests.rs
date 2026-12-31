@@ -868,6 +868,76 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     kit.owner.shut_down().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn who_voted_is_kept_current_while_it_is_followed() {
+    let kit = Kit::new(0).await;
+    let single = PollType::SingleChoice;
+    let id = sent_one(
+        kit.poll("When?", &["Today", "Tomorrow"], single, None, None)
+            .await,
+    );
+    let (sender, mut shown) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_poll_votes(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        id.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    let first = serde_json::to_value(&opened.snapshot).expect("serialise");
+    assert_eq!(
+        (first["loading"].clone(), first["hasLoaded"].clone()),
+        (json!(true), json!(false))
+    );
+    let mut until = async |passes: &dyn Fn(&Value) -> bool| loop {
+        let message: Value = tokio::time::timeout(Duration::from_secs(60), shown.recv())
+            .await
+            .expect("votes in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    };
+    let none = until(&|votes| votes["hasLoaded"] == true && votes["loading"] == false).await;
+    assert_eq!(none["poll"]["question"], "When?");
+    assert_eq!(none["voters"], 0);
+    let labels: Vec<&Value> = none["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .map(|group| &group["option"]["label"])
+        .collect();
+    assert_eq!(labels, [&json!("Today"), &json!("Tomorrow")]);
+
+    kit.vote(&id, &["1"]).await.expect("voted");
+    let me = kit.scope.account().account_id_hex.clone();
+    let voted = until(&|votes| votes["voters"] == 1 && votes["loading"] == false).await;
+    assert_eq!(voted["groups"][0]["voters"], json!([]));
+    assert_eq!(voted["groups"][1]["voters"][0]["accountIdHex"], me);
+    assert_eq!(voted["groups"][1]["voters"][0]["blocked"], false);
+    // Nothing more to read: nothing is read.
+    more_poll_votes(kit.core(), opened.sub_id).expect("asked");
+
+    kit.delete(&id).await.expect("deleted");
+    let gone = until(&|votes| votes["gone"] == true).await;
+    assert!(gone["poll"].is_null());
+    assert_eq!(gone["groups"], json!([]));
+    assert_eq!(
+        serde_json::to_value(more_poll_votes(kit.core(), U64Text(u64::MAX)).expect_err("none"))
+            .expect("serialise")["code"],
+        "Runtime"
+    );
+    kit.owner.shut_down().await;
+}
+
 /// #1037: a vote changed at once, in the second of the one it replaces, counted half of the time.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_vote_changed_at_once_is_the_one_that_counts() {

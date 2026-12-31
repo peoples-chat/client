@@ -8,6 +8,7 @@ pub mod composer;
 pub mod content;
 pub mod custom_emoji;
 pub mod emoji;
+pub(crate) mod follow;
 pub mod forward;
 pub mod hidden;
 pub mod link_previews;
