@@ -11,7 +11,6 @@ import { fakeShare } from "../../backend/fake/areas/share";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const file = (handle: string) => ({ handle, fileName: `${handle}.jpg`, mediaType: "image/jpeg", byteCount: 1000 });
 
@@ -34,7 +33,7 @@ describe("a share from another app", () => {
       <StrictMode>
         <BackendProvider backend={backend}>
           <SignUpProvider signUp={createSignUp({ backend })}>
-            <App accounts={backendAccounts(backend)} />
+            <App />
           </SignUpProvider>
         </BackendProvider>
       </StrictMode>,

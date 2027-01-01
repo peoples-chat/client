@@ -48,7 +48,7 @@ export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { se
     const cancelled = state.cancelled;
     const next = cancelled ? null : await setup.cancel();
     if (!cancelled && !next) return;
-    signIn.close();
+    await signIn.close();
     // Another account is open meanwhile, when a profile is being added: its screens get their scope back at once.
     if (next?.type === "choose") await scope.restore();
     await session.refreshAccounts().catch(() => {});

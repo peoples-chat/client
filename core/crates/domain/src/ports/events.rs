@@ -24,6 +24,7 @@ use crate::{
     session::app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
     session::desktop::MenuCommandChosen,
     session::lock::AppLockChanged,
+    session::root::RootChanged,
     updates::UpdateStatusChanged,
 };
 
@@ -57,6 +58,8 @@ pub enum CoreEvent {
     NotificationProblem(NotificationProblem),
     CallAudioChanged(CallAudioChanged),
     RuntimeStateChanged(RuntimeStateChanged),
+    /// Boxed: the view carries the accounts and a setup's snapshot.
+    RootChanged(Box<RootChanged>),
     AppFocusChanged(AppFocusChanged),
     ScenePhaseChanged(ScenePhaseChanged),
     AppLockChanged(AppLockChanged),

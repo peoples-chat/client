@@ -12,7 +12,7 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { SignInProvider, SignUpProvider } from "../context";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
-import { backendAccounts, exampleNsec } from "../setup/fakeSource";
+import { exampleNsec } from "../setup/fakeSource";
 import { createSignIn, type SignIn } from "../setup/signIn";
 import { createSignUp } from "../signUp";
 import { createRecovery } from "./recovery";
@@ -49,7 +49,7 @@ function show() {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <SignInProvider signIn={signIn}>
-            <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+            <App screens={screens} />
           </SignInProvider>
         </SignUpProvider>
       </BackendProvider>

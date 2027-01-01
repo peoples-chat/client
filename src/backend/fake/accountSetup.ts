@@ -18,6 +18,7 @@ import type {
 import { hasCode, unwrap } from "../call";
 import { fail, ok } from "./context";
 import type { FakeOnboardingState } from "./onboarding";
+import type { FakeSetupMachines } from "./root";
 import { checksStopped, stepToReview } from "./plans";
 import { type FakeSubscriptionState, WINDOW_IN_FLIGHT } from "./subscriptions";
 
@@ -94,8 +95,10 @@ export function createFakeAccountSetups(
   onboarding: FakeOnboardingState,
   subscriptions: FakeSubscriptionState,
   commands: () => Commands,
+  known: FakeSetupMachines = {},
 ) {
   const machines = new Map<string, Machine>();
+  known.find = (accountIdHex) => machines.get(accountIdHex);
 
   function change<T>(machine: Machine, changing: () => T): T {
     const answer = changing();

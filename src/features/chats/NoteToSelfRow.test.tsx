@@ -35,7 +35,7 @@ async function show() {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );

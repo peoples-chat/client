@@ -55,8 +55,8 @@ pub struct Accounts {
     notify: Notify,
 }
 
-/// `active` is the active account's id. Which account comes next is the front end's to decide (the session in
-/// src/app/session.ts, docs/ui-decisions.md #23), so the back end only says whether there is one to choose. With none
+/// `active` is the active account's id. Which account comes next is the root's to decide (session/root/,
+/// docs/ui-decisions.md #23), so the accounts only say whether there is one to choose. With none
 /// signed in there is nothing to show but onboarding, even if accounts that were signed out are kept here.
 fn destination(active: Option<&str>, accounts: &[AccountItem]) -> AccountNext {
     let mut signed_in = accounts.iter().filter(|account| !account.signed_out);

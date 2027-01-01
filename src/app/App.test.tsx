@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unwrap } from "../backend/call";
 import { BackendProvider } from "../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../backend/fake";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
-import { backendAccounts } from "../features/settings/account/rules";
 import { DetailsHeader, PaneHeader } from "../shell/headers";
 import { toasts } from "../ui";
 import { App } from "./App";
 import { type AppContextValue, useApp } from "./context";
 import { appScreens, ChatsEmptyPane, type Screens } from "./screens";
-import type { Account, AccountsSource } from "./session";
+import type { Account } from "./session";
 
 let app: AppContextValue;
 
@@ -53,7 +52,6 @@ const mor: Account = { accountRef: "mor", accountIdHex: "bb", displayName: "Mor"
 /** One the fake back end knows. */
 const avaId = fakePeople[0]?.accountIdHex ?? "";
 const ava: Account = { accountRef: avaId, accountIdHex: avaId, displayName: "Ava Lind", signedOut: false };
-const source = (...accounts: Account[]): AccountsSource => ({ load: async () => accounts });
 
 function resize(width: number) {
   act(() => {
@@ -62,11 +60,23 @@ function resize(width: number) {
   });
 }
 
-function show(options: { backend?: FakeBackend; accounts?: AccountsSource; screens?: Screens } = {}) {
+/** The fake's accounts are these. */
+function show(options: { backend?: FakeBackend; accounts?: Account[]; screens?: Screens } = {}) {
+  const backend = options.backend ?? createFakeBackend();
+  const accounts = options.accounts ?? (options.backend ? null : [ava]);
+  if (accounts) {
+    backend.setAccounts(
+      accounts.map(({ accountRef, accountIdHex, displayName, signedOut }) => ({
+        ...fakeAccount(accountIdHex, "", displayName),
+        label: accountRef,
+        signedOut,
+      })),
+    );
+  }
   render(
     <StrictMode>
-      <BackendProvider backend={options.backend ?? createFakeBackend()}>
-        <App screens={options.screens ?? screens} accounts={options.accounts ?? source(ava)} />
+      <BackendProvider backend={backend}>
+        <App screens={options.screens ?? screens} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -92,7 +102,7 @@ afterEach(() => {
 describe("the root", () => {
   it("says that it starts, then shows the chats", async () => {
     const backend = createFakeBackend();
-    const gate = backend.hold("runtimeState");
+    const gate = backend.hold("openRoot");
     showOwn(backend);
     expect(screen.getByRole("status").textContent).toBe("Starting peoples.chat");
     gate.release();
@@ -115,31 +125,33 @@ describe("the root", () => {
     expect(alert.textContent).toContain(message);
     const gate = backend.hold("startRuntime");
     press("Retry");
-    expect(screen.getByRole("button", { name: "Retry" }).getAttribute("aria-busy")).toBe("true");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" }).getAttribute("aria-busy")).toBe("true"));
     gate.release();
     expect(await screen.findByTestId("shell")).toBeTruthy();
   });
 
   it("explains a command's error, never its details", async () => {
-    show({ accounts: { load: () => Promise.reject({ code: "StorageFull", details: "/Users/secret" }) } });
+    const backend = createFakeBackend();
+    backend.fail("listAccounts", { code: "StorageFull", details: "/Users/secret" });
+    show({ backend });
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("out of storage");
     expect(alert.textContent).not.toContain("secret");
   });
 
   it("is the welcome when nobody is signed in", async () => {
-    show({ accounts: source() });
+    show({ accounts: [] });
     expect(await screen.findByText("Welcome")).toBeTruthy();
     expect(screen.queryByTestId("shell")).toBeNull();
   });
 
   it("is the choice of a profile after signing out, and then the chats afresh", async () => {
-    show({ accounts: source(emil, mor) });
+    show({ accounts: [emil, mor] });
     await screen.findByTestId("shell");
     press("Astrid");
-    act(() => app.session.requestProfileSelection());
+    await act(() => app.session.requestProfileSelection());
     expect(screen.getByText("Choose a profile")).toBeTruthy();
-    act(() => app.session.setActiveAccount("mor"));
+    await act(() => app.session.setActiveAccount("mor"));
     expect(screen.getByText("Select a chat")).toBeTruthy();
   });
 
@@ -148,7 +160,7 @@ describe("the root", () => {
     async function unlinkWith(...people: typeof fakePeople) {
       const backend = createFakeBackend();
       backend.setAccounts(people.map((person) => fakeAccount(person.accountIdHex, person.npub, null)));
-      show({ backend, accounts: backendAccounts(backend), screens: { ...screens, Overlay: DevicesOverlay } });
+      show({ backend, screens: { ...screens, Overlay: DevicesOverlay } });
       await screen.findByTestId("shell");
       await unwrap(backend.commands.activateAccountScope(app.session.state().activeAccountRef ?? ""));
       act(() => backend.hearUnlink(people[0]?.accountIdHex ?? ""));
@@ -178,7 +190,7 @@ describe("the root", () => {
 
   it("starts the chats afresh after a failure", async () => {
     const backend = createFakeBackend();
-    show({ backend, accounts: source(emil) });
+    show({ backend, accounts: [emil] });
     await screen.findByTestId("shell");
     press("Astrid");
     act(() => backend.setRuntimePhase("failed", { code: "io" }));
@@ -228,7 +240,7 @@ describe("the root", () => {
 
 describe("the shell on a desktop", () => {
   beforeEach(async () => {
-    show({ accounts: source(emil, mor) });
+    show({ accounts: [emil, mor] });
     await screen.findByTestId("shell");
   });
 
@@ -318,7 +330,7 @@ describe("the shell on a desktop", () => {
 describe("the shell on a phone", () => {
   beforeEach(async () => {
     window.innerWidth = 390;
-    show({ accounts: source(emil) });
+    show({ accounts: [emil] });
     await screen.findByTestId("shell");
   });
 
@@ -361,16 +373,16 @@ describe("the shell on a phone", () => {
 
 describe("what is asked for", () => {
   it("opens in its account", async () => {
-    show({ accounts: source(emil, mor) });
+    show({ accounts: [emil, mor] });
     await screen.findByTestId("shell");
     act(() => app.presentChat({ groupIdHex: "Familien", accountRef: " mor ", messageIdHex: "m1" }));
+    await waitFor(() => expect(app.session.state().activeAccountRef).toBe("mor"));
     expect(screen.getByRole("heading", { name: "Familien" })).toBeTruthy();
-    expect(app.session.state().activeAccountRef).toBe("mor");
     expect(app.navigation.state().messageTarget).toEqual({ groupIdHex: "Familien", messageIdHex: "m1" });
   });
 
   it("is ignored for an account that is gone or signed out", async () => {
-    show({ accounts: source(emil, { ...mor, signedOut: true }) });
+    show({ accounts: [emil, { ...mor, signedOut: true }] });
     await screen.findByTestId("shell");
     for (const accountRef of ["mor", "removed"]) act(() => app.presentChat({ groupIdHex: "Familien", accountRef }));
     expect(app.session.state().activeAccountRef).toBe("emil");
@@ -378,7 +390,7 @@ describe("what is asked for", () => {
   });
 
   it("shows a profile over the chats until it is closed", async () => {
-    show({ accounts: source(emil) });
+    show({ accounts: [emil] });
     await screen.findByTestId("shell");
     act(() => app.navigation.presentProfile("npub1example"));
     press("npub1example");
@@ -387,7 +399,7 @@ describe("what is asked for", () => {
 
   it("knows whether the window is in front", async () => {
     const backend = createFakeBackend();
-    show({ backend, accounts: source(emil) });
+    show({ backend, accounts: [emil] });
     await screen.findByTestId("shell");
     act(() => backend.emit("appFocusChanged", { focused: false }));
     expect(app.navigation.state().appActive).toBe(false);

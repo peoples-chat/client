@@ -76,7 +76,13 @@ export const settings = ((context) => {
       // A sign-up on its way (W-15), whose journal the core keeps now (identity/sign_up/journal.rs).
       const journal = entries.find(({ key }) => key === "onboarding.signUpDraft");
       const signedUp = journal && context.signUp.import(journal.value) ? [journal] : [];
-      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp);
+      // Which account was open, and that the user is to choose (session/root/).
+      const remembered = entries.find(({ key }) => key === "marmot.activeAccountRef");
+      const choosing = entries.find(({ key }) => key === "marmot.chooseProfileAfterSignOut");
+      if (remembered) context.root.imported({ activeAccountRef: remembered.value });
+      if (choosing) context.root.imported({ chooseProfile: true });
+      const chosen = [remembered, choosing].flatMap((entry) => (entry ? [entry] : []));
+      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp, chosen);
       return { status: "ok", data: [...taken, ...others].map(({ key }) => key) };
     },
   };

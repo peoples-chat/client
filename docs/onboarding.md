@@ -54,9 +54,10 @@ step returns to it once, and not again.
 `src/app/ConnectedApp.tsx` does, and nothing else in the app. `src/main.test.tsx` starts the app as `main.tsx` does and fails
 when a screen has lost its source.
 
-`signUp.accounts` holds back an account whose sign-up is not finished, so that it is not opened half made, and
-`signIn.accounts` one whose setup is not finished, cannot be read, or whose chats the user has not opened yet. The source
-they are given names accounts by what `session.setActiveAccount` takes.
+The core's root (`core/crates/domain/src/session/root/`) holds back an account whose sign-up is not finished, so that it
+is not opened half made, and one whose setup is not finished, cannot be read, or whose chats the user has not opened yet.
+It chooses the setup the sign-in shows, which `createSignIn` follows through the session; opening the chats sends it
+`Enter`. `signUp.restore` runs before the root reads anything, so the form shows at once after a restart.
 
 `createSignIn({ backend, linksDevices: true })`, as devices can be linked: the notice about this device is acknowledged
 without a screen. `onSetupFinished` is called once the chats of an account set up here are opened. White Noise's

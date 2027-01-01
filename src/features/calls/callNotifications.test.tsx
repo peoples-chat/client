@@ -17,7 +17,6 @@ import { wordNotification } from "../desktop/words";
 import { notificationText } from "../notifications/text";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const me = fakePeople[0]?.accountIdHex ?? "";
 const alice = "a".repeat(64);
@@ -27,7 +26,7 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={createSignUp({ backend })}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </SignUpProvider>
     </BackendProvider>,
   );

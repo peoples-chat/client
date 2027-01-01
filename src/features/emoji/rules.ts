@@ -10,7 +10,7 @@ import type {
   TimelineMessageRecord,
   UserEmojiList,
 } from "../../backend/backend";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Translate } from "../../i18n";
 import { defaultReactions, normalized } from "../conversation/actions/quickReactions";
 import { messageBody, reactionEmoji } from "../conversation/messages/sanitize";

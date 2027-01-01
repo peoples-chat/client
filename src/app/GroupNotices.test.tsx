@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { GroupChangeNotDelivered, MemberRef } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
-import { createFakeBackend, type FakeBackend, fakePeople } from "../backend/fake";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../backend/fake";
 import { seedChats } from "../backend/fake/chats";
 import { toasts } from "../ui";
 import { App } from "./App";
@@ -27,17 +27,13 @@ const given = (commitIdHex: string, at: number): GroupChangeNotDelivered => ({
 
 async function show(prepare?: (fake: FakeBackend) => void) {
   const backend = createFakeBackend();
+  // The other person has no account on this device.
+  backend.setAccounts([fakeAccount(self.accountIdHex, self.npub, "Emil Dahl")]);
   prepare?.(backend);
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App
-          accounts={{
-            load: async () => [
-              { accountRef: self.accountIdHex, accountIdHex: self.accountIdHex, displayName: "Emil Dahl", signedOut: false },
-            ],
-          }}
-        />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );

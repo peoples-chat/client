@@ -7,6 +7,7 @@ import { App } from "../../../app/App";
 import { useSession } from "../../../app/context";
 import { appScreens, type Screens } from "../../../app/screens";
 import type { CommandError, OnboardingFinding, OnboardingSnapshot, OnboardingStep } from "../../../backend/backend";
+import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
 import {
   createFakeBackend,
@@ -28,7 +29,7 @@ import { toasts } from "../../../ui";
 import { SignInProvider, SignUpProvider } from "../context";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
 import { createSignUp } from "../signUp";
-import { backendAccounts, exampleNsec } from "./fakeSource";
+import { exampleNsec } from "./fakeSource";
 import { createSignIn, type SignIn } from "./signIn";
 
 const person = fakePeople[0];
@@ -62,7 +63,7 @@ function show() {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <SignInProvider signIn={signIn}>
-            <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+            <App screens={screens} />
           </SignInProvider>
         </SignUpProvider>
       </BackendProvider>
@@ -459,16 +460,17 @@ describe("the checklist", () => {
   it("keeps the setup under way when the accounts are read again, unless it is gone", async () => {
     await resume(waitingFor("singleDevice"));
     await screen.findByTestId("review");
-    const source = signIn.accounts(backendAccounts(backend));
+    // As the core reads them again after something changed them.
+    const refresh = () => act(() => unwrap(backend.commands.sendRoot({ type: "refresh" })));
     const setup = signIn.setup();
     backend.fail("onboardingSnapshot", { code: "StorageBusy", details: "" });
-    expect(await source.load()).toEqual([]);
+    expect((await refresh()).view.accounts).toEqual([]);
     expect(signIn.setup()).toBe(setup);
     act(() => backend.setOnboarding(id, { ...waitingFor("keyPackage"), revision: "70" }));
-    await source.load();
+    await refresh();
     expect(signIn.setup()?.state().snapshot.revision).toBe("70");
     act(() => backend.setOnboarding(id, "recoveryRequired"));
-    await act(() => source.load());
+    await refresh();
     expect(signIn.setup()).toBeNull();
   });
 

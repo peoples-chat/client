@@ -15,7 +15,6 @@ import { createFakeBackend } from "../../../src/backend/fake";
 import { storedJournal } from "../../../src/backend/fake/signUp";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { Onboarding } from "../../../src/features/onboarding/Onboarding";
-import { backendAccounts } from "../../../src/features/onboarding/setup/fakeSource";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -45,7 +44,7 @@ const screens: Screens = {
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
-      <App screens={screens} accounts={signUp.accounts(backendAccounts(backend))} />
+      <App screens={screens} prepare={signUp.restore} />
     </SignUpProvider>
   </BackendProvider>,
 );

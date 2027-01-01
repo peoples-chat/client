@@ -28,7 +28,6 @@ import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
-import { backendAccounts } from "../settings/account/rules";
 import { parentOf } from "../settings/account/pageIds";
 import {
   airtimeRows,
@@ -56,7 +55,7 @@ async function openSettings(backend: FakeBackend = createFakeBackend()) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App accounts={backendAccounts(backend)} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

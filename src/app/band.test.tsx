@@ -8,11 +8,9 @@ import { BackendProvider } from "../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../backend/fake";
 import { App } from "./App";
 import { bandOf } from "./connectivity";
-import type { Account } from "./session";
 
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
-const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
 
 let backend: FakeBackend;
 
@@ -21,7 +19,7 @@ function show() {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App accounts={{ load: async () => [self] }} />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );

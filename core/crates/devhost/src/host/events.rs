@@ -42,6 +42,7 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         NotificationProblem => "notificationProblem",
         CallAudioChanged => "callAudioChanged",
         RuntimeStateChanged => "runtimeStateChanged",
+        RootChanged => "rootChanged",
         AppFocusChanged => "appFocusChanged",
         ScenePhaseChanged => "scenePhaseChanged",
         AppLockChanged => "appLockChanged",
@@ -106,6 +107,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 30);
+        assert_eq!(seen, 31);
     }
 }

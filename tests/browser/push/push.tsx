@@ -5,7 +5,6 @@ import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
 import { createFakeBackend } from "../../../src/backend/fake";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import "../../../src/styles/tokens.css";
 import "../../../src/styles/base.css";
 
@@ -14,6 +13,6 @@ window.addEventListener("test:registration-failed", () => backend.emit("pushRegi
 
 createRoot(document.getElementById("root")!).render(
   <BackendProvider backend={backend}>
-    <App accounts={backendAccounts(backend)} />
+    <App />
   </BackendProvider>,
 );

@@ -5,7 +5,7 @@
 // pictures were cut from, the account's names for others and what it deleted for itself are the core's, and go with the
 // account there.
 import type { EventPayload } from "../../../backend/backend";
-import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { deviceStorage, type SessionStorage } from "../../../app/deviceStorage";
 import { setDeveloperMode } from "../system/rules";
 import { forgetBackup } from "./backup";
 

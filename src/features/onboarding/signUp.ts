@@ -3,7 +3,6 @@
 // whitenoise-ios/whitenoise-ios/Core/AppState.swift (refreshAccounts, as far as it knows of sign-ups)
 // The sign-up as the app keeps it: longer than its screen, and over a restart. The core keeps its journal and reads
 // what an earlier run left (`restoreSignUp`); the page follows it (`openSignUp`).
-import type { Account, AccountsSource } from "../../app/session";
 import type { Backend } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { handedOver } from "../../backend/deviceSettings";
@@ -65,19 +64,15 @@ export function createSignUp({
     dropInvite: () => quietly(forms.send({ type: "dropInvite" })),
 
     /**
-     * The accounts of `source` that can be used: without one whose sign-up is not finished. What the web view kept of a
-     * sign-up is the core's first.
+     * Before the app reads its accounts (`SessionOptions.prepare`): what the web view kept of a sign-up is the core's, and
+     * what an earlier run left of one is read, so the form shows at once when there is one. A failure is the core's to
+     * tell: its read of the accounts restores it too.
      */
-    accounts: (source: AccountsSource): AccountsSource => ({
-      async load(): Promise<Account[]> {
-        const accounts = await source.load();
-        follow();
-        await handedOver(backend.commands);
-        forms.show(await unwrap(backend.commands.restoreSignUp()));
-        const { held } = forms.view();
-        return accounts.filter(({ accountIdHex }) => accountIdHex !== held);
-      },
-    }),
+    async restore() {
+      follow();
+      await handedOver(backend.commands);
+      await unwrap(backend.commands.restoreSignUp()).then(forms.show, () => {});
+    },
 
     /** Before the form is shown: `prepare` of its model does what opening it takes. */
     open: () => follow(),

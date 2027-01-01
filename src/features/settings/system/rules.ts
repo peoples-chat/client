@@ -5,7 +5,7 @@
 // MutedChatMentionsStore.swift, whitenoise-ios/whitenoise-iosTests/RelaySettingsTests.swift and
 // whitenoise-ios/Shared/AppContainerConfig.swift (RelayURL: what an address may be)
 // The rules of the system settings, without a screen.
-import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { deviceStorage, type SessionStorage } from "../../../app/deviceStorage";
 import type {
   AccountKeyPackage,
   AttachmentKeepMedia,

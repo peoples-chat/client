@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 18232,
+  "fakeLines": 18706,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -340,7 +340,7 @@
       "src/shell/chatListWidth.ts"
     ],
     "domain": [
-      "src/app/session.ts",
+      "src/app/deviceStorage.ts",
       "src/backend/deviceSettings.ts",
       "src/backend/originals.ts",
       "src/features/chats/ChatFilter.tsx",
@@ -354,8 +354,6 @@
       "src/features/settings/account/exit.ts"
     ],
     "domainKeys": [
-      "marmot.activeAccountRef",
-      "marmot.chooseProfileAfterSignOut",
       "invites.joinedChats",
       "invites.invitedChats",
       "invites.sentOwed",

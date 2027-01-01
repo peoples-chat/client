@@ -4,11 +4,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
-import { profileSelectionKey } from "../../../app/session";
 import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { changeDeviceSettings, deviceSettings } from "../../../backend/deviceSettings";
-import { createFakeBackend, fakeAccount, fakePeople, fakePhone, fakeRemoteSignerStatus } from "../../../backend/fake";
+import {
+  createFakeBackend,
+  type FakeBackend,
+  fakeAccount,
+  fakePeople,
+  fakePhone,
+  fakeRemoteSignerStatus,
+} from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { unwrap } from "../../../backend/call";
@@ -20,7 +26,6 @@ import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../.
 import { backupOf, markBackedUp, markRealChat } from "./backup";
 import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
-import { backendAccounts } from "./rules";
 
 const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær", "Sofie Lund", "Mikkel Østergaard"];
 const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
@@ -36,15 +41,15 @@ async function open(
     first = {} as Partial<AccountItem>,
     /** The back end's accounts stay as they are. */
     keep = false,
-    accounts = backendAccounts(backend),
   } = {},
 ) {
+  shown = backend;
   if (!keep) backend.setAccounts(names.slice(0, count).map((_, index) => account(index, index === 0 ? first : {})));
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App accounts={accounts} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -82,7 +87,9 @@ const paneBack = () => {
   fireEvent.click(main ? within(main).getByTestId("back") : within(screen.getByTestId("list")).getByTestId("back"));
 };
 const type = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
-const activeRef = () => localStorage.getItem("marmot.activeAccountRef");
+let shown: FakeBackend;
+/** The account the core remembers for the next start. */
+const activeRef = () => shown.sessionChoice.choice.activeAccountRef;
 
 let copied: string[];
 
@@ -789,7 +796,7 @@ describe("a profile whose private key is not on this device", () => {
 
   it("is in the choice of a profile too", async () => {
     const backend = await withMissing(3);
-    localStorage.setItem(profileSelectionKey, "true");
+    backend.sessionChoice.choice = { activeAccountRef: null, chooseProfile: true };
     await open(0, { backend, keep: true });
     await screen.findByTestId("profile-selection");
     const row = await screen.findByTestId(`key-missing-${id(2)}`);
@@ -1073,7 +1080,7 @@ describe("signing out", () => {
     expect(backend.calls("signOut")).toEqual([[id(0)]]);
     expect(backend.calls("removeAccount")).toEqual([]);
     expect(activeRef()).toBeNull();
-    expect(localStorage.getItem(profileSelectionKey)).toBe("true");
+    expect(backend.sessionChoice.choice.chooseProfile).toBe(true);
     expect(screen.queryByTestId(`profile-${id(0)}`)).toBeNull();
 
     press(`profile-${id(1)}`);
@@ -1473,15 +1480,10 @@ describe("erasing everything", () => {
 
   it("is not finished when the failure comes after the preferences are gone", async () => {
     const backend = createFakeBackend();
-    const source = backendAccounts(backend);
+    const list = backend.commands.listAccounts;
     let broken = false;
-    const accounts = {
-      load: async () => {
-        if (broken) throw new Error("unreadable");
-        return source.load();
-      },
-    };
-    await openAdvanced(2, { backend, accounts });
+    backend.commands.listAccounts = () => (broken ? Promise.reject(new Error("unreadable")) : list());
+    await openAdvanced(2, { backend });
     localStorage.setItem(chatColourKey, "plum");
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");

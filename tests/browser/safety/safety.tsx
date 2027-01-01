@@ -34,7 +34,6 @@ import { useConversationWindow } from "../../../src/features/conversation/timeli
 import { GroupReportsSheet } from "../../../src/features/safety/GroupReports";
 import { canReviewReports } from "../../../src/features/safety/rules";
 import { useSafety } from "../../../src/features/safety/useSafety";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { useT } from "../../../src/i18n";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -193,7 +192,7 @@ function Seeded() {
   useEffect(() => {
     void seed().then(() => setReady(true));
   }, []);
-  return ready ? <App screens={screens} accounts={backendAccounts(backend)} /> : null;
+  return ready ? <App screens={screens} /> : null;
 }
 
 createRoot(document.getElementById("root") as HTMLElement).render(

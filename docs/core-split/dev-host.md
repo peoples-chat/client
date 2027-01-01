@@ -163,7 +163,7 @@ Today's tests steer the fake through `window.fake`. The count is about how often
 | --- | --- | --- | --- |
 | `fake.calls` (which commands were called, with what) | 78 | `host.calls` (since P3.4a) | `intercept.ts`, in the page |
 | `fake.commands.<name>(…)` | 19 | `host.commands.<name>(…)` | the same commands |
-| `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names (since P3.4a) | `intercept.ts` |
+| `fake.hold(name)`, `fail(name, code)`, `refuse(name)`; `/?hold=`, `/?fail=`, `/?refuse=` | 17, 17, 1 | the same names (since P3.4a); `gate(name)` lets go of what the address holds (P4.14b) | `intercept.ts` |
 | `fake.commands.<name> = …`: a test puts its own function in a command's place | 7 files | `host.answer(name, what)`: the next calls answer what the test gives, or what its function makes of the call and of the core's own command (since P3.4a) | `intercept.ts` |
 | `fake.receiveEvent`, `fake.emit` | 21, 6 | `host.emit` for a platform's event; for the rest, the cause instead | a fake port raises it |
 | `fake.receiveMessage`, `removeMessage`, `receivePollVote`, `receiveReport`, `expireMessages` | 8, 4, 3, 1, 1 | `world.as("Ana").say(…)` (since P3.4b), `.delete(…)`, `.vote(…)`, `.report(…)`, in the test and not in the page | the other person's core |

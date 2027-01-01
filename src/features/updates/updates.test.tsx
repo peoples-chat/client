@@ -21,7 +21,6 @@ import {
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 const text = (testId: string) => screen.getByTestId(testId).textContent ?? "";
@@ -33,7 +32,7 @@ function show(backend: FakeBackend) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App accounts={backendAccounts(backend)} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

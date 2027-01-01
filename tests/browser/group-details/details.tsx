@@ -54,11 +54,9 @@ if (params.get("names") === "none") {
 
 const [person] = fakePeople;
 if (!person) throw new Error("The fake knows nobody");
-const { accountIdHex } = person;
-const self = { accountRef: accountIdHex, accountIdHex, displayName: "Emil Dahl", signedOut: false };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App accounts={{ load: async () => [self] }} />
+    <App />
   </BackendProvider>,
 );

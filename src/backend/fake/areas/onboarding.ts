@@ -6,6 +6,7 @@
 import type {
   AccountItem,
   AccountOnboarding,
+  BegunOnboarding,
   ChannelId,
   CommandError,
   KeyInputFrom,
@@ -40,7 +41,13 @@ const defaultRelays = ["wss://relay.one.example", "wss://relay.two.example"];
 
 export const onboarding = ((context: FakeContext) => {
   const { accounts, onboarding: state, runtime, subscriptions } = context;
-  const setups = createFakeAccountSetups(state, subscriptions, () => context.commands());
+  const setups = createFakeAccountSetups(state, subscriptions, () => context.commands(), context.setupMachines);
+  /** The setup it began is shown, and its account held back until its chats are opened (api/onboarding.rs). */
+  const shown = (begun: BegunOnboarding): OpenCommandResult<SignInOutcome> => {
+    const { account, snapshot } = begun;
+    if (snapshot) context.root.setupBegun({ accountRef: account.label, accountIdHex: account.accountIdHex, snapshot });
+    return ok({ type: "begun", begun });
+  };
   context.erased.push(() => context.signUp.forget());
   const whileOpen = <Data>(answer: () => Data): Data | Failed => {
     const { phase } = runtime.state();
@@ -290,7 +297,7 @@ export const onboarding = ((context: FakeContext) => {
     async signIn(nsec: string, answer: SignInQuestion | null): Promise<OpenCommandResult<SignInOutcome>> {
       const commands = context.commands();
       const begun = await commands.beginOnboarding(nsec);
-      if (begun.status === "ok") return ok({ type: "begun", begun: begun.data });
+      if (begun.status === "ok") return shown(begun.data);
       const { error } = begun;
       const code = "code" in error ? error.code : null;
       const question = code === "AccountUnlinked" ? "removeUnlinked" : code === "AccountSetupRecoveryRequired" ? "recover" : null;
@@ -308,7 +315,7 @@ export const onboarding = ((context: FakeContext) => {
       if (removed.status !== "ok") return removed;
       if (!removed.data.removed) return fail({ code: "Runtime", details: "the account is still here" });
       const again = await commands.beginOnboarding(nsec);
-      return again.status === "ok" ? ok({ type: "begun", begun: again.data }) : again;
+      return again.status === "ok" ? shown(again.data) : again;
     },
     /** As `recovery_profiles` in api/onboarding.rs, over the fake's own commands, so that a test can hold or refuse one. */
     async recoveryProfiles(): Promise<OpenCommandResult<RecoveryProfiles>> {

@@ -34,15 +34,6 @@ function show(options: { overrides?: Partial<Commands>; before?: () => void; act
       <BackendProvider backend={backend}>
         <App
           screens={{ sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () =>
-              [self, eli].map(({ accountIdHex }) => ({
-                accountRef: accountIdHex,
-                accountIdHex,
-                displayName: "Emil Dahl",
-                signedOut: false,
-              })),
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -588,7 +579,7 @@ describe("starting a chat", () => {
     await open();
     await choose(dani);
     await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
-    act(() => session.setActiveAccount(eli.accountIdHex));
+    await act(() => session.setActiveAccount(eli.accountIdHex));
     await closed();
     await act(async () => gate.release());
     await act(() => new Promise((done) => setTimeout(done, 100)));

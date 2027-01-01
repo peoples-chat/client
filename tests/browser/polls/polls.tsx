@@ -27,7 +27,6 @@ import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/fe
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
 import { pollEvents } from "../../../src/features/polls/fixtures";
 import { PollButton, usePolls } from "../../../src/features/polls/usePolls";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -144,6 +143,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

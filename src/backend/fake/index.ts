@@ -36,6 +36,7 @@ import { type FakeOwner, fakeLockSettings } from "./areas/lock";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { type FakeShare, fakeShare } from "./areas/share";
 import { createFakeUpdates, type FakeUpdateAnswer, type FakeUpdatesControl } from "./areas/updates";
+import { createFakeRoot, type FakeChoiceFile, type FakeSetupMachines } from "./root";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
@@ -88,6 +89,8 @@ export interface FakeBackend
   refuse(name: CommandName, times?: number): void;
   /** Makes the calls of a command wait until `release()`. What they answer is decided after that. */
   hold(name: CommandName): Gate;
+  /** The gate the calls of a command wait at, as `hold` or the page's address made it: a test can release it. */
+  gate(name: CommandName): Gate | undefined;
   /** Moves the runtime to `phase` and tells the listeners. `error` is why it is `failed`. */
   setRuntimePhase(phase: RuntimePhase, error?: RuntimeError): void;
   /** Makes the next `startRuntime` fail with `error`. */
@@ -112,6 +115,8 @@ export interface FakeBackend
   holdRetries(held: boolean): void;
   /** The sign-up journal's file, as the core keeps it (signUp.ts). */
   signUpJournal: FakeJournalFile;
+  /** Which account was open, and whether the user is to choose, as the core keeps it for the next start (root.ts). */
+  sessionChoice: FakeChoiceFile;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;
   /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
@@ -136,6 +141,7 @@ export function createFakeBackend(
     updateAnswers = [],
     updatesOff = null,
     signUpJournal,
+    sessionChoice,
   }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> & {
     /** The Photos picker of the app on a Mac (`fileDialog` set, `computer` macos): what it gives, and what it was asked. */
     macPhotos?: FakeShare;
@@ -145,6 +151,8 @@ export function createFakeBackend(
     updatesOff?: UpdatesOff | null;
     /** The sign-up journal's file (signUp.ts); at first one in memory. */
     signUpJournal?: FakeJournalFile;
+    /** Where the remembered account is kept (root.ts); at first in memory. */
+    sessionChoice?: FakeChoiceFile;
   } = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
@@ -157,6 +165,9 @@ export function createFakeBackend(
   const emit: FakeContext["emit"] = (name, payload) => {
     // The system tells the core of the scene, and the lock hears it before any page does.
     if (name === "scenePhaseChanged") lockHears.scene?.((payload as EventPayload<"scenePhaseChanged">).change);
+    // The root hears of the accounts before any page does, and follows the runtime as the core does.
+    if (name === "accountsChanged") root.accountsChanged((payload as EventPayload<"accountsChanged">).list);
+    if (name === "runtimeStateChanged") root.runtimeChanged((payload as EventPayload<"runtimeStateChanged">).state);
     for (const handler of [...(listeners.get(name) ?? [])]) (handler as (value: typeof payload) => void)(payload);
   };
 
@@ -165,6 +176,8 @@ export function createFakeBackend(
     if (runtime.state().phase !== "running") subscriptions.endAll();
   });
   const subscriptions = createFakeSubscriptions(runtime);
+  const setupMachines: FakeSetupMachines = {};
+  const root = createFakeRoot(emit, () => commands, setupMachines, runtime, sessionChoice);
   const accounts = createFakeAccounts(emit, subscriptions);
   // An account without chats (a new install) has no groups either: a chat started with somebody is a new one.
   const groups = createFakeGroups(
@@ -241,6 +254,8 @@ export function createFakeBackend(
     invites,
     library: createFakeLibrary(subscriptions),
     signUp: createFakeSignUp(subscriptions, () => commands, signUpJournal),
+    root,
+    setupMachines,
     erased: [],
     kept,
     lockSettings: fakeLockSettings(),
@@ -271,6 +286,7 @@ export function createFakeBackend(
     photosPicker: context.photosPicker,
     updates,
     signUpJournal: context.signUp.file,
+    sessionChoice: root.file,
     async listen(name, handler) {
       const handlers = listeners.get(name) ?? new Set();
       listeners.set(name, handlers);
@@ -296,9 +312,11 @@ export function createFakeBackend(
       gates.set(name, gate);
       return gate;
     },
+    gate: (name) => gates.get(name),
     setRuntimePhase: runtime.setPhase,
     failNextStart: runtime.failNextStart,
     setAccounts: accounts.setAccounts,
+    changeAccount: accounts.changeAccount,
     unlinkAccount: accounts.unlinkAccount,
     setAccountUnread: accounts.setAccountUnread,
     receiveMessage: conversations.receiveMessage,

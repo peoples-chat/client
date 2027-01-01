@@ -381,6 +381,16 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     assert_eq!(again["type"], "begun");
     assert_eq!(again["begun"]["account"]["accountIdHex"], json!(account));
     assert_eq!(again["begun"]["account"]["unlinked"], false);
+    // Its setup is the one shown, as after a sign-in that was not asked first.
+    if !again["begun"]["snapshot"].is_null() {
+        let shown = second
+            .core()
+            .root()
+            .view()
+            .setup
+            .map(|setup| setup.account_id_hex);
+        assert_eq!(shown.map(|id| json!(id)), Some(json!(account)));
+    }
     first.shut_down().await;
     second.shut_down().await;
 }

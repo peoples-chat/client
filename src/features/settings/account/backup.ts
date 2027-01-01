@@ -4,7 +4,7 @@
 // the protected copy was last saved as a file or shown as a code, when the profile's first real chat was seen, and when
 // the chat list offered the backup. Kept per profile (`accountIdHex`), on this device only, over a restart.
 import { useSyncExternalStore } from "react";
-import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { deviceStorage, type SessionStorage } from "../../../app/deviceStorage";
 import type { Translate } from "../../../i18n";
 
 export const backupKey = "profile.backup";

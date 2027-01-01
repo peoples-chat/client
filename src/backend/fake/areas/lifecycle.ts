@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { FakeArea, FakeContext } from "../context";
 
-export const lifecycle = (({ runtime }: FakeContext) => ({
+export const lifecycle = (({ runtime, root, erased }: FakeContext) => {
+  erased.push(() => root.forget());
+  return {
+  ...root.commands,
   runtimeState: async () => runtime.state(),
   startRuntime: async () => {
     if (runtime.state().phase === "closed") return { status: "error", error: { code: "runtimeUnavailable" } };
@@ -15,4 +18,5 @@ export const lifecycle = (({ runtime }: FakeContext) => ({
     runtime.setPhase("running");
     return { status: "ok", data: runtime.state() };
   },
-})) satisfies FakeArea;
+  };
+}) satisfies FakeArea;

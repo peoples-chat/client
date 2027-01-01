@@ -14,7 +14,6 @@ import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { type CropSource, PhotoError, type PhotoTools } from "./photo";
 import { createSignUp } from "./signUp";
 import { stampPhoto } from "./stampPhoto";
-import { backendAccounts } from "./setup/fakeSource";
 import { deviceSettings } from "../../backend/deviceSettings";
 
 // jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
@@ -82,7 +81,7 @@ function show(props: OnboardingProps = {}, signUp = createSignUp({ backend, phot
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
-          <App screens={screens} accounts={signUp.accounts(backendAccounts(backend))} />
+          <App screens={screens} prepare={signUp.restore} />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -383,7 +382,7 @@ describe("the form", () => {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <App
-            accounts={signUp.accounts(backendAccounts(backend))}
+            prepare={signUp.restore}
             screens={{
               ...appScreens,
               ProfileSelection: () => <p>Choose a profile</p>,

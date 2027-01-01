@@ -8,6 +8,8 @@ import type { FakeSubscriptionState } from "./subscriptions";
 export interface FakeAccounts {
   /** Replaces the accounts and tells the listeners. Everybody in `fakePeople` has one at first; `[]` is a new install. */
   setAccounts(accounts: AccountItem[]): void;
+  /** Changes one account and tells the listeners. */
+  changeAccount(accountIdHex: string, change: Partial<AccountItem>): void;
   /** Another device unlinks this one, as MDK would hear of it. */
   unlinkAccount(accountIdHex: string): void;
   /** What an account has unread, for whoever asks for the accounts' attention from now on. */
@@ -97,6 +99,10 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
     },
     setAccounts(next) {
       install(next);
+      changed();
+    },
+    changeAccount(accountIdHex, change) {
+      state.change(accountIdHex, change);
       changed();
     },
     unreadOf: (accountIdHex) => unread.get(accountIdHex) ?? 0,

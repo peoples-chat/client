@@ -7,7 +7,6 @@
 // when another device unlinked this one.
 import { useEffect, useRef } from "react";
 import { useApp, useSession } from "../../app/context";
-import { resolvePresentation } from "../../app/session";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
@@ -24,8 +23,7 @@ import { unlinkedMessage } from "./presentation";
 import { useActiveAccountIdHex, useDeviceLinks } from "./useDeviceLinks";
 
 export function DevicesOverlay() {
-  const session = useSession();
-  const presentation = resolvePresentation(session);
+  const { presentation } = useSession();
   return (
     <>
       {presentation === "main" && <ActiveAccount />}

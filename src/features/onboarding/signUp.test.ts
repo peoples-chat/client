@@ -3,9 +3,9 @@
 // keeps all of it in CreateIdentityViewModel.swift.
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unwrap } from "../../backend/call";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../../backend/fake";
 import { PhotoStorageError } from "./createIdentity";
-import { backendAccounts } from "./setup/fakeSource";
 import { createSignUp, type SignUp } from "./signUp";
 
 const [ava, bo] = fakePeople;
@@ -23,8 +23,12 @@ let backend: FakeBackend;
 let signUp: SignUp;
 let unsubscribe = () => {};
 
-/** The accounts as the session reads them, through the sign-up. */
-const load = () => signUp.accounts(backendAccounts(backend)).load();
+/** The sign-up is restored before the app starts, and the core reads the accounts without the one it holds back. */
+async function load() {
+  await signUp.restore();
+  await backend.commands.openRoot();
+  return (await unwrap(backend.commands.sendRoot({ type: "refresh" }))).view.accounts;
+}
 const model = () => signUp.model();
 
 beforeEach(() => {

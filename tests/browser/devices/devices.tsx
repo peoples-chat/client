@@ -44,7 +44,6 @@ import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
 import { markBackedUp } from "../../../src/features/settings/account/backup";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -227,7 +226,7 @@ function Seeded() {
     if (params.has("setup")) deviceLinksOf(backend).noteSetupFinished(self);
     setReady(true);
   }, []);
-  return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;
+  return ready ? <App screens={screens} prepare={signUp.restore} /> : null;
 }
 
 // As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.

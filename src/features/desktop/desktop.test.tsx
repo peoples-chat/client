@@ -7,14 +7,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
 import type { Commands, NotificationPresentation, NotificationRoute } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp as makeSignUp } from "../onboarding/signUp";
 import { followNicknames } from "../profile/nicknames";
-import { backendAccounts } from "../settings/account/rules";
 import { desktopLabels, menuState } from "./menu";
 import { wordNotification } from "./words";
 
@@ -22,12 +21,16 @@ const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const chatOf = (accountIdHex: string) => seedChats(accountIdHex)[0]?.row.groupIdHex ?? "";
 const alice = "a".repeat(64);
 
+/** The fake the app runs on, whose core remembers the active account. */
+let shown: FakeBackend;
+
 function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePhone> | null = null) {
   const backend = createFakeBackend(overrides, { phone });
+  shown = backend;
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={makeSignUp({ backend })}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </SignUpProvider>
     </BackendProvider>,
   );
@@ -150,7 +153,7 @@ describe("a click on a notification", () => {
         return taken;
       },
     });
-    await waitFor(() => expect(localStorage.getItem("marmot.activeAccountRef")).toBe(id(2)));
+    await waitFor(() => expect(shown.sessionChoice.choice.activeAccountRef).toBe(id(2)));
     await waitFor(() => expect(document.querySelector('[aria-current="true"]')).toBeTruthy());
   });
 

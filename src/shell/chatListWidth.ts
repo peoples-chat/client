@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/ChatListWidthPolicy.swift and the drawer's width in
 // whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Navigation.swift
 // A full row from 250 to 300 px, or an avatar-only column of 84; nothing in between, where names would be cut off.
-import { deviceStorage, type SessionStorage } from "../app/session";
+import { deviceStorage, type SessionStorage } from "../app/deviceStorage";
 
 export const collapsedWidth = 84;
 export const minimumExpandedWidth = 250;

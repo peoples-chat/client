@@ -4,7 +4,6 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
-import type { Account } from "../../app/session";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, FAKE_RADIO_PORT, type FakeBackend, fakePeople, fakeRadio } from "../../backend/fake";
@@ -16,7 +15,6 @@ import { radioChannelId, radioChannelIndex } from "./channels";
 configure({ asyncUtilTimeout: 4000 });
 
 const accountIdHex = fakePeople[0]?.accountIdHex ?? "";
-const self: Account = { accountRef: accountIdHex, accountIdHex, displayName: "Emil Dahl", signedOut: false };
 
 let backend: FakeBackend;
 
@@ -26,7 +24,7 @@ function show({ radio = false }: { radio?: boolean } = {}) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App accounts={{ load: async () => [self] }} />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );

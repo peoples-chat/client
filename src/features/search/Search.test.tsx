@@ -171,9 +171,6 @@ describe("searching all messages", () => {
         <BackendProvider backend={backend}>
           <App
             screens={{ sections: { ...appScreens.sections, chats } }}
-            accounts={{
-              load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-            }}
           />
         </BackendProvider>
       </StrictMode>,

@@ -17,7 +17,6 @@ import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import type { Commands, DesktopSystem } from "../../../src/backend/backend";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 import { useEffect } from "react";
@@ -104,7 +103,7 @@ const signUp = createSignUp({ backend });
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
-      <App screens={screens} accounts={backendAccounts(backend)} />
+      <App screens={screens} />
     </SignUpProvider>
   </BackendProvider>,
 );

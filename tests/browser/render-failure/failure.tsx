@@ -22,7 +22,6 @@ import {
   type OpenConversation,
   useConversationWindow,
 } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { DetailsHeader, PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -140,6 +139,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement, renderErrorReports).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

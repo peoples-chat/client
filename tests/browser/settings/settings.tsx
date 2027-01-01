@@ -29,7 +29,6 @@ import {
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
@@ -158,15 +157,20 @@ if (wipe) {
   backend.commands.removeAccount = changed;
 }
 
-// The session has read the accounts by then; only the screens' own reads wait or fail.
-const source = { load: backendAccounts(backend).load };
+// The core has read the accounts by then; only the screens' own reads wait or fail.
 const reads = params.get("listAccounts");
 if (reads) {
   const list = backend.commands.listAccounts;
-  const session = { ...backend, commands: { ...backend.commands, listAccounts: list } };
-  source.load = backendAccounts(session).load;
+  let read = false;
+  void backend.listen("rootChanged", ({ view }) => {
+    read ||= view.phase.kind === "ready";
+  });
   backend.commands.listAccounts = () =>
-    reads === "hold" ? new Promise(() => {}) : Promise.resolve({ status: "error", error: { code: "StorageBusy", details: "" } });
+    !read
+      ? list()
+      : reads === "hold"
+        ? new Promise(() => {})
+        : Promise.resolve({ status: "error", error: { code: "StorageBusy", details: "" } });
 }
 
 const signUp = createSignUp({ backend });
@@ -174,7 +178,7 @@ const signUp = createSignUp({ backend });
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
-      <App accounts={signUp.accounts(source)} />
+      <App prepare={signUp.restore} />
     </SignUpProvider>
   </BackendProvider>,
 );

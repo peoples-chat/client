@@ -4,7 +4,7 @@
 // The chats somebody joined by one of an account's invite links, kept on this device: the list's "New" until the chat is
 // opened, its preview while nothing was written, and the line and quick replies in the chat.
 import { useSyncExternalStore } from "react";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Invite, InviteJoined, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
 import { departureOf } from "../chats/preview";

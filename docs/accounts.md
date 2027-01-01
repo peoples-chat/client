@@ -1,7 +1,8 @@
 # Accounts
 
 `core/crates/domain/src/identity/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
-keys and counts what is unread. Which account is active is the session's (`src/app/session.ts`), and only the session's:
+keys and counts what is unread. Which account is active is the root's (`core/crates/domain/src/session/root/`), and only
+the root's; the page shows its view (`src/app/session.ts`):
 see [Who chooses the active account](#who-chooses-the-active-account) and [subscriptions.md](subscriptions.md).
 
 | File | What it holds |
@@ -49,9 +50,10 @@ another account meanwhile, or the page was replaced.
 
 ## Who chooses the active account
 
-The session is the one owner, as `AccountExit.finishSigningOut` is in whitenoise-mac:
+The root is the one owner, as `AccountExit.finishSigningOut` is in whitenoise-mac:
 
-- It keeps the active account's id on the device, and activates it again at the next start.
+- It keeps the active account's id on the device (`settings.json`), and activates it again at the next start.
+- It holds back an account whose sign-up or setup is not finished, until the user opens its chats (`Enter`).
 - It follows `accountsChanged`: what is gone or signed out in that list is so for the session at once, and an active
   account that is not signed in any more is left, for the choice of a profile when one or more are signed in, else for
   onboarding. The "unlinked" notice stays over either. The back end sends that list before an `accountScopeChanged`

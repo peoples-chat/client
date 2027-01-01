@@ -50,12 +50,13 @@ language.
 | `exit.ts` | Leaving an account, switching and erasing: longer than the screen that started it |
 | `AccountOverlay.tsx` | What `exit.ts` shows, over every root screen (`Screens.Overlay`) |
 | `wipeReport.ts` | What a wipe left behind |
-| `rules.ts` | Names, marks, confirmations, and `backendAccounts` |
+| `rules.ts` | Names, marks and confirmations |
 | `useAccounts.ts` | The account list and what is unread |
 
 ## Connecting it
 
-`src/app/ConnectedApp.tsx` gives the session `backendAccounts`, with the onboarding around it (`docs/onboarding.md`).
+`src/app/ConnectedApp.tsx` gives the app the onboarding around it (`docs/onboarding.md`); the core's root reads the
+accounts (`docs/accounts.md`).
 
 ## Rules
 

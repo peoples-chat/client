@@ -101,10 +101,9 @@ const screens: Screens = {
 
 const [person] = fakePeople;
 if (!person) throw new Error("The fake has no people");
-const self = { accountRef: person.accountIdHex, accountIdHex: person.accountIdHex, displayName: "Emil Dahl", signedOut: false };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={{ load: async () => [self] }} />
+    <App screens={screens} />
   </BackendProvider>,
 );

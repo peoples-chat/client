@@ -84,6 +84,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["accountSetupReadiness", "resumeAccountSetup", "removeAccountLocally"],
   },
   {
+    why: "#756 (core split P4.14b): the core's root (session/root/) starts the runtime on a Retry, reads the setups and closes the account's scope when the user is to choose; the fake's copy of it sends through them, so that tests hold, fail and count each",
+    names: ["startRuntime", "listOnboarding", "refreshAccountSetup", "deactivateAccountScope"],
+  },
+  {
     why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
     names: ["timelineMessages"],
   },

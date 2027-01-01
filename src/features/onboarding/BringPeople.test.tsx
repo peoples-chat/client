@@ -18,7 +18,6 @@ import { SignUpProvider } from "./context";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { createSignUp } from "./signUp";
 import { bringPeopleKey, createBringPeopleStep } from "./bringPeopleStep";
-import { backendAccounts } from "./setup/fakeSource";
 
 // jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
 vi.mock("./stampPhoto", () => ({
@@ -62,7 +61,7 @@ function signUpApp(props: OnboardingProps = {}) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
-          <App screens={screens} accounts={signUp.accounts(backendAccounts(backend))} />
+          <App screens={screens} prepare={signUp.restore} />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -83,7 +82,7 @@ function appOnPhone(phone: FakePhone = fakePhone()) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
-          <App accounts={{ load: async () => [self] }} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -167,7 +166,7 @@ describe("no step", () => {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <App
-            accounts={signUp.accounts(backendAccounts(backend))}
+            prepare={signUp.restore}
             screens={{
               ...appScreens,
               sections: {

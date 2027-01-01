@@ -188,6 +188,7 @@ pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
         core.app_lock().reset().await;
         // A sign-up on its way made an account that is gone now.
         core.sign_up().forget();
+        core.root().forget();
     }
     erased
 }

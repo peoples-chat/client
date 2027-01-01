@@ -107,7 +107,7 @@ Five things were checked again by hand, because the plan leans on them:
 | Id | Where | What it decides | Rust today | Becomes |
 | --- | --- | --- | --- | --- |
 | S-1 | `lock/appLock.ts`: `createAppLock`, `shouldLockOnForeground`, `gracePeriods`, `canAuthenticate` | The whole app lock: on or off, the grace time, locked at the start, proof before it is relaxed, open when the device has no passcode, hiding content | The primitives only: `lock_capability`, `authenticate_owner`, `set_screen_privacy` | A lock machine in Rust fed by the scene; `request_unlock`, `set_lock_enabled`, `set_grace`; its state published |
-| S-2 | `src/app/session.ts`: `createSession` (`adoptAccounts`, `followAccounts`, `adopt`, `read`) | The app's phase, which account is active and which next, retries on six codes | The runtime's state and `activateAccountScope` | One `sessionState`; `select_account`, `retry_start` |
+| S-2 | `src/app/session.ts`: `createSession` (`adoptAccounts`, `followAccounts`, `adopt`, `read`); `onboarding/signUp.ts` and `onboarding/setup/signIn.ts`: `accounts` | The app's phase, which account is active and which next, retries on six codes, which accounts are held back and which setup is shown | The runtime's state and `activateAccountScope` | Done (P4.14b): the root (`session/root/`), `openRoot`, `rootChanged`, `sendRoot` |
 | S-3 | `settings/account/exit.ts`: `signOutOf`, `wipe`, `settle`, `activate`, `erase`; `settings/account/forget.ts` | Signing out, wiping and erasing as several calls, with a flag to finish after a crash | | One command each that answers a report |
 | S-4 | `calls/machine.ts`: `terminalPhaseOf`, `follow`, `reduce` | A second state machine over Rust's: what a reason means, two calls at once, "connected" | `calls/machine.rs`; the reasons are read again in `calls/missed.rs`, `history.rs`, `line.rs` | A call's view: phase, when it connected and ended, the outcome, its actions |
 | S-5 | `calls/useCall.ts` | Ends a call whose media failed while connecting | The same in `calls/system.rs`, which says so | Deleted here |
@@ -194,8 +194,8 @@ What the web view keeps today that is not about looks. Each moves to the core's 
 
 | Id | Key | Set in | What it holds |
 | --- | --- | --- | --- |
-| W-1 | `marmot.activeAccountRef` | `src/app/session.ts` | The active account |
-| W-2 | `marmot.chooseProfileAfterSignOut` | `src/app/session.ts` | That the profile chooser must show |
+| W-1 | `marmot.activeAccountRef` | Read once, and handed to the core's settings (P4.14b, `session/root/`) | The active account |
+| W-2 | `marmot.chooseProfileAfterSignOut` | Read once, and handed to the core's settings (P4.14b, `session/root/`) | That the profile chooser must show |
 | W-3 | `marmot.appLock.enabled` | `lock/appLock.ts` | The app lock is on. Imported before the first screen |
 | W-4 | `marmot.appLock.gracePeriod` | `lock/appLock.ts` | Its grace time |
 | W-5 | `marmot.blockScreenshots` | `lock/appLock.ts` | Content is hidden from screenshots |

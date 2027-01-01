@@ -7,7 +7,6 @@ import { deviceLinksOf } from "../features/devices/useDeviceLinks";
 import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
 import { createSignIn } from "../features/onboarding/setup/signIn";
 import { createSignUp } from "../features/onboarding/signUp";
-import { backendAccounts } from "../features/settings/account/rules";
 import { App } from "./App";
 import { reportNetwork } from "./connectivity";
 import { watchKeyboard } from "./keyboard";
@@ -23,12 +22,11 @@ function connect(backend: Backend) {
     linksDevices: true,
     onSetupFinished: (accountIdHex) => devices.noteSetupFinished(accountIdHex),
   });
-  // An account is not opened half made: not before its sign-up or its setup is finished.
-  return { signUp, signIn, accounts: signUp.accounts(signIn.accounts(backendAccounts(backend))) };
+  return { signUp, signIn };
 }
 
 export function ConnectedApp({ backend }: { backend: Backend }) {
-  const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
+  const [{ signUp, signIn }] = useState(() => connect(backend));
   useEffect(() => reportNetwork(backend), [backend]);
   // There is nothing to do about a failure: the page has the theme either way.
   useEffect(() => reportAppearance((appearance) => void backend.commands.setAppearance(appearance).catch(() => {})), [backend]);
@@ -37,7 +35,7 @@ export function ConnectedApp({ backend }: { backend: Backend }) {
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>
         <SignInProvider signIn={signIn}>
-          <App accounts={accounts} />
+          <App prepare={signUp.restore} />
         </SignInProvider>
       </SignUpProvider>
     </BackendProvider>

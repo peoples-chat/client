@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
 import { appScreens } from "../../../app/screens";
-import type { Account } from "../../../app/session";
 import type { CallLogEntry, Commands } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
@@ -15,7 +14,6 @@ import { callsEnabled, setCallsEnabled } from "../enabled";
 
 const [alice, ana] = fakePeople;
 if (!alice || !ana) throw new Error("the fake knows nobody");
-const account: Account = { accountRef: alice.accountIdHex, accountIdHex: alice.accountIdHex, displayName: "Alice", signedOut: false };
 /** The fake's first chat is the group "Weekend trip", its second the direct chat with Ana. */
 const GROUP = (1).toString(16).padStart(32, "0");
 const DIRECT = (2).toString(16).padStart(32, "0");
@@ -48,7 +46,7 @@ async function show(width: number, entries: CallLogEntry[] = log(), overrides: P
   backend.calling.log(entries);
   render(
     <BackendProvider backend={backend}>
-      <App screens={appScreens} accounts={{ load: async () => [account] }} />
+      <App screens={appScreens} />
     </BackendProvider>,
   );
   await screen.findByTestId("shell");
@@ -187,7 +185,7 @@ describe("the call log (1.7.1)", () => {
     without.calling.log(log());
     render(
       <BackendProvider backend={without}>
-        <App screens={appScreens} accounts={{ load: async () => [account] }} />
+        <App screens={appScreens} />
       </BackendProvider>,
     );
     fireEvent.click(await screen.findByTestId("rail-calls"));

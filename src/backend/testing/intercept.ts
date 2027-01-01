@@ -20,6 +20,8 @@ export interface Intercept {
   answers<Name extends CommandName>(name: Name): Awaited<ReturnType<Commands[Name]>>[];
   /** Makes the calls of a command wait until `release()`. What they answer is decided after that. */
   hold(name: CommandName): Gate;
+  /** The gate the calls of a command wait at, as `hold` or the page's address made it: a test can release it. */
+  gate(name: CommandName): Gate | undefined;
   /** Makes the next calls of a command answer with this error. Several are answered in order. */
   fail(name: FallibleCommandName, error: CommandError, times?: number): void;
   /** Makes the next calls of a command throw, as when Tauri refuses a call. */
@@ -78,6 +80,7 @@ export function intercepted<Over extends Backend>(backend: Over): Over & Interce
       gates.set(name, gate);
       return gate;
     },
+    gate: (name) => gates.get(name),
     fail: (name, error, times = 1) => next(name, times, () => ({ status: "error", error })),
     refuse: (name, times = 1) =>
       next(name, times, () => {

@@ -10,7 +10,6 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, fakePhone, fakePush } from "../../backend/fake";
 import type { FakePhone } from "../../backend/fake/areas/phone";
 import { toasts } from "../../ui";
-import { backendAccounts } from "../settings/account/rules";
 import { setDeveloperMode } from "../settings/system/rules";
 
 const [me, other] = fakePeople;
@@ -31,7 +30,7 @@ async function open(
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );
@@ -77,7 +76,7 @@ describe("a build without push", () => {
     backend.setAccounts([fakeAccount(me.accountIdHex, me.npub, "Emil Dahl")]);
     render(
       <BackendProvider backend={backend}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </BackendProvider>,
     );
     fireEvent.click(await screen.findByTestId("rail-profile"));

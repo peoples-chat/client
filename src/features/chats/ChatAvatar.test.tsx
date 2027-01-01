@@ -33,7 +33,7 @@ async function draw(make: () => Promise<string>, size = 52, change: (chat: Prese
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );

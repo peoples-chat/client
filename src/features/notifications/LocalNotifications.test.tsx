@@ -7,12 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
 import type { NotificationRoute } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const chatOf = (accountIdHex: string) => seedChats(accountIdHex)[0]?.row.groupIdHex ?? "";
@@ -23,12 +22,16 @@ const route = (accountRef: string, groupIdHex = chatOf(accountRef)): Notificatio
   messageIdHex: null,
 });
 
+/** The fake the app runs on, whose core remembers the active account. */
+let shown: FakeBackend;
+
 function open(phone: ReturnType<typeof fakePhone> | null) {
   const backend = createFakeBackend({}, { phone });
+  shown = backend;
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={createSignUp({ backend })}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </SignUpProvider>
     </BackendProvider>,
   );
@@ -36,7 +39,7 @@ function open(phone: ReturnType<typeof fakePhone> | null) {
 }
 
 const openChat = () => document.querySelector('[aria-current="true"]');
-const activeAccount = () => localStorage.getItem("marmot.activeAccountRef");
+const activeAccount = () => shown.sessionChoice.choice.activeAccountRef;
 
 beforeEach(() => {
   localStorage.clear();

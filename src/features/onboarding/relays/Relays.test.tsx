@@ -21,7 +21,6 @@ import {
 import { SignInProvider, SignUpProvider } from "../context";
 import { Onboarding } from "../Onboarding";
 import { accountRelays, inboxRelays } from "../../../backend/fake/relays";
-import { backendAccounts } from "../setup/fakeSource";
 import { createSignIn } from "../setup/signIn";
 import { createSignUp } from "../signUp";
 
@@ -70,7 +69,7 @@ async function review(setup: OnboardingSnapshot) {
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>
         <SignInProvider signIn={signIn}>
-          <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+          <App screens={screens} />
         </SignInProvider>
       </SignUpProvider>
     </BackendProvider>,

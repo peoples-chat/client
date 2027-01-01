@@ -79,6 +79,8 @@ use crate::{
         app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
         lock::AppLock,
+        root::Root,
+        settings::SettingsStore,
     },
     search::AppSearches,
     stickers,
@@ -126,6 +128,8 @@ struct Parts {
     account_setups: AccountSetups,
     /// The sign-up and its journal (`identity/sign_up/`).
     sign_up: Arc<SignUp>,
+    /// Where the app is, and which account is active (`session/root/`).
+    root: Arc<Root>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -495,6 +499,9 @@ impl CoreBuilder {
             around.call_followers.add(phone_calls.follower());
         }
         let session = SessionState::in_core(registry.clone(), around.clone());
+        let root = Arc::new(Root::new(SettingsStore::in_folder(
+            device_folder.as_deref(),
+        )));
         let attachments = {
             let events = events.clone();
             let file = device_folder.as_ref().map(|folder| folder.join(FILE));
@@ -505,9 +512,11 @@ impl CoreBuilder {
             })
         };
         let accounts = {
-            let (events, attachments) = (events.clone(), attachments.clone());
+            let (events, attachments, root) =
+                (events.clone(), attachments.clone(), Arc::clone(&root));
             Accounts::new(Arc::new(move |notice| match notice {
                 Notice::Accounts(list) => {
+                    root.accounts_changed(&list);
                     events.tell(CoreEvent::AccountsChanged(AccountsChanged { list }));
                     // Which accounts may download by themselves is read again.
                     attachments.changed();
@@ -568,6 +577,7 @@ impl CoreBuilder {
             pasted_keys: PastedKeys::default(),
             recoveries: Recoveries::default(),
             account_setups: AccountSetups::default(),
+            root,
             sign_up: Arc::new(SignUp::new(device_folder.as_deref().map_or_else(
                 || JournalStore::in_memory(Memory::default()),
                 JournalStore::in_folder,
@@ -937,6 +947,10 @@ impl Core {
 
     pub fn account_setups(&self) -> &AccountSetups {
         &self.0.account_setups
+    }
+
+    pub fn root(&self) -> &Arc<Root> {
+        &self.0.root
     }
 
     pub fn sign_up(&self) -> &Arc<SignUp> {

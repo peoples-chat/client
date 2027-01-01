@@ -76,15 +76,9 @@ export function Onboarding({
   const enter = async (account: IdentityAccount) => {
     // Asked once it shares an invite or sends a message, not now (#397).
     oweNotificationQuestion(account.accountIdHex);
-    if (addingProfile) {
-      await session.refreshAccounts();
-      session.setActiveAccount(account.accountRef);
-      addingProfile.onDone();
-    } else {
-      // First, so that the accounts are read with it as the active one and no choice of a profile is shown in between.
-      session.setActiveAccount(account.accountRef);
-      await session.refreshAccounts();
-    }
+    // The core reads the accounts with it, no longer held back, and makes it the active one.
+    await session.enter(account.accountIdHex);
+    addingProfile?.onDone();
   };
 
   // On a computer "I already have a profile" opens the code to link (#413), with the key form behind it, not the chooser.

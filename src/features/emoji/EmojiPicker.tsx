@@ -3,7 +3,7 @@
 // EmojiPickerSheet, ComposerEmojiPanel, QuickReactionEditorView, EmojiSectionHeader)
 // The emoji to pick from: search, recently used and the groups, with a rail to jump between them.
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import { useT } from "../../i18n";
 import { Button, EmptyState, IconButton, LoadingState, SearchField, Sheet } from "../../ui";
 import { defaultReactions, normalized, quickKey, quickReactions } from "../conversation/actions/quickReactions";

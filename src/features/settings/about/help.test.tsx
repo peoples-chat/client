@@ -11,7 +11,6 @@ import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fak
 import { toasts } from "../../../ui";
 import { SignUpProvider } from "../../onboarding/context";
 import { createSignUp } from "../../onboarding/signUp";
-import { backendAccounts } from "../account/rules";
 import { bugReportUrl, loadLicenses, sourceUrl } from "./documents";
 
 vi.mock("../../../backend/external", async (original) => ({
@@ -51,7 +50,7 @@ async function openHelp() {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App accounts={backendAccounts(backend)} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

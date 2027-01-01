@@ -27,7 +27,6 @@ import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/fe
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
 import { self } from "../../../src/features/media/fixtures";
 import { useMedia } from "../../../src/features/media/useMedia";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { fakeMicrophone, spokenWav, voiceEvents } from "../../../src/features/voice/fixtures";
 import { useVoice } from "../../../src/features/voice/useVoice";
 import { PaneHeader } from "../../../src/shell/headers";
@@ -146,6 +145,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

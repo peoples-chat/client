@@ -37,7 +37,6 @@ import {
 import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { Onboarding } from "../../../src/features/onboarding/Onboarding";
-import { backendAccounts } from "../../../src/features/onboarding/setup/fakeSource";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
 import "../../../src/styles/base.css";
@@ -281,7 +280,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
       <SignInProvider signIn={signIn}>
-        <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+        <App screens={screens} />
       </SignInProvider>
     </SignUpProvider>
   </BackendProvider>,

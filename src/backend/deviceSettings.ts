@@ -40,6 +40,9 @@ export const keptInTheWebView = [
   "messages.hiddenMessageIdsByConversation",
   // A sign-up on its way, whose journal the core reads when the accounts are first loaded (identity/sign_up/).
   "onboarding.signUpDraft",
+  // Which account was open, and that the user is to choose after signing out (session/root/).
+  "marmot.activeAccountRef",
+  "marmot.chooseProfileAfterSignOut",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

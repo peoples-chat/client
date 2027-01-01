@@ -87,6 +87,16 @@ struct Stored {
     app_lock: LockSettings,
     /// An erase of everything was begun, and is not finished (`AppDataErasureState`).
     erasing: bool,
+    session: SessionChoice,
+}
+
+/// Which account the app opens with (session/root/): the user's last choice, or that they choose when it starts.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionChoice {
+    pub active_account_ref: Option<String>,
+    /// After signing out of the active account the user chooses the next one, also after a restart.
+    pub choose_profile: bool,
 }
 
 /// What to change: every field that is given, and nothing else.
@@ -136,7 +146,7 @@ pub struct WebStorageEntry {
 type Read = fn(&mut Stored, &str);
 
 /// The keys of the web view's storage whose values are the core's now, each read as the front end read it.
-const IMPORTED: [(&str, Read); 11] = [
+const IMPORTED: [(&str, Read); 13] = [
     ("calls.enabled", |stored, value| {
         stored.settings.calls_enabled = value == "true";
     }),
@@ -187,6 +197,13 @@ const IMPORTED: [(&str, Read); 11] = [
     ("marmot.appDataErasurePending", |stored, _| {
         // That the key was there said it, whatever it held.
         stored.erasing = true;
+    }),
+    ("marmot.activeAccountRef", |stored, value| {
+        stored.session.active_account_ref = Some(value.to_owned());
+    }),
+    ("marmot.chooseProfileAfterSignOut", |stored, _| {
+        // That the key was there said it, whatever it held.
+        stored.session.choose_profile = true;
     }),
 ];
 
@@ -288,6 +305,16 @@ impl SettingsStore {
             }
         })?;
         Ok(taken.into_iter().map(|entry| entry.key.clone()).collect())
+    }
+
+    /// Which account the app opens with. A file that cannot be read says nothing was chosen.
+    pub fn session_choice(&self) -> SessionChoice {
+        self.stored().session
+    }
+
+    /// A core without a folder keeps it in memory only (session/root/).
+    pub fn set_session_choice(&self, choice: SessionChoice) -> io::Result<()> {
+        self.write(|stored| stored.session = choice).map(drop)
     }
 
     /// Whether an erase of everything was begun and is not finished. A file that cannot be read says none was.
@@ -492,12 +519,14 @@ mod tests {
             entry("media.automaticallyLoadRemoteGIFs", "true"),
             entry("wall.enabled", "true"),
             entry("welcome.hasAcceptedTerms", "true"),
-            // The page's own, which stay there.
-            entry("appearance.theme", "dark"),
+            // The session's (W-1, W-2).
             entry("marmot.activeAccountRef", "npub1"),
+            entry("marmot.chooseProfileAfterSignOut", "true"),
+            // The page's own, which stays there.
+            entry("appearance.theme", "dark"),
         ];
         let taken = store.import(&kept).expect("taken");
-        let keys: Vec<_> = kept[..7].iter().map(|entry| entry.key.clone()).collect();
+        let keys: Vec<_> = kept[..9].iter().map(|entry| entry.key.clone()).collect();
         assert_eq!(taken, keys);
         let expected = DeviceSettings {
             calls_enabled: true,
@@ -509,6 +538,11 @@ mod tests {
             accepted_terms: true,
         };
         assert_eq!(store.read(), expected);
+        let choice = SessionChoice {
+            active_account_ref: Some("npub1".to_owned()),
+            choose_profile: true,
+        };
+        assert_eq!(store.session_choice(), choice);
     }
 
     #[test]

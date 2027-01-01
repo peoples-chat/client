@@ -18,7 +18,6 @@ import type { OpenConversation } from "../../../src/features/conversation/timeli
 import { createThreadComposer, threadOutline } from "../../../src/features/conversation/threads/model";
 import { ThreadComposer, ThreadView } from "../../../src/features/conversation/threads/ThreadView";
 import type { Threads } from "../../../src/features/conversation/threads/useThreads";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/features/conversation/conversation.css";
 import "../../../src/styles/base.css";
@@ -101,6 +100,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

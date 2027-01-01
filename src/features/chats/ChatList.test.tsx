@@ -47,7 +47,7 @@ function show(chats: FakeChat[], options: { firstSteps?: FirstSteps; before?: ()
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => options.accounts ?? [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );

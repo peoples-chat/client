@@ -7,7 +7,6 @@ import { useApp, useNavigation } from "../../../src/app/context";
 import { appScreens, ChatsEmptyPane, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
-import { fakePeople } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { DetailsHeader, PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -79,19 +78,11 @@ const screens: Screens = {
   },
 };
 
-const self = {
-  accountRef: "emil",
-  accountIdHex: fakePeople[0]?.accountIdHex ?? "",
-  displayName: "Emil Dahl",
-  signedOut: false,
-};
-const accounts = { load: async () => [self] };
-
 const backend = fakeBackendFromUrl(window.location.search);
 // As the app's own page does (ConnectedApp): the fake hears what the web view says of the network.
 reportNetwork(backend);
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={accounts} />
+    <App screens={screens} />
   </BackendProvider>,
 );

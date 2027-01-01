@@ -5,7 +5,6 @@
 // What stays on screen while the account's own screens go away.
 import { useState } from "react";
 import { useApp, useSession } from "../../../app/context";
-import { resolvePresentation } from "../../../app/session";
 import { type MessageKey, useT } from "../../../i18n";
 import { Button, Icon, InfoCard, RadioGroup, SectionHeading, Sheet, TextField } from "../../../ui";
 import { Onboarding } from "../../onboarding/Onboarding";
@@ -21,7 +20,7 @@ import { hasCleanupIssues, type StageReport, stageHasCleanupIssues, type WipeFai
 export function AccountOverlay() {
   const t = useT();
   const { exit, state } = useAccountExit();
-  const presentation = resolvePresentation(useSession());
+  const { presentation } = useSession();
   // Nothing here works without the runtime; what was begun comes back with it.
   if (presentation === "bootstrap" || presentation === "failed") return null;
   if (state.erase.open) return <EraseAppData exit={exit} state={state.erase} />;

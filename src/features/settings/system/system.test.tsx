@@ -13,7 +13,6 @@ import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
 import { SignUpProvider } from "../../onboarding/context";
 import { createSignUp } from "../../onboarding/signUp";
-import { backendAccounts } from "../account/rules";
 
 const names = ["Emil Dahl", "Astrid Holm"];
 const busy = { code: "RuntimeBusy" } as CommandError;
@@ -28,7 +27,7 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App accounts={backendAccounts(backend)} />
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -735,7 +734,7 @@ describe("diagnostics", () => {
         <StrictMode>
           <BackendProvider backend={backend}>
             <SignUpProvider signUp={createSignUp({ backend })}>
-              <App accounts={backendAccounts(backend)} />
+              <App />
             </SignUpProvider>
           </BackendProvider>
         </StrictMode>,

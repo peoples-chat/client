@@ -15,7 +15,6 @@ import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
 import { browserPhotos } from "../onboarding/photo";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 import { CodeToShow } from "./ShareProfile";
 import { profileLink } from "./rules";
 import { shareProfilePicture } from "./share";
@@ -42,7 +41,7 @@ function show(overrides: Partial<Commands> = {}, { own = [self], npub = self.npu
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
-          <App screens={{ ...appScreens, sections: { ...appScreens.sections, chats } }} accounts={backendAccounts(backend)} />
+          <App screens={{ ...appScreens, sections: { ...appScreens.sections, chats } }} />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

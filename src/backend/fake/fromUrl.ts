@@ -31,7 +31,8 @@
 //   /?update=0.2.0                         the updater's first check finds that version (or `fail`: it fails; at first nothing newer)
 //   /?updater=noKey                        a computer without the updater, and why: `notInBuild`, `noKey`, `packageManaged`,
 //                                          `proxy` (a phone never has one; areas/updates.ts)
-// The sign-up's journal, a file of the core's, is in the web view's storage here, so a reload keeps it (signUp.ts).
+// The sign-up's journal and the account the app opens, files of the core's, are in the web view's storage here, so a
+// reload keeps them (signUp.ts, root.ts).
 import {
   type CommandError,
   type CommandName,
@@ -46,6 +47,7 @@ import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog,
 import type { FakePush } from "./areas/phone";
 import { fakeLibrary, fakeShare } from "./areas/share";
 import { setWallEnabled } from "../../features/wall/enabled";
+import { storedChoice } from "./root";
 import { storedJournal } from "./signUp";
 import { createFakeWall } from "./wall";
 
@@ -117,7 +119,10 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
       ...(update !== null && { updateAnswers: [update] }),
       ...(updater !== null && { updatesOff: updater as UpdatesOff }),
       // The node tests have no web storage.
-      ...(typeof localStorage !== "undefined" && { signUpJournal: storedJournal(localStorage) }),
+      ...(typeof localStorage !== "undefined" && {
+        signUpJournal: storedJournal(localStorage),
+        sessionChoice: storedChoice(localStorage),
+      }),
     });
   if (isNew) backend.setAccounts([]);
   backend.wall = createFakeWall();

@@ -67,9 +67,6 @@ async function show({ phone, previews = false }: { phone: "ios" | "android" | nu
       <BackendProvider backend={backend}>
         <App
           screens={{ Profile: appScreens.Profile, sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-          }}
         />
       </BackendProvider>
     </StrictMode>,

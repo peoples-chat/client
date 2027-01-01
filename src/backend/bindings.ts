@@ -513,6 +513,14 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**
+	 *  Where the app is: starting, onboarding, choosing a profile, in the chats or failed, the accounts that can be
+	 *  opened, the active one, and the setup the sign-in shows. `rootChanged` tells each change from the first call
+	 *  on. Nothing is read before it: what the web view kept is handed over first.
+	 */
+	openRoot: (options?: InvokeOptions) => __TAURI_INVOKE<RootView_Serialize>("open_root", undefined, options),
+	/**  What the user does. `Refresh` answers its failure; the screens stay. */
+	sendRoot: (command: RootCommand, options?: InvokeOptions) => typedError<RootAnswer_Serialize, OpenError>(__TAURI_INVOKE("send_root", { command }, options)),
 	/**  Whether link previews are on. Off until the user turns them on. */
 	linkPreviewSettings: (options?: InvokeOptions) => __TAURI_INVOKE<LinkPreviewSettings_Serialize>("link_preview_settings", undefined, options),
 	setLinkPreviewsEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<LinkPreviewSettings_Serialize, LinkPreviewError>(__TAURI_INVOKE("set_link_previews_enabled", { enabled }, options)),
@@ -1701,6 +1709,7 @@ export const events = {
 	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
+	rootChanged: makeEvent<RootChanged_Serialize, RootChanged_Deserialize>("root-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
@@ -9826,6 +9835,141 @@ export type RetryOutcome_Serialize =
 { outcome: "gone" } | 
 /**  It is being tried already, or it did not fail: nothing was done. */
 { outcome: "unchanged" };
+
+/**  An account that can be opened. */
+export type RootAccount = RootAccount_Serialize | RootAccount_Deserialize;
+
+/**  An account that can be opened. */
+export type RootAccount_Deserialize = {
+	/**  What commands name the account by. */
+	accountRef: string,
+	accountIdHex: string,
+	/**  Its own name, or else its key shortened. */
+	displayName: string,
+	/**  The address the profile names for its picture. Only the core fetches from it. */
+	pictureUrl?: string | null,
+	signedOut: boolean,
+	/**  Signed out because its private key is not on this device: only signing in with the key brings it back. */
+	keyMissing: boolean,
+};
+
+/**  An account that can be opened. */
+export type RootAccount_Serialize = {
+	/**  What commands name the account by. */
+	accountRef: string,
+	accountIdHex: string,
+	/**  Its own name, or else its key shortened. */
+	displayName: string,
+	/**  The address the profile names for its picture. Only the core fetches from it. */
+	pictureUrl: string | null,
+	signedOut: boolean,
+	/**  Signed out because its private key is not on this device: only signing in with the key brings it back. */
+	keyMissing: boolean,
+};
+
+export type RootAnswer = RootAnswer_Serialize | RootAnswer_Deserialize;
+
+export type RootAnswer_Deserialize = {
+	/**  False when there was nothing to do. */
+	done: boolean,
+	view: RootView_Deserialize,
+};
+
+export type RootAnswer_Serialize = {
+	/**  False when there was nothing to do. */
+	done: boolean,
+	view: RootView_Serialize,
+};
+
+/**
+ *  The root changed. Told whether the runtime runs or not, so not a subscription: the page takes the view with the
+ *  highest version, of these and of `openRoot`'s answer.
+ */
+export type RootChanged = RootChanged_Serialize | RootChanged_Deserialize;
+
+/**
+ *  The root changed. Told whether the runtime runs or not, so not a subscription: the page takes the view with the
+ *  highest version, of these and of `openRoot`'s answer.
+ */
+export type RootChanged_Deserialize = {
+	view: RootView_Deserialize,
+};
+
+/**
+ *  The root changed. Told whether the runtime runs or not, so not a subscription: the page takes the view with the
+ *  highest version, of these and of `openRoot`'s answer.
+ */
+export type RootChanged_Serialize = {
+	view: RootView_Serialize,
+};
+
+/**  What the user does. */
+export type RootCommand = 
+/**  Starts the runtime again after it, or the reading of the accounts, failed. One at a time. */
+{ type: "retry" } | 
+/**
+ *  The one place that decides which account is active: the core never moves into another by itself
+ *  (docs/accounts.md). Only an account on this device that is signed in.
+ */
+{ type: "select"; accountRef: string } | 
+/**
+ *  After signing out of the active account: the user chooses the next one, also after a restart. Whatever is
+ *  active meanwhile, such as an account a notification opened during the sign-out, is closed with it.
+ */
+{ type: "chooseProfile" } | 
+/**  Reads the accounts again after something changed them. Its failure is the answer's; the screens stay. */
+{ type: "refresh" } | 
+/**  Opens the chats of an account whose sign-up or setup finished here: it is not held back any more. */
+{ type: "enter"; accountIdHex: string } | 
+/**  Leaves the setup's screen once it was cancelled. */
+{ type: "closeSetup" };
+
+/**  Where the app is. */
+export type RootPhase = { kind: "bootstrapping" } | { kind: "onboarding" } | { kind: "ready" } | 
+/**  The failure stays on screen while a retry runs. */
+{ kind: "failed"; error: OpenError; retrying: boolean };
+
+/**  What the app shows. */
+export type RootPresentation = "bootstrap" | "onboarding" | "profileSelection" | "main" | "failed";
+
+/**  The account whose setup the sign-in shows. */
+export type RootSetup = RootSetup_Serialize | RootSetup_Deserialize;
+
+/**  The account whose setup the sign-in shows. */
+export type RootSetup_Deserialize = {
+	accountRef: string,
+	accountIdHex: string,
+	/**  As it was when the setup was chosen: the setup's own subscription follows it from there. */
+	snapshot: OnboardingSnapshot_Deserialize,
+};
+
+/**  The account whose setup the sign-in shows. */
+export type RootSetup_Serialize = {
+	accountRef: string,
+	accountIdHex: string,
+	/**  As it was when the setup was chosen: the setup's own subscription follows it from there. */
+	snapshot: OnboardingSnapshot_Serialize,
+};
+
+export type RootView = RootView_Serialize | RootView_Deserialize;
+
+export type RootView_Deserialize = {
+	version: U64Text,
+	phase: RootPhase,
+	presentation: RootPresentation,
+	accounts: RootAccount_Deserialize[],
+	activeAccountRef?: string | null,
+	setup?: RootSetup_Deserialize | null,
+};
+
+export type RootView_Serialize = {
+	version: U64Text,
+	phase: RootPhase,
+	presentation: RootPresentation,
+	accounts: RootAccount_Serialize[],
+	activeAccountRef: string | null,
+	setup: RootSetup_Serialize | null,
+};
 
 export type RuntimeError = {
 	code: RuntimeErrorCode,

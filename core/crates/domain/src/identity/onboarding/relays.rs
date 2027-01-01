@@ -418,7 +418,7 @@ pub struct DefaultRelays {
 }
 redact!(DefaultRelays);
 
-pub(super) fn default_relays() -> DefaultRelays {
+pub(crate) fn default_relays() -> DefaultRelays {
     let shown = |list: &[&str]| list.iter().map(|it| ShownRelay::of(it)).collect();
     DefaultRelays {
         relays: shown(&deployment::ACCOUNT_RELAYS),

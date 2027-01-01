@@ -88,7 +88,7 @@ describe("the app as it starts", () => {
     const [profile] = backend.calls("createIdentity")[0] ?? [];
     expect(profile).toMatchObject({ name: "Nora Vind", displayName: "Nora Vind", picture: null });
     expect(called("accountSetupReadiness")).toBe(true);
-    const label = localStorage.getItem("marmot.activeAccountRef");
+    const label = backend.sessionChoice.choice.activeAccountRef;
     expect(backend.calls("activateAccountScope").at(-1)).toEqual([label]);
     expect(called("openChatListWindow")).toBe(true);
 
@@ -137,7 +137,7 @@ describe("the app as it starts", () => {
     // Nothing needs the person, so the chats open without a press (#433).
     await shown("chats");
     expect(backend.calls("advanceOnboarding").some(([, acknowledges]) => acknowledges === true)).toBe(true);
-    expect(backend.calls("activateAccountScope").at(-1)).toEqual([localStorage.getItem("marmot.activeAccountRef")]);
+    expect(backend.calls("activateAccountScope").at(-1)).toEqual([backend.sessionChoice.choice.activeAccountRef]);
   });
 
   it("has the profiles that cannot be opened behind the sign-in", async () => {
@@ -180,7 +180,7 @@ describe("the app as it starts", () => {
     await waitFor(() => absent("add-profile-sheet"));
     await press("rail-chats");
     await shown("chats");
-    const label = localStorage.getItem("marmot.activeAccountRef");
+    const label = backend.sessionChoice.choice.activeAccountRef;
     expect(label).not.toBe(fakePeople[0]?.accountIdHex);
     expect(backend.calls("activateAccountScope").at(-1)).toEqual([label]);
   });
@@ -213,7 +213,7 @@ describe("the app as it starts", () => {
     backend.setAccounts([fakeAccount(ava.accountIdHex, ava.npub, "Ava Lind")]);
     await start();
     await shown("chats");
-    const shownAccount = [localStorage.getItem("marmot.activeAccountRef")];
+    const shownAccount = [backend.sessionChoice.choice.activeAccountRef];
     const lastActivated = () => backend.calls("activateAccountScope").at(-1);
 
     await press("rail-profile");

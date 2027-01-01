@@ -2,15 +2,12 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/AccountsView.swift (switcherAccounts,
 // unreadBadgeCount, Status), Settings/ProfileExitConfirmation.swift, Shared/IdentityFormatter.swift and
 // Settings/IdentityKeyExportPresentation.swift
-import type { AccountsSource } from "../../../app/session";
 import {
   type AccountAttentionState,
   type AccountItem,
-  type Backend,
   commandErrorOf,
   type KeyFileOutcome,
 } from "../../../backend/backend";
-import { unwrap } from "../../../backend/call";
 import { t, userFacingError } from "../../../i18n";
 
 /** A long key with its middle left out. */
@@ -149,21 +146,4 @@ export function keyFileMessage(outcome: KeyFileOutcome): { done: boolean; error?
     case "failed":
       return { done: false, error: t("accountSettings.could-not-save") };
   }
-}
-
-/** The session's accounts from the back end. */
-export function backendAccounts(backend: Backend): AccountsSource {
-  return {
-    async load() {
-      const { accounts } = await unwrap(backend.commands.listAccounts());
-      return accounts.map((account) => ({
-        accountRef: account.label,
-        accountIdHex: account.accountIdHex,
-        displayName: nameOf(account),
-        pictureUrl: account.pictureUrl,
-        signedOut: account.signedOut,
-        keyMissing: keyMissingAccounts([account]).length > 0,
-      }));
-    },
-  };
 }

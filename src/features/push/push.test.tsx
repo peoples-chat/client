@@ -7,7 +7,6 @@ import type { PushErrorCode } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { toasts } from "../../ui";
-import { backendAccounts } from "../settings/account/rules";
 import { pushErrorCode,pushErrorMessage } from "./push";
 
 const account = fakePeople[0]!.accountIdHex;
@@ -54,7 +53,7 @@ describe("a registration that failed", () => {
     const backend = createFakeBackend();
     render(
       <BackendProvider backend={backend}>
-        <App accounts={backendAccounts(backend)} />
+        <App />
       </BackendProvider>,
     );
     await screen.findByTestId("shell");

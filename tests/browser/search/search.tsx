@@ -26,7 +26,6 @@ import { useConversationWindow } from "../../../src/features/conversation/timeli
 import { ConversationSearchBar, ConversationSearchButton } from "../../../src/features/search/ConversationSearchBar";
 import { SharedMediaLibrary } from "../../../src/features/search/SharedMediaLibrary";
 import { useConversationSearch } from "../../../src/features/search/useConversationSearch";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { useT } from "../../../src/i18n";
 import { DetailsHeader, PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -208,6 +207,6 @@ const screens: Screens = {
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

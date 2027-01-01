@@ -37,11 +37,6 @@ async function show(chat: string, overrides: Partial<Commands> = {}) {
       <BackendProvider backend={backend}>
         <App
           screens={{ ...appScreens, sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () => [
-              { accountRef: self.accountIdHex, accountIdHex: self.accountIdHex, displayName: "Ava Lind", signedOut: false },
-            ],
-          }}
         />
       </BackendProvider>
     </StrictMode>,

@@ -234,22 +234,26 @@ pub async fn sign_in(
     nsec: String,
     answer: Option<SignInQuestion>,
 ) -> Result<SignInOutcome, OpenError> {
-    let refused = match begin_onboarding(core, nsec.clone()).await {
-        Ok(begun) => {
-            return Ok(SignInOutcome::Begun {
-                begun: Box::new(begun),
-            });
+    // The setup it began is shown, and its account held back until its chats are opened.
+    let shown = |begun: BegunOnboarding| {
+        if let Some(snapshot) = &begun.snapshot {
+            let (label, id) = (&begun.account.label, &begun.account.account_id_hex);
+            core.root()
+                .setup_begun(label.clone(), id.clone(), snapshot.clone());
         }
+        SignInOutcome::Begun {
+            begun: Box::new(begun),
+        }
+    };
+    let refused = match begin_onboarding(core, nsec.clone()).await {
+        Ok(begun) => return Ok(shown(begun)),
         Err(refused) => refused,
     };
     match after_refusal(&refused, answer) {
         AfterRefusal::Ask(question) => Ok(SignInOutcome::Asks { question }),
         AfterRefusal::RemoveAndBegin(account_ref) => {
             remove_unlinked(core, &account_ref).await?;
-            let begun = begin_onboarding(core, nsec).await?;
-            Ok(SignInOutcome::Begun {
-                begun: Box::new(begun),
-            })
+            Ok(shown(begin_onboarding(core, nsec).await?))
         }
         AfterRefusal::Recover => {
             let signed_in = login_recovering_incomplete_setup(core, nsec, true).await?;

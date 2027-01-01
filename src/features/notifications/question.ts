@@ -4,7 +4,7 @@
 // invite is shared or its first message sent, whichever comes first (#397), so that the question does not land on top of
 // "Bring your people". A first invite ends on "Invite sent", which gives the reason before the system asks (#409, board
 // 7.1.6). docs/notifications.md, "Asking to notify".
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 
 /** The accounts (`accountIdHex`) that are new here and were not asked yet. Kept over a restart. */
 export const questionOwedKey = "notifications.questionOwed";

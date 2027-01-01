@@ -4,7 +4,7 @@
 // notifications are off (#409), shown once for each account: a later visit to the list does not show it again.
 import { useEffect, useRef, useState } from "react";
 import { useApp, useSession } from "../../app/context";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Button, Icon } from "../../ui";

@@ -100,18 +100,11 @@ const [person] = fakePeople;
 if (!person) throw new Error("The fake has no people");
 // Whose the account is, for tests that add its messages.
 Object.assign(window, { self: person.accountIdHex });
-const self = {
-  accountRef: person.accountIdHex,
-  accountIdHex: person.accountIdHex,
-  displayName: "Emil Dahl",
-  pictureUrl: params.has("pictures") ? "https://pictures.example/profile-0.jpg" : null,
-  signedOut: false,
-};
 
 // As the app's own page does (ConnectedApp): the fake hears what the web view says of the network.
 reportNetwork(backend);
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={{ load: async () => [self] }} />
+    <App screens={screens} />
   </BackendProvider>,
 );

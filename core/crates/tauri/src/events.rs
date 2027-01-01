@@ -79,6 +79,7 @@ named! {
     pc_domain::notify::local::NotificationProblem => "notification-problem",
     pc_domain::calls::system::CallAudioChanged => "call-audio-changed",
     pc_domain::session::app::RuntimeStateChanged => "runtime-state-changed",
+    pc_domain::session::root::RootChanged => "root-changed",
     pc_domain::session::app::AppFocusChanged => "app-focus-changed",
     pc_domain::session::app::ScenePhaseChanged => "scene-phase-changed",
     pc_domain::session::lock::AppLockChanged => "app-lock-changed",
@@ -127,6 +128,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::NotificationProblem(payload) => tell(app, payload),
             CoreEvent::CallAudioChanged(payload) => tell(app, payload),
             CoreEvent::RuntimeStateChanged(payload) => tell(app, payload),
+            CoreEvent::RootChanged(payload) => tell(app, *payload),
             CoreEvent::AppFocusChanged(payload) => tell(app, payload),
             CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
             CoreEvent::AppLockChanged(payload) => tell(app, payload),
@@ -186,6 +188,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 30);
+        assert_eq!(seen, 31);
     }
 }

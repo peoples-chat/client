@@ -28,6 +28,7 @@ import type { FakeLibraryState } from "./library";
 import type { FakeNetworkState } from "./network";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRemoteSignerState } from "./remoteSigners";
+import type { FakeRoot, FakeSetupMachines } from "./root";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSafetyState } from "./safety";
 import type { FakeSignUp } from "./signUp";
@@ -59,6 +60,10 @@ export interface FakeContext {
   library: FakeLibraryState;
   /** The sign-up and its journal (signUp.ts). */
   signUp: FakeSignUp;
+  /** Where the app is, the accounts that can be opened and the setup shown (root.ts). */
+  root: FakeRoot;
+  /** The setups the root asks of (accountSetup.ts). */
+  setupMachines: FakeSetupMachines;
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
   /**

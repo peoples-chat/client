@@ -3,7 +3,7 @@
 // docs/invite-protocol.md, section 5: start or reuse the direct chat with the inviter, send the token once, open the chat.
 // The chats this device joined by an invite link, kept on the device for their line and quick replies.
 import { useSyncExternalStore } from "react";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Commands } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import type { Translate } from "../../i18n";

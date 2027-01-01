@@ -13,7 +13,6 @@ import { createFakeBackend, type FakeBackend, fakeAccount, fakeNip46Permissions 
 import { toasts } from "../../../ui";
 import { SignInProvider, SignUpProvider } from "../context";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
-import { backendAccounts } from "../setup/fakeSource";
 import { createSignIn } from "../setup/signIn";
 import { createSignUp } from "../signUp";
 import { clipboardClearMs } from "./RemoteSignerFlow";
@@ -46,7 +45,7 @@ function show() {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={createSignUp({ backend })}>
           <SignInProvider signIn={signIn}>
-            <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+            <App screens={screens} />
           </SignInProvider>
         </SignUpProvider>
       </BackendProvider>

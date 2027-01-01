@@ -53,6 +53,7 @@ mod tests {
             AppRuntime, MarmotHost, RuntimeErrorCode, RuntimeOwner, RuntimePhase,
             testing::{self, MemorySecretStore},
         },
+        scope::root::RootPresentation,
     };
 
     /// What a core told of the app as a whole, each as the page gets it.
@@ -74,6 +75,7 @@ mod tests {
                     ("scene", json(serde_json::to_value(payload)))
                 }
                 CoreEvent::LinkOpened(payload) => ("link", json(serde_json::to_value(payload))),
+                CoreEvent::RootChanged(payload) => ("root", json(serde_json::to_value(payload))),
                 _ => return,
             };
             heard.lock().expect("told").push(one);
@@ -173,6 +175,56 @@ mod tests {
         runtime.suspend().await;
         let phases = phases_until(&heard, "suspended").await;
         assert_eq!(phases.first().map(String::as_str), Some("running"));
+        runtime.shut_down().await;
+    }
+
+    /// Where the app is, told from the page's first `openRoot` on, while the runtime starts too: a subscription could
+    /// not be opened before it runs.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_root_is_told_from_the_first_open_on_also_before_the_runtime_runs() {
+        let _turn = TURN.lock().await;
+        let app_data = tempfile::tempdir().expect("temporary directory");
+        let runtime = RuntimeOwner::new(MarmotHost::new(
+            Some(app_data.path().to_owned()),
+            testing::config(Vec::new(), MemorySecretStore::default()),
+        ));
+        let (core, heard) = core_over(runtime.clone());
+        core.start();
+        let first = crate::api::lifecycle::open_root(&core).await;
+        assert_eq!(first.presentation, RootPresentation::Bootstrap);
+        runtime.start().await.expect("start");
+        let presentations = || -> Vec<(String, String)> {
+            told(&heard)
+                .into_iter()
+                .filter(|(name, _)| *name == "root")
+                .map(|(_, payload)| {
+                    let view = &payload["view"];
+                    let text =
+                        |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+                    (text(&view["version"]), text(&view["presentation"]))
+                })
+                .collect()
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(60), async {
+            while presentations().last().map(|(_, shown)| shown.as_str()) != Some("onboarding") {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(waited.is_ok(), "never onboarding: {:?}", presentations());
+        // Each newer than the one before, and newer than the first answer.
+        let versions: Vec<u64> = presentations()
+            .iter()
+            .map(|(version, _)| version.parse().expect("a number"))
+            .collect();
+        assert!(
+            versions.windows(2).all(|pair| pair[0] < pair[1]),
+            "{versions:?}"
+        );
+        assert!(versions[0] > first.version.0);
+        // A second open answers where it is, and tells nothing twice.
+        let again = crate::api::lifecycle::open_root(&core).await;
+        assert_eq!(again.presentation, RootPresentation::Onboarding);
         runtime.shut_down().await;
     }
 

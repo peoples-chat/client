@@ -29,9 +29,6 @@ async function show(prepare?: (fake: FakeBackend) => void) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <App
-          accounts={{
-            load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -201,9 +198,6 @@ describe("a chat joined while the page did not listen", () => {
       <StrictMode>
         <BackendProvider backend={backend}>
           <App
-            accounts={{
-              load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-            }}
           />
         </BackendProvider>
       </StrictMode>,
