@@ -4,7 +4,9 @@
 //! The commands over a real runtime and a relay in this process.
 
 use cgka_traits::{GroupId, TransportEndpoint};
-use marmot_app::{AccountSetupRequest, ConversationOpenQuery, ConversationWindowSnapshot};
+use marmot_app::{
+    AccountSetupRequest, ConversationOpenQuery, ConversationWindowError, ConversationWindowSnapshot,
+};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc;
@@ -709,12 +711,17 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
         .registry()
         .handle::<ConversationCommands, Fed<ConversationWindowSnapshot>>(id.into())
         .expect("open");
-    let snapshot = handle
-        .commands()
-        .window
-        .return_to_latest(&handle.commands().revision(screen.sequence()))
-        .await
-        .expect("a window");
+    let revision = handle.commands().revision(screen.sequence());
+    // MDK's account worker can be busy a moment after the window opened: it says so, and is asked again.
+    let mut answer = handle.commands().window.return_to_latest(&revision).await;
+    for _ in 0..50 {
+        if !matches!(answer, Err(ConversationWindowError::NotReady)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        answer = handle.commands().window.return_to_latest(&revision).await;
+    }
+    let snapshot = answer.expect("a window");
     // A command that waits, as one does while MDK opens the chat's state.
     let waiting = handle.until_closed(std::future::pending::<()>());
     let (answer, ()) = tokio::join!(waiting, async {
