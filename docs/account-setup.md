@@ -40,6 +40,8 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 | `acknowledgeOnboardingSingleDevice(accountRef, revision, recoveryEpoch)` | Continue anyway, for the notice about this device |
 | `cancelOnboarding(accountRef)` | Cancels the sign-in at any step: `{ next }`. The account stays here, signed out |
 | `recoverOnboarding(accountRef, acknowledgeLatestOnlyEvidence)` | Resets a setup that cannot be read: `{ recoveryEpoch, next }`. The account is signed out and needs its key again |
+| `enteredRelay(text)` | The relay address the user typed, as it is proposed, with its host: a `ShownRelay`, or `null` when it is not one public relay's. Never fails |
+| `checkRelayDraft(step, draft)` | What the list of relays the user edited proposes (`{ type: "selection", reads, writes }`), or the first thing wrong with it, with the entry's `index` where there is one. Never fails |
 | `recoveryProfiles()` | The profiles to show before the key form: `broken` (the setup cannot be read) and `ready` (signed out, they need only their key; also one reset here that could not be listed since), each `{ account, name, address }` with what its owner published |
 | `recoverProfile(accountIdHex)` | Resets a broken profile's setup: it is signed out here and moves to `ready` |
 | `removeBrokenProfile(accountIdHex)` | Removes a broken profile from this device. A signed-in one is reset first, so nothing published changes. `OnboardingActionUnavailable` when its setup can be read again; refused for the account in use and one without its key here |
@@ -55,6 +57,10 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   devices after the setup.
 - An approval and an acknowledgement take the `revision` and the `recoveryEpoch` (`null` too) of the snapshot the user saw.
   MDK refuses any other.
+- Show a relay step's lists as the snapshot has them, not the raw addresses: a proposal's `relays` (each once, with
+  `reads` and `writes`), whether it is `valid`, and its `draft` to edit; a `relayRepair`'s `rows`, whether it is
+  `approvable`, its `draft`, and whether replacing it with the defaults `differsFromDefaults`; the snapshot's
+  `defaultRelays`. Each relay is a `ShownRelay`: its `shown` text, its host as `name`, and whether it is `invalid`.
 - A proposal that is `inconclusive` is never published in one press. Ask the user to accept the risk, then approve it with
   `acceptInconclusiveCheck`.
 - Revisions are decimal text, ordered within one `recoveryEpoch`. Over the subscription comes a newer one only. A command's

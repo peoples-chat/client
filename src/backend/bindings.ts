@@ -1090,6 +1090,10 @@ export const commands = {
 	 *  kept.
 	 */
 	classifyKeyInput: (text: string, from: KeyInputFrom, options?: InvokeOptions) => __TAURI_INVOKE<KeyInput>("classify_key_input", { text, from }, options),
+	/**  A relay's address as the user typed it, as it is proposed, with its host; none when it is not one public relay's. */
+	enteredRelay: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<ShownRelay_Serialize | null>("entered_relay", { text }, options),
+	/**  What the list of relays the user edited for `step` proposes, or the first thing that is wrong with it. */
+	checkRelayDraft: (step: OnboardingStep, draft: RelayDraftEntry[], options?: InvokeOptions) => __TAURI_INVOKE<RelayDraftCheck>("check_relay_draft", { step, draft }, options),
 	/**
 	 *  A paste into the key field begins: the clipboard's generation is taken now (`SensitiveClipboard.capture`), before
 	 *  the paste's text is used. The clipboard's text is not read.
@@ -4493,6 +4497,30 @@ export type DefaultRelayLists = {
 	inbox: string[],
 };
 
+/**
+ *  The relays "Use Default Relays" adds, to show before it does, and where existing settings are searched (the inbox
+ *  relays').
+ */
+export type DefaultRelays = DefaultRelays_Serialize | DefaultRelays_Deserialize;
+
+/**
+ *  The relays "Use Default Relays" adds, to show before it does, and where existing settings are searched (the inbox
+ *  relays').
+ */
+export type DefaultRelays_Deserialize = {
+	relays: ShownRelay_Deserialize[],
+	inboxRelays: ShownRelay_Deserialize[],
+};
+
+/**
+ *  The relays "Use Default Relays" adds, to show before it does, and where existing settings are searched (the inbox
+ *  relays').
+ */
+export type DefaultRelays_Serialize = {
+	relays: ShownRelay_Serialize[],
+	inboxRelays: ShownRelay_Serialize[],
+};
+
 /**  How a message can be deleted. */
 export type Deletion = 
 /**  It is deleted already, or it is no message MDK has. */
@@ -4933,6 +4961,23 @@ export type DraftAttachmentUpload_Serialize =
 
 /**  Whether the draft was read. Until it is, nothing is sent: what was saved would be lost. */
 export type DraftLoad = "loading" | "ready" | "failed";
+
+/**  A relay of the list the user edits. */
+export type DraftRelay = DraftRelay_Serialize | DraftRelay_Deserialize;
+
+/**  A relay of the list the user edits. */
+export type DraftRelay_Deserialize = {
+	relay: ShownRelay_Deserialize,
+	reads: boolean,
+	writes: boolean,
+};
+
+/**  A relay of the list the user edits. */
+export type DraftRelay_Serialize = {
+	relay: ShownRelay_Serialize,
+	reads: boolean,
+	writes: boolean,
+};
 
 /**  Those who reacted with one emoji: the others in MDK's order, then the account. */
 export type EmojiGroup = {
@@ -7798,6 +7843,14 @@ export type OnboardingRelayRepair_Deserialize = {
 	beforeTags: OnboardingRelayTag_Deserialize[],
 	afterTags: OnboardingRelayTag_Deserialize[],
 	changes: OnboardingRelayTagChange_Deserialize[],
+	/**  What it changes, entry by entry, as the user reads it. */
+	rows: RelayRepairRow_Deserialize[],
+	/**  It publishes only the changes it tells of, and each is a relay's. A manual review never is. */
+	approvable: boolean,
+	/**  What is edited instead: for a manual review the list as it is, else as it would be. */
+	draft: DraftRelay_Deserialize[],
+	/**  Replacing the list with the step's defaults changes something. */
+	differsFromDefaults: boolean,
 };
 
 /**  The published relay list and what would replace it. */
@@ -7809,6 +7862,14 @@ export type OnboardingRelayRepair_Serialize = {
 	beforeTags: OnboardingRelayTag_Serialize[],
 	afterTags: OnboardingRelayTag_Serialize[],
 	changes: OnboardingRelayTagChange_Serialize[],
+	/**  What it changes, entry by entry, as the user reads it. */
+	rows: RelayRepairRow_Serialize[],
+	/**  It publishes only the changes it tells of, and each is a relay's. A manual review never is. */
+	approvable: boolean,
+	/**  What is edited instead: for a manual review the list as it is, else as it would be. */
+	draft: DraftRelay_Serialize[],
+	/**  Replacing the list with the step's defaults changes something. */
+	differsFromDefaults: boolean,
 };
 
 /**  A tag of a relay list, as it was published. */
@@ -7874,6 +7935,12 @@ export type OnboardingRepairProposal_Deserialize = {
 	 *  when the user accepted that risk.
 	 */
 	inconclusive: boolean,
+	/**  For a relay step: the relays it proposes, each once, with what each is for. */
+	relays: ProposedRelay_Deserialize[],
+	/**  For a relay step: all of it can be shown for what it is, and it is complete. Nothing else is approved. */
+	valid: boolean,
+	/**  For a relay step: the list that is edited instead of it. */
+	draft: DraftRelay_Deserialize[],
 };
 
 /**  What an approval publishes. */
@@ -7891,6 +7958,12 @@ export type OnboardingRepairProposal_Serialize = {
 	 *  when the user accepted that risk.
 	 */
 	inconclusive: boolean,
+	/**  For a relay step: the relays it proposes, each once, with what each is for. */
+	relays: ProposedRelay_Serialize[],
+	/**  For a relay step: all of it can be shown for what it is, and it is complete. Nothing else is approved. */
+	valid: boolean,
+	/**  For a relay step: the list that is edited instead of it. */
+	draft: DraftRelay_Serialize[],
 };
 
 /**  Signing in alone brings no chats. What was found of other installations. */
@@ -7929,6 +8002,8 @@ export type OnboardingSnapshot_Deserialize = {
 	singleDeviceNotice?: OnboardingSingleDeviceNotice_Deserialize | null,
 	/**  The sign-in is being cancelled. All there is to do is to cancel it again. */
 	cancellationPending: boolean,
+	/**  What "Use Default Relays" adds, and where existing settings are searched. */
+	defaultRelays: DefaultRelays_Deserialize,
 };
 
 /**  The saved setup of an account. MDK keeps it over restarts. */
@@ -7943,6 +8018,8 @@ export type OnboardingSnapshot_Serialize = {
 	singleDeviceNotice: OnboardingSingleDeviceNotice_Serialize | null,
 	/**  The sign-in is being cancelled. All there is to do is to cancel it again. */
 	cancellationPending: boolean,
+	/**  What "Use Default Relays" adds, and where existing settings are searched. */
+	defaultRelays: DefaultRelays_Serialize,
 };
 
 export type OnboardingStatus = "pending" | "checking" | "passed" | "needsInput" | "retryableFailure" | "waitingForSigner" | "skipped";
@@ -8461,6 +8538,23 @@ export type PreviewReference_Serialize = {
 	/**  Bare and in lower case. */
 	reference: string,
 	viewer: LinkTarget_Serialize,
+};
+
+/**  A relay proposed for a relay step, with what it is used for. */
+export type ProposedRelay = ProposedRelay_Serialize | ProposedRelay_Deserialize;
+
+/**  A relay proposed for a relay step, with what it is used for. */
+export type ProposedRelay_Deserialize = {
+	relay: ShownRelay_Deserialize,
+	reads: boolean,
+	writes: boolean,
+};
+
+/**  A relay proposed for a relay step, with what it is used for. */
+export type ProposedRelay_Serialize = {
+	relay: ShownRelay_Serialize,
+	reads: boolean,
+	writes: boolean,
 };
 
 /**  What became of a protected copy and its password. */
@@ -9099,6 +9193,22 @@ export type RejectionReason = { type: "tooLarge"; limitBytes: number } |
 /**  Adding it failed. */
 { type: "failed"; error: OpenError };
 
+export type RelayChange = "added" | "removed" | "kept";
+
+/**  What the edited list proposes, or the first thing that is wrong with it. */
+export type RelayDraftCheck = { type: "selection"; reads: string[]; writes: string[] } | 
+/**  The entry at `index` is no relay's address. */
+{ type: "invalidAddress"; index: number } | 
+/**  The entry at `index` is used for nothing. */
+{ type: "missingRole"; index: number } | { type: "missingWriteRelay" } | { type: "missingInboxRelay" } | { type: "tooManyRelays" };
+
+/**  A relay of the list the user edited, as the page sends it back. */
+export type RelayDraftEntry = {
+	address: string,
+	reads: boolean,
+	writes: boolean,
+};
+
 export type RelayEndpointClassification = RelayEndpointClassification_Serialize | RelayEndpointClassification_Deserialize;
 
 export type RelayEndpointClassification_Deserialize = {
@@ -9176,9 +9286,45 @@ export type RelayLiveness_Serialize = {
 	lastError: string | null,
 };
 
+/**  One change of a repair, as it is shown. */
+export type RelayRepairRow = RelayRepairRow_Serialize | RelayRepairRow_Deserialize;
+
+/**  One change of a repair, as it is shown. */
+export type RelayRepairRow_Deserialize = {
+	change: RelayChange,
+	use: RelayUse,
+	/**  Bounded plain text: the address, else the tag's first fields. None when nothing of it can be shown. */
+	text?: string | null,
+	host?: string | null,
+	/**  What adding it makes possible; `none` for one that is not added. */
+	restores: OnboardingRelayCapability,
+	/**  Why it cannot serve its role; `none` for one that is not removed. */
+	removalReason: OnboardingRelayRemovalReason,
+	/**  It would be published, and is no relay's address. */
+	invalid: boolean,
+};
+
+/**  One change of a repair, as it is shown. */
+export type RelayRepairRow_Serialize = {
+	change: RelayChange,
+	use: RelayUse,
+	/**  Bounded plain text: the address, else the tag's first fields. None when nothing of it can be shown. */
+	text: string | null,
+	host: string | null,
+	/**  What adding it makes possible; `none` for one that is not added. */
+	restores: OnboardingRelayCapability,
+	/**  Why it cannot serve its role; `none` for one that is not removed. */
+	removalReason: OnboardingRelayRemovalReason,
+	/**  It would be published, and is no relay's address. */
+	invalid: boolean,
+};
+
 export type RelayStatus = 
 /**  Not contacted in this run of the app. */
 "unknown" | "connecting" | "connected" | "offline";
+
+/**  What a relay tag is used for. */
+export type RelayUse = "readAndWrite" | "read" | "write" | "inbox" | "other";
 
 /**  What became of a GIF that was asked for. */
 export type RemoteGifLoad = 
@@ -9861,6 +10007,33 @@ export type ShownNotification = {
 	identifier: string,
 	title: string,
 	body: string,
+};
+
+/**  A relay as it is listed. */
+export type ShownRelay = ShownRelay_Serialize | ShownRelay_Deserialize;
+
+/**  A relay as it is listed. */
+export type ShownRelay_Deserialize = {
+	/**  As it was given: a relay list's addresses come from relays, and nobody checked them. */
+	address: string,
+	/**  The address as one line of plain text, or none when nothing of it can be shown. */
+	shown?: string | null,
+	/**  Its host, for a relay's address. */
+	name?: string | null,
+	/**  It is no public relay's address. */
+	invalid: boolean,
+};
+
+/**  A relay as it is listed. */
+export type ShownRelay_Serialize = {
+	/**  As it was given: a relay list's addresses come from relays, and nobody checked them. */
+	address: string,
+	/**  The address as one line of plain text, or none when nothing of it can be shown. */
+	shown: string | null,
+	/**  Its host, for a relay's address. */
+	name: string | null,
+	/**  It is no public relay's address. */
+	invalid: boolean,
 };
 
 /**  How a sign-in with a key went. */

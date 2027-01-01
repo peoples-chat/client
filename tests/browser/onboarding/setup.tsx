@@ -107,8 +107,7 @@ const lists = {
   other: { fields: ["alt", "relay list"], endpoint: null, role: "other" as const },
 };
 const unchanged = { restores: "none", removalReason: "none" } as const;
-const repairProposal = {
-  ...fakeOnboardingProposal("relays", "1"),
+const repairProposal = fakeOnboardingProposal("relays", "1", {
   relayRepair: {
     mode: "removalAndAdditive" as const,
     originalEventId: "0".repeat(64),
@@ -124,13 +123,14 @@ const repairProposal = {
       { ...lists.added, ...unchanged, disposition: "added" as const, beforeIndex: null, afterIndex: 2, restores: "readAndWrite" as const },
     ],
   },
-};
+});
 const currentList = [lists.kept, lists.unsafe];
-const currentProposal = {
-  ...fakeOnboardingProposal("relays", "1"),
+const currentProposal = fakeOnboardingProposal("relays", "1", {
   relayRepair: {
-    ...repairProposal.relayRepair,
     mode: "manualReview" as const,
+    originalEventId: "0".repeat(64),
+    originalContent: "",
+    proposedContent: "",
     beforeTags: currentList,
     afterTags: currentList,
     changes: currentList.map((it, index) => ({
@@ -141,7 +141,7 @@ const currentProposal = {
       afterIndex: index,
     })),
   },
-};
+});
 
 const setups: Record<string, OnboardingSnapshot> = {
   "relays-attention": waitingFor("relays", {
@@ -206,8 +206,8 @@ const setups: Record<string, OnboardingSnapshot> = {
     "relays",
     { actions: ["cancelRepair"] },
     {
-      proposal: {
-        ...fakeOnboardingProposal("relays", "1", { writeRelays: ["wss://relay.one.example"] }),
+      proposal: fakeOnboardingProposal("relays", "1", {
+        writeRelays: ["wss://relay.one.example"],
         relayRepair: {
           mode: "manualReview",
           originalEventId: "0".repeat(64),
@@ -217,7 +217,7 @@ const setups: Record<string, OnboardingSnapshot> = {
           afterTags: [],
           changes: [],
         },
-      },
+      }),
     },
   ),
   inbox: waitingFor("inboxRelays"),

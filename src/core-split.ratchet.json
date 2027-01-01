@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 16404,
+  "fakeLines": 16617,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -412,14 +412,6 @@
     [
       "src/features/voice/rules.ts",
       "maxAnalyzedFrames"
-    ],
-    [
-      "src/features/onboarding/setup/defaultRelays.ts",
-      "inboxRelays"
-    ],
-    [
-      "src/features/onboarding/setup/defaultRelays.ts",
-      "accountRelays"
     ],
     [
       "src/features/settings/system/rules.ts",

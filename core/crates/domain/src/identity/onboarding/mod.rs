@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod key_input;
 pub mod protected_key;
 pub mod recovery;
+pub mod relays;
 mod types;
 
 pub use types::*;

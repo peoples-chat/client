@@ -3,16 +3,19 @@
 // AccountSetupRelayStepView.swift (what it says) and AccountSetupRecoveryPresentation.swift (ChildFailure), and
 // whitenoise-mac/whitenoise-mac/Features/Onboarding/AccountSetupStepPlans.swift
 // What a relay step's screen offers and says for a snapshot. Nothing here is kept.
-import type { OnboardingAction, OnboardingRepairProposal, OnboardingSnapshot } from "../../../backend/backend";
+import type {
+  OnboardingAction,
+  OnboardingRelayRepair,
+  OnboardingRepairProposal,
+  OnboardingSnapshot,
+  ShownRelay,
+} from "../../../backend/backend";
 import type { MessageKey } from "../../../i18n";
 import type { SetupFailure } from "../setup/accountSetup";
-import { accountRelays, inboxRelays } from "../setup/defaultRelays";
 import { isBegun, proposalOf } from "../setup/plans";
 import { failureText, type Line, stepOf } from "../setup/presentation";
-import { normalizedRelay, normalizedRelays, shownAddress } from "./address";
-import { draftOfProposal, isProblem, selectionOf } from "./draft";
+import { withIds } from "./draft";
 import { relayFindingLines } from "./findings";
-import { differsFromDefaults, type Repair, repairOf } from "./repair";
 
 export type RelayStep = "relays" | "inboxRelays";
 export type RelayAction =
@@ -72,7 +75,7 @@ type Status =
 export interface RelayPlan {
   proposal: OnboardingRepairProposal | null;
   /** The proposal's changes, when MDK tells them entry by entry. */
-  repair: Repair | null;
+  repair: OnboardingRelayRepair | null;
   status: Status;
   primary: RelayAction | null;
   secondary: RelayAction[];
@@ -91,39 +94,26 @@ export interface RelayPlan {
   inconclusive: boolean;
 }
 
-export const defaultsOf = (step: RelayStep): readonly string[] => (step === "inboxRelays" ? inboxRelays : accountRelays);
-
 function roleText(reads: boolean, writes: boolean): MessageKey {
   if (reads && writes) return "onboarding.relay-read-write";
   return writes ? "onboarding.relay-write" : "onboarding.relay-read";
 }
 
-/** Whether the whole list can be shown for what it is. One address that cannot hides nothing: it stops the rest. */
-export function isValidRelayProposal(proposal: OnboardingRepairProposal): boolean {
-  const { step, readRelays, writeRelays } = proposal;
-  if (step !== "relays" && step !== "inboxRelays") return false;
-  if (!normalizedRelays(readRelays) || !normalizedRelays(writeRelays)) return false;
-  if (step === "inboxRelays" && writeRelays.length > 0) return false;
-  // What is published is the changes, so each published tag has to be in order.
-  if (proposal.relayRepair) return repairOf(proposal, step)?.isApprovable ?? false;
-  return !isProblem(selectionOf(draftOfProposal(proposal), step));
-}
+const entry = ({ shown, invalid }: ShownRelay, role: MessageKey | null): RelayEntry => ({
+  address: shown ?? "",
+  role,
+  invalid,
+});
 
-const listed = (addresses: readonly string[], role: (address: string) => MessageKey | null): RelayEntry[] =>
-  [...new Set(addresses)].map((address) => ({
-    address: shownAddress(address) ?? "",
-    role: role(address),
-    invalid: normalizedRelay(address) === null,
-  }));
-
-function proposedLists({ readRelays, writeRelays }: OnboardingRepairProposal, step: RelayStep): RelayList[] {
+function proposedLists({ relays }: OnboardingRepairProposal, step: RelayStep): RelayList[] {
   if (step === "relays") {
-    const role = (address: string) => roleText(readRelays.includes(address), writeRelays.includes(address));
-    return [{ title: "onboarding.relays-proposed", entries: listed([...readRelays, ...writeRelays], role) }];
+    const entries = relays.map(({ relay, reads, writes }) => entry(relay, roleText(reads, writes)));
+    return [{ title: "onboarding.relays-proposed", entries }];
   }
+  const of = (uses: (it: (typeof relays)[number]) => boolean) => relays.filter(uses).map(({ relay }) => entry(relay, null));
   return [
-    { title: "onboarding.inbox-proposed", entries: listed(readRelays, () => null) },
-    { title: "relaySetup.inbox-write-relays", entries: listed(writeRelays, () => null) },
+    { title: "onboarding.inbox-proposed", entries: of(({ reads }) => reads) },
+    { title: "relaySetup.inbox-write-relays", entries: of(({ writes }) => writes) },
   ];
 }
 
@@ -140,12 +130,12 @@ export function relayPlan(snapshot: OnboardingSnapshot, step: RelayStep, outcome
   const allows = (action: OnboardingAction) => actions.includes(action);
   const inbox = step === "inboxRelays";
   const proposal = proposalOf(snapshot, step);
-  const repair = repairOf(proposal, step);
+  const repair = proposal?.relayRepair ?? null;
   const { failure, lastAction, child } = outcome;
 
-  const manual = repair?.isManualReview ?? false;
+  const manual = repair?.mode === "manualReview";
   const interrupted = !manual && isBegun(proposal, actions);
-  const invalid = proposal !== null && !manual && !isValidRelayProposal(proposal);
+  const invalid = proposal !== null && !manual && !proposal.valid;
   const editsCurrent = proposal === null || manual;
   // What can be withdrawn can be edited after it.
   const canEdit =
@@ -157,8 +147,8 @@ export function relayPlan(snapshot: OnboardingSnapshot, step: RelayStep, outcome
   const lookupFailed = state?.status === "retryableFailure";
   const canReplace =
     allows("editRelays") &&
-    (manual && proposal?.relayRepair
-      ? differsFromDefaults(proposal.relayRepair, defaultsOf(step), step)
+    (manual && repair
+      ? repair.differsFromDefaults
       : inbox && lookupFailed && proposal === null && !allows("useRecommendedRelays"));
 
   const primary = primaryAction();
@@ -317,17 +307,21 @@ export function relayPlan(snapshot: OnboardingSnapshot, step: RelayStep, outcome
   function listsNow(): RelayList[] {
     if (repair) return [];
     if (proposal) return proposedLists(proposal, step).filter(({ entries }) => entries.length > 0);
-    if (canSearchDefaults) return [{ title: "onboarding.relays-to-search", entries: listed(inboxRelays, () => null) }];
+    const { defaultRelays } = snapshot;
+    if (canSearchDefaults) {
+      return [{ title: "onboarding.relays-to-search", entries: defaultRelays.inboxRelays.map((it) => entry(it, null)) }];
+    }
     if (!allows("useRecommendedRelays")) return [];
-    const role = () => (inbox ? null : roleText(true, true));
-    return [{ title: "onboarding.relays-defaults", entries: listed(defaultsOf(step), role) }];
+    const defaults = inbox ? defaultRelays.inboxRelays : defaultRelays.relays;
+    const role = inbox ? null : roleText(true, true);
+    return [{ title: "onboarding.relays-defaults", entries: defaults.map((it) => entry(it, role)) }];
   }
 }
 
 /** What an action loses or risks is asked about first. A manual review has no change to lose. */
 export function asksFirst(action: RelayAction, { repair, proposal, inconclusive }: RelayPlan): boolean {
   if (action === "approve") return inconclusive;
-  if (repair?.isManualReview) return false;
+  if (repair?.mode === "manualReview") return false;
   return action === "discard" || action === "replaceWithDefaults" || (action === "edit" && proposal !== null);
 }
 
@@ -357,8 +351,8 @@ export function relayActionTitle(action: RelayAction, step: RelayStep, choosesFi
 }
 
 /** The list that is edited instead: what was proposed, or for a manual review the list as it is. */
-export function draftOf({ proposal, repair }: Pick<RelayPlan, "proposal" | "repair">) {
-  return repair?.draft ?? (proposal ? draftOfProposal(proposal) : []);
+export function draftOf({ proposal }: Pick<RelayPlan, "proposal">) {
+  return withIds(proposal?.draft ?? []);
 }
 
 /** Whether a proposal was withdrawn and nothing else happened to the setup. */

@@ -10,12 +10,11 @@ import type { SetupCommand } from "../setup/accountSetup";
 import { stepOf, stepTitle } from "../setup/presentation";
 import { Callout, CancelSignIn, StepLayout, type StepProps, useAction } from "../setup/StepLayout";
 import { DiscoveryScreen } from "./DiscoveryScreen";
-import type { RelayDraft } from "./draft";
+import { type RelayDraft, withIds } from "./draft";
 import {
   asksFirst,
   type ChildFailure,
   childFailureHolds,
-  defaultsOf,
   draftOf,
   isWithdrawn,
   type RelayAction,
@@ -80,7 +79,8 @@ export function RelaysStep(props: StepProps & { step: RelayStep }) {
       case "suggest":
         return { type: "suggestRepair", step };
       case "replaceWithDefaults": {
-        const defaults = [...defaultsOf(step)];
+        const { relays, inboxRelays } = snapshot.defaultRelays;
+        const defaults = (step === "inboxRelays" ? inboxRelays : relays).map(({ address }) => address);
         return { type: "proposeRelays", step, reads: defaults, writes: step === "inboxRelays" ? [] : defaults };
       }
       case "searchDefaults":
@@ -106,7 +106,7 @@ export function RelaysStep(props: StepProps & { step: RelayStep }) {
       return;
     }
     if (name === "edit" && plan.editsDirectly) {
-      if (plan.repair) setDraft(plan.repair.draft);
+      if (plan.repair) setDraft(withIds(plan.repair.draft));
       setOpen("relays");
       return;
     }

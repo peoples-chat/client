@@ -25,6 +25,7 @@ pub use crate::{
         key_input::{KeyInput, KeyInputFrom},
         protected_key::ProtectedKeyOutcome,
         recovery::{RecoveryProfile, RecoveryProfiles},
+        relays::{RelayDraftCheck, RelayDraftEntry, ShownRelay},
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
@@ -34,6 +35,12 @@ crate::api! { $ onboarding as onboarding_api;
     /// of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
     /// kept.
     fn classify_key_input(core, text: String, from: KeyInputFrom) -> KeyInput;
+
+    /// A relay's address as the user typed it, as it is proposed, with its host; none when it is not one public relay's.
+    fn entered_relay(core, text: String) -> Option<ShownRelay>;
+
+    /// What the list of relays the user edited for `step` proposes, or the first thing that is wrong with it.
+    fn check_relay_draft(core, step: OnboardingStep, draft: Vec<RelayDraftEntry>) -> RelayDraftCheck;
 
     /// A paste into the key field begins: the clipboard's generation is taken now (`SensitiveClipboard.capture`), before
     /// the paste's text is used. The clipboard's text is not read.
@@ -590,6 +597,18 @@ pub async fn recover_onboarding(
 
 pub fn classify_key_input(_core: &Core, text: String, from: KeyInputFrom) -> KeyInput {
     onboarding::key_input::classify(&Zeroizing::new(text), from)
+}
+
+pub fn entered_relay(_core: &Core, text: String) -> Option<ShownRelay> {
+    onboarding::relays::entered(&text)
+}
+
+pub fn check_relay_draft(
+    _core: &Core,
+    step: OnboardingStep,
+    draft: Vec<RelayDraftEntry>,
+) -> RelayDraftCheck {
+    onboarding::relays::check_draft(&draft, step)
 }
 
 pub fn key_paste_began(core: &Core) {

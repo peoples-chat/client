@@ -6,6 +6,7 @@ use marmot_app as native;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::relays::{self, DefaultRelays, DraftRelay, ProposedRelay, RelayRepairRow};
 use crate::{
     accounts::{AccountItem, AccountNext, SignedInAccount, UserProfile},
     ipc::{U64Text, redact},
@@ -316,20 +317,58 @@ pub struct OnboardingRelayRepair {
     pub before_tags: Vec<OnboardingRelayTag>,
     pub after_tags: Vec<OnboardingRelayTag>,
     pub changes: Vec<OnboardingRelayTagChange>,
+    /// What it changes, entry by entry, as the user reads it.
+    pub rows: Vec<RelayRepairRow>,
+    /// It publishes only the changes it tells of, and each is a relay's. A manual review never is.
+    pub approvable: bool,
+    /// What is edited instead: for a manual review the list as it is, else as it would be.
+    pub draft: Vec<DraftRelay>,
+    /// Replacing the list with the step's defaults changes something.
+    pub differs_from_defaults: bool,
 }
 redact!(OnboardingRelayRepair);
 
+impl OnboardingRelayRepair {
+    /// With what the user reads of it. It differs from the defaults until its proposal's step says otherwise.
+    pub fn new(
+        mode: OnboardingRelayRepairMode,
+        original_event_id: Option<String>,
+        original_content: String,
+        proposed_content: String,
+        before_tags: Vec<OnboardingRelayTag>,
+        after_tags: Vec<OnboardingRelayTag>,
+        changes: Vec<OnboardingRelayTagChange>,
+    ) -> Self {
+        let mut repair = Self {
+            mode,
+            original_event_id,
+            original_content,
+            proposed_content,
+            before_tags,
+            after_tags,
+            rows: relays::repair_rows(&changes),
+            changes,
+            approvable: false,
+            draft: Vec::new(),
+            differs_from_defaults: true,
+        };
+        repair.approvable = relays::is_approvable(&repair);
+        repair.draft = relays::repair_draft(&repair);
+        repair
+    }
+}
+
 impl From<native::OnboardingRelayRepair> for OnboardingRelayRepair {
     fn from(value: native::OnboardingRelayRepair) -> Self {
-        Self {
-            mode: value.mode.into(),
-            original_event_id: value.original_event_id,
-            original_content: value.original_content,
-            proposed_content: value.proposed_content,
-            before_tags: converted(value.before_tags),
-            after_tags: converted(value.after_tags),
-            changes: converted(value.changes),
-        }
+        Self::new(
+            value.mode.into(),
+            value.original_event_id,
+            value.original_content,
+            value.proposed_content,
+            converted(value.before_tags),
+            converted(value.after_tags),
+            converted(value.changes),
+        )
     }
 }
 
@@ -348,21 +387,47 @@ pub struct OnboardingRepairProposal {
     /// The check it was built on was inconclusive, so a relay that did not answer may hold newer settings. Approve it only
     /// when the user accepted that risk.
     pub inconclusive: bool,
+    /// For a relay step: the relays it proposes, each once, with what each is for.
+    pub relays: Vec<ProposedRelay>,
+    /// For a relay step: all of it can be shown for what it is, and it is complete. Nothing else is approved.
+    pub valid: bool,
+    /// For a relay step: the list that is edited instead of it.
+    pub draft: Vec<DraftRelay>,
 }
 redact!(OnboardingRepairProposal);
 
 impl From<native::OnboardingRepairProposal> for OnboardingRepairProposal {
     fn from(value: native::OnboardingRepairProposal) -> Self {
+        let step = value.step.into();
+        let mut relay_repair: Option<OnboardingRelayRepair> = value.relay_repair.map(Into::into);
+        if let Some(repair) = &mut relay_repair {
+            repair.differs_from_defaults = relays::differs_from_step_defaults(repair, step);
+        }
+        let relay_step = matches!(step, OnboardingStep::Relays | OnboardingStep::InboxRelays);
+        let (shown, valid, draft) = if relay_step {
+            let (read, write) = (&value.read_relays, &value.write_relays);
+            let draft = match &relay_repair {
+                Some(repair) => repair.draft.clone(),
+                None => relays::draft_of_proposal(read, write),
+            };
+            let valid = relays::is_valid_relay_proposal(step, read, write, relay_repair.as_ref());
+            (relays::proposed_relays(read, write), valid, draft)
+        } else {
+            (Vec::new(), false, Vec::new())
+        };
         Self {
-            step: value.step.into(),
+            step,
             revision: U64Text(value.revision),
             previous_event_id: value.previous_event_id,
             read_relays: value.read_relays,
             write_relays: value.write_relays,
             profile: value.profile.map(Into::into),
             follows: value.follows,
-            relay_repair: value.relay_repair.map(Into::into),
+            relay_repair,
             inconclusive: value.inconclusive,
+            relays: shown,
+            valid,
+            draft,
         }
     }
 }
@@ -438,6 +503,8 @@ pub struct OnboardingSnapshot {
     pub single_device_notice: Option<OnboardingSingleDeviceNotice>,
     /// The sign-in is being cancelled. All there is to do is to cancel it again.
     pub cancellation_pending: bool,
+    /// What "Use Default Relays" adds, and where existing settings are searched.
+    pub default_relays: DefaultRelays,
 }
 redact!(OnboardingSnapshot);
 
@@ -452,6 +519,7 @@ impl From<native::OnboardingSnapshot> for OnboardingSnapshot {
             proposal: value.proposal.map(Into::into),
             single_device_notice: value.single_device_notice.map(Into::into),
             cancellation_pending: value.cancellation_pending,
+            default_relays: relays::default_relays(),
         }
     }
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-iosTests/AccountSetupRelayStepPresentationTests.swift,
-// AccountSetupRelayRepairTests.swift, AccountSetupRelayDraftTests.swift, AccountSetupRecoveryPresentationTests.swift and
-// (partly) AccountSetupTests.swift
+// AccountSetupRelayRepairTests.swift (what the step offers for a repair), AccountSetupRecoveryPresentationTests.swift and
+// (partly) AccountSetupTests.swift. A repair's rows, the draft and the addresses are the core's
+// (core/crates/domain/src/identity/onboarding/relays_tests.rs, core/crates/rules/src/relays.rs).
 import { describe, expect, it } from "vitest";
 import type {
   OnboardingAction,
@@ -13,22 +14,20 @@ import type {
   OnboardingSnapshot,
 } from "../../../backend/backend";
 import { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
-import { accountRelays, inboxRelays } from "../setup/defaultRelays";
-import { enteredRelay, normalizedRelay, normalizedRelays } from "./address";
-import { draftOfProposal, draftOfTags, draftRelay, selectionOf } from "./draft";
+import { accountRelays, checkRelayDraft, inboxRelays } from "../../../backend/fake/relays";
+import { entriesOf } from "./draft";
 import { relayFindingLines, relayHost } from "./findings";
 import {
   asksFirst,
   childFailureHolds,
   draftOf,
-  isValidRelayProposal,
   isWithdrawn,
   type RelayOutcome,
   type RelayStep,
   relayActionTitle,
   relayPlan,
 } from "./plan";
-import { differsFromDefaults, editOutcome, repairOf } from "./repair";
+import { editOutcome } from "./repair";
 
 const id = fakePeople[0]?.accountIdHex ?? "";
 const bothSteps: RelayStep[] = ["relays", "inboxRelays"];
@@ -95,12 +94,14 @@ function repaired(
   afterTags: OnboardingRelayTag[],
   changes: OnboardingRelayTagChange[],
   step: RelayStep = "relays",
-): OnboardingRepairProposal & { relayRepair: OnboardingRelayRepair } {
-  return {
-    ...proposal(step, []),
+): OnboardingRepairProposal {
+  return fakeOnboardingProposal(step, "1", {
     relayRepair: { mode, originalEventId: "event", originalContent: "", proposedContent: "", beforeTags, afterTags, changes },
-  };
+  });
 }
+
+/** What the plan's draft would propose. */
+const selected = (plan: Parameters<typeof draftOf>[0], step: RelayStep) => checkRelayDraft(entriesOf(draftOf(plan)), step);
 
 function manualReview(tags: OnboardingRelayTag[], step: RelayStep = "relays") {
   return repaired("manualReview", tags, tags, tags.map((it, index) => change("retained", it, index, index)), step);
@@ -308,7 +309,8 @@ describe("editing a proposal", () => {
   it("keeps its addresses, without write roles for an inbox", () => {
     const given = proposal("inboxRelays", ["wss://inbox.example.com"], ["wss://write.example.com"]);
     const plan = relayPlan(at("inboxRelays", ["cancelRepair"], given), "inboxRelays");
-    expect(selectionOf(draftOf(plan), "inboxRelays")).toEqual({
+    expect(selected(plan, "inboxRelays")).toEqual({
+      type: "selection",
       reads: ["wss://inbox.example.com", "wss://write.example.com"],
       writes: [],
     });
@@ -326,7 +328,7 @@ describe("editing a proposal", () => {
 });
 
 describe("a repair of single entries", () => {
-  it("shows each change in its order, with what it makes possible", () => {
+  it("is approved as a whole, and lists no relays of its own", () => {
     const read = tag(["r", "wss://read.example.com", "read"], "read");
     const other = tag(["alt", "relay list"], "other", null);
     const added = tag(["r", "wss://default.example.com", "write"], "write");
@@ -335,71 +337,29 @@ describe("a repair of single entries", () => {
       change("retained", other, 1, 1),
       change("added", added, null, 2, { restores: "write" }),
     ]);
-    const rows = repairOf(given, "relays")?.rows ?? [];
-    expect(rows.map((row) => row.change)).toEqual(["kept", "kept", "added"]);
-    expect(rows.map(({ use }) => use)).toEqual(["read", "other", "write"]);
-    expect(rows.map(({ restores }) => restores)).toEqual(["none", "none", "write"]);
-    expect(rows[1]?.text).toBe("alt relay list");
-    expect(rows[2]?.host).toBe("default.example.com");
     expect(canApprove(given, ["approveRepair", "cancelRepair"])).toBe(true);
     expect(relayPlan(at("relays", ["approveRepair"], given), "relays")).toMatchObject({ publication: "relaySetup.only-changes", lists: [] });
-  });
-
-  it("says why an entry goes, also one that is no address any more", () => {
-    const retired = tag(["r", "ws://127.0.0.1"], "unmarked");
-    const kept = tag(["r", "wss://kept.example.com"], "unmarked");
-    const given = repaired("removalOnly", [retired, kept], [kept], [
-      change("removed", retired, 0, null, { removalReason: "retired" }),
-      change("retained", kept, 1, 0),
-    ]);
-    const rows = repairOf(given, "relays")?.rows;
-    expect(rows?.[0]).toMatchObject({ change: "removed", removalReason: "retired", isInvalid: false });
-    expect(rows?.[1]?.removalReason).toBe("none");
-    expect(canApprove(given, ["approveRepair"])).toBe(true);
   });
 
   it.each(["wss://127.0.0.1", "ws://relay.example.onion", "wss://relay.example.com/\u{202E}path"])(
     "is not approved with an unsafe address that stays: %s",
     (address) => {
-      const given = additive("relays", address);
-      expect(repairOf(given, "relays")?.rows[0]?.isInvalid).toBe(true);
-      const plan = relayPlan(at("relays", ["approveRepair", "cancelRepair"], given), "relays");
+      const plan = relayPlan(at("relays", ["approveRepair", "cancelRepair"], additive("relays", address)), "relays");
       expect(plan).toMatchObject({ status: "invalid", primary: "edit", secondary: ["discard"] });
     },
   );
-
-  it("is not approved when its changes do not tell of every tag, or the content differs", () => {
-    const given = additive();
-    expect(canApprove(given, ["approveRepair"])).toBe(true);
-    const [kept, added] = given.relayRepair.changes;
-    if (!kept || !added) throw new Error("two changes");
-    const unlike: Partial<OnboardingRelayRepair>[] = [
-      { changes: [kept] },
-      { changes: [kept, { ...added, afterIndex: 0 }] },
-      { changes: [kept, { ...added, afterIndex: 7 }] },
-      { changes: [kept, { ...added, afterIndex: null }] },
-      { changes: [kept, { ...added, fields: ["r", "wss://other.example.com"] }] },
-      { changes: [kept, { ...added, disposition: "removed" }] },
-      { proposedContent: "changed" },
-    ];
-    for (const more of unlike) {
-      expect(canApprove({ ...given, relayRepair: { ...given.relayRepair, ...more } }, ["approveRepair"]), JSON.stringify(more)).toBe(false);
-    }
-  });
 
   it("is approved where that is offered, for its own step", () => {
     expect(canApprove(additive(), ["cancelRepair"])).toBe(false);
     expect(canApprove(additive(), ["approveRepair"], "inboxRelays")).toBe(false);
     expect(canApprove(null, ["approveRepair"])).toBe(false);
-    expect(repairOf(additive(), "inboxRelays")).toBeNull();
-    expect(repairOf(inboxProposal, "inboxRelays")).toBeNull();
   });
 
   it.each(bothSteps)("is edited only after it was withdrawn, as what it would publish: %s", (step) => {
     const plan = relayPlan(at(step, ["approveRepair", "cancelRepair"], additive(step)), step);
     expect(plan).toMatchObject({ status: "review", primary: "approve", secondary: ["edit", "discard"], editsDirectly: false });
     expect(asksFirst("edit", plan)).toBe(true);
-    expect(selectionOf(draftOf(plan), step)).toMatchObject({ reads: ["wss://kept.example.com", "wss://added.example.com"] });
+    expect(selected(plan, step)).toMatchObject({ reads: ["wss://kept.example.com", "wss://added.example.com"] });
   });
 });
 
@@ -426,39 +386,10 @@ describe("a manual review", () => {
       publication: null,
     });
     for (const action of ["edit", "discard", "replaceWithDefaults"] as const) expect(asksFirst(action, plan)).toBe(false);
-    expect(selectionOf(draftOf(plan), step)).toMatchObject({ reads: ["wss://current.example.com"] });
+    expect(selected(plan, step)).toMatchObject({ reads: ["wss://current.example.com"] });
   });
 
-  it("is edited as the list is, with what is wrong with it", () => {
-    const given = repaired(
-      "manualReview",
-      [
-        tag(["r", "wss://both.example.com"], "unmarked"),
-        tag(["r", "wss://read.example.com", "READ"], "read"),
-        tag(["r", "WSS://Read.Example.com", "Write", "extra"], "write"),
-        tag(["r", "ws://onion.example.onion"], "unmarked"),
-        tag(["r", "wss://unknown.example.com", "maybe"], "other"),
-        tag(["alt", "relay list"], "other", null),
-      ],
-      [],
-      [],
-    );
-    const draft = repairOf(given, "relays")?.draft ?? [];
-    expect(draft.map(({ address }) => address)).toEqual(["wss://both.example.com", "wss://read.example.com", "ws://onion.example.onion"]);
-    expect(draft.every(({ reads, writes }) => reads && writes)).toBe(true);
-    expect(selectionOf(draft, "relays")).toEqual({ type: "invalidAddress", id: draft[2]?.id });
-  });
-
-  it("offers the defaults only where they differ, also in their uses", () => {
-    const defaults = ["wss://one.example.com", "wss://two.example.com"];
-    const one = tag(["r", "WSS://ONE.example.com"], "unmarked");
-    const two = tag(["r", "wss://two.example.com"], "unmarked");
-    const differs = (tags: OnboardingRelayTag[], step: RelayStep = "relays") =>
-      differsFromDefaults(manualReview(tags, step).relayRepair, defaults, step);
-    expect(differs([one, two])).toBe(false);
-    expect(differs([one])).toBe(true);
-    expect(differs([one, tag(["r", "wss://two.example.com", "write"], "write")])).toBe(true);
-    expect(differs([one, two], "inboxRelays")).toBe(false);
+  it("offers no defaults that are there already", () => {
     const same = manualReview(accountRelays.map((address) => tag(["r", address], "unmarked")));
     expect(relayPlan(at("relays", ["editRelays", "cancelRepair"], same), "relays").secondary).toEqual(["discard"]);
   });
@@ -470,187 +401,6 @@ describe("a manual review", () => {
     expect(editOutcome(unchanged, "inboxRelays", false)).toBe("failed");
     expect(editOutcome(at("relays", ["approveRepair", "cancelRepair"], additive()), "relays", false)).toBe("review");
     expect(editOutcome(at("relays", ["cancelRepair"], additive()), "relays", false)).toBe("failed");
-  });
-});
-
-describe("a draft", () => {
-  const relay = (address: string, reads = true, writes = true) => draftRelay({ address, reads, writes });
-  const numbered = (count: number, writes = true) =>
-    Array.from({ length: count }, (_, index) => relay(`wss://relay${index}.example.com`, true, writes));
-
-  it("keeps what each relay is for", () => {
-    const draft = draftOfProposal(
-      proposal("relays", ["wss://read.example.com", "wss://both.example.com"], ["wss://both.example.com", "wss://write.example.com"]),
-    );
-    expect(draft).toHaveLength(3);
-    expect(selectionOf(draft, "relays")).toEqual({
-      reads: ["wss://read.example.com", "wss://both.example.com"],
-      writes: ["wss://both.example.com", "wss://write.example.com"],
-    });
-  });
-
-  it("keeps an invalid address to correct, which stops the whole list", () => {
-    const draft = draftOfProposal(proposal("relays", ["ws://127.0.0.1"], ["wss://write.example.com"]));
-    expect(draft[0]?.address).toBe("ws://127.0.0.1");
-    expect(selectionOf(draft, "relays")).toEqual({ type: "invalidAddress", id: draft[0]?.id });
-    const corrected = draft.map((it, index) => (index === 0 ? { ...it, address: " wss://read.example.com " } : it));
-    expect(selectionOf(corrected, "relays")).toEqual({ reads: ["wss://read.example.com"], writes: ["wss://write.example.com"] });
-  });
-
-  it("joins the uses of an address that is there twice", () => {
-    const draft = [relay("WSS://RELAY.EXAMPLE.COM", true, false), relay("wss://relay.example.com", false, true)];
-    expect(selectionOf(draft, "relays")).toEqual({ reads: ["wss://relay.example.com"], writes: ["wss://relay.example.com"] });
-  });
-
-  it("needs a write relay, and a use for each", () => {
-    expect(selectionOf([relay("wss://read.example.com", true, false)], "relays")).toEqual({ type: "missingWriteRelay" });
-    const unused = relay("wss://other.example.com", false, false);
-    expect(selectionOf([relay("wss://write.example.com"), unused], "relays")).toEqual({ type: "missingRole", id: unused.id });
-    expect(selectionOf([], "relays")).toEqual({ type: "missingWriteRelay" });
-  });
-
-  it("of inbox relays has no uses, and is not empty", () => {
-    const draft = [relay("WSS://INBOX.EXAMPLE.COM", true, false), relay("wss://inbox.example.com", true, false), relay("wss://other.example.com")];
-    expect(selectionOf(draft, "inboxRelays")).toEqual({ reads: ["wss://inbox.example.com", "wss://other.example.com"], writes: [] });
-    expect(selectionOf([], "inboxRelays")).toEqual({ type: "missingInboxRelay" });
-  });
-
-  it("takes sixteen addresses, each counted once", () => {
-    expect(selectionOf(numbered(16), "relays")).toMatchObject({ reads: { length: 16 }, writes: { length: 16 } });
-    expect(selectionOf([...numbered(16), relay("wss://relay0.example.com")], "relays")).toMatchObject({ reads: { length: 16 } });
-    expect(selectionOf([...numbered(16), relay("wss://overflow.example.com", true, false)], "relays")).toEqual({ type: "tooManyRelays" });
-    expect(selectionOf(numbered(16, false), "inboxRelays")).toMatchObject({ reads: { length: 16 } });
-    expect(selectionOf(numbered(17, false), "inboxRelays")).toEqual({ type: "tooManyRelays" });
-  });
-
-  it.each([
-    "wss://one.example.com\nwss://two.example.com",
-    "wss://one.example.com/path wss://two.example.com",
-    "wss://127.0.0.1",
-    "wss://[::1]",
-    "wss://user:password@relay.example.com",
-    "wss://relay.example.com/\u{202E}path",
-    `wss://${"a".repeat(2048)}`,
-  ])("is stopped by what is not one public address", (address) => {
-    const wrong = relay(address);
-    expect(selectionOf([relay("wss://valid.example.com"), wrong], "relays")).toEqual({ type: "invalidAddress", id: wrong.id });
-  });
-
-  it("leaves out tags that name no relay", () => {
-    expect(draftOfTags([tag(["r", " "], "unmarked"), tag(["r"], "unmarked", null), tag(["x", "wss://a.example"], "other")])).toEqual([]);
-  });
-});
-
-describe("an address", () => {
-  it("is compared without its case, its fragment and the space around it", () => {
-    expect(enteredRelay("  WSS://Relay.Example.COM \n")).toBe("wss://relay.example.com");
-    expect(normalizedRelay("wss://relay.example.com#part")).toBe("wss://relay.example.com");
-    expect(normalizedRelay("wss://relay.example.com/Path?Q=1")).toBe("wss://relay.example.com/Path?Q=1");
-    expect(normalizedRelay("wss://relay.example.com:7777/")).toBe("wss://relay.example.com:7777/");
-    expect(normalizedRelay("wss://relay.example.com?q")).toBe("wss://relay.example.com?q");
-    expect(enteredRelay("relay.example.com")).toBeNull();
-    expect(enteredRelay("")).toBeNull();
-  });
-
-  it("is listed once, among sixteen at most", () => {
-    expect(normalizedRelays(["wss://a.example", "WSS://A.example"])).toEqual(["wss://a.example"]);
-    expect(normalizedRelays(["wss://a.example", "ws://b.example"])).toBeNull();
-    expect(normalizedRelays(Array<string>(17).fill("wss://a.example"))).toBeNull();
-  });
-
-  it("approves nothing that cannot be shown for what it is", () => {
-    const safe = "wss://safe.example";
-    expect(isValidRelayProposal(proposal("relays", [], [safe]))).toBe(true);
-    expect(isValidRelayProposal(proposal("inboxRelays", [safe], []))).toBe(true);
-    for (const unsafe of [
-      "ws://relay.example",
-      "https://relay.example",
-      "wss://user@relay.example",
-      "wss://127.0.0.1",
-      "wss://localhost",
-      "wss://relay.example/\u{202E}host",
-      "wss://relay.example/\n",
-    ]) {
-      expect(isValidRelayProposal(proposal("relays", [safe], [safe, unsafe])), unsafe).toBe(false);
-    }
-    expect(isValidRelayProposal(proposal("relays", [safe], []))).toBe(false);
-    expect(isValidRelayProposal(proposal("inboxRelays", [safe], [safe]))).toBe(false);
-    expect(isValidRelayProposal(proposal("inboxRelays", [], []))).toBe(false);
-    const many = Array.from({ length: 17 }, (_, index) => `wss://relay${index}.example`);
-    expect(isValidRelayProposal(proposal("relays", many.slice(0, 16), many.slice(0, 16)))).toBe(true);
-    expect(isValidRelayProposal(proposal("relays", many.slice(0, 16), many.slice(16)))).toBe(false);
-  });
-
-  it("takes a relay at a public IPv6 address, and at no other one", () => {
-    const accepts = (address: string) => isValidRelayProposal(proposal("relays", [], [address]));
-    for (const host of [
-      "2606:4700:4700::1111",
-      "2606:4700:4700:0:0:0:0:1111",
-      "2A00:1450:4001:800::200e",
-      "::ffff:8.8.8.8",
-      "::8.8.8.8",
-      "::ffff:0:8.8.8.8",
-      "64:ff9b::8.8.8.8",
-      "2002:808:808::1",
-      "2001:0:808:808::f7f7:f7f7",
-      "2001:1::1",
-      "2001:3::1",
-      "2001:4:112::1",
-      "2001:20::1",
-      "2001:30::1",
-      "2001:200::1",
-    ]) {
-      expect(accepts(`wss://[${host}]`), host).toBe(true);
-      expect(accepts(`wss://[${host}]:7777/path`), host).toBe(true);
-    }
-    for (const host of [
-      "::",
-      "::1",
-      "0:0:0:0:0:0:0:1",
-      "::ffff:127.0.0.1",
-      "::ffff:c0a8:1",
-      "::10.0.0.1",
-      "::ffff:0:10.0.0.1",
-      "64:ff9b::192.168.0.1",
-      "64:ff9b:1::1",
-      "2002:7f00:1::",
-      "2001:0:7f00:1::f7f7:f7f7",
-      "2001:0:808:808::80ff:fffe",
-      "2001:1::4",
-      "2001:db8::1",
-      "2001:100::1",
-      "3fff::1",
-      "5f00::1",
-      "100::1",
-      "100:0:0:1::1",
-      "fc00::1",
-      "fd12:3456::1",
-      "fe80::1",
-      "febf::1",
-      "fec0::1",
-      "ff02::1",
-      "fe80::1%25en0",
-      "not an address",
-    ]) {
-      expect(accepts(`wss://[${host}]`), host).toBe(false);
-    }
-    expect(accepts("wss://[2606:4700:4700::1111")).toBe(false);
-    expect(accepts("wss://user@[2606:4700:4700::1111]")).toBe(false);
-    // Nor an IPv4 address in a spelling that hides it, be it a public one.
-    for (const host of ["134744072", "0x8.8.8.8", "010.0.0.1", "0x7f.1"]) expect(accepts(`wss://${host}`), host).toBe(false);
-    for (const address of ["wss:relay.example", "wss:///relay.example", "wss://", "wss://\\relay.example"]) {
-      expect(accepts(address), address).toBe(false);
-    }
-  });
-
-  it("takes an address of at most 2048 bytes", () => {
-    const start = "wss://relay.example/";
-    const accepts = (address: string) => isValidRelayProposal(proposal("relays", [], [address]));
-    expect(accepts(start + "a".repeat(2048 - start.length))).toBe(true);
-    expect(accepts(start + "a".repeat(2049 - start.length))).toBe(false);
-    // Bytes, not characters.
-    expect(accepts(start + "é".repeat((2048 - start.length) / 2))).toBe(true);
-    expect(accepts(start + "é".repeat((2048 - start.length) / 2 + 1))).toBe(false);
   });
 });
 

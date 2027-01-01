@@ -10,6 +10,7 @@ import type {
   OnboardingStep,
   OnboardingStepState,
 } from "../backend";
+import { type FakeProposal, fakeDefaultRelays, shownProposal } from "./relays";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeOnboarding {
@@ -100,6 +101,7 @@ export function fakeOnboarding(
     proposal: null,
     singleDeviceNotice: null,
     cancellationPending: false,
+    defaultRelays: fakeDefaultRelays(),
     ...change,
   };
 }
@@ -108,9 +110,9 @@ export function fakeOnboarding(
 export function fakeOnboardingProposal(
   step: OnboardingStep,
   revision: string,
-  change: Partial<OnboardingRepairProposal> = {},
+  change: Partial<FakeProposal> = {},
 ): OnboardingRepairProposal {
-  return {
+  return shownProposal({
     step,
     revision,
     previousEventId: null,
@@ -121,7 +123,7 @@ export function fakeOnboardingProposal(
     relayRepair: null,
     inconclusive: false,
     ...change,
-  };
+  });
 }
 
 export const isComplete = ({ status }: OnboardingStepState): boolean => status === "passed" || status === "skipped";

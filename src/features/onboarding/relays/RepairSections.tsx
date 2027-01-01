@@ -2,9 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupRelayRepairSections.swift
 // What saving would do to each entry of the published list.
 import { useId } from "react";
+import type { OnboardingRelayRepair, RelayRepairRow as RepairRow, RelayUse } from "../../../backend/backend";
 import { type MessageKey, useT } from "../../../i18n";
-import type { RelayUse } from "./draft";
-import type { Repair, RepairRow } from "./repair";
 
 const roleText: Record<RelayUse, MessageKey | null> = {
   readAndWrite: "onboarding.relay-read-write",
@@ -29,8 +28,8 @@ const removalText: Record<RepairRow["removalReason"], MessageKey | null> = {
   paymentRequired: "relaySetup.removed-payment",
 };
 
-export function RepairSections({ repair, showsRoles }: { repair: Repair; showsRoles: boolean }) {
-  const sections: [RepairRow["change"], MessageKey][] = repair.isManualReview
+export function RepairSections({ repair, showsRoles }: { repair: OnboardingRelayRepair; showsRoles: boolean }) {
+  const sections: [RepairRow["change"], MessageKey][] = repair.mode === "manualReview"
     ? [["kept", "relaySetup.current-relays"]]
     : [
         ["added", "relaySetup.will-be-added"],
@@ -50,8 +49,9 @@ function Section({ title, rows, showsRoles }: { title: MessageKey; rows: RepairR
     <section className="setup-relays" aria-labelledby={id}>
       <h2 id={id}>{t(title)}</h2>
       <ul className="setup-list" data-testid={`repair-${rows[0]?.change}`}>
-        {rows.map((row) => (
-          <Row key={row.id} row={row} showsRoles={showsRoles} />
+        {rows.map((row, index) => (
+          // The rows of a section keep their order.
+          <Row key={index} row={row} showsRoles={showsRoles} />
         ))}
       </ul>
     </section>
@@ -77,7 +77,7 @@ function Row({ row, showsRoles }: { row: RepairRow; showsRoles: boolean }) {
             {row.text}
           </span>
         )}
-        {row.isInvalid && <span className="relay-problem">{t("relaySetup.invalid-address")}</span>}
+        {row.invalid && <span className="relay-problem">{t("relaySetup.invalid-address")}</span>}
         {notes.map(
           (note) =>
             note && (

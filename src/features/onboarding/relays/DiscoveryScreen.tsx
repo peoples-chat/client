@@ -2,11 +2,11 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupDiscoverySheet.swift
 // Looking for the user's settings on a relay they name. It publishes nothing.
 import { useState } from "react";
+import { useBackend } from "../../../backend/context";
 import { type MessageKey, useT } from "../../../i18n";
 import { Button, TextField } from "../../../ui";
 import { failureText } from "../setup/presentation";
 import { Callout, StepLayout, type StepProps } from "../setup/StepLayout";
-import { enteredRelay } from "./address";
 import type { ChildFailure, RelayStep } from "./plan";
 
 export function DiscoveryScreen({
@@ -23,6 +23,7 @@ export function DiscoveryScreen({
   onClose: () => void;
 }) {
   const t = useT();
+  const { commands } = useBackend();
   const [relay, setRelay] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
@@ -31,14 +32,14 @@ export function DiscoveryScreen({
 
   const search = async () => {
     if (busy || empty || !state.connected) return;
-    const address = enteredRelay(relay);
-    if (address === null) {
+    const entered = await commands.enteredRelay(relay);
+    if (entered === null) {
       setInvalid(true);
       return;
     }
     setInvalid(false);
     onStarted();
-    if (await setup.send({ type: "search", relays: [address] })) {
+    if (await setup.send({ type: "search", relays: [entered.address] })) {
       onClose();
       return;
     }

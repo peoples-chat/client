@@ -10,12 +10,12 @@ import type {
   CommandError,
   KeyInputFrom,
   OnboardingAction,
-  OnboardingRelayRepair,
   OnboardingSnapshot,
   OnboardingStep,
   OpenCommandResult,
   OpenResult,
   RecoveryProfiles,
+  RelayDraftEntry,
   RuntimeError,
   SignInOutcome,
   SignInQuestion,
@@ -28,6 +28,7 @@ import { newKeys, npub } from "../fixtures";
 import { fakeKeyInput } from "./key_export";
 import { displayName } from "../../../features/onboarding/sanitize";
 import { profileAddress } from "../../../features/profile/rules";
+import { checkRelayDraft, enteredShownRelay, type FakeProposal, type FakeRelayRepair } from "../relays";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
 
 type Failed = { status: "error"; error: CommandError | RuntimeError };
@@ -98,7 +99,7 @@ export const onboarding = ((context: FakeContext) => {
     setup: OnboardingSnapshot,
     step: OnboardingStep,
     allowed: boolean,
-    change: Partial<NonNullable<OnboardingSnapshot["proposal"]>>,
+    change: Partial<FakeProposal>,
   ): Answer => {
     if (!allowed) return unavailable;
     const revision = String(BigInt(setup.revision) + 1n);
@@ -115,7 +116,7 @@ export const onboarding = ((context: FakeContext) => {
       writeRelays: step === "relays" ? defaultRelays : [],
     });
   /** The relays that a list which was not there would get, entry by entry. */
-  const added = (step: OnboardingStep, read: string[], write: string[]): OnboardingRelayRepair => {
+  const added = (step: OnboardingStep, read: string[], write: string[]): FakeRelayRepair => {
     const tags = [...new Set([...read, ...write])].map((endpoint) => {
       const [reads, writes] = [read.includes(endpoint), write.includes(endpoint)];
       if (step === "inboxRelays") {
@@ -371,6 +372,8 @@ export const onboarding = ((context: FakeContext) => {
       recoveries.reset = recoveries.reset.filter((it) => it.accountIdHex !== accountIdHex);
       return ok(null);
     },
+    enteredRelay: async (text: string) => enteredShownRelay(text),
+    checkRelayDraft: async (step: OnboardingStep, draft: RelayDraftEntry[]) => checkRelayDraft(draft, step),
     onboardingSnapshot: async (accountRef: string) =>
       withAccount(accountRef, ({ accountIdHex }) => {
         const setup = state.get(accountIdHex);

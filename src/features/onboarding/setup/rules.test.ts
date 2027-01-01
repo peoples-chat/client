@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { OnboardingAction, OnboardingFinding, OnboardingSnapshot, OnboardingStep } from "../../../backend/backend";
 import { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
 import type { SetupState } from "./accountSetup";
-import { accountRelays, inboxRelays } from "./defaultRelays";
+import { accountRelays, inboxRelays } from "../../../backend/fake/relays";
 import { exampleNsec } from "./fakeSource";
 import { pastedKey } from "./nsec";
 import { profilePlan, profileToSave } from "./plans";
@@ -77,7 +77,7 @@ describe("a private key", () => {
   });
 });
 
-describe("the default relays shown", () => {
+describe("the fake's default relays", () => {
   it("are those the back end uses", () => {
     const rust = readFileSync("core/crates/marmot/src/runtime/deployment.rs", "utf8");
     const list = (name: string) => {

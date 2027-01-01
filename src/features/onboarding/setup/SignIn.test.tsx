@@ -953,10 +953,10 @@ describe("a relay step", () => {
   });
 
   it("with a manual review offers to discard it without a question, rather than to cancel the sign-in", async () => {
-    const proposal = {
-      ...fakeOnboardingProposal("relays", "1", { writeRelays: ["wss://a.example"] }),
+    const proposal = fakeOnboardingProposal("relays", "1", {
+      writeRelays: ["wss://a.example"],
       relayRepair: {
-        mode: "manualReview" as const,
+        mode: "manualReview",
         originalEventId: "e",
         originalContent: "",
         proposedContent: "",
@@ -964,7 +964,7 @@ describe("a relay step", () => {
         afterTags: [],
         changes: [],
       },
-    };
+    });
     await resume(waitingFor("relays", { actions: ["cancelRepair"] }, { proposal }));
     await review();
     const text = await callout();
