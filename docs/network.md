@@ -30,13 +30,20 @@ about an account takes the scope's id and fails with an `OpenError`.
 
 | Signal | Where it comes from | What runs |
 | --- | --- | --- |
-| The network came back | Android: its network callbacks (`plugins/background/`). Desktop and iOS: the web view's `online` event, through `connectivityRestored()` (`src/app/connectivity.ts`), which does nothing where Android tells | The outbound queue is woken (`notify_connectivity_restored`), and beside it the accounts are caught up (`catch_up_accounts`) |
+| The network came back | Android: its network callbacks (`plugins/background/`). Desktop and iOS: the web view's word, which the page tells at the start and at each change (`networkChanged(online)`, `src/app/connectivity.ts`); a word of `true` after one of `false` is a return. Where Android tells, the page's word is no return | The outbound queue is woken (`notify_connectivity_restored`), and beside it the accounts are caught up (`catch_up_accounts`) |
 | The runtime started | Desktop and iOS: each generation that reaches `running`, at launch and after the background (`RuntimeLifecycle.swift`) | Only the catch-up |
 
 - One recovery runs at a time. Requests made meanwhile join into one; a request during a recovery starts a new one
   afterwards. A network return asked for before a recovery runs keeps its outbound wake.
 - A catch-up that fails, or a runtime that does not run, is tried again after 0.5, 1 and 2 s, then given up until the next
   request. The outbound wake is best effort and tried once per recovery.
+
+## Whether the app is offline
+
+The band at the top of the app and the radio's marks say that the app is offline once the web view's word stayed `false`
+for three seconds (`network/online.rs`, `LOSS_GRACE`): Wi-Fi roaming and waking up drop the network for a moment, and none
+of that is being offline. A word of `true` ends it at once. `offline()` answers it and `offlineChanged` follows it. It is
+the web view's word on every system, Android's too.
 
 ## Key packages
 

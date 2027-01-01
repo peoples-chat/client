@@ -604,9 +604,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     );
     assert_eq!(wire(levels.await)["video"], "never");
     let before = *applied.lock().expect("lock");
-    set_media_connectivity(kit.core(), true)
-        .await
-        .expect("told");
+    crate::api::network::network_changed(kit.core(), true).await;
     until(|| async { *applied.lock().expect("lock") > before }).await;
     let policy = kit.core().attachments().clone();
     until(|| async { policy.bridge.is_reconciled() }).await;
@@ -653,9 +651,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     .await;
 
     // The connection goes, and with it the permission.
-    set_media_connectivity(kit.core(), false)
-        .await
-        .expect("told");
+    crate::api::network::network_changed(kit.core(), false).await;
     until(|| async { policy.bridge.is_reconciled() }).await;
     assert!(!now(MediaAutoDownloadType::Image), "no connection");
     let levels = reset_media_auto_download(kit.core(), kit.id());

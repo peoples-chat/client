@@ -6,7 +6,7 @@
 //! Connectivity recovery on every system. When the network comes back MDK is told, so that what was sent offline goes
 //! now, and the accounts are caught up; after each start of the runtime they are caught up too. Android tells of the
 //! network's returns through plugins/background; elsewhere the web view's `online` event does, through the command
-//! `connectivity_restored`. See docs/network.md.
+//! `network_changed`. See docs/network.md.
 
 pub mod recovery;
 

@@ -526,7 +526,7 @@ describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
         },
       });
     });
-    await unwrap(backend.commands.setMediaConnectivity(true));
+    await backend.commands.networkChanged(true);
     await open(club);
     const tile = await screen.findByTestId("media-tile");
     await waitFor(() => expect(tile.getAttribute("data-state")).toBe("ready"));

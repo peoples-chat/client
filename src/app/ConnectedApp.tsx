@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app with everything its screens need from a back end. The one place that connects them.
 import { useEffect, useState } from "react";
-import { reportConnectivity } from "../backend/attachments";
 import type { Backend } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
@@ -11,7 +10,7 @@ import { createSignIn } from "../features/onboarding/setup/signIn";
 import { createSignUp } from "../features/onboarding/signUp";
 import { backendAccounts } from "../features/settings/account/rules";
 import { App } from "./App";
-import { reportNetworkReturns } from "./connectivity";
+import { reportNetwork } from "./connectivity";
 import { watchKeyboard } from "./keyboard";
 import { reportAppearance } from "./theme/theme";
 
@@ -31,8 +30,7 @@ function connect(backend: Backend) {
 
 export function ConnectedApp({ backend }: { backend: Backend }) {
   const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
-  useEffect(() => reportConnectivity(backend), [backend]);
-  useEffect(() => reportNetworkReturns(backend), [backend]);
+  useEffect(() => reportNetwork(backend), [backend]);
   // There is nothing to do about a failure: the page has the theme either way.
   useEffect(() => reportAppearance((appearance) => void backend.commands.setAppearance(appearance).catch(() => {})), [backend]);
   useEffect(() => watchKeyboard(), []);

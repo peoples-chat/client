@@ -125,7 +125,7 @@ function Scoped() {
     void (async () => {
       const answer = await commands.activateAccountScope(self);
       if (answer.status !== "ok") return;
-      await commands.setMediaConnectivity(true);
+      await commands.networkChanged(true);
       backend.setUnread(groupIdHex, 0);
       for (const event of voiceEvents()) {
         const id = backend.receiveEvent(groupIdHex, event);

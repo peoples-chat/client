@@ -362,7 +362,7 @@ describe("the shared media library", () => {
   it("opens a picture that is there in the viewer, over the pictures and films of the library", async () => {
     const ids: Record<string, string> = {};
     await showLibrary(async (backend, group, scopeId) => {
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
       ids.picture = attach(backend, group, "image/png", "photo.png");
       ids.video = attach(backend, group, "video/mp4", "walk.mp4");
@@ -387,7 +387,7 @@ describe("the shared media library", () => {
     async function openPicture(sender?: string) {
       const ids: Record<string, string> = {};
       const shown = await showLibrary(async (backend, group, scopeId) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
         ids.picture = backend.receiveEvent(group, {
           timeline: {
@@ -460,7 +460,7 @@ describe("the shared media library", () => {
   it("shows the pictures by month, voice messages and files that lead to their message", async () => {
     const ids: Record<string, string> = {};
     const { went } = await showLibrary(async (backend, group, scopeId) => {
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
       ids.picture = attach(backend, group, "image/png", "photo.png");
       ids.voice = attach(backend, group, "audio/ogg", "note.ogg");
@@ -517,7 +517,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend } = await showLibrary(async (backend, group) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         ids.picture = attach(backend, group, "image/png", "photo.png");
       });
       const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
@@ -535,7 +535,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend, scopeId } = await showLibrary(async (backend, group, scopeId) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
         ids.picture = attach(backend, group, "image/png", "photo.png");
       });
@@ -554,7 +554,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend } = await showLibrary(async (backend, group) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         ids.picture = attach(backend, group, "image/png", "huge.png");
         const real = backend.commands.attachmentLocalAssets.bind(backend.commands);
         vi.spyOn(backend.commands, "attachmentLocalAssets").mockImplementation(async (...args) => {

@@ -6,6 +6,8 @@
 //! Relays and key packages. Commands about an account name the scope they are for, as those in messages.rs do. See
 //! docs/network.md.
 
+use std::sync::Arc;
+
 use cgka_traits::TransportEndpoint;
 use marmot_app::AccountRelayListStatus;
 
@@ -17,7 +19,11 @@ use crate::{
     Core,
     ids::endpoints,
     ipc::saturating_u32,
-    network::liveness,
+    media::read::auto_download::MediaNetwork,
+    network::{
+        liveness,
+        online::{Step, wait_out},
+    },
     runtime::{AppRuntime, deployment},
     scope::AccountScope,
     subscriptions::Opening,
@@ -28,14 +34,19 @@ pub use crate::{
     network::{
         AccountKeyPackage, AccountKeyPackageRelayEvent, AccountRelayLists, DefaultRelayLists,
         OtherServers, PushServer, RelayEndpointClassification, RelayHealth, RelayLiveness,
+        online::OfflineChanged,
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
 
 crate::api! { $ network as network_api;
-    /// The web view says the network came back: what was sent offline goes now, and the accounts are caught up. Where the
-    /// system tells of the network itself (Android), this does nothing. See docs/network.md.
-    fn connectivity_restored(core);
+    /// What the web view says of the network, at the start and at each change. Where the system tells of its networks
+    /// itself (Android), only whether the app is offline follows it. Otherwise the network's return sends what was
+    /// sent offline and catches the accounts up, and what is downloaded by itself follows it. See docs/network.md.
+    async fn network_changed(core, online: bool);
+
+    /// Whether the app is offline: the network stayed gone for `LOSS_GRACE`. `offlineChanged` follows it.
+    fn offline(core) -> bool;
 
     /// Hosts that are never contacted.
     fn retired_relay_hosts(core) -> Vec<String>;
@@ -95,10 +106,29 @@ crate::api! { $ network as network_api;
         -> Result<u32, OpenError>;
 }
 
-pub fn connectivity_restored(core: &Core) {
-    if !core.network().told_by_system() {
-        core.connectivity().network_returned();
+pub async fn network_changed(core: &Core, online: bool) {
+    let system = core.network().told_by_system();
+    if !system {
+        let attachments = core.attachments();
+        if attachments
+            .auto_download
+            .set_networks(MediaNetwork::unknown(online))
+        {
+            attachments.changed();
+        }
     }
+    let events = core.events();
+    match core.online().web_view_said(online, events.as_ref()) {
+        Step::Returned if !system => core.connectivity().network_returned(),
+        Step::Lost(loss) => {
+            tokio::spawn(wait_out(Arc::clone(core.online()), loss, events));
+        }
+        Step::Returned | Step::Nothing => {}
+    }
+}
+
+pub fn offline(core: &Core) -> bool {
+    core.online().offline()
 }
 
 pub fn other_servers(core: &Core) -> OtherServers {
@@ -343,7 +373,8 @@ mod tests {
     use super::*;
     use crate::{
         api::app::AppInfo,
-        ports::{CoreEvent, Network},
+        media::read::auto_download::MediaAutoDownloadType,
+        ports::{CoreEvent, EventSink, Network},
         runtime::{
             MarmotHost, RuntimeOwner,
             testing::{self, MemorySecretStore},
@@ -361,6 +392,11 @@ mod tests {
 
     /// A core that asks nothing of its runtime.
     fn builder() -> crate::CoreBuilder {
+        telling(Arc::new(|_: CoreEvent| {}))
+    }
+
+    /// The same, telling `events`.
+    fn telling(events: Arc<dyn EventSink>) -> crate::CoreBuilder {
         let config = testing::config(Vec::new(), MemorySecretStore::default());
         let about = AppInfo {
             version: "1.0.0".to_owned(),
@@ -370,23 +406,81 @@ mod tests {
         Core::builder(
             RuntimeOwner::new(MarmotHost::new(None, config)),
             about,
-            Arc::new(|_: CoreEvent| {}),
+            events,
         )
     }
 
-    /// How many recoveries a core that follows the network is asked for when the page says the network is back.
-    fn asked_when_the_page_says_so(core: &Core) -> u64 {
+    /// How many recoveries a core that follows the network is asked for when the page says the network went and came
+    /// back, after it said the network was there at the start.
+    async fn asked_when_the_page_says_so(core: &Core) -> u64 {
         core.connectivity().follow(core.runtime().clone());
         let before = core.connectivity().requested();
-        connectivity_restored(core);
+        network_changed(core, true).await;
+        assert_eq!(
+            core.connectivity().requested(),
+            before,
+            "the start is no return"
+        );
+        network_changed(core, false).await;
+        network_changed(core, true).await;
+        network_changed(core, true).await;
         core.connectivity().requested() - before
     }
 
     #[tokio::test]
     async fn the_pages_word_that_the_network_is_back_counts_where_the_system_says_nothing() {
-        assert_eq!(asked_when_the_page_says_so(&builder().build()), 1);
+        assert_eq!(asked_when_the_page_says_so(&builder().build()).await, 1);
         let android = builder().network(Arc::new(SystemTells)).build();
-        assert_eq!(asked_when_the_page_says_so(&android), 0);
+        assert_eq!(asked_when_the_page_says_so(&android).await, 0);
+    }
+
+    fn pictures_come(core: &Core) -> bool {
+        let downloads = &core.attachments().auto_download;
+        downloads.allows_now(&"aa".repeat(32), MediaAutoDownloadType::Image)
+    }
+
+    #[tokio::test]
+    async fn the_pages_word_about_the_connection_decides_downloads_where_the_system_says_nothing() {
+        let core = builder().build();
+        assert!(!pictures_come(&core), "nothing is known yet");
+        network_changed(&core, true).await;
+        assert!(pictures_come(&core));
+        network_changed(&core, false).await;
+        assert!(!pictures_come(&core));
+    }
+
+    #[tokio::test]
+    async fn a_system_that_tells_of_its_networks_is_believed_instead_of_the_page_for_downloads() {
+        let core = builder().network(Arc::new(SystemTells)).build();
+        network_changed(&core, true).await;
+        assert!(!pictures_come(&core), "the system has said nothing yet");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_core_tells_that_the_app_is_offline_once_the_network_stayed_gone() {
+        let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = Arc::clone(&told);
+        let events = Arc::new(move |event: CoreEvent| {
+            if let CoreEvent::OfflineChanged(changed) = event {
+                heard.lock().expect("told").push(changed);
+            }
+        });
+        // Android's word is the page's too, for whether the app is offline.
+        let core = telling(events).network(Arc::new(SystemTells)).build();
+        network_changed(&core, false).await;
+        assert!(!offline(&core));
+        tokio::time::sleep(crate::network::online::LOSS_GRACE).await;
+        tokio::task::yield_now().await;
+        assert!(offline(&core));
+        network_changed(&core, true).await;
+        assert!(!offline(&core));
+        let told: Vec<_> = told
+            .lock()
+            .expect("told")
+            .iter()
+            .map(|it| it.offline)
+            .collect();
+        assert_eq!(told, [true, false]);
     }
 
     #[tokio::test]

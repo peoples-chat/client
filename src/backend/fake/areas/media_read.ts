@@ -233,6 +233,11 @@ export const media_read = ((context: FakeContext) => {
   const allows = (accountIdHex: string, type: MediaAutoDownloadType) =>
     online && (levels.get(accountIdHex) ?? defaults)[type] !== "never";
   context.library.readers.images = (accountIdHex) => allows(accountIdHex, "image");
+  context.networkHears.online = (connected) => {
+    if (online === connected) return;
+    online = connected;
+    permissionChanged();
+  };
 
   /** As the core's bridge tells it once it carried out a change: the page, and the libraries. */
   function permissionChanged() {
@@ -550,13 +555,6 @@ export const media_read = ((context: FakeContext) => {
       return setLevels(scopeId, () => defaults);
     },
 
-    async setMediaConnectivity(connected: boolean): Promise<OpenCommandResult<null>> {
-      if (online !== connected) {
-        online = connected;
-        permissionChanged();
-      }
-      return ok(null);
-    },
     /** core/crates/domain/src/media/giphy.rs: a `.gif` at GIPHY's media hosts, which here is always the same small one. */
     async remoteGif(url: string) {
       let address: URL | null = null;

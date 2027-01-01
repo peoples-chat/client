@@ -9,11 +9,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
+import { reportNetwork } from "../../../src/app/connectivity";
 import { useApp, useNavigation } from "../../../src/app/context";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import type { MediaAttachmentReference } from "../../../src/backend/backend";
-import { reportConnectivity } from "../../../src/backend/attachments";
 import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { fakePeople, type FakeBackend } from "../../../src/backend/fake";
 import { described } from "../../../src/backend/fake/kinds";
@@ -177,7 +177,7 @@ function Seeding() {
   useEffect(() => {
     if (seeded) return;
     seeded = true;
-    const stop = reportConnectivity(backend);
+    const stop = reportNetwork(backend);
     void commands.activateAccountScope(self).then(async (answer) => {
       if (answer.status !== "ok") return;
       if (params.has("blocked")) await commands.setMediaAutoDownload(answer.data.scopeId, "image", "never");

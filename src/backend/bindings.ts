@@ -694,8 +694,6 @@ export const commands = {
 	setMediaAutoDownload: (scopeId: U64Text, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("set_media_auto_download", { scopeId, mediaType, level }, options)),
 	/**  Back to the defaults. */
 	resetMediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("reset_media_auto_download", { scopeId }, options)),
-	/**  The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically. */
-	setMediaConnectivity: (online: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_media_connectivity", { online }, options)),
 	/**
 	 *  A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
 	 *  media/giphy.rs. Needs no key of GIPHY's.
@@ -964,10 +962,13 @@ export const commands = {
 	 */
 	sweepExpiredRetention: (scopeId: U64Text, options?: InvokeOptions) => typedError<RetentionSweepReport_Serialize, OpenError>(__TAURI_INVOKE("sweep_expired_retention", { scopeId }, options)),
 	/**
-	 *  The web view says the network came back: what was sent offline goes now, and the accounts are caught up. Where the
-	 *  system tells of the network itself (Android), this does nothing. See docs/network.md.
+	 *  What the web view says of the network, at the start and at each change. Where the system tells of its networks
+	 *  itself (Android), only whether the app is offline follows it. Otherwise the network's return sends what was
+	 *  sent offline and catches the accounts up, and what is downloaded by itself follows it. See docs/network.md.
 	 */
-	connectivityRestored: (options?: InvokeOptions) => __TAURI_INVOKE<void>("connectivity_restored", undefined, options),
+	networkChanged: (online: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("network_changed", { online }, options),
+	/**  Whether the app is offline: the network stayed gone for `LOSS_GRACE`. `offlineChanged` follows it. */
+	offline: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("offline", undefined, options),
 	/**  Hosts that are never contacted. */
 	retiredRelayHosts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("retired_relay_hosts", undefined, options),
 	/**  Says of each address whether the app would contact it, in the order they were given. */
@@ -1642,6 +1643,7 @@ export const events = {
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	notificationOpened: makeEvent<NotificationOpened, NotificationOpened>("notification-opened"),
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
+	offlineChanged: makeEvent<OfflineChanged, OfflineChanged>("offline-changed"),
 	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
@@ -7671,6 +7673,11 @@ export type NotificationText_Serialize =
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;
+
+/**  Whether the app is offline changed. */
+export type OfflineChanged = {
+	offline: boolean,
+};
 
 export type OnboardingAction = "retry" | "continueWithout" | "useRecommendedRelays" | "editRelays" | "editProfile" | "editFollows" | "approveRepair" | "cancelRepair" | "reconnectSigner" | "editDiscoveryRelays" | "continueAnyway" | "cancelOnboarding" | 
 /**  Advice only: readiness never depends on it. */

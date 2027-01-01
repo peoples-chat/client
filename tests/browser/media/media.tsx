@@ -146,7 +146,7 @@ function Scoped() {
       filmAddress = await filmUrl;
       const answer = await commands.activateAccountScope(self);
       if (answer.status !== "ok") return;
-      if (!params.has("offline")) await commands.setMediaConnectivity(true);
+      if (!params.has("offline")) await commands.networkChanged(true);
       backend.setUnread(groupIdHex, 0);
       const upright = params.has("upright")
         ? [

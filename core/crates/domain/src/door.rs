@@ -41,6 +41,7 @@ use crate::{
         write::{chosen::ChosenFiles, shrink::VideoShrinker},
     },
     mutations::sweep,
+    network::online::Online,
     nip46::{OFFER_RELAYS, RemoteSigners},
     notify::{
         background::{BackgroundConnectionChanged, BackgroundConnectionStop},
@@ -102,6 +103,8 @@ struct Parts {
     searches: AppSearches,
     /// What was hidden, for the open windows (`conversation/withheld.rs`).
     hidden_changes: HiddenChanges,
+    /// Whether the app is offline (`network/online.rs`).
+    online: Arc<Online>,
     /// Whose names changed, for the open windows (`chats/people/nicknames.rs`).
     nickname_changes: NicknameChanges,
     /// The links by code of this app: one at a time.
@@ -544,6 +547,7 @@ impl CoreBuilder {
             remote_signers: RemoteSigners::new(signer_relays),
             searches: AppSearches::default(),
             hidden_changes: HiddenChanges::default(),
+            online: Arc::default(),
             nickname_changes: NicknameChanges::default(),
             code_links,
             radio_ports,
@@ -882,6 +886,10 @@ impl Core {
 
     pub fn searches(&self) -> &AppSearches {
         &self.0.searches
+    }
+
+    pub fn online(&self) -> &Arc<Online> {
+        &self.0.online
     }
 
     pub fn hidden_changes(&self) -> &HiddenChanges {

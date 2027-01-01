@@ -99,7 +99,7 @@ function Scoped() {
       const answer = await commands.activateAccountScope(self);
       if (answer.status !== "ok") return;
       const id = answer.data.scopeId;
-      await commands.setMediaConnectivity(true);
+      await commands.networkChanged(true);
       if (params.has("noimages")) await commands.setMediaAutoDownload(id, "image", "never");
       const packs = await commands.stickerPacks(id, false, null, null);
       if (packs.status !== "ok") return;

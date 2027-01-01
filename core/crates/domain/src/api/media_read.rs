@@ -19,7 +19,6 @@ use crate::{
         read::{
             access::within_limit,
             acquire::{self, Asked, Downloads, Follow},
-            auto_download::MediaNetwork,
             document, handoff,
             history::AttachmentRole,
             policy::Limits,
@@ -135,9 +134,6 @@ crate::api! { $ media_read as media_read_api;
 
     /// Back to the defaults.
     async fn reset_media_auto_download(core, scope_id: U64Text) -> Result<MediaAutoDownloadLevels, OpenError>;
-
-    /// The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically.
-    async fn set_media_connectivity(core, online: bool) -> Result<(), OpenError>;
 
     /// A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
     /// media/giphy.rs. Needs no key of GIPHY's.
@@ -600,21 +596,6 @@ pub async fn reset_media_auto_download(
     Ok(levels)
 }
 
-pub async fn set_media_connectivity(core: &Core, online: bool) -> Result<(), OpenError> {
-    // A system that says which network it is, is believed instead: Android (src-tauri/src/plugins/background).
-    if core.network().told_by_system() {
-        return Ok(());
-    }
-    let attachments = core.attachments();
-    if attachments
-        .auto_download
-        .set_networks(MediaNetwork::unknown(online))
-    {
-        attachments.changed();
-    }
-    Ok(())
-}
-
 pub async fn remote_gif(core: &Core, url: String) -> Result<RemoteGifLoad, CommandError> {
     Ok(giphy::load(core.people().transport(), &url).await)
 }
@@ -658,65 +639,4 @@ pub async fn document_preview(
     )
     .await;
     Ok(bytes.and_then(|bytes| document::read_document(&bytes, format)))
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use super::*;
-    use crate::{
-        api::app::AppInfo,
-        ports::{CoreEvent, Network},
-        runtime::{
-            MarmotHost, RuntimeOwner,
-            testing::{self, MemorySecretStore},
-        },
-    };
-
-    /// Android once its callbacks run.
-    struct SystemTells;
-
-    impl Network for SystemTells {
-        fn told_by_system(&self) -> bool {
-            true
-        }
-    }
-
-    /// A core that asks nothing of its runtime.
-    fn builder() -> crate::CoreBuilder {
-        let config = testing::config(Vec::new(), MemorySecretStore::default());
-        let about = AppInfo {
-            version: "1.0.0".to_owned(),
-            mdk_version: "1.0.0".to_owned(),
-            mdk_commit: "0000000".to_owned(),
-        };
-        Core::builder(
-            RuntimeOwner::new(MarmotHost::new(None, config)),
-            about,
-            Arc::new(|_: CoreEvent| {}),
-        )
-    }
-
-    fn pictures_come(core: &Core) -> bool {
-        let downloads = &core.attachments().auto_download;
-        downloads.allows_now(&"aa".repeat(32), MediaAutoDownloadType::Image)
-    }
-
-    #[tokio::test]
-    async fn the_pages_word_about_the_connection_counts_where_the_system_says_nothing() {
-        let core = builder().build();
-        assert!(!pictures_come(&core), "nothing is known yet");
-        set_media_connectivity(&core, true).await.expect("told");
-        assert!(pictures_come(&core));
-        set_media_connectivity(&core, false).await.expect("told");
-        assert!(!pictures_come(&core));
-    }
-
-    #[tokio::test]
-    async fn a_system_that_tells_of_its_networks_is_believed_instead_of_the_page() {
-        let core = builder().network(Arc::new(SystemTells)).build();
-        set_media_connectivity(&core, true).await.expect("told");
-        assert!(!pictures_come(&core), "the system has said nothing yet");
-    }
 }

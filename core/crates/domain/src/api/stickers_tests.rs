@@ -18,10 +18,7 @@ use super::*;
 use crate::{
     api::{
         emoji::*,
-        media_read::{
-            MediaAutoDownloadLevel, MediaAutoDownloadType, set_media_auto_download,
-            set_media_connectivity,
-        },
+        media_read::{MediaAutoDownloadLevel, MediaAutoDownloadType, set_media_auto_download},
         stickers::*,
     },
     chats::list::StickerRef,
@@ -445,9 +442,7 @@ async fn the_library_follows_what_is_installed_and_what_loads_by_itself() {
 
     // Its stickers load by themselves while pictures do.
     kit.start_policy();
-    set_media_connectivity(kit.core(), true)
-        .await
-        .expect("told");
+    crate::api::network::network_changed(kit.core(), true).await;
     let now = kit
         .library_until(&mut updates, |now| now["automaticPacks"] != json!([]))
         .await;

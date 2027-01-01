@@ -123,18 +123,3 @@ export async function attachmentBytes(url: string, limit: number, signal?: Abort
   if (bytes.length > limit) throw new AttachmentReadError("previewLimitExceeded", bytes.length);
   return bytes;
 }
-
-/** Tells the back end whether there is a connection, now and when that changes. Nothing downloads automatically before. */
-export function reportConnectivity(backend: Backend): () => void {
-  const report = () => {
-    // The only failure is a back end that is gone.
-    backend.commands.setMediaConnectivity(navigator.onLine).catch(() => {});
-  };
-  report();
-  window.addEventListener("online", report);
-  window.addEventListener("offline", report);
-  return () => {
-    window.removeEventListener("online", report);
-    window.removeEventListener("offline", report);
-  };
-}

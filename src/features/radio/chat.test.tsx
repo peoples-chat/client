@@ -133,8 +133,8 @@ describe("the banner (1.4.2)", () => {
   it("is the radio's in place of the offline band while a radio is connected", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show();
-    act(() => {
-      window.dispatchEvent(new Event("offline"));
+    await act(async () => {
+      await backend.commands.networkChanged(false);
       vi.advanceTimersByTime(3000);
     });
     expect(await screen.findByTestId("offline-band")).toBeTruthy();
@@ -143,7 +143,7 @@ describe("the banner (1.4.2)", () => {
     const banner = await screen.findByTestId("radio-banner");
     expect(banner.textContent).toBe("Internet’s out. Radio’s on!Short messages still get to your people.");
     expect(screen.queryByTestId("offline-band")).toBeNull();
-    act(() => window.dispatchEvent(new Event("online")));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(screen.queryByTestId("radio-banner")).toBeNull());
   });
 
@@ -151,8 +151,8 @@ describe("the banner (1.4.2)", () => {
   it("sits over the chat list, and an open chat on radio says it in its header but has no band", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(offline);
-    act(() => {
-      window.dispatchEvent(new Event("offline"));
+    await act(async () => {
+      await backend.commands.networkChanged(false);
       vi.advanceTimersByTime(3000);
     });
     const banner = await screen.findByTestId("radio-banner");

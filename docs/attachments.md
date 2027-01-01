@@ -28,7 +28,7 @@ entry of the history. The index counts the rejected ones too. At most 64 places 
 | `releaseAttachmentHandoff(lease)` | Deletes the copy |
 | `attachmentDownloadPolicy(scopeId)`, `setAttachmentDownloadPolicy(scopeId, policy)` | The account's limits |
 | `mediaAutoDownload(scopeId)`, `setMediaAutoDownload(scopeId, mediaType, level)`, `resetMediaAutoDownload(scopeId)` | What the user lets the app download by itself |
-| `setMediaConnectivity(online)` | Whether there is a connection. `ConnectedApp` tells |
+| `networkChanged(online)` | Whether there is a connection, as the web view says ([network.md](network.md)). `ConnectedApp` tells |
 
 What the user asks for (the retry, the tap, controls, copies, limits) brings a suspended runtime back. What only looks does not.
 
@@ -132,4 +132,4 @@ media servers are never loaded by the web view.
 Attachments are in the messages: `receiveEvent(groupIdHex, { timeline: { media } })`. Those sent from here are kept; the others
 are `notRequested`, and ready a moment after they are asked for. `setAttachment(groupIdHex, target, status)` puts one in any state,
 `holdDownloads(true)` keeps downloads under way until `holdDownloads(false)`. All are 48 000 bytes: a picture is a plain colour,
-audio a second of silence, and a film has nothing in it. Its connection is Wi-Fi, and nothing until `setMediaConnectivity`.
+audio a second of silence, and a film has nothing in it. Its connection is Wi-Fi, and nothing until `networkChanged`.

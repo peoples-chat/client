@@ -65,7 +65,7 @@ async function show(
   const backend = createFakeBackend({}, { phone: phone === true ? fakePhone() : phone || null });
   if (remoteGif) backend.remoteGif = remoteGif;
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
-  if (online) await backend.commands.setMediaConnectivity(true);
+  if (online) await backend.commands.networkChanged(true);
   const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
   const showMessage = vi.fn();
   function Screen() {
@@ -120,7 +120,7 @@ describe("a picture in a bubble", () => {
   it("is downloaded when the app may again", async () => {
     const { backend } = await show([withMedia(ana, "", photo())], { online: false });
     await waitFor(() => expect(stateOf()).toBe("tap"));
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("ready"));
   });
 
@@ -143,7 +143,7 @@ describe("a picture in a bubble", () => {
     await waitFor(() => expect(stateOf()).toBe("tap"));
     const [id = ""] = ids;
     backend.setAttachment(groupIdHex, target(id), { state: "failed", attempt: 2 });
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("failed"));
     expect(within(tile()).getByTestId("media-try-again").textContent).toBe("Try again");
     expect(backend.calls("requestExplicitAttachment")).toHaveLength(0);
@@ -161,7 +161,7 @@ describe("a picture in a bubble", () => {
     await waitFor(() => expect(stateOf()).toBe("tap"));
     const [id = ""] = ids;
     backend.setAttachment(groupIdHex, target(id), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("noKey"));
     expect(within(tile()).getByTestId("media-no-key").textContent).toBe("Can't open this photo on this device");
     expect(tile().getAttribute("aria-label")).toBe("Image, Can't open this photo on this device");
@@ -463,7 +463,7 @@ describe("the viewer", () => {
     async function outside(remove = false) {
       const backend = createFakeBackend();
       const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
-      await backend.commands.setMediaConnectivity(true);
+      await backend.commands.networkChanged(true);
       // One's own, so that it can be deleted for everyone.
       const id = backend.receiveEvent(groupIdHex, withMedia(remove ? self : ana, "Sunset", photo()));
       const rows = (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: 200 }))).messages;

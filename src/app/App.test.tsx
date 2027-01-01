@@ -195,30 +195,33 @@ describe("the root", () => {
     expect(screen.getByTestId("toast").textContent).toBe("Copied");
   });
 
-  it("says that it is offline after three seconds, and at once that it is not", () => {
+  it("says that it is offline when the core says so, and that it is not", async () => {
     vi.useFakeTimers();
-    showOwn();
-    const after = (event: string, time: number) =>
-      act(() => {
-        window.dispatchEvent(new Event(event));
+    const backend = createFakeBackend();
+    showOwn(backend);
+    const after = (online: boolean, time: number) =>
+      act(async () => {
+        await backend.commands.networkChanged(online);
         vi.advanceTimersByTime(time);
       });
-    after("offline", 2999);
-    after("online", 5000);
+    await after(false, 2999);
+    await after(true, 5000);
     expect(screen.queryByTestId("offline-band")).toBeNull();
-    after("offline", 2999);
+    await after(false, 2999);
     expect(screen.queryByTestId("offline-band")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.getByText("Waiting for internet connection")).toBeTruthy();
-    after("online", 0);
+    await after(true, 0);
     expect(screen.queryByTestId("offline-band")).toBeNull();
   });
 
-  it("is offline from the start when the window is", () => {
+  it("is offline from the start when the core is", async () => {
     vi.useFakeTimers();
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    showOwn();
-    act(() => vi.advanceTimersByTime(3000));
+    const backend = createFakeBackend();
+    await backend.commands.networkChanged(false);
+    vi.advanceTimersByTime(3000);
+    showOwn(backend);
+    await act(async () => {});
     expect(screen.getByTestId("offline-band")).toBeTruthy();
   });
 });

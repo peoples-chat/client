@@ -14,6 +14,7 @@ use crate::{
         write::outbox::OutgoingMediaChanged,
     },
     mutations::sweep::MessagesExpired,
+    network::online::OfflineChanged,
     notify::{
         background::BackgroundConnectionChanged,
         desktop::{DesktopNotificationDue, DesktopNotificationOpened},
@@ -60,6 +61,7 @@ pub enum CoreEvent {
     ScenePhaseChanged(ScenePhaseChanged),
     AppLockChanged(AppLockChanged),
     LinkOpened(LinkOpened),
+    OfflineChanged(OfflineChanged),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

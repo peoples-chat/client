@@ -74,6 +74,8 @@ export interface FakeContext {
   lockSettings: FakeLockSettings;
   owner: FakeOwner;
   lockHears: { scene?(change: SceneChange): void; settings?(next: Partial<FakeLockSettings>): void };
+  /** What the web view said of the network, which decides what is downloaded by itself (areas/media_read.ts). */
+  networkHears: { online?(online: boolean): void };
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */

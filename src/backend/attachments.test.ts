@@ -10,7 +10,6 @@ import {
   acquireAttachment,
   failureOffersRetry,
   keptAttachment,
-  reportConnectivity,
   tapDemand,
 } from "./attachments";
 import type {
@@ -85,7 +84,7 @@ async function open(...media: MediaAttachmentOutcome[]) {
   const place = (attachmentIndex: number): AttachmentPlace => ({ scopeId, groupIdHex: ana, target: target(attachmentIndex) });
   const state = async (attachmentIndex: number) =>
     (await data(commands.attachmentTransferSnapshot(scopeId, ana, [target(attachmentIndex)]))).items[0]?.state;
-  await data(commands.setMediaConnectivity(true));
+  await commands.networkChanged(true);
   return { backend, commands, scopeId, message, target, place, state };
 }
 
@@ -153,7 +152,7 @@ describe("a demand", () => {
     await fetch(backend, place(1), "explicit");
     expect(await state(1)).toBe("ready");
 
-    await data(commands.setMediaConnectivity(false));
+    await commands.networkChanged(false);
     expect(await code(fetch(backend, place(0), "automatic"))).toBe("unavailable");
   });
 
@@ -362,25 +361,12 @@ describe("limits and preferences", () => {
     });
     expect((await data(commands.setMediaAutoDownload(scopeId, "image", "wifiOnly"))).image).toBe("wifiOnly");
     expect((await data(commands.resetMediaAutoDownload(scopeId))).image).toBe("wifiAndCellular");
-    await data(commands.setMediaConnectivity(true));
+    await commands.networkChanged(true);
     expect(told, "the connection did not change").toBe(3);
 
     await data(commands.setMediaAutoDownload(scopeId, "audio", "never"));
     const other = await data(commands.activateAccountScope(bob.npub));
     expect((await data(commands.mediaAutoDownload(other.scopeId))).audio).toBe("wifiAndCellular");
-  });
-
-  it("follow the connection of the web view", async () => {
-    const backend = createFakeBackend();
-    const line = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-    const stop = reportConnectivity(backend);
-    line.mockReturnValue(false);
-    window.dispatchEvent(new Event("offline"));
-    line.mockReturnValue(true);
-    window.dispatchEvent(new Event("online"));
-    stop();
-    window.dispatchEvent(new Event("offline"));
-    expect(backend.calls("setMediaConnectivity")).toEqual([[true], [false], [true]]);
   });
 });
 
@@ -467,7 +453,7 @@ describe("a command", () => {
     await commands.mediaAutoDownload(scopeId);
     await commands.setMediaAutoDownload(scopeId, "document", "wifiOnly");
     await commands.resetMediaAutoDownload(scopeId);
-    await commands.setMediaConnectivity(true);
+    await commands.networkChanged(true);
     const chat = { scopeId, groupIdHex: "ab" };
     expect(calls).toEqual([
       ["attachment_local_assets", { ...chat, targets: [target] }],
@@ -489,7 +475,7 @@ describe("a command", () => {
       ["media_auto_download", { scopeId }],
       ["set_media_auto_download", { scopeId, mediaType: "document", level: "wifiOnly" }],
       ["reset_media_auto_download", { scopeId }],
-      ["set_media_connectivity", { online: true }],
+      ["network_changed", { online: true }],
     ]);
     vi.stubGlobal("__TAURI_INTERNALS__", {
       convertFileSrc: (path: string, scheme: string) => `${scheme}://localhost/${encodeURIComponent(path)}`,

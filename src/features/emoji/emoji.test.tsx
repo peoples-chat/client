@@ -256,7 +256,7 @@ describe("a sticker in a message", () => {
   it("of an installed pack waits too while images are set to never; the user's own never does", async () => {
     const { backend, scopeId, packs } = await scope();
     const cats = packs[0] as StickerPack;
-    await unwrap(backend.commands.setMediaConnectivity(true));
+    await backend.commands.networkChanged(true);
     await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
     within_(backend, <StickerMessage scopeId={scopeId} sticker={refOf(cats, 1)} mine={false} />);
     const load = await screen.findByTestId("sticker-load");
@@ -268,7 +268,7 @@ describe("a sticker in a message", () => {
 
     // The same with images allowed: it comes by itself.
     const other = await scope();
-    await unwrap(other.backend.commands.setMediaConnectivity(true));
+    await other.backend.commands.networkChanged(true);
     within_(other.backend, <StickerMessage scopeId={other.scopeId} sticker={refOf(cats, 1)} mine={false} />);
     expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 sticker");
   });
@@ -280,7 +280,7 @@ describe("a sticker in a message", () => {
     expect(await screen.findByTestId("sticker-load")).toBeTruthy();
     await act(async () => {
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
     });
     expect(screen.getByTestId("sticker-load")).toBeTruthy();
     expect(backend.calls("fetchStickerAsset")).toHaveLength(0);
@@ -293,7 +293,7 @@ describe("a sticker in a message", () => {
 
   it("and custom emoji are drawn in the timeline", async () => {
     const { backend, scopeId, packs } = await scope();
-    await backend.commands.setMediaConnectivity(true);
+    await backend.commands.networkChanged(true);
     for (const event of stickerEvents(packs)) backend.receiveEvent(groupIdHex, event);
     function Screen() {
       const open = useConversationWindow({ scopeId, groupIdHex });

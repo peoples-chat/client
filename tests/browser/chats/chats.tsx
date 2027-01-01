@@ -9,6 +9,7 @@
 // and what fakeBackendFromUrl takes.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
+import { reportNetwork } from "../../../src/app/connectivity";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
@@ -107,6 +108,8 @@ const self = {
   signedOut: false,
 };
 
+// As the app's own page does (ConnectedApp): the fake hears what the web view says of the network.
+reportNetwork(backend);
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <App screens={screens} accounts={{ load: async () => [self] }} />

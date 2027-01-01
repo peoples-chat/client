@@ -46,6 +46,7 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         ScenePhaseChanged => "scenePhaseChanged",
         AppLockChanged => "appLockChanged",
         LinkOpened => "linkOpened",
+        OfflineChanged => "offlineChanged",
     };
     (name, payload.unwrap_or(Value::Null))
 }
@@ -105,6 +106,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 29);
+        assert_eq!(seen, 30);
     }
 }

@@ -81,7 +81,7 @@ describe("a sticker pack", () => {
     const { backend, commands, scopeId, cats, garden } = opened;
     const library = await follow(opened);
     expect(library()).toMatchObject({ packs: [cats], syncingPacks: false, installs: [], automaticPacks: [] });
-    await data(commands.setMediaConnectivity(true));
+    await commands.networkChanged(true);
     expect(library().automaticPacks).toEqual([cats.coordinate]);
     await data(commands.installStickerPack(scopeId, garden.coordinate));
     expect(library().packs?.map(({ coordinate }) => coordinate)).toEqual([cats.coordinate, garden.coordinate]);

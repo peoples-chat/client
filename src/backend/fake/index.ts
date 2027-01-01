@@ -238,6 +238,7 @@ export function createFakeBackend(
     lockSettings: fakeLockSettings(),
     owner,
     lockHears,
+    networkHears: {},
     installs,
     outgoing,
     phone,
