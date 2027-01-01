@@ -375,53 +375,58 @@ describe("the viewer", () => {
     });
   });
 
-  describe("reads the chat's history by itself", () => {
-    /** One attachment a page, so that there is more to read. */
-    function pageByPage(backend: FakeBackend) {
-      const read = backend.commands.attachmentHistoryPage;
-      return vi
-        .spyOn(backend.commands, "attachmentHistoryPage")
-        .mockImplementation((scopeId, group, _limit, cursor) => read(scopeId, group, 1, cursor));
+  describe("reads the chat's pictures and films by itself", () => {
+    /** The core's pictures and films, with an older page after them, which has none. */
+    function withOlder(backend: FakeBackend) {
+      const read = backend.commands.mediaGallery;
+      return vi.spyOn(backend.commands, "mediaGallery").mockImplementation(async (scopeId, group, around, older) => {
+        if (older !== null) return { status: "ok", data: { type: "gallery", entries: [], older: null, version: "1", checked: 0 } };
+        const all = await read(scopeId, group, around, null);
+        return all.status === "ok" && all.data.type === "gallery" ? { ...all, data: { ...all.data, older: "9" } } : all;
+      });
     }
     const three = () => ["one.jpg", "two.jpg", "three.jpg"].map((name) => withMedia(ana, "", photo(name)));
 
-    it("further back while the oldest one is shown, without Load more", async () => {
+    it("around the one that was opened, and further back while the oldest is shown, without Load more", async () => {
       const shown = await show(three());
-      const pages = pageByPage(shown.backend);
+      const gallery = withOlder(shown.backend);
       await waitFor(() => expect(stateOf(0)).toBe("ready"));
       fireEvent.click(tile(0));
       const viewer = await screen.findByTestId("viewer");
-      // Newest first: three, two, one, and then there is no more.
-      await waitFor(() => expect(pages).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(2));
+      expect(gallery.mock.calls.map(([, , around, older]) => [around, older])).toEqual([
+        [shown.ids[0], null],
+        [null, "9"],
+      ]);
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-      expect(pages).toHaveBeenCalledTimes(3);
+      expect(gallery).toHaveBeenCalledTimes(2);
+      expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3");
       fireEvent.click(within(viewer).getByTestId("viewer-more"));
       expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
     });
 
     it("not while a newer one is shown, until the oldest is paged to", async () => {
       const shown = await show(three());
-      const pages = pageByPage(shown.backend);
+      const gallery = withOlder(shown.backend);
       await waitFor(() => expect(stateOf(1)).toBe("ready"));
       fireEvent.click(tile(1));
       const viewer = await screen.findByTestId("viewer");
-      await waitFor(() => expect(pages).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(1));
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-      expect(pages).toHaveBeenCalledTimes(1);
+      expect(gallery).toHaveBeenCalledTimes(1);
       fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
       await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3"));
-      await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(1));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(2));
     });
 
-    it("again when newer ones came, without Refresh", async () => {
-      const { backend, viewer } = await opened();
-      await waitFor(() => expect(backend.calls("attachmentHistoryPage")).toHaveLength(1));
+    it("again when newer ones came, around the one shown, without Refresh", async () => {
+      const { backend, viewer, ids } = await opened();
+      await waitFor(() => expect(backend.calls("mediaGallery")).toHaveLength(1));
       act(() => {
         backend.receiveEvent(groupIdHex, withMedia(ana, "", photo("new.jpg")));
       });
-      // The history is read from the newest again.
-      await waitFor(() => expect(backend.calls("attachmentHistoryPage").length).toBeGreaterThan(1));
-      expect(backend.calls("attachmentHistoryPage").at(-1)?.[3]).toBeNull();
+      await waitFor(() => expect(backend.calls("mediaGallery").length).toBeGreaterThan(1));
+      expect(backend.calls("mediaGallery").at(-1)?.slice(2)).toEqual([ids[0], null]);
       await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 2"));
     });
   });

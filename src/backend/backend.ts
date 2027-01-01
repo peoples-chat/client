@@ -273,6 +273,7 @@ export type {
   MediaAttachmentOutcome_Serialize as MediaAttachmentOutcome,
   MediaAttachmentReference_Serialize as MediaAttachmentReference,
   MediaAutoDownloadLevel,
+  MediaGalleryRead_Serialize as MediaGalleryRead,
   MediaAutoDownloadLevels,
   MediaAutoDownloadType,
   MediaQuality,

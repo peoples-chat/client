@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift
 // (GlobalMessageSearchEngine.search, run by FFIExecutor.runCancellable) and
 // whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationSearchViewModel.swift (reading the corpus).
-//! Searching messages in Rust: of all chats, and of one. The pages never leave this process. See docs/search.md.
+//! Searching messages in Rust: of all chats, and of one. The pages never leave this process. See docs/search.md. Also the
+//! links and the pictures and films of a chat, for its shared media and the viewer.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -14,8 +15,11 @@ use marmot_app::AppError;
 use serde::Serialize;
 use specta::Type;
 
-use super::{chats::presented_chat_list_row, messages::local};
-pub use crate::search::{SharedLink, SharedLinks};
+use super::{
+    chats::presented_chat_list_row,
+    media_read::attachment_history_page,
+    messages::{local, message_id},
+};
 use crate::{
     Core,
     chats::list::{ChatListView, ChatListViewQuery},
@@ -23,6 +27,7 @@ use crate::{
     error::CommandError,
     ids::group_id_from_hex,
     ipc::redact,
+    media::read::{AttachmentPageRead, gallery},
     people::{directory::blocking, nicknames::Nicknames, types::cached_identities},
     scope::AccountScope,
     search::{self, MessageSearchHit, SearchError, Snippet},
@@ -30,6 +35,10 @@ use crate::{
 pub use crate::{
     chats::list::PresentedChatRow, ipc::U64Text, search::ConversationSearchMatch,
     subscriptions::OpenError,
+};
+pub use crate::{
+    media::read::MediaGalleryRead,
+    search::{SharedLink, SharedLinks},
 };
 
 crate::api! { $ search as search_api;
@@ -45,7 +54,17 @@ crate::api! { $ search as search_api;
     /// `truncatedAt` when the scan stopped before the oldest. A scan asked for after this one makes it stop with
     /// `Runtime`.
     async fn shared_links(core, scope_id: U64Text, group_id_hex: String) -> Result<SharedLinks, OpenError>;
+
+    /// What the viewer pages through: the chat's pictures and films of the messages the account sees, oldest first, an
+    /// album in its order. From the newest through the message `around` and one page older; without it, the newest page;
+    /// with `older`, the page older than that place. `stale` when they changed while they were read: ask again around what
+    /// is shown.
+    async fn media_gallery(core, scope_id: U64Text, group_id_hex: String, around: Option<String>,
+        older: Option<U64Text>) -> Result<MediaGalleryRead, OpenError>;
 }
+
+/// Reads of a gallery that its attachments changed under before it answers `stale`.
+const GALLERY_ATTEMPTS: usize = 3;
 
 /// What a search of all messages found.
 #[derive(Serialize, Type)]
@@ -276,4 +295,76 @@ pub async fn shared_links(
         answer(search::shared_links(read, &turn, &group, &withheld))
     });
     Ok(scanned.await??)
+}
+
+pub async fn media_gallery(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    around: Option<String>,
+    older: Option<U64Text>,
+) -> Result<MediaGalleryRead, OpenError> {
+    let shown = |entries: Vec<_>| {
+        gallery::chronological(entries.into_iter().filter(gallery::in_gallery).collect())
+    };
+    let count = |entries: &[_]| u32::try_from(entries.len()).unwrap_or(u32::MAX);
+    if older.is_some() {
+        let page =
+            attachment_history_page(core, scope_id, group_id_hex, gallery::PAGE_PLACES, older);
+        return Ok(match page.await? {
+            AttachmentPageRead::Page {
+                entries,
+                version,
+                next_cursor,
+                ..
+            } => MediaGalleryRead::Gallery {
+                checked: count(&entries),
+                entries: shown(entries),
+                older: next_cursor,
+                version,
+            },
+            _ => MediaGalleryRead::Stale,
+        });
+    }
+    let around = around.map(message_id).transpose()?;
+    'attempt: for _ in 0..GALLERY_ATTEMPTS {
+        let (mut read, mut cursor, mut first) = (Vec::new(), None, None);
+        // Without a message, the newest page is enough.
+        let mut passed = around.is_none();
+        loop {
+            let page = attachment_history_page(
+                core,
+                scope_id,
+                group_id_hex.clone(),
+                gallery::PAGE_PLACES,
+                cursor,
+            );
+            let AttachmentPageRead::Page {
+                entries,
+                version,
+                next_cursor,
+                ..
+            } = page.await?
+            else {
+                continue 'attempt;
+            };
+            let version = *first.get_or_insert(version);
+            // The page after the one that has it is the last.
+            let last = passed;
+            passed |= around
+                .as_ref()
+                .is_some_and(|id| entries.iter().any(|entry| entry.message_id_hex == *id));
+            read.extend(entries);
+            if last || next_cursor.is_none() {
+                return Ok(MediaGalleryRead::Gallery {
+                    checked: count(&read),
+                    entries: shown(read),
+                    older: next_cursor,
+                    version,
+                });
+            }
+            cursor = next_cursor;
+        }
+    }
+    Ok(MediaGalleryRead::Stale)
 }

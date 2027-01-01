@@ -820,6 +820,81 @@ async fn the_history_is_paged_and_says_what_changed() {
     kit.owner.shut_down().await;
 }
 
+/// What the viewer pages through: pictures and films, oldest first, an album in its order; no GIF, no sound.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gallery_has_the_pictures_and_films_oldest_first() {
+    let (server, kit) = MediaServer::kit().await;
+    let gallery = |around: Option<String>, older: Option<U64Text>| {
+        let read =
+            crate::api::search::media_gallery(kit.core(), kit.id(), kit.group_hex(), around, older);
+        async move { wire(read.await) }
+    };
+    let empty = gallery(None, None).await;
+    assert_eq!(
+        (&empty["type"], &empty["entries"], &empty["older"]),
+        (&json!("gallery"), &json!([]), &Value::Null)
+    );
+    kit.attach_own(&server, vec![file("image/png", b"first".to_vec())])
+        .await;
+    // A second apart: within one, MDK orders by the ids.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    kit.attach_own(&server, vec![file("image/gif", b"moving".to_vec())])
+        .await;
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    kit.attach_own(
+        &server,
+        vec![
+            file("video/mp4", b"film".to_vec()),
+            file("audio/ogg", b"sound".to_vec()),
+            file("image/jpeg", b"last".to_vec()),
+        ],
+    )
+    .await;
+
+    let newest = gallery(None, None).await;
+    let shown: Vec<_> = newest["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| {
+            let reference = &entry["attachment"]["reference"];
+            (
+                reference["mediaType"].as_str().expect("a type").to_owned(),
+                entry["attachment"]["attachmentIndex"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("image/png".to_owned(), json!(0)),
+            ("video/mp4".to_owned(), json!(0)),
+            ("image/jpeg".to_owned(), json!(2)),
+        ]
+    );
+    assert_eq!(newest["older"], Value::Null);
+    assert_eq!(newest["checked"], 5, "every attachment looked at");
+    let unchanged = kit.change_since(&newest["version"]).await;
+    assert_eq!(unchanged["change"], "unchanged");
+
+    // Around the oldest: the same, read through it.
+    let first = newest["entries"][0]["messageIdHex"]
+        .as_str()
+        .expect("an id");
+    let around = gallery(Some(first.to_uppercase()), None).await;
+    assert_eq!(around["entries"], newest["entries"]);
+    let bad = crate::api::search::media_gallery(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        Some("ab".to_owned()),
+        None,
+    );
+    assert_eq!(code(bad.await), "InvalidHex");
+    assert_eq!(gallery(None, Some(U64Text(99_999))).await["type"], "stale");
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
     let (server, kit) = MediaServer::kit().await;

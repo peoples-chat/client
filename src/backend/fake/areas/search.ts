@@ -2,9 +2,12 @@
 // The rules are those of core/crates/domain/src/conversation/search/ and api/search.rs, after whitenoise-mac/whitenoise-mac/
 // Core/WorkspaceState+GlobalMessageSearch.swift: the words of a query, every word in order, chat messages that stand, the
 // newest 50 of the chats of the list and the archived ones, the senders' names and the snippets. The links of a chat are
-// those of search/links.rs, after whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryPresentation.swift.
+// those of search/links.rs, after whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryPresentation.swift. The gallery is
+// media/read/gallery.rs's, after whitenoise-ios/whitenoise-ios/Conversation/TranscriptAttachmentHistory.swift.
 import type {
+  AttachmentEntry,
   ConversationSearch,
+  MediaGalleryRead,
   MessageSearch,
   MessageSearchResult,
   PresentedChatRow,
@@ -15,7 +18,7 @@ import type {
 } from "../../backend";
 import { textRun } from "../../../features/conversation/messages/sanitize";
 import { type FakeArea, type FakeContext, ok } from "../context";
-import { scopedCommands } from "../scoped";
+import { parsedId, refused, scopedCommands } from "../scoped";
 import { withheldOf } from "../withheld";
 
 /** A search of all messages keeps this many of the newest matches. */
@@ -25,6 +28,24 @@ const CHAT_MESSAGE_KIND = 9;
 const SCAN_MESSAGE_LIMIT = 2000;
 const MAX_LINK_LENGTH = 2048;
 const LINK_DISPLAY_LENGTH = 120;
+/** The places of the attachment history the gallery reads at once. */
+const GALLERY_PLACES = 100;
+
+/** As `gallery::in_gallery`: a picture or film of a delivered message, not a GIF. */
+const inGallery = ({ attachment, messageIdHex, sourceMessageIdHex }: AttachmentEntry) =>
+  attachment.type === "accepted" &&
+  (attachment.reference.kind === "image" || attachment.reference.kind === "video") &&
+  !attachment.reference.isGif &&
+  messageIdHex !== "" &&
+  sourceMessageIdHex !== "";
+
+/** As `gallery::chronological`: oldest first, each message's attachments in their order. */
+function chronological(newestFirst: AttachmentEntry[]): AttachmentEntry[] {
+  const albums = new Map<string, AttachmentEntry[]>();
+  for (const entry of newestFirst) albums.set(entry.messageIdHex, [...(albums.get(entry.messageIdHex) ?? []), entry]);
+  const index = ({ attachment }: AttachmentEntry) => attachment.attachmentIndex;
+  return [...albums.values()].reverse().flatMap((album) => album.sort((a, b) => index(a) - index(b)));
+}
 
 /** As `fold`: composed and in lower case. */
 const fold = (text: string) => text.normalize("NFC").toLowerCase();
@@ -178,6 +199,25 @@ export const search = ((context: FakeContext) => {
         const matching = words.length === 0 ? [] : records(accountIdHex, group).filter((record) => found(record, words));
         return ok({ words, matches: matching.map(({ messageIdHex, sender }) => ({ messageIdHex, sender })) });
       });
+    },
+
+    async mediaGallery(scopeId: string, groupIdHex: string, around: string | null, older: string | null) {
+      const message = around === null ? null : parsedId(around);
+      if (typeof message === "object" && message !== null) return refused(message);
+      // The fake reads them all at once: there is never an older page to go on from.
+      if (older !== null) return ok<MediaGalleryRead>({ type: "stale" });
+      const read: AttachmentEntry[] = [];
+      let [cursor, version]: [string | null, string] = [null, ""];
+      do {
+        const page = await context.commands().attachmentHistoryPage(scopeId, groupIdHex, GALLERY_PLACES, cursor);
+        if (page.status === "error") return page;
+        if (page.data.type !== "page") return ok<MediaGalleryRead>({ type: "stale" });
+        version ||= page.data.version;
+        read.push(...page.data.entries);
+        cursor = page.data.nextCursor;
+      } while (cursor !== null);
+      const entries = chronological(read.filter(inGallery));
+      return ok<MediaGalleryRead>({ type: "gallery", entries, older: null, version, checked: read.length });
     },
 
     async sharedLinks(scopeId: string, groupIdHex: string) {

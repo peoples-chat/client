@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Reading attachments: which ones are kept here, their bytes, downloads, automatic downloads, copies for other apps, and
-//! the history of a chat's attachments. The commands are in api/media_read.rs. See docs/attachments.md.
+//! the history of a chat's attachments and its gallery. The commands are in api/media_read.rs. See docs/attachments.md.
 
 pub mod access;
 pub mod acquire;
 pub mod auto_download;
 pub mod document;
+pub mod gallery;
 pub mod handoff;
 pub mod history;
 pub mod policy;
@@ -16,6 +17,7 @@ pub use access::{AttachmentLocalAsset, AttachmentLocalTarget};
 pub use acquire::{AttachmentAcquisition, AttachmentDemand};
 pub use auto_download::{MediaAutoDownloadLevel, MediaAutoDownloadLevels, MediaAutoDownloadType};
 pub use document::{DocumentContent, DocumentFormat, SharedContact};
+pub use gallery::MediaGalleryRead;
 pub use handoff::{
     AttachmentHandoff, AttachmentHandoffOpening, AttachmentHandoffProgress,
     AttachmentHandoffReleaseOutcome,

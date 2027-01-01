@@ -1470,6 +1470,13 @@ export const commands = {
 	 *  `Runtime`.
 	 */
 	sharedLinks: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SharedLinks_Serialize, OpenError>(__TAURI_INVOKE("shared_links", { scopeId, groupIdHex }, options)),
+	/**
+	 *  What the viewer pages through: the chat's pictures and films of the messages the account sees, oldest first, an
+	 *  album in its order. From the newest through the message `around` and one page older; without it, the newest page;
+	 *  with `older`, the page older than that place. `stale` when they changed while they were read: ask again around what
+	 *  is shown.
+	 */
+	mediaGallery: (scopeId: U64Text, groupIdHex: string, around: string | null, older: U64Text | null, options?: InvokeOptions) => typedError<MediaGalleryRead_Serialize, OpenError>(__TAURI_INVOKE("media_gallery", { scopeId, groupIdHex, around, older }, options)),
 	/**  The device's settings, for every profile on it. */
 	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
 	/**  Changes the settings that are given, and answers them all. */
@@ -6755,6 +6762,35 @@ export type MediaEndpoint = {
 	locatorKind: string,
 	baseUrl: string,
 };
+
+/**  What the viewer pages through. */
+export type MediaGalleryRead = MediaGalleryRead_Serialize | MediaGalleryRead_Deserialize;
+
+/**  What the viewer pages through. */
+export type MediaGalleryRead_Deserialize = { type: "gallery"; 
+/**  Oldest first; an album in its order. */
+entries: AttachmentEntry_Deserialize[]; 
+/**  Where the older ones go on; none at the oldest. */
+older?: U64Text | null; 
+/**  Of the newest page read: ask `attachmentHistoryVersion` what changed since. */
+version: U64Text; 
+/**  The attachments looked at for it, of every kind. */
+checked: number } | 
+/**  The attachments changed while they were read, or the place to go on from is gone: ask again around what is shown. */
+{ type: "stale" };
+
+/**  What the viewer pages through. */
+export type MediaGalleryRead_Serialize = { type: "gallery"; 
+/**  Oldest first; an album in its order. */
+entries: AttachmentEntry_Serialize[]; 
+/**  Where the older ones go on; none at the oldest. */
+older: U64Text | null; 
+/**  Of the newest page read: ask `attachmentHistoryVersion` what changed since. */
+version: U64Text; 
+/**  The attachments looked at for it, of every kind. */
+checked: number } | 
+/**  The attachments changed while they were read, or the place to go on from is gone: ask again around what is shown. */
+{ type: "stale" };
 
 /**  Where the encrypted bytes are. Never loaded by the web view. */
 export type MediaLocator = {

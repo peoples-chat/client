@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules of media, without a screen.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createPlaybackBudget } from "./admission";
 import { fakeReference } from "./fixtures";
-import { createHistory, joined } from "./gallery";
+import { createHistory } from "./gallery";
 import { isPlayable, isRemoteGifText, remoteGif } from "./giphy";
 import {
   byteLabel,
@@ -20,6 +20,7 @@ import {
 import { decodeThumbhash } from "./thumbhash";
 import { clamped, dragOutcome, fit, fitted, zoomedTo } from "./zoom";
 import { createFakeBackend } from "../../backend/fake";
+import type { MediaGalleryRead } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { seedChats } from "../../backend/fake/chats";
 import { self, withMedia } from "./fixtures";
@@ -157,59 +158,63 @@ describe("a blurred picture", () => {
 
 describe("the gallery", () => {
   const ids = (items: MediaItem[]) => items.map((item) => item.reference.fileName);
-  const message = (index: number) => index.toString(16).padStart(64, "0");
-  // Oldest first: two in each of the messages 1 to 4.
-  const all = [1, 2, 3, 4].flatMap((index) => [0, 1].map((slot) => itemOf(`${index}.${slot}`, "image/jpeg", slot, message(index))));
-  const newestFirst = [...all].reverse();
-  const windowOf = (...indexes: number[]) => all.filter(({ messageIdHex }) => indexes.map(message).includes(messageIdHex));
-  const inWindow = (...indexes: number[]) => new Set(indexes.map(message));
-  const idOf = (name: string) => all.find((item) => item.reference.fileName === name)?.id ?? "";
 
-  it("adds the history before and after the window where it reached it", () => {
-    expect(ids(joined(windowOf(2, 3), newestFirst, inWindow(2, 3), idOf("2.0")))).toEqual(["1.0", "1.1", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1"]);
-    // Not read so far yet: nothing is put beside it.
-    expect(ids(joined(windowOf(2, 3), newestFirst.slice(0, 2), inWindow(2, 3), idOf("2.0")))).toEqual(["2.0", "2.1", "3.0", "3.1"]);
-  });
-
-  it("keeps a picture of the history when the window moved away, up to the window", () => {
-    const recent = newestFirst.slice(0, 4);
-    expect(ids(joined(windowOf(1), recent, inWindow(1), idOf("4.1")))).toEqual(["3.0", "3.1", "4.0", "4.1"]);
-    // A message of the window between them is not skipped over.
-    expect(ids(joined(windowOf(1), recent, inWindow(1, 3), idOf("4.1")))).toEqual(["4.0", "4.1"]);
-  });
-
-  it("puts what is not sent yet last", () => {
-    const pending = { ...itemOf("new", "image/jpeg", 0, message(9)), target: null };
-    expect(ids(joined([...windowOf(4), pending], newestFirst, inWindow(4, 9), idOf("4.0")))).toEqual([...ids(all), "new"]);
-  });
-
-  it("reads the history a page at a time, and starts again when something was taken away", async () => {
+  it("is the core's pictures and films, oldest first, read again when something changed", async () => {
     const backend = createFakeBackend();
     const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
     const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?.row.groupIdHex ?? "";
     const first = backend.receiveEvent(groupIdHex, withMedia(self, "", fakeReference("a.jpg", "image/jpeg"), fakeReference("b.gif", "image/gif")));
     backend.receiveEvent(groupIdHex, withMedia(self, "", fakeReference("c.mp4", "video/mp4")));
     const history = createHistory(backend, scopeId, groupIdHex);
-    await history.load();
-    expect(history.state()).toMatchObject({ checked: 3, hasMore: false, failed: false });
-    expect(ids([...history.state().items])).toEqual(["c.mp4", "a.jpg"]);
+    expect(history.state().items).toBeNull();
+    await history.load(first);
+    expect(history.state()).toMatchObject({ checked: 3, older: null, failed: false });
+    expect(ids([...(history.state().items ?? [])])).toEqual(["a.jpg", "c.mp4"]);
+    expect(backend.calls("mediaGallery").at(-1)?.slice(2)).toEqual([first, null]);
 
     backend.receiveEvent(groupIdHex, withMedia(self, "", fakeReference("d.jpg", "image/jpeg")));
-    await history.validate();
-    expect(history.state().hasAdditions).toBe(true);
-    await history.refresh();
-    expect(ids([...history.state().items])).toEqual(["d.jpg", "c.mp4", "a.jpg"]);
+    await history.validate(first);
+    expect(ids([...(history.state().items ?? [])])).toEqual(["a.jpg", "c.mp4", "d.jpg"]);
 
     backend.removeMessage(groupIdHex, first);
-    await history.validate();
-    expect(history.state().items).toEqual([]);
-    expect(history.state().hasMore).toBe(true);
+    await history.validate(null);
+    expect(ids([...(history.state().items ?? [])])).toEqual(["c.mp4", "d.jpg"]);
 
-    backend.fail("attachmentHistoryPage", { code: "AccountWorkerBusy" });
-    await history.load();
+    backend.fail("mediaGallery", { code: "AccountWorkerBusy" });
+    await history.load(null);
     expect(history.state().failed).toBe(true);
-    await history.load();
-    expect(ids([...history.state().items])).toEqual(["d.jpg", "c.mp4"]);
+    await history.load(null);
+    expect(history.state()).toMatchObject({ failed: false, checked: 2 });
+  });
+
+  it("puts the older page before what it has, and reads all again when that changed meanwhile", async () => {
+    const backend = createFakeBackend();
+    const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+    const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?.row.groupIdHex ?? "";
+    backend.receiveEvent(groupIdHex, withMedia(self, "", fakeReference("old.jpg", "image/jpeg")));
+    backend.receiveEvent(groupIdHex, withMedia(self, "", fakeReference("new.jpg", "image/jpeg")));
+    const read = backend.commands.mediaGallery;
+    const answers: MediaGalleryRead[] = [];
+    vi.spyOn(backend.commands, "mediaGallery").mockImplementation(async (...args) => {
+      const next = answers.shift();
+      return next ? { status: "ok", data: next } : read(...args);
+    });
+    const all = await unwrap(read(scopeId, groupIdHex, null, null));
+    if (all.type !== "gallery") throw new Error(all.type);
+    const [old, recent] = all.entries;
+    answers.push({ type: "gallery", entries: recent ? [recent] : [], older: "7", version: all.version, checked: 1 });
+    answers.push({ type: "gallery", entries: old ? [old] : [], older: null, version: all.version, checked: 1 });
+    const history = createHistory(backend, scopeId, groupIdHex);
+    await history.load(null);
+    expect(history.state()).toMatchObject({ older: "7" });
+    await history.loadOlder(null);
+    expect(ids([...(history.state().items ?? [])])).toEqual(["old.jpg", "new.jpg"]);
+    expect(history.state()).toMatchObject({ older: null, checked: 2 });
+
+    answers.push({ type: "gallery", entries: recent ? [recent] : [], older: "7", version: all.version, checked: 1 }, { type: "stale" });
+    await history.load(null);
+    await history.loadOlder(null);
+    expect(ids([...(history.state().items ?? [])])).toEqual(["old.jpg", "new.jpg"]);
   });
 
   it("asks for what was pressed, and only looks at what one pages to", () => {
