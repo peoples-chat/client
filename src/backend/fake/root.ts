@@ -5,6 +5,7 @@
 // The fake's copy of the core's root (core/crates/domain/src/session/root/): the same phases, holds and choices,
 // through the fake's own commands, so that a test holds, fails and counts each.
 import type {
+  AccountItem,
   AccountList,
   Commands,
   OpenError,
@@ -12,6 +13,7 @@ import type {
   RootCommand,
   RootPhase,
   RootPresentation,
+  RootProfiles,
   RootSetup,
   RootView,
   RuntimeState,
@@ -86,6 +88,21 @@ const short = (key: string) => (key.length > 17 ? `${key.slice(0, 8)}…${key.sl
 
 const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
+/** As core/crates/domain/src/session/root/profiles.rs: which profiles the settings show, in what order, marked how. */
+export function fakeProfilesOf(list: readonly AccountItem[], active: string | null): RootProfiles {
+  const signedIn = list.filter((item) => !item.signedOut);
+  const others = signedIn.filter((item) => item.label !== active);
+  const keyMissing = list.filter((item) => item.signedOut && item.keyMissing && !item.unlinked).map((item) => item.label);
+  return {
+    signedIn: [...signedIn.filter((item) => item.label === active), ...others].map((item) => ({
+      accountRef: item.label,
+      mark: item.label === active ? "active" : item.localSigning ? null : "readOnly",
+    })),
+    others: [...others.map((item) => item.label), ...keyMissing],
+    keyMissing,
+  };
+}
+
 export function createFakeRoot(
   emit: FakeContext["emit"],
   commands: () => Commands,
@@ -107,6 +124,9 @@ export function createFakeRoot(
   let generation: number | null = null;
   let work = 0;
   let heardRevision: bigint | null = null;
+  /** The newest list read or told, all of it: the profiles are of it. */
+  let latest: AccountList | null = null;
+  const followers = new Set<() => void>();
   let version = 0;
   let reading: Promise<unknown> = Promise.resolve();
   let retrying = false;
@@ -122,12 +142,22 @@ export function createFakeRoot(
             ? "profileSelection"
             : "main"
           : phase.kind;
-    return { version: String(version), phase, presentation, accounts, activeAccountRef: active, setup };
+    const profiles = latest ? fakeProfilesOf(latest.accounts, active) : { signedIn: [], others: [], keyMissing: [] };
+    return { version: String(version), phase, presentation, accounts, activeAccountRef: active, setup, profiles };
   }
 
   function changed() {
     version += 1;
     emit("rootChanged", { view: view() });
+    for (const follower of [...followers]) follower();
+  }
+
+  /** Keeps `list` when it is not older than the one kept. True when it changed what is kept. */
+  function keepLatest(list: AccountList): boolean {
+    if (latest && BigInt(list.revision) < BigInt(latest.revision)) return false;
+    if (JSON.stringify(list) === JSON.stringify(latest)) return false;
+    latest = list;
+    return true;
   }
 
   function remember(accountRef: string | null) {
@@ -208,6 +238,7 @@ export function createFakeRoot(
   }
 
   function take(found: Read, onlyAccounts: boolean) {
+    keepLatest(found.list);
     if (setups === found.setups) setup = found.setup;
     const waiting = entering === null ? (setup?.accountIdHex ?? null) : null;
     const held = (id: string) => found.held.some((it) => same(it, id)) || (waiting !== null && same(waiting, id));
@@ -331,6 +362,13 @@ export function createFakeRoot(
 
   return {
     file,
+    /** Calls `follower` at each change, until the returned function is called. */
+    follow(follower: () => void) {
+      followers.add(follower);
+      return () => void followers.delete(follower);
+    },
+    /** The active account's id in hex. */
+    activeAccountId: () => accounts.find((account) => account.accountRef === active)?.accountIdHex ?? null,
     /** The core told of a new list: only what is gone or signed out is taken from it. */
     accountsChanged(list: AccountList) {
       if (!opened || enteringApp()) return;
@@ -342,7 +380,12 @@ export function createFakeRoot(
         if (!item) return [];
         return [item.signedOut && !account.signedOut ? { ...account, signedOut: true } : account];
       });
-      if (next.length === accounts.length && next.every((account, index) => account === accounts[index])) return;
+      if (next.length === accounts.length && next.every((account, index) => account === accounts[index])) {
+        // A name or a picture changes nothing here but what the settings show.
+        if (keepLatest(list)) changed();
+        return;
+      }
+      keepLatest(list);
       const keeps = next.some((account) => !account.signedOut && account.accountRef === active);
       if (!keeps && active !== null) {
         active = null;

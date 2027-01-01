@@ -47,7 +47,7 @@ fn show(core: &Core, controller: &mut BadgeController, snapshot: AccountAttentio
     let Some(shell) = core.desktop_shell() else {
         return;
     };
-    let attention = core.accounts().attention().project(snapshot);
+    let attention = core.accounts().attention().project(snapshot, None);
     apply(core, shell, controller, &attention);
 }
 
@@ -104,6 +104,7 @@ mod tests {
         let total = |count: Option<u32>| AccountAttention {
             accounts: Vec::new(),
             application_badge_count: count,
+            elsewhere: 0,
         };
         let mut show = |count: Option<u32>| {
             apply(&core, shell.as_ref(), &mut controller, &total(count));

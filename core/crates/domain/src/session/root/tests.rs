@@ -643,3 +643,56 @@ fn an_account_is_named_by_its_own_name_or_its_key_shortened_and_an_unlinked_one_
     assert!(!missing(false, false));
     assert!(!missing(true, true));
 }
+
+/// The settings show every account of the newest list, also one held back, as they did when the page read the list.
+#[tokio::test(start_paused = true)]
+async fn the_profiles_are_of_the_newest_list_and_follow_the_active_one() {
+    let kit = Kit::new(&[("a", false), ("b", false)]);
+    let profiles = |view: &RootView| -> Vec<(String, Option<ProfileMark>)> {
+        view.profiles
+            .signed_in
+            .iter()
+            .map(|profile| (profile.account_ref.clone(), profile.mark))
+            .collect()
+    };
+    assert_eq!(kit.root.view().profiles, RootProfiles::default());
+    let view = kit.started().await;
+    assert_eq!(
+        profiles(&view),
+        [
+            ("ref-a".to_owned(), Some(ProfileMark::Active)),
+            ("ref-b".to_owned(), None)
+        ]
+    );
+    assert_eq!(view.active_account_id(), Some("a"));
+
+    kit.send(RootCommand::Select {
+        account_ref: "ref-b".to_owned(),
+    })
+    .await
+    .expect("selected");
+    let view = kit.root.view();
+    assert_eq!(view.profiles.signed_in[0].account_ref, "ref-b");
+    assert_eq!(view.profiles.others, ["ref-a"]);
+
+    let newer = {
+        kit.script.with(|it| it.accounts.push(account("c", false)));
+        kit.list()
+    };
+    let before = kit.root.view().version.0;
+    kit.root.accounts_changed(&newer);
+    let view = kit.root.view();
+    assert!(view.version.0 > before);
+    assert_eq!(refs(&view), ["ref-a", "ref-b"]);
+    assert_eq!(view.profiles.others, ["ref-a", "ref-c"]);
+
+    // An older list and the same one again change nothing.
+    let version = view.version.0;
+    kit.root.accounts_changed(&AccountList {
+        revision: U64Text(0),
+        accounts: Vec::new(),
+    });
+    kit.root.accounts_changed(&newer);
+    assert_eq!(kit.root.view().version.0, version);
+    assert_eq!(kit.root.view().profiles.others, ["ref-a", "ref-c"]);
+}

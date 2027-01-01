@@ -11,7 +11,7 @@ mod types;
 
 pub use attention::{
     AccountAttention, AccountAttentionEntry, AccountAttentionState, AccountAttentionUnavailable,
-    AttentionProjection,
+    AttentionProjection, FollowingActive,
 };
 pub use types::*;
 

@@ -22,6 +22,7 @@ import {
   FAKE_OTHER_PORT,
   FAKE_RADIO_PORT,
   fakeAccount,
+  fakeAttention,
   fakePeople,
   fakeRadio,
   fakeRemoteSignerStatus,
@@ -63,13 +64,18 @@ const unread: AccountAttentionState[] = [
 ];
 if (params.has("unread")) {
   backend.commands.openAccountAttention = async (channel) =>
-    backend.openSubscription(null, channel, {
-      accounts: fakePeople.slice(0, count).map(({ accountIdHex }, index) => ({
-        accountIdHex,
-        state: unread[index] ?? (unread[0] as AccountAttentionState),
-      })),
-      applicationBadgeCount: null,
-    });
+    backend.openSubscription(
+      null,
+      channel,
+      fakeAttention(
+        fakePeople.slice(0, count).map(({ accountIdHex }, index) => ({
+          accountIdHex,
+          state: unread[index] ?? (unread[0] as AccountAttentionState),
+        })),
+        fakePeople[0]?.accountIdHex ?? null,
+        null,
+      ),
+    );
 }
 
 // ?radio=far: the radio on the USB port is on another preset than the EU/UK (Narrow) the app expects (#1031).

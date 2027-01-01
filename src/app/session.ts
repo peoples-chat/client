@@ -4,7 +4,15 @@
 // whitenoise-ios/whitenoise-ios/Core/AccountStore.swift
 // Where the user is in the app as a whole: starting, not signed in, choosing a profile, in the chats, or failed. The
 // core decides it (core/crates/domain/src/session/root/); the page shows its newest view and sends what the user does.
-import type { Backend, RootCommand, RootPhase, RootPresentation, RootSetup, RootView } from "../backend/backend";
+import type {
+  Backend,
+  RootCommand,
+  RootPhase,
+  RootPresentation,
+  RootProfiles,
+  RootSetup,
+  RootView,
+} from "../backend/backend";
 import { unwrap } from "../backend/call";
 import { handedOver } from "../backend/deviceSettings";
 
@@ -31,6 +39,8 @@ export interface SessionState {
   activeAccountRef: string | null;
   /** The account whose setup the sign-in shows, as it was when it was chosen. */
   setup: RootSetup | null;
+  /** What the settings show of the accounts, by their refs: which, in what order, and marked how. */
+  profiles: RootProfiles;
 }
 
 export interface SessionOptions {
@@ -49,6 +59,7 @@ const starting: SessionState = {
   accounts: [],
   activeAccountRef: null,
   setup: null,
+  profiles: { signedIn: [], others: [], keyMissing: [] },
 };
 
 export function createSession({
@@ -76,8 +87,8 @@ export function createSession({
     const next = BigInt(view.version);
     if (next <= version) return;
     version = next;
-    const { phase, presentation, accounts, activeAccountRef, setup } = view;
-    set({ phase, presentation, accounts, activeAccountRef, setup });
+    const { phase, presentation, accounts, activeAccountRef, setup, profiles } = view;
+    set({ phase, presentation, accounts, activeAccountRef, setup, profiles });
   }
 
   async function open(current: () => boolean) {

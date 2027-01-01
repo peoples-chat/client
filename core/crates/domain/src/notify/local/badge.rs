@@ -62,7 +62,9 @@ pub(super) async fn follow(runtime: AppRuntime, accounts: Accounts, notifier: Ar
         if let Some(mut source) = source {
             let mut next = Some(source.snapshot.clone());
             while let Some(snapshot) = next.take() {
-                writer.show(&accounts.attention().project(snapshot)).await;
+                writer
+                    .show(&accounts.attention().project(snapshot, None))
+                    .await;
                 next = loop {
                     match SubscriptionSource::recv(&mut source).await {
                         Received::Item(snapshot) => break Some(snapshot),
@@ -88,6 +90,7 @@ mod tests {
         AccountAttention {
             accounts: Vec::new(),
             application_badge_count,
+            elsewhere: 0,
         }
     }
 

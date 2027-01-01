@@ -832,6 +832,31 @@ describe("a profile whose private key is not on this device", () => {
   });
 });
 
+describe("what is unread in the profiles", () => {
+  it("is on the switcher's rows and on the way to them, counted by the core, and the active one counts for nothing", async () => {
+    const backend = createFakeBackend();
+    backend.setAccounts([account(0), account(1, { localSigning: false }), account(2)]);
+    backend.setAccountUnread(id(0), 2);
+    backend.setAccountUnread(id(1), 4);
+    await open(0, { backend, keep: true });
+    const way = () => screen.getByTestId("chat-list-profile").textContent?.replace(/\D/g, "");
+    await waitFor(() => expect(way()).toBe("4"));
+
+    fireEvent.click(screen.getByTestId("chat-list-profile"));
+    const sheet = within(await screen.findByTestId("switcher"));
+    const readOnly = sheet.getByTestId(`profile-${id(1)}`);
+    expect(await within(sheet.getByTestId(`profile-${id(0)}`)).findByLabelText("2 unread messages")).toBeTruthy();
+    expect(within(readOnly).getByLabelText("4 unread messages")).toBeTruthy();
+    expect(readOnly.textContent).toContain("Read-only");
+    expect(within(sheet.getByTestId(`profile-${id(2)}`)).queryByLabelText(/unread/)).toBeNull();
+
+    // Another active profile: the others are counted again.
+    fireEvent.click(readOnly);
+    await waitFor(() => expect(activeRef()).toBe(id(1)));
+    await waitFor(() => expect(way()).toBe("2"));
+  });
+});
+
 describe("the keys", () => {
   const secret = "nsec1thisisnotakeyitisonlyshownbythefake";
 

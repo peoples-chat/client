@@ -106,8 +106,13 @@ Where the badge is written, always in Rust and never for a total that is not kno
 | Android | nothing | There is no number to set: the launcher marks the icon while the app has notifications, and a read takes them away |
 
 The own avatar that leads to the settings shows what is unread in the signed-in profiles other than the active one
-(`backgroundUnread`), as White Noise's profile switcher does while it is closed. `setAccountUnread(accountIdHex, count)`
-of the fake sets it.
+(`elsewhere` of the core's attention, told again when another profile is active), as White Noise's profile switcher does
+while it is closed; each row of the switcher has its count (`rowCount`). `setAccountUnread(accountIdHex, count)` of the
+fake sets it.
+
+Which profiles the switcher lists, the active one first, which are the "other profiles", which only their key brings back,
+and which row is marked active or read-only come with the core's root view (`profiles`, `session/root/profiles.rs`) by
+their refs; the settings show them with the accounts they read.
 
 ## The fake
 

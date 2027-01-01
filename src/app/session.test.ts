@@ -121,6 +121,15 @@ describe("the accounts", () => {
     expect(session.state().activeAccountRef).toBe("b");
     expect(backend.sessionChoice.choice.activeAccountRef).toBe("b");
     expect(onActiveAccount.mock.calls).toEqual([["b"]]);
+    // What the settings show of them is the core's too.
+    expect(session.state().profiles).toEqual({
+      signedIn: [
+        { accountRef: "b", mark: "active" },
+        { accountRef: "c", mark: null },
+      ],
+      others: ["c"],
+      keyMissing: [],
+    });
   });
 
   it.each([

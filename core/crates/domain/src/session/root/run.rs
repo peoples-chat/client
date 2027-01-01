@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use super::{
     RETRY_DELAYS_MS, Root, RootAccount, RootCommand, RootPhase, RootSetup, RootSteps, State,
+    keep_latest,
 };
 use crate::{
     accounts::AccountList,
@@ -231,6 +232,7 @@ impl Root {
     fn take(&self, read: Read, only_accounts: bool) {
         let store = &self.store;
         self.change(|state| {
+            keep_latest(state, &read.list);
             if state.setups == read.setups {
                 state.setup = read.setup;
             }

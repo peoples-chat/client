@@ -109,13 +109,16 @@ mod tests {
                 AccountAttentionEntry {
                     account_id_hex: "aa".into(),
                     state: ready(2),
+                    row_count: Some(2),
                 },
                 AccountAttentionEntry {
                     account_id_hex: "bb".into(),
                     state: ready(7),
+                    row_count: Some(7),
                 },
             ],
             application_badge_count: Some(9),
+            elsewhere: 9,
         };
         assert_eq!(active_unread(&attention, Some("BB")), 7);
         assert_eq!(active_unread(&attention, None), 0);

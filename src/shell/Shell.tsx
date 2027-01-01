@@ -11,7 +11,6 @@ import { profilePictureSrc } from "../backend/people";
 import { RadioLights } from "../features/radio/chat";
 import { useRadioNight, useVeil } from "../features/radio/veil";
 import { ProfileSwitcher } from "../features/settings/account/Profiles";
-import { backgroundUnread } from "../features/settings/account/rules";
 import { useAttention } from "../features/settings/account/useAccounts";
 import { useT } from "../i18n";
 import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName, UnreadBadge, unreadLabel } from "../ui";
@@ -206,7 +205,7 @@ function useOwnPicture() {
   const account = useActiveAccount();
   const scopeId = useActiveScopeId();
   const src = account && scopeId !== null ? profilePictureSrc(backend, scopeId, account.pictureUrl ?? null) : null;
-  const elsewhere = backgroundUnread(useAttention(), account?.accountIdHex ?? null);
+  const { elsewhere } = useAttention();
   const unread =
     elsewhere > 0 ? t("nav.other-profiles-unread", { count: elsewhere, shown: unreadLabel(elsewhere) }) : null;
   const picture = (size: number) =>

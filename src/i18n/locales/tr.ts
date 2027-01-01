@@ -11,7 +11,6 @@ export const tr: Translation = {
   "accountSettings.switch-profile": "Profil değiştir",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "Mevcut profil",
-  "accountSettings.signed-out": "Oturum kapalı",
   "accountSettings.read-only": "Salt okunur",
   "accountSettings.unread-unavailable": "Okunmamış ileti sayısı kullanılamıyor",
   "accountSettings.choose-profile": "Bir profil seçin",

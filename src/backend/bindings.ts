@@ -1723,9 +1723,20 @@ export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicatio
 /**  The signed-in accounts. Each one replaces the one before. */
 export type AccountAttention = AccountAttention_Serialize | AccountAttention_Deserialize;
 
-export type AccountAttentionEntry = {
+export type AccountAttentionEntry = AccountAttentionEntry_Serialize | AccountAttentionEntry_Deserialize;
+
+export type AccountAttentionEntry_Deserialize = {
 	accountIdHex: string,
 	state: AccountAttentionState,
+	/**  The count on the account's row; none hides it. Attention without unread messages counts as one. */
+	rowCount?: number | null,
+};
+
+export type AccountAttentionEntry_Serialize = {
+	accountIdHex: string,
+	state: AccountAttentionState,
+	/**  The count on the account's row; none hides it. Attention without unread messages counts as one. */
+	rowCount: number | null,
 };
 
 export type AccountAttentionState = { type: "ready"; unreadCount: number; unreadMentionCount: number; unreadConversations: number; 
@@ -1740,16 +1751,26 @@ export type AccountAttentionUnavailable = "preparing" | "readFailed" | "resettin
 
 /**  The signed-in accounts. Each one replaces the one before. */
 export type AccountAttention_Deserialize = {
-	accounts: AccountAttentionEntry[],
+	accounts: AccountAttentionEntry_Deserialize[],
 	/**  The app icon's badge. None while it is not known. */
 	applicationBadgeCount?: number | null,
+	/**
+	 *  What is unread in the signed-in accounts other than the active one, which the way to the profiles shows while
+	 *  their list is closed. An account whose count is not known adds nothing.
+	 */
+	elsewhere: number,
 };
 
 /**  The signed-in accounts. Each one replaces the one before. */
 export type AccountAttention_Serialize = {
-	accounts: AccountAttentionEntry[],
+	accounts: AccountAttentionEntry_Serialize[],
 	/**  The app icon's badge. None while it is not known. */
 	applicationBadgeCount: number | null,
+	/**
+	 *  What is unread in the signed-in accounts other than the active one, which the way to the profiles shows while
+	 *  their list is closed. An account whose count is not known adds nothing.
+	 */
+	elsewhere: number,
 };
 
 /**  Whether the account can turn on account-devices in a group. It is about the whole group and names nobody. */
@@ -8642,6 +8663,11 @@ export type ProfileLine = "cannotContinue" | "interrupted" | "review" | "add" |
 /**  Why the published profile was not read. */
 "timedOut" | "unreachable" | "malformed" | "failed" | "retryOrSkip" | "retry";
 
+/**  What a row of the switcher says of its profile besides its name. Being the active one outranks the other. */
+export type ProfileMark = "active" | 
+/**  Its private key is not on this device. */
+"readOnly";
+
 /**  A photo ready to be uploaded. */
 export type ProfilePhoto = {
 	/**  Base64. */
@@ -9932,6 +9958,50 @@ export type RootPhase = { kind: "bootstrapping" } | { kind: "onboarding" } | { k
 /**  What the app shows. */
 export type RootPresentation = "bootstrap" | "onboarding" | "profileSelection" | "main" | "failed";
 
+export type RootProfile = RootProfile_Serialize | RootProfile_Deserialize;
+
+export type RootProfile_Deserialize = {
+	accountRef: string,
+	mark?: ProfileMark | null,
+};
+
+export type RootProfile_Serialize = {
+	accountRef: string,
+	mark: ProfileMark | null,
+};
+
+export type RootProfiles = RootProfiles_Serialize | RootProfiles_Deserialize;
+
+export type RootProfiles_Deserialize = {
+	/**  The signed-in accounts, the active one first: the switcher, and the choice after signing out. */
+	signedIn: RootProfile_Deserialize[],
+	/**
+	 *  What the switcher offers besides the active one: the signed-in others, then those whose key is missing. The
+	 *  settings' home has "Switch profile" while there is one (#529).
+	 */
+	others: string[],
+	/**
+	 *  Signed out because their private key is not on this device: only signing in with it brings them back. Other
+	 *  signed-out accounts stay out of sight.
+	 */
+	keyMissing: string[],
+};
+
+export type RootProfiles_Serialize = {
+	/**  The signed-in accounts, the active one first: the switcher, and the choice after signing out. */
+	signedIn: RootProfile_Serialize[],
+	/**
+	 *  What the switcher offers besides the active one: the signed-in others, then those whose key is missing. The
+	 *  settings' home has "Switch profile" while there is one (#529).
+	 */
+	others: string[],
+	/**
+	 *  Signed out because their private key is not on this device: only signing in with it brings them back. Other
+	 *  signed-out accounts stay out of sight.
+	 */
+	keyMissing: string[],
+};
+
 /**  The account whose setup the sign-in shows. */
 export type RootSetup = RootSetup_Serialize | RootSetup_Deserialize;
 
@@ -9960,6 +10030,8 @@ export type RootView_Deserialize = {
 	accounts: RootAccount_Deserialize[],
 	activeAccountRef?: string | null,
 	setup?: RootSetup_Deserialize | null,
+	/**  What the settings show of the accounts: empty until they were read. */
+	profiles: RootProfiles_Deserialize,
 };
 
 export type RootView_Serialize = {
@@ -9969,6 +10041,8 @@ export type RootView_Serialize = {
 	accounts: RootAccount_Serialize[],
 	activeAccountRef: string | null,
 	setup: RootSetup_Serialize | null,
+	/**  What the settings show of the accounts: empty until they were read. */
+	profiles: RootProfiles_Serialize,
 };
 
 export type RuntimeError = {

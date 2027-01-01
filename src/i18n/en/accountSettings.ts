@@ -30,7 +30,6 @@ export const accountSettings = {
   "switch-profile": "Switch profile",
   "more-profiles": "+{count}",
   "current-profile": "Current profile",
-  "signed-out": "Signed out",
   "read-only": "Read-only",
   "sign-in-again": "Sign in again",
   "key-missing": "Its profile key isn’t stored on this device.",

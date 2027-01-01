@@ -11,7 +11,6 @@ export const zhHans: Translation = {
   "accountSettings.switch-profile": "切换资料",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "当前个人资料",
-  "accountSettings.signed-out": "已退出",
   "accountSettings.read-only": "只读",
   "accountSettings.unread-unavailable": "未读数量不可用",
   "accountSettings.choose-profile": "选择个人资料",

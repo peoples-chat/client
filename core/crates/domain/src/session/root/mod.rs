@@ -10,6 +10,7 @@
 //! An account is not opened half made: one whose sign-up (identity/sign_up/) or setup (identity/onboarding/) is not
 //! finished is held back, and so is one whose setup is finished until the user opens its chats (`Enter`).
 
+mod profiles;
 mod run;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::sync::watch;
 
+pub use self::profiles::{ProfileMark, RootProfile, RootProfiles};
 use super::settings::{SessionChoice, SettingsStore};
 use crate::{
     accounts::{AccountItem, AccountList},
@@ -128,8 +130,21 @@ pub struct RootView {
     pub accounts: Vec<RootAccount>,
     pub active_account_ref: Option<String>,
     pub setup: Option<RootSetup>,
+    /// What the settings show of the accounts: empty until they were read.
+    pub profiles: RootProfiles,
 }
 redact!(RootView);
+
+impl RootView {
+    /// The active account's id in hex.
+    pub fn active_account_id(&self) -> Option<&str> {
+        let active = self.active_account_ref.as_deref()?;
+        self.accounts
+            .iter()
+            .find(|account| account.account_ref == active)
+            .map(|account| account.account_id_hex.as_str())
+    }
+}
 
 /// The root changed. Told whether the runtime runs or not, so not a subscription: the page takes the view with the
 /// highest version, of these and of `openRoot`'s answer.
@@ -213,6 +228,8 @@ struct State {
     work: u64,
     /// The newest list the core told of.
     heard_revision: Option<u64>,
+    /// The newest list read or told, all of it: the profiles are of it (`profiles.rs`).
+    latest: Option<AccountList>,
     version: u64,
 }
 
@@ -252,6 +269,7 @@ impl Root {
             generation: None,
             work: 0,
             heard_revision: None,
+            latest: None,
             version: 0,
         };
         let (changes, _) = watch::channel(view_of(&state));
@@ -336,6 +354,8 @@ impl Root {
             return;
         }
         state.heard_revision = Some(revision);
+        // A name or a picture changes nothing here but what the settings show.
+        let latest = state.latest.as_ref() != Some(list);
         let accounts: Vec<RootAccount> = state
             .accounts
             .iter()
@@ -350,10 +370,17 @@ impl Root {
             })
             .collect();
         if accounts == state.accounts {
+            drop(state);
+            if latest {
+                self.change(|state| {
+                    keep_latest(state, list);
+                });
+            }
             return;
         }
         drop(state);
         self.change(|state| {
+            keep_latest(state, list);
             let signed_in = accounts.iter().any(|account| !account.signed_out);
             let keeps = accounts.iter().any(|account| {
                 !account.signed_out && Some(&account.account_ref) == state.active.as_ref()
@@ -387,7 +414,26 @@ fn view_of(state: &State) -> RootView {
         accounts: state.accounts.clone(),
         active_account_ref: state.active.clone(),
         setup: state.setup.clone(),
+        profiles: state
+            .latest
+            .as_ref()
+            .map_or_else(RootProfiles::default, |list| {
+                profiles::profiles_of(&list.accounts, state.active.as_deref())
+            }),
     }
+}
+
+/// Keeps `list` when it is not older than the one kept. True when it changed what is kept.
+fn keep_latest(state: &mut State, list: &AccountList) -> bool {
+    let older = state
+        .latest
+        .as_ref()
+        .is_some_and(|kept| list.revision.0 < kept.revision.0);
+    if older || state.latest.as_ref() == Some(list) {
+        return false;
+    }
+    state.latest = Some(list.clone());
+    true
 }
 
 #[cfg(test)]

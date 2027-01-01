@@ -11,7 +11,6 @@ export const de: Translation = {
   "accountSettings.switch-profile": "Profil wechseln",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "Aktuelles Profil",
-  "accountSettings.signed-out": "Abgemeldet",
   "accountSettings.read-only": "Nur lesen",
   "accountSettings.unread-unavailable": "Anzahl ungelesener Nachrichten nicht verfügbar",
   "accountSettings.choose-profile": "Wählen Sie ein Profil",

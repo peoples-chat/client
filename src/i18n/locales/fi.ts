@@ -11,7 +11,6 @@ export const fi: Translation = {
   "accountSettings.switch-profile": "Vaihda profiilia",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "Nykyinen profiili",
-  "accountSettings.signed-out": "Kirjautunut ulos",
   "accountSettings.read-only": "Vain luku",
   "accountSettings.unread-unavailable": "Lukemattomien määrä ei ole saatavilla",
   "accountSettings.choose-profile": "Valitse profiili",

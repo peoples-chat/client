@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/AccountsView.swift (switcherAccounts,
-// unreadBadgeCount, Status), Settings/ProfileExitConfirmation.swift, Shared/IdentityFormatter.swift and
-// Settings/IdentityKeyExportPresentation.swift
-import {
-  type AccountAttentionState,
-  type AccountItem,
-  commandErrorOf,
-  type KeyFileOutcome,
-} from "../../../backend/backend";
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ProfileExitConfirmation.swift,
+// Shared/IdentityFormatter.swift and Settings/IdentityKeyExportPresentation.swift. Which profiles the switcher shows,
+// and their marks and counts, are the core's (core/crates/domain/src/session/root/profiles.rs,
+// core/crates/domain/src/identity/accounts/attention.rs).
+import { type AccountItem, commandErrorOf, type KeyFileOutcome } from "../../../backend/backend";
 import { t, userFacingError } from "../../../i18n";
 
 /** A long key with its middle left out. */
@@ -18,69 +14,6 @@ export function short(value: string, head = 8, tail = 6): string {
 /** The profile's name. Never a hex key. */
 export function nameOf(account: Pick<AccountItem, "displayName" | "npub">): string {
   return account.displayName?.trim() || (account.npub ? short(account.npub) : t("accountSettings.unnamed"));
-}
-
-/** The signed-in accounts, the active one first. */
-export function switcherAccounts(accounts: readonly AccountItem[], activeRef: string | null): AccountItem[] {
-  const signedIn = accounts.filter((account) => !account.signedOut);
-  return [
-    ...signedIn.filter(({ label }) => label === activeRef),
-    ...signedIn.filter(({ label }) => label !== activeRef),
-  ];
-}
-
-/**
- * The profiles the switcher offers besides the active one: the signed-in others, then those to sign in to again. Advanced's
- * "Other profiles" names them, and the settings home has "Switch profile" while there is one (#529).
- */
-export function otherProfiles(accounts: readonly AccountItem[], active: Pick<AccountItem, "label"> | null): AccountItem[] {
-  return [
-    ...switcherAccounts(accounts, null).filter(({ label }) => label !== active?.label),
-    ...keyMissingAccounts(accounts),
-  ];
-}
-
-/**
- * The accounts that were signed out because their private key is not on this device, which the user can only bring back by
- * signing in with that key. Other signed-out accounts stay out of sight, as they did.
- */
-export function keyMissingAccounts<A extends Pick<AccountItem, "signedOut" | "keyMissing" | "unlinked">>(
-  accounts: readonly A[],
-): A[] {
-  return accounts.filter((account) => account.signedOut && account.keyMissing && !account.unlinked);
-}
-
-/** The count on an account's row; null hides it. Attention without unread messages still counts as one. */
-export function unreadBadge(state: AccountAttentionState | undefined): number | null {
-  return state?.type === "ready" && state.hasUnread ? Math.max(state.unreadCount, 1) : null;
-}
-
-/**
- * What is unread in the signed-in profiles other than the active one, which the way to the profiles shows while their
- * list is closed (whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarProfileSwitcherView.swift,
- * SidebarProfileAttentionSummary). A profile whose count is not known adds nothing.
- */
-export function backgroundUnread(
-  attention: ReadonlyMap<string, AccountAttentionState>,
-  activeAccountIdHex: string | null,
-): number {
-  let total = 0;
-  for (const [accountIdHex, state] of attention) {
-    if (accountIdHex.toLowerCase() !== activeAccountIdHex?.toLowerCase()) total += unreadBadge(state) ?? 0;
-  }
-  return total;
-}
-
-export type RowStatus ="active" | "signedOut" | "readOnly" | null;
-
-/** Being the active profile outranks the other marks. */
-export function rowStatus(
-  { signedOut, localSigning }: Pick<AccountItem, "signedOut" | "localSigning">,
-  active: boolean,
-): RowStatus {
-  if (active) return "active";
-  if (signedOut) return "signedOut";
-  return localSigning ? null : "readOnly";
 }
 
 export function canExit(options: { wiping: boolean; input: string; name: string; busy: boolean }): boolean {

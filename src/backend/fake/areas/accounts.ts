@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift
-import type { AccountAttention, ChannelId, CommandError, LocalCleanupReport, RuntimeError, UserProfile } from "../../backend";
-import { fakeAccount } from "../accounts";
+import type { ChannelId, CommandError, LocalCleanupReport, RuntimeError, UserProfile } from "../../backend";
+import { fakeAccount, fakeAttention } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { newKeys, npub } from "../fixtures";
 import { fakeProtectedKey, tooShort } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
-export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept }: FakeContext) => {
+export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept, root }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   /** As a lease of the runtime, which comes back from the background for what the user asked for. */
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
@@ -143,22 +143,30 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
     openAccountAttention: async (channel: ChannelId) => {
       const signedIn = state.list().accounts.filter((account) => !account.signedOut);
       const unread = signedIn.map(({ accountIdHex }) => state.unreadOf(accountIdHex));
-      const snapshot: AccountAttention = {
-        accounts: signedIn.map(({ accountIdHex }, index) => ({
-          accountIdHex,
-          state: {
-            type: "ready",
-            unreadCount: unread[index] ?? 0,
-            unreadMentionCount: 0,
-            unreadConversations: unread[index] ? 1 : 0,
-            attentionOnlyConversations: 0,
-            hasUnread: (unread[index] ?? 0) > 0,
-            badgeCount: unread[index] ?? 0,
-          },
-        })),
-        applicationBadgeCount: unread.reduce((sum, count) => sum + count, 0),
-      };
-      return subscriptions.openSubscription(null, channel, snapshot);
+      const states = signedIn.map(({ accountIdHex }, index) => ({
+        accountIdHex,
+        state: {
+          type: "ready" as const,
+          unreadCount: unread[index] ?? 0,
+          unreadMentionCount: 0,
+          unreadConversations: unread[index] ? 1 : 0,
+          attentionOnlyConversations: 0,
+          hasUnread: (unread[index] ?? 0) > 0,
+          badgeCount: unread[index] ?? 0,
+        },
+      }));
+      const shown = () => fakeAttention(states, root.activeAccountId(), unread.reduce((sum, count) => sum + count, 0));
+      const opened = subscriptions.openSubscription(null, channel, shown());
+      // As the core: another active account tells what is unread elsewhere again.
+      let active = root.activeAccountId();
+      const stop = root.follow(() => {
+        const subId = opened.status === "ok" ? opened.data.subId : null;
+        if (subId === null || !subscriptions.openSubscriptions().some((open) => open.subId === subId)) return stop();
+        if (root.activeAccountId() === active) return;
+        active = root.activeAccountId();
+        subscriptions.sendUpdate(subId, shown());
+      });
+      return opened;
     },
   };
 }) satisfies FakeArea;

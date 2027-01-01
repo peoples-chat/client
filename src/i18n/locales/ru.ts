@@ -11,7 +11,6 @@ export const ru: Translation = {
   "accountSettings.switch-profile": "Сменить профиль",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "Текущий профиль",
-  "accountSettings.signed-out": "Вышли",
   "accountSettings.read-only": "Только чтение",
   "accountSettings.unread-unavailable": "Количество непрочитанных сообщений недоступно",
   "accountSettings.choose-profile": "Выберите профиль",

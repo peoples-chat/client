@@ -6,8 +6,9 @@ use zeroize::Zeroizing;
 
 use crate::{
     Core,
-    accounts::{self},
+    accounts::{self, FollowingActive},
     error::CommandError,
+    radio::overlay::{Fed, Replay},
     session::settings::SettingsStore,
     subscriptions::Opening,
 };
@@ -235,13 +236,21 @@ pub async fn open_account_attention(
         .await
         .map_err(CommandError::from)?;
     let projection = core.accounts().attention();
+    // What is unread elsewhere is told again when another account is active.
+    let (_, root) = core.root().follow();
+    let active = root.clone();
+    let snapshot = source.snapshot.clone();
+    let mut replay = Replay::new(snapshot.clone());
     core.registry().open(
         ticket,
         Opening {
-            snapshot: source.snapshot.clone(),
-            source,
+            snapshot: Fed::Native(snapshot),
+            source: FollowingActive::new(source, root),
             commands: (),
-            convert: move |snapshot| projection.project(snapshot),
+            convert: move |item| {
+                let active = active.borrow().active_account_id().map(str::to_owned);
+                projection.project(replay.take(item), active.as_deref())
+            },
             sink: channel,
         },
     )

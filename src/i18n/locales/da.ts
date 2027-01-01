@@ -26,7 +26,6 @@ export const da: Translation = {
   "accountSettings.switch-profile": "Skift profil",
   "accountSettings.more-profiles": "+{count}",
   "accountSettings.current-profile": "Nuværende profil",
-  "accountSettings.signed-out": "Logget ud",
   "accountSettings.read-only": "Skrivebeskyttet",
   "accountSettings.sign-in-again": "Log ind igen",
   "accountSettings.key-missing": "Dens profilnøgle er ikke gemt på denne enhed.",

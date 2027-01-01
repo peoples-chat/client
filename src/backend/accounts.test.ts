@@ -224,8 +224,9 @@ describe("account attention", () => {
     const [open] = backend.openSubscriptions();
     if (!open) throw new Error("closed by the switch");
     const update: AccountAttention = {
-      accounts: [{ accountIdHex: alice.accountIdHex, state: { type: "unavailable", reason: "preparing" } }],
+      accounts: [{ accountIdHex: alice.accountIdHex, state: { type: "unavailable", reason: "preparing" }, rowCount: null }],
       applicationBadgeCount: null,
+      elsewhere: 0,
     };
     backend.sendUpdate(open.subId, update);
     expect(seen[1]).toEqual(update);

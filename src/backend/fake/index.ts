@@ -42,7 +42,7 @@ import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
-export { fakeAccount } from "./accounts";
+export { fakeAccount, fakeAttention } from "./accounts";
 export {
   FAKE_ANSWER_MS,
   FAKE_CONNECT_MS,

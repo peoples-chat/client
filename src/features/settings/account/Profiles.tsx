@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/AccountsView.swift and
 // Settings/SettingsView.swift (AccountIdentitySummary, AccountAvatarStack)
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useActiveScopeId, useApp, useSession } from "../../../app/context";
-import type { AccountAttentionState, AccountItem } from "../../../backend/backend";
+import type { AccountAttentionEntry, AccountItem } from "../../../backend/backend";
 import { useOptionalBackend } from "../../../backend/context";
 import { profilePictureSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { Avatar, Badge, Button, ErrorState, Icon, ListRow, LoadingState, Sheet, UnreadBadge } from "../../../ui";
 import { useAccountExit } from "./exit";
-import { keyMissingAccounts, nameOf, rowStatus, short, switcherAccounts, unreadBadge } from "./rules";
+import { nameOf, short } from "./rules";
 import "./account.css";
-import { useAccounts, useAttention } from "./useAccounts";
+import { type ProfileRow, useAccounts, useAttention } from "./useAccounts";
 
 /**
  * The picture the account's profile names, else its initials. Rust fetches pictures for an active account only, so the
@@ -52,46 +52,33 @@ export function AvatarStack({ accounts }: { accounts: AccountItem[] }) {
   );
 }
 
-function Marks({ account, active, attention }: { account: AccountItem; active: boolean; attention?: AccountAttentionState }) {
+function Marks({ mark, attention }: { mark: ProfileRow["mark"]; attention?: AccountAttentionEntry }) {
   const t = useT();
-  const unread = unreadBadge(attention);
-  const status = rowStatus(account, active);
   return (
     <span className="account-marks">
-      {attention?.type === "unavailable" && (
+      {attention?.state.type === "unavailable" && (
         <Icon name="info" size={18} label={t("accountSettings.unread-unavailable")} />
       )}
-      {unread !== null && <UnreadBadge count={unread} />}
-      {status === "active" && <Icon name="tick" size={20} label={t("accountSettings.current-profile")} />}
-      {status === "signedOut" && <Badge text={t("accountSettings.signed-out")} emphasis="neutral" />}
-      {status === "readOnly" && <Badge text={t("accountSettings.read-only")} emphasis="neutral" />}
+      {attention?.rowCount != null && <UnreadBadge count={attention.rowCount} />}
+      {mark === "active" && <Icon name="tick" size={20} label={t("accountSettings.current-profile")} />}
+      {mark === "readOnly" && <Badge text={t("accountSettings.read-only")} emphasis="neutral" />}
     </span>
   );
 }
 
 /** `onChosen` follows a successful choice; `switched` tells whether another profile is the active one now. */
-function ProfileRows({
-  accounts,
-  onChosen,
-}: {
-  accounts: AccountItem[];
-  onChosen: (switched: boolean) => void;
-}) {
+function ProfileRows({ rows, onChosen }: { rows: ProfileRow[]; onChosen: (switched: boolean) => void }) {
   const { exit, state } = useAccountExit();
   const { activeAccountRef } = useSession();
   const attention = useAttention();
-  return accounts.map((account) => (
+  return rows.map(({ account, mark }) => (
     <ListRow
       key={account.label}
       label={nameOf(account)}
       subtitle={account.npub ? short(account.npub) : undefined}
       avatar={<AccountAvatar account={account} size={50} />}
       trailing={
-        <Marks
-          account={account}
-          active={account.label === activeAccountRef}
-          attention={attention.get(account.accountIdHex)}
-        />
+        <Marks mark={mark} attention={attention.accounts.get(account.accountIdHex)} />
       }
       disabled={state.busy || state.activating !== null}
       data-testid={`profile-${account.accountIdHex}`}
@@ -108,7 +95,7 @@ function ProfileRows({
 /** The profiles whose key is not on this device. Each leads to signing in, where the key brings it back. */
 function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSignIn: () => void }) {
   const t = useT();
-  return keyMissingAccounts(accounts).map((account) => (
+  return accounts.map((account) => (
     <ListRow
       key={account.label}
       label={nameOf(account)}
@@ -121,6 +108,17 @@ function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSig
   ));
 }
 
+/** The rows in the order they were first shown: the chosen one does not jump to the top while the sheet closes. */
+function useKeptOrder(rows: ProfileRow[]): ProfileRow[] {
+  const order = useRef<string[]>([]);
+  if (order.current.length === 0) order.current = rows.map(({ account }) => account.label);
+  const place = (row: ProfileRow) => {
+    const index = order.current.indexOf(row.account.label);
+    return index < 0 ? order.current.length : index;
+  };
+  return [...rows].sort((one, other) => place(one) - place(other));
+}
+
 /**
  * The signed-in profiles to choose from, then "Add profile". Opened from the chat list it ends with "Settings", as White
  * Noise's sidebar switcher does (whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarProfileSwitcherView.swift): the
@@ -130,16 +128,14 @@ export function ProfileSwitcher({ onClose, onSettings }: { onClose: () => void; 
   const t = useT();
   const { navigation } = useApp();
   const { exit } = useAccountExit();
-  const { activeAccountRef } = useSession();
   const { state } = useAccounts();
-  // The chosen row does not jump to the top while the sheet closes.
-  const [first] = useState(activeAccountRef);
+  const rows = useKeptOrder(state.status === "ready" ? state.profiles.signedIn : []);
   return (
     <Sheet title={t("accountSettings.switch-profile")} onClose={onClose} data-testid="switcher">
       {state.status === "ready" && (
         <>
           <ProfileRows
-            accounts={switcherAccounts(state.accounts, first)}
+            rows={rows}
             onChosen={(switched) => {
               onClose();
               // Another profile leads to its chats (#518). White Noise stays in the settings (AccountsView.swift).
@@ -147,7 +143,7 @@ export function ProfileSwitcher({ onClose, onSettings }: { onClose: () => void; 
             }}
           />
           <KeyMissingRows
-            accounts={state.accounts}
+            accounts={state.profiles.keyMissing}
             onSignIn={() => {
               onClose();
               exit.addProfile();
@@ -188,10 +184,10 @@ export function ProfileSelection() {
   const { session } = useApp();
   const { exit } = useAccountExit();
   const { state, reload } = useAccounts();
-  const accounts = state.status === "ready" ? switcherAccounts(state.accounts, null) : [];
+  const rows = state.status === "ready" ? state.profiles.signedIn : [];
 
   // The session may not know yet: reading the accounts failed when the last one was left.
-  const nobody = state.status === "ready" && accounts.length === 0;
+  const nobody = state.status === "ready" && rows.length === 0;
   useEffect(() => {
     if (nobody) session.refreshAccounts().catch(() => {});
   }, [session, nobody]);
@@ -211,8 +207,10 @@ export function ProfileSelection() {
         )}
         {nobody && <p className="profile-selection-hint">{t("accountSettings.no-profiles")}</p>}
         <div className="profile-selection-rows">
-          <ProfileRows accounts={accounts} onChosen={() => {}} />
-          {state.status === "ready" && <KeyMissingRows accounts={state.accounts} onSignIn={exit.addProfile} />}
+          <ProfileRows rows={rows} onChosen={() => {}} />
+          {state.status === "ready" && (
+            <KeyMissingRows accounts={state.profiles.keyMissing} onSignIn={exit.addProfile} />
+          )}
         </div>
         <div className="account-sheet-actions">
           <Button icon="user-plus" data-testid="selection-add" onClick={exit.addProfile}>

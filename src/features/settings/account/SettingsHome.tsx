@@ -18,7 +18,7 @@ import { useAccountExit } from "./exit";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
 import { homePages, settingsPages } from "./pages";
 import { parentOf, profilePageId } from "./pageIds";
-import { nameOf, otherProfiles } from "./rules";
+import { nameOf } from "./rules";
 import "./account.css";
 import { useAccounts } from "./useAccounts";
 
@@ -165,7 +165,7 @@ function SwitchProfileRow() {
   const { state } = useAccounts();
   const [switching, setSwitching] = useState(false);
   if (state.status !== "ready") return null;
-  const others = otherProfiles(state.accounts, state.active);
+  const others = state.profiles.others;
   const [only] = others;
   if (!only) return null;
   return (
