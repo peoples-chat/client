@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 16157,
+  "fakeLines": 16210,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -285,8 +285,7 @@
     ],
     "nostrKind": [
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/polls/fixtures.ts",
-      "src/features/search/text.ts"
+      "src/features/polls/fixtures.ts"
     ],
     "bech32": [
       "src/features/chats/ChatRow.tsx",
@@ -401,10 +400,6 @@
     [
       "src/features/conversation/forward/rules.ts",
       "maxDestinationCount"
-    ],
-    [
-      "src/features/search/engine.ts",
-      "PAGE_LIMIT"
     ],
     [
       "src/features/search/engine.ts",

@@ -15,6 +15,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{chats::presented_chat_list_row, messages::local};
+pub use crate::search::{SharedLink, SharedLinks};
 use crate::{
     Core,
     chats::list::{ChatListView, ChatListViewQuery},
@@ -39,6 +40,11 @@ crate::api! { $ search as search_api;
     /// Every message of one chat that has every word of `query`, in order, oldest first. As `search_messages` otherwise.
     async fn conversation_search_matches(core, scope_id: U64Text, group_id_hex: String, query: String)
         -> Result<ConversationSearch, OpenError>;
+
+    /// The links of the messages of a chat the account sees, newest first, from its newest 2000 messages, and
+    /// `truncatedAt` when the scan stopped before the oldest. A scan asked for after this one makes it stop with
+    /// `Runtime`.
+    async fn shared_links(core, scope_id: U64Text, group_id_hex: String) -> Result<SharedLinks, OpenError>;
 }
 
 /// What a search of all messages found.
@@ -253,4 +259,21 @@ pub async fn conversation_search_matches(
     };
     let matches = searched.await??;
     Ok(ConversationSearch { words, matches })
+}
+
+pub async fn shared_links(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<SharedLinks, OpenError> {
+    let group = group_hex(&group_id_hex)?;
+    let turn = core.searches().links.begin();
+    let scope = core.session().scope(scope_id.into())?;
+    let (owner, folder) = whose(core, &scope);
+    let scanned = local(core.runtime(), &scope, move |open, account| {
+        let withheld = Withheld::read(&open.runtime, account, folder.as_deref(), &owner)?;
+        let read = |query| open.runtime.timeline_messages_with_query(account, query);
+        answer(search::shared_links(read, &turn, &group, &withheld))
+    });
+    Ok(scanned.await??)
 }

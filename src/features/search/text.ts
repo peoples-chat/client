@@ -4,9 +4,6 @@
 // Where the words of a search are in the text the conversation shows, to mark them. The core cuts the query into words
 // and matches the messages (core/crates/domain/src/conversation/search/).
 
-/** The kind of a chat message: the only rows the links of the library look at. */
-export const CHAT_MESSAGE_KIND = 9;
-
 /** Where the words of a query are in a text, as ranges of UTF-16 units, for marking them where it is shown. */
 export function matchRanges(text: string, words: readonly string[]): [number, number][] {
   const haystack = foldedUnits(text);

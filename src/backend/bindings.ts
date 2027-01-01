@@ -1458,6 +1458,12 @@ export const commands = {
 	searchMessages: (scopeId: U64Text, query: string, options?: InvokeOptions) => typedError<MessageSearch_Serialize, OpenError>(__TAURI_INVOKE("search_messages", { scopeId, query }, options)),
 	/**  Every message of one chat that has every word of `query`, in order, oldest first. As `search_messages` otherwise. */
 	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, query: string, options?: InvokeOptions) => typedError<ConversationSearch, OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, query }, options)),
+	/**
+	 *  The links of the messages of a chat the account sees, newest first, from its newest 2000 messages, and
+	 *  `truncatedAt` when the scan stopped before the oldest. A scan asked for after this one makes it stop with
+	 *  `Runtime`.
+	 */
+	sharedLinks: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SharedLinks_Serialize, OpenError>(__TAURI_INVOKE("shared_links", { scopeId, groupIdHex }, options)),
 	/**  The device's settings, for every profile on it. */
 	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
 	/**  Changes the settings that are given, and answers them all. */
@@ -9704,6 +9710,37 @@ export type SharedGroup_Serialize = {
 	imageHashHex: string | null,
 	memberCount: number,
 	isDirectMessage: boolean,
+};
+
+/**  A link of a message. */
+export type SharedLink = {
+	/**  `<message>#<link in lower case>`: a link is listed once for each message. */
+	id: string,
+	messageIdHex: string,
+	/**  As it was written, without the punctuation around it. */
+	url: string,
+	/**  One line, at most 120 characters. */
+	display: string,
+	timelineAt: number,
+	/**  An `xn--` host, which can look like another one: the question before it opens says so. */
+	internationalizedHost: boolean,
+};
+
+/**  The links of a chat, newest first. */
+export type SharedLinks = SharedLinks_Serialize | SharedLinks_Deserialize;
+
+/**  The links of a chat, newest first. */
+export type SharedLinks_Deserialize = {
+	links: SharedLink[],
+	/**  When the scan stopped before the oldest message: the number of messages it reads at most, for saying so. */
+	truncatedAt?: number | null,
+};
+
+/**  The links of a chat, newest first. */
+export type SharedLinks_Serialize = {
+	links: SharedLink[],
+	/**  When the scan stopped before the oldest message: the number of messages it reads at most, for saying so. */
+	truncatedAt: number | null,
 };
 
 /**

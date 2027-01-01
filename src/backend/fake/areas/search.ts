@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules are those of core/crates/domain/src/conversation/search/ and api/search.rs, after whitenoise-mac/whitenoise-mac/
 // Core/WorkspaceState+GlobalMessageSearch.swift: the words of a query, every word in order, chat messages that stand, the
-// newest 50 of the chats of the list and the archived ones, the senders' names and the snippets.
+// newest 50 of the chats of the list and the archived ones, the senders' names and the snippets. The links of a chat are
+// those of search/links.rs, after whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryPresentation.swift.
 import type {
   ConversationSearch,
   MessageSearch,
   MessageSearchResult,
   PresentedChatRow,
+  SharedLink,
+  SharedLinks,
   Snippet,
   TimelineMessageRecord,
 } from "../../backend";
+import { textRun } from "../../../features/conversation/messages/sanitize";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { scopedCommands } from "../scoped";
 import { withheldOf } from "../withheld";
@@ -17,6 +21,10 @@ import { withheldOf } from "../withheld";
 /** A search of all messages keeps this many of the newest matches. */
 const RESULT_LIMIT = 50;
 const CHAT_MESSAGE_KIND = 9;
+/** Messages the scan of links reads at most. */
+const SCAN_MESSAGE_LIMIT = 2000;
+const MAX_LINK_LENGTH = 2048;
+const LINK_DISPLAY_LENGTH = 120;
 
 /** As `fold`: composed and in lower case. */
 const fold = (text: string) => text.normalize("NFC").toLowerCase();
@@ -73,6 +81,43 @@ function snippet(text: string, words: readonly string[]): Snippet {
     match: part(start, matchEnd),
     trailing: (matchEnd < end ? "…" : "") + part(end, tailEnd) + (tailEnd < points.length ? "…" : ""),
   };
+}
+
+const trailingTrim = new Set([...").,;:!?]}\"'>"]);
+
+/** As `links::normalized_link`: a word cleaned into an http(s) link with a host, or null. */
+function normalizedLink(raw: string): string | null {
+  if (raw.length > MAX_LINK_LENGTH) return null;
+  let value = raw.replace(/^[([{<"']+/, "");
+  const scheme = /https?:\/\//i.exec(value);
+  if (scheme && scheme.index > 0) value = value.slice(scheme.index);
+  while (value.length > 0 && trailingTrim.has(value.at(-1) ?? "")) value = value.slice(0, -1);
+  if (!/^https?:\/\//i.test(value)) return null;
+  try {
+    return new URL(value).hostname === "" ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+/** As `links::display`: one line, at most 120 characters. */
+function display(url: string): string {
+  const points = Array.from(textRun(url).split(/\s+/u).filter(Boolean).join(" "));
+  return points.length > LINK_DISPLAY_LENGTH ? `${points.slice(0, LINK_DISPLAY_LENGTH - 1).join("")}…` : points.join("");
+}
+
+/** As `links::links_of`: the links of one chat message that stands, each once. */
+function linksOf(record: TimelineMessageRecord): SharedLink[] {
+  if (record.kind !== CHAT_MESSAGE_KIND || record.deleted) return [];
+  const links = new Map<string, SharedLink>();
+  for (const url of record.plaintext.split(/\s+/u).map(normalizedLink)) {
+    const id = url === null ? null : `${record.messageIdHex}#${url.toLowerCase()}`;
+    if (url === null || id === null || links.has(id)) continue;
+    const host = new URL(url).hostname.toLowerCase();
+    const { messageIdHex, timelineAt } = record;
+    links.set(id, { id, messageIdHex, url, display: display(url), timelineAt, internationalizedHost: host.includes("xn--") });
+  }
+  return [...links.values()];
 }
 
 export const search = ((context: FakeContext) => {
@@ -132,6 +177,14 @@ export const search = ((context: FakeContext) => {
         const words = wordsOf(query);
         const matching = words.length === 0 ? [] : records(accountIdHex, group).filter((record) => found(record, words));
         return ok({ words, matches: matching.map(({ messageIdHex, sender }) => ({ messageIdHex, sender })) });
+      });
+    },
+
+    async sharedLinks(scopeId: string, groupIdHex: string) {
+      return inChat<SharedLinks>(scopeId, groupIdHex, false, (accountIdHex, group) => {
+        const newest = records(accountIdHex, group).sort(newestFirst);
+        const truncatedAt = newest.length > SCAN_MESSAGE_LIMIT ? SCAN_MESSAGE_LIMIT : null;
+        return ok({ links: newest.slice(0, SCAN_MESSAGE_LIMIT).flatMap(linksOf), truncatedAt });
       });
     },
   };

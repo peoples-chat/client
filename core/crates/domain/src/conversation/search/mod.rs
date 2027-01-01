@@ -23,7 +23,9 @@ use unicode_normalization::UnicodeNormalization;
 use super::withheld::Withheld;
 use crate::ipc::redact;
 
+pub mod links;
 pub mod text;
+pub use links::{SharedLink, SharedLinks, shared_links};
 pub use text::{Snippet, snippet, words};
 
 /// Messages read at once.
@@ -153,11 +155,13 @@ impl Searches {
 }
 
 /// One app's searches. One of all messages at a time: a new one stops the one before at its next page. The same for the
-/// search of a conversation.
+/// search of a conversation and for the scan of a chat's links.
 #[derive(Clone, Default)]
 pub struct AppSearches {
     pub all_messages: Searches,
     pub conversation: Searches,
+    /// The scan of a chat's links for its shared media library.
+    pub links: Searches,
 }
 
 pub struct SearchTurn {

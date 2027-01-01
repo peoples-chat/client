@@ -7,11 +7,9 @@
 // are read and matched in Rust (core/crates/domain/src/conversation/search/), where the Mac reads them in its own process: across IPC they were
 // 61.8 MB for 50,000 messages. What the account does not see Rust leaves out (conversation/withheld.rs). Rust also cuts
 // the query into words, picks the chats, names the senders and cuts the snippets (api/search.rs).
-import type { Backend, PresentedChatRow, Snippet, TimelineMessageRecord, TimelinePage } from "../../backend/backend";
+import type { Backend, PresentedChatRow, Snippet } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 
-/** Messages read at once. */
-export const PAGE_LIMIT = 200;
 /** An account-wide search keeps this many of the newest matches. */
 export const RESULT_LIMIT = 50;
 
@@ -23,40 +21,6 @@ export interface ConversationSearchEntry {
   messageId: string;
   /** In lower case. */
   sender: string;
-}
-
-/**
- * The pages of a chat's history, newest first, each oldest first inside. Unlike the conversation's window, which holds a
- * few hundred rows, this reads all of it. It stops when the cursor does not move. For the links of the library.
- */
-export async function* historyPages(
-  backend: Backend,
-  scopeId: string,
-  groupIdHex: string,
-  signal?: AbortSignal,
-): AsyncGenerator<{ messages: TimelineMessageRecord[]; hasMoreBefore: boolean }> {
-  let before: number | null = null;
-  let beforeMessageId: string | null = null;
-  for (;;) {
-    signal?.throwIfAborted();
-    const page: TimelinePage = await unwrap(
-      backend.commands.timelineMessages(scopeId, {
-        groupIdHex,
-        search: null,
-        before,
-        beforeMessageId,
-        limit: PAGE_LIMIT,
-      }),
-    );
-    signal?.throwIfAborted();
-    yield page;
-    // Where MDK's page began, also at a message the account does not see (conversation/withheld.rs).
-    const oldest = page.oldest ?? page.messages[0];
-    if (!page.hasMoreBefore || !oldest) return;
-    if (oldest.timelineAt === before && oldest.messageIdHex === beforeMessageId) return;
-    before = oldest.timelineAt;
-    beforeMessageId = oldest.messageIdHex;
-  }
 }
 
 /** What a conversation's search found: the query's words, to mark them, and the matches. */

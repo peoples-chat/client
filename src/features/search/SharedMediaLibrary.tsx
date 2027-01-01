@@ -49,7 +49,6 @@ import {
   waitingForFirstLinkScan,
   waitingForFirstPage,
 } from "./libraryModel";
-import { LINK_SCAN_MESSAGE_LIMIT } from "./sharedMedia";
 
 export interface SharedMediaLibraryProps {
   scopeId: string;
@@ -539,9 +538,9 @@ function Links({
           </li>
         ))}
       </ul>
-      {state.linksTruncated && (
+      {state.linksTruncatedAt !== null && (
         <p className="shared-media-note" data-testid="links-truncated">
-          {t("search.links-truncated", { count: LINK_SCAN_MESSAGE_LIMIT })}
+          {t("search.links-truncated", { count: state.linksTruncatedAt })}
         </p>
       )}
       {opening && (

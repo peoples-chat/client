@@ -325,6 +325,8 @@ export type {
   PendingWelcomeDelivery_Serialize as PendingWelcomeDelivery,
   LockCapability,
   AppLockState,
+  SharedLink,
+  SharedLinks_Serialize as SharedLinks,
   Shield,
   PersonProfile_Serialize as PersonProfile,
   PhoneSystem,

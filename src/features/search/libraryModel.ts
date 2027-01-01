@@ -6,16 +6,7 @@
 import type { AttachmentEntry, Backend } from "../../backend/backend";
 import { galleryEntries } from "../../backend/attachments";
 import { unwrap } from "../../backend/call";
-import { historyPages } from "./engine";
-import {
-  itemsOf,
-  LINK_SCAN_MESSAGE_LIMIT,
-  type LinkItem,
-  linkItems,
-  type LinkScanRecord,
-  linkScanRecord,
-  type SharedMediaItem,
-} from "./sharedMedia";
+import { itemsOf, type LinkItem, type SharedMediaItem } from "./sharedMedia";
 
 export const HISTORY_PAGE_LIMIT = 100;
 /** Pages read past while each holds only custom emoji, so that a long run of them leaves the gallery not empty. */
@@ -35,7 +26,8 @@ export interface SharedMediaState {
   loadingLinks: boolean;
   didLoadLinks: boolean;
   linksError: boolean;
-  linksTruncated: boolean;
+  /** When the scan stopped before the oldest message: how many messages it reads at most. */
+  linksTruncatedAt: number | null;
 }
 
 const empty: SharedMediaState = {
@@ -49,7 +41,7 @@ const empty: SharedMediaState = {
   loadingLinks: false,
   didLoadLinks: false,
   linksError: false,
-  linksTruncated: false,
+  linksTruncatedAt: null,
 };
 
 /** The first page shows a spinner until it is there. */
@@ -174,10 +166,7 @@ export function createSharedMediaLibrary(backend: Backend, scopeId: string, grou
       }
     },
 
-    /**
-     * Reads the chat's messages from the newest and takes their links. It stops after 2000 messages and says so, never
-     * silently.
-     */
+    /** Asks the core for the links of the chat's messages, newest first. It says when it stopped before the oldest. */
     async loadLinks({ force = false }: { force?: boolean } = {}) {
       if (!force && (state.loadingLinks || state.didLoadLinks)) return;
       linkRequest += 1;
@@ -185,19 +174,9 @@ export function createSharedMediaLibrary(backend: Backend, scopeId: string, grou
       const isCurrent = () => !disposed && linkRequest === mine;
       set({ loadingLinks: true, linksError: false });
       try {
-        const scanned: LinkScanRecord[] = [];
-        let truncated = false;
-        for await (const { messages, hasMoreBefore } of historyPages(backend, scopeId, groupIdHex)) {
-          if (!isCurrent()) return;
-          // Newest first, as the library lists them.
-          scanned.push(...[...messages].reverse().map(linkScanRecord));
-          if (hasMoreBefore && scanned.length >= LINK_SCAN_MESSAGE_LIMIT) {
-            truncated = true;
-            break;
-          }
-        }
+        const found = await unwrap(backend.commands.sharedLinks(scopeId, groupIdHex));
         if (!isCurrent()) return;
-        set({ links: linkItems(scanned), linksTruncated: truncated, didLoadLinks: true });
+        set({ links: found.links, linksTruncatedAt: found.truncatedAt, didLoadLinks: true });
       } catch {
         if (isCurrent()) set({ linksError: true });
       } finally {

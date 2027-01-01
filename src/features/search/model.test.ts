@@ -9,7 +9,6 @@ import type {
   MediaAttachmentReference,
   OpenCommandResult,
   TimelineMessageRecord,
-  TimelinePage,
 } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
@@ -382,42 +381,33 @@ describe("the shared media library", () => {
     expect(library.state().items.map(({ fileName }) => fileName)).toEqual(["b.png"]);
   });
 
-  it("takes the links of the messages, newest first", async () => {
+  it("takes the links of the messages, newest first, each once per message, and flags a host that may mislead", async () => {
     const { backend, scopeId } = await scoped();
     const group = groupOf("Book club");
-    backend.receiveMessage(group, "see https://one.example/a.");
-    backend.receiveMessage(group, "and (https://two.example)");
+    backend.receiveMessage(group, "see https://one.example/a. and https://ONE.example/a");
+    backend.receiveMessage(group, "and (https://xn--80ak6aa92e.com)");
     const library = createSharedMediaLibrary(backend, scopeId, group);
     await library.loadLinks();
-    const { links, didLoadLinks, linksTruncated } = library.state();
-    expect({ didLoadLinks, linksTruncated }).toEqual({ didLoadLinks: true, linksTruncated: false });
-    expect(links.map(({ url }) => url)).toEqual(["https://two.example", "https://one.example/a", "https://example.com"]);
+    const { links, didLoadLinks, linksTruncatedAt } = library.state();
+    expect({ didLoadLinks, linksTruncatedAt }).toEqual({ didLoadLinks: true, linksTruncatedAt: null });
+    expect(links.map(({ url, internationalizedHost }) => [url, internationalizedHost])).toEqual([
+      ["https://xn--80ak6aa92e.com", true],
+      ["https://one.example/a", false],
+      ["https://example.com", false],
+    ]);
   });
 
-  it("stops the link scan after 2000 messages and says so", async () => {
-    let page = 0;
-    const timelineMessages: Commands["timelineMessages"] = async () => {
-      page += 1;
-      const messages = Array.from({ length: 200 }, (_, index) => ({
-        messageIdHex: `${page}-${index}`,
-        kind: 9,
-        deleted: false,
-        plaintext: index === 0 ? `https://p${page}.example` : "",
-        timelineAt: 100_000 - page * 200 + index,
-      })) as TimelineMessageRecord[];
-      return { status: "ok", data: { messages, hasMoreBefore: true, hasMoreAfter: false } } as OpenCommandResult<TimelinePage>;
-    };
-    const { backend, scopeId } = await scoped({ timelineMessages });
+  it("says where the core stopped reading the messages for links", async () => {
+    const sharedLinks: Commands["sharedLinks"] = async () => ({ status: "ok", data: { links: [], truncatedAt: 2000 } });
+    const { backend, scopeId } = await scoped({ sharedLinks });
     const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
     await library.loadLinks();
-    expect(page).toBe(10);
-    expect(library.state()).toMatchObject({ linksTruncated: true });
-    expect(library.state().links.length).toBe(10);
+    expect(library.state()).toMatchObject({ linksTruncatedAt: 2000, didLoadLinks: true });
   });
 
   it("says that the links could not be read, and reads them again", async () => {
     const { backend, scopeId } = await scoped();
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("sharedLinks", { code: "AccountWorkerBusy" });
     const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
     await library.loadLinks();
     expect(library.state()).toMatchObject({ linksError: true, didLoadLinks: false });

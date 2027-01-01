@@ -21,9 +21,7 @@ import {
   compactSingleLine,
   fileItems,
   itemsOf,
-  linkItems,
   monthSections,
-  normalizedLink,
   subtitleOf,
   visualItems,
   voiceItems,
@@ -190,31 +188,8 @@ describe("months of shared media", () => {
   });
 });
 
-describe("links of the messages", () => {
-  it("are http and https words, without the punctuation around them", () => {
-    expect(normalizedLink("(https://example.com/a).")).toBe("https://example.com/a");
-    expect(normalizedLink("[x](https://example.com/b)")).toBe("https://example.com/b");
-    expect(normalizedLink("<HTTP://Example.com>")).toBe("HTTP://Example.com");
-    expect(normalizedLink("ftp://example.com")).toBeNull();
-    expect(normalizedLink("example.com")).toBeNull();
-    expect(normalizedLink("https://")).toBeNull();
-    expect(normalizedLink(`https://example.com/${"a".repeat(2048)}`)).toBeNull();
-  });
-
-  it("come from chat messages only, newest first, each once per message, and flag a host that may mislead", () => {
-    const links = linkItems([
-      { messageIdHex: "2", kind: 9, content: "see https://a.example and https://A.example again", timelineAt: 2 },
-      { messageIdHex: "1", kind: 9, content: "https://xn--80ak6aa92e.com", timelineAt: 1 },
-      { messageIdHex: "0", kind: 1068, content: "https://poll.example", timelineAt: 0 },
-    ]);
-    expect(links.map(({ url, messageIdHex }) => [messageIdHex, url])).toEqual([
-      ["2", "https://a.example"],
-      ["1", "https://xn--80ak6aa92e.com"],
-    ]);
-    expect(links.map(({ internationalizedHost }) => internationalizedHost)).toEqual([false, true]);
-  });
-
-  it("are shown on one line, without invisible characters, and at most 120 characters long", () => {
+describe("a line of the library", () => {
+  it("is one line, without invisible characters, and at most as long as it may be", () => {
     expect(compactSingleLine("a​b\n c", 120)).toBe("ab c");
     expect(compactSingleLine("x".repeat(130), 120)).toBe(`${"x".repeat(119)}…`);
     expect(compactSingleLine("  ", 10)).toBeNull();

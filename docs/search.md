@@ -94,5 +94,7 @@ When a word is ASCII letters and digits, MDK's own `search` filter narrows the p
 a run of ASCII letters and digits in the composed text is the same run in the text before composing, so the filter never
 drops a row that matches (`the_narrowed_pages_find_what_all_pages_find`). A query without such a word reads every page.
 A new search of the same kind stops the one before at its next page, as the Mac cancels its task; that one answers
-`Runtime`, which nobody waits for. The fake answers both commands from its own messages with the same rules
+`Runtime`, which nobody waits for. The links of the shared media library are read the same way (`sharedLinks`,
+`conversation/search/links.rs`): Rust reads the newest 2000 messages and answers their links, and where it stopped when
+there are more. The fake answers these commands from its own messages with the same rules
 (`src/backend/fake/areas/search.ts`).

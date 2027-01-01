@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::api::search::{
-    ConversationSearch, MessageSearch, conversation_search_matches, search_messages,
+    ConversationSearch, MessageSearch, conversation_search_matches, search_messages, shared_links,
 };
 
 impl Kit {
@@ -20,7 +20,12 @@ impl Kit {
 #[tokio::test(flavor = "multi_thread")]
 async fn messages_are_searched_where_they_are_stored() {
     let kit = Kit::new(0).await;
-    for text in ["Lunch at noon?", "other", "see you at **lunch**"] {
+    for text in [
+        "Lunch at noon?",
+        "other",
+        "the menu: https://example.com/menu.",
+        "see you at **lunch**",
+    ] {
         kit.send_later(text).await;
     }
     let group = kit.group_hex();
@@ -72,14 +77,28 @@ async fn messages_are_searched_where_they_are_stored() {
     let blank = kit.search_in(group.clone(), "").await.expect("none");
     assert!(blank.words.is_empty() && blank.matches.is_empty());
 
+    // The links of the shared media library.
+    let links = shared_links(kit.core(), kit.id(), group.clone()).await;
+    let links = serde_json::to_value(links.expect("links")).expect("serialise");
+    assert_eq!(links["links"][0]["url"], "https://example.com/menu");
+    assert_eq!(links["links"].as_array().map(Vec::len), Some(1));
+    assert_eq!(links["truncatedAt"], serde_json::Value::Null);
+
     for bad in ["", "zz"] {
         assert_eq!(
             code(kit.search_in(bad.to_owned(), "lunch").await),
             "InvalidHex"
         );
+        let links = shared_links(kit.core(), kit.id(), bad.to_owned()).await;
+        assert_eq!(code(links), "InvalidHex");
     }
     kit.core.session().deactivate().await;
     assert_eq!(code(kit.search_all("lunch").await), "scopeClosed");
-    assert_eq!(code(kit.search_in(group, "lunch").await), "scopeClosed");
+    assert_eq!(
+        code(kit.search_in(group.clone(), "lunch").await),
+        "scopeClosed"
+    );
+    let links = shared_links(kit.core(), kit.id(), group).await;
+    assert_eq!(code(links), "scopeClosed");
     kit.owner.shut_down().await;
 }

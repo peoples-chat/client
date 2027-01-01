@@ -604,7 +604,7 @@ describe("the shared media library", () => {
   });
 
   it("says that the links could not be read, and reads them again", async () => {
-    await showLibrary((backend) => backend.fail("timelineMessages", { code: "AccountWorkerBusy" }));
+    await showLibrary((backend) => backend.fail("sharedLinks", { code: "AccountWorkerBusy" }));
     segment("Links");
     const failed = await screen.findByTestId("shared-media-failed");
     expect(failed.textContent).toContain("Couldn't load links.");

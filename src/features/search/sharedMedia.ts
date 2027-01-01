@@ -2,19 +2,14 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryPresentation.swift and
 // whitenoise-ios/whitenoise-ios/Group/GroupSharedMediaSection.swift (GroupSharedMediaPresentation)
 // What the shared media library shows: the attachments by kind, the pictures by month, and the links of the messages.
-import type { AttachmentEntry, TimelineMessageRecord } from "../../backend/backend";
+import type { AttachmentEntry, SharedLink } from "../../backend/backend";
 import { galleryEntries } from "../../backend/attachments";
 import type { Translate } from "../../i18n";
 import { textRun } from "../conversation/messages/sanitize";
-import { CHAT_MESSAGE_KIND } from "./text";
 
 export const categories = ["media", "voice", "files", "links"] as const;
 export type Category = (typeof categories)[number];
 
-/** Messages the link scan reads at most; it says so when it stops before the oldest. */
-export const LINK_SCAN_MESSAGE_LIMIT = 2000;
-export const MAX_LINK_LENGTH = 2048;
-const LINK_DISPLAY_LENGTH = 120;
 const MEDIA_TYPE_LENGTH = 100;
 
 export interface SharedMediaItem {
@@ -103,82 +98,5 @@ export function subtitleOf(item: SharedMediaItem, t: Translate, time: (timestamp
 // ---------------------------------------------------------------------------------------------------------------------
 // Links
 
-export interface LinkScanRecord {
-  messageIdHex: string;
-  kind: number;
-  content: string;
-  timelineAt: number;
-}
-
-export interface LinkItem {
-  id: string;
-  messageIdHex: string;
-  url: string;
-  display: string;
-  timelineAt: number;
-  /** An `xn--` host, which can look like another one. */
-  internationalizedHost: boolean;
-}
-
-/** A deleted message has no links. */
-export const linkScanRecord = (record: TimelineMessageRecord): LinkScanRecord => ({
-  messageIdHex: record.messageIdHex,
-  kind: record.kind,
-  content: record.deleted ? "" : record.plaintext,
-  timelineAt: record.timelineAt,
-});
-
-const trailingTrim = new Set([...").,;:!?]}\"'>"]);
-const leadingTrim = /^[([{<"']+/;
-
-/**
- * A word cleaned into a link, or null: wrapping punctuation goes, and a scheme in the middle of a word, such as in
- * `[x](https://…)`, starts it. Only http and https, with a host, and not longer than 2048 characters.
- */
-export function normalizedLink(raw: string): string | null {
-  if (raw.length > MAX_LINK_LENGTH) return null;
-  let value = raw.replace(leadingTrim, "");
-  const scheme = /https?:\/\//i.exec(value);
-  if (scheme && scheme.index > 0) value = value.slice(scheme.index);
-  while (value.length > 0 && trailingTrim.has(value.at(-1) ?? "")) value = value.slice(0, -1);
-  if (value.length > MAX_LINK_LENGTH) return null;
-  const lowered = value.toLowerCase();
-  if (!lowered.startsWith("http://") && !lowered.startsWith("https://")) return null;
-  try {
-    if (new URL(value).hostname === "") return null;
-  } catch {
-    return null;
-  }
-  return value;
-}
-
-/** The http(s) links of chat messages, in the order given (newest first), each once per message. */
-export function linkItems(records: LinkScanRecord[]): LinkItem[] {
-  const links: LinkItem[] = [];
-  const seen = new Set<string>();
-  for (const record of records) {
-    if (record.kind !== CHAT_MESSAGE_KIND) continue;
-    for (const word of record.content.split(/\s+/)) {
-      const url = word ? normalizedLink(word) : null;
-      if (url === null) continue;
-      const id = `${record.messageIdHex}#${url.toLowerCase()}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      let host = "";
-      try {
-        host = new URL(url).hostname.toLowerCase();
-      } catch {
-        // normalizedLink parsed it.
-      }
-      links.push({
-        id,
-        messageIdHex: record.messageIdHex,
-        url,
-        display: compactSingleLine(url, LINK_DISPLAY_LENGTH) ?? url,
-        timelineAt: record.timelineAt,
-        internationalizedHost: host.includes("xn--"),
-      });
-    }
-  }
-  return links;
-}
+/** A link of a message, as the core found it (core/crates/domain/src/conversation/search/links.rs). */
+export type LinkItem = SharedLink;
