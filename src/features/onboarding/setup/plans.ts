@@ -3,7 +3,6 @@
 // whitenoise-mac/whitenoise-mac/Features/Onboarding/AccountSetupStepPlans.swift
 // How the profile's screen words what the core offers. The relays' is in ../relays/plan.ts.
 import type {
-  OnboardingAction,
   OnboardingRepairProposal,
   OnboardingSnapshot,
   ProfileLine,
@@ -12,10 +11,6 @@ import type {
 } from "../../../backend/backend";
 import type { MessageKey } from "../../../i18n";
 import { displayName, multilineText } from "../sanitize";
-
-/** MDK takes neither an approval nor a withdrawal: its publication was begun, and is finished with a retry. */
-export const isBegun = (proposal: OnboardingRepairProposal | null, actions: OnboardingAction[]) =>
-  proposal !== null && !actions.includes("approveRepair") && !actions.includes("cancelRepair");
 
 export const proposalOf = ({ proposal }: OnboardingSnapshot, step: OnboardingRepairProposal["step"]) =>
   proposal?.step === step ? proposal : null;

@@ -8,6 +8,7 @@ use specta::Type;
 
 use super::{
     plans::{self, CheckState, FindingLine, ProfilePlan},
+    relay_plan::{self, RelayStepPlan},
     relays::{self, DefaultRelays, DraftRelay, ProposedRelay, RelayRepairRow},
 };
 use crate::{
@@ -251,6 +252,8 @@ pub struct OnboardingStepState {
     pub failed: bool,
     /// Its findings as they are told, each once.
     pub lines: Vec<FindingLine>,
+    /// For a relay step: what its screen offers and says.
+    pub relay_plan: Option<RelayStepPlan>,
 }
 redact!(OnboardingStepState);
 
@@ -263,6 +266,7 @@ impl From<native::OnboardingStepState> for OnboardingStepState {
             check: CheckState::of(step, status, &actions),
             failed: plans::failed(step, status),
             lines: plans::finding_lines(&findings),
+            relay_plan: None,
             step,
             status,
             findings,
@@ -560,6 +564,19 @@ impl OnboardingSnapshot {
             .iter()
             .find(|step| step.step == OnboardingStep::Profile);
         self.profile_plan = plans::profile_plan(profile, self.proposal.as_ref());
+        for index in 0..self.steps.len() {
+            if matches!(
+                self.steps[index].step,
+                OnboardingStep::Relays | OnboardingStep::InboxRelays
+            ) {
+                let plan = relay_plan::relay_plan(
+                    &self.steps[index],
+                    self.proposal.as_ref(),
+                    &self.default_relays,
+                );
+                self.steps[index].relay_plan = Some(plan);
+            }
+        }
         self
     }
 }

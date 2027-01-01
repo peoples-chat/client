@@ -55,10 +55,9 @@ function waitingFor(
   const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, Object.fromEntries(before.map((it) => [it, "passed" as const])), more);
-  return {
-    ...setup,
-    steps: setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it)),
-  };
+  const steps = setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it));
+  // Through the fake again, which plans the relay steps as the core does.
+  return fakeOnboarding(id, {}, { ...setup, steps });
 }
 
 /** The app starts with this setup under way, and its step is open. */

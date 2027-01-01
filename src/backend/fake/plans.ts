@@ -17,9 +17,10 @@ import type {
   ProfilePlan,
 } from "../backend";
 import { plainLine } from "../../features/onboarding/setup/presentation";
+import { relayPlan } from "./relayPlan";
 
 /** A step as MDK has it. */
-export type FakeStep = Omit<OnboardingStepState, "check" | "failed" | "lines">;
+export type FakeStep = Omit<OnboardingStepState, "check" | "failed" | "lines" | "relayPlan">;
 
 function checkOf({ step, status, actions }: FakeStep): CheckState {
   switch (status) {
@@ -50,6 +51,7 @@ export const plannedStep = (step: FakeStep): OnboardingStepState => ({
   check: checkOf(step),
   failed: step.status === "retryableFailure" || (step.step === "keyPackage" && step.status === "waitingForSigner"),
   lines: findingLines(step.findings),
+  relayPlan: null,
 });
 
 const isComplete = ({ status }: FakeStep) => status === "passed" || status === "skipped";
@@ -113,7 +115,11 @@ export type FakeSetup = Omit<OnboardingSnapshot, "steps" | "singleDeviceNotice" 
 };
 
 export function planned(setup: FakeSetup): OnboardingSnapshot {
-  const steps = setup.steps.map(plannedStep);
+  const steps = setup.steps.map((step) => {
+    const planned = plannedStep(step);
+    const relays = step.step === "relays" || step.step === "inboxRelays";
+    return relays ? { ...planned, relayPlan: relayPlan(step, setup.proposal, setup.defaultRelays) } : planned;
+  });
   const notice = setup.singleDeviceNotice;
   return {
     ...setup,

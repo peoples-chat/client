@@ -130,14 +130,6 @@ export function plainLine(raw: string, maxLength: number): string | null {
   return characters.length > maxLength ? `${line}…` : line;
 }
 
-export function distinct(lines: Line[]): Line[] {
-  const seen = new Set<string>();
-  return lines.filter((line) => {
-    const key = JSON.stringify(line);
-    return !seen.has(key) && seen.add(key);
-  });
-}
-
 export const findingLines = (lines: FindingLine[]): Line[] =>
   lines.flatMap(({ issue, address }): Line[] => {
     const text = issueText[issue];

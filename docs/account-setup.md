@@ -73,6 +73,10 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   `reads` and `writes`), whether it is `valid`, and its `draft` to edit; a `relayRepair`'s `rows`, whether it is
   `approvable`, its `draft`, and whether replacing it with the defaults `differsFromDefaults`; the snapshot's
   `defaultRelays`. Each relay is a `ShownRelay`: its `shown` text, its host as `name`, and whether it is `invalid`.
+- A relay step offers and says what its `relayPlan` has: the `offers` (the `primary` action and the `secondary` ones),
+  those that are `asksFirst`, whether it is `stuck` or `editsDirectly`, its `status`, `title`, `explanation` and
+  `findings`, what its action publishes (`publication`), the `lists` to show and whether the proposal is `inconclusive`.
+  After the screen's own edit failed, or its editor's draft did, offer `editFirst` instead and tell of the failure.
 - A proposal that is `inconclusive` is never published in one press. Ask the user to accept the risk, then approve it with
   `acceptInconclusiveCheck`.
 - Revisions are decimal text, ordered within one `recoveryEpoch`. Over the subscription comes a newer one only. A command's

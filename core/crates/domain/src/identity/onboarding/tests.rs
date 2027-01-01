@@ -415,8 +415,18 @@ fn snapshots_are_in_camel_case_and_not_in_debug_output() {
     let wire = serde_json::to_value(&ours).expect("serialise");
     assert_eq!(wire["revision"], "18446744073709551615");
     assert_eq!(wire["steps"][3]["step"], "inboxRelays");
+    let mut relays = wire["steps"][2].clone();
+    let plan = relays
+        .as_object_mut()
+        .and_then(|it| it.remove("relayPlan"))
+        .expect("a relay step's plan");
     assert_eq!(
-        wire["steps"][2],
+        plan["findings"][0],
+        json!({ "type": "issue", "issue": "noUsableRoute", "address": "private.example" })
+    );
+    assert_eq!(wire["steps"][0]["relayPlan"], serde_json::Value::Null);
+    assert_eq!(
+        relays,
         json!({
             "step": "relays", "status": "needsInput", "checkedAt": null,
             "actions": ["approveRepair", "removeUnusableRelays"],

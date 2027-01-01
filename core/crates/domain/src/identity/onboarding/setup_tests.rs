@@ -39,6 +39,7 @@ fn snapshot(revision: u64, at: Option<(OnboardingStep, OnboardingStatus)>) -> On
                 check: plans::CheckState::of(*step, status, &[]),
                 failed: plans::failed(*step, status),
                 lines: Vec::new(),
+                relay_plan: None,
             }
         })
         .collect();

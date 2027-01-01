@@ -59,7 +59,8 @@ function waitingFor(
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, Object.fromEntries(before.map((it) => [it, "passed" as const])), more);
   const steps = setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it));
-  return { ...setup, steps };
+  // Through the fake again, which plans the relay steps as the core does.
+  return fakeOnboarding(id, {}, { ...setup, steps });
 }
 
 const finding = (issue: OnboardingFinding["issue"], endpoint: string | null, context: OnboardingFinding["context"]): OnboardingFinding => ({

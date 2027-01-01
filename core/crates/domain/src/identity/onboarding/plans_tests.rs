@@ -42,6 +42,7 @@ fn state(
         check: CheckState::of(step, status, actions),
         failed: failed(step, status),
         lines: finding_lines(&findings),
+        relay_plan: None,
         findings,
         actions: actions.to_vec(),
         checked_at: None,

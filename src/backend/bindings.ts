@@ -6707,6 +6707,11 @@ export type LinkedDevice_Serialize = {
 	removalPending: boolean,
 };
 
+/**  What is wrong with the list as a whole. */
+export type ListIssue = "noRoute" | "missing" | "malformed" | "tooMany" | 
+/**  Not every relay could be searched. */
+"search" | "unreachable" | "changed" | "unpublished";
+
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
 
 export type LocalCleanupReport_Deserialize = {
@@ -8088,6 +8093,8 @@ export type OnboardingStepState_Deserialize = {
 	failed: boolean,
 	/**  Its findings as they are told, each once. */
 	lines: FindingLine_Deserialize[],
+	/**  For a relay step: what its screen offers and says. */
+	relayPlan?: RelayStepPlan_Deserialize | null,
 };
 
 export type OnboardingStepState_Serialize = {
@@ -8104,6 +8111,8 @@ export type OnboardingStepState_Serialize = {
 	failed: boolean,
 	/**  Its findings as they are told, each once. */
 	lines: FindingLine_Serialize[],
+	/**  For a relay step: what its screen offers and says. */
+	relayPlan: RelayStepPlan_Serialize | null,
 };
 
 /**  Why a scope or a subscription was not opened. `Debug` shows codes only. */
@@ -9288,6 +9297,12 @@ export type RejectionReason = { type: "tooLarge"; limitBytes: number } |
 /**  Adding it failed. */
 { type: "failed"; error: OpenError };
 
+/**  What a relay step's screen can do. */
+export type RelayAction = "approve" | "defaults" | "suggest" | "searchDefaults" | "retry" | "replaceWithDefaults" | "edit" | "discovery" | "discard";
+
+/**  What the step offers to do about a relay that cannot be reached. */
+export type RelayAdvice = "defaults" | "edit" | "elsewhere";
+
 export type RelayChange = "added" | "removed" | "kept";
 
 /**  What the edited list proposes, or the first thing that is wrong with it. */
@@ -9326,11 +9341,41 @@ export type RelayEndpointPolicy = "allowed" |
 /**  Not encrypted, or at an address an app must not contact. */
 "unsafe";
 
+export type RelayEntry = RelayEntry_Serialize | RelayEntry_Deserialize;
+
+export type RelayEntry_Deserialize = {
+	/**  As plain text. */
+	address: string,
+	/**  None for inbox relays. */
+	role?: RelayRole | null,
+	invalid: boolean,
+};
+
+export type RelayEntry_Serialize = {
+	/**  As plain text. */
+	address: string,
+	/**  None for inbox relays. */
+	role: RelayRole | null,
+	invalid: boolean,
+};
+
+/**  What the screen explains first, as long as nothing failed. */
+export type RelayExplanation = "cannotContinue" | "unfinishedBelow" | "interrupted" | "invalid" | "manual" | "inboxExplained" | "checkUses" | "setUp" | "attention" | "notFound";
+
 export type RelayFailure = {
 	eventIdHex: string,
 	/**  For diagnostics, never for the screen. */
 	reason: string,
 };
+
+/**  A line of what a relay step's findings say. The relay is its host, as plain text. */
+export type RelayFindingLine = RelayFindingLine_Serialize | RelayFindingLine_Deserialize;
+
+/**  A line of what a relay step's findings say. The relay is its host, as plain text. */
+export type RelayFindingLine_Deserialize = { type: "list"; issue: ListIssue } | { type: "relay"; issue: RelayIssue; relay: string } | { type: "issue"; issue: OnboardingIssue; address?: string | null } | { type: "advice"; advice: RelayAdvice };
+
+/**  A line of what a relay step's findings say. The relay is its host, as plain text. */
+export type RelayFindingLine_Serialize = { type: "list"; issue: ListIssue } | { type: "relay"; issue: RelayIssue; relay: string } | { type: "issue"; issue: OnboardingIssue; address: string | null } | { type: "advice"; advice: RelayAdvice };
 
 /**  All of the app's relay connections together. */
 export type RelayHealth = {
@@ -9354,11 +9399,20 @@ export type RelayHealth = {
 	notificationForwarderUnexpectedExits: number,
 };
 
+/**  What is wrong with one relay of it. */
+export type RelayIssue = "unreachable" | "timedOut" | "authentication" | "payment" | "restricted" | 
+/**  An address in the published list. */
+"invalid" | 
+/**  A relay that refused the question. */
+"refused" | "retired" | "unsafe";
+
 export type RelayList = {
 	/**  Of the Nostr event that lists them. */
 	kind: number,
 	relays: string[],
 };
+
+export type RelayListTitle = "proposed" | "inboxProposed" | "inboxWrite" | "toSearch" | "defaults";
 
 /**  One relay of the account's lists. */
 export type RelayLiveness = RelayLiveness_Serialize | RelayLiveness_Deserialize;
@@ -9380,6 +9434,24 @@ export type RelayLiveness_Serialize = {
 	/**  For diagnostics. Text of the relay or the system: not for the user. */
 	lastError: string | null,
 };
+
+/**  The first action, and the others in order. */
+export type RelayOffers = RelayOffers_Serialize | RelayOffers_Deserialize;
+
+/**  The first action, and the others in order. */
+export type RelayOffers_Deserialize = {
+	primary?: RelayAction | null,
+	secondary: RelayAction[],
+};
+
+/**  The first action, and the others in order. */
+export type RelayOffers_Serialize = {
+	primary: RelayAction | null,
+	secondary: RelayAction[],
+};
+
+/**  What pressing the primary action publishes, or that a search publishes nothing. */
+export type RelayPublication = "searchPublishesNothing" | "onlyChanges" | "replaces" | "adds";
 
 /**  One change of a repair, as it is shown. */
 export type RelayRepairRow = RelayRepairRow_Serialize | RelayRepairRow_Deserialize;
@@ -9414,9 +9486,79 @@ export type RelayRepairRow_Serialize = {
 	invalid: boolean,
 };
 
+export type RelayRole = "readWrite" | "read" | "write";
+
 export type RelayStatus = 
 /**  Not contacted in this run of the app. */
 "unknown" | "connecting" | "connected" | "offline";
+
+export type RelayStepList = RelayStepList_Serialize | RelayStepList_Deserialize;
+
+export type RelayStepList_Deserialize = {
+	title: RelayListTitle,
+	entries: RelayEntry_Deserialize[],
+};
+
+export type RelayStepList_Serialize = {
+	title: RelayListTitle,
+	entries: RelayEntry_Serialize[],
+};
+
+/**  What a relay step's screen offers and says, before anything the screen did failed. */
+export type RelayStepPlan = RelayStepPlan_Serialize | RelayStepPlan_Deserialize;
+
+/**  What a relay step's screen offers and says, before anything the screen did failed. */
+export type RelayStepPlan_Deserialize = {
+	interrupted: boolean,
+	invalid: boolean,
+	canEdit: boolean,
+	offers: RelayOffers_Deserialize,
+	/**  The offers once the screen goes back to editing first: after an edit failed, or a draft of its editor did. */
+	editFirst: RelayOffers_Deserialize,
+	/**  Nothing is offered: only the sign-in can be cancelled. */
+	stuck: boolean,
+	/**  Editing starts without withdrawing anything. */
+	editsDirectly: boolean,
+	status: RelayStepStatus,
+	title: RelayTitle,
+	explanation: RelayExplanation[],
+	findings: RelayFindingLine_Deserialize[],
+	publication?: RelayPublication | null,
+	lists: RelayStepList_Deserialize[],
+	/**  Building the proposal, a relay that may hold newer settings did not answer. */
+	inconclusive: boolean,
+	/**  What these actions lose or risk is asked about first. */
+	asksFirst: RelayAction[],
+};
+
+/**  What a relay step's screen offers and says, before anything the screen did failed. */
+export type RelayStepPlan_Serialize = {
+	interrupted: boolean,
+	invalid: boolean,
+	canEdit: boolean,
+	offers: RelayOffers_Serialize,
+	/**  The offers once the screen goes back to editing first: after an edit failed, or a draft of its editor did. */
+	editFirst: RelayOffers_Serialize,
+	/**  Nothing is offered: only the sign-in can be cancelled. */
+	stuck: boolean,
+	/**  Editing starts without withdrawing anything. */
+	editsDirectly: boolean,
+	status: RelayStepStatus,
+	title: RelayTitle,
+	explanation: RelayExplanation[],
+	findings: RelayFindingLine_Serialize[],
+	publication: RelayPublication | null,
+	lists: RelayStepList_Serialize[],
+	/**  Building the proposal, a relay that may hold newer settings did not answer. */
+	inconclusive: boolean,
+	/**  What these actions lose or risk is asked about first. */
+	asksFirst: RelayAction[],
+};
+
+/**  Where the step is, as long as nothing failed. */
+export type RelayStepStatus = "relays" | "review" | "manualReview" | "invalid" | "interrupted";
+
+export type RelayTitle = "inboxYours" | "setUp" | "attention" | "notFound" | "review" | "manual" | "checkAddresses" | "interrupted";
 
 /**  What a relay tag is used for. */
 export type RelayUse = "readAndWrite" | "read" | "write" | "inbox" | "other";
