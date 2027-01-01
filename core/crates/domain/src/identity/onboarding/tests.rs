@@ -424,9 +424,12 @@ fn snapshots_are_in_camel_case_and_not_in_debug_output() {
                 "issue": "noUsableRoute", "endpoint": "wss://private.example", "context": "declaredRoute",
                 "purpose": "directoryQuery", "outcome": "failure", "declaredCapability": "readAndWrite",
                 "actions": ["editRelays"], "observedRevision": "6"
-            }]
+            }],
+            "check": "requiredFix", "failed": false,
+            "lines": [{ "issue": "noUsableRoute", "address": "wss://private.example" }]
         })
     );
+    assert_eq!(wire["profilePlan"]["canSkip"], false);
     assert_eq!(wire["proposal"]["inconclusive"], true);
     assert_eq!(
         wire["proposal"]["relayRepair"]["changes"][0],
@@ -442,7 +445,8 @@ fn snapshots_are_in_camel_case_and_not_in_debug_output() {
             "otherPackages": [{
                 "slotId": "s", "keyPackageRefHex": null, "eventIdHex": "e", "publishedAt": 3, "expiresAt": 4,
                 "usable": true, "client": "PRIVATE"
-            }]
+            }],
+            "otherPublishedAt": 3
         })
     );
 }

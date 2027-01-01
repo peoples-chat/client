@@ -25,6 +25,7 @@ import type {
 import { BackendProvider } from "../../../src/backend/context";
 import {
   createFakeBackend,
+  type FakeSetup,
   fakeAccount,
   fakeOnboarding,
   fakeOnboardingProposal,
@@ -53,7 +54,7 @@ const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", 
 function waitingFor(
   step: OnboardingStep,
   change: Partial<OnboardingStepState> = {},
-  more: Partial<OnboardingSnapshot> = {},
+  more: Partial<FakeSetup> = {},
 ): OnboardingSnapshot {
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, Object.fromEntries(before.map((it) => [it, "passed" as const])), more);

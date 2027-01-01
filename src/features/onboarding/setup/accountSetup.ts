@@ -53,6 +53,10 @@ export interface SetupState {
   waitsForPerson: boolean;
   /** The chats can be opened. */
   canFinish: boolean;
+  /** The step that waits for the person, once nothing runs. */
+  review: OnboardingStep | null;
+  /** The checks stopped before a step that waits or is being checked, with nothing running or failed. */
+  needsCheckAgain: boolean;
 }
 
 export const isDurablyReady = ({ ready, cancellationPending }: OnboardingSnapshot): boolean =>
@@ -80,6 +84,8 @@ const unheard = (snapshot: OnboardingSnapshot): SetupView => ({
   failure: null,
   waitsForPerson: false,
   canFinish: false,
+  review: null,
+  needsCheckAgain: false,
 });
 
 export function createAccountSetup({ backend, account, snapshot, linksDevices = false }: AccountSetupOptions) {
@@ -106,15 +112,19 @@ export function createAccountSetup({ backend, account, snapshot, linksDevices = 
     // While the screen does not follow it, nothing runs for the screen and nothing of it waits.
     const live = following && !connectionLost();
     const pending = view.running === null ? sending : null;
+    const running = pending?.running ?? (live || view.running === "cancel" ? view.running : null);
+    const failure = lost ?? (pending ? null : view.failure);
+    // What the core says of its own state holds while the screen adds nothing to it.
+    const still = live && running === null;
     return {
       snapshot: view.snapshot,
       settled: pending?.from ?? (live ? view.settled : view.snapshot),
-      running: pending?.running ?? (live || view.running === "cancel" ? view.running : null),
+      running,
       connected: live && view.connected,
       connectionFailed: connectionLost(),
       cancelled: view.cancelled,
       opening,
-      failure: lost ?? (pending ? null : view.failure),
+      failure,
       reviewing,
       asked,
       waitsForPerson:
@@ -122,6 +132,8 @@ export function createAccountSetup({ backend, account, snapshot, linksDevices = 
         lost !== null ||
         (pending ? false : live ? view.waitsForPerson : view.failure !== null || view.cancelled),
       canFinish: live && !opening && lost === null && !pending && view.canFinish,
+      review: still ? view.review : null,
+      needsCheckAgain: still && failure === null && view.needsCheckAgain,
     };
   }
 

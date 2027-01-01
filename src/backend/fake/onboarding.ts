@@ -10,6 +10,7 @@ import type {
   OnboardingStep,
   OnboardingStepState,
 } from "../backend";
+import { type FakeSetup, type FakeStep, planned, plannedStep } from "./plans";
 import { type FakeProposal, fakeDefaultRelays, shownProposal } from "./relays";
 
 export interface FakeOnboarding {
@@ -54,7 +55,7 @@ export interface FakeOnboardingState extends FakeOnboarding {
   wasEnded(accountIdHex: string): boolean;
   begin(accountIdHex: string): OnboardingSnapshot;
   /** Saves a change under the next revision, and tells who follows it. */
-  save(accountIdHex: string, change: Partial<OnboardingSnapshot>): OnboardingSnapshot;
+  save(accountIdHex: string, change: Partial<FakeSetup>): OnboardingSnapshot;
   cancel(accountIdHex: string): void;
   recover(accountIdHex: string): string;
   follow(accountIdHex: string, follower: FakeFollower): void;
@@ -81,24 +82,25 @@ function offered(step: OnboardingStep, status: OnboardingStatus): OnboardingActi
   return [...actions, "cancelOnboarding"];
 }
 
-/** A step as MDK saves it. */
+/** A step as MDK saves it, with what the core adds. */
 export function fakeOnboardingStep(
   step: OnboardingStep,
   status: OnboardingStatus,
-  change: Partial<OnboardingStepState> = {},
+  change: Partial<FakeStep> = {},
 ): OnboardingStepState {
   const checked = status !== "pending" && status !== "checking";
-  return { step, status, findings: [], actions: offered(step, status), checkedAt: checked ? 1_790_000_000 : null, ...change };
+  const checkedAt = checked ? 1_790_000_000 : null;
+  return plannedStep({ step, status, findings: [], actions: offered(step, status), checkedAt, ...change });
 }
 
 /** A saved setup. The steps that are not named wait. */
 export function fakeOnboarding(
   accountIdHex: string,
   statuses: Partial<Record<OnboardingStep, OnboardingStatus>> = {},
-  change: Partial<OnboardingSnapshot> = {},
+  change: Partial<FakeSetup> = {},
 ): OnboardingSnapshot {
   const states = steps.map((step) => fakeOnboardingStep(step, statuses[step] ?? "pending"));
-  return {
+  return planned({
     accountIdHex,
     recoveryEpoch: null,
     revision: "1",
@@ -109,7 +111,7 @@ export function fakeOnboarding(
     cancellationPending: false,
     defaultRelays: fakeDefaultRelays(),
     ...change,
-  };
+  });
 }
 
 /** A proposal for a step, as of a revision. */
@@ -132,16 +134,16 @@ export function fakeOnboardingProposal(
   });
 }
 
-export const isComplete = ({ status }: OnboardingStepState): boolean => status === "passed" || status === "skipped";
+export const isComplete = ({ status }: FakeStep): boolean => status === "passed" || status === "skipped";
 
-const isReady = (states: OnboardingStepState[]) => states.every(isComplete);
+const isReady = (states: FakeStep[]) => states.every(isComplete);
 
 /** The steps with one of them changed. */
 export function withStep(
   snapshot: OnboardingSnapshot,
   step: OnboardingStep,
   status: OnboardingStatus,
-  change: Partial<OnboardingStepState> = {},
+  change: Partial<FakeStep> = {},
 ): OnboardingStepState[] {
   return snapshot.steps.map((state) => (state.step === step ? fakeOnboardingStep(step, status, change) : state));
 }
@@ -160,7 +162,8 @@ export function createFakeOnboarding(): FakeOnboardingState {
     for (const follower of followers.get(accountIdHex) ?? []) follower.end();
     followers.delete(accountIdHex);
   };
-  const store = (snapshot: OnboardingSnapshot) => {
+  const store = (setup: FakeSetup) => {
+    const snapshot = planned(setup);
     setups.set(snapshot.accountIdHex, snapshot);
     tell(snapshot.accountIdHex, snapshot);
     return snapshot;

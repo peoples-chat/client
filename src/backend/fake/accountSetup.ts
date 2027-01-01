@@ -18,6 +18,7 @@ import type {
 import { hasCode, unwrap } from "../call";
 import { fail, ok } from "./context";
 import type { FakeOnboardingState } from "./onboarding";
+import { checksStopped, stepToReview } from "./plans";
 import { type FakeSubscriptionState, WINDOW_IN_FLIGHT } from "./subscriptions";
 
 interface Machine {
@@ -69,6 +70,13 @@ const view = (machine: Machine): SetupView => ({
     machine.failure === null &&
     machine.snapshot.ready &&
     !machine.snapshot.cancellationPending,
+  review: stepToReview(machine.snapshot, machine.running !== null, machine.connected),
+  needsCheckAgain:
+    machine.connected &&
+    machine.running === null &&
+    machine.failure === null &&
+    !machine.cancelled &&
+    checksStopped(machine.snapshot),
 });
 
 const isCurrent = (machine: Machine, next: OnboardingSnapshot) =>

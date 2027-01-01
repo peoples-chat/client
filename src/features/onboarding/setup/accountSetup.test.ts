@@ -3,7 +3,15 @@
 // core (setup_tests.rs); here the screen's side of it, against the fake's copy.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandError, OnboardingSnapshot, SetupView } from "../../../backend/backend";
-import { createFakeBackend, type FakeBackend, fakeAccount, fakeOnboarding, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
+import {
+  createFakeBackend,
+  type FakeBackend,
+  type FakeSetup,
+  fakeAccount,
+  fakeOnboarding,
+  fakeOnboardingStep,
+  fakePeople,
+} from "../../../backend/fake";
 import { type AccountSetup, createAccountSetup, isDurablyReady, opensByItself } from "./accountSetup";
 
 const person = fakePeople[0];
@@ -32,7 +40,7 @@ async function connected(snapshot: OnboardingSnapshot, linksDevices = false) {
 
 const statuses = ({ steps }: OnboardingSnapshot) => steps.map(({ status }) => status).join(" ");
 const asksForDevice = { profile: "passed", follows: "passed", relays: "passed", inboxRelays: "passed", singleDevice: "needsInput" } as const;
-const singleDeviceNotice: OnboardingSnapshot["singleDeviceNotice"] = {
+const singleDeviceNotice: FakeSetup["singleDeviceNotice"] = {
   discovery: "noneFound",
   otherPackages: [],
   discoveryComplete: true,
@@ -105,6 +113,8 @@ describe("following a setup", () => {
       failure: null,
       waitsForPerson: false,
       canFinish: false,
+      review: null,
+      needsCheckAgain: false,
     });
     // As numbers: 2^53 is less than what comes after it.
     setup.apply(view("9007199254740993", true));
@@ -147,6 +157,8 @@ describe("following a setup", () => {
       failure: null,
       waitsForPerson: true,
       canFinish: false,
+      review: null,
+      needsCheckAgain: false,
     } satisfies SetupView);
     expect(setup.state()).toMatchObject({ connected: true, connectionFailed: false, failure: null });
   });

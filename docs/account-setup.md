@@ -61,8 +61,12 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   signing in) and, with `linksDevices`, acknowledges the notice about chats on this device. Pass that only where the user
   can link devices after the setup.
 - A `SetupView` has the latest `snapshot`, the `settled` one a running command started from, what is `running`, the
-  `failure`, whether it `waitsForPerson` and whether it `canFinish`. Its `version` counts its changes: show no older one.
-  Whether the updates reach the screen, and the step the user is reviewing, are the screen's.
+  `failure`, whether it `waitsForPerson` and whether it `canFinish`, the step to `review` and whether it `needsCheckAgain`.
+  Its `version` counts its changes: show no older one. Whether the updates reach the screen, and the step the user is
+  reviewing, are the screen's.
+- Show a step as its `check` says, and a step without a form of its own that `failed` with its `lines`, not its raw
+  findings. The profile's screen offers what the snapshot's `profilePlan` says. The notice about this device names the
+  day another installation published with `otherPublishedAt`, when there is one.
 - An approval and an acknowledgement take the `revision` and the `recoveryEpoch` (`null` too) of the snapshot the user saw.
   MDK refuses any other.
 - Show a relay step's lists as the snapshot has them, not the raw addresses: a proposal's `relays` (each once, with

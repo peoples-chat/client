@@ -11,6 +11,7 @@ import { BackendProvider } from "../../../backend/context";
 import {
   createFakeBackend,
   type FakeBackend,
+  type FakeSetup,
   fakeAccount,
   fakeCostlyKey,
   fakeKeyPassword,
@@ -105,7 +106,11 @@ async function resume(setup: OnboardingSnapshot) {
 
 const passed = (...steps: OnboardingStep[]) => Object.fromEntries(steps.map((step) => [step, "passed" as const]));
 
-function waitingFor(step: OnboardingStep, change: Parameters<typeof fakeOnboardingStep>[2] = {}, more: Partial<OnboardingSnapshot> = {}) {
+function waitingFor(
+  step: OnboardingStep,
+  change: Parameters<typeof fakeOnboardingStep>[2] = {},
+  more: Partial<FakeSetup> = {},
+) {
   const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, passed(...before), more);

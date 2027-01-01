@@ -4,23 +4,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp } from "../../../app/context";
 import { useBackendEvent } from "../../../backend/hooks";
-import type { OnboardingStepState } from "../../../backend/backend";
+import type { CheckState, OnboardingStepState } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button, Icon, IconButton, Spinner } from "../../../ui";
 import { useSignIn } from "../context";
 import type { AccountSetup, SetupState } from "./accountSetup";
 import { isDurablyReady, opensByItself } from "./accountSetup";
-import {
-  type CheckState,
-  checkState,
-  checkText,
-  header,
-  needsAttention,
-  needsCheckAgain,
-  rowTitle,
-  stepToReview,
-  visibleSteps,
-} from "./presentation";
+import { checkText, header, rowTitle, visibleSteps } from "./presentation";
 import type { SignInProps } from "./SignInScreen";
 import { SetupStepScreen } from "./SetupStepScreen";
 
@@ -40,8 +30,7 @@ export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { se
     else setup.suspend();
   });
 
-  const review = stepToReview(state.snapshot, state.running !== null, state.connected);
-  const { reviewing } = state;
+  const { review, reviewing } = state;
   // What the screen was about is done, or another check comes before it. While it runs, or while nothing is heard, it stays.
   const reviewEnds =
     reviewing !== null && state.running === null && state.connected && review !== reviewing;
@@ -101,8 +90,8 @@ function Checklist({
 }) {
   const t = useT();
   const { snapshot, running, failure, cancelled, opening } = state;
-  const review = cancelled ? null : stepToReview(snapshot, running !== null, state.connected);
-  const stalled = needsCheckAgain(state);
+  const review = cancelled ? null : state.review;
+  const stalled = state.needsCheckAgain;
   const { title, text } = header(state);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -198,7 +187,7 @@ function CheckRow({
 }) {
   const t = useT();
   const [id] = useState(() => `check-${step.step}`);
-  const state = checkState(step);
+  const state = step.check;
   const content = (
     <>
       <CheckMark state={state} still={still} />
@@ -208,7 +197,7 @@ function CheckRow({
       </span>
     </>
   );
-  if (!onReview || !needsAttention(state)) {
+  if (!onReview) {
     return (
       <div className="ui-row setup-row" data-testid={id} data-state={state}>
         {content}

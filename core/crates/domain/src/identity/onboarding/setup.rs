@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::sync::watch;
 
-use super::types::{OnboardingSnapshot, OnboardingStatus, OnboardingStep};
+use super::{
+    plans,
+    types::{OnboardingSnapshot, OnboardingStatus, OnboardingStep},
+};
 use crate::{
     accounts::{AccountNext, UserProfile},
     error::CommandError,
@@ -175,6 +178,10 @@ pub struct SetupView {
     pub waits_for_person: bool,
     /// Nothing runs and nothing failed, and the setup is ready for good: the chats can be opened.
     pub can_finish: bool,
+    /// The step that waits for the person, once nothing runs: the first unfinished one.
+    pub review: Option<OnboardingStep>,
+    /// The checks stopped before a step that still waits or is being checked, with nothing running or failed.
+    pub needs_check_again: bool,
 }
 redact!(SetupView);
 
@@ -253,6 +260,12 @@ impl Machine {
                 && self.connected
                 && self.failure.is_none()
                 && is_durably_ready(&self.snapshot),
+            review: plans::step_to_review(&self.snapshot, self.running.is_some(), self.connected),
+            needs_check_again: self.connected
+                && self.running.is_none()
+                && self.failure.is_none()
+                && !self.cancelled
+                && plans::checks_stopped(&self.snapshot),
         }
     }
 

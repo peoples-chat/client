@@ -57,6 +57,7 @@ export { type FakeLinkedDeviceChat, fakeLinkCode, fakeLinkedDevice, fakeSignIn }
 export { fakePeople } from "./fixtures";
 export type { Gate } from "../testing/gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
+export type { FakeSetup } from "./plans";
 export { fakeNip46Permissions, fakeRemoteSignerStatus } from "./remoteSigners";
 
 export interface FakeBackend

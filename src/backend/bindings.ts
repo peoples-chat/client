@@ -3516,6 +3516,13 @@ export type ChatStoragePage_Serialize = {
 	nextCursor: ChatStorageCursor | null,
 };
 
+/**  How the checklist shows a step. */
+export type CheckState = "pending" | "checking" | "passed" | "skipped" | 
+/**  It can be skipped. */
+"optionalReview" | "requiredFix" | 
+/**  The notice about this device, to go on past. */
+"acknowledgment";
+
 export type ChooseOutcome = 
 /**  In the order chosen; none when the user cancelled. `failed`: chosen, but not a file that can be read. */
 { type: "chosen"; files: ChosenFile[]; failed: number } | 
@@ -5174,6 +5181,21 @@ export type ExistingDirectConversation = {
 	archived: boolean,
 	/**  Unix seconds. */
 	activitySortAt: number,
+};
+
+/**  What a finding says: its issue, and the relay it is about as plain text. */
+export type FindingLine = FindingLine_Serialize | FindingLine_Deserialize;
+
+/**  What a finding says: its issue, and the relay it is about as plain text. */
+export type FindingLine_Deserialize = {
+	issue: OnboardingIssue,
+	address?: string | null,
+};
+
+/**  What a finding says: its issue, and the relay it is about as plain text. */
+export type FindingLine_Serialize = {
+	issue: OnboardingIssue,
+	address: string | null,
 };
 
 /**  Times are Unix seconds. */
@@ -7991,6 +8013,8 @@ export type OnboardingSingleDeviceNotice_Deserialize = {
 	discoveryComplete: boolean,
 	/**  Unix seconds. */
 	acknowledgedAt?: number | null,
+	/**  When the newest of `other_packages` was published, in unix seconds; none in the future. */
+	otherPublishedAt?: number | null,
 };
 
 /**  Signing in alone brings no chats. What was found of other installations. */
@@ -8000,6 +8024,8 @@ export type OnboardingSingleDeviceNotice_Serialize = {
 	discoveryComplete: boolean,
 	/**  Unix seconds. */
 	acknowledgedAt: number | null,
+	/**  When the newest of `other_packages` was published, in unix seconds; none in the future. */
+	otherPublishedAt: number | null,
 };
 
 /**  The saved setup of an account. MDK keeps it over restarts. */
@@ -8019,6 +8045,8 @@ export type OnboardingSnapshot_Deserialize = {
 	cancellationPending: boolean,
 	/**  What "Use Default Relays" adds, and where existing settings are searched. */
 	defaultRelays: DefaultRelays_Deserialize,
+	/**  What the profile's screen offers. */
+	profilePlan: ProfilePlan_Deserialize,
 };
 
 /**  The saved setup of an account. MDK keeps it over restarts. */
@@ -8035,6 +8063,8 @@ export type OnboardingSnapshot_Serialize = {
 	cancellationPending: boolean,
 	/**  What "Use Default Relays" adds, and where existing settings are searched. */
 	defaultRelays: DefaultRelays_Serialize,
+	/**  What the profile's screen offers. */
+	profilePlan: ProfilePlan_Serialize,
 };
 
 export type OnboardingStatus = "pending" | "checking" | "passed" | "needsInput" | "retryableFailure" | "waitingForSigner" | "skipped";
@@ -8052,6 +8082,12 @@ export type OnboardingStepState_Deserialize = {
 	actions: OnboardingAction[],
 	/**  Unix seconds. */
 	checkedAt?: number | null,
+	/**  How the checklist shows it. */
+	check: CheckState,
+	/**  A step without a form of its own failed: its `lines` say why. */
+	failed: boolean,
+	/**  Its findings as they are told, each once. */
+	lines: FindingLine_Deserialize[],
 };
 
 export type OnboardingStepState_Serialize = {
@@ -8062,6 +8098,12 @@ export type OnboardingStepState_Serialize = {
 	actions: OnboardingAction[],
 	/**  Unix seconds. */
 	checkedAt: number | null,
+	/**  How the checklist shows it. */
+	check: CheckState,
+	/**  A step without a form of its own failed: its `lines` say why. */
+	failed: boolean,
+	/**  Its findings as they are told, each once. */
+	lines: FindingLine_Serialize[],
 };
 
 /**  Why a scope or a subscription was not opened. `Debug` shows codes only. */
@@ -8554,6 +8596,44 @@ export type PreviewReference_Serialize = {
 	reference: string,
 	viewer: LinkTarget_Serialize,
 };
+
+/**  What the profile's screen presses first. */
+export type ProfileAction = "save" | "retry";
+
+/**  What the profile's screen explains, in order. */
+export type ProfileLine = "cannotContinue" | "interrupted" | "review" | "add" | 
+/**  Why the published profile was not read. */
+"timedOut" | "unreachable" | "malformed" | "failed" | "retryOrSkip" | "retry";
+
+/**  What the profile's screen offers. */
+export type ProfilePlan = ProfilePlan_Serialize | ProfilePlan_Deserialize;
+
+/**  What the profile's screen offers. */
+export type ProfilePlan_Deserialize = {
+	/**  What a proposal would publish, to fill the form with. */
+	profile?: UserProfile_Deserialize | null,
+	interrupted: boolean,
+	primary?: ProfileAction | null,
+	canSkip: boolean,
+	canDiscard: boolean,
+	title: ProfileTitle,
+	lines: ProfileLine[],
+};
+
+/**  What the profile's screen offers. */
+export type ProfilePlan_Serialize = {
+	/**  What a proposal would publish, to fill the form with. */
+	profile: UserProfile_Serialize | null,
+	interrupted: boolean,
+	primary: ProfileAction | null,
+	canSkip: boolean,
+	canDiscard: boolean,
+	title: ProfileTitle,
+	lines: ProfileLine[],
+};
+
+/**  What the profile's screen is about. */
+export type ProfileTitle = "interrupted" | "review" | "add" | "notLoaded";
 
 /**  A relay proposed for a relay step, with what it is used for. */
 export type ProposedRelay = ProposedRelay_Serialize | ProposedRelay_Deserialize;
@@ -9983,6 +10063,10 @@ export type SetupView_Deserialize = {
 	waitsForPerson: boolean,
 	/**  Nothing runs and nothing failed, and the setup is ready for good: the chats can be opened. */
 	canFinish: boolean,
+	/**  The step that waits for the person, once nothing runs: the first unfinished one. */
+	review?: OnboardingStep | null,
+	/**  The checks stopped before a step that still waits or is being checked, with nothing running or failed. */
+	needsCheckAgain: boolean,
 };
 
 /**  The setup as its screens show it. */
@@ -10008,6 +10092,10 @@ export type SetupView_Serialize = {
 	waitsForPerson: boolean,
 	/**  Nothing runs and nothing failed, and the setup is ready for good: the chats can be opened. */
 	canFinish: boolean,
+	/**  The step that waits for the person, once nothing runs: the first unfinished one. */
+	review: OnboardingStep | null,
+	/**  The checks stopped before a step that still waits or is being checked, with nothing running or failed. */
+	needsCheckAgain: boolean,
 };
 
 /**  What the system offers here. */

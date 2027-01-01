@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::onboarding::{OnboardingStepState, relays::default_relays};
+use crate::onboarding::{OnboardingStepState, plans, relays::default_relays};
 
 const STEPS: [OnboardingStep; 6] = [
     OnboardingStep::Profile,
@@ -24,16 +24,22 @@ fn snapshot(revision: u64, at: Option<(OnboardingStep, OnboardingStatus)>) -> On
     let steps = STEPS
         .iter()
         .enumerate()
-        .map(|(index, step)| OnboardingStepState {
-            step: *step,
-            status: match index.cmp(&current) {
+        .map(|(index, step)| {
+            let status = match index.cmp(&current) {
                 std::cmp::Ordering::Less => OnboardingStatus::Passed,
                 std::cmp::Ordering::Equal => at.expect("a step").1,
                 std::cmp::Ordering::Greater => OnboardingStatus::Pending,
-            },
-            findings: Vec::new(),
-            actions: Vec::new(),
-            checked_at: None,
+            };
+            OnboardingStepState {
+                step: *step,
+                status,
+                findings: Vec::new(),
+                actions: Vec::new(),
+                checked_at: None,
+                check: plans::CheckState::of(*step, status, &[]),
+                failed: plans::failed(*step, status),
+                lines: Vec::new(),
+            }
         })
         .collect();
     OnboardingSnapshot {
@@ -46,6 +52,7 @@ fn snapshot(revision: u64, at: Option<(OnboardingStep, OnboardingStatus)>) -> On
         single_device_notice: None,
         cancellation_pending: false,
         default_relays: default_relays(),
+        profile_plan: plans::profile_plan(None, None),
     }
 }
 
@@ -291,6 +298,30 @@ fn the_checks_that_stopped_wait_for_the_person() {
     assert!(setup.view().waits_for_person);
     let (setup, _) = followed(checking(2));
     assert!(setup.view().waits_for_person, "nothing runs them any more");
+}
+
+#[test]
+fn the_step_to_review_and_the_checks_to_run_again_are_told_while_nothing_runs() {
+    let (setup, session) = followed(to_review(2));
+    let view = setup.view();
+    assert_eq!(view.review, Some(OnboardingStep::Relays));
+    assert!(!view.needs_check_again);
+    setup.take(SetupRunning::Advance);
+    assert_eq!(setup.view().review, None, "something runs");
+    setup.finished(session, None);
+
+    let (setup, session) = followed(checking(2));
+    let view = setup.view();
+    assert!(view.needs_check_again && view.review.is_none());
+    setup.take(SetupRunning::Advance);
+    assert!(!setup.view().needs_check_again, "the checks run");
+    setup.finished(session, Some(SetupFailure::Operation));
+    assert!(!setup.view().needs_check_again, "they failed");
+    setup.take(SetupRunning::Advance);
+    setup.finished(session, None);
+    assert!(setup.view().needs_check_again);
+    setup.suspended(session);
+    assert!(!setup.view().needs_check_again, "nothing is heard");
 }
 
 #[test]
