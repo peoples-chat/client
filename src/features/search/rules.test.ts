@@ -148,12 +148,7 @@ describe("the kinds of shared media", () => {
     entry("a", "audio", 8),
     entry("f", "file", 7),
     entry("r", "rejected", 6, { attachment: { type: "rejected", attachmentIndex: 0, rejection: { kind: "missingField", detail: "" } } }),
-    entry("e", "image", 5, { role: "inlineEmoji" }),
   ]);
-
-  it("leave out the pictures of custom emoji", () => {
-    expect(items.map(({ id }) => id)).toEqual(["p:0", "v:0", "a:0", "f:0", "r:0"]);
-  });
 
   it("are pictures and videos, voice, and the rest as files, rejected ones too", () => {
     expect(visualItems(items).map(({ id }) => id)).toEqual(["p:0", "v:0"]);

@@ -654,9 +654,10 @@ export const commands = {
 	/**  Follows the same: a changed state at once, progress four times a second at most. Closing it stops no download. */
 	openAttachmentTransfers: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AttachmentTransferSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_attachment_transfers", { scopeId, groupIdHex, targets, channel }, options)),
 	/**
-	 *  A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Filter by category
-	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded. Without those of messages the
-	 *  account does not see: deleted for itself, or of somebody it blocked.
+	 *  A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Without the pictures
+	 *  of custom emoji, which belong in their messages, and without those of messages the account does not see: deleted for
+	 *  itself, or of somebody it blocked. A page left empty so is read past, 20 at most: an empty one is not the end while
+	 *  `hasMore`. Filter by category within a page. Nothing is downloaded.
 	 */
 	attachmentHistoryPage: (scopeId: U64Text, groupIdHex: string, limit: number, cursor: U64Text | null, options?: InvokeOptions) => typedError<AttachmentPageRead_Serialize, OpenError>(__TAURI_INVOKE("attachment_history_page", { scopeId, groupIdHex, limit, cursor }, options)),
 	/**  Whether a chat's attachments changed since a version. Compare with the one of the first page that is shown. */

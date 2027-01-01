@@ -62,8 +62,8 @@ From White Noise Mac (`ConversationSearch*`, `SidebarGlobalSearch*`, `WorkspaceS
   account's nickname for them, the name known of them here (a profile's, or this device's label for one of its own
   accounts), or the start and end of the key. ↓ and ↑ choose a result, Return opens it. A query of only signs has no
   words and shows nothing.
-- Shared media: pages of 100, the pictures of custom emoji left out, and up to 20 pages read past when a page holds only
-  those. Every 2 seconds the library asks what changed: something added offers Refresh, something gone starts again.
+- Shared media: pages of 100, the pictures of custom emoji left out by Rust, which reads up to 20 pages past when a page
+  holds only those. Every 2 seconds the library asks what changed: something added offers Refresh, something gone starts again.
   Pictures by month as MDK orders them. A tile asks for its picture only while it is on the screen, and again when what may
   be downloaded by itself changes; at most 50 MiB, kept drawn at 120 points (`media/thumbnail.ts`). Voice messages, files (and rejected attachments) and links lead to their
   message. Links come from the newest 2000 messages, which it says when there are more; a link opens after a question,

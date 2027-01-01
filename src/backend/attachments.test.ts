@@ -9,7 +9,6 @@ import {
   AttachmentReadError,
   acquireAttachment,
   failureOffersRetry,
-  galleryEntries,
   keptAttachment,
   reportConnectivity,
   tapDemand,
@@ -300,7 +299,7 @@ describe("the history", () => {
     expect((await data(commands.attachmentHistoryVersion(scopeId, ana, "999"))).change).toBe("restartRequired");
   });
 
-  it("leaves custom emoji out of a gallery", async () => {
+  it("leaves custom emoji out, and reads past pages of only those, 20 at most", async () => {
     const { backend, scopeId, message } = await open(accepted(3, "image/png"));
     const locator = "https://media.example/wave";
     const tags = [{ values: ["emoji", "wave", locator] }];
@@ -309,13 +308,16 @@ describe("the history", () => {
     }
     const first = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 100, null));
     if (first.type !== "page") throw new Error(first.type);
-    expect(first.entries.some(({ role }) => role === "inlineEmoji")).toBe(true);
-    expect(galleryEntries(first.entries)).toEqual([]);
-    const second = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 100, first.nextCursor));
-    if (second.type !== "page") throw new Error(second.type);
-    expect(galleryEntries(second.entries).map(({ messageIdHex, attachment }) => [messageIdHex, attachment.attachmentIndex])).toEqual([
-      [message, 3],
+    expect(first.entries.map(({ messageIdHex, attachment, role }) => [messageIdHex, attachment.attachmentIndex, role])).toEqual([
+      [message, 3, "shared"],
     ]);
+    expect(first.hasMore).toBe(false);
+    const few = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 5, null));
+    if (few.type !== "page") throw new Error(few.type);
+    // 21 pages of five were read: 105 of the 120.
+    expect(few).toMatchObject({ entries: [], hasMore: true });
+    const rest = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 5, few.nextCursor));
+    expect(rest).toMatchObject({ type: "page", entries: [{ messageIdHex: message }], hasMore: false });
   });
 });
 

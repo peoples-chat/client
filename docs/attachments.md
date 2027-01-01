@@ -103,8 +103,8 @@ gets the focus.
 
 ## History
 
-- `role: "inlineEmoji"` is a custom emoji's picture: not for a gallery (`galleryEntries`). A page can have nothing for a gallery
-  while `hasMore`.
+- A page has no custom emoji's pictures (`role: "inlineEmoji"`), which are not for a gallery, and nothing of messages the
+  account does not see. A page left empty so is read past, 20 at most: it can still be empty while `hasMore`.
 - The versions and cursors are numbers; MDK's own stay in Rust, the last 256 of each. They end with the runtime and the scope.
 - Keep the first page's version. `additions`: what is loaded is right. `restartRequired`: drop it, and start from the newest.
   `cursorMismatch`: the cursor is of another chat or an earlier runtime; the same.

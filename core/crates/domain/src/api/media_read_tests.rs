@@ -823,6 +823,10 @@ async fn the_history_is_paged_and_says_what_changed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
     let (server, kit) = MediaServer::kit().await;
+    kit.attach_own(&server, vec![file("image/png", b"shared".to_vec())])
+        .await;
+    // Older than the emoji by a second: within one, MDK orders by the ids.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
     kit.send("hello").await;
     let (_, _, screen) = kit.open_live(latest(), 50).await;
     let target = screen.order().last().expect("a message").clone();
@@ -884,10 +888,44 @@ async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
     assert_eq!(picture["messageIdHex"], reacted.message_ids[0]);
     kit.until_state(&target_of(&picture), "ready").await;
 
-    let page = kit.attachments(10, None).await;
+    // The pages have no custom emoji: those of the two newest messages are read past.
+    let page = kit.attachments(1, None).await;
     let entries = page["entries"].as_array().expect("entries");
-    assert!(!entries.is_empty());
-    assert!(entries.iter().all(|entry| entry["role"] == "inlineEmoji"));
+    assert_eq!(entries.len(), 1, "{page}");
+    assert_eq!(entries[0]["role"], "shared");
+    assert_eq!(entries[0]["category"], "image");
+    assert_eq!(page["hasMore"], false);
+
+    // 21 pages are read at most: after 22 of them the answer is empty, and the next one goes on.
+    let lease = kit.owner.lease().expect("lease");
+    for index in 0..20_u8 {
+        let request = MediaUploadRequest {
+            attachments: vec![file("image/png", vec![index])],
+            caption: None,
+            send: false,
+            blossom_server: Some(server.url.clone()),
+            message_tags: vec![],
+        };
+        let uploaded = lease.runtime.upload_media(account, &kit.group, request);
+        let reference = uploaded.await.expect("uploaded").attachments[0]
+            .reference
+            .clone();
+        let sent = lease.runtime.send_tagged_media(
+            account,
+            &kit.group,
+            vec![reference.clone()],
+            Some(":grin:".to_owned()),
+            emoji("grin", &reference),
+        );
+        sent.await.expect("sent");
+    }
+    drop(lease);
+    let empty = kit.attachments(1, None).await;
+    assert_eq!(empty["entries"], json!([]), "{empty}");
+    assert_eq!(empty["hasMore"], true);
+    let cursor: U64Text = serde_json::from_value(empty["nextCursor"].clone()).expect("a cursor");
+    let next = kit.attachments(1, Some(cursor)).await;
+    assert_eq!(next["entries"][0]["role"], "shared", "{next}");
     kit.owner.shut_down().await;
 }
 

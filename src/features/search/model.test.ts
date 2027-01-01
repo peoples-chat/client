@@ -3,7 +3,6 @@
 // whitenoise-ios/whitenoise-iosTests (SharedMediaLibraryViewModel and AttachmentHistoryPager tests), with the fake back end
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  AttachmentEntry,
   AttachmentPageRead,
   Commands,
   MediaAttachmentReference,
@@ -312,26 +311,6 @@ describe("the shared media library", () => {
     expect(library.state().items.length).toBe(HISTORY_PAGE_LIMIT + 5);
     expect(library.state().hasMore).toBe(false);
     expect(backend.calls("attachmentHistoryPage").map(([, , limit]) => limit)).toEqual([100, 100]);
-  });
-
-  it("reads past pages of custom emoji only, 20 at most", async () => {
-    const emojiPage = (index: number): AttachmentPageRead => ({
-      type: "page",
-      entries: [{ role: "inlineEmoji", category: "image", messageIdHex: `${index}`, attachment: { attachmentIndex: 0 } } as AttachmentEntry],
-      version: "1",
-      nextCursor: `${index + 1}`,
-      hasMore: true,
-    });
-    let reads = 0;
-    const attachmentHistoryPage: Commands["attachmentHistoryPage"] = async () => {
-      reads += 1;
-      return { status: "ok", data: emojiPage(reads) } as OpenCommandResult<AttachmentPageRead>;
-    };
-    const { backend, scopeId } = await scoped({ attachmentHistoryPage });
-    const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
-    await library.load();
-    expect(reads).toBe(21);
-    expect(library.state()).toMatchObject({ didLoad: true, items: [], hasMore: true });
   });
 
   it("starts from the newest once more when the collection changed under it, and fails the second time", async () => {

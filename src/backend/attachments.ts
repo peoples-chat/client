@@ -3,7 +3,7 @@
 // whitenoise-mac/whitenoise-mac/Features/Attachments/AttachmentViewModel.swift (needsRearmToDownload)
 // What screens do with attachments: asking for one and waiting for it, which the core does (media/read/acquire.rs), and
 // its address.
-import type { AttachmentDemand, AttachmentEntry, AttachmentLocalTarget, Backend } from "./backend";
+import type { AttachmentDemand, AttachmentLocalTarget, Backend } from "./backend";
 import { unwrap } from "./call";
 
 /**
@@ -123,10 +123,6 @@ export async function attachmentBytes(url: string, limit: number, signal?: Abort
   if (bytes.length > limit) throw new AttachmentReadError("previewLimitExceeded", bytes.length);
   return bytes;
 }
-
-/** Without the pictures of custom emoji, which belong in their messages. */
-export const galleryEntries = (entries: AttachmentEntry[]): AttachmentEntry[] =>
-  entries.filter((entry) => entry.role === "shared");
 
 /** Tells the back end whether there is a connection, now and when that changes. Nothing downloads automatically before. */
 export function reportConnectivity(backend: Backend): () => void {

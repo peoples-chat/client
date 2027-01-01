@@ -34,6 +34,8 @@ import { withheldOf } from "../withheld";
 
 const MOST_TARGETS = 64;
 const MOST_ENTRIES = 100;
+/** Pages left empty that one read of the attachments reads past. */
+const MAX_EMPTY_PAGES = 20;
 
 const defaults: MediaAutoDownloadLevels = {
   image: "wifiAndCellular",
@@ -425,19 +427,28 @@ export const media_read = ((context: FakeContext) => {
         const all = entriesOf(accountIdHex, group);
         const ids = all.map(idOf);
         if (from && changeSince(from.entries, ids) === "restartRequired") return ok({ type: "restartRequired" });
-        const start = from ? ids.indexOf(from.after) + 1 : 0;
-        const read = all.slice(start, start + limit);
-        const last = read.at(-1);
-        // Without those of messages the account does not see, as the core: a page can be empty while there is more.
+        // Without custom emoji and those of messages the account does not see, as the core: a page left empty is read
+        // past, 20 at most, and can be empty while there is more.
         const withheld = withheldOf(context.kept.hidden, context.safety, accountIdHex);
-        const entries = read.filter((entry) => !withheld.hides(group, entry.messageIdHex, entry.sender));
-        const baseline = { generation, chat, entries: ids };
-        const version = newHandle();
-        versions.set(version, baseline);
-        const hasMore = last !== undefined && start + limit < all.length;
-        const nextCursor = hasMore ? newHandle() : null;
-        if (nextCursor !== null && last) cursors.set(nextCursor, { ...baseline, after: idOf(last) });
-        return ok({ type: "page", entries, version, nextCursor, hasMore });
+        const shown = (entry: AttachmentEntry) =>
+          entry.role === "shared" && !withheld.hides(group, entry.messageIdHex, entry.sender);
+        let start = from ? ids.indexOf(from.after) + 1 : 0;
+        for (let hop = 0; ; hop += 1) {
+          const read = all.slice(start, start + limit);
+          const last = read.at(-1);
+          const entries = read.filter(shown);
+          const hasMore = last !== undefined && start + limit < all.length;
+          if (entries.length === 0 && hasMore && hop < MAX_EMPTY_PAGES) {
+            start += limit;
+            continue;
+          }
+          const baseline = { generation, chat, entries: ids };
+          const version = newHandle();
+          versions.set(version, baseline);
+          const nextCursor = hasMore ? newHandle() : null;
+          if (nextCursor !== null && last) cursors.set(nextCursor, { ...baseline, after: idOf(last) });
+          return ok({ type: "page", entries, version, nextCursor, hasMore });
+        }
       });
     },
 

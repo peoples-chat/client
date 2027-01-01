@@ -17,9 +17,8 @@ export function windowItems(messages: readonly ConversationMessage[]): MediaItem
   });
 }
 
-/** Newest first, as the history is read. An album can be in two pages. */
+/** Newest first, as the history is read. An album can be in two pages. The core leaves out custom emoji. */
 export function historyItem(entry: AttachmentEntry): MediaItem | null {
-  if (entry.role !== "shared") return null;
   const slot = slotOf(entry, entry.attachment);
   return slot.type === "item" && slot.item.target && isGalleryItem(slot.item) ? slot.item : null;
 }

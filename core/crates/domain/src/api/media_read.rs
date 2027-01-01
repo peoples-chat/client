@@ -21,6 +21,7 @@ use crate::{
             acquire::{self, Asked, Downloads, Follow},
             auto_download::MediaNetwork,
             document, handoff,
+            history::AttachmentRole,
             policy::Limits,
             serve,
             transfers::{AttachmentTransferStatus, TransferSource},
@@ -85,9 +86,10 @@ crate::api! { $ media_read as media_read_api;
         targets: Vec<AttachmentLocalTarget>, channel: Sink<AttachmentTransferSnapshot>)
         -> Result<OpenedSubscription<AttachmentTransferSnapshot>, OpenError>;
 
-    /// A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Filter by category
-    /// within a page: an empty one is not the end while `hasMore`. Nothing is downloaded. Without those of messages the
-    /// account does not see: deleted for itself, or of somebody it blocked.
+    /// A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Without the pictures
+    /// of custom emoji, which belong in their messages, and without those of messages the account does not see: deleted for
+    /// itself, or of somebody it blocked. A page left empty so is read past, 20 at most: an empty one is not the end while
+    /// `hasMore`. Filter by category within a page. Nothing is downloaded.
     async fn attachment_history_page(core, scope_id: U64Text, group_id_hex: String, limit: u32, cursor: Option<U64Text>)
         -> Result<AttachmentPageRead, OpenError>;
 
@@ -385,6 +387,9 @@ pub async fn open_attachment_transfers(
     )
 }
 
+/// Pages left empty that one read of the attachments reads past.
+const MAX_EMPTY_PAGES: usize = 20;
+
 pub async fn attachment_history_page(
     core: &Core,
     scope_id: U64Text,
@@ -394,10 +399,17 @@ pub async fn attachment_history_page(
 ) -> Result<AttachmentPageRead, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let scope = core.session().scope(scope_id.into())?;
+    let owner = scope.account().account_id_hex.clone();
+    let folder = core.runtime().host().app_data().map(Path::to_path_buf);
+    let withheld = local(core.runtime(), &scope, move |open, account| {
+        Withheld::read(&open.runtime, account, folder.as_deref(), &owner)
+    })
+    .await?;
+    let chat = hex::encode(group.as_slice());
     let lease = core.runtime().lease()?;
     let generation = core.runtime().state().generation;
     let history = &scope.attachments().history;
-    let cursor = match cursor {
+    let mut cursor = match cursor {
         None => None,
         Some(id) => match history.cursor(generation, id) {
             Some(cursor) => Some(cursor),
@@ -405,22 +417,30 @@ pub async fn attachment_history_page(
         },
     };
     let account = &scope.account().account_ref;
-    let page = lease
-        .runtime
-        .attachment_history_page(account, &group, limit as usize, cursor);
-    let mut read = history.page(generation, page.await?);
-    drop(lease);
-    if let AttachmentPageRead::Page { entries, .. } = &mut read {
-        let owner = scope.account().account_id_hex.clone();
-        let folder = core.runtime().host().app_data().map(Path::to_path_buf);
-        let withheld = local(core.runtime(), &scope, move |open, account| {
-            Withheld::read(&open.runtime, account, folder.as_deref(), &owner)
-        })
-        .await?;
-        let chat = hex::encode(group.as_slice());
-        entries.retain(|entry| !withheld.hides(&chat, &entry.message_id_hex, &entry.sender));
+    for hop in 0..=MAX_EMPTY_PAGES {
+        let page = lease
+            .runtime
+            .attachment_history_page(account, &group, limit as usize, cursor);
+        let mut read = history.page(generation, page.await?);
+        let AttachmentPageRead::Page {
+            entries,
+            next_cursor,
+            ..
+        } = &mut read
+        else {
+            return Ok(read);
+        };
+        entries.retain(|entry| {
+            entry.role == AttachmentRole::Shared
+                && !withheld.hides(&chat, &entry.message_id_hex, &entry.sender)
+        });
+        let next = next_cursor.and_then(|id| history.cursor(generation, id));
+        if !entries.is_empty() || next.is_none() || hop == MAX_EMPTY_PAGES {
+            return Ok(read);
+        }
+        cursor = next;
     }
-    Ok(read)
+    unreachable!("the last hop answers")
 }
 
 pub async fn attachment_history_version(

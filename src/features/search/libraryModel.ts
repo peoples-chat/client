@@ -3,14 +3,11 @@
 // and whitenoise-ios/whitenoise-ios/Conversation/AttachmentHistoryPager.swift
 // The attachments of a chat, page by page from the newest, and the links of its messages. A page and where the next one
 // starts are kept together once the screen took the page.
-import type { AttachmentEntry, Backend } from "../../backend/backend";
-import { galleryEntries } from "../../backend/attachments";
+import type { Backend } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { itemsOf, type LinkItem, type SharedMediaItem } from "./sharedMedia";
 
 export const HISTORY_PAGE_LIMIT = 100;
-/** Pages read past while each holds only custom emoji, so that a long run of them leaves the gallery not empty. */
-export const MAX_FILTERED_PAGE_HOPS = 20;
 /** How often an open library asks whether something was added. */
 export const VERSION_POLL_MS = 2000;
 
@@ -126,23 +123,16 @@ export function createSharedMediaLibrary(backend: Backend, scopeId: string, grou
       const isCurrent = () => !disposed && generation === mine;
       set({ loading: true, loadError: false });
       try {
-        let hops = 0;
-        for (;;) {
-          const { entries, next }: { entries: AttachmentEntry[]; next: Pager } = await readNext(pager, isCurrent);
-          pager = next;
-          if (galleryEntries(entries).length === 0 && next.canLoadMore && hops < MAX_FILTERED_PAGE_HOPS) {
-            hops += 1;
-            continue;
-          }
-          const ids = new Set(state.items.map(({ id }) => id));
-          const added = itemsOf(entries).filter(({ id }) => {
-            if (ids.has(id)) return false;
-            ids.add(id);
-            return true;
-          });
-          set({ items: [...state.items, ...added], didLoad: true, hasMore: next.canLoadMore });
-          break;
-        }
+        // The core reads past pages of custom emoji only.
+        const { entries, next } = await readNext(pager, isCurrent);
+        pager = next;
+        const ids = new Set(state.items.map(({ id }) => id));
+        const added = itemsOf(entries).filter(({ id }) => {
+          if (ids.has(id)) return false;
+          ids.add(id);
+          return true;
+        });
+        set({ items: [...state.items, ...added], didLoad: true, hasMore: next.canLoadMore });
       } catch (error) {
         if (error instanceof Stale || !isCurrent()) return;
         set({ loadError: true });

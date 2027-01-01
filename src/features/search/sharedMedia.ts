@@ -3,7 +3,6 @@
 // whitenoise-ios/whitenoise-ios/Group/GroupSharedMediaSection.swift (GroupSharedMediaPresentation)
 // What the shared media library shows: the attachments by kind, the pictures by month, and the links of the messages.
 import type { AttachmentEntry, SharedLink } from "../../backend/backend";
-import { galleryEntries } from "../../backend/attachments";
 import type { Translate } from "../../i18n";
 import { textRun } from "../conversation/messages/sanitize";
 
@@ -23,9 +22,9 @@ export interface SharedMediaItem {
   mediaType: string;
 }
 
-/** Without the pictures of custom emoji, each attachment once. */
+/** Each attachment once. The core leaves out the pictures of custom emoji. */
 export function itemsOf(entries: AttachmentEntry[]): SharedMediaItem[] {
-  return galleryEntries(entries).map((entry) => {
+  return entries.map((entry) => {
     const { attachment } = entry;
     const reference = attachment.type === "accepted" ? attachment.reference : null;
     return {
