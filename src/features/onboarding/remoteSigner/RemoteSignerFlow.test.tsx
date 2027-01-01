@@ -12,7 +12,6 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakeNip46Permissions } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
 import { backendAccounts } from "../setup/fakeSource";
 import { createSignIn } from "../setup/signIn";
@@ -45,7 +44,7 @@ function show() {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <SignInProvider signIn={signIn}>
             <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
           </SignInProvider>

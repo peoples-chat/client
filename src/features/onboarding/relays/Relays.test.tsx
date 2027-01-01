@@ -19,7 +19,6 @@ import {
   ok,
 } from "../../../backend/fake";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding } from "../Onboarding";
 import { accountRelays, inboxRelays } from "../../../backend/fake/relays";
 import { backendAccounts } from "../setup/fakeSource";
@@ -65,7 +64,7 @@ async function review(setup: OnboardingSnapshot) {
   backend.setAccounts([fakeAccount(id, person?.npub ?? "", "Ava Lind")]);
   backend.setOnboarding(id, setup);
   const signIn = createSignIn({ backend });
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} /> };
   render(
     <BackendProvider backend={backend}>
@@ -450,7 +449,8 @@ describe("a search on another relay", () => {
     await review(notFound);
     await press("relay-discovery");
     enter("discovery-url", "wss://mine.example");
-    const [subscription] = backend.openSubscriptions();
+    // The setup's, the newest: the sign-up's is open from the start.
+    const subscription = backend.openSubscriptions().at(-1);
     act(() => backend.failSubscription(subscription?.subId ?? "", { code: "StorageBusy", details: "" }));
     expect(screen.queryByTestId("search-relay")).toBeNull();
     await press("setup-retry");

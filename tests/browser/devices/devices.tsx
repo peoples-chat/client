@@ -40,7 +40,6 @@ import {
   type ImportedRow,
 } from "../../../src/features/devices/ImportedHistory";
 import { deviceLinksOf } from "../../../src/features/devices/useDeviceLinks";
-import { createIdentityService } from "../../../src/features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
@@ -232,7 +231,7 @@ function Seeded() {
 }
 
 // As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.
-const signUp = createSignUp({ service: createIdentityService(backend) });
+const signUp = createSignUp({ backend });
 const signIn = createSignIn({ backend, linksDevices: true });
 
 createRoot(document.getElementById("root") as HTMLElement).render(

@@ -12,7 +12,6 @@ import { setLanguage } from "../../../i18n";
 import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
 import { SignUpProvider } from "../../onboarding/context";
-import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { backendAccounts } from "../account/rules";
 
@@ -28,7 +27,7 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>
@@ -735,7 +734,7 @@ describe("diagnostics", () => {
       render(
         <StrictMode>
           <BackendProvider backend={backend}>
-            <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+            <SignUpProvider signUp={createSignUp({ backend })}>
               <App accounts={backendAccounts(backend)} />
             </SignUpProvider>
           </BackendProvider>

@@ -9,7 +9,6 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
 
@@ -36,7 +35,7 @@ function open(phone: ReturnType<typeof fakePhone> | null, overrides: Partial<Com
   const backend = createFakeBackend(overrides, { phone, computer: "macos", ...(!chats && { seedChats: () => [] }) });
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+      <SignUpProvider signUp={createSignUp({ backend })}>
         <App accounts={backendAccounts(backend)} />
       </SignUpProvider>
     </BackendProvider>,

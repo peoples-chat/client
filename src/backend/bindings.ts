@@ -1084,6 +1084,20 @@ export const commands = {
 	requestPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("request_push_token", undefined, options)),
 	/**  Forgets the token and waits for a new one, ten seconds at most. */
 	refreshPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("refresh_push_token", undefined, options)),
+	/**  Follows the sign-up. It belongs to no account, so it outlives a switch. */
+	openSignUp: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<SignUpView_Serialize>, OpenError>(__TAURI_INVOKE("open_sign_up", { channel }, options)),
+	/**
+	 *  Reads what an earlier run of the app left, with the accounts there are: once. Fails only when the runtime cannot
+	 *  answer yet; ask again then. The view's `held` account is not to be used until the sign-up is finished.
+	 */
+	restoreSignUp: (options?: InvokeOptions) => typedError<SignUpView_Serialize, OpenError>(__TAURI_INVOKE("restore_sign_up", undefined, options)),
+	/**
+	 *  Sends the sign-up one command. A submission answers once it finished, failed or was cancelled, with the account to
+	 *  open the app with; `Entered` says how that went.
+	 */
+	sendSignUp: (command: SignUpCommand_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SignUpAnswer_Serialize>("send_sign_up", { command }, options),
+	/**  The photo the sign-up's view stands for with its `photo`. */
+	signUpPhoto: (options?: InvokeOptions) => __TAURI_INVOKE<ProfilePhoto | null>("sign_up_photo", undefined, options),
 	/**
 	 *  What the text of the key form is: a private key, its password-protected copy, a link to a remote signer, or none
 	 *  of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
@@ -5162,6 +5176,11 @@ export type EmojiSkip_Serialize = {
 
 export type EncryptedMediaVersion = "v1" | "v2";
 
+export type EnteredAccount = {
+	accountRef: string,
+	accountIdHex: string,
+};
+
 /**  Unix milliseconds. JavaScript counts them exactly. */
 export type EpochMs = number;
 
@@ -8614,6 +8633,14 @@ export type ProfileLine = "cannotContinue" | "interrupted" | "review" | "add" |
 /**  Why the published profile was not read. */
 "timedOut" | "unreachable" | "malformed" | "failed" | "retryOrSkip" | "retry";
 
+/**  A photo ready to be uploaded. */
+export type ProfilePhoto = {
+	/**  Base64. */
+	data: string,
+	mediaType: string,
+	dim: string,
+};
+
 /**  What the profile's screen offers. */
 export type ProfilePlan = ProfilePlan_Serialize | ProfilePlan_Deserialize;
 
@@ -10459,6 +10486,169 @@ export type SignOutOutcome_Serialize = {
 	keyPackagesDeleted: number,
 	keyPackageFailures: RelayFailure[],
 	localCleanup: LocalCleanupReport_Serialize,
+};
+
+/**  What a command did. */
+export type SignUpAnswer = SignUpAnswer_Serialize | SignUpAnswer_Deserialize;
+
+/**  What a command did. */
+export type SignUpAnswer_Deserialize = {
+	done: boolean,
+	/**  The account to open the app with, after a submission. */
+	enter?: EnteredAccount | null,
+	view: SignUpView_Deserialize,
+};
+
+/**  What a command did. */
+export type SignUpAnswer_Serialize = {
+	done: boolean,
+	/**  The account to open the app with, after a submission. */
+	enter: EnteredAccount | null,
+	view: SignUpView_Serialize,
+};
+
+/**  What the screen asks of the sign-up. */
+export type SignUpCommand = SignUpCommand_Serialize | SignUpCommand_Deserialize;
+
+/**  What the screen asks of the sign-up. */
+export type SignUpCommand_Deserialize = 
+/**  Before the form is shown: finishes a start-over the user agreed to, and writes what is kept. */
+{ type: "prepare" } | 
+/**  After it. A form that was not submitted is gone. */
+{ type: "close" } | { type: "edit"; displayName: string } | 
+/**  None removes it. Not done, and the one before kept, when it cannot be written. */
+{ type: "setPhoto"; photo?: ProfilePhoto | null } | 
+/**  Done with the account to open the app with, which `Entered` answers. */
+{ type: "submit" } | 
+/**  What runs stops where it is: the screen is gone, or the runtime closes. */
+{ type: "cancel" } | 
+/**  The app was opened with the account, or could not be. */
+{ type: "entered"; entered: boolean } | 
+/**  Removes the unfinished account from this device and empties the form. */
+{ type: "startOver" } | 
+/**  Only the form of a journal that could not be restored: which account is whose is not known. */
+{ type: "discard" } | 
+/**  Reads the journal again. */
+{ type: "retryRestoration" } | 
+/**  Writes the edits now. */
+{ type: "save" } | 
+/**  A newer one replaces it. */
+{ type: "holdInvite"; invite: SignUpInvite } | 
+/**  Its chat was opened, with whichever profile. */
+{ type: "dropInvite" };
+
+/**  What the screen asks of the sign-up. */
+export type SignUpCommand_Serialize = 
+/**  Before the form is shown: finishes a start-over the user agreed to, and writes what is kept. */
+{ type: "prepare" } | 
+/**  After it. A form that was not submitted is gone. */
+{ type: "close" } | { type: "edit"; displayName: string } | 
+/**  None removes it. Not done, and the one before kept, when it cannot be written. */
+{ type: "setPhoto"; photo: ProfilePhoto | null } | 
+/**  Done with the account to open the app with, which `Entered` answers. */
+{ type: "submit" } | 
+/**  What runs stops where it is: the screen is gone, or the runtime closes. */
+{ type: "cancel" } | 
+/**  The app was opened with the account, or could not be. */
+{ type: "entered"; entered: boolean } | 
+/**  Removes the unfinished account from this device and empties the form. */
+{ type: "startOver" } | 
+/**  Only the form of a journal that could not be restored: which account is whose is not known. */
+{ type: "discard" } | 
+/**  Reads the journal again. */
+{ type: "retryRestoration" } | 
+/**  Writes the edits now. */
+{ type: "save" } | 
+/**  A newer one replaces it. */
+{ type: "holdInvite"; invite: SignUpInvite } | 
+/**  Its chat was opened, with whichever profile. */
+{ type: "dropInvite" };
+
+export type SignUpFailure = "creation" | "setup" | "photoUpload" | "profile" | "draftStorage" | "restore" | "restart" | 
+/**  Every relay refused it for its size; the same again fails again. */
+"tooLarge";
+
+/**  The one-time invite link opened before there was a profile: the sign-up leads to the inviter's chat. */
+export type SignUpInvite = {
+	npub: string,
+	token: string,
+};
+
+export type SignUpPhase = "editing" | "creating" | "creationFailed" | "finishingSetup" | "setupFailed" | "uploadingPhoto" | "savingProfile" | "profileSaveFailed";
+
+/**  The sign-up as its screen shows it. */
+export type SignUpView = SignUpView_Serialize | SignUpView_Deserialize;
+
+/**  The sign-up as its screen shows it. */
+export type SignUpView_Deserialize = {
+	/**  Counts the changes: show no older one. */
+	version: U64Text,
+	/**  Changes when the form starts afresh: failures before it are not the new form's. */
+	form: U64Text,
+	/**  What was entered, as the journal has it: the field starts with it. */
+	displayName: string,
+	hasValidName: boolean,
+	/**  Changes with the photo, which `signUpPhoto` reads. None without one. */
+	photo?: U64Text | null,
+	phase: SignUpPhase,
+	failure?: SignUpFailure | null,
+	/**  Changes with every failure, also when the same one comes again. */
+	failures: number,
+	/**  Whether Try again is offered for the failure. */
+	offersRetry: boolean,
+	finished: boolean,
+	resetting: boolean,
+	/**  Something runs: nothing is sent meanwhile. */
+	busy: boolean,
+	submitting: boolean,
+	/**  It was submitted: starting over is offered. */
+	submitted: boolean,
+	/**  The user agreed to start over, and it is not finished. */
+	resetPending: boolean,
+	/**  A journal could not be matched with the accounts. Only discarding it goes on. */
+	restorationBlocked: boolean,
+	/**  The form is to be shown without being asked for: an earlier run left it unfinished. */
+	presents: boolean,
+	/**  The invite link the sign-up leads to, until its chat is opened. */
+	invite?: SignUpInvite | null,
+	/**  The account of this sign-up, which is not to be used before it is finished. */
+	held?: string | null,
+};
+
+/**  The sign-up as its screen shows it. */
+export type SignUpView_Serialize = {
+	/**  Counts the changes: show no older one. */
+	version: U64Text,
+	/**  Changes when the form starts afresh: failures before it are not the new form's. */
+	form: U64Text,
+	/**  What was entered, as the journal has it: the field starts with it. */
+	displayName: string,
+	hasValidName: boolean,
+	/**  Changes with the photo, which `signUpPhoto` reads. None without one. */
+	photo: U64Text | null,
+	phase: SignUpPhase,
+	failure: SignUpFailure | null,
+	/**  Changes with every failure, also when the same one comes again. */
+	failures: number,
+	/**  Whether Try again is offered for the failure. */
+	offersRetry: boolean,
+	finished: boolean,
+	resetting: boolean,
+	/**  Something runs: nothing is sent meanwhile. */
+	busy: boolean,
+	submitting: boolean,
+	/**  It was submitted: starting over is offered. */
+	submitted: boolean,
+	/**  The user agreed to start over, and it is not finished. */
+	resetPending: boolean,
+	/**  A journal could not be matched with the accounts. Only discarding it goes on. */
+	restorationBlocked: boolean,
+	/**  The form is to be shown without being asked for: an earlier run left it unfinished. */
+	presents: boolean,
+	/**  The invite link the sign-up leads to, until its chat is opened. */
+	invite: SignUpInvite | null,
+	/**  The account of this sign-up, which is not to be used before it is finished. */
+	held: string | null,
 };
 
 /**  An account that was signed in or created. */

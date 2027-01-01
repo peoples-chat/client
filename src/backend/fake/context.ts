@@ -30,6 +30,7 @@ import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRemoteSignerState } from "./remoteSigners";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSafetyState } from "./safety";
+import type { FakeSignUp } from "./signUp";
 import type { FakeStorageState } from "./storage";
 import type { FakeSubscriptionState } from "./subscriptions";
 import type { HiddenBook } from "./withheld";
@@ -56,6 +57,8 @@ export interface FakeContext {
   invites: FakeInviteState;
   /** Each account's library of sticker packs and emoji sets, which the page follows (areas/stickers.ts). */
   library: FakeLibraryState;
+  /** The sign-up and its journal (signUp.ts). */
+  signUp: FakeSignUp;
   /** What else an erase of everything resets (areas/settings.ts). */
   erased: (() => void)[];
   /**

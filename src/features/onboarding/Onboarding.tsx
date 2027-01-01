@@ -66,7 +66,7 @@ export function Onboarding({
   const accepted = useDeviceSettings().acceptedTerms;
   const { state: signUpState } = useSignUpModel();
   // Not for another profile beside those there are, whose links open at once.
-  const invite = addingProfile ? null : (signUpState.draft.invite ?? null);
+  const invite = addingProfile ? null : signUpState.invite;
   const toAgree = addingProfile || accepted ? null : terms;
   // A sign-up on a phone has a second step, "Bring your people" (#397); one beside another profile does not, nor one made
   // from an invite (#398, which signs up below without it), and a computer opens the list with its pane (#396).

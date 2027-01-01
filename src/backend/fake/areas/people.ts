@@ -327,7 +327,11 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     },
 
     personProfile: async (memberRef: string): Promise<OpenCommandResult<PersonProfile>> => {
-      const person = findPerson(memberRef);
+      // MDK knows any key; the fake its people and its own accounts, also those made since.
+      const own = accounts.find(memberRef);
+      const person =
+        findPerson(memberRef) ??
+        (own && { memberRef: own.accountIdHex, accountIdHex: own.accountIdHex, npub: own.npub ?? own.accountIdHex });
       return person ? whileOpen(false, () => ok(personProfile(person))) : invalidIdentity;
     },
 

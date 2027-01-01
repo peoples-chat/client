@@ -166,7 +166,7 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
 });
 
 test("creating the account", async ({ page }, testInfo) => {
-  await openForm(page, "?hold=readiness", "");
+  await openForm(page, "?hold=accountSetupReadiness", "");
   await page.getByTestId("name").press("Enter");
   await expect(page.getByTestId("continue")).toBeDisabled();
   await page.getByTestId("name").fill("Emil Dahl");
@@ -209,7 +209,7 @@ test("failures, starting over, and a draft over a restart", async ({ page }, tes
   await pastBringPeople(page);
   await expect(page.getByTestId("shell")).toBeVisible();
 
-  await page.evaluate(() => localStorage.setItem("onboarding.signUpDraft", "broken"));
+  await page.evaluate(() => localStorage.setItem("fake.signUpJournal", "broken"));
   await page.goto(address());
   await expect(page.getByTestId("restoration-failed")).toBeVisible();
   await fits(page);
@@ -221,7 +221,7 @@ test("failures, starting over, and a draft over a restart", async ({ page }, tes
 });
 
 test("a photo is cropped to a small square JPEG", async ({ page }, testInfo) => {
-  await openForm(page, "?fail=uploadPhoto");
+  await openForm(page, "?fail=uploadProfileImage");
   const input = page.getByTestId("photo-file");
   await input.setInputFiles(await picture(page, 3000, 1000));
   const image = page.getByTestId("crop-image");

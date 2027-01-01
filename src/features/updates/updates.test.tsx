@@ -20,7 +20,6 @@ import {
 } from "../../backend/fake";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
 
@@ -33,7 +32,7 @@ function show(backend: FakeBackend) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>

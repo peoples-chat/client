@@ -41,6 +41,7 @@ const defaultRelays = ["wss://relay.one.example", "wss://relay.two.example"];
 export const onboarding = ((context: FakeContext) => {
   const { accounts, onboarding: state, runtime, subscriptions } = context;
   const setups = createFakeAccountSetups(state, subscriptions, () => context.commands());
+  context.erased.push(() => context.signUp.forget());
   const whileOpen = <Data>(answer: () => Data): Data | Failed => {
     const { phase } = runtime.state();
     if (phase === "failed" || phase === "closed") return { status: "error", error: { code: "runtimeUnavailable" } };
@@ -399,6 +400,7 @@ export const onboarding = ((context: FakeContext) => {
       return opened;
     },
     ...setups,
+    ...context.signUp.commands,
     advanceOnboarding: async (accountRef: string, acknowledgeSingleDevice: boolean) =>
       withAccount(accountRef, ({ accountIdHex }): Answer => {
         const saved = state.get(accountIdHex);

@@ -16,7 +16,6 @@ import { toasts } from "../../ui";
 import { wordNotification } from "../desktop/words";
 import { notificationText } from "../notifications/text";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
 
@@ -27,7 +26,7 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
   const backend = createFakeBackend(overrides, { phone });
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+      <SignUpProvider signUp={createSignUp({ backend })}>
         <App accounts={backendAccounts(backend)} />
       </SignUpProvider>
     </BackendProvider>,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-iosTests/AvatarImageCropperTests.swift, SignUpDraftStoreTests.swift,
-// CreateIdentityOnboardingTests.swift (the readiness waiter), with the rules of ContentSanitizer.swift and
-// PhotoSelectionFailure.swift
-import { beforeEach, describe, expect, it } from "vitest";
+// Translated from White Noise: whitenoise-ios/whitenoise-iosTests/AvatarImageCropperTests.swift, with the rules of
+// ContentSanitizer.swift and PhotoSelectionFailure.swift. The journal and the readiness waiter are the core's
+// (identity/sign_up/journal_tests.rs, tests.rs).
+import { describe, expect, it } from "vitest";
 import { PhotoStorageError } from "./createIdentity";
 import {
   byteCountIsAllowed,
@@ -18,19 +18,7 @@ import {
 } from "./cropper";
 import { browserPhotos, canRetry, PhotoError, photoFailure, photoMenu } from "./photo";
 import { displayName, imageUrl, multilineText } from "./sanitize";
-import { SetupWaitError, type SetupReadiness, type WaitClock, waitForReadiness } from "./service";
-import {
-  createSignUpDraftStore,
-  draftKey,
-  initialProfile,
-  matchesPublishedProfile,
-  newDraft,
-  recoveredAccount,
-  type SignUpDraft,
-} from "./signUpDraft";
 
-const account = (accountIdHex: string, signedOut = false) => ({ accountRef: accountIdHex, accountIdHex, signedOut });
-const photo = { data: "AQID", mediaType: "image/jpeg", dim: "1024x1024" };
 
 describe("names and texts", () => {
   it.each([
@@ -150,125 +138,5 @@ describe("the photo menu (WNPhotoMenuAction.available)", () => {
     expect(photoMenu({ camera: true, hasPhoto: false })).toEqual(["camera", "choose"]);
     expect(photoMenu({ camera: false, hasPhoto: true })).toEqual(["choose", "remove"]);
     expect(photoMenu({ camera: false, hasPhoto: false })).toEqual(["choose"]);
-  });
-});
-
-describe("the draft", () => {
-  beforeEach(() => localStorage.clear());
-  const submitted = (change: Partial<SignUpDraft> = {}): SignUpDraft => ({ ...newDraft(), stage: "creating", ...change });
-
-  it("comes back, and an old or late write does not undo what came after", () => {
-    const store = createSignUpDraftStore();
-    const old = submitted({ displayName: "Alice", photo });
-    const draft = { ...old, revision: 2, displayName: "New name" };
-    store.save(draft);
-    store.save(old);
-    expect(createSignUpDraftStore().load()).toEqual(draft);
-    store.clear(draft.id);
-    store.save({ ...draft, revision: 3 });
-    expect(createSignUpDraftStore().load()).toBeNull();
-  });
-
-  it("is not kept before it is submitted", () => {
-    const store = createSignUpDraftStore();
-    const draft = { ...newDraft(), displayName: "Alice", photo };
-    store.save(draft);
-    expect(localStorage.getItem(draftKey)).toBeNull();
-    localStorage.setItem(draftKey, JSON.stringify(draft));
-    expect(store.load()).toBeNull();
-    expect(localStorage.getItem(draftKey)).toBeNull();
-  });
-
-  it.each([
-    "broken", "", "null", "[]",
-    JSON.stringify({ ...newDraft(), version: 2 }),
-    JSON.stringify({ ...newDraft(), stage: "unknown" }),
-    JSON.stringify({ ...newDraft(), photo: { data: 1 } }),
-  ])("that cannot be read stays (%j)", (text) => {
-    localStorage.setItem(draftKey, text);
-    const store = createSignUpDraftStore();
-    expect(() => store.load()).toThrow("unreadable");
-    expect(localStorage.getItem(draftKey)).toBe(text);
-    store.discardUnrestorable();
-    expect(localStorage.getItem(draftKey)).toBeNull();
-  });
-
-  it("says when it could not be written", () => {
-    const refused = () => {
-      throw new Error("quota");
-    };
-    const store = createSignUpDraftStore(() => ({ getItem: () => null, setItem: refused, removeItem: refused }));
-    expect(() => store.save(submitted())).toThrow("writeFailed");
-  });
-
-  it("never takes a new account for its own", () => {
-    const before = submitted({ baselineAccountIds: ["existing"] });
-    expect(recoveredAccount(before, [account("existing"), account("other", true)])).toBeNull();
-    for (const accounts of [[account("existing"), account("imported")], [account("imported"), account("another")]]) {
-      expect(() => recoveredAccount(before, accounts)).toThrow("ambiguousAccount");
-    }
-    const created = submitted({ accountIdHex: "created" });
-    expect(recoveredAccount(created, [account("created"), account("imported")])?.accountIdHex).toBe("created");
-    expect(() => recoveredAccount(created, [account("imported")])).toThrow("accountUnavailable");
-    expect(() => recoveredAccount(created, [account("created", true)])).toThrow("accountUnavailable");
-    expect(recoveredAccount({ ...created, stage: "resetting" }, [account("imported")])).toBeNull();
-  });
-
-  it("is published when every detail is", () => {
-    const draft = submitted({ displayName: " Alice ", uploadedPhotoUrl: "https://example.com/photo.jpg" });
-    const first = initialProfile(draft);
-    if (!first) throw new Error("no profile");
-    expect(first).toMatchObject({ name: "Alice", displayName: "Alice", about: null, picture: null });
-    const matching = { ...first, picture: draft.uploadedPhotoUrl };
-    expect(matchesPublishedProfile(draft, matching)).toBe(true);
-    expect(matchesPublishedProfile(draft, first)).toBe(false);
-    // The form has no About: one published by an earlier version is not a difference.
-    expect(matchesPublishedProfile(draft, { ...matching, about: "Old bio" })).toBe(true);
-    expect(matchesPublishedProfile(draft, { ...matching, name: "Other" })).toBe(false);
-    expect(initialProfile(submitted({ displayName: " " }))).toBeNull();
-  });
-});
-
-describe("waiting for the setup", () => {
-  function immediateClock(): WaitClock {
-    let now = 0;
-    return {
-      now: () => now,
-      sleep: async (milliseconds) => {
-        now += milliseconds;
-      },
-    };
-  }
-  const { signal } = new AbortController();
-
-  it("ends when the account is ready on the network", async () => {
-    const states: SetupReadiness[] = ["initializing", "localReady", "publishing", "networkReady"];
-    const clock = immediateClock();
-    await waitForReadiness(async () => states.shift() ?? "publishing", { signal, clock });
-    expect(states).toEqual([]);
-    expect(clock.now()).toBe(750);
-  });
-
-  it("asks every quarter of a second, for a minute", async () => {
-    const clock = immediateClock();
-    let asked = 0;
-    const waiting = waitForReadiness(
-      async () => {
-        asked += 1;
-        return "publishing";
-      },
-      { signal, clock },
-    );
-    await expect(waiting).rejects.toEqual(new SetupWaitError("timedOut"));
-    expect(asked).toBe(241);
-    expect(clock.now()).toBe(60_000);
-  });
-
-  it("ends when the setup needs the user, and when it is cancelled", async () => {
-    await expect(waitForReadiness(async () => "recoveryRequired", { signal })).rejects.toThrow("recoveryRequired");
-    const abort = new AbortController();
-    const waiting = waitForReadiness(async () => "publishing", { signal: abort.signal });
-    setTimeout(() => abort.abort(), 5);
-    await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
   });
 });

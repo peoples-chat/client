@@ -10,7 +10,6 @@ import { openExternal } from "../../../backend/external";
 import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { SignUpProvider } from "../../onboarding/context";
-import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { backendAccounts } from "../account/rules";
 import { bugReportUrl, loadLicenses, sourceUrl } from "./documents";
@@ -51,7 +50,7 @@ async function openHelp() {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>

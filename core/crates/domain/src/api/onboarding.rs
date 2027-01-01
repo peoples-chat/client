@@ -36,7 +36,30 @@ pub use crate::{
     subscriptions::{OpenError, OpenedSubscription},
 };
 
+#[path = "sign_up.rs"]
+mod sign_up;
+pub use sign_up::{open_sign_up, restore_sign_up, send_sign_up, sign_up_photo};
+
+pub use crate::identity::sign_up::{
+    EnteredAccount, SignUpAnswer, SignUpCommand, SignUpFailure, SignUpPhase, SignUpView,
+    journal::{ProfilePhoto, SignUpInvite},
+};
+
 crate::api! { $ onboarding as onboarding_api;
+    /// Follows the sign-up. It belongs to no account, so it outlives a switch.
+    async fn open_sign_up(core, channel: Sink<SignUpView>) -> Result<OpenedSubscription<SignUpView>, OpenError>;
+
+    /// Reads what an earlier run of the app left, with the accounts there are: once. Fails only when the runtime cannot
+    /// answer yet; ask again then. The view's `held` account is not to be used until the sign-up is finished.
+    async fn restore_sign_up(core) -> Result<SignUpView, OpenError>;
+
+    /// Sends the sign-up one command. A submission answers once it finished, failed or was cancelled, with the account to
+    /// open the app with; `Entered` says how that went.
+    async fn send_sign_up(core, command: SignUpCommand) -> SignUpAnswer;
+
+    /// The photo the sign-up's view stands for with its `photo`.
+    fn sign_up_photo(core) -> Option<ProfilePhoto>;
+
     /// What the text of the key form is: a private key, its password-protected copy, a link to a remote signer, or none
     /// of them. `from` says whether it stands in the field or was read from a code or a file. The text is not logged or
     /// kept.

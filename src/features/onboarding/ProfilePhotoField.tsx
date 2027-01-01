@@ -74,7 +74,7 @@ export function ProfilePhotoField({
   camera?: boolean;
   tools: PhotoTools;
   /** Throws when the photo, or that there is none, could not be kept. */
-  onChange: (photo: ProfilePhoto | null) => void;
+  onChange: (photo: ProfilePhoto | null) => void | Promise<void>;
   /** The one chosen beside it, shown while there is no photo. */
   stamp?: Stamp;
 }) {
@@ -233,13 +233,15 @@ export function ProfilePhotoField({
     remove: { id: "remove", label: t("onboarding.remove-photo"), icon: "trash", danger: true },
   };
 
-  const remove = () => {
+  const remove = async () => {
+    // Before the answer: the menu goes with the photo when the answer comes.
+    refocus.current = true;
     try {
-      onChange(null);
+      await onChange(null);
       lastOriginal.current = null;
       if (originals && storageKey) void clearOriginal(originals, storageKey);
-      refocus.current = true;
     } catch {
+      refocus.current = false;
       setRemovalFailed(true);
     }
   };
@@ -286,7 +288,7 @@ export function ProfilePhotoField({
             label={label}
             icon="camera"
             items={photoMenu({ camera, photos, hasPhoto }).map((id) => menuItems[id])}
-            onSelect={(id) => (id === "remove" ? remove() : ask(sourceOf[id]))}
+            onSelect={(id) => (id === "remove" ? void remove() : ask(sourceOf[id]))}
             data-testid="photo"
           />
         ) : (
@@ -339,8 +341,8 @@ export function ProfilePhotoField({
           source={editing.source}
           tools={tools}
           initial={editing.initial}
-          onCrop={(cropped, crop) => {
-            onChange(cropped);
+          onCrop={async (cropped, crop) => {
+            await onChange(cropped);
             lastOriginal.current = { file: editing.file, crop };
             if (originals && storageKey) {
               void saveOriginal(originals, storageKey, {

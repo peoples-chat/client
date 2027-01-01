@@ -36,7 +36,6 @@ import {
 } from "../../../src/backend/fake";
 import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
-import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { Onboarding } from "../../../src/features/onboarding/Onboarding";
 import { backendAccounts } from "../../../src/features/onboarding/setup/fakeSource";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
@@ -265,7 +264,7 @@ if (nip46) backend.fail("connectRemoteSignerPairing", { code: "Nip46", reason: n
 
 // ?devices: devices can be linked after the sign-in, as in the app, so the checks need nobody (#433).
 const signIn = createSignIn({ backend, linksDevices: params.has("devices") });
-const signUp = createSignUp({ service: createFakeIdentityService() });
+const signUp = createSignUp({ backend });
 // The ways in beside the key that do not exist yet, to show the chooser of Welcome back (#1002).
 const otherWaysIn = (params.get("ways") ?? "")
   .split(",")

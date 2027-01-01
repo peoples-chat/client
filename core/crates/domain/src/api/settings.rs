@@ -10,6 +10,7 @@ use crate::{
         hidden::{self, HiddenMessages},
         withheld::HiddenChange,
     },
+    identity::sign_up,
     people::nicknames::{self, Nicknames},
     session::settings::{LOCK_KEYS, SettingsStore},
 };
@@ -53,6 +54,12 @@ pub async fn import_web_storage(
     let mut taken = store(core).import(&entries)?;
     if taken.iter().any(|key| LOCK_KEYS.contains(&key.as_str())) {
         drop(core.app_lock().imported().await);
+    }
+    // A sign-up on its way (W-15): the core keeps its journal now.
+    for entry in &entries {
+        if entry.key == sign_up::journal::WEB_STORAGE_KEY && core.sign_up().import(&entry.value) {
+            taken.push(entry.key.clone());
+        }
     }
     let Some(folder) = core.runtime().host().app_data() else {
         return Ok(taken);

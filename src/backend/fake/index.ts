@@ -25,6 +25,7 @@ import { createFakeDevices, type FakeDevices } from "./devices";
 import { type Gate, openGate } from "../testing/gate";
 import { createFakeGroups, type FakeGroups, seedGroups } from "./groups";
 import { createFakeLibrary } from "./library";
+import { createFakeSignUp, type FakeJournalFile } from "./signUp";
 import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
@@ -109,6 +110,8 @@ export interface FakeBackend
   deliverNextRetry(): void;
   /** While they are held, the attempts of a retry wait. They go on when no longer held. */
   holdRetries(held: boolean): void;
+  /** The sign-up journal's file, as the core keeps it (signUp.ts). */
+  signUpJournal: FakeJournalFile;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;
   /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
@@ -132,6 +135,7 @@ export function createFakeBackend(
     macPhotos = fakeShare({ copyMs: 800 }),
     updateAnswers = [],
     updatesOff = null,
+    signUpJournal,
   }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> & {
     /** The Photos picker of the app on a Mac (`fileDialog` set, `computer` macos): what it gives, and what it was asked. */
     macPhotos?: FakeShare;
@@ -139,6 +143,8 @@ export function createFakeBackend(
     updateAnswers?: FakeUpdateAnswer[];
     /** Why a computer has no updater: a store build, no key, a .deb, a proxy. A phone never has one. */
     updatesOff?: UpdatesOff | null;
+    /** The sign-up journal's file (signUp.ts); at first one in memory. */
+    signUpJournal?: FakeJournalFile;
   } = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
@@ -234,6 +240,7 @@ export function createFakeBackend(
     calling,
     invites,
     library: createFakeLibrary(subscriptions),
+    signUp: createFakeSignUp(subscriptions, () => commands, signUpJournal),
     erased: [],
     kept,
     lockSettings: fakeLockSettings(),
@@ -263,6 +270,7 @@ export function createFakeBackend(
     commands,
     photosPicker: context.photosPicker,
     updates,
+    signUpJournal: context.signUp.file,
     async listen(name, handler) {
       const handlers = listeners.get(name) ?? new Set();
       listeners.set(name, handlers);

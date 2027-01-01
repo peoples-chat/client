@@ -58,7 +58,7 @@ test("a link with a token and no profile leads to the inviter's welcome, then th
 
   // A restart in between: the link is not opened again, and the welcome and the name are kept.
   await welcome.getByTestId("name").fill("Nora Vind");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("onboarding.signUpDraft") ?? "")).toContain("Nora Vind");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("fake.signUpJournal") ?? "")).toContain("Nora Vind");
   await page.goto(app(info, "new"));
   await expect(welcome).toBeVisible();
   await expect(welcome.getByTestId("invited-title")).toHaveText("Bo Marsh invited you");
@@ -83,7 +83,7 @@ test("a link with a token and no profile leads to the inviter's welcome, then th
   await shot(page, "2-invited-first-chat", info);
 
   // The invite is used: a restart does not lead to the welcome again.
-  expect(await page.evaluate(() => localStorage.getItem("onboarding.signUpDraft"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("fake.signUpJournal"))).toBeNull();
 
   // A tap sends an ordinary message, and the replies go.
   await replies.last().click();

@@ -186,6 +186,8 @@ pub async fn erase_app_data(core: &Core) -> Result<AccountNext, OpenError> {
         let _ = SettingsStore::in_folder(core.device_folder()).clear();
         // The app lock's choices were in it: the lock is off, without asking (`AppLock.reset`).
         core.app_lock().reset().await;
+        // A sign-up on its way made an account that is gone now.
+        core.sign_up().forget();
     }
     erased
 }

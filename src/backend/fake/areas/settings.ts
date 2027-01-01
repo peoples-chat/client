@@ -35,7 +35,8 @@ function read(text = "{}"): Record<string, unknown> {
 
 const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
-export const settings = (({ erased, lockHears, kept: core }) => {
+export const settings = ((context) => {
+  const { erased, lockHears, kept: core } = context;
   let kept = untouched;
   erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
@@ -72,7 +73,10 @@ export const settings = (({ erased, lockHears, kept: core }) => {
       for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
-      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : []));
+      // A sign-up on its way (W-15), whose journal the core keeps now (identity/sign_up/journal.rs).
+      const journal = entries.find(({ key }) => key === "onboarding.signUpDraft");
+      const signedUp = journal && context.signUp.import(journal.value) ? [journal] : [];
+      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp);
       return { status: "ok", data: [...taken, ...others].map(({ key }) => key) };
     },
   };

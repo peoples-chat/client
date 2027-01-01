@@ -298,7 +298,7 @@ describe("the sources", () => {
 
   it("of the accounts are connected in one place", () => {
     const users = (name: string) => files.filter((path) => readFileSync(`src/${path}`, "utf8").includes(`${name}(`));
-    for (const name of ["createSignUp", "createSignIn", "createIdentityService"]) {
+    for (const name of ["createSignUp", "createSignIn"]) {
       expect(users(name).filter((path) => path.endsWith(".tsx"))).toEqual(["app/ConnectedApp.tsx"]);
     }
   });

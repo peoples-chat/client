@@ -32,7 +32,6 @@ import { hasCamera } from "./photo";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { Stamp } from "../../ui/stamp";
 import type { IdentityAccount, ProfilePhoto } from "./service";
-import { requiresRecovery } from "./signUpDraft";
 import { StampPicker } from "./StampPicker";
 import { stampPhoto, suggestedStamp } from "./stampPhoto";
 import { StepBack } from "./StepBack";
@@ -163,7 +162,7 @@ export function CreateProfile({
       setPrinting(false);
       if (until.aborted) return;
       try {
-        model.acceptPhoto(photo);
+        await model.acceptPhoto(photo);
         setStamped(photo);
       } catch {
         // Not kept on this device: it goes on without one.
@@ -181,7 +180,8 @@ export function CreateProfile({
     if (state.failure !== "photoUpload" || !stamped || model.state().photo !== stamped) return;
     setStamp(null);
     setStamped(null);
-    model.acceptPhoto(null);
+    // The photo goes before it is submitted again: the core takes one command after the other.
+    void model.acceptPhoto(null).catch(() => {});
     void model.submit(signal(), latestEnter.current);
   }, [state.failure, stamped, model]);
 
@@ -199,7 +199,7 @@ export function CreateProfile({
   };
 
   const discard = async () => {
-    if (!model.discardUnrestorableDraft()) {
+    if (!(await model.discardUnrestorableDraft())) {
       setDiscardFailed(true);
       return;
     }
@@ -208,7 +208,7 @@ export function CreateProfile({
     onClose();
   };
 
-  const more = ready && !busy && !blocked && !resetPending && requiresRecovery(state.draft) && (
+  const more = ready && !busy && !blocked && !resetPending && state.submitted && (
     <Menu
       label={t("onboarding.more")}
       items={[{ id: "startOver", label: t("onboarding.start-over"), icon: "trash", danger: true }]}
@@ -225,8 +225,8 @@ export function CreateProfile({
       camera={hasCamera()}
       tools={signUp.photos}
       stamp={invite ? undefined : (stamp ?? undefined)}
-      onChange={(photo) => {
-        model.acceptPhoto(photo);
+      onChange={async (photo) => {
+        await model.acceptPhoto(photo);
         if (photo === null) setStamp(null);
       }}
     />
@@ -333,7 +333,7 @@ export function CreateProfile({
                   chosen={stamp !== null && (state.photo === null || own)}
                   disabled={busy || resetPending}
                   onChange={(next) => {
-                    if (state.photo !== null) model.acceptPhoto(null);
+                    if (state.photo !== null) void model.acceptPhoto(null).catch(() => {});
                     setStamp(next);
                   }}
                 />

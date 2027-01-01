@@ -12,7 +12,6 @@ import { seedChats } from "../../backend/fake/chats";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp as makeSignUp } from "../onboarding/signUp";
 import { followNicknames } from "../profile/nicknames";
 import { backendAccounts } from "../settings/account/rules";
@@ -27,7 +26,7 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
   const backend = createFakeBackend(overrides, { phone });
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp()}>
+      <SignUpProvider signUp={makeSignUp({ backend })}>
         <App accounts={backendAccounts(backend)} />
       </SignUpProvider>
     </BackendProvider>,
@@ -35,7 +34,6 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
   return backend;
 }
 
-const createSignUp = () => makeSignUp({ service: createFakeIdentityService() });
 
 const presentation = (changes: Partial<NotificationPresentation> = {}): NotificationPresentation => ({
   identifier: "foreground-chat:2:me:g1",

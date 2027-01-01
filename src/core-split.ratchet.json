@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 17335,
+  "fakeLines": 18232,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -348,7 +348,7 @@
       "src/features/invites/joined.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
-      "src/features/onboarding/signUpDraft.ts",
+      "src/features/onboarding/bringPeopleStep.ts",
       "src/features/radio/settingsCheck.ts",
       "src/features/settings/account/backup.ts",
       "src/features/settings/account/exit.ts"
@@ -362,7 +362,6 @@
       "notifications.questionOwed",
       "notifications.offCardSeen",
       "profile.backup",
-      "onboarding.signUpDraft",
       "onboarding.bringPeople",
       "peoples.radio.country",
       "peoples.radio.settings-seen"

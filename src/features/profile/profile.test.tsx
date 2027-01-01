@@ -13,7 +13,6 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople, ok } from "../../backend/fake";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { browserPhotos } from "../onboarding/photo";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
@@ -42,7 +41,7 @@ function show(overrides: Partial<Commands> = {}, { own = [self], npub = self.npu
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App screens={{ ...appScreens, sections: { ...appScreens.sections, chats } }} accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>

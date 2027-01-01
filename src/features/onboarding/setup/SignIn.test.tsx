@@ -26,7 +26,6 @@ import {
 } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
 import { createSignUp } from "../signUp";
 import { backendAccounts, exampleNsec } from "./fakeSource";
@@ -44,7 +43,7 @@ let active: string | null = null;
 let adding: OnboardingProps["addingProfile"];
 
 function show() {
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding terms={null} />,
@@ -763,7 +762,8 @@ describe("a step", () => {
     await resume(waitingFor("profile", {}, { revision: "3" }));
     await review();
     fireEvent.change(screen.getByTestId("name"), { target: { value: "Alex" } });
-    const [subscription] = backend.openSubscriptions();
+    // The setup's, the newest: the sign-up's is open from the start.
+    const subscription = backend.openSubscriptions().at(-1);
     act(() => backend.failSubscription(subscription?.subId ?? "", { code: "StorageBusy", details: "" }));
     expect(await callout()).toContain("Setup updates stopped. Try again to continue.");
     expect(screen.getByTestId<HTMLInputElement>("name").value).toBe("Alex");

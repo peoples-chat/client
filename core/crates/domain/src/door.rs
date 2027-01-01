@@ -30,6 +30,10 @@ use crate::{
     identity::{
         key_export::clipboard::SecretCopies,
         onboarding::{clipboard::PastedKeys, recovery::Recoveries, setup::AccountSetups},
+        sign_up::{
+            SignUp,
+            journal::{JournalStore, Memory},
+        },
     },
     invites,
     link_previews::LinkPreviews,
@@ -120,6 +124,8 @@ struct Parts {
     recoveries: Recoveries,
     /// The account setups that screens followed (`identity/onboarding/setup.rs`).
     account_setups: AccountSetups,
+    /// The sign-up and its journal (`identity/sign_up/`).
+    sign_up: Arc<SignUp>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -562,6 +568,10 @@ impl CoreBuilder {
             pasted_keys: PastedKeys::default(),
             recoveries: Recoveries::default(),
             account_setups: AccountSetups::default(),
+            sign_up: Arc::new(SignUp::new(device_folder.as_deref().map_or_else(
+                || JournalStore::in_memory(Memory::default()),
+                JournalStore::in_folder,
+            ))),
             secret_clipboard,
             call_screen,
             phone_calls,
@@ -927,6 +937,10 @@ impl Core {
 
     pub fn account_setups(&self) -> &AccountSetups {
         &self.0.account_setups
+    }
+
+    pub fn sign_up(&self) -> &Arc<SignUp> {
+        &self.0.sign_up
     }
 
     pub fn pasted_keys(&self) -> &PastedKeys {

@@ -15,7 +15,6 @@ import { unwrap } from "../../../backend/call";
 import { storedNickname } from "../../profile/nicknames";
 import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
-import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
 import { backupOf, markBackedUp, markRealChat } from "./backup";
@@ -44,7 +43,7 @@ async function open(
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={accounts} />
         </SignUpProvider>
       </BackendProvider>

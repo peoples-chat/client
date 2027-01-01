@@ -38,6 +38,8 @@ export const keptInTheWebView = [
   "contacts.nicknamesByContactKey",
   // What was deleted for oneself: an open window leaves it out once the core has it (conversation/withheld.rs).
   "messages.hiddenMessageIdsByConversation",
+  // A sign-up on its way, whose journal the core reads when the accounts are first loaded (identity/sign_up/).
+  "onboarding.signUpDraft",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

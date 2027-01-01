@@ -8,16 +8,17 @@ import { useSession } from "../../app/context";
 import { appScreens, type Screens } from "../../app/screens";
 import type { Account } from "../../app/session";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
+import { unwrap } from "../../backend/call";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, fakePhone } from "../../backend/fake";
 import type { FakePhone } from "../../backend/fake/areas/phone";
 import { fakeShare } from "../../backend/fake/areas/share";
 import { twoColumnsFrom } from "../../shell/layout";
 import { inviteSentOwedKey, questionOwedKey, sharedOrSent } from "../notifications/question";
 import { SignUpProvider } from "./context";
-import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { createSignUp } from "./signUp";
-import { bringPeopleKey, createBringPeopleStep, createSignUpDraftStore, newDraft } from "./signUpDraft";
+import { bringPeopleKey, createBringPeopleStep } from "./bringPeopleStep";
+import { backendAccounts } from "./setup/fakeSource";
 
 // jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
 vi.mock("./stampPhoto", () => ({
@@ -29,8 +30,10 @@ const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
 const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
 
-let service: FakeIdentityService;
 let backend: FakeBackend;
+
+/** The account the sign-up made: the last of the back end's. */
+const made = async () => (await unwrap(backend.commands.listAccounts())).accounts.at(-1);
 
 function resize(width: number) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -40,9 +43,9 @@ function resize(width: number) {
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const owedQuestion = () => JSON.parse(localStorage.getItem(questionOwedKey) ?? "[]") as string[];
 
-/** The sign-up with a fake identity service, its list a line that says who is signed in. */
+/** The sign-up on the fake back end, its list a line that says who is signed in. */
 function signUpApp(props: OnboardingProps = {}) {
-  const signUp = createSignUp({ service, photos: { open: vi.fn(), crop: vi.fn() } });
+  const signUp = createSignUp({ backend, photos: { open: vi.fn(), crop: vi.fn() } });
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding {...props} />,
@@ -59,7 +62,7 @@ function signUpApp(props: OnboardingProps = {}) {
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
-          <App screens={screens} accounts={signUp.accounts(service.source)} />
+          <App screens={screens} accounts={signUp.accounts(backendAccounts(backend))} />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -75,7 +78,7 @@ async function signUpAs(name: string) {
 /** The whole app on a phone, signed in as Ava, as a start of the app finds it. */
 function appOnPhone(phone: FakePhone = fakePhone()) {
   backend = createFakeBackend({}, { phone, seedChats: () => [] });
-  const signUp = createSignUp({ service, bringPeople: createBringPeopleStep() });
+  const signUp = createSignUp({ backend, bringPeople: createBringPeopleStep() });
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
@@ -97,8 +100,8 @@ const owedInviteSent = () => JSON.parse(localStorage.getItem(inviteSentOwedKey) 
 
 beforeEach(() => {
   localStorage.clear();
-  service = createFakeIdentityService();
   backend = createFakeBackend();
+  backend.setAccounts([]);
   resize(390);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -134,7 +137,7 @@ describe("after Create profile on a phone", () => {
     press("continue");
     await screen.findByTestId("bring-people");
     press("bring-people-later");
-    expect((await screen.findByTestId("signed-in")).textContent).toBe(`Signed in as ${service.accounts[0]?.accountRef}`);
+    expect((await screen.findByTestId("signed-in")).textContent).toBe(`Signed in as ${(await made())?.label}`);
     expect(screen.queryByTestId("bring-people")).toBeNull();
     expect(localStorage.getItem(bringPeopleKey)).toBeNull();
   });
@@ -146,23 +149,25 @@ describe("after Create profile on a phone", () => {
     await screen.findByTestId("bring-people");
     press("bring-people-later");
     await screen.findByTestId("signed-in");
-    expect(owedQuestion()).toEqual([service.accounts[0]?.accountIdHex]);
+    const account = await made();
+    expect(owedQuestion()).toEqual([account?.accountIdHex]);
     // And its first invite ends on "Invite sent" (#409).
-    expect(owedInviteSent()).toEqual([service.accounts[0]?.accountIdHex]);
+    expect(owedInviteSent()).toEqual([account?.accountIdHex]);
     expect(backend.calls("askToNotify")).toEqual([]);
   });
 });
 
 describe("no step", () => {
   it("when a profile is added beside another, nor its Step 1 of 2", async () => {
-    service.accounts = [fakeAccount("other")];
+    const other = "1".repeat(64);
+    backend.setAccounts([fakeAccount(other, "npub1other", "Other")]);
     const onDone = vi.fn();
-    const signUp = createSignUp({ service, photos: { open: vi.fn(), crop: vi.fn() } });
+    const signUp = createSignUp({ backend, photos: { open: vi.fn(), crop: vi.fn() } });
     render(
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <App
-            accounts={signUp.accounts(service.source)}
+            accounts={signUp.accounts(backendAccounts(backend))}
             screens={{
               ...appScreens,
               sections: {
@@ -181,11 +186,14 @@ describe("no step", () => {
     expect(screen.queryByTestId("bring-people")).toBeNull();
     expect(localStorage.getItem(bringPeopleKey)).toBeNull();
     // It is new here all the same, and is asked once it shares or sends.
-    expect(owedQuestion()).toEqual([service.accounts[1]?.accountIdHex]);
+    const account = await made();
+    expect(account?.accountIdHex).not.toBe(other);
+    expect(owedQuestion()).toEqual([account?.accountIdHex]);
   });
 
   it("after a profile made from an invite (#398), nor its Step 1 of 2", async () => {
-    createSignUpDraftStore().save(newDraft({ npub: fakePeople[1]?.npub ?? "", token: "Ab-_0123456789abcdefgh" }));
+    const invite = { npub: fakePeople[1]?.npub ?? "", token: "Ab-_0123456789abcdefgh" };
+    await backend.commands.sendSignUp({ type: "holdInvite", invite });
     signUpApp();
     await screen.findByTestId("invited-welcome");
     expect(screen.queryByTestId("create-profile-step")).toBeNull();

@@ -10,7 +10,6 @@ import { createFakeBackend, fakePhone } from "../../backend/fake";
 import { fakeShare } from "../../backend/fake/areas/share";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
 
@@ -34,7 +33,7 @@ describe("a share from another app", () => {
     render(
       <StrictMode>
         <BackendProvider backend={backend}>
-          <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <SignUpProvider signUp={createSignUp({ backend })}>
             <App accounts={backendAccounts(backend)} />
           </SignUpProvider>
         </BackendProvider>

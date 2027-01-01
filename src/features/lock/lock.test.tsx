@@ -10,7 +10,6 @@ import { createFakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../..
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { backendAccounts } from "../settings/account/rules";
 
@@ -32,7 +31,7 @@ function open(
   backend.owner.confirms = confirms;
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+      <SignUpProvider signUp={createSignUp({ backend })}>
         <App accounts={backendAccounts(backend)} />
       </SignUpProvider>
     </BackendProvider>,
@@ -396,7 +395,7 @@ describe("a link that opened the app", () => {
       const gates = held.map((name) => backend.hold(name));
       render(
         <BackendProvider backend={backend}>
-          <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <SignUpProvider signUp={createSignUp({ backend })}>
             <App accounts={backendAccounts(backend)} />
           </SignUpProvider>
         </BackendProvider>,
@@ -557,7 +556,7 @@ describe("an invite link that opened the app", () => {
     );
     render(
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>,
@@ -615,15 +614,16 @@ describe("an invite link that opened the app", () => {
     const { backend } = visit(inviteLink, { count: 0 });
     expect(await screen.findByTestId("invited-welcome")).toBeTruthy();
     expect(screen.queryByTestId("welcome")).toBeNull();
-    expect(JSON.parse(localStorage.getItem("onboarding.signUpDraft") ?? "{}").invite).toEqual({ npub: dani?.npub, token });
+    // The core's journal holds it.
+    expect(JSON.parse(backend.signUpJournal.text ?? "{}").invite).toEqual({ npub: dani?.npub, token });
     expect(backend.calls("startDirectConversation")).toEqual([]);
   });
 
   it("without a token, before there is a profile, leaves the ordinary Welcome", async () => {
-    visit(`https://on.peoples.chat/${dani?.npub}`, { count: 0 });
+    const { backend } = visit(`https://on.peoples.chat/${dani?.npub}`, { count: 0 });
     expect(await screen.findByTestId("welcome")).toBeTruthy();
     expect(screen.queryByTestId("invited-welcome")).toBeNull();
-    expect(localStorage.getItem("onboarding.signUpDraft")).toBeNull();
+    expect(backend.signUpJournal.text).toBeNull();
   });
 });
 

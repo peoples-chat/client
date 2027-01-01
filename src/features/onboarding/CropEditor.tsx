@@ -35,7 +35,8 @@ export function CropEditor({
   /** Starting zoom and framing when re-editing a photo that was already cropped. */
   initial?: Crop;
   /** Throws when the photo could not be kept. */
-  onCrop: (photo: ProfilePhoto, crop: Crop) => void;
+  /** A photo that cannot be kept throws, or rejects, with a `PhotoStorageError`. */
+  onCrop: (photo: ProfilePhoto, crop: Crop) => void | Promise<void>;
   onClose: () => void;
   onChooseAnother: () => void;
 }) {
@@ -93,7 +94,7 @@ export function CropEditor({
     try {
       const photo = await tools.crop(source, crop);
       if (!shown.current) return;
-      onCrop(photo, crop);
+      await onCrop(photo, crop);
       onClose();
     } catch (error) {
       if (!shown.current) return;

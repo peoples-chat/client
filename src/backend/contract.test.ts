@@ -80,6 +80,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["onboardingRecoveryRequired", "recoverOnboarding"],
   },
   {
+    why: "#756 (core split P4.15g): the sign-up runs in the core (openSignUp, sendSignUp, identity/sign_up/), which takes these steps; the fake's copy of it sends through them, so that tests hold, refuse and count each",
+    names: ["accountSetupReadiness", "resumeAccountSetup", "removeAccountLocally"],
+  },
+  {
     why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
     names: ["timelineMessages"],
   },

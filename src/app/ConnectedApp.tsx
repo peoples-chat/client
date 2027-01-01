@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { Backend } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
-import { createIdentityService } from "../features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
 import { createSignIn } from "../features/onboarding/setup/signIn";
 import { createSignUp } from "../features/onboarding/signUp";
@@ -15,7 +14,7 @@ import { watchKeyboard } from "./keyboard";
 import { reportAppearance } from "./theme/theme";
 
 function connect(backend: Backend) {
-  const signUp = createSignUp({ service: createIdentityService(backend) });
+  const signUp = createSignUp({ backend });
   // Devices can be linked: the setup acknowledges the single-device notice itself, and the new device is offered linking.
   // White Noise's offer leads to MDK's emoji comparison; this one to Link this device, by code (spike #474).
   const devices = deviceLinksOf(backend);

@@ -26,7 +26,6 @@ import {
 } from "../../backend/fake/areas/radio";
 import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
 import { backendAccounts } from "../settings/account/rules";
@@ -56,7 +55,7 @@ async function openSettings(backend: FakeBackend = createFakeBackend()) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+        <SignUpProvider signUp={createSignUp({ backend })}>
           <App accounts={backendAccounts(backend)} />
         </SignUpProvider>
       </BackendProvider>

@@ -208,8 +208,8 @@ What the web view keeps today that is not about looks. Each moves to the core's 
 | W-12 | `notifications.questionOwed` | `notifications/question.ts` | Accounts still owed the question about notifications |
 | W-13 | `notifications.offCardSeen` | `notifications/NotificationsOffCard.tsx` | Accounts that saw the card |
 | W-14 | `profile.backup` | `settings/account/backup.ts` | How and when a profile was backed up; the offers made |
-| W-15 | `onboarding.signUpDraft` | `onboarding/signUpDraft.ts` | A sign-up on its way: name, photo, account, stage, an invite with its secret token. Up to 16 MB |
-| W-16 | `onboarding.bringPeople` | `onboarding/signUpDraft.ts` | The account owed the "bring your people" step |
+| W-15 | `onboarding.signUpDraft` | Read once, and handed to the core's journal (P4.15g, `identity/sign_up/journal.rs`) | A sign-up on its way: name, photo, account, stage, an invite with its secret token. Up to 16 MB |
+| W-16 | `onboarding.bringPeople` | `onboarding/bringPeopleStep.ts` | The account owed the "bring your people" step |
 | W-17 | `welcome.hasAcceptedTerms` | `onboarding/terms.ts` | The terms were accepted |
 | W-18 | `calls.enabled` | `calls/enabled.ts` | The switch for calls |
 | W-19 | `chats.defaultTimerSeconds` | `chats/preferences.ts` | The disappearing time of new chats |

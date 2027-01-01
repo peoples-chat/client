@@ -11,7 +11,6 @@ import type { AccountItem, CommandError } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
 import { backendAccounts, exampleNsec } from "../setup/fakeSource";
 import { createSignIn, type SignIn } from "../setup/signIn";
@@ -31,7 +30,7 @@ let adding: OnboardingProps["addingProfile"];
 let active: string | null = null;
 
 function show() {
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding terms={null} />,
