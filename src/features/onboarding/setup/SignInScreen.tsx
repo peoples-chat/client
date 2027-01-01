@@ -5,7 +5,7 @@
 // and whitenoise-ios/whitenoise-ios/Onboarding/PrivateKeyQRScanner.swift; the remote signer's way in:
 // whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt and OnboardingScreen.kt
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useApp, useSession } from "../../../app/context";
+import { useApp } from "../../../app/context";
 import type { KeyInput } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
@@ -43,15 +43,9 @@ function SignInStart({ enter, onClose }: SignInProps) {
   const t = useT();
   const backend = useBackend();
   const { session } = useApp();
-  const { activeAccountRef } = useSession();
-  const active = useRef(activeAccountRef);
-  useEffect(() => {
-    active.current = activeAccountRef;
-  }, [activeAccountRef]);
   const [recovery] = useState(() =>
     createRecovery({
       backend,
-      isActive: ({ label, accountIdHex }) => active.current === label || active.current === accountIdHex,
       refresh: () => session.refreshAccounts(),
     }),
   );

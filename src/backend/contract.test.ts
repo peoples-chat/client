@@ -56,6 +56,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["beginOnboarding", "loginRecoveringIncompleteSetup"],
   },
   {
+    why: "#756 (core split P4.15b): the recovery before the key form resets and removes with recoverProfile and removeBrokenProfile, which take these steps; tests hold and refuse the reset, and count both",
+    names: ["onboardingRecoveryRequired", "recoverOnboarding"],
+  },
+  {
     why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
     names: ["timelineMessages"],
   },

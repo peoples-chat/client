@@ -27,7 +27,10 @@ use crate::{
     },
     executor,
     groups::lifecycle::events::{Told as GroupTold, follow as follow_groups, follow_events},
-    identity::{key_export::clipboard::SecretCopies, onboarding::clipboard::PastedKeys},
+    identity::{
+        key_export::clipboard::SecretCopies,
+        onboarding::{clipboard::PastedKeys, recovery::Recoveries},
+    },
     invites,
     link_previews::LinkPreviews,
     linking::device::{CodeLinkChanged, CodeLinks},
@@ -113,6 +116,8 @@ struct Parts {
     pasteboard: Option<SystemPasteboard>,
     /// The key a paste put in the sign-in's field, until it is used or the form is left.
     pasted_keys: PastedKeys,
+    /// What the recovery of profiles that cannot be opened did (`identity/onboarding/recovery.rs`).
+    recoveries: Recoveries,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -553,6 +558,7 @@ impl CoreBuilder {
             radio_ports,
             pasteboard,
             pasted_keys: PastedKeys::default(),
+            recoveries: Recoveries::default(),
             secret_clipboard,
             call_screen,
             phone_calls,
@@ -910,6 +916,10 @@ impl Core {
 
     pub fn pasteboard(&self) -> Option<&SystemPasteboard> {
         self.0.pasteboard.as_ref()
+    }
+
+    pub fn recoveries(&self) -> &Recoveries {
+        &self.0.recoveries
     }
 
     pub fn pasted_keys(&self) -> &PastedKeys {

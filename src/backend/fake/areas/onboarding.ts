@@ -15,6 +15,7 @@ import type {
   OnboardingStep,
   OpenCommandResult,
   OpenResult,
+  RecoveryProfiles,
   RuntimeError,
   SignInOutcome,
   SignInQuestion,
@@ -25,6 +26,8 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { newKeys, npub } from "../fixtures";
 import { fakeKeyInput } from "./key_export";
+import { displayName } from "../../../features/onboarding/sanitize";
+import { profileAddress } from "../../../features/profile/rules";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
 
 type Failed = { status: "error"; error: CommandError | RuntimeError };
@@ -207,6 +210,15 @@ export const onboarding = ((context: FakeContext) => {
     return null;
   };
 
+  /** What the recovery did while the app runs, as `Recoveries` in identity/onboarding/recovery.rs. */
+  const recoveries = { reset: [] as AccountItem[], toRemove: new Set<string>() };
+  /** The account as listed now, by its hex id. */
+  const listedAccount = async (accountIdHex: string): Promise<OpenCommandResult<AccountItem>> => {
+    const listed = await context.commands().listAccounts();
+    if (listed.status !== "ok") return listed;
+    const account = listed.data.accounts.find((it) => it.accountIdHex === accountIdHex);
+    return account ? ok(account) : fail({ code: "UnknownAccount", accountRef: accountIdHex });
+  };
   const leave = (account: AccountItem) => {
     if (subscriptions.active()?.accountIdHex === account.accountIdHex) subscriptions.deactivate();
     accounts.change(account.accountIdHex, { signedOut: true, running: false });
@@ -293,6 +305,71 @@ export const onboarding = ((context: FakeContext) => {
       if (!removed.data.removed) return fail({ code: "Runtime", details: "the account is still here" });
       const again = await commands.beginOnboarding(nsec);
       return again.status === "ok" ? ok({ type: "begun", begun: again.data }) : again;
+    },
+    /** As `recovery_profiles` in api/onboarding.rs, over the fake's own commands, so that a test can hold or refuse one. */
+    async recoveryProfiles(): Promise<OpenCommandResult<RecoveryProfiles>> {
+      const commands = context.commands();
+      const [listedAccounts, listed] = await Promise.all([commands.listAccounts(), commands.listOnboarding()]);
+      if (listedAccounts.status !== "ok") return listedAccounts;
+      if (listed.status !== "ok") return listed;
+      const all = listedAccounts.data.accounts;
+      const unread = new Set(listed.data.filter((it) => it.state.type === "recoveryRequired").map((it) => it.accountIdHex));
+      const heldBack = new Set([...listed.data.map((it) => it.accountIdHex), ...recoveries.toRemove]);
+      const broken = all.filter(({ accountIdHex }) => unread.has(accountIdHex) || recoveries.toRemove.has(accountIdHex));
+      const reset = recoveries.reset.filter((it) => all.every((one) => one.accountIdHex !== it.accountIdHex));
+      const ready = [...all, ...reset].filter(
+        ({ localSigning, signedOut, accountIdHex }) => localSigning && signedOut && !heldBack.has(accountIdHex),
+      );
+      const ids = [...broken, ...ready].slice(0, 100).map((it) => it.accountIdHex);
+      // Names are not worth a failure.
+      const identities = ids.length > 0 ? await commands.cachedIdentities(ids).catch(() => null) : null;
+      const profiles = new Map(identities?.status === "ok" ? identities.data.map((it) => [it.requestedId, it.profile]) : []);
+      const shown = (account: AccountItem) => {
+        const profile = profiles.get(account.accountIdHex);
+        const name = displayName(profile?.displayName ?? "") ?? displayName(profile?.name ?? "");
+        return { account, name, address: profileAddress(profile?.nip05) };
+      };
+      return ok({ broken: broken.map(shown), ready: ready.map(shown) });
+    },
+    /** As `recover_profile` in api/onboarding.rs. */
+    async recoverProfile(accountIdHex: string): Promise<OpenCommandResult<null>> {
+      const account = await listedAccount(accountIdHex);
+      if (account.status !== "ok") return account;
+      if (!recoveries.toRemove.has(accountIdHex)) {
+        const reset = await context.commands().recoverOnboarding(accountIdHex, true);
+        if (reset.status !== "ok") return reset;
+      }
+      recoveries.toRemove.delete(accountIdHex);
+      recoveries.reset = [
+        ...recoveries.reset.filter((it) => it.accountIdHex !== accountIdHex),
+        { ...account.data, signedOut: true, running: false },
+      ];
+      return ok(null);
+    },
+    /** As `remove_broken_profile` in api/onboarding.rs. */
+    async removeBrokenProfile(accountIdHex: string): Promise<OpenCommandResult<null>> {
+      const commands = context.commands();
+      const account = await listedAccount(accountIdHex);
+      if (account.status !== "ok") return account;
+      if (!account.data.localSigning || subscriptions.active()?.accountIdHex === accountIdHex) {
+        return fail({ code: "Runtime", details: "the account is in use" });
+      }
+      if (!recoveries.toRemove.has(accountIdHex)) {
+        const required = await commands.onboardingRecoveryRequired(accountIdHex);
+        if (required.status !== "ok") return required;
+        if (!required.data) return unavailable;
+        if (!account.data.signedOut) {
+          const reset = await commands.recoverOnboarding(accountIdHex, true);
+          if (reset.status !== "ok") return reset;
+          recoveries.toRemove.add(accountIdHex);
+        }
+      }
+      const removed = await commands.removeAccount(accountIdHex);
+      if (removed.status !== "ok") return removed;
+      if (!removed.data.removed) return fail({ code: "Runtime", details: "the account is still here" });
+      recoveries.toRemove.delete(accountIdHex);
+      recoveries.reset = recoveries.reset.filter((it) => it.accountIdHex !== accountIdHex);
+      return ok(null);
     },
     onboardingSnapshot: async (accountRef: string) =>
       withAccount(accountRef, ({ accountIdHex }) => {

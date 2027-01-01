@@ -6,9 +6,13 @@ use zeroize::Zeroizing;
 
 use crate::{
     Core,
-    api::accounts::{list_accounts, login_recovering_incomplete_setup, remove_account},
+    accounts::AccountItem,
+    api::{
+        accounts::{list_accounts, login_recovering_incomplete_setup, remove_account},
+        people::cached_identities,
+    },
     error::CommandError,
-    onboarding::{self, Onboarding, clipboard, protected_key},
+    onboarding::{self, Onboarding, clipboard, protected_key, recovery},
     subscriptions::Opening,
 };
 pub use crate::{
@@ -20,6 +24,7 @@ pub use crate::{
         OnboardingStep, RecoveredOnboarding, SignInOutcome, SignInQuestion,
         key_input::{KeyInput, KeyInputFrom},
         protected_key::ProtectedKeyOutcome,
+        recovery::{RecoveryProfile, RecoveryProfiles},
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
@@ -58,6 +63,20 @@ crate::api! { $ onboarding as onboarding_api;
     /// user's yes to it. Another device unlinked this one: yes removes the account here and signs in again. The setup
     /// here cannot be read: yes resets it and signs in.
     async fn sign_in(core, nsec: String, answer: Option<SignInQuestion>) -> Result<SignInOutcome, OpenError>;
+
+    /// The profiles on this device that cannot be opened: their setup cannot be read (`broken`), or they only need their
+    /// key again (`ready`), also one reset here that could not be listed since. With what their owners published, as far
+    /// as it is known here.
+    async fn recovery_profiles(core) -> Result<RecoveryProfiles, OpenError>;
+
+    /// Resets the setup of a broken profile: it is signed out here, and needs its key again. Nothing published changes.
+    async fn recover_profile(core, account_id_hex: String) -> Result<(), OpenError>;
+
+    /// Removes a broken profile and its data from this device. A signed-in one is reset first, which signs it out here
+    /// only: removed at once, it would leave its chats and take its key packages back. Refused with
+    /// `OnboardingActionUnavailable` when its setup can be read again; refused for the active account and one without
+    /// its key here.
+    async fn remove_broken_profile(core, account_id_hex: String) -> Result<(), OpenError>;
 
     /// The saved setup, or none when the account needs none.
     async fn onboarding_snapshot(core, account_ref: String) -> Result<Option<OnboardingSnapshot>, OpenError>;
@@ -237,6 +256,97 @@ async fn remove_unlinked(core: &Core, account_ref: &str) -> Result<(), OpenError
         }
         .into())
     }
+}
+
+pub async fn recovery_profiles(core: &Core) -> Result<RecoveryProfiles, OpenError> {
+    let (accounts, listed) = tokio::try_join!(list_accounts(core), list_onboarding(core))?;
+    let (broken, ready) = core.recoveries().sorted(&accounts.accounts, &listed);
+    let ids: Vec<String> = broken
+        .iter()
+        .chain(&ready)
+        .take(marmot_app::MAX_CACHED_IDENTITY_PAGE_SIZE)
+        .map(|it| it.account_id_hex.clone())
+        .collect();
+    // Names are not worth a failure.
+    let identities = if ids.is_empty() {
+        Vec::new()
+    } else {
+        cached_identities(core, ids).await.unwrap_or_default()
+    };
+    let shown = |accounts: Vec<AccountItem>| {
+        accounts
+            .into_iter()
+            .map(|account| {
+                let profile = identities
+                    .iter()
+                    .find(|it| it.requested_id == account.account_id_hex)
+                    .and_then(|it| it.profile.as_ref());
+                recovery::shown(account, profile)
+            })
+            .collect()
+    };
+    Ok(RecoveryProfiles {
+        broken: shown(broken),
+        ready: shown(ready),
+    })
+}
+
+/// The account of this device with that id.
+async fn listed(core: &Core, account_id_hex: &str) -> Result<AccountItem, OpenError> {
+    list_accounts(core)
+        .await?
+        .accounts
+        .into_iter()
+        .find(|it| it.account_id_hex.eq_ignore_ascii_case(account_id_hex))
+        .ok_or_else(|| {
+            CommandError::UnknownAccount {
+                account_ref: account_id_hex.to_owned(),
+            }
+            .into()
+        })
+}
+
+pub async fn recover_profile(core: &Core, account_id_hex: String) -> Result<(), OpenError> {
+    let account = listed(core, &account_id_hex).await?;
+    // One reset to be removed needs no reset again.
+    if !core.recoveries().to_remove(&account.account_id_hex) {
+        recover_onboarding(core, account.account_id_hex.clone(), true).await?;
+    }
+    core.recoveries().recovered(&account);
+    Ok(())
+}
+
+pub async fn remove_broken_profile(core: &Core, account_id_hex: String) -> Result<(), OpenError> {
+    let account = listed(core, &account_id_hex).await?;
+    let id = account.account_id_hex.clone();
+    let active = core
+        .session()
+        .active_scope()
+        .is_some_and(|scope| scope.account().account_id_hex.eq_ignore_ascii_case(&id));
+    if !account.local_signing || active {
+        return Err(CommandError::Runtime {
+            details: "the account is in use".to_owned(),
+        }
+        .into());
+    }
+    if !core.recoveries().to_remove(&id) {
+        if !onboarding_recovery_required(core, id.clone()).await? {
+            return Err(CommandError::OnboardingActionUnavailable.into());
+        }
+        if !account.signed_out {
+            recover_onboarding(core, id.clone(), true).await?;
+            core.recoveries().mark_to_remove(&id);
+        }
+    }
+    let removed = remove_account(core, id.clone()).await?;
+    if !removed.removed {
+        return Err(CommandError::Runtime {
+            details: "the account is still here".to_owned(),
+        }
+        .into());
+    }
+    core.recoveries().removed(&id);
+    Ok(())
 }
 
 pub async fn onboarding_snapshot(

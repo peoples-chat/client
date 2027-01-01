@@ -1124,6 +1124,21 @@ export const commands = {
 	 *  here cannot be read: yes resets it and signs in.
 	 */
 	signIn: (nsec: string, answer: SignInQuestion | null, options?: InvokeOptions) => typedError<SignInOutcome_Serialize, OpenError>(__TAURI_INVOKE("sign_in", { nsec, answer }, options)),
+	/**
+	 *  The profiles on this device that cannot be opened: their setup cannot be read (`broken`), or they only need their
+	 *  key again (`ready`), also one reset here that could not be listed since. With what their owners published, as far
+	 *  as it is known here.
+	 */
+	recoveryProfiles: (options?: InvokeOptions) => typedError<RecoveryProfiles_Serialize, OpenError>(__TAURI_INVOKE("recovery_profiles", undefined, options)),
+	/**  Resets the setup of a broken profile: it is signed out here, and needs its key again. Nothing published changes. */
+	recoverProfile: (accountIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("recover_profile", { accountIdHex }, options)),
+	/**
+	 *  Removes a broken profile and its data from this device. A signed-in one is reset first, which signs it out here
+	 *  only: removed at once, it would leave its chats and take its key packages back. Refused with
+	 *  `OnboardingActionUnavailable` when its setup can be read again; refused for the active account and one without
+	 *  its key here.
+	 */
+	removeBrokenProfile: (accountIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("remove_broken_profile", { accountIdHex }, options)),
 	/**  The saved setup, or none when the account needs none. */
 	onboardingSnapshot: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize | null, OpenError>(__TAURI_INVOKE("onboarding_snapshot", { accountRef }, options)),
 	/**  Whether the saved setup cannot be read and has to be reset. */
@@ -9036,6 +9051,43 @@ export type RecoveredOnboarding = {
 	/**  What the next setup's snapshots carry. */
 	recoveryEpoch: string,
 	next: AccountNext,
+};
+
+/**  A profile as it is shown before it is signed in. */
+export type RecoveryProfile = RecoveryProfile_Serialize | RecoveryProfile_Deserialize;
+
+/**  A profile as it is shown before it is signed in. */
+export type RecoveryProfile_Deserialize = {
+	account: AccountItem_Deserialize,
+	/**  What its owner published, as far as it is known here. Never the account's label. */
+	name?: string | null,
+	/**  Its Nostr address (NIP-05), when it is one. */
+	address?: string | null,
+};
+
+/**  A profile as it is shown before it is signed in. */
+export type RecoveryProfile_Serialize = {
+	account: AccountItem_Serialize,
+	/**  What its owner published, as far as it is known here. Never the account's label. */
+	name: string | null,
+	/**  Its Nostr address (NIP-05), when it is one. */
+	address: string | null,
+};
+
+export type RecoveryProfiles = RecoveryProfiles_Serialize | RecoveryProfiles_Deserialize;
+
+export type RecoveryProfiles_Deserialize = {
+	/**  Their setup cannot be read: reset it, or remove the profile. */
+	broken: RecoveryProfile_Deserialize[],
+	/**  They only need their key. */
+	ready: RecoveryProfile_Deserialize[],
+};
+
+export type RecoveryProfiles_Serialize = {
+	/**  Their setup cannot be read: reset it, or remove the profile. */
+	broken: RecoveryProfile_Serialize[],
+	/**  They only need their key. */
+	ready: RecoveryProfile_Serialize[],
 };
 
 /**  Why a file was not taken. */

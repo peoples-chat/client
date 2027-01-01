@@ -163,3 +163,40 @@ fn a_refused_sign_in_is_asked_first_and_goes_on_with_the_yes_to_its_own_question
         AfterRefusal::Refused
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_recovery_offers_a_signed_out_profile_its_key_and_removes_no_readable_or_active_one() {
+    use serde_json::json;
+
+    use crate::api::{
+        accounts::sign_out,
+        groups::command_tests::{Kit, code, wire},
+    };
+
+    let kit = Kit::new().await;
+    let (active, other) = (kit.account().await, kit.account().await);
+    kit.activate(&active).await;
+    sign_out(kit.core(), other.account_ref.clone())
+        .await
+        .expect("signed out");
+    let profiles = wire(recovery_profiles(kit.core()).await.expect("profiles"));
+    assert_eq!(profiles["broken"], json!([]));
+    let ready = profiles["ready"].as_array().expect("ready");
+    assert_eq!(ready.len(), 1, "the signed-in one needs nothing");
+    assert_eq!(
+        ready[0]["account"]["accountIdHex"],
+        json!(other.account_id_hex)
+    );
+
+    // Its setup can be read, so it is not removed here; the active account never is.
+    let removing = |id: &str| remove_broken_profile(kit.core(), id.to_owned());
+    assert_eq!(
+        code(removing(&other.account_id_hex).await),
+        "OnboardingActionUnavailable"
+    );
+    assert_eq!(code(removing(&active.account_id_hex).await), "Runtime");
+    let unknown = recover_profile(kit.core(), "ab".repeat(32)).await;
+    assert_eq!(code(unknown), "UnknownAccount");
+    let still = wire(recovery_profiles(kit.core()).await.expect("profiles"));
+    assert_eq!(still, profiles);
+}

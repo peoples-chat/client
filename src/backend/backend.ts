@@ -482,6 +482,8 @@ export type {
   ShareRequest_Deserialize as ShareRequest,
   SharedGroup_Serialize as SharedGroup,
   SignInResponse,
+  RecoveryProfile_Serialize as RecoveryProfile,
+  RecoveryProfiles_Serialize as RecoveryProfiles,
   SignInOutcome_Serialize as SignInOutcome,
   SignInQuestion,
   SignedInAccount_Serialize as SignedInAccount,

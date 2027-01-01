@@ -40,6 +40,9 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 | `acknowledgeOnboardingSingleDevice(accountRef, revision, recoveryEpoch)` | Continue anyway, for the notice about this device |
 | `cancelOnboarding(accountRef)` | Cancels the sign-in at any step: `{ next }`. The account stays here, signed out |
 | `recoverOnboarding(accountRef, acknowledgeLatestOnlyEvidence)` | Resets a setup that cannot be read: `{ recoveryEpoch, next }`. The account is signed out and needs its key again |
+| `recoveryProfiles()` | The profiles to show before the key form: `broken` (the setup cannot be read) and `ready` (signed out, they need only their key; also one reset here that could not be listed since), each `{ account, name, address }` with what its owner published |
+| `recoverProfile(accountIdHex)` | Resets a broken profile's setup: it is signed out here and moves to `ready` |
+| `removeBrokenProfile(accountIdHex)` | Removes a broken profile from this device. A signed-in one is reset first, so nothing published changes. `OnboardingActionUnavailable` when its setup can be read again; refused for the account in use and one without its key here |
 
 `next` and the events are those of [accounts.md](accounts.md). `accountsChanged` also comes when a setup is finished.
 

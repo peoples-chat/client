@@ -10,6 +10,7 @@
 pub mod clipboard;
 pub mod key_input;
 pub mod protected_key;
+pub mod recovery;
 mod types;
 
 pub use types::*;
