@@ -4,7 +4,6 @@
 // "Restart now" of docs/updates-plan.md 10.3. Looks: the design's full-width call banner (m-group-chat, d-group).
 import { useT } from "../../i18n";
 import { Button, Icon } from "../../ui";
-import { bandOf } from "./rules";
 import { useUpdatesContext } from "./UpdatesProvider";
 import "./updates.css";
 
@@ -12,7 +11,7 @@ export function UpdateBand() {
   const t = useT();
   const { status, openDialog, download, restart } = useUpdatesContext();
   const phase = status?.phase;
-  const band = phase ? bandOf(phase) : null;
+  const band = status?.band ?? null;
   if (!phase || band === null || !("version" in phase) || phase.version === null) {
     return <div aria-live="polite" />;
   }

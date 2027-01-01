@@ -87,6 +87,60 @@ pub enum UpdatePhase {
     },
 }
 
+/// The button beside "App updates" in About. As White Noise's runSettingsAppUpdateAction
+/// (whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsAppUpdates.kt): without an
+/// update, or after a failed check, it checks; with one it leads to the download, which the user agrees to in the dialog;
+/// a downloaded one restarts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateRowAction {
+    Check,
+    Download,
+    /// Shows the download under way.
+    Show,
+    Restart,
+}
+
+/// The band at the top of every screen while there is something to do: White Noise's update entry shows whenever a newer
+/// version is there (showAppUpdateEntry in ui/updates/AppUpdateUi.kt), and "Restart now" once it is downloaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateBand {
+    Available,
+    Downloading,
+    Ready,
+    /// A download or install failed: the update is still there. A failed check is told in About only.
+    Failed,
+}
+
+impl UpdatePhase {
+    /// A failed check, or a failure that knows no update: nothing to download again.
+    fn check_failed(&self) -> bool {
+        matches!(self, Self::Failed { stage, version } if *stage == UpdateStage::Check || version.is_none())
+    }
+
+    pub fn row_action(&self) -> Option<UpdateRowAction> {
+        match self {
+            Self::Off { .. } => None,
+            Self::Idle | Self::Checking => Some(UpdateRowAction::Check),
+            Self::Failed { .. } if self.check_failed() => Some(UpdateRowAction::Check),
+            Self::Failed { .. } | Self::Available { .. } => Some(UpdateRowAction::Download),
+            Self::Downloading { .. } => Some(UpdateRowAction::Show),
+            Self::Ready { .. } => Some(UpdateRowAction::Restart),
+        }
+    }
+
+    pub fn band(&self) -> Option<UpdateBand> {
+        match self {
+            Self::Available { .. } => Some(UpdateBand::Available),
+            Self::Downloading { .. } => Some(UpdateBand::Downloading),
+            Self::Ready { .. } => Some(UpdateBand::Ready),
+            Self::Failed { .. } if !self.check_failed() => Some(UpdateBand::Failed),
+            _ => None,
+        }
+    }
+}
+
 /// The updater as the page shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -99,6 +153,32 @@ pub struct UpdateStatus {
     /// Unix seconds of the last check that got an answer.
     #[specta(type = Option<u32>)]
     pub last_checked_at: Option<u64>,
+    /// Whether About shows the updates at all: a build its store updates has none, as White Noise's store builds.
+    pub shown: bool,
+    pub row_action: Option<UpdateRowAction>,
+    pub band: Option<UpdateBand>,
+}
+
+impl UpdateStatus {
+    pub fn new(
+        phase: UpdatePhase,
+        current_version: String,
+        automatic_checks: bool,
+        last_checked_at: Option<u64>,
+    ) -> Self {
+        Self {
+            shown: phase
+                != UpdatePhase::Off {
+                    reason: UpdatesOff::NotInBuild,
+                },
+            row_action: phase.row_action(),
+            band: phase.band(),
+            phase,
+            current_version,
+            automatic_checks,
+            last_checked_at,
+        }
+    }
 }
 
 /// The updater moved on: a check, a download's progress, a choice.
@@ -235,12 +315,12 @@ impl Updates {
     }
 
     fn shown(&self, inner: &Inner) -> UpdateStatus {
-        UpdateStatus {
-            phase: inner.phase.clone(),
-            current_version: self.current_version.clone(),
-            automatic_checks: inner.stored.automatic_checks,
-            last_checked_at: inner.stored.last_success,
-        }
+        UpdateStatus::new(
+            inner.phase.clone(),
+            self.current_version.clone(),
+            inner.stored.automatic_checks,
+            inner.stored.last_success,
+        )
     }
 
     pub fn status(&self) -> UpdateStatus {

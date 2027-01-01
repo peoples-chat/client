@@ -64,6 +64,9 @@ answer.
 In `src/features/updates/`, after White Noise Android's `SettingsAppUpdates.kt`, `AppUpdateUi.kt` and
 `AppSelfUpdateDialog.kt`.
 
+The status says what the screens offer (`UpdateStatus::new`): `shown` (About has the section), `rowAction` (the row's
+button) and `band`.
+
 - **Settings > Help > About & licenses** has an "Updates" section wherever the updater is not `notInBuild`: the "App
   updates" row says where the updater is (Check for updates, Up to date, a failed check, a version, why it is off) with
   one button (Check now, Update, Show, Restart now), and the switch "Automatically check for updates". A `.deb` or

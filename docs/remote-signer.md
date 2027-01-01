@@ -62,7 +62,7 @@ MDK's; the commands read it back from MDK's memory or storage (`nip46_resume`), 
 | `disconnectRemoteSigner(accountRef)` | Asks the signer to forget this device and erases the pairing here, whether or not the signer answered. The account stays; `pairingEnded` |
 | `removeRemoteSigner(accountRef)` | Erases the pairing here without asking the signer. The account and its history stay |
 
-`RemoteSignerAccountStatus` is `{ health, needsAttention, canDisconnect, approval, generation }`. `health` is White
+`RemoteSignerAccountStatus` is `{ health, needsAttention, canDisconnect, approval, actions, generation }`. `health` is White
 Noise's projection of MDK's status:
 
 | `health` | When |
@@ -76,7 +76,10 @@ Noise's projection of MDK's status:
 | `disconnected` | The connection was interrupted, or the signer answered for another account |
 | `pairingEnded` | Disconnected, signed out, or cancelled: pair again |
 
-`needsAttention` is all but `paired`, `connecting` and `reconnecting`; `canDisconnect` all but `pairingEnded`.
+`needsAttention` is all but `paired`, `connecting` and `reconnecting`; `canDisconnect` all but `pairingEnded`. `actions`
+is what the settings offer, as White Noise's `RemoteSignerAccountActions`: the way back that fits the state (Retry, the
+check's page and "I've finished", Review, Pair again), then Disconnect when there is a pairing. A check whose page is not
+https offers Retry. The page shows "I've finished" only once it opened the check's page.
 
 ## Browser checks
 

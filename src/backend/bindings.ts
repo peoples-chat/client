@@ -9663,6 +9663,8 @@ export type RemoteSignerAccountStatus_Deserialize = {
 	canDisconnect: boolean,
 	/**  With `approvalNeeded` only. */
 	approval?: Nip46Approval_Deserialize | null,
+	/**  What the user can do. The page leaves out `finishApproval` until it opened the approval's page. */
+	actions: SignerAction[],
 	generation: U64Text,
 };
 
@@ -9673,6 +9675,8 @@ export type RemoteSignerAccountStatus_Serialize = {
 	canDisconnect: boolean,
 	/**  With `approvalNeeded` only. */
 	approval: Nip46Approval_Serialize | null,
+	/**  What the user can do. The page leaves out `finishApproval` until it opened the approval's page. */
+	actions: SignerAction[],
 	generation: U64Text,
 };
 
@@ -10910,6 +10914,15 @@ export type SignedOutAccount_Serialize = {
 	next: AccountNext,
 };
 
+/**  What the user can do about an account's signer, in the order the settings offer it. */
+export type SignerAction = "retry" | 
+/**  Opens the signer's page for its check. */
+"openApproval" | 
+/**  The user is back from the page: offered once the page was opened, so a check is never confirmed unseen. */
+"finishApproval" | 
+/**  Reviews the permissions again. */
+"review" | "pairAgain" | "disconnect";
+
 /**  The part of a message around its first match. Whoever shows it marks `match`. */
 export type Snippet = {
 	leading: string,
@@ -11512,6 +11525,14 @@ export type UnrecognizedSignIn_Serialize = {
 	previouslyLinkedHere: boolean,
 };
 
+/**
+ *  The band at the top of every screen while there is something to do: White Noise's update entry shows whenever a newer
+ *  version is there (showAppUpdateEntry in ui/updates/AppUpdateUi.kt), and "Restart now" once it is downloaded.
+ */
+export type UpdateBand = "available" | "downloading" | "ready" | 
+/**  A download or install failed: the update is still there. A failed check is told in About only. */
+"failed";
+
 export type UpdateError = {
 	code: UpdateErrorCode,
 };
@@ -11562,6 +11583,16 @@ export type UpdatePhase_Serialize =
 /**  The last step failed. `version` is the update it was for, which can be downloaded again. */
 { type: "failed"; stage: UpdateStage; version: string | null };
 
+/**
+ *  The button beside "App updates" in About. As White Noise's runSettingsAppUpdateAction
+ *  (whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsAppUpdates.kt): without an
+ *  update, or after a failed check, it checks; with one it leads to the download, which the user agrees to in the dialog;
+ *  a downloaded one restarts.
+ */
+export type UpdateRowAction = "check" | "download" | 
+/**  Shows the download under way. */
+"show" | "restart";
+
 /**  What the updater failed at. */
 export type UpdateStage = "check" | "download" | "install";
 
@@ -11590,6 +11621,10 @@ export type UpdateStatus_Deserialize = {
 	automaticChecks: boolean,
 	/**  Unix seconds of the last check that got an answer. */
 	lastCheckedAt?: number | null,
+	/**  Whether About shows the updates at all: a build its store updates has none, as White Noise's store builds. */
+	shown: boolean,
+	rowAction?: UpdateRowAction | null,
+	band?: UpdateBand | null,
 };
 
 /**  The updater as the page shows it. */
@@ -11601,6 +11636,10 @@ export type UpdateStatus_Serialize = {
 	automaticChecks: boolean,
 	/**  Unix seconds of the last check that got an answer. */
 	lastCheckedAt: number | null,
+	/**  Whether About shows the updates at all: a build its store updates has none, as White Noise's store builds. */
+	shown: boolean,
+	rowAction: UpdateRowAction | null,
+	band: UpdateBand | null,
 };
 
 /**  Why this app does not update itself. */

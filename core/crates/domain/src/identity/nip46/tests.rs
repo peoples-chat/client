@@ -864,3 +864,37 @@ async fn a_session_is_resumed_after_a_restart_and_removed_here_only() {
     signer.stop().await;
     fixture.runtime.shut_down().await;
 }
+
+/// As White Noise offers them (RemoteSignerAccountSection.kt); from what was the page's RemoteSigner.test.tsx.
+#[test]
+fn what_the_user_can_do_fits_the_signers_state() {
+    use RemoteSignerHealth as Health;
+    use SignerAction::*;
+    let offered = |health| RemoteSignerAccountStatus::without_session(health).actions;
+    for health in [Health::Paired, Health::Connecting, Health::Reconnecting] {
+        assert_eq!(offered(health), [Disconnect], "{health:?}");
+    }
+    assert_eq!(offered(Health::PermissionReview), [Review, Disconnect]);
+    for health in [Health::Unreachable, Health::Declined, Health::Disconnected] {
+        assert_eq!(
+            offered(health),
+            [Retry, PairAgain, Disconnect],
+            "{health:?}"
+        );
+    }
+    assert_eq!(offered(Health::PairingEnded), [PairAgain]);
+
+    let mut asked = status(marmot_app::Nip46State::Approval, None);
+    asked.auth_url = Some(APPROVAL_PAGE.to_owned());
+    asked.request_id = Some("request-1".to_owned());
+    assert_eq!(
+        RemoteSignerAccountStatus::from(asked.clone()).actions,
+        [OpenApproval, FinishApproval, Disconnect]
+    );
+    // A page that is not https is never opened: retrying asks the signer again instead.
+    asked.auth_url = Some("http://signer.example/check".to_owned());
+    assert_eq!(
+        RemoteSignerAccountStatus::from(asked).actions,
+        [Retry, Disconnect]
+    );
+}

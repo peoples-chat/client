@@ -8,6 +8,7 @@ import type {
   Nip46Status,
   RemoteSignerAccountStatus,
   RemoteSignerHealth,
+  SignerAction,
 } from "../backend";
 import { newKeys } from "./fixtures";
 
@@ -33,16 +34,29 @@ export const fakeNip46Permissions: Nip46Permissions = {
   ],
 };
 
-/** As `needs_attention` and `can_disconnect` in core/crates/domain/src/identity/nip46/mod.rs. */
+/** As `needs_attention`, `can_disconnect` and `actions` in core/crates/domain/src/identity/nip46/mod.rs. */
 export function fakeRemoteSignerStatus(
   health: RemoteSignerHealth,
   approval: Nip46Approval | null = null,
 ): RemoteSignerAccountStatus {
+  const canDisconnect = health !== "pairingEnded";
+  const recovery: Record<RemoteSignerHealth, SignerAction[]> = {
+    approvalNeeded: approval?.host ? ["openApproval", "finishApproval"] : ["retry"],
+    permissionReview: ["review"],
+    unreachable: ["retry", "pairAgain"],
+    declined: ["retry", "pairAgain"],
+    disconnected: ["retry", "pairAgain"],
+    pairingEnded: ["pairAgain"],
+    paired: [],
+    connecting: [],
+    reconnecting: [],
+  };
   return {
     health,
     needsAttention: !["paired", "connecting", "reconnecting"].includes(health),
-    canDisconnect: health !== "pairingEnded",
+    canDisconnect,
     approval: health === "approvalNeeded" ? approval : null,
+    actions: [...recovery[health], ...(canDisconnect ? (["disconnect"] as const) : [])],
     generation: "1",
   };
 }
