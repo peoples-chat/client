@@ -11,7 +11,6 @@ import type {
   OnboardingStepState,
 } from "../backend";
 import { type FakeProposal, fakeDefaultRelays, shownProposal } from "./relays";
-import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeOnboarding {
   /**
@@ -40,6 +39,13 @@ function createFakeClipboard(): FakeClipboard {
   };
 }
 
+/** Who follows a setup: a subscription, or the fake's account setup. */
+export interface FakeFollower {
+  update(snapshot: OnboardingSnapshot): void;
+  /** The setup was removed, reset or cancelled. */
+  end(): void;
+}
+
 export interface FakeOnboardingState extends FakeOnboarding {
   get(accountIdHex: string): OnboardingSnapshot | "recoveryRequired" | null;
   /** An account's setup, when it can be read and is not being cancelled. */
@@ -51,7 +57,7 @@ export interface FakeOnboardingState extends FakeOnboarding {
   save(accountIdHex: string, change: Partial<OnboardingSnapshot>): OnboardingSnapshot;
   cancel(accountIdHex: string): void;
   recover(accountIdHex: string): string;
-  follow(accountIdHex: string, subId: string): void;
+  follow(accountIdHex: string, follower: FakeFollower): void;
 }
 
 const steps: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
@@ -140,18 +146,18 @@ export function withStep(
   return snapshot.steps.map((state) => (state.step === step ? fakeOnboardingStep(step, status, change) : state));
 }
 
-export function createFakeOnboarding(subscriptions: FakeSubscriptionState): FakeOnboardingState {
+export function createFakeOnboarding(): FakeOnboardingState {
   const setups = new Map<string, OnboardingSnapshot | "recoveryRequired">();
   /** What a cancelled or reset setup leaves behind for the next one. */
   const last = new Map<string, { revision: string; recoveryEpoch: string | null }>();
-  const followers = new Map<string, string[]>();
+  const followers = new Map<string, FakeFollower[]>();
   let recoveries = 0;
 
   const tell = (accountIdHex: string, snapshot: OnboardingSnapshot) => {
-    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.sendUpdate(subId, { latest: () => snapshot });
+    for (const follower of followers.get(accountIdHex) ?? []) follower.update(snapshot);
   };
   const end = (accountIdHex: string) => {
-    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.endSubscription(subId);
+    for (const follower of followers.get(accountIdHex) ?? []) follower.end();
     followers.delete(accountIdHex);
   };
   const store = (snapshot: OnboardingSnapshot) => {
@@ -205,8 +211,8 @@ export function createFakeOnboarding(subscriptions: FakeSubscriptionState): Fake
       state.setOnboarding(accountIdHex, null);
       return recoveryEpoch;
     },
-    follow(accountIdHex, subId) {
-      followers.set(accountIdHex, [...(followers.get(accountIdHex) ?? []), subId]);
+    follow(accountIdHex, follower) {
+      followers.set(accountIdHex, [...(followers.get(accountIdHex) ?? []), follower]);
     },
   };
   return state;

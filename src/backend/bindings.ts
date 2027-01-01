@@ -1149,6 +1149,21 @@ export const commands = {
 	onboardingRecoveryRequired: (accountRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("onboarding_recovery_required", { accountRef }, options)),
 	/**  Follows the active account's setup. `OnboardingActionUnavailable` when it has none. */
 	openOnboarding: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<OnboardingSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_onboarding", { scopeId, channel }, options)),
+	/**
+	 *  Follows the active account's setup, and goes on with it: the checks run as far as they go without the person.
+	 *  Again after the updates were lost. A sign-in being cancelled is cancelled again with `cancel_account_setup`. `links_devices`: whether
+	 *  devices can be linked after the setup; then the notice about this device is acknowledged by itself.
+	 */
+	openAccountSetup: (scopeId: U64Text, linksDevices: boolean, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<SetupView_Serialize>, OpenError>(__TAURI_INVOKE("open_account_setup", { scopeId, linksDevices, channel }, options)),
+	/**
+	 *  Sends the setup that is followed a command, one at a time, and runs the checks again after it. Not done when
+	 *  something runs, nothing follows the setup, or the sign-in was cancelled.
+	 */
+	sendAccountSetup: (accountIdHex: string, command: SetupCommand_Deserialize, options?: InvokeOptions) => typedError<SetupSent_Serialize, OpenError>(__TAURI_INVOKE("send_account_setup", { accountIdHex, command }, options)),
+	/**  Leaves the sign-in at any step. The account stays here, signed out. Not when something runs. */
+	cancelAccountSetup: (accountIdHex: string, options?: InvokeOptions) => typedError<SetupCancelled_Serialize, OpenError>(__TAURI_INVOKE("cancel_account_setup", { accountIdHex }, options)),
+	/**  Reads the setup again, also while nothing follows it. None when the account has no setup. */
+	refreshAccountSetup: (accountIdHex: string, options?: InvokeOptions) => typedError<SetupView_Serialize | null, OpenError>(__TAURI_INVOKE("refresh_account_setup", { accountIdHex }, options)),
 	/**  Runs the checks as far as they go without the user. Call it when the setup is shown, and after each other command. */
 	advanceOnboarding: (accountRef: string, acknowledgeSingleDevice: boolean, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("advance_onboarding", { accountRef, acknowledgeSingleDevice }, options)),
 	/**  Runs the pending checks until one needs the user. */
@@ -9871,6 +9886,129 @@ export type SettingsErrorCode =
 "unknownTimer" | 
 /**  The settings could not be written. Nothing changed. */
 "notSaved";
+
+/**  What cancelling the sign-in came to. */
+export type SetupCancelled = SetupCancelled_Serialize | SetupCancelled_Deserialize;
+
+/**  What cancelling the sign-in came to. */
+export type SetupCancelled_Deserialize = {
+	/**  Where the app goes now; none when it was not cancelled. */
+	next?: AccountNext | null,
+	view: SetupView_Deserialize,
+};
+
+/**  What cancelling the sign-in came to. */
+export type SetupCancelled_Serialize = {
+	/**  Where the app goes now; none when it was not cancelled. */
+	next: AccountNext | null,
+	view: SetupView_Serialize,
+};
+
+/**  What a screen asks of the setup. */
+export type SetupCommand = SetupCommand_Serialize | SetupCommand_Deserialize;
+
+/**  What a screen asks of the setup. */
+export type SetupCommand_Deserialize = { type: "advance" } | { type: "retry"; step: OnboardingStep } | { type: "skip"; step: OnboardingStep } | { type: "useDefaults"; step: OnboardingStep } | 
+/**  The revision and the epoch are those of the snapshot the user saw. */
+{ type: "acknowledge"; revision: U64Text; recoveryEpoch?: string | null } | { type: "approve"; revision: U64Text; recoveryEpoch?: string | null; acceptsInconclusiveCheck: boolean } | { type: "cancelRepair" } | { type: "searchDefaults" } | 
+/**  On these relays only. */
+{ type: "search"; relays: string[] } | 
+/**  This and the next only propose: the proposal is reviewed and approved. */
+{ type: "suggestRepair"; step: OnboardingStep } | { type: "proposeRelays"; step: OnboardingStep; reads: string[]; writes: string[] } | { type: "saveProfile"; profile: UserProfile_Deserialize };
+
+/**  What a screen asks of the setup. */
+export type SetupCommand_Serialize = { type: "advance" } | { type: "retry"; step: OnboardingStep } | { type: "skip"; step: OnboardingStep } | { type: "useDefaults"; step: OnboardingStep } | 
+/**  The revision and the epoch are those of the snapshot the user saw. */
+{ type: "acknowledge"; revision: U64Text; recoveryEpoch: string | null } | { type: "approve"; revision: U64Text; recoveryEpoch: string | null; acceptsInconclusiveCheck: boolean } | { type: "cancelRepair" } | { type: "searchDefaults" } | 
+/**  On these relays only. */
+{ type: "search"; relays: string[] } | 
+/**  This and the next only propose: the proposal is reviewed and approved. */
+{ type: "suggestRepair"; step: OnboardingStep } | { type: "proposeRelays"; step: OnboardingStep; reads: string[]; writes: string[] } | { type: "saveProfile"; profile: UserProfile_Serialize };
+
+/**  What a command failed with. */
+export type SetupFailure = 
+/**  The setup no longer offers what was asked: show the latest snapshot. */
+"settingsChanged" | "operation" | 
+/**
+ *  The sign-in could not be cancelled, and its scope was closed for it: only cancelling again, or a new connection,
+ *  goes on.
+ */
+"closeSignIn" | 
+/**  Every relay refused what was published for its size. The same again fails again. */
+"tooLarge";
+
+/**  What runs: a command, or the cancellation of the sign-in. */
+export type SetupRunning = "advance" | "retry" | "skip" | "useDefaults" | "acknowledge" | "approve" | "cancelRepair" | "searchDefaults" | "search" | "suggestRepair" | "proposeRelays" | "saveProfile" | "cancel";
+
+/**  What a command to the setup came to. */
+export type SetupSent = SetupSent_Serialize | SetupSent_Deserialize;
+
+/**  What a command to the setup came to. */
+export type SetupSent_Deserialize = {
+	/**  It was taken, and done without a failure, while the same screen followed the setup. */
+	done: boolean,
+	view: SetupView_Deserialize,
+};
+
+/**  What a command to the setup came to. */
+export type SetupSent_Serialize = {
+	/**  It was taken, and done without a failure, while the same screen followed the setup. */
+	done: boolean,
+	view: SetupView_Serialize,
+};
+
+/**  The setup as its screens show it. */
+export type SetupView = SetupView_Serialize | SetupView_Deserialize;
+
+/**  The setup as its screens show it. */
+export type SetupView_Deserialize = {
+	/**  Counts the changes: an older view changes nothing. */
+	version: U64Text,
+	/**  The latest. The checklist follows it, also while a command runs. */
+	snapshot: OnboardingSnapshot_Deserialize,
+	/**
+	 *  The one the running command started from. A step's screen stays on it: what MDK passes through meanwhile looks
+	 *  like failures.
+	 */
+	settled: OnboardingSnapshot_Deserialize,
+	running?: SetupRunning | null,
+	/**  A screen follows it. */
+	connected: boolean,
+	cancelled: boolean,
+	failure?: SetupFailure | null,
+	/**
+	 *  Something waits for the person rather than for MDK: a failure, the cancelled sign-in, a step to review, or checks
+	 *  that stopped. A step the person is reviewing is the screen's to add.
+	 */
+	waitsForPerson: boolean,
+	/**  Nothing runs and nothing failed, and the setup is ready for good: the chats can be opened. */
+	canFinish: boolean,
+};
+
+/**  The setup as its screens show it. */
+export type SetupView_Serialize = {
+	/**  Counts the changes: an older view changes nothing. */
+	version: U64Text,
+	/**  The latest. The checklist follows it, also while a command runs. */
+	snapshot: OnboardingSnapshot_Serialize,
+	/**
+	 *  The one the running command started from. A step's screen stays on it: what MDK passes through meanwhile looks
+	 *  like failures.
+	 */
+	settled: OnboardingSnapshot_Serialize,
+	running: SetupRunning | null,
+	/**  A screen follows it. */
+	connected: boolean,
+	cancelled: boolean,
+	failure: SetupFailure | null,
+	/**
+	 *  Something waits for the person rather than for MDK: a failure, the cancelled sign-in, a step to review, or checks
+	 *  that stopped. A step the person is reviewing is the screen's to add.
+	 */
+	waitsForPerson: boolean,
+	/**  Nothing runs and nothing failed, and the setup is ready for good: the chats can be opened. */
+	canFinish: boolean,
+};
 
 /**  What the system offers here. */
 export type ShareCapability = {

@@ -9,7 +9,7 @@ import { useT } from "../../../i18n";
 import { Button, Icon, IconButton, Spinner } from "../../../ui";
 import { useSignIn } from "../context";
 import type { AccountSetup, SetupState } from "./accountSetup";
-import { canFinish, isDurablyReady, opensByItself } from "./accountSetup";
+import { isDurablyReady, opensByItself } from "./accountSetup";
 import {
   type CheckState,
   checkState,
@@ -161,7 +161,7 @@ function Checklist({
             <Button
               data-testid="open-chats"
               loading={opening || !state.asked}
-              disabled={!opening && !canFinish(state)}
+              disabled={!opening && !state.canFinish}
               onClick={onOpenChats}
             >
               {t("onboarding.open-chats")}

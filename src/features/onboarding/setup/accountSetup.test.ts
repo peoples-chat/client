@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Partly translated from White Noise: whitenoise-ios/whitenoise-iosTests/AccountSetupTests.swift
+// Partly translated from White Noise: whitenoise-ios/whitenoise-iosTests/AccountSetupTests.swift. The setup runs in the
+// core (setup_tests.rs); here the screen's side of it, against the fake's copy.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { OnboardingSnapshot } from "../../../backend/backend";
+import type { CommandError, OnboardingSnapshot, SetupView } from "../../../backend/backend";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakeOnboarding, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
-import { type AccountSetup, canFinish, createAccountSetup, isDurablyReady, operationFailure, opensByItself } from "./accountSetup";
+import { type AccountSetup, createAccountSetup, isDurablyReady, opensByItself } from "./accountSetup";
 
 const person = fakePeople[0];
 if (!person) throw new Error("the fake knows nobody");
 const id = person.accountIdHex;
-const log = vi.fn();
 const open: AccountSetup[] = [];
 let backend: FakeBackend;
 
 function start(snapshot: OnboardingSnapshot, linksDevices = false): AccountSetup {
   backend.setAccounts([fakeAccount(id, person?.npub ?? "", null)]);
   backend.setOnboarding(id, snapshot);
-  const setup = createAccountSetup({ backend, account: { accountRef: id, accountIdHex: id }, snapshot, linksDevices, log });
+  const setup = createAccountSetup({ backend, account: { accountRef: id, accountIdHex: id }, snapshot, linksDevices });
   open.push(setup);
   return setup;
 }
@@ -42,7 +42,6 @@ const busy = { code: "StorageBusy", details: "" } as const;
 
 beforeEach(() => {
   backend = createFakeBackend();
-  log.mockClear();
 });
 
 afterEach(() => {
@@ -61,7 +60,7 @@ describe("following a setup", () => {
     const setup = await connected(fakeOnboarding(id), true);
     expect(backend.calls("advanceOnboarding")).toEqual([[id, true]]);
     expect(isDurablyReady(setup.state().snapshot)).toBe(true);
-    expect(canFinish(setup.state())).toBe(true);
+    expect(setup.state().canFinish).toBe(true);
   });
 
   // #433 (UI spec U28): the chats open without a press unless the person was asked something.
@@ -81,7 +80,7 @@ describe("following a setup", () => {
     expect(opensByItself(setup.state())).toBe(false);
     const { revision, recoveryEpoch } = setup.state().snapshot;
     await setup.send({ type: "acknowledge", revision, recoveryEpoch });
-    expect(canFinish(setup.state())).toBe(true);
+    expect(setup.state().canFinish).toBe(true);
     expect(opensByItself(setup.state())).toBe(false);
   });
 
@@ -93,21 +92,24 @@ describe("following a setup", () => {
     expect(setup.state().asked).toBe(true);
   });
 
-  it("takes nothing that is older, of another account or of another recovery", () => {
-    const base = fakeOnboarding(id, {}, { revision: "10", recoveryEpoch: "a" });
+  it("shows no view older than the one it has", () => {
+    const base = fakeOnboarding(id, {}, { revision: "10" });
     const setup = start(base);
-    const refused: Partial<OnboardingSnapshot>[] = [
-      { revision: "9" },
-      { revision: "11", accountIdHex: "b".repeat(64) },
-      { revision: "99", recoveryEpoch: "b" },
-      { revision: "99", recoveryEpoch: null },
-    ];
-    for (const change of refused) setup.apply({ ...base, ready: true, ...change });
-    expect(setup.state().snapshot).toEqual(base);
-    // As numbers: "9" is less than "10", and so is 2^53 than what comes after it.
-    setup.apply({ ...base, revision: "9007199254740993", ready: true });
+    const view = (version: string, ready: boolean): SetupView => ({
+      version,
+      snapshot: { ...base, ready },
+      settled: { ...base, ready },
+      running: null,
+      connected: false,
+      cancelled: false,
+      failure: null,
+      waitsForPerson: false,
+      canFinish: false,
+    });
+    // As numbers: 2^53 is less than what comes after it.
+    setup.apply(view("9007199254740993", true));
     expect(setup.state().snapshot.ready).toBe(true);
-    setup.apply({ ...base, revision: "9007199254740992", ready: false });
+    setup.apply(view("9007199254740992", false));
     expect(setup.state().snapshot.ready).toBe(true);
   });
 
@@ -115,7 +117,7 @@ describe("following a setup", () => {
     const setup = await connected(fakeOnboarding(id, asksForDevice));
     const { snapshot } = setup.state();
     backend.setOnboarding(id, { ...snapshot, revision: "50", steps: snapshot.steps.map((it) => fakeOnboardingStep(it.step, "passed")), ready: true });
-    expect(canFinish(setup.state())).toBe(true);
+    expect(setup.state().canFinish).toBe(true);
   });
 
   it("says when the checks cannot be loaded, and loads them on request", async () => {
@@ -134,7 +136,18 @@ describe("following a setup", () => {
     backend.failSubscription(subscription?.subId ?? "", busy);
     expect(setup.state()).toMatchObject({ connected: false, connectionFailed: true, failure: "updatesStopped" });
     // What comes after all is heard again.
-    backend.sendUpdate(subscription?.subId ?? "", { ...setup.state().snapshot, revision: "40" });
+    const shown = setup.state();
+    backend.sendUpdate(subscription?.subId ?? "", {
+      version: "900",
+      snapshot: shown.snapshot,
+      settled: shown.snapshot,
+      running: null,
+      connected: true,
+      cancelled: false,
+      failure: null,
+      waitsForPerson: true,
+      canFinish: false,
+    } satisfies SetupView);
     expect(setup.state()).toMatchObject({ connected: true, connectionFailed: false, failure: null });
   });
 
@@ -148,18 +161,19 @@ describe("following a setup", () => {
     await settled(setup);
   });
 
-  it("waits for what an earlier connection sent", async () => {
+  it("checks again after what an earlier connection sent", async () => {
     const setup = await connected(fakeOnboarding(id, asksForDevice));
+    const advanced = backend.calls("advanceOnboarding").length;
     const gate = backend.hold("retryOnboardingStep");
-    void setup.send({ type: "retry", step: "singleDevice" });
+    const sent = setup.send({ type: "retry", step: "singleDevice" });
     setup.suspend();
-    const again = setup.connect();
-    await Promise.resolve();
-    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+    await setup.connect();
+    await expect.poll(() => setup.state()).toMatchObject({ connected: true, running: "advance" });
+    expect(backend.calls("advanceOnboarding")).toHaveLength(advanced);
     gate.release();
-    await again;
+    expect(await sent).toBe(false);
     await settled(setup);
-    expect(backend.calls("activateAccountScope")).toHaveLength(2);
+    expect(backend.calls("advanceOnboarding")).toHaveLength(advanced + 1);
   });
 });
 
@@ -195,10 +209,10 @@ describe("a command", () => {
     const { revision, recoveryEpoch } = setup.state().snapshot;
     expect(await setup.send({ type: "acknowledge", revision, recoveryEpoch })).toBe(true);
     expect(backend.calls("acknowledgeOnboardingSingleDevice")).toEqual([[id, revision, "epoch"]]);
-    expect(canFinish(setup.state())).toBe(true);
+    expect(setup.state().canFinish).toBe(true);
   });
 
-  it("that is refused changes nothing, is not repeated, and is named by its code in the log", async () => {
+  it("that is refused changes nothing and is not repeated", async () => {
     const setup = await connected(fakeOnboarding(id, asksForDevice));
     const advanced = backend.calls("advanceOnboarding").length;
     const approve = { type: "approve", revision: "0", recoveryEpoch: null, acceptsInconclusiveCheck: false } as const;
@@ -206,16 +220,18 @@ describe("a command", () => {
     expect(setup.state()).toMatchObject({ failure: "settingsChanged", connected: true, running: null });
     expect(backend.calls("approveOnboardingRepair")).toHaveLength(1);
     expect(backend.calls("advanceOnboarding")).toHaveLength(advanced);
-    expect(log.mock.calls).toEqual([["Setup approve failed code=OnboardingActionUnavailable"]]);
     expect(await setup.send({ type: "retry", step: "singleDevice" })).toBe(true);
     expect(setup.state().failure).toBeNull();
   });
 
-  it("fails by what it answers", () => {
-    expect(operationFailure({ code: "OnboardingActionUnavailable" })).toBe("settingsChanged");
-    expect(operationFailure({ code: "EventTooLarge", artifact: "other" })).toBe("tooLarge");
-    expect(operationFailure({ code: "Publish" })).toBe("operation");
-    expect(operationFailure(new Error("gone"))).toBe("operation");
+  it("fails by what it answers", async () => {
+    const setup = await connected(fakeOnboarding(id, asksForDevice));
+    backend.fail("retryOnboardingStep", { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" } as CommandError);
+    expect(await setup.send({ type: "retry", step: "singleDevice" })).toBe(false);
+    expect(setup.state().failure).toBe("tooLarge");
+    backend.fail("retryOnboardingStep", { code: "Publish", details: "" } as CommandError);
+    expect(await setup.send({ type: "retry", step: "singleDevice" })).toBe(false);
+    expect(setup.state().failure).toBe("operation");
   });
 
   it("uses the default relays in one press, unless the check was inconclusive", async () => {
@@ -244,7 +260,8 @@ describe("a command", () => {
           })
         : it,
     );
-    const unsure = await connected({ ...relays, steps });
+    // MDK's revisions only grow.
+    const unsure = await connected({ ...relays, steps, revision: "100" });
     expect(await unsure.send({ type: "useDefaults", step: "relays" })).toBe(true);
     const { snapshot } = unsure.state();
     expect(snapshot.proposal?.inconclusive).toBe(true);

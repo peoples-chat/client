@@ -2,17 +2,22 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/onboarding.rs
 //! Importing a key, and the account setup check. See docs/account-setup.md.
 
+use std::sync::Arc;
+
 use zeroize::Zeroizing;
 
 use crate::{
     Core,
-    accounts::AccountItem,
+    accounts::{AccountItem, AccountNext},
     api::{
         accounts::{list_accounts, login_recovering_incomplete_setup, remove_account},
         people::cached_identities,
     },
     error::CommandError,
-    onboarding::{self, Onboarding, clipboard, protected_key, recovery},
+    onboarding::{
+        self, Onboarding, clipboard, protected_key, recovery,
+        setup::{AccountSetup, Connected, SetupRunning, SetupSource, failure_of},
+    },
     subscriptions::Opening,
 };
 pub use crate::{
@@ -26,6 +31,7 @@ pub use crate::{
         protected_key::ProtectedKeyOutcome,
         recovery::{RecoveryProfile, RecoveryProfiles},
         relays::{RelayDraftCheck, RelayDraftEntry, ShownRelay},
+        setup::{SetupCancelled, SetupCommand, SetupSent, SetupView},
     },
     subscriptions::{OpenError, OpenedSubscription},
 };
@@ -94,6 +100,22 @@ crate::api! { $ onboarding as onboarding_api;
     /// Follows the active account's setup. `OnboardingActionUnavailable` when it has none.
     async fn open_onboarding(core, scope_id: U64Text, channel: Sink<OnboardingSnapshot>)
         -> Result<OpenedSubscription<OnboardingSnapshot>, OpenError>;
+
+    /// Follows the active account's setup, and goes on with it: the checks run as far as they go without the person.
+    /// Again after the updates were lost. A sign-in being cancelled is cancelled again with `cancel_account_setup`. `links_devices`: whether
+    /// devices can be linked after the setup; then the notice about this device is acknowledged by itself.
+    async fn open_account_setup(core, scope_id: U64Text, links_devices: bool, channel: Sink<SetupView>)
+        -> Result<OpenedSubscription<SetupView>, OpenError>;
+
+    /// Sends the setup that is followed a command, one at a time, and runs the checks again after it. Not done when
+    /// something runs, nothing follows the setup, or the sign-in was cancelled.
+    async fn send_account_setup(core, account_id_hex: String, command: SetupCommand) -> Result<SetupSent, OpenError>;
+
+    /// Leaves the sign-in at any step. The account stays here, signed out. Not when something runs.
+    async fn cancel_account_setup(core, account_id_hex: String) -> Result<SetupCancelled, OpenError>;
+
+    /// Reads the setup again, also while nothing follows it. None when the account has no setup.
+    async fn refresh_account_setup(core, account_id_hex: String) -> Result<Option<SetupView>, OpenError>;
 
     /// Runs the checks as far as they go without the user. Call it when the setup is shown, and after each other command.
     async fn advance_onboarding(core, account_ref: String, acknowledge_single_device: bool)
@@ -394,6 +416,202 @@ pub async fn open_onboarding(
             sink: channel,
         },
     )
+}
+
+pub async fn open_account_setup(
+    core: &Core,
+    scope_id: U64Text,
+    links_devices: bool,
+    channel: Sink<SetupView>,
+) -> Result<OpenedSubscription<SetupView>, OpenError> {
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let onboarding = Onboarding::of(core.runtime(), &scope.account().account_ref).await?;
+    let native = onboarding.subscribe().await?;
+    let snapshot = OnboardingSnapshot::from(native.snapshot.clone());
+    let setup = core.account_setups().of(&snapshot);
+    let (session, next) = setup.connected(snapshot, links_devices);
+    let (snapshot, changes) = setup.follow();
+    let opened = core.registry().open(
+        ticket,
+        Opening {
+            source: SetupSource {
+                native,
+                setup: Arc::clone(&setup),
+                changes,
+                session,
+            },
+            snapshot,
+            commands: (),
+            convert: std::convert::identity,
+            sink: channel,
+        },
+    )?;
+    if next == Connected::Advance {
+        tokio::spawn(run(core.clone(), setup, session, SetupCommand::Advance));
+    }
+    Ok(opened)
+}
+
+pub async fn send_account_setup(
+    core: &Core,
+    account_id_hex: String,
+    command: SetupCommand,
+) -> Result<SetupSent, OpenError> {
+    let setup = followed(core, &account_id_hex)?;
+    let Some(session) = setup.take(command.running()) else {
+        return Ok(SetupSent {
+            done: false,
+            view: setup.view(),
+        });
+    };
+    // It goes on when the screen is gone meanwhile: MDK goes on with it too.
+    let _ = tokio::spawn(run(core.clone(), Arc::clone(&setup), session, command)).await;
+    Ok(SetupSent {
+        done: setup.done(session),
+        view: setup.view(),
+    })
+}
+
+pub async fn cancel_account_setup(
+    core: &Core,
+    account_id_hex: String,
+) -> Result<SetupCancelled, OpenError> {
+    let setup = followed(core, &account_id_hex)?;
+    let Some(session) = setup.cancelling() else {
+        return Ok(SetupCancelled {
+            next: None,
+            view: setup.view(),
+        });
+    };
+    let next = tokio::spawn(cancel(core.clone(), Arc::clone(&setup), session))
+        .await
+        .ok()
+        .flatten();
+    Ok(SetupCancelled {
+        next,
+        view: setup.view(),
+    })
+}
+
+pub async fn refresh_account_setup(
+    core: &Core,
+    account_id_hex: String,
+) -> Result<Option<SetupView>, OpenError> {
+    let snapshot = onboarding_snapshot(core, account_id_hex).await?;
+    Ok(snapshot.map(|snapshot| {
+        let setup = core.account_setups().of(&snapshot);
+        setup.apply(snapshot);
+        setup.view()
+    }))
+}
+
+/// The setup a screen opened.
+fn followed(core: &Core, account_id_hex: &str) -> Result<Arc<AccountSetup>, OpenError> {
+    core.account_setups()
+        .find(account_id_hex)
+        .ok_or(OpenError::Command(
+            CommandError::OnboardingActionUnavailable,
+        ))
+}
+
+fn log_failure(running: &str, error: &OpenError) {
+    let code = match error {
+        OpenError::Command(error) => error.code(),
+        _ => "other",
+    };
+    log::warn!("Setup {running} failed code={code}");
+}
+
+/// Runs `command` and then the checks, one at a time, in `session`.
+async fn run(core: Core, setup: Arc<AccountSetup>, session: u64, command: SetupCommand) {
+    let _one = setup.one_at_a_time().await;
+    let mut running = command.running();
+    let result = async {
+        let answer = perform(&core, &setup, command).await?;
+        if setup.answered(session, answer)
+            && running != SetupRunning::Advance
+            && setup.advancing(session)
+        {
+            running = SetupRunning::Advance;
+            let advanced = perform(&core, &setup, SetupCommand::Advance).await?;
+            setup.answered(session, advanced);
+        }
+        Ok::<_, OpenError>(())
+    }
+    .await;
+    match result {
+        Ok(()) => setup.finished(session, None),
+        Err(error) => {
+            log_failure(running.name(), &error);
+            setup.finished(session, Some(failure_of(&error)));
+        }
+    }
+}
+
+/// Cancels the sign-in that `session` began to cancel: where the app goes now, when it was cancelled.
+async fn cancel(core: Core, setup: Arc<AccountSetup>, session: u64) -> Option<AccountNext> {
+    match cancel_onboarding(&core, setup.account_id_hex().to_owned()).await {
+        Ok(CancelledOnboarding { next }) => {
+            setup.cancel_ended(session, true);
+            Some(next)
+        }
+        Err(error) => {
+            log_failure("cancel", &error);
+            setup.cancel_ended(session, false);
+            None
+        }
+    }
+}
+
+async fn perform(
+    core: &Core,
+    setup: &AccountSetup,
+    command: SetupCommand,
+) -> Result<OnboardingSnapshot, OpenError> {
+    let account = setup.account_id_hex().to_owned();
+    match command {
+        SetupCommand::Advance => advance_onboarding(core, account, setup.links_devices()).await,
+        SetupCommand::Retry { step } => retry_onboarding_step(core, account, step).await,
+        SetupCommand::Skip { step } => continue_onboarding_without(core, account, step).await,
+        SetupCommand::UseDefaults { step } => {
+            use_onboarding_recommended_relays(core, account, step).await
+        }
+        SetupCommand::Acknowledge {
+            revision,
+            recovery_epoch,
+        } => acknowledge_onboarding_single_device(core, account, revision, recovery_epoch).await,
+        SetupCommand::Approve {
+            revision,
+            recovery_epoch,
+            accepts_inconclusive_check,
+        } => {
+            approve_onboarding_repair(
+                core,
+                account,
+                revision,
+                recovery_epoch,
+                accepts_inconclusive_check,
+            )
+            .await
+        }
+        SetupCommand::CancelRepair => cancel_onboarding_repair(core, account).await,
+        SetupCommand::SearchDefaults => search_onboarding_default_relays(core, account).await,
+        SetupCommand::Search { relays } => {
+            set_onboarding_discovery_relays(core, account, relays).await
+        }
+        SetupCommand::SuggestRepair { step } => {
+            propose_onboarding_relay_repair(core, account, step).await
+        }
+        SetupCommand::ProposeRelays {
+            step,
+            reads,
+            writes,
+        } => propose_onboarding_relays(core, account, step, reads, writes).await,
+        SetupCommand::SaveProfile { profile } => {
+            save_onboarding_profile(core, account, profile).await
+        }
+    }
 }
 
 pub async fn advance_onboarding(

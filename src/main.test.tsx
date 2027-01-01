@@ -130,7 +130,7 @@ describe("the app as it starts", () => {
     await start();
     await shown("account-setup");
     absent("shell");
-    await waitFor(() => expect(called("openOnboarding")).toBe(true));
+    await waitFor(() => expect(called("openAccountSetup")).toBe(true));
     act(() => advancing.release());
     // Devices can be linked afterwards: the notice about this device is acknowledged without a screen (#945).
     absent("check-singleDevice");
@@ -228,7 +228,7 @@ describe("the app as it starts", () => {
     await shown("account-setup");
     // The setup moved the back end to the new account; the screens still show Ava.
     expect(backend.calls("beginOnboarding")).toEqual([[exampleNsec]]);
-    await waitFor(() => expect(called("openOnboarding")).toBe(true));
+    await waitFor(() => expect(called("openAccountSetup")).toBe(true));
     expect(lastActivated()).not.toEqual(shownAccount);
     if (cancelsSetup) {
       await press("setup-close");

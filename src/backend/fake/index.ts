@@ -167,7 +167,7 @@ export function createFakeBackend(
   const devices = createFakeDevices(emit, accounts, subscriptions);
   const conversations = createFakeConversations(subscriptions, groups, seedChats);
   const attachments = createFakeAttachments(subscriptions, conversations);
-  const onboarding = createFakeOnboarding(subscriptions);
+  const onboarding = createFakeOnboarding();
   const safety = createFakeSafety(subscriptions);
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);

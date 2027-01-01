@@ -67,6 +67,8 @@ const state = (snapshot: OnboardingSnapshot, change: Partial<SetupState> = {}): 
   reviewing: null,
   // As after a step was reviewed; #433's tests say when nobody was asked.
   asked: true,
+  waitsForPerson: false,
+  canFinish: false,
   ...change,
 });
 

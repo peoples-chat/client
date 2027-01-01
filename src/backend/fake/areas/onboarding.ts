@@ -30,6 +30,7 @@ import { displayName } from "../../../features/onboarding/sanitize";
 import { profileAddress } from "../../../features/profile/rules";
 import { checkRelayDraft, enteredShownRelay, type FakeProposal, type FakeRelayRepair } from "../relays";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
+import { createFakeAccountSetups } from "../accountSetup";
 
 type Failed = { status: "error"; error: CommandError | RuntimeError };
 type Answer = { status: "ok"; data: OnboardingSnapshot } | Failed;
@@ -39,6 +40,7 @@ const defaultRelays = ["wss://relay.one.example", "wss://relay.two.example"];
 
 export const onboarding = ((context: FakeContext) => {
   const { accounts, onboarding: state, runtime, subscriptions } = context;
+  const setups = createFakeAccountSetups(state, subscriptions, () => context.commands());
   const whileOpen = <Data>(answer: () => Data): Data | Failed => {
     const { phase } = runtime.state();
     if (phase === "failed" || phase === "closed") return { status: "error", error: { code: "runtimeUnavailable" } };
@@ -387,9 +389,16 @@ export const onboarding = ((context: FakeContext) => {
       if (active?.scopeId !== scopeId) return { status: "error", error: { code: "scopeClosed" } };
       if (!setup || setup === "recoveryRequired") return unavailable;
       const opened = subscriptions.openSubscription(scopeId, channel, setup, WINDOW_IN_FLIGHT);
-      if (opened.status === "ok") state.follow(active.accountIdHex, opened.data.subId);
+      if (opened.status === "ok") {
+        const { subId } = opened.data;
+        state.follow(active.accountIdHex, {
+          update: (snapshot) => subscriptions.sendUpdate(subId, { latest: () => snapshot }),
+          end: () => subscriptions.endSubscription(subId),
+        });
+      }
       return opened;
     },
+    ...setups,
     advanceOnboarding: async (accountRef: string, acknowledgeSingleDevice: boolean) =>
       withAccount(accountRef, ({ accountIdHex }): Answer => {
         const saved = state.get(accountIdHex);

@@ -5,6 +5,9 @@
 //! The areas come here one group at a time (P1.9). Until all are here, the app's module of the same name names an
 //! area's items again and keeps what still names Tauri.
 
+// `api!` reads a table one argument at a time, and the account setup's table is longer than the default depth allows.
+#![recursion_limit = "256"]
+
 pub mod api;
 pub mod calls;
 pub mod chats;

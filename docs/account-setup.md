@@ -39,6 +39,10 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 | `cancelOnboardingRepair(accountRef)` | Withdraws a proposal that was not approved |
 | `acknowledgeOnboardingSingleDevice(accountRef, revision, recoveryEpoch)` | Continue anyway, for the notice about this device |
 | `cancelOnboarding(accountRef)` | Cancels the sign-in at any step: `{ next }`. The account stays here, signed out |
+| `openAccountSetup(scopeId, linksDevices, channel)` | Follows the active account's setup as its screens show it (`SetupView`), and goes on with it: the checks run as far as they go without the user. Again after the updates were lost |
+| `sendAccountSetup(accountIdHex, command)` | A `SetupCommand` for the setup that is followed, with the checks after it: `{ done, view }`. Not done while something runs, nothing follows the setup, or the sign-in was cancelled |
+| `cancelAccountSetup(accountIdHex)` | Cancels the sign-in, unless something runs: `{ next, view }`, `next` being `null` when it was not cancelled |
+| `refreshAccountSetup(accountIdHex)` | Reads the setup again, also while nothing follows it: a `SetupView`, or `null` when there is none |
 | `recoverOnboarding(accountRef, acknowledgeLatestOnlyEvidence)` | Resets a setup that cannot be read: `{ recoveryEpoch, next }`. The account is signed out and needs its key again |
 | `enteredRelay(text)` | The relay address the user typed, as it is proposed, with its host: a `ShownRelay`, or `null` when it is not one public relay's. Never fails |
 | `checkRelayDraft(step, draft)` | What the list of relays the user edited proposes (`{ type: "selection", reads, writes }`), or the first thing wrong with it, with the entry's `index` where there is one. Never fails |
@@ -51,10 +55,14 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 ## Rules
 
 - A snapshot's `steps` are in the order they are checked. Offer only the `actions` of a step.
-- Call `advanceOnboarding` when the setup is shown and after each other command that did not finish it. It goes on with what
-  a restart interrupted, skips the people the user follows (nobody is asked about them while signing in) and, with
-  `acknowledgeSingleDevice`, acknowledges the notice about chats on this device. Pass that only where the user can link
-  devices after the setup.
+- The screens follow the setup with `openAccountSetup` and send it commands with `sendAccountSetup`. The core runs
+  `advanceOnboarding` when a screen connects and after each other command that did not finish it, one command at a time.
+  That goes on with what a restart interrupted, skips the people the user follows (nobody is asked about them while
+  signing in) and, with `linksDevices`, acknowledges the notice about chats on this device. Pass that only where the user
+  can link devices after the setup.
+- A `SetupView` has the latest `snapshot`, the `settled` one a running command started from, what is `running`, the
+  `failure`, whether it `waitsForPerson` and whether it `canFinish`. Its `version` counts its changes: show no older one.
+  Whether the updates reach the screen, and the step the user is reviewing, are the screen's.
 - An approval and an acknowledgement take the `revision` and the `recoveryEpoch` (`null` too) of the snapshot the user saw.
   MDK refuses any other.
 - Show a relay step's lists as the snapshot has them, not the raw addresses: a proposal's `relays` (each once, with
@@ -65,7 +73,8 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   `acceptInconclusiveCheck`.
 - Revisions are decimal text, ordered within one `recoveryEpoch`. Over the subscription comes a newer one only. A command's
   answer can be older than what came meanwhile: ignore one with a lower revision in the same epoch.
-- A setup with `cancellationPending` takes nothing but `cancelOnboarding` again.
+- A setup with `cancellationPending` takes nothing but `cancelOnboarding` again: a screen that finds one cancels it with
+  `cancelAccountSetup`.
 - `cancelOnboarding` and `recoverOnboarding` leave the account first, so its scope and subscription are closed. One that fails
   comes back in a new scope (`accountScopeChanged`), if the account is still signed in. `cancelOnboarding` also works on a
   finished setup, and signs the account out: do not offer it for an account in use.
@@ -74,8 +83,8 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   `loginRecoveringIncompleteSetup` is the way on. `signIn` asks about the first and the last, and takes those steps.
 - Once the setup is ready, open the chats without a press if nobody was asked anything while it was shown: no step to
   review, no failure, no "Check Again" (`opensByItself`, UI spec U28). Otherwise wait for **Open Chats**.
-- Commands on one account run one after the other in MDK, and one can take a minute. Disable the buttons meanwhile, and keep a
-  step's screen on the snapshot the command started from: it passes through states that look like failures.
+- Commands on one account run one after the other in MDK, and one can take a minute. Disable the buttons while something
+  is `running`, and keep a step's screen on the `settled` snapshot: MDK passes through states that look like failures.
 
 ## Privacy
 

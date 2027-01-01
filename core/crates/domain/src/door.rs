@@ -29,7 +29,7 @@ use crate::{
     groups::lifecycle::events::{Told as GroupTold, follow as follow_groups, follow_events},
     identity::{
         key_export::clipboard::SecretCopies,
-        onboarding::{clipboard::PastedKeys, recovery::Recoveries},
+        onboarding::{clipboard::PastedKeys, recovery::Recoveries, setup::AccountSetups},
     },
     invites,
     link_previews::LinkPreviews,
@@ -118,6 +118,8 @@ struct Parts {
     pasted_keys: PastedKeys,
     /// What the recovery of profiles that cannot be opened did (`identity/onboarding/recovery.rs`).
     recoveries: Recoveries,
+    /// The account setups that screens followed (`identity/onboarding/setup.rs`).
+    account_setups: AccountSetups,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -559,6 +561,7 @@ impl CoreBuilder {
             pasteboard,
             pasted_keys: PastedKeys::default(),
             recoveries: Recoveries::default(),
+            account_setups: AccountSetups::default(),
             secret_clipboard,
             call_screen,
             phone_calls,
@@ -920,6 +923,10 @@ impl Core {
 
     pub fn recoveries(&self) -> &Recoveries {
         &self.0.recoveries
+    }
+
+    pub fn account_setups(&self) -> &AccountSetups {
+        &self.0.account_setups
     }
 
     pub fn pasted_keys(&self) -> &PastedKeys {

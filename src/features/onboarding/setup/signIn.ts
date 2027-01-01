@@ -68,11 +68,11 @@ export function createSignIn({ backend, linksDevices = false, onSetupFinished }:
     if (setup === before) {
       if (before) {
         // Removed, or not to be read any more: there is nothing to go on with. Any other failure says nothing about it.
-        const snapshot = await unwrap(commands.onboardingSnapshot(before.accountIdHex)).catch((error: unknown) =>
+        const view = await unwrap(commands.refreshAccountSetup(before.accountIdHex)).catch((error: unknown) =>
           hasCode(error, "UnknownAccount", "OnboardingActionUnavailable") ? null : undefined,
         );
-        if (snapshot) before.apply(snapshot);
-        else if (snapshot === null && setup === before && before.state().running !== "cancel") replace(null);
+        if (view) before.apply(view);
+        else if (view === null && setup === before && before.state().running !== "cancel") replace(null);
       } else {
         for (const { accountIdHex, state } of listed) {
           const account = accounts.find((it) => it.accountIdHex === accountIdHex && !it.signedOut);
