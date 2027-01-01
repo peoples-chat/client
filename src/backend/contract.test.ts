@@ -52,6 +52,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["sendTextWithClientToken", "localSendStatus"],
   },
   {
+    why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
+    names: ["timelineMessages"],
+  },
+  {
     why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
     names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
   },

@@ -18,6 +18,7 @@ use crate::{
             pending::{ReactionOperation, own_emojis_of},
             reactors::{self, DetailsChanges},
         },
+        timeline_record,
         withheld::{HiddenChange, Withheld},
     },
     error::CommandError,
@@ -26,6 +27,7 @@ use crate::{
 };
 pub use crate::{
     api::Sink,
+    conversation::TimelineMessageRecord,
     conversation::mutations::reactors::{EmojiGroup, ReactionDetails},
     ipc::{TimelineMessageQuery, U64Text},
     messages::SendSummary,
@@ -90,6 +92,11 @@ crate::api! { $ mutations as mutations_api;
     /// screens that are not a conversation; those open a window. Without what the account does not see: page on from
     /// `oldest`.
     async fn timeline_messages(core, scope_id: U64Text, query: TimelineMessageQuery) -> Result<TimelinePage, OpenError>;
+
+    /// One message of a chat by its id, as `timelineMessages` gives it. None when it is gone, or when the account does not
+    /// see it.
+    async fn timeline_message(core, scope_id: U64Text, group_id_hex: String, message_id_hex: String)
+        -> Result<Option<TimelineMessageRecord>, OpenError>;
 
     /// Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can.
     async fn update_message_retention(core, scope_id: U64Text, group_id_hex: String, disappearing_message_secs: u32)
@@ -368,6 +375,29 @@ pub async fn timeline_messages(
     })
     .await?;
     Ok(page)
+}
+
+pub async fn timeline_message(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    message_id_hex: String,
+) -> Result<Option<TimelineMessageRecord>, OpenError> {
+    let chat = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
+    let id = message_id(message_id_hex)?;
+    let scope = core.session().scope(scope_id.into())?;
+    let owner = scope.account().account_id_hex.clone();
+    let folder = core.runtime().host().app_data().map(Path::to_path_buf);
+    let row = local(core.runtime(), &scope, move |open, account| {
+        let Some(row) = open.runtime.timeline_message(account, &chat, &id)? else {
+            return Ok(None);
+        };
+        let withheld = Withheld::read(&open.runtime, account, folder.as_deref(), &owner)?;
+        let hidden = withheld.hides(&row.group_id_hex, &row.message_id_hex, &row.sender);
+        Ok((!hidden).then(|| timeline_record(&row, Some(&owner))))
+    })
+    .await?;
+    Ok(row)
 }
 
 pub async fn update_message_retention(

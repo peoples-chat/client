@@ -494,8 +494,8 @@ describe("the viewer", () => {
       const { backend, id, viewer, deleteFlow, forward } = await outside();
       await waitFor(() => expect(within(viewer).getByTestId("viewer-delete")).toBeTruthy());
       expect(deleteFlow).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id, plaintext: "Sunset" }));
-      const [, query] = backend.calls("timelineMessages").at(-1) ?? [];
-      expect(query).toMatchObject({ groupIdHex });
+      const [, group, asked] = backend.calls("timelineMessage").at(-1) ?? [];
+      expect([group, asked]).toEqual([groupIdHex, id]);
       fireEvent.click(within(viewer).getByTestId("viewer-forward"));
       expect(forward).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id }));
     });

@@ -27,6 +27,7 @@ They take the scope's id and fail with an `OpenError`, as those in [messages.md]
 | `openPollVotes(scopeId, groupIdHex, pollEventIdHex, channel)` | Who voted for what, by option, kept current: a subscription |
 | `morePollVotes(subId)` | The next page of an open `openPollVotes`, or the read that failed, again |
 | `timelineMessages(scopeId, query)` | Messages that were searched for, or a page of them |
+| `timelineMessage(scopeId, groupIdHex, messageIdHex)` | One message by its id, or null |
 | `secureDeleteExpired(scopeId, groupIdHex)` | Wipes what expired in a group |
 | `sweepExpiredRetention(scopeId)` | The same in all groups, except what is unread or only just expired |
 
@@ -62,7 +63,8 @@ The first nine are what the user asks for, and bring a suspended runtime back. T
   limit out of range are `Runtime`.
 - `timelineMessages` is for search and lists. Conversations open a window. Its pages have no `groupSystem`: only a window
   vouches for it. Nor what the account does not see: a message deleted for it (`hideMessage`), or of somebody it blocked. A
-  page can be empty while there is more: the next one is before its `oldest`.
+  page can be empty while there is more: the next one is before its `oldest`. `timelineMessage` reads one message the same
+  way, for the viewer's Forward and Delete when it is not in the window; null when it is gone or not seen.
 
 ## Polls
 

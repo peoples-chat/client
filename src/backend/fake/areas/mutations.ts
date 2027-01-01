@@ -323,6 +323,16 @@ export const mutations = ((context: FakeContext) => {
       });
     },
 
+    async timelineMessage(scopeId: string, groupIdHex: string, messageIdHex: string) {
+      const id = parsedId(messageIdHex);
+      if (typeof id !== "string") return refused(id);
+      return inChat<TimelineMessageRecord | null>(scopeId, groupIdHex, false, (accountIdHex, group, known) => {
+        const row = find(known, id)?.timeline;
+        const withheld = withheldOf(kept.hidden, safety, accountIdHex);
+        return ok(row && !withheld.hides(group, row.messageIdHex, row.sender) ? viewed(row, accountIdHex) : null);
+      });
+    },
+
     async updateMessageRetention(scopeId: string, groupIdHex: string, disappearingMessageSecs: number) {
       return inChat<SendSummary>(scopeId, groupIdHex, true, (accountIdHex, group) => {
         const known = groups.of(accountIdHex).find((one) => one.groupIdHex === group);

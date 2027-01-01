@@ -615,6 +615,18 @@ async fn messages_are_searched_and_paged() {
     assert_eq!(before["hasMoreBefore"], false);
     let bad = kit.search(json!({ "groupIdHex": "zz" })).await;
     assert_eq!(code(bad), "InvalidHex");
+
+    // One message by its id, as a page gives it.
+    let id = found[0]["messageIdHex"].as_str().expect("an id").to_owned();
+    let one = timeline_message(kit.core(), kit.id(), group.clone(), id.to_uppercase()).await;
+    assert_eq!(wire(one), found[0]);
+    let unknown = timeline_message(kit.core(), kit.id(), group.clone(), "ab".repeat(32)).await;
+    assert_eq!(wire(unknown), Value::Null);
+    let bad = timeline_message(kit.core(), kit.id(), "zz".to_owned(), id.clone()).await;
+    assert_eq!(code(bad), "InvalidHex");
+    let bad = timeline_message(kit.core(), kit.id(), group.clone(), "ab".to_owned()).await;
+    assert_eq!(code(bad), "InvalidHex");
+
     let half = kit.search(json!({ "before": 1 })).await;
     assert!(half.is_err(), "half a cursor");
     kit.owner.shut_down().await;

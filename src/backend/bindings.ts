@@ -948,6 +948,11 @@ export const commands = {
 	 *  `oldest`.
 	 */
 	timelineMessages: (scopeId: U64Text, query: TimelineMessageQuery_Deserialize, options?: InvokeOptions) => typedError<TimelinePage_Serialize, OpenError>(__TAURI_INVOKE("timeline_messages", { scopeId, query }, options)),
+	/**
+	 *  One message of a chat by its id, as `timelineMessages` gives it. None when it is gone, or when the account does not
+	 *  see it.
+	 */
+	timelineMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<TimelineMessageRecord_Serialize | null, OpenError>(__TAURI_INVOKE("timeline_message", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**  Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can. */
 	updateMessageRetention: (scopeId: U64Text, groupIdHex: string, disappearingMessageSecs: number, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("update_message_retention", { scopeId, groupIdHex, disappearingMessageSecs }, options)),
 	/**  Wipes what expired in a group from this device. */

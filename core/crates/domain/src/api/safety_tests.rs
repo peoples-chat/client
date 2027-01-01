@@ -1027,6 +1027,7 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     )
     .await;
     assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
+    let hello = shown.order[0].clone();
 
     let searched = |query: &str| search::search_messages(kit.core(), scope, query.to_owned());
     let in_chat = |query: &str| {
@@ -1036,6 +1037,8 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
         let query = serde_json::from_value(json!({ "groupIdHex": group_hex })).expect("a query");
         mutations::timeline_messages(kit.core(), scope, query)
     };
+    let one =
+        |id: &str| mutations::timeline_message(kit.core(), scope, group_hex.clone(), id.to_owned());
     let texts = |page: &mutations::TimelinePage| -> Vec<String> {
         page.messages
             .iter()
@@ -1062,6 +1065,7 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
         texts(&page().await.expect("a page")),
         ["an answer", "more from bob"]
     );
+    assert_eq!(one(&hello).await.expect("a message"), None, "Alice's");
 
     let more = shown.order[1].clone();
     let refused = mutations::hide_message(kit.core(), scope, "xx".to_owned(), more.clone());
@@ -1076,6 +1080,7 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     );
     hidden.await.expect("hide");
     until_shown(&mut shown, &["an answer"]).await;
+    assert_eq!(one(&more).await.expect("a message"), None, "hidden");
     assert!(searched("more").await.expect("search").results.is_empty());
     assert!(in_chat("more").await.expect("search").matches.is_empty());
     assert_eq!(texts(&page().await.expect("a page")), ["an answer"]);
@@ -1084,6 +1089,11 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     until_shown(&mut shown, &["hello from alice", "an answer"]).await;
     assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
     assert_eq!(in_chat("alice").await.expect("search").matches.len(), 1);
+    let again = one(&hello)
+        .await
+        .expect("a message")
+        .expect("Alice's again");
+    assert_eq!(again.plaintext, "hello from alice");
 
     // What Bob calls Alice names her in the window, at once, and before what her profile says.
     let profile_name = shown.people[&**alice_id]["displayName"].clone();

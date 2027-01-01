@@ -9,29 +9,14 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import type { MediaItem } from "./rules";
 
-/** The most messages read around the time. More than this many in three seconds of one chat are not looked through. */
-const aroundLimit = 200;
-
-/**
- * The chat's message with this id, from the messages of its second (and the ones beside it, whatever the bounds include);
- * null when it is not there any more.
- */
+/** The chat's message with this id, as the core reads it; null when it is not there any more, or not to be seen. */
 export async function lookUpMessage(
   backend: Backend,
   scopeId: string,
   groupIdHex: string,
   messageIdHex: string,
-  timelineAt: number,
 ): Promise<TimelineMessageRecord | null> {
-  const page = await unwrap(
-    backend.commands.timelineMessages(scopeId, {
-      groupIdHex,
-      since: Math.max(0, timelineAt - 1),
-      until: timelineAt + 1,
-      limit: aroundLimit,
-    }),
-  );
-  return page.messages.find((row) => row.messageIdHex === messageIdHex) ?? null;
+  return unwrap(backend.commands.timelineMessage(scopeId, groupIdHex, messageIdHex));
 }
 
 /**
@@ -49,18 +34,17 @@ export function useMessageOf(
   const [found, setFound] = useState<{ id: string; row: TimelineMessageRecord | null } | null>(null);
   const wanted = loaded || !item ? null : item;
   const id = wanted?.messageIdHex ?? null;
-  const timelineAt = wanted?.timelineAt ?? 0;
   useEffect(() => {
     if (id === null) return;
     let current = true;
-    lookUpMessage(backend, scopeId, groupIdHex, id, timelineAt).then(
+    lookUpMessage(backend, scopeId, groupIdHex, id).then(
       (row) => current && setFound({ id, row }),
       () => current && setFound({ id, row: null }),
     );
     return () => {
       current = false;
     };
-  }, [backend, scopeId, groupIdHex, id, timelineAt, revision]);
+  }, [backend, scopeId, groupIdHex, id, revision]);
   if (loaded) return loaded;
   return found !== null && found.id === id ? found.row : null;
 }
