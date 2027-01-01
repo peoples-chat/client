@@ -126,10 +126,40 @@ jobs:
       - run: npm ci
       - run: npm run test:browser -- --shard=${{ matrix.shard }}/4
 
+  # verify.sh's Host tests: the browser tests against the dev host, which is the real core (docs/core-split/dev-host.md,
+  # #730). What the `rust` job installs, without the screen: the dev host is the same workspace, and opens no web view.
+  host:
+    name: host
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s 21
+          echo "CC=clang-21" >> "$GITHUB_ENV"
+          echo "CXX=clang++-21" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: rustup show
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          # The dev host's own profile (`[profile.host]`): another build than the `rust` job's.
+          key: host
+      - run: npm ci
+      - run: scripts/setup.sh
+      - run: npm run test:host
+
   # The check main requires: every job above passed, or was left out because the pull request changes only documents.
   verify:
     name: verify
-    needs: [scope, rust, frontend, browser]
+    needs: [scope, rust, frontend, browser, host]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -141,10 +171,11 @@ jobs:
           RUST: ${{ needs.rust.result }}
           FRONTEND: ${{ needs.frontend.result }}
           BROWSER: ${{ needs.browser.result }}
+          HOST: ${{ needs.host.result }}
         run: |
-          echo "scope=$SCOPE ready=$READY full=$FULL rust=$RUST frontend=$FRONTEND browser=$BROWSER"
+          echo "scope=$SCOPE ready=$READY full=$FULL rust=$RUST frontend=$FRONTEND browser=$BROWSER host=$HOST"
           [[ "$SCOPE" == success ]] || exit 1
           [[ "$READY" == true ]] || exit 0
           [[ "$FRONTEND" == success ]] || exit 1
           [[ "$FULL" == true ]] || exit 0
-          [[ "$RUST" == success && "$BROWSER" == success ]]
+          [[ "$RUST" == success && "$BROWSER" == success && "$HOST" == success ]]

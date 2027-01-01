@@ -43,6 +43,10 @@ if (( quick == 0 && browser )); then
     step "Browser tests (fake back end, both widths, light and dark)"; npm run test:browser
   fi
 fi
+# The dev host is the real core behind the front end: it runs when either side changed.
+if (( quick == 0 && (rust || browser) )); then
+  step "Host tests (the browser tests against the dev host)"; npm run test:host
+fi
 mkdir -p .factory
 if (( quick == 0 )); then git rev-parse HEAD > .factory/verified; fi
 echo; echo "verify: all steps passed$( ((quick)) && echo ' (quick)' || true)$( ((rust && browser)) || echo ' (layers left out: see the top)')"
