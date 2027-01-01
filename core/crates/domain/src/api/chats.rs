@@ -12,7 +12,11 @@ use marmot_app::{
 
 use crate::{
     Core,
-    chats::list::ChatListDiff,
+    api::groups,
+    chats::list::{
+        ChatListDiff,
+        notes::{self, Settled, is_note_to_self},
+    },
     ids::group_id_from_hex,
     radio::{
         self,
@@ -100,6 +104,7 @@ pub async fn open_chat_list_window(
     channel: Sink<ChatListWindowUpdate>,
 ) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError> {
     let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account().account_id_hex.clone();
     let query = marmot_app::ChatListViewQuery::try_from(query)?;
     let ticket = core.registry().ticket(scope.id())?;
     let lease = core.runtime().lease()?;
@@ -117,16 +122,28 @@ pub async fn open_chat_list_window(
     drop(lease);
     let mut diff = ChatListDiff::default();
     let snapshot = source.snapshot.clone();
+    // A row named "Note to self" is sent marked (#395): its members are read first.
+    settle_notes(core, scope_id, &account, notes::names(&snapshot)).await;
     let mut replay = Replay::new(snapshot.clone());
     let commands = source.window_handle();
+    let settling = core.clone();
+    let reader = account.clone();
+    let source = Settled::new(source, move |rows| {
+        let (core, account) = (settling.clone(), reader.clone());
+        async move { settle_notes(&core, scope_id, &account, rows).await }
+    });
     let source = RadioFed::new(source, Some(radio.updates()), None);
+    let known = std::sync::Arc::clone(core.notes_to_self());
     core.registry().open(
         ticket,
         Opening {
             snapshot: Fed::Native(snapshot),
             commands,
             source,
-            convert: move |item| diff.update_with(replay.take(item), &radio.chats()),
+            convert: move |item| {
+                let note = |id: &str, name: &str| known.is(&account, id, name);
+                diff.update_with(replay.take(item), &radio.chats(), &note)
+            },
             sink: channel,
         },
     )
@@ -212,16 +229,49 @@ pub async fn presented_chat_list_row(
         .presented_chat_list_row(&scope.account().account_ref, &group_id_hex)
         .await?;
     let overlay = radio::scope::overlay(&scope, &lease).chat(&group_id_hex);
-    Ok(row.map(|row| {
-        let mut presented = PresentedChatRow::from(row);
-        let row_radio = RowRadio::new(
-            &overlay,
-            presented.row.last_message_at(),
-            presented.row.last_read_timeline_at,
-        );
-        presented.with_radio(&row_radio);
-        presented
-    }))
+    drop(lease);
+    let Some(row) = row else { return Ok(None) };
+    let account = &scope.account().account_id_hex;
+    let name = (row.row.group_id_hex.clone(), row.row.group_name.clone());
+    settle_notes(core, scope_id, account, vec![name]).await;
+    let mut presented = PresentedChatRow::from(row);
+    let row_radio = RowRadio::new(
+        &overlay,
+        presented.row.last_message_at(),
+        presented.row.last_read_timeline_at,
+    );
+    presented.with_radio(&row_radio);
+    presented.note_to_self = core.notes_to_self().is(
+        account,
+        &presented.row.group_id_hex,
+        &presented.row.group_name,
+    );
+    Ok(Some(presented))
+}
+
+/// Reads the members of the rows named "Note to self" (their ids and stored names) that are not known yet. What cannot
+/// be read now is read again with the next state.
+async fn settle_notes(
+    core: &Core,
+    scope_id: U64Text,
+    account_hex: &str,
+    rows: Vec<(String, String)>,
+) {
+    let known = core.notes_to_self();
+    let ids = known.unknown(
+        account_hex,
+        rows.iter().map(|(id, name)| (id.as_str(), name.as_str())),
+    );
+    for page in ids.chunks(marmot_app::MAX_GROUP_MEMBER_IDS_PAGE_SIZE) {
+        let Ok(groups) = groups::group_member_ids_page(core, scope_id, page.to_vec()).await else {
+            return;
+        };
+        for group in groups {
+            let note =
+                is_note_to_self(notes::NOTE_TO_SELF_NAME, &group.member_ids_hex, account_hex);
+            known.learn(account_hex, &group.group_id_hex, note);
+        }
+    }
 }
 
 pub async fn set_chat_pinned(

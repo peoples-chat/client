@@ -13,7 +13,7 @@ import type {
   OpenError,
   PresentedChatRow,
 } from "../../backend";
-import { type FakeChat, inListOrder, matches, presented, queryRefusal } from "../chats";
+import { type FakeChat, inListOrder, matches, noteToSelfName, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { applyChange } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
@@ -90,13 +90,20 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
     return new Set(hidden.map(({ row }) => row.groupIdHex));
   }
 
+  /** As the core's `is_note_to_self`: that name, and the account alone in it. */
+  function isNoteToSelf(accountIdHex: string, { row }: FakeChat) {
+    if (row.groupName !== noteToSelfName) return false;
+    const members = groups.of(accountIdHex).find((group) => group.groupIdHex === row.groupIdHex)?.memberIds ?? [];
+    return members.length === 1 && members[0]?.toLowerCase() === accountIdHex.toLowerCase();
+  }
+
   function found(accountIdHex: string, query: ChatListViewQuery) {
     const hidden = hiddenRequests(accountIdHex);
     return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && matches(chat, query)));
   }
 
   function read(accountIdHex: string, query: ChatListViewQuery, position: Position, prior: PresentedChatRow[]): Shown {
-    const all = found(accountIdHex, query).map((chat) => presented(chat, query.view));
+    const all = found(accountIdHex, query).map((chat) => presented(chat, query.view, isNoteToSelf(accountIdHex, chat)));
     const index = (id: string) => all.findIndex((row) => row.row.groupIdHex === id);
     const ids = prior.map((row) => row.row.groupIdHex);
     let anchor: ChatListAnchorOutcome = { type: "top" };
@@ -394,7 +401,7 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
       return inScope<PresentedChatRow | null>(scopeId, false, (accountIdHex) => {
         const id = groupIdHex.trim().toLowerCase();
         const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === id);
-        return ok(known ? presented(known) : null);
+        return ok(known ? presented(known, undefined, isNoteToSelf(accountIdHex, known)) : null);
       });
     },
 

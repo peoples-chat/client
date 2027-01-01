@@ -375,6 +375,47 @@ async fn each_view_has_its_chats_and_marks_reach_the_open_window() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_note_to_self_is_marked_in_a_row_and_in_a_window() {
+    let kit = Kit::new(&[crate::chats::list::notes::NOTE_TO_SELF_NAME, "Climbing"]).await;
+    let ids = kit.ids(view("chats")).await.expect("ids");
+    let mut marks = Vec::new();
+    for id in &ids {
+        // The row alone reads its members.
+        let row = presented_chat_list_row(kit.core(), kit.scope(), id.clone())
+            .await
+            .expect("read")
+            .expect("the row");
+        marks.push((row.row.group_name.clone(), row.note_to_self));
+    }
+    marks.sort();
+    assert_eq!(
+        marks,
+        [
+            ("Climbing".to_owned(), false),
+            ("Note to self".to_owned(), true)
+        ]
+    );
+    let (opened, _messages) = kit.open(view("chats"), None).await.expect("open");
+    let mut shown: Vec<(String, bool)> = opened
+        .snapshot
+        .upserts
+        .iter()
+        .map(|row| (row.row.group_name.clone(), row.note_to_self))
+        .collect();
+    shown.sort();
+    assert_eq!(shown, marks);
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_marks_the_note_to_self_in_its_first_state() {
+    let kit = Kit::new(&[crate::chats::list::notes::NOTE_TO_SELF_NAME]).await;
+    let (opened, _messages) = kit.open(view("chats"), None).await.expect("open");
+    assert!(opened.snapshot.upserts[0].note_to_self);
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_chat_the_account_does_not_have_is_none_or_refused() {
     let kit = Kit::new(&["One"]).await;
     let id = kit.ids(view("chats")).await.expect("ids")[0].clone();

@@ -173,7 +173,7 @@ impl Side {
             ),
             list: seen
                 .list
-                .update_with(list.snapshot.clone(), &self.overlay.chats()),
+                .update_with(list.snapshot.clone(), &self.overlay.chats(), &|_, _| false),
             mdk_window_unread: mdk_window.read_state.unread_count,
             mdk_list_unread,
         }

@@ -8767,6 +8767,8 @@ export type PresentedChatRow_Deserialize = {
 	row: ChatListRow_Deserialize,
 	presentation: ConversationPresentation_Deserialize,
 	avatarAsset?: AvatarAsset_Deserialize | null,
+	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
+	noteToSelf: boolean,
 };
 
 /**  A chat as the list draws it. */
@@ -8776,6 +8778,8 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
+	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
+	noteToSelf: boolean,
 };
 
 /**  A `note`, `nevent` or `naddr` a message names, and where it opens. */

@@ -12,7 +12,7 @@ use crate::{
     accounts::{AccountItem, AccountSetupReadiness, UserProfile},
     api::groups::CreateGroupOptions,
     api::{Sink, accounts, chats, groups, people, subscriptions},
-    chats::list::{ChatListView, ChatListViewQuery},
+    chats::list::{ChatListView, ChatListViewQuery, notes::NOTE_TO_SELF_NAME},
     error::CommandError,
     identity::sign_up::{
         SignUpAnswer, SignUpCommand, SignUpSteps, SignUpView,
@@ -99,8 +99,6 @@ impl SignUpSteps for CoreSteps<'_> {
     }
 }
 
-/// The name it is stored with, in English on every device: the app shows it translated.
-const NOTE_TO_SELF_NAME: &str = "Note to self";
 /// `group_member_ids_page` takes no more.
 const PAGE_SIZE: usize = 100;
 
@@ -168,6 +166,8 @@ async fn make_note_to_self(core: &Core, account: &SignUpAccount) -> Result<(), O
             }
         }
     };
+    core.notes_to_self()
+        .learn(&account.account_id_hex, &group_id_hex, true);
     if !pinned {
         chats::set_chat_pinned(core, scope, group_id_hex, true).await?;
     }

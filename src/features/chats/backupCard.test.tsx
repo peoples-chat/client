@@ -22,7 +22,7 @@ import {
 import { ChatList } from "./ChatList";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, fakeChat } from "./fixtures";
-import { makeNoteToSelf } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
 
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
@@ -86,7 +86,7 @@ describe("when the list offers the backup", () => {
     const scopeId = await scope();
     let note = "";
     await act(async () => {
-      note = await makeNoteToSelf(backend.commands, scopeId, self.accountIdHex);
+      note = await makeNoteToSelf(backend.commands, scopeId);
     });
     act(() => void backend.receiveMessage(note, "Buy milk"));
     await screen.findByTestId(`chat-${note}`);

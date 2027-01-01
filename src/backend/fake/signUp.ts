@@ -21,6 +21,7 @@ import type {
 import { commandErrorOf } from "../backend";
 import { unwrap } from "../call";
 import { displayName, imageUrl } from "../../features/onboarding/sanitize";
+import { noteToSelfName } from "./chats";
 import { ok } from "./context";
 import { WINDOW_IN_FLIGHT, type FakeSubscriptionState } from "./subscriptions";
 
@@ -47,9 +48,6 @@ interface Account {
 }
 
 export const saveDelay = 350;
-/** The note to self's stored name, and how many groups `groupMemberIdsPage` takes. */
-const noteName = "Note to self";
-const notePage = 100;
 const setupTimeout = 60_000;
 const setupPoll = 250;
 
@@ -222,26 +220,24 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /** As the core's `make_note_to_self`: the note to self of a new profile, pinned, unless it has one. */
-async function makeNoteToSelf(commands: Commands, { accountRef, accountIdHex }: Account) {
+async function makeNoteToSelf(commands: Commands, { accountRef }: Account) {
   const { scopeId } = await unwrap(commands.activateAccountScope(accountRef));
-  const own = accountIdHex.toLowerCase();
   const ids: string[] = [];
   for (const view of ["chats", "archived"] as const) {
     ids.push(...(await unwrap(commands.chatListIds(scopeId, { view, filter: [] }))));
   }
   let found: { groupIdHex: string; pinned: boolean } | null = null;
-  for (let at = 0; at < ids.length && !found; at += notePage) {
-    const page = await unwrap(commands.groupMemberIdsPage(scopeId, ids.slice(at, at + notePage)));
-    for (const { groupIdHex, memberIdsHex } of page) {
-      if (found || memberIdsHex.length !== 1 || memberIdsHex[0]?.toLowerCase() !== own) continue;
-      const chat = await unwrap(commands.presentedChatListRow(scopeId, groupIdHex));
-      if (chat?.row.groupName === noteName) found = { groupIdHex, pinned: chat.row.pinned };
+  for (const groupIdHex of ids) {
+    const chat = await unwrap(commands.presentedChatListRow(scopeId, groupIdHex));
+    if (chat?.noteToSelf) {
+      found = { groupIdHex, pinned: chat.row.pinned };
+      break;
     }
   }
   if (!found) {
     const options = { description: null, initialImage: null, disappearingMessageSecs: 0 };
     try {
-      const { created } = await unwrap(commands.createGroup(scopeId, noteName, [], options));
+      const { created } = await unwrap(commands.createGroup(scopeId, noteToSelfName, [], options));
       if (!created) throw new Error("The note to self was not made.");
       found = { groupIdHex: created.groupIdHex, pinned: false };
     } catch (error) {

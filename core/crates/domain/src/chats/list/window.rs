@@ -92,19 +92,21 @@ redact!(ChatListWindowUpdate);
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ChatListDiff {
-    sent: HashMap<String, (app::PresentedChatRow, RowRadio)>,
+    sent: HashMap<String, (app::PresentedChatRow, RowRadio, bool)>,
 }
 
 impl ChatListDiff {
     pub fn update(&mut self, snapshot: app::ChatListWindowSnapshot) -> ChatListWindowUpdate {
-        self.update_with(snapshot, &BTreeMap::new())
+        self.update_with(snapshot, &BTreeMap::new(), &|_, _| false)
     }
 
-    /// MDK's rows with the radio's messages of each chat laid over them (`radio`, by the chat's id).
+    /// MDK's rows with the radio's messages of each chat laid over them (`radio`, by the chat's id), and marked when
+    /// `note` says a row (its id and stored name) is the account's note to self.
     pub fn update_with(
         &mut self,
         snapshot: app::ChatListWindowSnapshot,
         radio: &BTreeMap<String, ChatOverlay>,
+        note: &dyn Fn(&str, &str) -> bool,
     ) -> ChatListWindowUpdate {
         let mut before = std::mem::take(&mut self.sent);
         let mut order = Vec::with_capacity(snapshot.rows.len());
@@ -122,16 +124,22 @@ impl ChatListDiff {
                     )
                 })
                 .unwrap_or_default();
-            let same = before.remove(&id).is_some_and(|(earlier, earlier_radio)| {
-                earlier_radio == row_radio && same_content(earlier, &row)
-            });
+            let note_to_self = note(&id, &row.row.group_name);
+            let same = before
+                .remove(&id)
+                .is_some_and(|(earlier, earlier_radio, earlier_note)| {
+                    earlier_radio == row_radio
+                        && earlier_note == note_to_self
+                        && same_content(earlier, &row)
+                });
             if !same {
                 let mut presented = PresentedChatRow::from(row.clone());
                 presented.with_radio(&row_radio);
+                presented.note_to_self = note_to_self;
                 upserts.push(presented);
             }
             order.push(id.clone());
-            self.sent.insert(id, (row, row_radio));
+            self.sent.insert(id, (row, row_radio, note_to_self));
         }
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();
@@ -230,6 +238,22 @@ mod tests {
         let update = diff.update(snapshot(1, rows(&["b", "a"])));
         assert_eq!(update.order, ["b", "a"]);
         assert!(update.upserts.is_empty() && update.removed.is_empty());
+    }
+
+    #[test]
+    fn a_row_is_marked_as_the_note_to_self_and_sent_again_when_that_changes() {
+        let mut diff = ChatListDiff::default();
+        let none = |_: &str, _: &str| false;
+        let first = diff.update_with(snapshot(0, rows(&["a", "b"])), &BTreeMap::new(), &none);
+        assert!(first.upserts.iter().all(|row| !row.note_to_self));
+        let note = |id: &str, _: &str| id == "a";
+        let update = diff.update_with(snapshot(1, rows(&["a", "b"])), &BTreeMap::new(), &note);
+        assert_eq!(ids(&update), ["a"]);
+        assert!(update.upserts[0].note_to_self);
+        let again = diff.update_with(snapshot(2, rows(&["a", "b"])), &BTreeMap::new(), &note);
+        assert!(again.upserts.is_empty());
+        let wire = serde_json::to_value(&update.upserts[0]).expect("serialise");
+        assert_eq!(wire["noteToSelf"], true);
     }
 
     #[test]

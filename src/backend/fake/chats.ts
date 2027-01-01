@@ -241,6 +241,9 @@ function contains(texts: string[], text: string): boolean {
   return needle !== "" && texts.some((value) => value.toLowerCase().includes(needle));
 }
 
+/** The name the note to self is stored with (the core's `NOTE_TO_SELF_NAME`). */
+export const noteToSelfName = "Note to self";
+
 /** Pinned chats first, in their order; then the latest activity. */
 export function inListOrder(chats: FakeChat[]): FakeChat[] {
   const position = ({ row }: FakeChat) => row.pinnedPosition ?? Number.POSITIVE_INFINITY;
@@ -252,8 +255,15 @@ export function inListOrder(chats: FakeChat[]): FakeChat[] {
   );
 }
 
-/** The chat as a window shows it: no badge for an invitation, nor in the view of left chats. */
-export function presented({ row, presentation, preview, avatarAsset = null }: FakeChat, view?: ChatListView): PresentedChatRow {
+/**
+ * The chat as a window shows it: no badge for an invitation, nor in the view of left chats. `noteToSelf`: as the core's
+ * `notes.rs`, whether it is the account's note to self.
+ */
+export function presented(
+  { row, presentation, preview, avatarAsset = null }: FakeChat,
+  view?: ChatListView,
+  noteToSelf = false,
+): PresentedChatRow {
   const suppressed = row.pendingConfirmation || view === "left";
   return {
     row: suppressed
@@ -271,6 +281,7 @@ export function presented({ row, presentation, preview, avatarAsset = null }: Fa
     preview,
     actions: actionsOf(row),
     avatarAsset,
+    noteToSelf,
   };
 }
 

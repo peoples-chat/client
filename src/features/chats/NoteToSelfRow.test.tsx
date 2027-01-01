@@ -5,16 +5,15 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
 import { appScreens, type Screens } from "../../app/screens";
-import type { Account } from "../../app/session";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { ChatList } from "./ChatList";
-import { makeNoteToSelf, noteToSelfName } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
+import { noteToSelfName } from "./noteToSelf";
 
 const [ava, bo] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
-const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
 
 let backend: FakeBackend;
 
@@ -47,7 +46,7 @@ async function show() {
 async function note(scopeId: string) {
   let id = "";
   await act(async () => {
-    id = await makeNoteToSelf(backend.commands, scopeId, self.accountIdHex);
+    id = await makeNoteToSelf(backend.commands, scopeId);
   });
   return id;
 }

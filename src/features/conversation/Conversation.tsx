@@ -16,7 +16,6 @@ import { CallBanner } from "../calls/CallBanner";
 import { HeaderCallButtons, offersCalls, useCallsOffered } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
-import { useIsNoteToSelf } from "../chats/useNoteToSelf";
 import type { ChatScope } from "../chats/useChats";
 import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHistory";
 import { useEmoji } from "../emoji/useEmoji";
@@ -85,7 +84,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const { groupIdHex } = chat.row;
   const group = !isDirect(chat);
   // Only the account is in it: no calls, and a line that says so (#395).
-  const noteToSelf = useIsNoteToSelf(chat);
+  const noteToSelf = chat?.noteToSelf ?? false;
   const { navigation } = useApp();
   const { messageTarget } = useNavigation();
   const { columns } = useLayout();

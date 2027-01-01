@@ -18,7 +18,7 @@ use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
-    chats::people::nicknames::NicknameChanges,
+    chats::{list::notes::NotesToSelf, people::nicknames::NicknameChanges},
     connectivity::Connectivity,
     conversation::withheld::HiddenChanges,
     devices::{
@@ -111,6 +111,8 @@ struct Parts {
     remote_signers: RemoteSigners,
     /// The pairing with a remote signer that a page follows (`identity/nip46/flow.rs`).
     signer_pairing: Arc<PairingFlow>,
+    /// Which chats are the accounts' notes to self (`chats/list/notes.rs`).
+    notes_to_self: Arc<NotesToSelf>,
     searches: AppSearches,
     /// What was hidden, for the open windows (`conversation/withheld.rs`).
     hidden_changes: HiddenChanges,
@@ -570,6 +572,7 @@ impl CoreBuilder {
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
             signer_pairing: Arc::default(),
+            notes_to_self: Arc::default(),
             searches: AppSearches::default(),
             hidden_changes: HiddenChanges::default(),
             online: Arc::default(),
@@ -918,6 +921,10 @@ impl Core {
 
     pub fn signer_pairing(&self) -> &Arc<PairingFlow> {
         &self.0.signer_pairing
+    }
+
+    pub fn notes_to_self(&self) -> &Arc<NotesToSelf> {
+        &self.0.notes_to_self
     }
 
     pub fn searches(&self) -> &AppSearches {

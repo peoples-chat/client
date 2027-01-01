@@ -48,7 +48,6 @@ import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
 import { BackupCard, useBackupCard } from "./BackupCard";
 import { firstCard } from "./listCard";
 import { useWarmPeerProfiles } from "./peerProfiles";
-import { useNotesToSelf } from "./useNoteToSelf";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
@@ -355,8 +354,7 @@ function useRowActions({
 
   const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
   // The note to self is not left (#395).
-  const notes = useNotesToSelf(rows);
-  const options = (chat: PresentedChatRow) => ({ noteToSelf: notes.has(chat.row.groupIdHex) });
+  const options = (chat: PresentedChatRow) => ({ noteToSelf: chat.noteToSelf });
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });

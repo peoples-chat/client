@@ -18,7 +18,6 @@ import { RadioMark, useChatRadio } from "../radio/marks";
 import { ChatAvatar } from "./ChatAvatar";
 import { badgeOf, type Preview, previewOf, type RowContext, shownMessage, statusOf, titleOf } from "./preview";
 import { chatListTime } from "./relativeTime";
-import { useIsNoteToSelf } from "./useNoteToSelf";
 
 function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boolean }) {
   const t = useT();
@@ -41,8 +40,6 @@ function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boo
 export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; context: RowContext; busy: boolean }) {
   const { t, now, locale } = context;
   const { columns } = useLayout();
-  // Its title and its hint are read once it is known to be the note to self.
-  useIsNoteToSelf(chat);
   const status = statusOf(chat, t);
   const radio = useChatRadio(chat);
   const message = shownMessage(chat, now);

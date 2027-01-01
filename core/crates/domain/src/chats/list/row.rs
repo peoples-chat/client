@@ -611,6 +611,8 @@ pub struct PresentedChatRow {
     pub row: ChatListRow,
     pub presentation: ConversationPresentation,
     pub avatar_asset: Option<AvatarAsset>,
+    /// The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it.
+    pub note_to_self: bool,
 }
 redact!(PresentedChatRow);
 
@@ -622,6 +624,7 @@ impl From<app::PresentedChatRow> for PresentedChatRow {
             row: value.row.into(),
             presentation: value.presentation.into(),
             avatar_asset: value.avatar_asset.map(Into::into),
+            note_to_self: false,
         }
     }
 }

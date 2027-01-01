@@ -9,7 +9,6 @@ import { unfilteredQuery } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { onInvitesChanged } from "../profile/useInvites";
-import { useNotesToSelfKnown } from "./useNoteToSelf";
 
 /** The card about people ends when the profile has this many chats besides its note to self. */
 export const PEOPLE_CARD_UNTIL = 3;
@@ -49,9 +48,8 @@ export function useOtherChats(scopeId: string): number | null {
 
   const current = known?.scopeId === scopeId ? known.rows : [];
   const all = current.flatMap((rows) => rows ?? []);
-  const { notes, settled } = useNotesToSelfKnown(all);
-  if (current.length === 0 || current.includes(null) || !settled) return null;
-  const others = all.filter(({ row }) => !notes.has(row.groupIdHex)).length;
+  if (current.length === 0 || current.includes(null)) return null;
+  const others = all.filter((chat) => !chat.noteToSelf).length;
   return Math.min(others, PEOPLE_CARD_UNTIL);
 }
 

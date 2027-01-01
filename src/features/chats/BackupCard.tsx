@@ -20,7 +20,6 @@ import {
 } from "../settings/account/backup";
 import { keysPageId, openSettingsPage, profilePageId } from "../settings/account/pageIds";
 import type { ChatScope } from "./scope";
-import { useNotesToSelfKnown } from "./useNoteToSelf";
 import "./backup.css";
 
 /** The newest chats are where a first message is: enough rows to look past a note and a few empty invitations. */
@@ -57,8 +56,7 @@ function useFirstRealChat(scope: ChatScope, known: boolean) {
 
   const current = !known && rows?.scopeId === scope.scopeId ? rows.rows : [];
   const withMessages = current.filter(({ row }) => row.lastMessage !== null);
-  const { notes, settled } = useNotesToSelfKnown(withMessages);
-  const real = settled && withMessages.some(({ row }) => !notes.has(row.groupIdHex));
+  const real = withMessages.some((chat) => !chat.noteToSelf);
 
   useEffect(() => {
     if (real) markRealChat(scope.accountIdHex);

@@ -18,7 +18,7 @@ import { ChatList } from "./ChatList";
 import { peopleCardOf, usePeopleCard } from "./dayOne";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, fakeChat } from "./fixtures";
-import { makeNoteToSelf } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
 
 const [ava, bo, cy, di] = fakePeople;
 if (!ava || !bo || !cy || !di) throw new Error("the fake knows too few people");
@@ -61,7 +61,7 @@ async function note() {
   const scopeId = await scope();
   let id = "";
   await act(async () => {
-    id = await makeNoteToSelf(backend.commands, scopeId, self.accountIdHex);
+    id = await makeNoteToSelf(backend.commands, scopeId);
   });
   await screen.findByTestId(`chat-${id}`);
   return id;

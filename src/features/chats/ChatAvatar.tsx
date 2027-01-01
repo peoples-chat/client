@@ -10,7 +10,6 @@ import { useOptionalBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Avatar } from "../../ui";
 import { avatarSeedOf, isDirect, remotePictureOf, titleOf } from "./preview";
-import { useIsNoteToSelf } from "./useNoteToSelf";
 
 /** A chat's avatar at `size` (52 in the phone's list, 40 in the header, 28 in search): a round seal, or a group's stamp. */
 export function ChatAvatar({ chat, size }: { chat: PresentedChatRow; size: number }) {
@@ -18,7 +17,7 @@ export function ChatAvatar({ chat, size }: { chat: PresentedChatRow; size: numbe
   const title = titleOf(chat, t);
   const src = useChatAvatarSrc(chat);
   // The note to self has the bookmark (m-chats-first, 7.1.8), whatever picture another app gave the group.
-  if (useIsNoteToSelf(chat)) return <Avatar name={title} icon="bookmark" tone="green" size={size} />;
+  if (chat.noteToSelf) return <Avatar name={title} icon="bookmark" tone="green" size={size} />;
   const group = chat.row.conversationKind === "group";
   return <Avatar name={title} publicKey={group ? chat.row.groupIdHex : avatarSeedOf(chat)} group={group} size={size} src={src} />;
 }
