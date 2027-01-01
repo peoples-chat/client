@@ -15,7 +15,7 @@ import { unwrap } from "../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { createConversationSearch, currentMatchOf, positionOf } from "./conversationSearch";
-import { findConversationMatches, RESULT_LIMIT, searchAllMessages, type SenderNames } from "./engine";
+import { findConversationMatches, RESULT_LIMIT, searchAllMessages } from "./engine";
 import { createSharedMediaLibrary, HISTORY_PAGE_LIMIT } from "./libraryModel";
 import { described } from "../../backend/fake/kinds";
 
@@ -43,7 +43,7 @@ describe("the search of a conversation", () => {
     const groupIdHex = groupOf(title);
     const shown: string[] = [];
     const search = createConversationSearch({
-      findMatches: (words) => findConversationMatches(backend, scopeId, groupIdHex, words),
+      findMatches: (query) => findConversationMatches(backend, scopeId, groupIdHex, query),
       navigate: (id) => shown.push(id),
     });
     return { backend, scopeId, groupIdHex, search, shown };
@@ -56,9 +56,9 @@ describe("the search of a conversation", () => {
     expect(backend.calls("conversationSearchMatches")).toEqual([]);
     search.setQuery("Thanks!");
     await pass(120);
-    expect(backend.calls("conversationSearchMatches").map(([, group, words]) => [group, words])).toEqual([
-      [groupIdHex, ["thanks"]],
-    ]);
+    // The query as it was typed: the core cuts it into words.
+    expect(backend.calls("conversationSearchMatches").map(([, group, query]) => [group, query])).toEqual([[groupIdHex, "Thanks!"]]);
+    expect(search.state().words).toEqual(["thanks"]);
     // Weekend trip: 260 messages, every sixth of the earlier ones says "Thanks": more than one page of 200.
     expect(search.state().matches.length).toBe(43);
     search.setQuery("thank");
@@ -103,10 +103,10 @@ describe("the search of a conversation", () => {
     search.activate();
     search.setQuery("?!");
     await pass(120);
-    expect(search.state()).toMatchObject({ matches: [], currentIndex: null, searching: false });
+    expect(search.state()).toMatchObject({ words: [], matches: [], currentIndex: null, searching: false });
     search.setQuery("zebra");
     await pass(120);
-    expect(search.state()).toMatchObject({ matches: [], currentIndex: null, searching: false });
+    expect(search.state()).toMatchObject({ words: ["zebra"], matches: [], currentIndex: null, searching: false });
   });
 
   it("fails when the matches cannot be found, and a refresh that fails keeps what was found", async () => {
@@ -212,51 +212,49 @@ describe("the search of a conversation", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("the search of all messages", () => {
-  const names: SenderNames = async (ids) => new Map(ids.map((id) => [id, `name of ${id.slice(0, 4)}`]));
-  const scopes = (...titles: string[]) => titles.map((title) => ({ groupId: groupOf(title), title }));
-
-  it("keeps the newest 50 matches of all chats, newest first", async () => {
+  it("keeps the newest 50 matches of the chats and the archived ones, newest first", async () => {
     const { backend, scopeId } = await scoped();
-    const found = await searchAllMessages(backend, scopeId, scopes("Weekend trip", "Book club", "Ana"), "e", names);
-    expect(found.length).toBe(RESULT_LIMIT);
-    const times = found.map(({ timelineAt }) => timelineAt);
+    const { words, results } = await searchAllMessages(backend, scopeId, "e");
+    expect(words).toEqual(["e"]);
+    expect(results.length).toBe(RESULT_LIMIT);
+    const times = results.map(({ timelineAt }) => timelineAt);
     expect(times).toEqual([...times].sort((a, b) => b - a));
-    expect(new Set(found.map(({ id }) => id)).size).toBe(RESULT_LIMIT);
+    expect(new Set(results.map(({ id }) => id)).size).toBe(RESULT_LIMIT);
   });
 
-  it("names the chat and the sender, and cuts the snippet around the match", async () => {
+  it("has the chat and the sender's name from the core, and its snippet around the match", async () => {
     const { backend, scopeId } = await scoped();
-    const [result] = await searchAllMessages(backend, scopeId, scopes("Old flat"), "everything", names);
+    // Old flat is archived.
+    const { results } = await searchAllMessages(backend, scopeId, "everything");
+    const [result] = results;
     expect(result).toMatchObject({
-      chatTitle: "Old flat",
       groupId: groupOf("Old flat"),
       snippet: { leading: "Thanks for ", match: "everything", trailing: "" },
     });
-    expect(result?.senderName).toMatch(/^name of /);
+    expect(result?.chat?.row.groupIdHex).toBe(groupOf("Old flat"));
+    expect(result?.senderName).not.toMatch(/…/);
   });
 
-  it("finds nothing for a query without words, and does not ask", async () => {
+  it("finds nothing for a query without words, and says it had none", async () => {
     const { backend, scopeId } = await scoped();
-    expect(await searchAllMessages(backend, scopeId, scopes("Book club"), " ?! ", names)).toEqual([]);
-    expect(await searchAllMessages(backend, scopeId, [], "plan", names)).toEqual([]);
-    expect(backend.calls("searchMessages")).toEqual([]);
+    expect(await searchAllMessages(backend, scopeId, " ?! ")).toEqual({ words: [], results: [] });
   });
 
-  it("asks Rust once, with the chats and the words, and never reads the pages itself", async () => {
+  it("asks Rust once, with the query as typed, and never reads the pages itself", async () => {
     const { backend, scopeId } = await scoped();
     const many = groupOf("Weekend trip");
     for (let index = 0; index < RESULT_LIMIT; index += 1) backend.receiveMessage(many, `thanks ${index}`);
-    const found = await searchAllMessages(backend, scopeId, scopes("Weekend trip", "Book club"), "Thanks!", names);
-    expect(found.length).toBe(RESULT_LIMIT);
-    expect(found.every(({ snippet }) => snippet.match.toLowerCase() === "thanks")).toBe(true);
-    expect(backend.calls("searchMessages")).toEqual([[scopeId, [many, groupOf("Book club")], ["thanks"]]]);
+    const { results } = await searchAllMessages(backend, scopeId, "Thanks!");
+    expect(results.length).toBe(RESULT_LIMIT);
+    expect(results.every(({ snippet }) => snippet.match.toLowerCase() === "thanks")).toBe(true);
+    expect(backend.calls("searchMessages")).toEqual([[scopeId, "Thanks!"]]);
     expect(backend.calls("timelineMessages")).toEqual([]);
   });
 
   it("fails as the back end does", async () => {
     const { backend, scopeId } = await scoped();
     backend.fail("searchMessages", { code: "AccountWorkerBusy" });
-    await expect(searchAllMessages(backend, scopeId, scopes("Book club"), "plan", names)).rejects.toThrow("AccountWorkerBusy");
+    await expect(searchAllMessages(backend, scopeId, "plan")).rejects.toThrow("AccountWorkerBusy");
   });
 });
 

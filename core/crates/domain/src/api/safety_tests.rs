@@ -1028,13 +1028,9 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     .await;
     assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
 
-    let searched = |words: &[&str]| {
-        let words = words.iter().map(|word| (*word).to_owned()).collect();
-        search::search_messages(kit.core(), scope, vec![group_hex.clone()], words)
-    };
-    let in_chat = |words: &[&str]| {
-        let words = words.iter().map(|word| (*word).to_owned()).collect();
-        search::conversation_search_matches(kit.core(), scope, group_hex.clone(), words)
+    let searched = |query: &str| search::search_messages(kit.core(), scope, query.to_owned());
+    let in_chat = |query: &str| {
+        search::conversation_search_matches(kit.core(), scope, group_hex.clone(), query.to_owned())
     };
     let page = || {
         let query = serde_json::from_value(json!({ "groupIdHex": group_hex })).expect("a query");
@@ -1046,20 +1042,22 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
             .map(|row| row.plaintext.clone())
             .collect()
     };
-    assert_eq!(searched(&["from"]).await.expect("search").len(), 2);
+    assert_eq!(searched("from").await.expect("search").results.len(), 2);
 
     kit.block(scope, alice_id).await.expect("block");
     until_shown(&mut shown, &["an answer", "more from bob"]).await;
     let answer = shown.row("an answer");
     assert_eq!(answer["replyPreview"], Value::Null, "{answer}");
-    let hits = searched(&["from"]).await.expect("search");
+    let hits = searched("from").await.expect("search");
+    let whole = |result: &search::MessageSearchResult| {
+        let snippet = &result.snippet;
+        format!("{}{}{}", snippet.leading, snippet.matched, snippet.trailing)
+    };
     assert_eq!(
-        hits.iter()
-            .map(|hit| hit.plaintext.as_str())
-            .collect::<Vec<_>>(),
+        hits.results.iter().map(whole).collect::<Vec<_>>(),
         ["more from bob"]
     );
-    assert!(in_chat(&["alice"]).await.expect("search").is_empty());
+    assert!(in_chat("alice").await.expect("search").matches.is_empty());
     assert_eq!(
         texts(&page().await.expect("a page")),
         ["an answer", "more from bob"]
@@ -1078,14 +1076,14 @@ async fn what_the_account_does_not_see_is_left_out_of_the_window_the_search_and_
     );
     hidden.await.expect("hide");
     until_shown(&mut shown, &["an answer"]).await;
-    assert!(searched(&["more"]).await.expect("search").is_empty());
-    assert!(in_chat(&["more"]).await.expect("search").is_empty());
+    assert!(searched("more").await.expect("search").results.is_empty());
+    assert!(in_chat("more").await.expect("search").matches.is_empty());
     assert_eq!(texts(&page().await.expect("a page")), ["an answer"]);
 
     kit.unblock(scope, alice_id).await.expect("unblock");
     until_shown(&mut shown, &["hello from alice", "an answer"]).await;
     assert_eq!(shown.row("an answer")["replyPreview"]["sender"], **alice_id);
-    assert_eq!(in_chat(&["alice"]).await.expect("search").len(), 1);
+    assert_eq!(in_chat("alice").await.expect("search").matches.len(), 1);
 
     // What Bob calls Alice names her in the window, at once, and before what her profile says.
     let profile_name = shown.people[&**alice_id]["displayName"].clone();

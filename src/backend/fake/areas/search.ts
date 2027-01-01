@@ -1,29 +1,79 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of core/crates/domain/src/conversation/search/mod.rs, after whitenoise-mac/whitenoise-mac/Core/
-// WorkspaceState+GlobalMessageSearch.swift: every word in order, chat messages that stand, the newest 50 of all chats.
-import type { ConversationSearchMatch, MessageSearchHit, TimelineMessageRecord } from "../../backend";
-import { isSearchableRecord, matchesSearchable, searchableText } from "../../../features/search/text";
+// The rules are those of core/crates/domain/src/conversation/search/ and api/search.rs, after whitenoise-mac/whitenoise-mac/
+// Core/WorkspaceState+GlobalMessageSearch.swift: the words of a query, every word in order, chat messages that stand, the
+// newest 50 of the chats of the list and the archived ones, the senders' names and the snippets.
+import type {
+  ConversationSearch,
+  MessageSearch,
+  MessageSearchResult,
+  PresentedChatRow,
+  Snippet,
+  TimelineMessageRecord,
+} from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
-import { refused, scopedCommands } from "../scoped";
+import { scopedCommands } from "../scoped";
 import { withheldOf } from "../withheld";
 
 /** A search of all messages keeps this many of the newest matches. */
 const RESULT_LIMIT = 50;
+const CHAT_MESSAGE_KIND = 9;
 
-const groupHex = (value: string) => {
-  const group = value.trim().toLowerCase();
-  return /^([0-9a-f]{2}){1,1024}$/.test(group) ? group : null;
-};
+/** As `fold`: composed and in lower case. */
+const fold = (text: string) => text.normalize("NFC").toLowerCase();
 
-const folded = (words: string[]) => words.map(searchableText).filter((word) => word !== "");
+/** As `text::words`: letters, marks and digits make a word. */
+const wordsOf = (query: string) => fold(query).split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== "");
 
-const found = (record: TimelineMessageRecord, words: string[]) =>
-  isSearchableRecord(record) &&
+/** Every word, in the order of the query. */
+function matches(folded: string, words: readonly string[]): boolean {
+  let from = 0;
+  for (const word of words) {
+    const at = folded.indexOf(word, from);
+    if (at < 0) return false;
+    from = at + word.length;
+  }
+  return words.length > 0;
+}
+
+const found = (record: TimelineMessageRecord, words: readonly string[]) =>
+  record.kind === CHAT_MESSAGE_KIND &&
+  !record.deleted &&
+  record.invalidationStatus === null &&
+  record.messageIdHex !== "" &&
   record.plaintext.trim() !== "" &&
-  matchesSearchable(searchableText(record.plaintext), words);
+  matches(fold(record.plaintext), words);
 
 const newestFirst = (a: TimelineMessageRecord, b: TimelineMessageRecord) =>
   b.timelineAt - a.timelineAt || (a.messageIdHex < b.messageIdHex ? 1 : a.messageIdHex > b.messageIdHex ? -1 : 0);
+
+/** As `text::snippet`: without case, accents or width, one character at a time, with where each came from. */
+function folded(points: readonly string[]): { text: string; origins: number[] } {
+  let text = "";
+  const origins: number[] = [];
+  points.forEach((point, index) => {
+    const plain = point.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+    text += plain;
+    for (let unit = 0; unit < plain.length; unit += 1) origins.push(index);
+  });
+  return { text, origins };
+}
+
+function snippet(text: string, words: readonly string[]): Snippet {
+  const points = Array.from(text.replace(/[؜‎‏‪-‮⁦-⁩]/g, "").replace(/[\r\n\t]+/g, " "));
+  const haystack = folded(points);
+  const needle = folded(Array.from(words[0] ?? "")).text;
+  const at = needle ? haystack.text.indexOf(needle) : -1;
+  const part = (from: number, to: number) => points.slice(from, to).join("");
+  if (at < 0) return { leading: part(0, 160) + (points.length > 160 ? "…" : ""), match: "", trailing: "" };
+  const start = haystack.origins[at] ?? 0;
+  const end = (haystack.origins[at + needle.length - 1] ?? start) + 1;
+  const [leadStart, tailEnd, matchEnd] = [Math.max(0, start - 32), Math.min(points.length, end + 160), Math.min(end, start + 96)];
+  return {
+    leading: (leadStart > 0 ? "…" : "") + part(leadStart, start),
+    match: part(start, matchEnd),
+    trailing: (matchEnd < end ? "…" : "") + part(end, tailEnd) + (tailEnd < points.length ? "…" : ""),
+  };
+}
 
 export const search = ((context: FakeContext) => {
   const { conversations, kept, safety } = context;
@@ -37,35 +87,51 @@ export const search = ((context: FakeContext) => {
   };
 
   return {
-    async searchMessages(scopeId: string, groupIdsHex: string[], words: string[]) {
-      const groups = groupIdsHex.map(groupHex);
-      if (groups.includes(null)) return refused({ code: "InvalidHex", details: "invalid hex" });
-      return inScope<MessageSearchHit[]>(scopeId, false, (accountIdHex) => {
-        const query = folded(words);
-        if (query.length === 0) return ok([]);
-        const hits = [...new Set(groups as string[])]
-          .flatMap((group) => records(accountIdHex, group))
-          .filter((record) => found(record, query))
-          .sort(newestFirst)
-          .slice(0, RESULT_LIMIT);
-        return ok(
-          hits.map(({ groupIdHex, messageIdHex, sender, timelineAt, plaintext }) => ({
-            groupIdHex,
-            messageIdHex,
-            sender,
-            timelineAt,
-            plaintext,
-          })),
-        );
+    async searchMessages(scopeId: string, query: string) {
+      const words = wordsOf(query);
+      if (words.length === 0) return ok<MessageSearch>({ words, results: [] });
+      const commands = context.commands();
+      const groups = new Set<string>();
+      for (const view of ["chats", "archived"] as const) {
+        const ids = await commands.chatListIds(scopeId, { view, filter: [] });
+        if (ids.status === "error") return ids;
+        for (const id of ids.data) groups.add(id);
+      }
+      const searched = inScope(scopeId, false, (accountIdHex) => {
+        const hits = [...groups].flatMap((group) => records(accountIdHex, group)).filter((record) => found(record, words));
+        return ok({ accountIdHex, hits: hits.sort(newestFirst).slice(0, RESULT_LIMIT) });
       });
+      if (searched.status === "error") return searched;
+      const { accountIdHex, hits } = searched.data;
+      // What the account calls another, else the name known here; one that cannot be read is none.
+      const identities = await commands.cachedIdentities([...new Set(hits.map(({ sender }) => sender))]);
+      const known = new Map(identities.status === "ok" ? identities.data.map((one) => [one.requestedId, one.resolvedName]) : []);
+      const nickname = (sender: string) => (sender === accountIdHex ? undefined : kept.names.get(accountIdHex)?.get(sender));
+      const chats = new Map<string, PresentedChatRow | null>();
+      for (const { groupIdHex } of hits) {
+        if (chats.has(groupIdHex)) continue;
+        const row = await commands.presentedChatListRow(scopeId, groupIdHex);
+        chats.set(groupIdHex, row.status === "ok" ? row.data : null);
+      }
+      const results = hits.map(
+        ({ groupIdHex, messageIdHex, sender, timelineAt, plaintext }): MessageSearchResult => ({
+          groupIdHex,
+          messageIdHex,
+          sender,
+          senderName: nickname(sender) ?? known.get(sender) ?? null,
+          timelineAt,
+          snippet: snippet(plaintext, words),
+          chat: chats.get(groupIdHex) ?? null,
+        }),
+      );
+      return ok<MessageSearch>({ words, results });
     },
 
-    async conversationSearchMatches(scopeId: string, groupIdHex: string, words: string[]) {
-      return inChat<ConversationSearchMatch[]>(scopeId, groupIdHex, false, (accountIdHex, group) => {
-        const query = folded(words);
-        if (query.length === 0) return ok([]);
-        const matching = records(accountIdHex, group).filter((record) => found(record, query));
-        return ok(matching.map(({ messageIdHex, sender }) => ({ messageIdHex, sender })));
+    async conversationSearchMatches(scopeId: string, groupIdHex: string, query: string) {
+      return inChat<ConversationSearch>(scopeId, groupIdHex, false, (accountIdHex, group) => {
+        const words = wordsOf(query);
+        const matching = words.length === 0 ? [] : records(accountIdHex, group).filter((record) => found(record, words));
+        return ok({ words, matches: matching.map(({ messageIdHex, sender }) => ({ messageIdHex, sender })) });
       });
     },
   };

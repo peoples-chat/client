@@ -1452,13 +1452,12 @@ export const commands = {
 	/**  What the exporters do. This app has no destination for them, whatever was answered. */
 	usageDiagnosticsStatus: (options?: InvokeOptions) => typedError<UsageDiagnosticsStatus, OpenError>(__TAURI_INVOKE("usage_diagnostics_status", undefined, options)),
 	/**
-	 *  The newest 50 messages of the chats named that have every word, in order, newest first. `words` are the query's words
-	 *  as `tokens` in `text.ts` cuts them; none finds nothing. A search asked for after this one makes it stop with
-	 *  `Runtime`.
+	 *  The newest 50 messages of the account's chats, those of the list and the archived ones, that have every word of
+	 *  `query`, in order, newest first. A search asked for after this one makes it stop with `Runtime`.
 	 */
-	searchMessages: (scopeId: U64Text, groupIdsHex: string[], words: string[], options?: InvokeOptions) => typedError<MessageSearchHit[], OpenError>(__TAURI_INVOKE("search_messages", { scopeId, groupIdsHex, words }, options)),
-	/**  Every message of one chat that has every word, in order, oldest first. As `search_messages` otherwise. */
-	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, words: string[], options?: InvokeOptions) => typedError<ConversationSearchMatch[], OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, words }, options)),
+	searchMessages: (scopeId: U64Text, query: string, options?: InvokeOptions) => typedError<MessageSearch_Serialize, OpenError>(__TAURI_INVOKE("search_messages", { scopeId, query }, options)),
+	/**  Every message of one chat that has every word of `query`, in order, oldest first. As `search_messages` otherwise. */
+	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, query: string, options?: InvokeOptions) => typedError<ConversationSearch, OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, query }, options)),
 	/**  The device's settings, for every profile on it. */
 	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
 	/**  Changes the settings that are given, and answers them all. */
@@ -4280,6 +4279,13 @@ export type ConversationReactions_Serialize = {
 	omittedKinds: number,
 };
 
+/**  What a search of one chat found. */
+export type ConversationSearch = {
+	/**  The query's words, for marking them where a match is shown. None: nothing was looked for. */
+	words: string[],
+	matches: ConversationSearchMatch[],
+};
+
 /**  A match in one conversation. */
 export type ConversationSearchMatch = {
 	messageIdHex: string,
@@ -7056,13 +7062,50 @@ export type MessageRadio_Serialize = {
 	snrQuarterDb: number | null,
 };
 
-/**  A match of a search of all messages. The front end names the sender and the chat and cuts the snippet. */
-export type MessageSearchHit = {
+/**  What a search of all messages found. */
+export type MessageSearch = MessageSearch_Serialize | MessageSearch_Deserialize;
+
+/**  A message that has the words. */
+export type MessageSearchResult = MessageSearchResult_Serialize | MessageSearchResult_Deserialize;
+
+/**  A message that has the words. */
+export type MessageSearchResult_Deserialize = {
 	groupIdHex: string,
 	messageIdHex: string,
 	sender: string,
+	/**  What the account calls the sender, else the name known of them here. None: they are shown by a short key. */
+	senderName?: string | null,
 	timelineAt: number,
-	plaintext: string,
+	snippet: Snippet,
+	/**  Its chat as the list draws it; none when that cannot be read. */
+	chat?: PresentedChatRow_Deserialize | null,
+};
+
+/**  A message that has the words. */
+export type MessageSearchResult_Serialize = {
+	groupIdHex: string,
+	messageIdHex: string,
+	sender: string,
+	/**  What the account calls the sender, else the name known of them here. None: they are shown by a short key. */
+	senderName: string | null,
+	timelineAt: number,
+	snippet: Snippet,
+	/**  Its chat as the list draws it; none when that cannot be read. */
+	chat: PresentedChatRow_Serialize | null,
+};
+
+/**  What a search of all messages found. */
+export type MessageSearch_Deserialize = {
+	/**  The query's words (`search::words`). None when it has no letter or digit: then nothing was looked for. */
+	words: string[],
+	results: MessageSearchResult_Deserialize[],
+};
+
+/**  What a search of all messages found. */
+export type MessageSearch_Serialize = {
+	/**  The query's words (`search::words`). None when it has no letter or digit: then nothing was looked for. */
+	words: string[],
+	results: MessageSearchResult_Serialize[],
 };
 
 /**  One Nostr tag of a message, such as `["e", "<id>"]`. */
@@ -9741,6 +9784,13 @@ export type SignedOutAccount_Serialize = {
 	/**  None when another device had signed it out already. */
 	outcome: SignOutOutcome_Serialize | null,
 	next: AccountNext,
+};
+
+/**  The part of a message around its first match. Whoever shows it marks `match`. */
+export type Snippet = {
+	leading: string,
+	match: string,
+	trailing: string,
 };
 
 /**  A file on its way into the draft, or one the Mac's picker is still copying (#1078). */

@@ -23,6 +23,9 @@ use unicode_normalization::UnicodeNormalization;
 use super::withheld::Withheld;
 use crate::ipc::redact;
 
+pub mod text;
+pub use text::{Snippet, snippet, words};
+
 /// Messages read at once.
 pub const PAGE_LIMIT: usize = 200;
 /// A search of all messages keeps this many of the newest matches.
@@ -30,14 +33,13 @@ pub const RESULT_LIMIT: usize = 50;
 /// The kind of a chat message: the only rows a search looks at.
 const CHAT_MESSAGE_KIND: u64 = 9;
 
-/// A match of a search of all messages. The front end names the sender and the chat and cuts the snippet.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
+/// A match of a search of all messages, as it was read. The command names its sender and its chat and cuts its snippet
+/// (`api/search.rs`).
+#[derive(Clone, PartialEq, Eq)]
 pub struct MessageSearchHit {
     pub group_id_hex: String,
     pub message_id_hex: String,
     pub sender: String,
-    #[specta(type = u32)]
     pub timeline_at: u64,
     pub plaintext: String,
 }
@@ -53,7 +55,7 @@ pub struct ConversationSearchMatch {
 }
 redact!(ConversationSearchMatch);
 
-/// Composed and in lower case, as the front end folds a query (`text.ts`): JavaScript's `normalize("NFC").toLowerCase()`.
+/// Composed and in lower case, as a query is folded (`text::words`).
 pub fn fold(text: &str) -> String {
     text.nfc().collect::<String>().to_lowercase()
 }
