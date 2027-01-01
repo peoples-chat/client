@@ -40,6 +40,7 @@ export const settings = (({ erased, lockHears, kept: core }) => {
   erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
     deviceSettings: async () => kept,
+    voiceBitsPerSecond: async () => (kept.sendQuality === "high" ? 96_000 : 64_000),
     setDeviceSettings: async (change) => {
       if (!timers.includes(change.defaultTimerSeconds ?? 0)) return { status: "error", error: { code: "unknownTimer" } };
       const given = Object.entries(change).filter(([, value]) => value !== null && value !== undefined);

@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 16078,
+  "fakeLines": 16091,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -418,10 +418,6 @@
     [
       "src/features/voice/rules.ts",
       "maxAnalyzedFrames"
-    ],
-    [
-      "src/features/media/quality.ts",
-      "voiceBitrate"
     ],
     [
       "src/features/onboarding/setup/defaultRelays.ts",

@@ -10,7 +10,6 @@ import {
   levelMeter,
   liveStrip,
   maxDurationSeconds,
-  persistedSamples,
   shouldCancel,
   shouldLock,
   smoothed,
@@ -30,8 +29,8 @@ export interface Take {
 }
 
 export interface Microphone {
-  /** Asks for the microphone and starts recording. Throws a `RecordingFailure`. */
-  start(): Promise<Take>;
+  /** Asks for the microphone and starts recording, at `bitsPerSecond` when it is known. Throws a `RecordingFailure`. */
+  start(bitsPerSecond: number | null): Promise<Take>;
 }
 
 export type FailureReason = "permissionDenied" | "startFailed";
@@ -47,8 +46,8 @@ export interface VoiceRecording {
   /** What the recorder made, such as `audio/mp4`. */
   mediaType: string;
   durationSeconds: number;
-  /** 36 heights, the loudest moment of each part. */
-  waveformSamples: number[];
+  /** The levels measured as it went, one each 40 ms: the core makes its waveform of them. */
+  levels: number[];
 }
 
 export type RecordingPhase = { type: "idle" } | { type: "pressing" } | { type: "recording"; locked: boolean };
@@ -80,6 +79,8 @@ const systemClock: Clock = {
 
 export interface RecorderOptions {
   microphone: Microphone;
+  /** How many bits a second to record at, as the core says for the saved quality; null for the web view's own rate. */
+  bitsPerSecond?: () => Promise<number | null>;
   /** What the recorder writes, as a `MediaRecorder` says it. */
   mediaType?: () => string;
   clock?: Clock;
@@ -95,7 +96,12 @@ const idle: RecorderState = {
   drag: { x: 0, y: 0 },
 };
 
-export function createRecorder({ microphone, mediaType = () => "audio/mp4", clock = systemClock }: RecorderOptions) {
+export function createRecorder({
+  microphone,
+  bitsPerSecond = async () => null,
+  mediaType = () => "audio/mp4",
+  clock = systemClock,
+}: RecorderOptions) {
   let state = idle;
   const listeners = new Set<() => void>();
   let take: Take | null = null;
@@ -137,7 +143,8 @@ export function createRecorder({ microphone, mediaType = () => "audio/mp4", cloc
   async function start(own: number, onError: (failure: RecordingFailure) => void) {
     let started: Take;
     try {
-      started = await microphone.start();
+      // Without an answer it records at the web view's own rate.
+      started = await microphone.start(await bitsPerSecond().catch(() => null));
     } catch (error) {
       if (own !== attempt) return;
       reset();
@@ -181,14 +188,15 @@ export function createRecorder({ microphone, mediaType = () => "audio/mp4", cloc
       return null;
     }
     const durationSeconds = Math.min(Math.max(state.durationSeconds, ending.seconds()), maxDurationSeconds);
-    const waveformSamples = persistedSamples(history);
+    // Kept: reset starts another history.
+    const levels = history;
     const type = mediaType();
     // It is ours now: reset must not throw it away.
     take = null;
     reset();
     const blob = await ending.stop();
     if (!blob || blob.size === 0) return null;
-    return { blob, mediaType: blob.type.startsWith("audio/") ? blob.type : type, durationSeconds, waveformSamples };
+    return { blob, mediaType: blob.type.startsWith("audio/") ? blob.type : type, durationSeconds, levels };
   }
 
   return {

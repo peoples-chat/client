@@ -11,8 +11,8 @@ const now = () => Date.now() / 1000;
 beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-03-02T09:30:00Z") }));
 afterEach(() => vi.useRealTimers());
 
-function setup(microphone = fakeMicrophone({ now })) {
-  const recorder = createRecorder({ microphone, mediaType: () => "audio/mp4" });
+function setup(microphone = fakeMicrophone({ now }), bitsPerSecond?: () => Promise<number | null>) {
+  const recorder = createRecorder({ microphone, bitsPerSecond, mediaType: () => "audio/mp4" });
   const errors: RecordingFailure[] = [];
   const limits: unknown[] = [];
   const begin = () =>
@@ -36,7 +36,7 @@ describe("the hold", () => {
     expect(phase()).toEqual({ type: "idle" });
   });
 
-  test("records after the hold, and the release finishes it with its length and 36 heights", async () => {
+  test("records after the hold, and the release finishes it with its length and its levels", async () => {
     const { recorder, microphone, begin, phase } = setup();
     begin();
     await pass(260);
@@ -46,12 +46,28 @@ describe("the hold", () => {
     expect(recorder.state().levels.length).toBeGreaterThan(40);
     const recording = await recorder.endPress();
     expect(recording?.durationSeconds).toBeGreaterThanOrEqual(2);
-    expect(recording?.waveformSamples).toHaveLength(36);
-    expect(recording?.waveformSamples.every((sample) => sample >= 0.05 && sample <= 1)).toBe(true);
+    // One level each 40 ms: the core makes the waveform of them.
+    expect(recording?.levels.length).toBeGreaterThanOrEqual(50);
+    expect(recording?.levels.every((level) => level >= 0.06 && level <= 1)).toBe(true);
     expect(recording?.blob.size).toBeGreaterThan(44);
     expect(recording?.mediaType).toBe("audio/wav");
     expect(phase()).toEqual({ type: "idle" });
     expect(microphone.live).toBe(0);
+  });
+
+  test("records at the rate the core says, or at the web view's own when it does not answer", async () => {
+    const asked = setup(fakeMicrophone({ now }), async () => 96_000);
+    asked.begin();
+    await pass(260);
+    expect(asked.microphone.bitsPerSecond).toBe(96_000);
+    await asked.recorder.endPress();
+
+    const unanswered = setup(fakeMicrophone({ now }), () => Promise.reject(new Error("gone")));
+    unanswered.begin();
+    await pass(260);
+    expect(unanswered.phase().type).toBe("recording");
+    expect(unanswered.microphone.bitsPerSecond).toBeNull();
+    await unanswered.recorder.endPress();
   });
 
   test("a slide 90 px to the left throws it away, also before it records", async () => {

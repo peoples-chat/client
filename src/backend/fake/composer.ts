@@ -28,7 +28,7 @@ import type { MentionCandidate } from "../../features/conversation/composer/ment
 import { maxMessageLength, textOverage } from "../../features/conversation/composer/sizeLimit";
 import { kindOf } from "./kinds";
 import { admit } from "./admission";
-import { FAKE_UPLOAD_LIMITS } from "./areas/media_write";
+import { FAKE_UPLOAD_LIMITS, fromLevels } from "./areas/media_write";
 import { viewed } from "./content";
 import { type FakeContext, ok } from "./context";
 import { canonical, displayed, type MentionText, picked, reconciled, trimmed } from "./mentions";
@@ -467,7 +467,7 @@ export function createFakeComposer(context: FakeContext, scopeId: string, groupI
         quality,
         voice: true,
         durationSeconds: recording.durationSeconds,
-        waveformSamples: recording.waveformSamples,
+        waveformSamples: fromLevels(recording.levels),
       };
       const staged = await answer(commands().stageDraftAttachment(scopeId, draftNow.revision, request, newName()));
       if (staged.type === "staged") {

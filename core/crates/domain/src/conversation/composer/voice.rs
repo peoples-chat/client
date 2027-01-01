@@ -21,6 +21,7 @@ use crate::{
         DraftAttachmentRequest, DraftAttachmentStaging,
         prepare::{AttachmentRefusal, AttachmentSource},
         quality::MediaQuality,
+        waveform,
     },
     subscriptions::OpenError,
 };
@@ -34,8 +35,8 @@ pub struct VoiceRecording {
     /// What the recorder says it made, as `audio/mp4`.
     pub media_type: String,
     pub duration_seconds: f64,
-    /// Its levels as the recorder measured them; they are made 36 heights.
-    pub waveform_samples: Vec<f64>,
+    /// The levels the recorder measured as it went, between 0 and 1: the waveform is made from them (`waveform::from_levels`).
+    pub levels: Vec<f64>,
 }
 redact!(VoiceRecording);
 
@@ -160,7 +161,7 @@ impl<D: Drafts> Composer<D> {
                 quality,
                 voice: true,
                 duration_seconds: Some(recording.duration_seconds),
-                waveform_samples: recording.waveform_samples,
+                waveform_samples: waveform::from_levels(&recording.levels),
             };
             self.drafts.stage(draft.revision, request, new_id()).await
         }

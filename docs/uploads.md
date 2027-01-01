@@ -35,7 +35,8 @@ there: one that is not the current one is `MessageDraftRevisionConflict`.
 | `removeComposerAttachment(scopeId, groupIdHex, id)` | Takes an attachment out of the draft, cancels one on its way in, or takes a tile of the picker away |
 | `dismissComposerRejection(scopeId, groupIdHex, id)` | A refusal the user has read |
 | `beginComposerVoiceHold(scopeId, groupIdHex)` | A hold on the microphone began: what the composer has now decides whether its recording is sent at once |
-| `addComposerVoiceNote(scopeId, groupIdHex, recording, sendsWhenReady, editing, quality)` | A recording into the draft as its voice note, in place of the text and of an earlier sound: `added` with its id and whether to send it now, `limitReached`, `refused` or `cancelled` |
+| `addComposerVoiceNote(scopeId, groupIdHex, recording, sendsWhenReady, editing, quality)` | A recording into the draft as its voice note, in place of the text and of an earlier sound: `added` with its id and whether to send it now, `limitReached`, `refused` or `cancelled`. `recording` is `{ source, mediaType, durationSeconds, levels }`: the levels the recorder measured each 40 ms, of which the core keeps the loudest of each of 36 parts as the waveform (`waveform::from_levels`) |
+| `voiceBitsPerSecond()` | What a voice note is recorded at, by the saved `sendQuality`: 64 kbit/s at Standard, 96 at High (`api/settings.rs`) |
 | `stageDraftAttachment(scopeId, revision, request, transferId)` | Makes an attachment ready and adds it to the draft, after its others: `staged` with the new draft, `refused`, or `cancelled` |
 | `uploadDraftAttachments(scopeId, revision, attachmentIds, transferId)` | Uploads the draft's attachments in this order: `uploaded` with `uploadId`, `refused`, or `cancelled` |
 | `sendMessageDraftWithUploads(scopeId, revision, uploadId, clientToken)` | Sends the draft with them and clears it |

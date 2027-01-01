@@ -44,14 +44,18 @@ export function fakeMicrophone({ failure = null, now = () => performance.now() /
   started: number;
   discarded: number;
   live: number;
+  bitsPerSecond: number | null;
 } {
   const microphone = {
     started: 0,
     discarded: 0,
+    /** What the last take was asked to record at. */
+    bitsPerSecond: null as number | null,
     /** Takes that have the microphone now. */
     live: 0,
-    async start(): Promise<Take> {
+    async start(bitsPerSecond: number | null): Promise<Take> {
       if (failure) throw new RecordingFailure(failure);
+      microphone.bitsPerSecond = bitsPerSecond;
       microphone.started += 1;
       microphone.live += 1;
       const startedAt = now();

@@ -1463,6 +1463,8 @@ export const commands = {
 	deviceSettings: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceSettings_Serialize>("device_settings", undefined, options),
 	/**  Changes the settings that are given, and answers them all. */
 	setDeviceSettings: (change: DeviceSettingsChange_Deserialize, options?: InvokeOptions) => typedError<DeviceSettings_Serialize, SettingsError>(__TAURI_INVOKE("set_device_settings", { change }, options)),
+	/**  How many bits a second a voice note is recorded at: what the saved `sendQuality` asks for. */
+	voiceBitsPerSecond: (options?: InvokeOptions) => __TAURI_INVOKE<number>("voice_bits_per_second", undefined, options),
 	/**
 	 *  Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
 	 *  core has now. The page deletes those. A lock that was on there is on and locked when this answers. The names
@@ -10613,8 +10615,8 @@ export type VoiceRecording = {
 	/**  What the recorder says it made, as `audio/mp4`. */
 	mediaType: string,
 	durationSeconds: number | null,
-	/**  Its levels as the recorder measured them; they are made 36 heights. */
-	waveformSamples: (number | null)[],
+	/**  The levels the recorder measured as it went, between 0 and 1: the waveform is made from them (`waveform::from_levels`). */
+	levels: (number | null)[],
 };
 
 /**  An option and who voted for it, in MDK's order. Who chose several is under each. */

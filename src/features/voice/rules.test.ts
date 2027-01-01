@@ -19,7 +19,6 @@ import {
   maxDurationSeconds,
   nextRate,
   normalizedWaveform,
-  persistedSamples,
   playbackRates,
   rateLabel,
   shouldCancel,
@@ -101,12 +100,6 @@ describe("waveforms", () => {
     expect(normalizedWaveform([])[0]).toBeCloseTo(0.24);
     const long = Array.from({ length: 72 }, (_, index) => (index % 2 === 0 ? 0.2 : 0.6));
     expect(normalizedWaveform(long).every((value) => Math.abs(value - 0.4) < 1e-9)).toBe(true);
-  });
-
-  test("of a recording keep the loudest moment of each part", () => {
-    const samples = Array.from({ length: 360 }, (_, index) => (index % 10 === 0 ? 0.9 : 0.1));
-    expect(persistedSamples(samples)).toEqual(Array.from({ length: 36 }, () => 0.9));
-    expect(persistedSamples([0.5, 0.5])).toHaveLength(36);
   });
 
   test("of sound that came are the first channel's loudest sample in each part, made its square root", () => {

@@ -19,6 +19,8 @@ crate::api! { $ settings as settings_api;
     fn device_settings(core) -> DeviceSettings;
     /// Changes the settings that are given, and answers them all.
     fn set_device_settings(core, change: DeviceSettingsChange) -> Result<DeviceSettings, SettingsError>;
+    /// How many bits a second a voice note is recorded at: what the saved `sendQuality` asks for.
+    fn voice_bits_per_second(core) -> u32;
     /// Takes over what the web view's storage holds of the core's (0.1.16 kept it there), and answers the keys the
     /// core has now. The page deletes those. A lock that was on there is on and locked when this answers. The names
     /// given to others (`nicknames`) and the messages deleted for oneself are among them.
@@ -31,6 +33,10 @@ fn store(core: &Core) -> SettingsStore {
 
 pub fn device_settings(core: &Core) -> DeviceSettings {
     store(core).read()
+}
+
+pub fn voice_bits_per_second(core: &Core) -> u32 {
+    device_settings(core).send_quality.audio_bitrate_bps()
 }
 
 pub fn set_device_settings(

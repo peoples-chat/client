@@ -101,6 +101,18 @@ function safeName(name: string | null | undefined, stem: string, extension: stri
   return capped.includes(".") ? capped : `${capped}.${extension}`;
 }
 
+/** As `waveform::from_levels`: the loudest level of each of 36 parts. */
+export function fromLevels(levels: (number | null)[], count = 36): number[] {
+  const bounded = levels.filter((level): level is number => Number.isFinite(level)).map((level) => Math.min(1, Math.max(0.05, level)));
+  if (bounded.length <= count) return normalized(bounded, count);
+  const peaks = Array.from({ length: count }, () => 0.08);
+  bounded.forEach((level, index) => {
+    const bucket = Math.min(count - 1, Math.floor((index * count) / bounded.length));
+    peaks[bucket] = Math.max(peaks[bucket] ?? 0, level);
+  });
+  return normalized(peaks, count);
+}
+
 /** As `waveform::normalized`. */
 function normalized(values: (number | null)[], count = 36): number[] {
   const bounded = values.filter((value): value is number => Number.isFinite(value)).map((value) => Math.min(1, Math.max(0.05, value)));

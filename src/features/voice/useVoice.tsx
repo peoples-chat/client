@@ -85,10 +85,10 @@ function ComposerMic({
 
 const recorders = new WeakMap<object, Recorder>();
 
-function recorderFor(owner: object, microphone: Microphone): Recorder {
+function recorderFor(owner: object, microphone: Microphone, bitsPerSecond: () => Promise<number | null>): Recorder {
   let recorder = recorders.get(owner);
   if (!recorder) {
-    recorder = createRecorder({ microphone });
+    recorder = createRecorder({ microphone, bitsPerSecond });
     recorders.set(owner, recorder);
   }
   return recorder;
@@ -111,7 +111,10 @@ export function useVoice({
   const hold = holds ?? columns === 1;
   const { model: composer, state: composerState, availability } = composing;
   const voice = useMemo(() => voiceOf({ backend, scopeId, composer, attach: attachments.model }), [backend, scopeId, composer, attachments.model]);
-  const recorder = useMemo(() => recorderFor(composer, microphone), [composer, microphone]);
+  const recorder = useMemo(
+    () => recorderFor(composer, microphone, () => backend.commands.voiceBitsPerSecond()),
+    [composer, microphone, backend],
+  );
   const state = useSyncExternalStore(recorder.subscribe, recorder.state);
   const adding = useSyncExternalStore(voice.subscribe, voice.adding);
   const canSend = availability?.canSend === true;

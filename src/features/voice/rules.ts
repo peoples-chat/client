@@ -142,19 +142,6 @@ export function normalizedWaveform(values: readonly (number | null)[], count = w
   });
 }
 
-/** What a finished recording sends: its loudest moment in each of 36 buckets (`persistedSamples`). */
-export function persistedSamples(samples: readonly number[], bucketCount = waveformSampleCount): number[] {
-  if (bucketCount <= 0) return [];
-  const bounded = samples.map((sample) => Math.max(0.05, Math.min(1, sample)));
-  if (bounded.length <= bucketCount) return normalizedWaveform(bounded, bucketCount);
-  const peaks = Array.from({ length: bucketCount }, () => 0.08);
-  bounded.forEach((sample, index) => {
-    const bucket = Math.min(bucketCount - 1, Math.floor((index * bucketCount) / bounded.length));
-    peaks[bucket] = Math.max(peaks[bucket] ?? 0, sample);
-  });
-  return normalizedWaveform(peaks, bucketCount);
-}
-
 /** At most 30 minutes at 48 kHz are read for a waveform. */
 export const maxAnalyzedFrames = 48_000 * 60 * 30;
 

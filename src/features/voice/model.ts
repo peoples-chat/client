@@ -70,13 +70,13 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
       changed();
       try {
         const source = await bytesSource(recording.blob);
-        const { mediaType, durationSeconds, waveformSamples } = recording;
+        const { mediaType, durationSeconds, levels } = recording;
         const outcome = await composer.inTurn(() =>
           unwrap(
             commands.addComposerVoiceNote(
               scopeId,
               groupIdHex,
-              { source, mediaType, durationSeconds, waveformSamples },
+              { source, mediaType, durationSeconds, levels },
               sendsWhenReady,
               isEditing,
               sendQuality(),

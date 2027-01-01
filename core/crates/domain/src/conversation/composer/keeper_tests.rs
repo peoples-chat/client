@@ -44,9 +44,12 @@ struct Store {
     cancelled: HashSet<String>,
     refusing_files: VecDeque<AttachmentRefusal>,
     removes: u32,
-    /// What each staging asked for: the file's name, whether it is a voice note, and its length.
-    requests: Vec<(Option<String>, bool, Option<f64>)>,
+    /// What each staging asked for.
+    requests: Vec<Requested>,
 }
+
+/// A staging's file name, whether it is a voice note, its length and its waveform.
+type Requested = (Option<String>, bool, Option<f64>, Vec<f64>);
 
 #[derive(Clone, Default)]
 struct Fake(Arc<Mutex<Store>>);
@@ -222,6 +225,7 @@ impl Drafts for Fake {
             request.file_name.clone(),
             request.voice,
             request.duration_seconds,
+            request.waveform_samples.clone(),
         ));
         if store.cancelled.contains(&transfer_id) {
             return Ok(DraftAttachmentStaging::Cancelled);
@@ -1001,7 +1005,10 @@ fn recording(seconds: f64) -> VoiceRecording {
         source: bytes(),
         media_type: "audio/mp4".to_owned(),
         duration_seconds: seconds,
-        waveform_samples: vec![0.5; 36],
+        // One loud moment in each of 36 parts of 360 levels.
+        levels: (0..360)
+            .map(|index| if index % 10 == 0 { 0.9 } else { 0.1 })
+            .collect(),
     }
 }
 
@@ -1044,11 +1051,12 @@ async fn a_recording_goes_in_place_of_the_text_and_of_the_earlier_sound() {
     assert_eq!(state.attachments.len(), 2);
     let (content, reply, _) = fake.with().draft.clone().expect("draft");
     assert_eq!((content.as_str(), reply.as_deref()), ("", Some("cd")));
-    let (name, voice, length) = fake.with().requests[0].clone();
+    let (name, voice, length, waveform) = fake.with().requests[0].clone();
     let name = name.expect("a name");
     assert!(name.starts_with("voice-") && name.ends_with(".m4a"));
     assert!(voice);
     assert_eq!(length, Some(3.0));
+    assert_eq!(waveform, vec![0.9; 36], "the loudest level of each part");
 }
 
 #[tokio::test(start_paused = true)]

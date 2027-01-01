@@ -45,7 +45,8 @@ const recording = (seconds = 3): VoiceRecording => ({
   blob: spokenWav(seconds),
   mediaType: "audio/mp4",
   durationSeconds: seconds,
-  waveformSamples: Array.from({ length: 36 }, (_, index) => 0.1 + (index % 6) / 10),
+  // One loud moment in each of 36 parts.
+  levels: Array.from({ length: 360 }, (_, index) => (index % 10 === 0 ? 0.9 : 0.1)),
 });
 
 describe("the rules", () => {
@@ -66,7 +67,8 @@ describe("a recording", () => {
     expect(voice.adding()).toBe(false);
     const [, , request] = backend.calls("stageDraftAttachment").at(-1) ?? [];
     expect(request).toMatchObject({ voice: true, mediaType: "audio/mp4", durationSeconds: 3, fileName: expect.stringMatching(/^voice-\d+\.m4a$/) });
-    expect((request as { waveformSamples: number[] }).waveformSamples).toHaveLength(36);
+    // The loudest level of each part (waveform::from_levels).
+    expect((request as { waveformSamples: number[] }).waveformSamples).toEqual(Array.from({ length: 36 }, () => 0.9));
     expect(composer.state().text).toBe("");
     expect(composer.state().attachments).toHaveLength(1);
     expect(composer.state().attachments[0]).toMatchObject({ mediaType: "audio/mp4", durationSeconds: 3 });
