@@ -13,8 +13,11 @@ import type {
   OnboardingRelayRepair,
   OnboardingSnapshot,
   OnboardingStep,
+  OpenCommandResult,
   OpenResult,
   RuntimeError,
+  SignInOutcome,
+  SignInQuestion,
   UserProfile,
 } from "../../backend";
 import { fakeAccount } from "../accounts";
@@ -30,7 +33,8 @@ type Answer = { status: "ok"; data: OnboardingSnapshot } | Failed;
 const unavailable = fail({ code: "OnboardingActionUnavailable" });
 const defaultRelays = ["wss://relay.one.example", "wss://relay.two.example"];
 
-export const onboarding = (({ accounts, onboarding: state, runtime, subscriptions }: FakeContext) => {
+export const onboarding = ((context: FakeContext) => {
+  const { accounts, onboarding: state, runtime, subscriptions } = context;
   const whileOpen = <Data>(answer: () => Data): Data | Failed => {
     const { phase } = runtime.state();
     if (phase === "failed" || phase === "closed") return { status: "error", error: { code: "runtimeUnavailable" } };
@@ -266,6 +270,30 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
         const scope = accounts.enter(id);
         return ok({ account: { ...account, signedOut: false, running: false }, scope, snapshot });
       }),
+    /** As `sign_in` in api/onboarding.rs, over the fake's own commands, so that a test can refuse one of them. */
+    async signIn(nsec: string, answer: SignInQuestion | null): Promise<OpenCommandResult<SignInOutcome>> {
+      const commands = context.commands();
+      const begun = await commands.beginOnboarding(nsec);
+      if (begun.status === "ok") return ok({ type: "begun", begun: begun.data });
+      const { error } = begun;
+      const code = "code" in error ? error.code : null;
+      const question = code === "AccountUnlinked" ? "removeUnlinked" : code === "AccountSetupRecoveryRequired" ? "recover" : null;
+      if (question === null) return begun;
+      if (answer !== question) return ok({ type: "asks", question });
+      if (question === "recover") {
+        const recovered = await commands.loginRecoveringIncompleteSetup(nsec, true);
+        return recovered.status === "ok" ? ok({ type: "recovered", signedIn: recovered.data }) : recovered;
+      }
+      const accountRef = "accountRef" in error ? error.accountRef : "";
+      const named = (it: AccountItem) => it.label === accountRef || it.accountIdHex === accountRef;
+      const unlinked = accounts.list().accounts.find((it) => named(it) && it.unlinked);
+      if (!unlinked) return fail({ code: "Runtime", details: "the account is not unlinked" });
+      const removed = await commands.removeAccount(unlinked.accountIdHex);
+      if (removed.status !== "ok") return removed;
+      if (!removed.data.removed) return fail({ code: "Runtime", details: "the account is still here" });
+      const again = await commands.beginOnboarding(nsec);
+      return again.status === "ok" ? ok({ type: "begun", begun: again.data }) : again;
+    },
     onboardingSnapshot: async (accountRef: string) =>
       withAccount(accountRef, ({ accountIdHex }) => {
         const setup = state.get(accountIdHex);

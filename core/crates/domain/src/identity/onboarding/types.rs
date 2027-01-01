@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    accounts::{AccountItem, AccountNext, UserProfile},
+    accounts::{AccountItem, AccountNext, SignedInAccount, UserProfile},
     ipc::{U64Text, redact},
     scope::AccountScopeInfo,
 };
@@ -489,6 +489,34 @@ pub enum AccountOnboardingState {
     Unreadable,
 }
 redact!(AccountOnboardingState);
+
+/// What a sign-in with a key needs the user to decide before it goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SignInQuestion {
+    /// Another of the account's devices unlinked this one. Yes removes the account here and signs in again.
+    RemoveUnlinked,
+    /// The account's setup on this device cannot be read. Yes resets it, accepting that a key package may stay on the
+    /// relays.
+    Recover,
+}
+
+/// How a sign-in with a key went.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SignInOutcome {
+    /// Signed in. With a snapshot the setup begins; without one the account needs none.
+    Begun { begun: Box<BegunOnboarding> },
+    /// Signed in, after the setup that could not be read was reset.
+    Recovered { signed_in: SignedInAccount },
+    /// The user decides first. Nothing was changed: sign in again with the answer.
+    Asks { question: SignInQuestion },
+}
+redact!(SignInOutcome);
 
 /// A sign-in that was cancelled.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]

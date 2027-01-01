@@ -482,6 +482,8 @@ export type {
   ShareRequest_Deserialize as ShareRequest,
   SharedGroup_Serialize as SharedGroup,
   SignInResponse,
+  SignInOutcome_Serialize as SignInOutcome,
+  SignInQuestion,
   SignedInAccount_Serialize as SignedInAccount,
   SignedOutAccount_Serialize as SignedOutAccount,
   SetInstall,

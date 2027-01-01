@@ -125,3 +125,41 @@ fn what_stands_in_the_key_form_is_told_by_the_core() {
     );
     assert_eq!(asked("hello", KeyInputFrom::Read), KeyInput::None);
 }
+
+#[test]
+fn a_refused_sign_in_is_asked_first_and_goes_on_with_the_yes_to_its_own_question() {
+    let unlinked = OpenError::Command(CommandError::AccountUnlinked {
+        account_ref: "alice".to_owned(),
+    });
+    let broken = OpenError::Command(CommandError::AccountSetupRecoveryRequired);
+    let (remove, recover) = (
+        Some(SignInQuestion::RemoveUnlinked),
+        Some(SignInQuestion::Recover),
+    );
+    assert_eq!(
+        after_refusal(&unlinked, None),
+        AfterRefusal::Ask(SignInQuestion::RemoveUnlinked)
+    );
+    assert_eq!(
+        after_refusal(&unlinked, recover),
+        AfterRefusal::Ask(SignInQuestion::RemoveUnlinked),
+        "a yes to another question is none"
+    );
+    assert_eq!(
+        after_refusal(&unlinked, remove),
+        AfterRefusal::RemoveAndBegin("alice".to_owned())
+    );
+    assert_eq!(
+        after_refusal(&broken, None),
+        AfterRefusal::Ask(SignInQuestion::Recover)
+    );
+    assert_eq!(
+        after_refusal(&broken, remove),
+        AfterRefusal::Ask(SignInQuestion::Recover)
+    );
+    assert_eq!(after_refusal(&broken, recover), AfterRefusal::Recover);
+    assert_eq!(
+        after_refusal(&OpenError::SCOPE_CLOSED, recover),
+        AfterRefusal::Refused
+    );
+}

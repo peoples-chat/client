@@ -1118,6 +1118,12 @@ export const commands = {
 	 *  and only while the clipboard has not changed since.
 	 */
 	beginOnboarding: (nsec: string, options?: InvokeOptions) => typedError<BegunOnboarding_Serialize, OpenError>(__TAURI_INVOKE("begin_onboarding", { nsec }, options)),
+	/**
+	 *  The same, for the key form: what MDK refuses until the user decided is asked first (`asks`), and `answer` is the
+	 *  user's yes to it. Another device unlinked this one: yes removes the account here and signs in again. The setup
+	 *  here cannot be read: yes resets it and signs in.
+	 */
+	signIn: (nsec: string, answer: SignInQuestion | null, options?: InvokeOptions) => typedError<SignInOutcome_Serialize, OpenError>(__TAURI_INVOKE("sign_in", { nsec, answer }, options)),
 	/**  The saved setup, or none when the account needs none. */
 	onboardingSnapshot: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize | null, OpenError>(__TAURI_INVOKE("onboarding_snapshot", { accountRef }, options)),
 	/**  Whether the saved setup cannot be read and has to be reset. */
@@ -9804,6 +9810,37 @@ export type ShownNotification = {
 	title: string,
 	body: string,
 };
+
+/**  How a sign-in with a key went. */
+export type SignInOutcome = SignInOutcome_Serialize | SignInOutcome_Deserialize;
+
+/**  How a sign-in with a key went. */
+export type SignInOutcome_Deserialize = 
+/**  Signed in. With a snapshot the setup begins; without one the account needs none. */
+{ type: "begun"; begun: BegunOnboarding_Deserialize } | 
+/**  Signed in, after the setup that could not be read was reset. */
+{ type: "recovered"; signedIn: SignedInAccount_Deserialize } | 
+/**  The user decides first. Nothing was changed: sign in again with the answer. */
+{ type: "asks"; question: SignInQuestion };
+
+/**  How a sign-in with a key went. */
+export type SignInOutcome_Serialize = 
+/**  Signed in. With a snapshot the setup begins; without one the account needs none. */
+{ type: "begun"; begun: BegunOnboarding_Serialize } | 
+/**  Signed in, after the setup that could not be read was reset. */
+{ type: "recovered"; signedIn: SignedInAccount_Serialize } | 
+/**  The user decides first. Nothing was changed: sign in again with the answer. */
+{ type: "asks"; question: SignInQuestion };
+
+/**  What a sign-in with a key needs the user to decide before it goes on. */
+export type SignInQuestion = 
+/**  Another of the account's devices unlinked this one. Yes removes the account here and signs in again. */
+"removeUnlinked" | 
+/**
+ *  The account's setup on this device cannot be read. Yes resets it, accepting that a key package may stay on the
+ *  relays.
+ */
+"recover";
 
 /**  The user's answer about a sign-in. */
 export type SignInResponse = 

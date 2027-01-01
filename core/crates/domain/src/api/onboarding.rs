@@ -6,6 +6,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     Core,
+    api::accounts::{list_accounts, login_recovering_incomplete_setup, remove_account},
+    error::CommandError,
     onboarding::{self, Onboarding, clipboard, protected_key},
     subscriptions::Opening,
 };
@@ -15,7 +17,7 @@ pub use crate::{
     ipc::U64Text,
     onboarding::{
         AccountOnboarding, BegunOnboarding, CancelledOnboarding, OnboardingSnapshot,
-        OnboardingStep, RecoveredOnboarding,
+        OnboardingStep, RecoveredOnboarding, SignInOutcome, SignInQuestion,
         key_input::{KeyInput, KeyInputFrom},
         protected_key::ProtectedKeyOutcome,
     },
@@ -51,6 +53,11 @@ crate::api! { $ onboarding as onboarding_api;
     /// key is the one a paste put in the key field, it is taken off the clipboard afterwards, however the sign-in ended
     /// and only while the clipboard has not changed since.
     async fn begin_onboarding(core, nsec: String) -> Result<BegunOnboarding, OpenError>;
+
+    /// The same, for the key form: what MDK refuses until the user decided is asked first (`asks`), and `answer` is the
+    /// user's yes to it. Another device unlinked this one: yes removes the account here and signs in again. The setup
+    /// here cannot be read: yes resets it and signs in.
+    async fn sign_in(core, nsec: String, answer: Option<SignInQuestion>) -> Result<SignInOutcome, OpenError>;
 
     /// The saved setup, or none when the account needs none.
     async fn onboarding_snapshot(core, account_ref: String) -> Result<Option<OnboardingSnapshot>, OpenError>;
@@ -149,6 +156,87 @@ pub async fn begin_onboarding(core: &Core, nsec: String) -> Result<BegunOnboardi
         Zeroizing::new(nsec),
     ))
     .await
+}
+
+pub async fn sign_in(
+    core: &Core,
+    nsec: String,
+    answer: Option<SignInQuestion>,
+) -> Result<SignInOutcome, OpenError> {
+    let refused = match begin_onboarding(core, nsec.clone()).await {
+        Ok(begun) => {
+            return Ok(SignInOutcome::Begun {
+                begun: Box::new(begun),
+            });
+        }
+        Err(refused) => refused,
+    };
+    match after_refusal(&refused, answer) {
+        AfterRefusal::Ask(question) => Ok(SignInOutcome::Asks { question }),
+        AfterRefusal::RemoveAndBegin(account_ref) => {
+            remove_unlinked(core, &account_ref).await?;
+            let begun = begin_onboarding(core, nsec).await?;
+            Ok(SignInOutcome::Begun {
+                begun: Box::new(begun),
+            })
+        }
+        AfterRefusal::Recover => {
+            let signed_in = login_recovering_incomplete_setup(core, nsec, true).await?;
+            Ok(SignInOutcome::Recovered { signed_in })
+        }
+        AfterRefusal::Refused => Err(refused),
+    }
+}
+
+/// What a sign-in MDK refused does next.
+#[derive(Debug, PartialEq, Eq)]
+enum AfterRefusal {
+    Ask(SignInQuestion),
+    /// The unlinked account goes, and the sign-in begins again.
+    RemoveAndBegin(String),
+    Recover,
+    Refused,
+}
+
+/// A refusal the user can decide is asked, unless `answer` is the yes to it.
+fn after_refusal(refused: &OpenError, answer: Option<SignInQuestion>) -> AfterRefusal {
+    let (question, yes) = match refused {
+        OpenError::Command(CommandError::AccountUnlinked { account_ref }) => (
+            SignInQuestion::RemoveUnlinked,
+            AfterRefusal::RemoveAndBegin(account_ref.clone()),
+        ),
+        OpenError::Command(CommandError::AccountSetupRecoveryRequired) => {
+            (SignInQuestion::Recover, AfterRefusal::Recover)
+        }
+        _ => return AfterRefusal::Refused,
+    };
+    if answer == Some(question) {
+        yes
+    } else {
+        AfterRefusal::Ask(question)
+    }
+}
+
+/// Removes the account another device unlinked, unless it was signed in again meanwhile: that one stays.
+async fn remove_unlinked(core: &Core, account_ref: &str) -> Result<(), OpenError> {
+    let listed = list_accounts(core).await?;
+    let account = listed
+        .accounts
+        .into_iter()
+        .find(|it| it.label == account_ref || it.account_id_hex == account_ref)
+        .filter(|it| it.unlinked)
+        .ok_or_else(|| CommandError::Runtime {
+            details: "the account is not unlinked".to_owned(),
+        })?;
+    let removed = remove_account(core, account.account_id_hex).await?;
+    if removed.removed {
+        Ok(())
+    } else {
+        Err(CommandError::Runtime {
+            details: "the account is still here".to_owned(),
+        }
+        .into())
+    }
 }
 
 pub async fn onboarding_snapshot(

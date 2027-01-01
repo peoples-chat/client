@@ -52,6 +52,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["sendTextWithClientToken", "localSendStatus"],
   },
   {
+    why: "#756 (core split P4.15a): the key form signs in with signIn, which takes these steps and asks the user before it goes on past a refusal; tests begin a setup with the first, and refuse either to bring the questions",
+    names: ["beginOnboarding", "loginRecoveringIncompleteSetup"],
+  },
+  {
     why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
     names: ["timelineMessages"],
   },

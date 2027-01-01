@@ -20,6 +20,7 @@ does not offer that, or not any more: show the latest snapshot. Commands without
 | --- | --- |
 | `listOnboarding()` | The accounts that cannot be used yet: `unfinished` with their snapshot, `recoveryRequired`, or `unreadable` this time |
 | `beginOnboarding(nsec)` | Signs in and makes the account the active one: `{ account, scope, snapshot }`. Nothing is published yet. Without a snapshot there is no setup to show |
+| `signIn(nsec, answer)` | The same for the key form. What the user has to decide comes back as `{ type: "asks", question }`: `removeUnlinked` (another device unlinked this one) or `recover` (the setup here cannot be read). Sign in again with the question as `answer` to go on: the core removes the account here and begins again, or resets the setup (`{ type: "recovered", signedIn }`). Otherwise `{ type: "begun", begun }` |
 | `onboardingSnapshot(accountRef)` | The saved setup, or `null` |
 | `onboardingRecoveryRequired(accountRef)` | Whether it cannot be read: a boolean |
 | `openOnboarding(scopeId, channel)` | A subscription to the active account's `OnboardingSnapshot`. Open it only when there is a setup |
@@ -61,7 +62,7 @@ does not offer that, or not any more: show the latest snapshot. Commands without
   finished setup, and signs the account out: do not offer it for an account in use.
 - After `beginOnboarding` failed, read `listOnboarding`: the account may need a recovery. `AccountUnlinked` means it has to be
   removed here first, `DuplicateIdentity` that it is signed in already, `AccountSetupRecoveryRequired` that
-  `loginRecoveringIncompleteSetup` is the way on.
+  `loginRecoveringIncompleteSetup` is the way on. `signIn` asks about the first and the last, and takes those steps.
 - Once the setup is ready, open the chats without a press if nobody was asked anything while it was shown: no step to
   review, no failure, no "Check Again" (`opensByItself`, UI spec U28). Otherwise wait for **Open Chats**.
 - Commands on one account run one after the other in MDK, and one can take a minute. Disable the buttons meanwhile, and keep a

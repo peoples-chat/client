@@ -352,7 +352,8 @@ describe("an import", () => {
 
   it("of an unfinished one asks before it is recovered", async () => {
     await openForm();
-    backend.fail("beginOnboarding", { code: "AccountSetupRecoveryRequired" }, 2);
+    // Each sign-in begins with the key again: the answer is the third.
+    backend.fail("beginOnboarding", { code: "AccountSetupRecoveryRequired" }, 3);
     await submit();
     expect((await screen.findByTestId("import-question")).textContent).toContain("Recover incomplete setup?");
     await answer("import-question", "cancel");
@@ -368,7 +369,7 @@ describe("an import", () => {
   it("of one that was unlinked removes it first, with the user's consent", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false, unlinked: true }]);
     await openForm(true);
-    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
+    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 3);
     await submit();
     expect((await screen.findByTestId("import-question")).textContent).toContain("Remove unlinked profile?");
     await answer("import-question", "cancel");
@@ -383,7 +384,7 @@ describe("an import", () => {
   it("never removes one that was signed in again meanwhile", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false }]);
     await openForm(true);
-    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id });
+    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
     await submit();
     await answer("import-question", "confirm");
     await waitFor(() => expect(toasts.active()).toMatchObject({ style: "error" }));

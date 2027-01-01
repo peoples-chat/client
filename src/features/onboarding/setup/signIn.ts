@@ -4,15 +4,11 @@
 // after a restart: whitenoise-mac/whitenoise-mac/Features/Onboarding/OnboardingCoordinator.swift
 // The sign-in as the app keeps it: longer than its screen. MDK keeps the setup over a restart.
 import type { Account, AccountsSource } from "../../../app/session";
-import { type Backend, commandErrorOf } from "../../../backend/backend";
+import type { Backend, BegunOnboarding, SignInOutcome, SignInQuestion } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { type AccountSetup, createAccountSetup } from "./accountSetup";
 
-export type SignInQuestion =
-  /** An earlier sign-in stopped half way. Going on removes what is left of it. */
-  | "recover"
-  /** Another device unlinked this one. Going on deletes this device's copy of the account. */
-  | "removeUnlinked";
+export type { SignInQuestion };
 
 /** An account that can be used at once: it has no setup to show. */
 export interface SignedIn {
@@ -54,23 +50,13 @@ export function createSignIn({ backend, linksDevices = false, onSetupFinished }:
     return { accountRef, accountIdHex, signedOut: false };
   }
 
-  async function begin(nsec: string): Promise<ImportResult> {
-    const { account, snapshot } = await unwrap(commands.beginOnboarding(nsec));
+  async function begun({ account, snapshot }: BegunOnboarding): Promise<ImportResult> {
     const { accountIdHex } = account;
     if (!snapshot) return signedIn(accountIdHex);
     replace(
       createAccountSetup({ backend, account: { accountRef: accountIdHex, accountIdHex }, snapshot, linksDevices }),
     );
     return null;
-  }
-
-  async function removeUnlinked(accountRef: string) {
-    const { accounts } = await unwrap(commands.listAccounts());
-    const account = accounts.find((it) => it.label === accountRef || it.accountIdHex === accountRef);
-    // It was signed in again meanwhile, and is not to be deleted.
-    if (!account?.unlinked) throw new Error("The account is not unlinked.");
-    const { removed } = await unwrap(commands.removeAccount(account.accountIdHex));
-    if (!removed) throw new Error("The account is still here.");
   }
 
   /** What is listed decides which accounts can be used. */
@@ -122,22 +108,16 @@ export function createSignIn({ backend, linksDevices = false, onSetupFinished }:
 
     /**
      * Signs in with the private key `nsec`, as the core wrote it (`classifyKeyInput`, `openProtectedKey`). Throws what
-     * `unwrap` throws. `ask` answers whether the user wants to go on.
+     * `unwrap` throws. `ask` answers whether the user wants to go on, when the core asks.
      */
     async importKey(nsec: string, ask: (question: SignInQuestion) => Promise<boolean>): Promise<ImportResult> {
-      try {
-        return await begin(nsec);
-      } catch (error) {
-        const failure = commandErrorOf(error);
-        if (failure?.code === "AccountUnlinked") {
-          if (!(await ask("removeUnlinked"))) return null;
-          await removeUnlinked(failure.accountRef);
-          return begin(nsec);
-        }
-        if (failure?.code !== "AccountSetupRecoveryRequired") throw error;
-        if (!(await ask("recover"))) return null;
-        const { account } = await unwrap(commands.loginRecoveringIncompleteSetup(nsec, true));
-        return signedIn(account.accountIdHex);
+      let answer: SignInQuestion | null = null;
+      for (;;) {
+        const outcome: SignInOutcome = await unwrap(commands.signIn(nsec, answer));
+        if (outcome.type === "begun") return begun(outcome.begun);
+        if (outcome.type === "recovered") return signedIn(outcome.signedIn.account.accountIdHex);
+        if (!(await ask(outcome.question))) return null;
+        answer = outcome.question;
       }
     },
 
