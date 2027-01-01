@@ -12,7 +12,6 @@ import type {
   TimelineMessageRecord,
 } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
-import { kindOf } from "../media/rules";
 
 /** The longest text that goes by radio, in UTF-8 bytes: `MAX_RADIO_TEXT_BYTES` in core/crates/meshcore/src/format.rs. */
 export const RADIO_TEXT_BYTES = 96;
@@ -35,7 +34,7 @@ export function heardText(when: string, hops: number | null, t: Translate): stri
 export function waitingKey(media: TimelineMessageRecord["media"]): MessageKey {
   const [first] = media;
   if (media.length !== 1 || first?.type !== "accepted") return "radio.waits-file";
-  switch (kindOf(first.reference.mediaType, first.reference.fileName)) {
+  switch (first.reference.kind) {
     case "image":
       return "radio.waits-photo";
     case "video":

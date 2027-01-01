@@ -17,6 +17,7 @@ import { seedChats } from "../../backend/fake/chats";
 import { createConversationSearch, currentMatchOf, positionOf } from "./conversationSearch";
 import { findConversationMatches, RESULT_LIMIT, searchAllMessages, type SenderNames } from "./engine";
 import { createSharedMediaLibrary, HISTORY_PAGE_LIMIT } from "./libraryModel";
+import { described } from "../../backend/fake/kinds";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
@@ -261,19 +262,20 @@ describe("the search of all messages", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 function attach(backend: FakeBackend, groupIdHex: string, mediaType: string, fileName: string, plaintext = "") {
   return backend.receiveEvent(groupIdHex, {

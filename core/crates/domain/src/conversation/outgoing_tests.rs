@@ -5,6 +5,8 @@
 
 use std::{collections::HashSet, time::Duration};
 
+use pc_media::kinds::MediaAttachmentKind;
+
 use super::*;
 use crate::conversation::{
     Delivery, MessageContent,
@@ -22,6 +24,8 @@ fn attachment() -> OutgoingAttachment {
         dim: Some("640x480".into()),
         thumbhash: None,
         duration_seconds: None,
+        kind: MediaAttachmentKind::Image,
+        is_gif: false,
     }
 }
 

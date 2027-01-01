@@ -103,6 +103,8 @@ fn attachment(id: &str, name: &str) -> OutgoingAttachment {
         dim: Some("4x3".to_owned()),
         thumbhash: None,
         duration_seconds: None,
+        kind: MediaAttachmentKind::Image,
+        is_gif: false,
     }
 }
 

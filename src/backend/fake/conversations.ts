@@ -21,6 +21,7 @@ import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
 import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
 import { noActions } from "./content";
+import { type BareOutcome, describedOutcome } from "./kinds";
 import { orderKeyOf, placed } from "./order";
 import { pressed } from "./reactions";
 import type { FakeSubscriptionState } from "./subscriptions";
@@ -58,7 +59,8 @@ export interface FakeConversations {
 }
 
 export interface FakeEvent {
-  timeline: Partial<ConversationMessage["timeline"]>;
+  /** Its attachments as a test writes them: what the core tells of each (`Nature`) is told from its type and name. */
+  timeline: Partial<Omit<ConversationMessage["timeline"], "media">> & { media?: BareOutcome[] };
   references?: Partial<ConversationMessage["references"]>;
   /** It travelled by radio. */
   radio?: ConversationMessage["radio"];
@@ -362,7 +364,7 @@ export function createFakeConversations(
       conversation.messages = [
         ...conversation.messages,
         placed({
-          timeline: { ...event.timeline, ...timeline },
+          timeline: { ...event.timeline, ...timeline, media: (timeline.media ?? event.timeline.media).map(describedOutcome) },
           references: { ...event.references, ...references },
           radio,
           call,

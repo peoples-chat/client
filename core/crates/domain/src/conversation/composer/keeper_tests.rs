@@ -101,6 +101,11 @@ fn attachment(id: &str) -> SelectedMessageDraftAttachment {
         duration_seconds: None,
         waveform_samples: Vec::new(),
         file_backed: true,
+        kind: if sound {
+            pc_media::kinds::MediaAttachmentKind::Audio
+        } else {
+            pc_media::kinds::MediaAttachmentKind::Image
+        },
     }
 }
 

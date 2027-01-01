@@ -19,7 +19,6 @@ import { bytesSource } from "../../../backend/uploads";
 import { userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { sendQuality } from "../../media/quality";
-import { kindOf } from "../../media/rules";
 import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia";
 import { type ComposerModel, isScopeClosed } from "../composer/model";
 import { type ChosenFile, isChosen, releaseChosen } from "./chooseFiles";
@@ -51,8 +50,7 @@ export function nameOf(file: Pick<File, "name" | "type">, origin: Origin): strin
   return file.name;
 }
 
-export const isAudio = ({ mediaType, fileName }: Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">) =>
-  kindOf(mediaType, fileName) === "audio";
+export const isAudio = ({ kind }: Pick<SelectedMessageDraftAttachment, "kind">) => kind === "audio";
 
 export interface AttachOptions {
   backend: Backend;

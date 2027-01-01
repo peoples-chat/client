@@ -12,7 +12,12 @@
 | `Viewer.tsx`, `ZoomImage.tsx` | The viewer: paging, zoom, films, saving |
 | `useAttachment.ts` | One attachment for one place on the screen |
 | `gallery.ts` | What the viewer pages through: the loaded messages and the chat's history |
-| `rules.ts`, `admission.ts`, `giphy.ts`, `documents.ts`, `thumbhash.ts`, `zoom.ts` | The rules, without a screen |
+| `rules.ts`, `admission.ts`, `giphy.ts`, `thumbhash.ts`, `zoom.ts` | The rules, without a screen |
+
+What an attachment is, the core says on its reference: `kind` (picture, film, sound, document or none of these; SVG is no
+picture), `isGif`, `extension` (the name's own when it is safe, else the type's) and `documentFormat` (text or a contact,
+which the app reads; `core/crates/domain/src/conversation/media.rs`, `media/read/document.rs`). A draft's attachment, one
+on its way and one the storage settings list say their `kind` too.
 | `fixtures.ts` | Messages with attachments of every kind, for tests |
 
 ## Using it

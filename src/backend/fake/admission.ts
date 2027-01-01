@@ -4,7 +4,7 @@
 // whitenoise-mac/whitenoise-mac/Core/AttachmentRejection.swift (the reasons)
 // The fake's copy of core/crates/domain/src/media/write/admission.rs: what is refused before a file is read.
 import type { AttachmentCandidate, MediaUploadLimits, RejectionReason } from "../backend";
-import { kindOf, safeExtension } from "../../features/media/rules";
+import { kindOf, safeExtension } from "./kinds";
 
 /** A film's names, for a file without a type, as `MOVIE_EXTENSIONS`. */
 const videoExtensions = new Set(["mov", "mp4", "m4v"]);

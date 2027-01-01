@@ -8,7 +8,7 @@ import type { OutgoingRow } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { classes, Icon, type IconName, Spinner } from "../../../ui";
-import { kindOf, type MediaKind } from "../../media/rules";
+import type { MediaKind } from "../../media/rules";
 import { type PhotoCard, Polaroids } from "../../media/polaroid/Polaroids";
 import "./attach.css";
 import { readOutgoingPicture, rememberedPicture } from "./preview";
@@ -36,7 +36,7 @@ export function OutgoingAttachments({ outgoing, scopeId }: { outgoing: OnTheWay;
   const { row, failed } = outgoing;
   const sending = !failed;
   const state = failed ? "failed" : "sending";
-  const visual = row.attachments.some(({ mediaType, fileName }) => ["image", "video"].includes(kindOf(mediaType, fileName)));
+  const visual = row.attachments.some(({ kind }) => kind === "image" || kind === "video");
   return (
     <div
       className="outgoing-media"
@@ -67,10 +67,7 @@ export function OutgoingAttachments({ outgoing, scopeId }: { outgoing: OnTheWay;
 
 /** Photos on their way are polaroids already, as they will be when they are sent. Null: there is something else too. */
 export function outgoingPhotos({ attachments }: OutgoingRow): boolean {
-  return (
-    attachments.length > 0 &&
-    attachments.every(({ mediaType, fileName }) => kindOf(mediaType, fileName) === "image" && !/gif$/i.test(mediaType))
-  );
+  return attachments.length > 0 && attachments.every(({ kind, isGif }) => kind === "image" && !isGif);
 }
 
 export function OutgoingPolaroids({ outgoing, scopeId, card }: { outgoing: OnTheWay; scopeId: string; card: PhotoCard }) {
@@ -111,7 +108,7 @@ export function OutgoingPolaroids({ outgoing, scopeId, card }: { outgoing: OnThe
 
 function OutgoingTile({ outgoing, index, scopeId }: { outgoing: OnTheWay; index: number; scopeId: string }) {
   const attachment = outgoing.row.attachments[index];
-  const kind = attachment ? kindOf(attachment.mediaType, attachment.fileName) : "unsupported";
+  const kind = attachment?.kind ?? "unsupported";
   const picture = usePicture(outgoing, index, scopeId, kind === "image");
   const [broken, setBroken] = useState<string | null>(null);
   if (!attachment) return null;

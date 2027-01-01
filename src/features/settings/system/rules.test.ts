@@ -48,6 +48,7 @@ import {
   usageRefreshDelay,
   validatedRelays,
 } from "./rules";
+import { kindOf } from "../../../backend/fake/kinds";
 
 const memory = (entries: Record<string, string> = {}) => {
   const map = new Map(Object.entries(entries));
@@ -306,6 +307,8 @@ describe("storage", () => {
     mediaType: "",
     fileName: "",
     receivedAt: 0,
+    // As the core tells it.
+    kind: kindOf(change.mediaType ?? "", change.fileName ?? ""),
     ...change,
   });
 

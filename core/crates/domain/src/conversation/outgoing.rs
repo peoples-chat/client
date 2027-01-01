@@ -18,7 +18,9 @@ use specta::Type;
 use tokio::sync::{broadcast, broadcast::error::RecvError, watch};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::media::{EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference};
+use super::media::{
+    EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference, Nature,
+};
 use crate::{
     ipc::{U64Text, redact},
     media::write::outbox::{OutgoingAttachment, OutgoingMedia, OutgoingMediaState},
@@ -65,10 +67,16 @@ impl OutgoingRow {
     pub fn media(&self) -> Vec<MediaAttachmentOutcome> {
         (0u32..)
             .zip(&self.attachments)
-            .map(
-                |(attachment_index, attachment)| MediaAttachmentOutcome::Accepted {
+            .map(|(attachment_index, attachment)| {
+                let Nature {
+                    kind,
+                    is_gif,
+                    extension,
+                    document_format,
+                } = Nature::of(&attachment.media_type, &attachment.file_name);
+                MediaAttachmentOutcome::Accepted {
                     attachment_index,
-                    reference: MediaAttachmentReference {
+                    reference: Box::new(MediaAttachmentReference {
                         locators: Vec::new(),
                         ciphertext_sha256: String::new(),
                         plaintext_sha256: String::new(),
@@ -80,9 +88,13 @@ impl OutgoingRow {
                         source_epoch_identity: None,
                         dim: attachment.dim.clone(),
                         thumbhash: attachment.thumbhash.clone(),
-                    },
-                },
-            )
+                        kind,
+                        is_gif,
+                        extension,
+                        document_format,
+                    }),
+                }
+            })
             .collect()
     }
 }

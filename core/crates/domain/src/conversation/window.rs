@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use cgka_traits::app_event::MARMOT_APP_EVENT_KIND_CHAT;
 use marmot_app::{self as app, conversation_presentation as presentation};
+use pc_media::kinds::MediaAttachmentKind;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -462,12 +463,15 @@ pub struct SelectedMessageDraftAttachment {
     pub waveform_samples: Vec<f64>,
     /// Its bytes are a file in MDK's media store.
     pub file_backed: bool,
+    /// What it is, by its type and its name.
+    pub kind: MediaAttachmentKind,
 }
 redact!(SelectedMessageDraftAttachment);
 
 impl From<app::SelectedMessageDraftAttachment> for SelectedMessageDraftAttachment {
     fn from(value: app::SelectedMessageDraftAttachment) -> Self {
         Self {
+            kind: MediaAttachmentKind::classify(&value.media_type, Some(&value.file_name)),
             id: value.id,
             file_name: value.file_name,
             media_type: value.media_type,

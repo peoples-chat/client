@@ -23,6 +23,7 @@ import type {
 } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { described, kindOf, natureOf } from "../kinds";
 import { ownSends } from "./messages";
 import type { FakeOnTheWay } from "../outgoing";
 import { bytes, parsedId, refused, runtimeError, scopedCommands } from "../scoped";
@@ -116,7 +117,7 @@ function normalized(values: (number | null)[], count = 36): number[] {
   });
 }
 
-type Prepared = Omit<SelectedMessageDraftAttachment, "id" | "fileBacked">;
+type Prepared = Omit<SelectedMessageDraftAttachment, "id" | "fileBacked" | "kind">;
 
 /** What the Rust side makes of a request, without decoding anything. */
 function prepare(request: DraftAttachmentRequest, size: number, now: number): Prepared | AttachmentRefusal {
@@ -305,7 +306,7 @@ export const media_write = ((context: FakeContext) => {
       const media = message.attachments.map((attachment, attachmentIndex) => ({
         type: "accepted" as const,
         attachmentIndex,
-        reference: {
+        reference: described({
           locators: [],
           ciphertextSha256: hex(32),
           plaintextSha256: hex(32),
@@ -317,7 +318,7 @@ export const media_write = ((context: FakeContext) => {
           sourceEpochIdentity: null,
           dim: attachment.dim,
           thumbhash: attachment.thumbhash,
-        } satisfies MediaAttachmentReference,
+        }),
       }));
       conversations.changeMessage(accountIdHex, message.groupIdHex, messageIdHex, { timeline: { media } });
       const publish = () => conversations.publish(accountIdHex, message.groupIdHex, messageIdHex);
@@ -454,7 +455,7 @@ export const media_write = ((context: FakeContext) => {
           replyToMessageIdHex: existing?.replyToMessageIdHex ?? null,
           mediaAttachments: [
             ...(existing?.mediaAttachments ?? []),
-            { ...prepared, id: request.attachmentId, fileBacked: true },
+            { ...prepared, id: request.attachmentId, fileBacked: true, kind: kindOf(prepared.mediaType, prepared.fileName) },
           ],
           createdAtMs: existing?.createdAtMs ?? at,
           updatedAtMs: at,
@@ -489,7 +490,7 @@ export const media_write = ((context: FakeContext) => {
         const references = named.flatMap((attachment) =>
           attachment
             ? [
-                {
+                described({
                   locators: [],
                   ciphertextSha256: hex(32),
                   plaintextSha256: hex(32),
@@ -501,7 +502,7 @@ export const media_write = ((context: FakeContext) => {
                   sourceEpochIdentity: null,
                   dim: attachment.dim,
                   thumbhash: attachment.thumbhash,
-                } satisfies MediaAttachmentReference,
+                }),
               ]
             : [],
         );
@@ -625,6 +626,8 @@ export const media_write = ((context: FakeContext) => {
                 dim: attachment.dim ?? null,
                 thumbhash: attachment.thumbhash ?? null,
                 durationSeconds: attachment.durationSeconds ?? null,
+                kind: attachment.kind,
+                isGif: natureOf(attachment.mediaType, attachment.fileName).isGif,
               },
             ]
           : [],

@@ -5,7 +5,6 @@
 import { useEffect, useState } from "react";
 import type { Backend, SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
-import { kindOf } from "../../media/rules";
 
 /** What one read answers at most. */
 export const previewChunk = 1024 * 1024;
@@ -85,7 +84,7 @@ export function usePreview(
   attachment: SelectedMessageDraftAttachment,
 ): string | null {
   const [url, setUrl] = useState<string | null>(null);
-  const isImage = kindOf(attachment.mediaType, attachment.fileName) === "image";
+  const isImage = attachment.kind === "image";
   useEffect(() => {
     const known = revision();
     if (!isImage || known === null) return;

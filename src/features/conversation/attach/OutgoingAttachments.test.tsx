@@ -13,7 +13,17 @@ afterEach(cleanup);
 const row = (changes: Partial<OutgoingRow> = {}): OutgoingRow => ({
   id: "out-1",
   attachments: [
-    { id: "p1", fileName: "Plan.pdf", mediaType: "application/pdf", plaintextSize: 1200, dim: null, thumbhash: null, durationSeconds: null },
+    {
+      id: "p1",
+      fileName: "Plan.pdf",
+      mediaType: "application/pdf",
+      plaintextSize: 1200,
+      dim: null,
+      thumbhash: null,
+      durationSeconds: null,
+      kind: "document",
+      isGif: false,
+    },
   ],
   handingOver: false,
   progress: null,

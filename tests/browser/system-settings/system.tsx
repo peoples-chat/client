@@ -23,6 +23,7 @@ import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { setDeveloperMode } from "../../../src/features/settings/system/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
+import { kindOf } from "../../../src/backend/fake/kinds";
 
 const params = new URLSearchParams(window.location.search);
 const backend = fakeBackendFromUrl(window.location.search);
@@ -57,6 +58,7 @@ function attachment(
     mediaType,
     fileName,
     receivedAt: now - daysAgo * DAY,
+    kind: kindOf(mediaType, fileName),
   };
 }
 

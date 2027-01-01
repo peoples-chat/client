@@ -4815,7 +4815,7 @@ export type DocumentContent_Deserialize = { format: "text"; text: string } | { f
 /**  What is in a file. */
 export type DocumentContent_Serialize = { format: "text"; text: string } | { format: "contact"; contact: SharedContact_Serialize };
 
-/**  What a file is read as. Which files are read at all is the page's to say, by their kind and name. */
+/**  What a file is read as. */
 export type DocumentFormat = "text" | 
 /**  A vCard. */
 "contact";
@@ -6665,6 +6665,14 @@ export type MediaAttachmentReference_Deserialize = {
 	sourceEpochIdentity?: string | null,
 	dim?: string | null,
 	thumbhash?: string | null,
+	/**  What it is, by its type and its name. SVG is no picture: it is a document that can have scripts. */
+	kind: MediaAttachmentKind,
+	/**  A GIF: it plays where it is, and is not in the gallery. */
+	isGif: boolean,
+	/**  What its name ends in, or its type's usual ending when the name has none that is safe: shown with its size. */
+	extension: string,
+	/**  How the app reads what is in it; none for what it does not read. */
+	documentFormat?: DocumentFormat | null,
 };
 
 export type MediaAttachmentReference_Serialize = {
@@ -6680,6 +6688,14 @@ export type MediaAttachmentReference_Serialize = {
 	sourceEpochIdentity: string | null,
 	dim: string | null,
 	thumbhash: string | null,
+	/**  What it is, by its type and its name. SVG is no picture: it is a document that can have scripts. */
+	kind: MediaAttachmentKind,
+	/**  A GIF: it plays where it is, and is not in the gallery. */
+	isGif: boolean,
+	/**  What its name ends in, or its type's usual ending when the name has none that is safe: shown with its size. */
+	extension: string,
+	/**  How the app reads what is in it; none for what it does not read. */
+	documentFormat: DocumentFormat | null,
 };
 
 /**  Why an attachment was rejected. Choose the placeholder by `kind`. */
@@ -7915,6 +7931,10 @@ export type OutgoingAttachment_Serialize = {
 	dim: string | null,
 	thumbhash: string | null,
 	durationSeconds: number | null,
+	/**  What it is, by its type and its name. Not read from the manifest: told again from them (`described`). */
+	kind: MediaAttachmentKind,
+	/**  A GIF. */
+	isGif: boolean,
 };
 
 /**  A media message on its way, as the conversation shows it until MDK's row with its token is there. */
@@ -9146,6 +9166,8 @@ export type RetainedAttachmentSummary = {
 	mediaType: string,
 	fileName: string,
 	receivedAt: number,
+	/**  What it is, by its type and its name. */
+	kind: MediaAttachmentKind,
 };
 
 /**  Where the next page of attachments starts. */
@@ -9429,6 +9451,8 @@ export type SelectedMessageDraftAttachment_Deserialize = {
 	waveformSamples: (number | null)[],
 	/**  Its bytes are a file in MDK's media store. */
 	fileBacked: boolean,
+	/**  What it is, by its type and its name. */
+	kind: MediaAttachmentKind,
 };
 
 export type SelectedMessageDraftAttachment_Serialize = {
@@ -9442,6 +9466,8 @@ export type SelectedMessageDraftAttachment_Serialize = {
 	waveformSamples: (number | null)[],
 	/**  Its bytes are a file in MDK's media store. */
 	fileBacked: boolean,
+	/**  What it is, by its type and its name. */
+	kind: MediaAttachmentKind,
 };
 
 export type SelectedMessageDraftContent = SelectedMessageDraftContent_Serialize | SelectedMessageDraftContent_Deserialize;

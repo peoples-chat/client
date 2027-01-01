@@ -3,6 +3,7 @@
 import type { MediaAttachmentOutcome, MediaAttachmentReference } from "../../backend/backend";
 import { fakePeople } from "../../backend/fake";
 import type { FakeEvent } from "../../backend/fake/conversations";
+import { described } from "../../backend/fake/kinds";
 
 const person = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 export const [self, ana, ben] = [person(0), person(1), person(2)];
@@ -15,7 +16,7 @@ let made = 0;
 export function fakeReference(fileName: string, mediaType: string, more: Partial<MediaAttachmentReference> = {}): MediaAttachmentReference {
   made += 1;
   const hash = made.toString(16).padStart(64, "0");
-  return {
+  return described({
     locators: [{ kind: "blossom-v1", value: `https://media.example/${hash}` }],
     ciphertextSha256: hash,
     plaintextSha256: hash,
@@ -28,7 +29,7 @@ export function fakeReference(fileName: string, mediaType: string, more: Partial
     dim: null,
     thumbhash: null,
     ...more,
-  };
+  });
 }
 
 export const accepted = (reference: MediaAttachmentReference, attachmentIndex = 0): MediaAttachmentOutcome => ({

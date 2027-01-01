@@ -37,7 +37,7 @@ pub use markdown::{
 };
 pub use media::{
     EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference,
-    MediaAttachmentRejection, MediaLocator,
+    MediaAttachmentRejection, MediaLocator, Nature,
 };
 pub use timeline::timeline_record;
 pub use timeline::{

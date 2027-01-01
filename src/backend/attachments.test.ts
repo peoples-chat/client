@@ -27,6 +27,7 @@ import type {
 } from "./backend";
 import { createFakeBackend, fail, fakePeople } from "./fake";
 import { createTauriBackend } from "./tauri";
+import { described } from "./fake/kinds";
 
 const [alice, bob] = fakePeople;
 if (!alice || !bob) throw new Error("the fake knows nobody");
@@ -46,19 +47,20 @@ async function data<Data>(answer: Promise<OpenCommandResult<Data>>): Promise<Dat
   return result.data;
 }
 
-const reference = (mediaType: string, locator = "https://media.example/a"): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: locator }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName: "a.bin",
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, locator = "https://media.example/a"): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: locator }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName: "a.bin",
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 const accepted = (attachmentIndex: number, mediaType: string, locator?: string): MediaAttachmentOutcome => ({
   type: "accepted",

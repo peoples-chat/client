@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What attachments take in the fake. Every account has its own.
 import type { AttachmentBodyRemoval, AttachmentKeepMedia, AttachmentStorageUsage, RetainedAttachmentSummary } from "../backend";
+import { kindOf } from "./kinds";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 /** What tests do with storage. It is about the active account. */
 export interface FakeStorage {
-  /** The attachments that are kept. At first there are none. */
-  setRetainedAttachments(attachments: RetainedAttachmentSummary[]): void;
+  /** The attachments that are kept. At first there are none. Their kind is told from their type and name, as the core does. */
+  setRetainedAttachments(attachments: (Omit<RetainedAttachmentSummary, "kind"> & Partial<RetainedAttachmentSummary>)[]): void;
   /** Other figures than the ones that follow from the attachments. */
   setStorageUsage(usage: Partial<AttachmentStorageUsage>): void;
 }
@@ -46,7 +47,7 @@ export function createFakeStorage(subscriptions: FakeSubscriptionState): FakeSto
   return {
     of,
     setRetainedAttachments(attachments) {
-      active().attachments = attachments;
+      active().attachments = attachments.map((one) => ({ kind: kindOf(one.mediaType, one.fileName), ...one }));
     },
     setStorageUsage(usage) {
       active().usage = usage;

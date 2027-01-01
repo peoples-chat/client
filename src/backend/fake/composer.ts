@@ -26,7 +26,7 @@ import type {
 import { personName } from "../../features/chats/text";
 import type { MentionCandidate } from "../../features/conversation/composer/mentions";
 import { maxMessageLength, textOverage } from "../../features/conversation/composer/sizeLimit";
-import { kindOf } from "../../features/media/rules";
+import { kindOf } from "./kinds";
 import { admit } from "./admission";
 import { FAKE_UPLOAD_LIMITS } from "./areas/media_write";
 import { viewed } from "./content";

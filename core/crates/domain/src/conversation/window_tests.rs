@@ -183,6 +183,7 @@ fn the_read_state_and_a_draft_keep_their_fields() {
             "durationSeconds": 1.5,
             "waveformSamples": [0.25, 0.5],
             "fileBacked": true,
+            "kind": "audio",
         })
     );
 }

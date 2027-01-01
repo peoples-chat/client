@@ -20,12 +20,16 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
+use pc_media::kinds::MediaAttachmentKind;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::JoinHandle;
 
 use crate::{
-    conversation::outgoing::{MAX_MESSAGE_LENGTH_U32, admits_text},
+    conversation::{
+        Nature,
+        outgoing::{MAX_MESSAGE_LENGTH_U32, admits_text},
+    },
     error::CommandError,
     ipc::redact,
 };
@@ -49,8 +53,26 @@ pub struct OutgoingAttachment {
     pub dim: Option<String>,
     pub thumbhash: Option<String>,
     pub duration_seconds: Option<f64>,
+    /// What it is, by its type and its name. Not read from the manifest: told again from them (`described`).
+    #[serde(skip_deserializing)]
+    pub kind: MediaAttachmentKind,
+    /// A GIF.
+    #[serde(skip_deserializing)]
+    pub is_gif: bool,
 }
 redact!(OutgoingAttachment);
+
+impl OutgoingAttachment {
+    /// With what its type and its name say it is.
+    pub fn described(self) -> Self {
+        let Nature { kind, is_gif, .. } = Nature::of(&self.media_type, &self.file_name);
+        Self {
+            kind,
+            is_gif,
+            ..self
+        }
+    }
+}
 
 /// How far a message on its way is.
 #[derive(Clone, PartialEq, Serialize, Type)]
@@ -561,7 +583,10 @@ fn read_manifests(dir: &Path) -> Vec<Manifest> {
         .flatten()
         .filter_map(|folder| {
             let text = fs::read(folder.path().join(MANIFEST)).ok()?;
-            let manifest: Manifest = serde_json::from_slice(&text).ok()?;
+            let mut manifest: Manifest = serde_json::from_slice(&text).ok()?;
+            manifest.attachments = (manifest.attachments.into_iter())
+                .map(OutgoingAttachment::described)
+                .collect();
             // A folder is named by its message.
             (folder.file_name().to_str() == Some(manifest.id.as_str())).then_some(manifest)
         })
@@ -620,7 +645,10 @@ mod mdk {
     };
     use tokio::sync::broadcast;
 
-    use super::{Courier, Delivery, Notify, Outbox, OutgoingAttachment, OutgoingMedia, manifest};
+    use super::{
+        Courier, Delivery, MediaAttachmentKind, Notify, Outbox, OutgoingAttachment, OutgoingMedia,
+        manifest,
+    };
     use crate::{
         conversation::{
             SelectedMessageDraft, messages::retry::Retries, mutations::pending::PendingActions,
@@ -925,7 +953,10 @@ mod mdk {
                         dim: attachment.dim.clone(),
                         thumbhash: attachment.thumbhash.clone(),
                         duration_seconds: attachment.duration_seconds,
+                        kind: MediaAttachmentKind::default(),
+                        is_gif: false,
                     })
+                    .map(OutgoingAttachment::described)
                     .ok_or_else(|| invalid("draft attachment is missing"))
             })
             .collect::<Result<Vec<_>, _>>()?;

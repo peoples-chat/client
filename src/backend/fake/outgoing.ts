@@ -4,6 +4,7 @@
 import type { ConversationMessage, OutgoingMedia } from "../backend";
 import { sayIn } from "./content";
 import { message, quote } from "./conversations";
+import { described } from "./kinds";
 
 /** A message on its way, and how far its upload is (0 to 1); null when that is not said. */
 export interface FakeOnTheWay {
@@ -30,7 +31,7 @@ export function onTheWayRow({ media, progress }: FakeOnTheWay, own: string, targ
       media: media.attachments.map((attachment, attachmentIndex) => ({
         type: "accepted" as const,
         attachmentIndex,
-        reference: {
+        reference: described({
           locators: [],
           ciphertextSha256: "",
           plaintextSha256: "",
@@ -42,7 +43,7 @@ export function onTheWayRow({ media, progress }: FakeOnTheWay, own: string, targ
           sourceEpochIdentity: null,
           dim: attachment.dim,
           thumbhash: attachment.thumbhash,
-        },
+        }),
       })),
     },
     own,

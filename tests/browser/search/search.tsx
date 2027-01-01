@@ -16,6 +16,7 @@ import type { MediaAttachmentReference } from "../../../src/backend/backend";
 import { reportConnectivity } from "../../../src/backend/attachments";
 import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { fakePeople, type FakeBackend } from "../../../src/backend/fake";
+import { described } from "../../../src/backend/fake/kinds";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { useMessageActions } from "../../../src/features/conversation/messages/actions";
@@ -48,19 +49,20 @@ const mediaTitle = params.get("chat") ?? "Book club";
 const groupIdHex = chats.find(({ row }) => row.title === mediaTitle)?.row.groupIdHex ?? "";
 Object.assign(window, { fake: backend, group: groupIdHex, mediaMessages: {} });
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 const DAY = 24 * 60 * 60;
 

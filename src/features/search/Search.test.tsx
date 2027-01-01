@@ -18,6 +18,7 @@ import { ConversationSearchBar, ConversationSearchButton } from "./ConversationS
 import { takeHandOff } from "./handOff";
 import { SharedMediaLibrary } from "./SharedMediaLibrary";
 import { useConversationSearch } from "./useConversationSearch";
+import { described } from "../../backend/fake/kinds";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const groupOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
@@ -309,19 +310,20 @@ describe("searching all messages", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 describe("the shared media library", () => {
   async function showLibrary(prepare: (backend: FakeBackend, group: string, scopeId: string) => unknown = () => {}) {

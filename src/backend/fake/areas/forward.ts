@@ -3,6 +3,7 @@
 // `upload_media_with_client_token`.
 import type { AttachmentLocalTarget, ForwardResult, ForwardSource, PresentedChatRow } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { described } from "../kinds";
 import { scopedCommands } from "../scoped";
 import { ownSends } from "./messages";
 
@@ -67,7 +68,7 @@ export const forward = ((context: FakeContext) => {
       const media = forwarded.map(({ fileName, mediaType, dim, thumbhash }, attachmentIndex) => ({
         type: "accepted" as const,
         attachmentIndex,
-        reference: {
+        reference: described({
           locators: [],
           ciphertextSha256: uploads.toString(16).padStart(64, "0"),
           plaintextSha256: uploads.toString(16).padStart(64, "0"),
@@ -79,7 +80,7 @@ export const forward = ((context: FakeContext) => {
           sourceEpochIdentity: null,
           dim: dim ?? null,
           thumbhash: thumbhash ?? null,
-        },
+        }),
       }));
       const text = caption?.trim() ? caption : "";
       return inChat(scopeId, destinationGroupIdHex, true, (_, destination) =>

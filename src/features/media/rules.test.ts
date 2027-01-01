@@ -2,19 +2,16 @@
 // The rules of media, without a screen.
 import { describe, expect, it } from "vitest";
 import { createPlaybackBudget } from "./admission";
-import { documentFormat } from "./documents";
 import { fakeReference } from "./fixtures";
 import { createHistory, joined } from "./gallery";
 import { isPlayable, isRemoteGifText, remoteGif } from "./giphy";
 import {
   byteLabel,
-  canonicalMediaType,
   displaySize,
   durationLabel,
   fileDetail,
   gridOf,
   isGalleryItem,
-  kindOf,
   type MediaItem,
   pageDemand,
   showsDuration,
@@ -34,18 +31,9 @@ const itemOf = (fileName: string, mediaType: string, index = 0, messageIdHex = o
   return slot.item;
 };
 
+// What an attachment is, its ending and whether it is read here, the core tells: core/crates/media/src/kinds.rs,
+// core/crates/domain/src/conversation/media.rs and media/read/document.rs.
 describe("what an attachment is", () => {
-  it("is told by its media type, and documents also by their name", () => {
-    expect(canonicalMediaType(" Image/JPG; q=1")).toBe("image/jpeg");
-    expect(kindOf("image/png", "a.png")).toBe("image");
-    expect(kindOf("image/svg+xml", "a.svg")).toBe("unsupported");
-    expect(kindOf("video/quicktime", "a.mov")).toBe("video");
-    expect(kindOf("audio/mpeg", "a.mp3")).toBe("audio");
-    expect(kindOf("application/pdf", "x")).toBe("document");
-    expect(kindOf("application/octet-stream", "notes.TXT")).toBe("document");
-    expect(kindOf("application/octet-stream", "tool.exe")).toBe("unsupported");
-  });
-
   it("has a place only when its message was delivered, and an id that changes with its content", () => {
     const item = itemOf("a.jpg", "image/jpeg", 2);
     expect(item.target).toEqual({ messageIdHex: owner.messageIdHex, sourceMessageIdHex: owner.messageIdHex, attachmentIndex: 2 });
@@ -165,16 +153,6 @@ describe("a blurred picture", () => {
     expect(decodeThumbhash("A".repeat(65))).toBeNull();
     expect(decodeThumbhash("not base64!")).toBeNull();
   });
-});
-
-describe("documents", () => {
-  it("are read when they are text or a contact", () => {
-    expect(documentFormat({ reference: fakeReference("a.txt", "text/plain") })).toBe("text");
-    expect(documentFormat({ reference: fakeReference("a.vcf", "text/x-vcard") })).toBe("contact");
-    expect(documentFormat({ reference: fakeReference("a.vcf", "application/octet-stream") })).toBe("contact");
-    expect(documentFormat({ reference: fakeReference("a.pdf", "application/pdf") })).toBeNull();
-  });
-  // What is in one, the core reads: core/crates/domain/src/media/read/document.rs.
 });
 
 describe("the gallery", () => {
