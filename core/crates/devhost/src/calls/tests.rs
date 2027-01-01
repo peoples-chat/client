@@ -25,12 +25,11 @@ struct World {
     _turn: tokio::sync::MutexGuard<'static, ()>,
 }
 
-/// One runtime at a time in this process.
-static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 impl World {
     async fn new() -> Self {
-        let turn = TURN.lock().await;
+        // One runtime at a time in this process, and none beside the worlds of the host's tests: CI runs all of this
+        // crate's tests in one process, where a message waited for past its minute (PR #758).
+        let turn = crate::host::testing::default_s_turn().await;
         let relay = TestRelay::start().await;
         let url = relay.url().to_owned();
         let app_data = tempfile::tempdir().expect("temporary directory");
