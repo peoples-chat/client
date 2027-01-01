@@ -8,8 +8,8 @@ here.
 ## Places
 
 An attachment is named by its place: `{ messageIdHex, sourceMessageIdHex, attachmentIndex }`, from a row of the timeline or an
-entry of the history. The index counts the rejected ones too. The quote of an answer does not have the source's id:
-`findAttachment` looks it up. At most 64 places in one call, else `InvalidMediaReference`.
+entry of the history. The index counts the rejected ones too. At most 64 places in one call, else
+`InvalidMediaReference`.
 
 | Command | What it does |
 | --- | --- |
@@ -104,7 +104,7 @@ gets the focus.
 ## History
 
 - `role: "inlineEmoji"` is a custom emoji's picture: not for a gallery (`galleryEntries`). A page can have nothing for a gallery
-  while `hasMore`; `attachmentPreview` reads on, 20 pages at most.
+  while `hasMore`.
 - The versions and cursors are numbers; MDK's own stay in Rust, the last 256 of each. They end with the runtime and the scope.
 - Keep the first page's version. `additions`: what is loaded is right. `restartRequired`: drop it, and start from the newest.
   `cursorMismatch`: the cursor is of another chat or an earlier runtime; the same.

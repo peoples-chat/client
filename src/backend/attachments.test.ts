@@ -8,9 +8,7 @@ import {
   type AttachmentPlace,
   AttachmentReadError,
   acquireAttachment,
-  attachmentPreview,
   failureOffersRetry,
-  findAttachment,
   galleryEntries,
   keptAttachment,
   reportConnectivity,
@@ -285,13 +283,12 @@ describe("the history", () => {
     const change = async () => (await data(commands.attachmentHistoryVersion(scopeId, ana, first.version))).change;
     expect(await change()).toBe("unchanged");
     expect((await data(commands.attachmentHistoryVersion(scopeId, ana, null))).change).toBeNull();
-    const added = backend.receiveEvent(ana, { timeline: { plaintext: "", media: [accepted(0, "audio/ogg")] } });
+    backend.receiveEvent(ana, { timeline: { plaintext: "", media: [accepted(0, "audio/ogg")] } });
     expect(await change()).toBe("additions");
     expect(await data(commands.attachmentHistoryPage(scopeId, ana, 2, first.nextCursor))).toMatchObject({ type: "page" });
     backend.removeMessage(ana, newer);
     expect(await change()).toBe("restartRequired");
     expect(await data(commands.attachmentHistoryPage(scopeId, ana, 2, first.nextCursor))).toEqual({ type: "restartRequired" });
-    expect(await findAttachment(backend, scopeId, ana, added, 0)).toMatchObject({ messageIdHex: added });
 
     for (const limit of [0, 101]) {
       expect(await data(commands.attachmentHistoryPage(scopeId, ana, limit, null))).toEqual({ type: "invalidLimit" });
@@ -303,43 +300,22 @@ describe("the history", () => {
     expect((await data(commands.attachmentHistoryVersion(scopeId, ana, "999"))).change).toBe("restartRequired");
   });
 
-  it("leaves custom emoji out of a gallery without stopping at them", async () => {
+  it("leaves custom emoji out of a gallery", async () => {
     const { backend, scopeId, message } = await open(accepted(3, "image/png"));
     const locator = "https://media.example/wave";
     const tags = [{ values: ["emoji", "wave", locator] }];
     for (let count = 0; count < 120; count += 1) {
       backend.receiveEvent(ana, { timeline: { plaintext: ":wave:", tags, media: [accepted(0, "image/png", locator)] } });
     }
-    const preview = await attachmentPreview(backend, scopeId, ana);
-    expect(backend.calls("attachmentHistoryPage")).toHaveLength(2);
-    expect(preview.entries.some(({ role }) => role === "inlineEmoji")).toBe(true);
-    expect(galleryEntries(preview.entries).map(({ messageIdHex, attachment }) => [messageIdHex, attachment.attachmentIndex])).toEqual([
+    const first = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 100, null));
+    if (first.type !== "page") throw new Error(first.type);
+    expect(first.entries.some(({ role }) => role === "inlineEmoji")).toBe(true);
+    expect(galleryEntries(first.entries)).toEqual([]);
+    const second = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 100, first.nextCursor));
+    if (second.type !== "page") throw new Error(second.type);
+    expect(galleryEntries(second.entries).map(({ messageIdHex, attachment }) => [messageIdHex, attachment.attachmentIndex])).toEqual([
       [message, 3],
     ]);
-    const since = await data(backend.commands.attachmentHistoryVersion(scopeId, ana, preview.version));
-    expect(since.change).toBe("unchanged");
-  });
-
-  it("finds the place of a quoted attachment, or that there is none", async () => {
-    const { backend, scopeId, message, target } = await open(rejected(0), accepted(1, "image/png"));
-    expect(await findAttachment(backend, scopeId, ana, message, 1)).toEqual(target(1));
-    expect(await findAttachment(backend, scopeId, ana, message, 0)).toBeNull();
-    expect(await findAttachment(backend, scopeId, ana, "ab".repeat(32), 0)).toBeNull();
-    // An interrupted search does not say that there is none.
-    backend.commands.attachmentHistoryPage = async () => ({ status: "ok", data: { type: "restartRequired" } });
-    expect(await code(findAttachment(backend, scopeId, ana, message, 1))).toBe("stale");
-    const aborted = findAttachment(backend, scopeId, ana, message, 1, AbortSignal.abort());
-    await expect(aborted).rejects.toThrow("aborted");
-  });
-
-  it("is searched for half a minute at most", async () => {
-    vi.useFakeTimers();
-    const { backend, scopeId, message } = await open();
-    backend.commands.attachmentHistoryPage = async () => {
-      vi.advanceTimersByTime(11_000);
-      return { status: "ok", data: { type: "page", entries: [], version: "1", nextCursor: "2", hasMore: true } };
-    };
-    expect(await code(findAttachment(backend, scopeId, ana, message, 0))).toBe("unavailable");
   });
 });
 

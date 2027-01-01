@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-ios/whitenoise-ios/Core/MarmotClient+Attachments.swift,
-// whitenoise-ios/whitenoise-ios/Group/GroupSharedMediaSection.swift (paging past emoji) and
+// Translated from whitenoise-ios/whitenoise-ios/Core/MarmotClient+Attachments.swift and
 // whitenoise-mac/whitenoise-mac/Features/Attachments/AttachmentViewModel.swift (needsRearmToDownload)
-// What screens do with attachments: asking for one and waiting for it, which the core does (media/read/acquire.rs), its
-// address, and finding it in the history.
+// What screens do with attachments: asking for one and waiting for it, which the core does (media/read/acquire.rs), and
+// its address.
 import type { AttachmentDemand, AttachmentEntry, AttachmentLocalTarget, Backend } from "./backend";
 import { unwrap } from "./call";
-
-const HISTORY_LIMIT = 100;
-const MAX_FILTERED_PAGE_HOPS = 20;
-const FIND_DEADLINE_MS = 30_000;
 
 /**
  * Why an attachment is not shown, as the core says it (media/read/acquire.rs):
@@ -132,62 +127,6 @@ export async function attachmentBytes(url: string, limit: number, signal?: Abort
 /** Without the pictures of custom emoji, which belong in their messages. */
 export const galleryEntries = (entries: AttachmentEntry[]): AttachmentEntry[] =>
   entries.filter((entry) => entry.role === "shared");
-
-/**
- * The first page that has something for a gallery, past pages that hold only custom emoji. Its `version` is the first
- * page's: ask with that what changed.
- */
-export async function attachmentPreview(backend: Backend, scopeId: string, groupIdHex: string, signal?: AbortSignal) {
-  const first = await page(backend, scopeId, groupIdHex, null);
-  let last = first;
-  for (let hops = 0; hops < MAX_FILTERED_PAGE_HOPS; hops += 1) {
-    if (galleryEntries(last.entries).length > 0 || last.nextCursor === null) break;
-    signal?.throwIfAborted();
-    last = await page(backend, scopeId, groupIdHex, last.nextCursor);
-  }
-  return { ...last, version: first.version };
-}
-
-/**
- * The place of an attachment of which only the message and the index are known, as in the quote of an answer. Null when the
- * chat has no such attachment.
- */
-export async function findAttachment(
-  backend: Backend,
-  scopeId: string,
-  groupIdHex: string,
-  messageIdHex: string,
-  attachmentIndex: number,
-  signal?: AbortSignal,
-): Promise<AttachmentLocalTarget | null> {
-  const deadline = Date.now() + FIND_DEADLINE_MS;
-  let cursor: string | null = null;
-  for (;;) {
-    signal?.throwIfAborted();
-    if (Date.now() >= deadline) throw new AttachmentReadError("unavailable");
-    const read: HistoryPage = await page(backend, scopeId, groupIdHex, cursor);
-    const entry = read.entries.find(
-      ({ messageIdHex: id, attachment }) =>
-        id === messageIdHex && attachment.type === "accepted" && attachment.attachmentIndex === attachmentIndex,
-    );
-    if (entry) return { messageIdHex, sourceMessageIdHex: entry.sourceMessageIdHex, attachmentIndex };
-    if (read.nextCursor === null) return null;
-    cursor = read.nextCursor;
-  }
-}
-
-interface HistoryPage {
-  entries: AttachmentEntry[];
-  version: string;
-  nextCursor: string | null;
-  hasMore: boolean;
-}
-
-async function page(backend: Backend, scopeId: string, groupIdHex: string, cursor: string | null): Promise<HistoryPage> {
-  const read = await unwrap(backend.commands.attachmentHistoryPage(scopeId, groupIdHex, HISTORY_LIMIT, cursor));
-  if (read.type !== "page") throw new AttachmentReadError("stale");
-  return read;
-}
 
 /** Tells the back end whether there is a connection, now and when that changes. Nothing downloads automatically before. */
 export function reportConnectivity(backend: Backend): () => void {
