@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The remote-signer (NIP-46) area of the fake, which answers as core/crates/domain/src/api/nip46.rs does.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
-import type { Nip46Error, Nip46Status, RemoteSignerAccountStatus, RemoteSignerHealth } from "./backend";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { Nip46Error, Nip46Status, PairingView, RemoteSignerAccountStatus, RemoteSignerHealth } from "./backend";
 import { unwrap } from "./call";
 import { createFakeBackend, fakeNip46Permissions, fakePeople, fakeRemoteSignerStatus } from "./fake";
 import { createTauriBackend } from "./tauri";
@@ -120,6 +120,23 @@ describe("remote signer pairings", () => {
     await unwrap(commands.cancelRemoteSignerPairing(pairingId));
   });
 
+  it("in the flow a screen follows end when the screen lets it go", async () => {
+    const fake = backend();
+    const views: PairingView[] = [];
+    const channel = fake.channel<PairingView>((message) => {
+      if (message.type !== "update") return;
+      views.push(message.data);
+      void fake.commands.ackSubscription(message.subId);
+    });
+    const opened = await unwrap(fake.commands.openRemoteSignerFlow(null, null, channel));
+    expect(opened.snapshot.step).toEqual({ kind: "choose" });
+    await fake.commands.sendRemoteSignerFlow({ type: "choose", method: "connectionCode" });
+    await vi.waitFor(() => expect(views.at(-1)?.step.kind).toBe("review"));
+    expect(fake.calls("cancelRemoteSignerPairing")).toEqual([]);
+    await unwrap(fake.commands.closeSubscription(opened.subId));
+    expect(fake.calls("cancelRemoteSignerPairing")).toEqual([[1]]);
+  });
+
   it("sign in once the signer is verified, and the account keeps its signer", async () => {
     const fake = backend();
     const { commands } = fake;
@@ -166,8 +183,9 @@ describe("an account's remote signer", () => {
     expect((await unwrap(commands.reconnectRemoteSigner(signerUser))).health).toBe("paired");
 
     fake.setRemoteSignerStatus(signerUser, fakeRemoteSignerStatus("permissionReview"));
-    const reviewed = await unwrap(commands.reviewRemoteSignerPermissions(signerUser));
+    const { permissions: reviewed, groups } = await unwrap(commands.reviewRemoteSignerPermissions(signerUser));
     expect(reviewed).toEqual(fakeNip46Permissions);
+    expect(groups.map(({ group }) => group)).toEqual(["messages", "profile", "access", "backup"]);
     expect(
       await refusal(commands.approveRemoteSignerPermissions(signerUser, { version: 2, grants: reviewed.grants })),
     ).toEqual(refused("permissionApprovalRequired"));
@@ -242,6 +260,8 @@ describe("the remote-signer commands", () => {
     await commands.completeRemoteSignerApproval("a", "r");
     await commands.disconnectRemoteSigner("a");
     await commands.removeRemoteSigner("a");
+    await commands.openRemoteSignerFlow("a", null, "__CHANNEL__:1");
+    await commands.sendRemoteSignerFlow({ type: "submitLink", link: "bunker://k" });
     const pairing = { pairingId: 1 };
     const account = { accountRef: "a" };
     expect(calls).toEqual([
@@ -261,6 +281,8 @@ describe("the remote-signer commands", () => {
       ["complete_remote_signer_approval", { ...account, requestId: "r" }],
       ["disconnect_remote_signer", account],
       ["remove_remote_signer", account],
+      ["open_remote_signer_flow", { repair: "a", link: null, channel: "__CHANNEL__:1" }],
+      ["send_remote_signer_flow", { command: { type: "submitLink", link: "bunker://k" } }],
     ]);
   });
 

@@ -3,26 +3,25 @@
 // RemoteSignerPermissionReview.kt
 // The exact grants MDK will ask for, by group in plain words, every identifier one press away.
 import { useState } from "react";
-import type { Nip46Permissions } from "../../../backend/backend";
+import type { Nip46Review } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button } from "../../../ui";
-import { grantsByGroup } from "./grants";
+import { grantWords, groupWords } from "./grants";
 
-export function PermissionReview({ permissions }: { permissions: Nip46Permissions }) {
+export function PermissionReview({ review }: { review: Nip46Review }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
-  const groups = grantsByGroup(permissions.grants);
   return (
     <section className="signer-review" data-testid="signer-review">
       <p className="signer-lead">{t("remoteSigner.review-body")}</p>
-      {groups.map(({ group, grants }) => (
-        <div key={group.group} className="signer-group" data-testid={`signer-group-${group.group}`}>
-          <h3>{t(group.title)}</h3>
+      {review.groups.map(({ group, grants }) => (
+        <div key={group} className="signer-group" data-testid={`signer-group-${group}`}>
+          <h3>{t(groupWords[group].title)}</h3>
           {expanded ? (
             <ul>
               {grants.map((grant) => (
                 <li key={grant.id} data-testid="signer-grant">
-                  <span>{grant.label ? t(grant.label) : grant.id}</span>
+                  <span>{grant.kind ? t(grantWords[grant.kind]) : grant.id}</span>
                   <span className="ui-mono signer-grant-id" dir="ltr">
                     {grant.id}
                   </span>
@@ -30,7 +29,9 @@ export function PermissionReview({ permissions }: { permissions: Nip46Permission
               ))}
             </ul>
           ) : (
-            <p className="signer-hint">{group.detail ? t(group.detail) : grants.map((grant) => grant.id).join(", ")}</p>
+            <p className="signer-hint">
+              {groupWords[group].detail ? t(groupWords[group].detail) : grants.map((grant) => grant.id).join(", ")}
+            </p>
           )}
         </div>
       ))}
@@ -44,7 +45,7 @@ export function PermissionReview({ permissions }: { permissions: Nip46Permission
       </Button>
       {expanded && (
         <p className="signer-hint" data-testid="signer-review-version">
-          {t("remoteSigner.review-version", { version: String(permissions.version) })}
+          {t("remoteSigner.review-version", { version: String(review.permissions.version) })}
         </p>
       )}
     </section>

@@ -49,7 +49,7 @@ use crate::{
     },
     mutations::sweep,
     network::online::Online,
-    nip46::{OFFER_RELAYS, RemoteSigners},
+    nip46::{OFFER_RELAYS, RemoteSigners, flow::PairingFlow},
     notify::{
         background::{BackgroundConnectionChanged, BackgroundConnectionStop},
         desktop_follow,
@@ -109,6 +109,8 @@ struct Parts {
     link_requests: LinkRequests,
     updates: UpdatesState,
     remote_signers: RemoteSigners,
+    /// The pairing with a remote signer that a page follows (`identity/nip46/flow.rs`).
+    signer_pairing: Arc<PairingFlow>,
     searches: AppSearches,
     /// What was hidden, for the open windows (`conversation/withheld.rs`).
     hidden_changes: HiddenChanges,
@@ -567,6 +569,7 @@ impl CoreBuilder {
             link_requests: LinkRequests::default(),
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
+            signer_pairing: Arc::default(),
             searches: AppSearches::default(),
             hidden_changes: HiddenChanges::default(),
             online: Arc::default(),
@@ -911,6 +914,10 @@ impl Core {
 
     pub fn remote_signers(&self) -> &RemoteSigners {
         &self.0.remote_signers
+    }
+
+    pub fn signer_pairing(&self) -> &Arc<PairingFlow> {
+        &self.0.signer_pairing
     }
 
     pub fn searches(&self) -> &AppSearches {

@@ -1012,6 +1012,15 @@ export const commands = {
 	/**  Asks relays to delete a published key package. `relays` are those it was found on. */
 	deleteAccountKeyPackage: (scopeId: U64Text, eventIdHex: string, relays: string[], options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("delete_account_key_package", { scopeId, eventIdHex, relays }, options)),
 	/**
+	 *  Begins the pairing with a remote signer that the page shows, and follows it; any before it ends. `repair`: the
+	 *  account that pairs again, which a signer for another account is refused for; otherwise the pairing signs in.
+	 *  `link`: a bunker link from the key field, which goes straight to its review. Letting it go ends the pairing,
+	 *  unless it is signing in.
+	 */
+	openRemoteSignerFlow: (repair: string | null, link: string | null, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PairingView_Serialize>, OpenError>(__TAURI_INVOKE("open_remote_signer_flow", { repair, link, channel }, options)),
+	/**  Sends the pairing one thing the user did. `handled` is false for a `back` with nothing to go back to. */
+	sendRemoteSignerFlow: (command: PairingCommand, options?: InvokeOptions) => __TAURI_INVOKE<PairingAnswer_Serialize>("send_remote_signer_flow", { command }, options),
+	/**
 	 *  Starts a pairing, offline. Show `permissions`, then approve exactly them. A link that is not `bunker://` is
 	 *  `invalid`, as is one MDK cannot use.
 	 */
@@ -1045,8 +1054,8 @@ export const commands = {
 	remoteSignerStatus: (accountRef: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize | null, OpenError>(__TAURI_INVOKE("remote_signer_status", { accountRef }, options)),
 	/**  Connects the account's signer again. The status tells how that went. */
 	reconnectRemoteSigner: (accountRef: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("reconnect_remote_signer", { accountRef }, options)),
-	/**  The grants to review again, for an account in `permissionReview`. */
-	reviewRemoteSignerPermissions: (accountRef: string, options?: InvokeOptions) => typedError<Nip46Permissions, OpenError>(__TAURI_INVOKE("review_remote_signer_permissions", { accountRef }, options)),
+	/**  The grants to review again, for an account in `permissionReview`, by group. */
+	reviewRemoteSignerPermissions: (accountRef: string, options?: InvokeOptions) => typedError<Nip46Review_Serialize, OpenError>(__TAURI_INVOKE("review_remote_signer_permissions", { accountRef }, options)),
 	/**  Approves the grants the user reviewed, then reconnects so that signing resumes. */
 	approveRemoteSignerPermissions: (accountRef: string, permissions: Nip46Permissions, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("approve_remote_signer_permissions", { accountRef, permissions }, options)),
 	/**  The user is back from the signer's page, for an account in `approvalNeeded`. */
@@ -5375,6 +5384,40 @@ export type ForwardSource_Serialize = {
 	emojiPictures: number[],
 };
 
+export type Grant = Grant_Serialize | Grant_Deserialize;
+
+/**  The groups of the review, in the order they are shown. */
+export type GrantGroup = "messages" | "profile" | "access" | "backup" | "other";
+
+export type GrantGroupView = GrantGroupView_Serialize | GrantGroupView_Deserialize;
+
+export type GrantGroupView_Deserialize = {
+	group: GrantGroup,
+	grants: Grant_Deserialize[],
+};
+
+export type GrantGroupView_Serialize = {
+	group: GrantGroup,
+	grants: Grant_Serialize[],
+};
+
+/**  What a grant this build knows lets the signer do, for the page to word. */
+export type GrantKind = "seal" | "groupProof" | "keyPackage" | "encrypt" | "decrypt" | "profile" | "follows" | "muteList" | "relayList" | "inboxRelays" | "relayAuth" | "upload" | "push" | "backup" | "delete";
+
+export type Grant_Deserialize = {
+	/**  As MDK names it, such as `sign_event:13`. */
+	id: string,
+	/**  None for a grant this build does not know: it is shown as it is. */
+	kind?: GrantKind | null,
+};
+
+export type Grant_Serialize = {
+	/**  As MDK names it, such as `sign_event:13`. */
+	id: string,
+	/**  None for a grant this build does not know: it is shown as it is. */
+	kind: GrantKind | null,
+};
+
 /**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */
 export type GroupChangeNotDelivered = GroupChangeNotDelivered_Serialize | GroupChangeNotDelivered_Deserialize;
 
@@ -7404,6 +7447,21 @@ export type Nip46Permissions = {
 	grants: string[],
 };
 
+/**  The grants to review, by group. Approve exactly `permissions`. */
+export type Nip46Review = Nip46Review_Serialize | Nip46Review_Deserialize;
+
+/**  The grants to review, by group. Approve exactly `permissions`. */
+export type Nip46Review_Deserialize = {
+	permissions: Nip46Permissions,
+	groups: GrantGroupView_Deserialize[],
+};
+
+/**  The grants to review, by group. Approve exactly `permissions`. */
+export type Nip46Review_Serialize = {
+	permissions: Nip46Permissions,
+	groups: GrantGroupView_Serialize[],
+};
+
 /**  Where a session is, as MDK says. */
 export type Nip46State = 
 /**  Idle, or stopped by `lastError`. */
@@ -8354,6 +8412,88 @@ export type OversizedArtifact =
 "applicationMessage" | 
 /**  Any other transport event. */
 "other";
+
+/**  The account the pairing signed in with, or the one paired again. */
+export type PairedAccount = {
+	accountRef: string,
+	accountIdHex: string,
+};
+
+export type PairingAnswer = PairingAnswer_Serialize | PairingAnswer_Deserialize;
+
+export type PairingAnswer_Deserialize = {
+	/**  For `back`: false when there is nothing to go back to, and the page closes the flow. */
+	handled: boolean,
+	view: PairingView_Deserialize,
+};
+
+export type PairingAnswer_Serialize = {
+	/**  For `back`: false when there is nothing to go back to, and the page closes the flow. */
+	handled: boolean,
+	view: PairingView_Serialize,
+};
+
+/**  What the user does. */
+export type PairingCommand = 
+/**  A connection code starts at once; a bunker link asks for its link. */
+{ type: "choose"; method: PairingMethod } | 
+/**  The link in its field. */
+{ type: "submitLink"; link: string } | 
+/**  The link's field was edited: what was wrong with it is not any more. */
+{ type: "linkEdited" } | 
+/**  Approves exactly the reviewed grants, then pairs. */
+{ type: "approve" } | 
+/**  Tries again on the same pairing, or starts over where it cannot work. */
+{ type: "retry" } | 
+/**  The user is back from the signer's page; the signer's own answer still completes the request. */
+{ type: "approvalFinished" } | 
+/**  One screen back, ending a pairing under way. Not handled: the page closes the flow. */
+{ type: "back" };
+
+/**  Why a pairing stopped. */
+export type PairingFailure = "declined" | "timedOut" | "unreachable" | "notSaved" | "signInFailed" | "unlinked" | "wrongAccount" | "unsupported" | "ended" | "permissionsChanged";
+
+/**  What is wrong with the link, under its field. */
+export type PairingLinkError = 
+/**  It is not a `bunker://` link. */
+"notBunkerLink" | 
+/**  MDK could not use it. */
+"invalid";
+
+export type PairingMethod = "bunkerLink" | "connectionCode";
+
+/**  One screen of the flow. The secret is in `waiting`'s offer only. */
+export type PairingStep = PairingStep_Serialize | PairingStep_Deserialize;
+
+/**  One screen of the flow. The secret is in `waiting`'s offer only. */
+export type PairingStep_Deserialize = { kind: "choose" } | { kind: "enterLink" } | { kind: "review"; review: Nip46Review_Deserialize } | { kind: "connecting" } | 
+/**  The connection code is on screen while MDK listens for the signer. */
+{ kind: "waiting"; offer: SecretText } | { kind: "approval"; url: string; host: string; requestId: string } | { kind: "signingIn" } | { kind: "done"; account: PairedAccount } | { kind: "failed"; failure: PairingFailure; startsOver: boolean };
+
+/**  One screen of the flow. The secret is in `waiting`'s offer only. */
+export type PairingStep_Serialize = { kind: "choose" } | { kind: "enterLink" } | { kind: "review"; review: Nip46Review_Serialize } | { kind: "connecting" } | 
+/**  The connection code is on screen while MDK listens for the signer. */
+{ kind: "waiting"; offer: SecretText } | { kind: "approval"; url: string; host: string; requestId: string } | { kind: "signingIn" } | { kind: "done"; account: PairedAccount } | { kind: "failed"; failure: PairingFailure; startsOver: boolean };
+
+export type PairingView = PairingView_Serialize | PairingView_Deserialize;
+
+export type PairingView_Deserialize = {
+	version: U64Text,
+	step: PairingStep_Deserialize,
+	method?: PairingMethod | null,
+	linkError?: PairingLinkError | null,
+	/**  Changes when the link's field is emptied: going back from it, or when the signer has to give a new link. */
+	linkField: U64Text,
+};
+
+export type PairingView_Serialize = {
+	version: U64Text,
+	step: PairingStep_Serialize,
+	method: PairingMethod | null,
+	linkError: PairingLinkError | null,
+	/**  Changes when the link's field is emptied: going back from it, or when the signer has to give a new link. */
+	linkField: U64Text,
+};
 
 /**  One of the others in a call: who joined, and the media of this account's connection with them. */
 export type Participant = Participant_Serialize | Participant_Deserialize;

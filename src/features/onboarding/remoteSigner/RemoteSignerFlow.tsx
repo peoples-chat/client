@@ -3,17 +3,17 @@
 // RemoteSignerFlow.kt, RemoteSignerScreen.kt and RemoteSignerPairingContent.kt. Layout: m-welcome-back's form, as there is
 // no screen of the design for it.
 // Pairing with a remote signer: choose how, review the grants, pair, and sign in (or pair an account again).
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { unwrap } from "../../../backend/call";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { PairingCommand, PairingStep, PairingView } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { openExternal } from "../../../backend/external";
+import { followSubscription } from "../../../backend/subscription";
 import { useT } from "../../../i18n";
 import { Button, Icon, IconButton, ListRow, Spinner, TextField, useLatest } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
 import { useQrPath } from "../../profile/useQrPath";
 import { StepBack } from "../StepBack";
-import { failureMessage, startsOver } from "./failure";
-import { createPairing, type Pairing, type Step } from "./pairing";
+import { failureMessage, linkErrorMessage } from "./failure";
 import { PermissionReview } from "./PermissionReview";
 import "./remoteSigner.css";
 
@@ -30,7 +30,7 @@ export async function clearClipboardIfHolding(value: string) {
 }
 
 export interface RemoteSignerFlowProps {
-  /** Signs in with the account of the connected pairing. Not with `repair`. */
+  /** Opens the app with the account the pairing signed in with. Not with `repair`. */
   enter?: (account: { accountRef: string; accountIdHex: string; signedOut: boolean }) => Promise<void>;
   /** Pairs this account again, in place of signing in. */
   repair?: { accountRef: string; accountIdHex: string };
@@ -40,59 +40,89 @@ export interface RemoteSignerFlowProps {
   onFinished?: () => void;
 }
 
-export function RemoteSignerFlow({ enter, repair, initialLink, onClose, onFinished = onClose }: RemoteSignerFlowProps) {
-  const { commands } = useBackend();
-  const [pairing, setPairing] = useState<Pairing | null>(null);
-  const settings = useRef({ enter, repair, initialLink });
+/** What the page sends the core's pairing (`sendRemoteSignerFlow`); it shows the newest view either way. */
+type Send = (command: PairingCommand) => Promise<boolean>;
 
+/** The core's pairing flow (`openRemoteSignerFlow`), begun when this opens and ended when it closes. */
+function usePairing(repair: string | undefined, link: string | undefined): [PairingView | null, Send] {
+  const backend = useBackend();
+  const [view, setView] = useState<PairingView | null>(null);
+  const begun = useRef({ repair, link });
+  // Views come from the subscription and from the answers: the newest wins.
+  const show = useRef((next: PairingView) =>
+    setView((shown) => (shown && BigInt(shown.version) > BigInt(next.version) ? shown : next)),
+  );
   useEffect(() => {
-    const { enter: signIn, repair: account, initialLink: link } = settings.current;
-    const created = createPairing({
-      commands,
-      expectedAccountHex: account?.accountIdHex,
-      finish: async (pairingId) => {
-        // The link holds the pairing's secret: once used it leaves the clipboard, as a key does. Before the account
-        // opens, which takes this screen away.
-        const { method, link: used } = created.state();
-        const forget = () => {
-          if (method === "bunkerLink" && used.trim()) void clearClipboardIfHolding(used.trim());
-        };
-        if (account) {
-          await unwrap(commands.pairRemoteSignerAgain(pairingId, account.accountRef));
-          forget();
-          return;
-        }
-        const { account: signedIn } = await unwrap(commands.signInWithRemoteSigner(pairingId));
-        forget();
-        await signIn?.({ accountRef: signedIn.label, accountIdHex: signedIn.accountIdHex, signedOut: false });
-      },
-    });
-    if (link !== undefined) created.choose("bunkerLink", link);
-    setPairing(created);
-    return () => created.dispose();
-  }, [commands]);
-
-  if (!pairing) return null;
-  return <FlowScreen pairing={pairing} onClose={onClose} onFinished={onFinished} />;
+    const { repair: account, link: given } = begun.current;
+    return followSubscription<PairingView>(
+      backend,
+      (channel) => backend.commands.openRemoteSignerFlow(account ?? null, given ?? null, channel),
+      { onSnapshot: show.current, onUpdate: show.current },
+    );
+  }, [backend]);
+  const send = useRef<Send>(async (command) => {
+    // A back end that is gone changes nothing on the screen.
+    const answer = await backend.commands.sendRemoteSignerFlow(command).catch(() => null);
+    if (answer) show.current(answer.view);
+    return answer?.handled ?? true;
+  });
+  return [view, send.current];
 }
 
-function FlowScreen({ pairing, onClose, onFinished }: { pairing: Pairing; onClose: () => void; onFinished: () => void }) {
-  const t = useT();
-  const state = useSyncExternalStore(pairing.subscribe, pairing.state);
-  const { step } = state;
-  const heading = useRef<HTMLHeadingElement>(null);
-  const finished = useLatest(onFinished);
+export function RemoteSignerFlow({ enter, repair, initialLink, onClose, onFinished = onClose }: RemoteSignerFlowProps) {
+  const [view, send] = usePairing(repair?.accountRef, initialLink);
+  /** The pasted bunker link: a masked field, never sent anywhere but to the pairing. */
+  const [link, setLink] = useState(initialLink?.trim() ?? "");
+  const field = useRef<string | null>(null);
+  const settings = useLatest({ enter, repair, link, onFinished });
 
+  // The core empties the field: going back from it, or when the signer has to give a new link.
+  const linkField = view?.linkField ?? null;
   useEffect(() => {
-    if (step.kind === "done") finished.current();
-  }, [step.kind]);
+    if (linkField === null) return;
+    if (field.current !== null && field.current !== linkField) setLink("");
+    field.current = linkField;
+  }, [linkField]);
+
+  const done = view?.step.kind === "done" ? view.step.account : null;
+  const method = view?.method ?? null;
+  useEffect(() => {
+    if (!done) return;
+    const { enter: signIn, repair: account, link: used, onFinished: finished } = settings.current;
+    // The link holds the pairing's secret: once used it leaves the clipboard, as a key does. Before the account opens,
+    // which takes this screen away.
+    if (method === "bunkerLink" && used.trim()) void clearClipboardIfHolding(used.trim());
+    const opened = account ? Promise.resolve() : (signIn?.({ ...done, signedOut: false }) ?? Promise.resolve());
+    // It is signed in: if the root cannot open it now, the app shows what the root has open.
+    void opened.catch(() => {}).finally(() => finished());
+  }, [done]);
+
+  if (!view) return null;
+  return (
+    <FlowScreen view={view} send={send} link={link} setLink={setLink} onClose={onClose} />
+  );
+}
+
+interface ScreenProps {
+  view: PairingView;
+  send: Send;
+  link: string;
+  setLink: (link: string) => void;
+}
+
+function FlowScreen({ view, send, link, setLink, onClose }: ScreenProps & { onClose: () => void }) {
+  const t = useT();
+  const { step } = view;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   // Each step is a screen of its own: its title has the focus.
   const titled = step.kind === "review";
   useEffect(() => heading.current?.focus(), [titled]);
 
   const back = () => {
-    if (!pairing.back()) onClose();
+    void send({ type: "back" }).then((handled) => {
+      if (!handled) onClose();
+    });
   };
 
   return (
@@ -105,16 +135,17 @@ function FlowScreen({ pairing, onClose, onFinished }: { pairing: Pairing; onClos
           </h1>
         </header>
         <main className="profile-fields signer-body">
-          <Body pairing={pairing} step={step} />
+          <Body view={view} send={send} link={link} setLink={setLink} />
         </main>
-        <Actions pairing={pairing} step={step} />
+        <Actions step={step} send={send} link={link} />
       </div>
     </div>
   );
 }
 
-function Body({ pairing, step }: { pairing: Pairing; step: Step }) {
+function Body({ view, send, link, setLink }: ScreenProps) {
   const t = useT();
+  const { step } = view;
   switch (step.kind) {
     case "choose":
       return (
@@ -126,7 +157,7 @@ function Body({ pairing, step }: { pairing: Pairing; step: Step }) {
               label={t("remoteSigner.method-link")}
               subtitle={t("remoteSigner.method-link-detail")}
               chevron
-              onClick={() => pairing.choose("bunkerLink")}
+              onClick={() => void send({ type: "choose", method: "bunkerLink" })}
               data-testid="signer-method-link"
             />
             <ListRow
@@ -134,16 +165,16 @@ function Body({ pairing, step }: { pairing: Pairing; step: Step }) {
               label={t("remoteSigner.method-code")}
               subtitle={t("remoteSigner.method-code-detail")}
               chevron
-              onClick={() => pairing.choose("connectionCode")}
+              onClick={() => void send({ type: "choose", method: "connectionCode" })}
               data-testid="signer-method-code"
             />
           </div>
         </>
       );
     case "enterLink":
-      return <LinkField pairing={pairing} />;
+      return <LinkField view={view} send={send} link={link} setLink={setLink} />;
     case "review":
-      return <PermissionReview permissions={step.permissions} />;
+      return <PermissionReview review={step.review} />;
     case "connecting":
       return <Progress title={t("remoteSigner.connecting")} detail={t("remoteSigner.connecting-detail")} />;
     case "waiting":
@@ -180,16 +211,20 @@ function Progress({ title, detail }: { title: string; detail?: string }) {
 }
 
 /** A masked field with paste: the link is a secret, never shown back. */
-function LinkField({ pairing }: { pairing: Pairing }) {
+function LinkField({ view, send, link, setLink }: ScreenProps) {
   const t = useT();
-  const { link, linkError } = useSyncExternalStore(pairing.subscribe, pairing.state);
+  const { linkError } = view;
+  const edit = (text: string) => {
+    setLink(text);
+    if (linkError) void send({ type: "linkEdited" });
+  };
   const field = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
   const paste = async () => {
     const text = await Promise.resolve()
       .then(() => navigator.clipboard.readText())
       .catch(() => null);
-    if (text) pairing.setLink(text.trim());
+    if (text) edit(text.trim());
     field.current?.focus();
   };
   return (
@@ -199,11 +234,11 @@ function LinkField({ pairing }: { pairing: Pairing }) {
       label={t("remoteSigner.link-label")}
       placeholder={t("remoteSigner.link-placeholder")}
       value={link}
-      onChange={pairing.setLink}
+      onChange={edit}
       helper={linkError ? undefined : t("remoteSigner.link-help")}
-      error={linkError ? t(linkError) : undefined}
+      error={linkError ? t(linkErrorMessage[linkError]) : undefined}
       enterKeyHint="go"
-      onSubmit={pairing.submitLink}
+      onSubmit={() => void send({ type: "submitLink", link })}
       trailing={
         link === "" ? (
           <IconButton
@@ -259,7 +294,7 @@ function ConnectionCode({ offer }: { offer: string }) {
 }
 
 /** The step's actions at the foot; choosing a method and signing in have none. */
-function Actions({ pairing, step }: { pairing: Pairing; step: Step }) {
+function Actions({ step, send, link }: { step: PairingStep; send: Send; link: string }) {
   const t = useT();
   const [opened, setOpened] = useState<string | null>(null);
   if (step.kind === "choose" || step.kind === "signingIn" || step.kind === "done") return null;
@@ -267,14 +302,14 @@ function Actions({ pairing, step }: { pairing: Pairing; step: Step }) {
   switch (step.kind) {
     case "enterLink":
       primary = (
-        <Button data-testid="signer-continue" onClick={pairing.submitLink}>
+        <Button data-testid="signer-continue" onClick={() => void send({ type: "submitLink", link })}>
           {t("remoteSigner.continue")}
         </Button>
       );
       break;
     case "review":
       primary = (
-        <Button data-testid="signer-approve" onClick={pairing.approve}>
+        <Button data-testid="signer-approve" onClick={() => void send({ type: "approve" })}>
           {t("remoteSigner.review-approve")}
         </Button>
       );
@@ -284,7 +319,7 @@ function Actions({ pairing, step }: { pairing: Pairing; step: Step }) {
       primary = (
         <>
           {opened === step.requestId && (
-            <Button data-testid="signer-approval-done" onClick={pairing.approvalFinished}>
+            <Button data-testid="signer-approval-done" onClick={() => void send({ type: "approvalFinished" })}>
               {t("remoteSigner.approval-done")}
             </Button>
           )}
@@ -303,8 +338,8 @@ function Actions({ pairing, step }: { pairing: Pairing; step: Step }) {
       break;
     case "failed":
       primary = (
-        <Button data-testid="signer-retry" onClick={pairing.retry}>
-          {t(startsOver(step.failure) ? "remoteSigner.start-over" : "remoteSigner.try-again")}
+        <Button data-testid="signer-retry" onClick={() => void send({ type: "retry" })}>
+          {t(step.startsOver ? "remoteSigner.start-over" : "remoteSigner.try-again")}
         </Button>
       );
       break;
@@ -313,7 +348,7 @@ function Actions({ pairing, step }: { pairing: Pairing; step: Step }) {
     <footer className="profile-footer signer-actions">
       {primary}
       {step.kind !== "enterLink" && (
-        <Button emphasis="secondary" data-testid="signer-cancel" onClick={() => pairing.back()}>
+        <Button emphasis="secondary" data-testid="signer-cancel" onClick={() => void send({ type: "back" })}>
           {t("ui.cancel")}
         </Button>
       )}

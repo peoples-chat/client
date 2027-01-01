@@ -27,6 +27,8 @@ use crate::{
     subscriptions::OpenError,
 };
 
+pub mod flow;
+
 /// The relays a connection code asks the signer to answer on; signers commonly listen on both. White Noise's.
 pub const OFFER_RELAYS: [&str; 2] = ["wss://relay.nsec.app", "wss://nos.lol"];
 

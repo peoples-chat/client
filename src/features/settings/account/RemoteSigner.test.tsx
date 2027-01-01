@@ -203,7 +203,7 @@ describe("the way back", () => {
     await press("signer-pairAgain");
     const sheet = await screen.findByTestId("signer-pair-sheet");
     fireEvent.click(within(sheet).getByTestId("signer-method-link"));
-    fireEvent.change(within(sheet).getByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
+    fireEvent.change(await within(sheet).findByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
     fireEvent.click(within(sheet).getByTestId("signer-continue"));
     fireEvent.click(await within(sheet).findByTestId("signer-approve"));
     await waitFor(() => expect(screen.queryByTestId("signer-pair-sheet")).toBeNull());
@@ -218,7 +218,7 @@ describe("the way back", () => {
     await press("signer-pairAgain");
     const sheet = await screen.findByTestId("signer-pair-sheet");
     fireEvent.click(within(sheet).getByTestId("signer-method-link"));
-    fireEvent.change(within(sheet).getByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
+    fireEvent.change(await within(sheet).findByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
     fireEvent.click(within(sheet).getByTestId("signer-continue"));
     fireEvent.click(await within(sheet).findByTestId("signer-approve"));
     expect((await within(sheet).findByTestId("signer-error")).textContent).toBe(

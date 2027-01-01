@@ -15,11 +15,30 @@ pub use crate::{
     nip46::{
         Nip46Permissions, Nip46Status, RemoteSignerAccountStatus, RemoteSignerMethod,
         RemoteSignerPairing,
+        flow::{
+            Grant, GrantGroup, GrantGroupView, GrantKind, Nip46Review, PairedAccount,
+            PairingAnswer, PairingCommand, PairingFailure, PairingLinkError, PairingMethod,
+            PairingStep, PairingView,
+        },
     },
-    subscriptions::OpenError,
+    subscriptions::{OpenError, OpenedSubscription},
 };
 
+#[path = "nip46_flow.rs"]
+mod flow;
+pub use flow::{open_remote_signer_flow, send_remote_signer_flow};
+
 crate::api! { $ nip46 as nip46_api;
+    /// Begins the pairing with a remote signer that the page shows, and follows it; any before it ends. `repair`: the
+    /// account that pairs again, which a signer for another account is refused for; otherwise the pairing signs in.
+    /// `link`: a bunker link from the key field, which goes straight to its review. Letting it go ends the pairing,
+    /// unless it is signing in.
+    async fn open_remote_signer_flow(core, repair: Option<String>, link: Option<String>, channel: Sink<PairingView>)
+        -> Result<OpenedSubscription<PairingView>, OpenError>;
+
+    /// Sends the pairing one thing the user did. `handled` is false for a `back` with nothing to go back to.
+    async fn send_remote_signer_flow(core, command: PairingCommand) -> PairingAnswer;
+
     /// Starts a pairing, offline. Show `permissions`, then approve exactly them. A link that is not `bunker://` is
     /// `invalid`, as is one MDK cannot use.
     async fn start_remote_signer_pairing(core, method: RemoteSignerMethod) -> Result<RemoteSignerPairing, OpenError>;
@@ -59,8 +78,8 @@ crate::api! { $ nip46 as nip46_api;
     /// Connects the account's signer again. The status tells how that went.
     async fn reconnect_remote_signer(core, account_ref: String) -> Result<RemoteSignerAccountStatus, OpenError>;
 
-    /// The grants to review again, for an account in `permissionReview`.
-    async fn review_remote_signer_permissions(core, account_ref: String) -> Result<Nip46Permissions, OpenError>;
+    /// The grants to review again, for an account in `permissionReview`, by group.
+    async fn review_remote_signer_permissions(core, account_ref: String) -> Result<Nip46Review, OpenError>;
 
     /// Approves the grants the user reviewed, then reconnects so that signing resumes.
     async fn approve_remote_signer_permissions(core, account_ref: String, permissions: Nip46Permissions)
@@ -182,9 +201,10 @@ pub async fn reconnect_remote_signer(
 pub async fn review_remote_signer_permissions(
     core: &Core,
     account_ref: String,
-) -> Result<Nip46Permissions, OpenError> {
+) -> Result<Nip46Review, OpenError> {
     let lease = core.runtime().lease()?;
-    Ok(nip46::review_permissions(&lease, &account_ref).await?)
+    let permissions = nip46::review_permissions(&lease, &account_ref).await?;
+    Ok(Nip46Review::of(permissions))
 }
 
 pub async fn approve_remote_signer_permissions(

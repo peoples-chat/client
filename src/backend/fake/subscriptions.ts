@@ -17,9 +17,15 @@ export interface FakeSubscriptions {
   /**
    * For an area's fake open command: opens a subscription in the scope, as Rust would. `scopeId` is null for what belongs
    * to no account. `inFlight`: how many updates may wait for an answer at once, as the source's `IN_FLIGHT` in Rust (1
-   * for a window); the next waits until one is answered.
+   * for a window); the next waits until one is answered. `closed` runs once it is gone, as a source is dropped in Rust.
    */
-  openSubscription<T>(scopeId: string | null, channel: ChannelId, snapshot: T, inFlight?: number): OpenResult<T>;
+  openSubscription<T>(
+    scopeId: string | null,
+    channel: ChannelId,
+    snapshot: T,
+    inFlight?: number,
+    closed?: () => void,
+  ): OpenResult<T>;
   /** Sends an update over an open subscription, as Rust would. */
   sendUpdate<T>(subId: string, data: FakeUpdate<T>): void;
   /** Tells an open subscription that a read failed. */
@@ -32,6 +38,7 @@ export interface FakeSubscriptions {
 
 interface Open {
   scopeId: string | null;
+  closed?: () => void;
   channel: ChannelId;
   inFlight: number;
   unanswered: number;
@@ -90,6 +97,12 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     flush(subId);
   };
 
+  const drop = (subId: string) => {
+    const closed = open.get(subId)?.closed;
+    open.delete(subId);
+    closed?.();
+  };
+
   const state: FakeSubscriptionState = {
     channel(handler) {
       const channel = `__CHANNEL__:${newId()}`;
@@ -106,10 +119,10 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     accountOf: (scopeId) => (scope?.scopeId === scopeId ? scope.accountIdHex : undefined),
     deactivate() {
       if (!scope) return;
-      for (const [subId, { scopeId }] of open) if (scopeId === scope.scopeId) open.delete(subId);
+      for (const [subId, { scopeId }] of open) if (scopeId === scope.scopeId) drop(subId);
       scope = null;
     },
-    close: (subId) => void open.delete(subId),
+    close: (subId) => drop(subId),
     acknowledge(subId) {
       const subscription = open.get(subId);
       if (!subscription) return;
@@ -119,11 +132,11 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     endAll() {
       for (const subId of [...open.keys()]) state.endSubscription(subId);
     },
-    openSubscription(scopeId, channel, snapshot, inFlight = Number.POSITIVE_INFINITY) {
+    openSubscription(scopeId, channel, snapshot, inFlight = Number.POSITIVE_INFINITY, closed) {
       if (scopeId !== null && scopeId !== scope?.scopeId) return { status: "error", error: { code: "scopeClosed" } };
       if (runtime.state().phase !== "running") return { status: "error", error: { code: "runtimeUnavailable" } };
       const subId = newId();
-      open.set(subId, { scopeId, channel, inFlight, unanswered: 0, waiting: [] });
+      open.set(subId, { scopeId, closed, channel, inFlight, unanswered: 0, waiting: [] });
       return { status: "ok", data: { subId, snapshot } };
     },
     sendUpdate: update,
@@ -131,7 +144,7 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     endSubscription(subId, error) {
       if (error) state.failSubscription(subId, error);
       send(subId, { type: "ended", subId });
-      open.delete(subId);
+      drop(subId);
     },
     openSubscriptions: () =>
       [...open].map(([subId, { scopeId, unanswered, waiting }]) => ({

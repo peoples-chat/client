@@ -20,6 +20,20 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#756 (core split P4.16b): the core pairs with a remote signer through them (openRemoteSignerFlow, identity/nip46/flow.rs)",
+    names: [
+      "startRemoteSignerPairing",
+      "approveRemoteSignerPairing",
+      "remoteSignerPairingOffer",
+      "connectRemoteSignerPairing",
+      "remoteSignerPairingStatus",
+      "completeRemoteSignerPairingApproval",
+      "cancelRemoteSignerPairing",
+      "signInWithRemoteSigner",
+      "pairRemoteSignerAgain",
+    ],
+  },
+  {
     why: "#756 (core split P4.11g): the core reads who reacted for the reactions sheet (openReactionDetails, conversation/mutations/reactors.rs)",
     names: ["messageReactions"],
   },

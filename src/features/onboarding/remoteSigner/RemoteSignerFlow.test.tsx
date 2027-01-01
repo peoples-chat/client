@@ -67,7 +67,7 @@ async function openFlow() {
 async function toReview() {
   await openFlow();
   await press("signer-method-link");
-  fireEvent.change(screen.getByTestId("signer-link"), { target: { value: link } });
+  fireEvent.change(await screen.findByTestId("signer-link"), { target: { value: link } });
   await press("signer-continue");
   await screen.findByTestId("signer-review");
 }
@@ -129,7 +129,7 @@ describe("the bunker link", () => {
   it("is a masked field with paste, and says what is wrong with it", async () => {
     await openFlow();
     await press("signer-method-link");
-    const field = screen.getByTestId<HTMLInputElement>("signer-link");
+    const field = await screen.findByTestId<HTMLInputElement>("signer-link");
     expect(document.activeElement).toBe(field);
     expect(field.type).toBe("password");
     expect(screen.getByLabelText("Signer link")).toBe(field);
@@ -147,11 +147,20 @@ describe("the bunker link", () => {
     await screen.findByTestId("signer-method-link");
   });
 
+  it("is emptied when going back from its field", async () => {
+    await openFlow();
+    await press("signer-method-link");
+    fireEvent.change(await screen.findByTestId("signer-link"), { target: { value: link } });
+    await press("onboarding-back");
+    await press("signer-method-link");
+    await waitFor(() => expect(screen.getByTestId<HTMLInputElement>("signer-link").value).toBe(""));
+  });
+
   it("that MDK refuses asks for it again", async () => {
     backend.fail("startRemoteSignerPairing", { code: "Nip46", reason: "invalid" });
     await openFlow();
     await press("signer-method-link");
-    fireEvent.change(screen.getByTestId("signer-link"), { target: { value: link } });
+    fireEvent.change(await screen.findByTestId("signer-link"), { target: { value: link } });
     await press("signer-continue");
     expect(await screen.findByText("This link isn’t valid. Copy it again from your signer.")).toBeTruthy();
   });
@@ -184,10 +193,11 @@ describe("the review", () => {
     await waitFor(() => expect(clipboardText).toBe(""));
   });
 
-  it("Cancel ends the pairing and returns to the link", async () => {
+  it("Cancel ends the pairing and returns to the link, kept to correct", async () => {
     await toReview();
     await press("signer-cancel");
-    await screen.findByTestId("signer-link");
+    const field = await screen.findByTestId<HTMLInputElement>("signer-link");
+    expect(field.value).toBe(link);
     await waitFor(() => expect(backend.calls("cancelRemoteSignerPairing")).toEqual([[1]]));
   });
 });
@@ -304,7 +314,7 @@ describe("adding a profile", () => {
     await press("sign-in");
     await press("use-remote-signer");
     await press("signer-method-link");
-    fireEvent.change(screen.getByTestId("signer-link"), { target: { value: link } });
+    fireEvent.change(await screen.findByTestId("signer-link"), { target: { value: link } });
     await press("signer-continue");
     await press("signer-approve");
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
