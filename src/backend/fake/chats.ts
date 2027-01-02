@@ -16,6 +16,7 @@ import type {
   RowOffer,
 } from "../backend";
 import { fakePeople } from "./fixtures";
+import { nobody, type RowNames, saidOf } from "./saying";
 
 /** A chat before MDK's read-time facts: mutes that ended, pin positions and actions are worked out when it is read. */
 export interface FakeChat {
@@ -259,15 +260,16 @@ export function inListOrder(chats: FakeChat[]): FakeChat[] {
 
 /**
  * The chat as a window shows it: no badge for an invitation, nor in the view of left chats. `noteToSelf`: as the core's
- * `notes.rs`, whether it is the account's note to self.
+ * `notes.rs`, whether it is the account's note to self; `names`, as the account names people.
  */
 export function presented(
   { row, presentation, preview, avatarAsset = null }: FakeChat,
   view?: ChatListView,
   noteToSelf = false,
+  names: RowNames = nobody,
 ): PresentedChatRow {
   const suppressed = row.pendingConfirmation || view === "left";
-  return {
+  const shown = {
     row: suppressed
       ? {
           ...row,
@@ -286,6 +288,7 @@ export function presented(
     noteToSelf,
     offer: offerOf(actionsOf(row), row, noteToSelf),
   };
+  return { ...shown, ...saidOf(shown, names) };
 }
 
 /** The order of the design's sheet, as the core's `offer.rs` has it. */

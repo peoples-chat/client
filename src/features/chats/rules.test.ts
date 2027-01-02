@@ -10,8 +10,6 @@ import { type ChatSeed, shownChat } from "./fixtures";
 import { durationText, groupSystemText } from "./groupSystem";
 import {
   avatarSeedOf,
-  badgeOf,
-  departureOf,
   expiryOf,
   previewOf,
   type RowContext,
@@ -28,7 +26,9 @@ const own = "ab".repeat(32);
 const other = "cd".repeat(32);
 const now = new Date(2026, 10, 18, 14, 8);
 const context: RowContext = { ownAccountIdHex: own, now, locale: "en", t, blockedAccountIds: new Set() };
-const preview = (seed: Omit<ChatSeed, "title">) => previewOf(shownChat({ title: "Familien", ...seed }), context);
+/** As a window shows it to the account `own`. */
+const chatOf = (seed: ChatSeed, number = 1) => shownChat(seed, number, { own, nicknames: {} });
+const preview = (seed: Omit<ChatSeed, "title">) => previewOf(chatOf({ title: "Familien", ...seed }), context);
 const text = (message: Partial<ChatListMessagePreview>) => preview({ direct: true, message }).text;
 
 describe("a line of what others wrote", () => {
@@ -71,7 +71,7 @@ describe("the time of a row", () => {
 });
 
 describe("the title and the picture", () => {
-  const title = (seed: Partial<ChatSeed>) => titleOf(shownChat({ title: "Familien", ...seed }), t);
+  const title = (seed: Partial<ChatSeed>) => titleOf(chatOf({ title: "Familien", ...seed }), t);
   it("are what MDK selected", () => {
     expect(title({})).toBe("Familien");
     expect(title({ title: " " })).toBe("Unnamed group");
@@ -85,27 +85,28 @@ describe("the title and the picture", () => {
 
   it("have the person's colour in a direct chat, whatever the picture", () => {
     const avatar = { type: "remoteImage", url: "https://a.example/b", cacheKey: "key" } as const;
-    const direct = shownChat({ title: "Astrid", direct: true, presentation: { avatar, avatarSource: "peerProfile" } });
+    const direct = chatOf({ title: "Astrid", direct: true, presentation: { avatar, avatarSource: "peerProfile" } });
     expect(avatarSeedOf(direct)).toBe(direct.presentation.peerId);
-    expect(avatarSeedOf(shownChat({ title: "Familien", presentation: { avatar } }))).toBe("key");
+    expect(avatarSeedOf(chatOf({ title: "Familien", presentation: { avatar } }))).toBe("key");
   });
 });
 
 describe("the state of a row", () => {
-  const of = (row: ChatSeed["row"]) => shownChat({ title: "Familien", message: "Hi", row });
+  const of = (row: ChatSeed["row"]) => chatOf({ title: "Familien", message: "Hi", row });
 
   it("is an invitation before anything unread", () => {
-    expect(badgeOf(of({ pendingConfirmation: true, hasUnread: true, unreadCount: 3 }))).toEqual({ kind: "invitation" });
-    expect(badgeOf(of({ hasUnread: true, unreadCount: 3 }))).toEqual({ kind: "unread", count: 3 });
-    expect(badgeOf(of({ manuallyMarkedUnread: true }))).toEqual({ kind: "unread", count: 0 });
-    expect(badgeOf(of({}))).toBeNull();
+    expect(of({ pendingConfirmation: true, hasUnread: true, unreadCount: 3 }).badge).toEqual({ type: "invitation" });
+    expect(of({ hasUnread: true, unreadCount: 3 }).badge).toEqual({ type: "unread", count: 3 });
+    expect(of({ manuallyMarkedUnread: true }).badge).toEqual({ type: "unread", count: 0 });
+    expect(of({}).badge).toBeNull();
   });
 
   it("is an ended membership before a pending leave and an invitation", () => {
-    expect(departureOf(of({ selfMembership: "left", leaveRequestPending: true, pendingConfirmation: true }))).toBe("left");
-    expect(departureOf(of({ leaveRequestPending: true, pendingConfirmation: true }))).toBe("leaving");
-    expect(departureOf(of({ pendingConfirmation: true }))).toBe("pendingInvite");
-    expect(departureOf(of({}))).toBeNull();
+    const said = (row: ChatSeed["row"]) => of(row).saying.type;
+    expect(said({ selfMembership: "left", leaveRequestPending: true, pendingConfirmation: true })).toBe("left");
+    expect(said({ leaveRequestPending: true, pendingConfirmation: true })).toBe("leaving");
+    expect(said({ pendingConfirmation: true })).toBe("request");
+    expect(said({})).toBe("message");
   });
 
   it("is said beside the title", () => {
@@ -161,13 +162,13 @@ describe("the preview", () => {
   it("stops showing a message that expired, and its time", () => {
     const seconds = Math.floor(now.getTime() / 1000);
     const message = (retentionExpiresAt: number, retentionSeconds = 60) => ({ plaintext: "Hi", retentionSeconds, retentionExpiresAt });
-    const expired = shownChat({ title: "A", message: message(seconds) });
+    const expired = chatOf({ title: "A", message: message(seconds) });
     expect(previewOf(expired, context).text).toBe("Message expired");
     expect(shownMessage(expired, now)).toBeNull();
-    const fresh = shownChat({ title: "A", message: message(seconds + 1) });
+    const fresh = chatOf({ title: "A", message: message(seconds + 1) });
     expect(previewOf(fresh, context).text).toBe("Hi");
     expect(expiryOf(fresh)).toBe((seconds + 1) * 1000);
-    expect(expiryOf(shownChat({ title: "A", message: message(seconds, 0) }))).toBeNull();
+    expect(expiryOf(chatOf({ title: "A", message: message(seconds, 0) }))).toBeNull();
   });
 
   // In the design's words (m-chats: "Photo", "Voice message"), not White Noise's "Image" and "Audio".
@@ -216,7 +217,7 @@ describe("the preview", () => {
     expect(shown(`nostr:${npub}`)).toEqual({ prefix: null, text: "Contact", icon: "user", contact: npub });
     expect(shown(npub).contact).toBe(npub);
     // From the user, and in a group with who sent it.
-    expect(previewOf(shownChat({ title: "A", direct: true, message: { plaintext: ios, sender: own } }), context)).toEqual({
+    expect(previewOf(chatOf({ title: "A", direct: true, message: { plaintext: ios, sender: own } }), context)).toEqual({
       prefix: "You",
       text: "Location",
       icon: "location",
@@ -234,7 +235,7 @@ describe("the preview", () => {
   describe("of a direct chat with somebody blocked", () => {
     const peer = (1).toString(16).padStart(64, "0");
     const blocking = { ...context, blockedAccountIds: new Set([peer]) };
-    const shown = (seed: Omit<ChatSeed, "title">) => previewOf(shownChat({ title: "Astrid", ...seed }), blocking);
+    const shown = (seed: Omit<ChatSeed, "title">) => previewOf(chatOf({ title: "Astrid", ...seed }), blocking);
 
     it("says so in place of their last message, without its kind", () => {
       expect(shown({ direct: true, message: "Call me" })).toEqual({ prefix: null, text: "You blocked this user", icon: null });
@@ -245,13 +246,13 @@ describe("the preview", () => {
 
     it("compares keys in any case", () => {
       const upper = { ...context, blockedAccountIds: new Set([peer]) };
-      const chat = shownChat({ title: "Astrid", direct: true, message: "Hi", presentation: { peerId: peer.toUpperCase() } });
+      const chat = chatOf({ title: "Astrid", direct: true, message: "Hi", presentation: { peerId: peer.toUpperCase() } });
       expect(previewOf(chat, upper).text).toBe("You blocked this user");
     });
 
     it("leaves a group's row, a person who is not blocked, and what comes before a message", () => {
       expect(shown({ message: { plaintext: "Dinner?", sender: peer } })).toEqual({ prefix: "Mor", text: "Dinner?", icon: null });
-      expect(previewOf(shownChat({ title: "B", direct: true, message: "Hi" }, 2), blocking).text).toBe("Hi");
+      expect(previewOf(chatOf({ title: "B", direct: true, message: "Hi" }, 2), blocking).text).toBe("Hi");
       expect(shown({ direct: true }).text).toBe("No messages yet");
       const draft = { text: "Sorry", textTruncated: false, attachmentCount: 0, attachmentKind: null };
       expect(shown({ direct: true, message: "Hi", preview: { type: "draft", draft } }).text).toBe("Draft: Sorry");
@@ -259,7 +260,7 @@ describe("the preview", () => {
     });
 
     it("keeps the time of the message", () => {
-      const chat = shownChat({ title: "Astrid", direct: true, message: "Hi" });
+      const chat = chatOf({ title: "Astrid", direct: true, message: "Hi" });
       expect(shownMessage(chat, now)).not.toBeNull();
     });
   });

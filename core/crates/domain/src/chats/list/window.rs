@@ -12,6 +12,7 @@ use specta::Type;
 use super::{
     query::{ChatListView, into_native},
     row::PresentedChatRow,
+    saying::RowNames,
 };
 use crate::ipc::{U64Text, redact, saturating_u32};
 use crate::radio::overlay::{ChatOverlay, RowRadio};
@@ -92,21 +93,28 @@ redact!(ChatListWindowUpdate);
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ChatListDiff {
-    sent: HashMap<String, (app::PresentedChatRow, RowRadio, bool)>,
+    sent: HashMap<String, PresentedChatRow>,
 }
 
 impl ChatListDiff {
     pub fn update(&mut self, snapshot: app::ChatListWindowSnapshot) -> ChatListWindowUpdate {
-        self.update_with(snapshot, &BTreeMap::new(), &|_, _| false)
+        self.update_with(
+            snapshot,
+            &BTreeMap::new(),
+            &|_, _| false,
+            &RowNames::default(),
+        )
     }
 
-    /// MDK's rows with the radio's messages of each chat laid over them (`radio`, by the chat's id), and marked when
-    /// `note` says a row (its id and stored name) is the account's note to self.
+    /// MDK's rows as the account is shown them ([`PresentedChatRow::shown`]): with the radio's messages of each chat laid
+    /// over them (`radio`, by the chat's id), marked when `note` says a row (its id and stored name) is the account's
+    /// note to self, and named by `names`. A row is sent again when what is sent of it changed.
     pub fn update_with(
         &mut self,
         snapshot: app::ChatListWindowSnapshot,
         radio: &BTreeMap<String, ChatOverlay>,
         note: &dyn Fn(&str, &str) -> bool,
+        names: &RowNames,
     ) -> ChatListWindowUpdate {
         let mut before = std::mem::take(&mut self.sent);
         let mut order = Vec::with_capacity(snapshot.rows.len());
@@ -125,21 +133,15 @@ impl ChatListDiff {
                 })
                 .unwrap_or_default();
             let note_to_self = note(&id, &row.row.group_name);
+            let presented = PresentedChatRow::shown(row, &row_radio, note_to_self, names);
             let same = before
                 .remove(&id)
-                .is_some_and(|(earlier, earlier_radio, earlier_note)| {
-                    earlier_radio == row_radio
-                        && earlier_note == note_to_self
-                        && same_content(earlier, &row)
-                });
+                .is_some_and(|earlier| same_content(earlier, &presented));
             if !same {
-                let mut presented = PresentedChatRow::from(row.clone());
-                presented.with_radio(&row_radio);
-                presented.mark_note_to_self(note_to_self);
-                upserts.push(presented);
+                upserts.push(presented.clone());
             }
             order.push(id.clone());
-            self.sent.insert(id, (row, row_radio, note_to_self));
+            self.sent.insert(id, presented);
         }
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();
@@ -158,7 +160,7 @@ impl ChatListDiff {
 }
 
 /// MDK stamps `updated_at` each time it writes a row, also when nothing in it changed.
-fn same_content(mut earlier: app::PresentedChatRow, row: &app::PresentedChatRow) -> bool {
+fn same_content(mut earlier: PresentedChatRow, row: &PresentedChatRow) -> bool {
     earlier.row.updated_at = row.row.updated_at;
     earlier == *row
 }
@@ -168,7 +170,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::chats::list::presented_row;
+    use crate::chats::list::{presented_row, saying::ChatTitle};
 
     fn snapshot(sequence: u64, rows: Vec<app::PresentedChatRow>) -> app::ChatListWindowSnapshot {
         app::ChatListWindowSnapshot {
@@ -244,16 +246,53 @@ mod tests {
     fn a_row_is_marked_as_the_note_to_self_and_sent_again_when_that_changes() {
         let mut diff = ChatListDiff::default();
         let none = |_: &str, _: &str| false;
-        let first = diff.update_with(snapshot(0, rows(&["a", "b"])), &BTreeMap::new(), &none);
+        let nobody = RowNames::default();
+        let mut shown = |sequence, note: &dyn Fn(&str, &str) -> bool| {
+            diff.update_with(
+                snapshot(sequence, rows(&["a", "b"])),
+                &BTreeMap::new(),
+                note,
+                &nobody,
+            )
+        };
+        let first = shown(0, &none);
         assert!(first.upserts.iter().all(|row| !row.note_to_self));
         let note = |id: &str, _: &str| id == "a";
-        let update = diff.update_with(snapshot(1, rows(&["a", "b"])), &BTreeMap::new(), &note);
+        let update = shown(1, &note);
         assert_eq!(ids(&update), ["a"]);
         assert!(update.upserts[0].note_to_self);
-        let again = diff.update_with(snapshot(2, rows(&["a", "b"])), &BTreeMap::new(), &note);
-        assert!(again.upserts.is_empty());
+        assert!(shown(2, &note).upserts.is_empty());
         let wire = serde_json::to_value(&update.upserts[0]).expect("serialise");
         assert_eq!(wire["noteToSelf"], true);
+    }
+
+    #[test]
+    fn a_row_is_sent_again_when_the_account_renames_its_other_person() {
+        let mut diff = ChatListDiff::default();
+        let mut direct = rows(&["a"]);
+        direct[0].presentation.title_source = app::PresentationSource::PeerProfile;
+        direct[0].presentation.peer_id = Some("cd".repeat(32));
+        let none = |_: &str, _: &str| false;
+        let own = "ab".repeat(32);
+        let mut shown = |sequence, names: &RowNames| {
+            diff.update_with(
+                snapshot(sequence, direct.clone()),
+                &BTreeMap::new(),
+                &none,
+                names,
+            )
+        };
+        let first = shown(0, &RowNames::new(&own, BTreeMap::new()));
+        assert!(matches!(first.upserts[0].title, ChatTitle::Named { .. }));
+        let mum = RowNames::new(&own, BTreeMap::from([("cd".repeat(32), "Mum".to_owned())]));
+        let renamed = shown(1, &mum);
+        assert_eq!(
+            renamed.upserts[0].title,
+            ChatTitle::Nickname {
+                name: "Mum".to_owned()
+            }
+        );
+        assert!(shown(2, &mum).upserts.is_empty());
     }
 
     #[test]

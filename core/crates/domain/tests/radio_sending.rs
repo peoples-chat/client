@@ -171,9 +171,12 @@ impl Side {
                 &Default::default(),
                 &Default::default(),
             ),
-            list: seen
-                .list
-                .update_with(list.snapshot.clone(), &self.overlay.chats(), &|_, _| false),
+            list: seen.list.update_with(
+                list.snapshot.clone(),
+                &self.overlay.chats(),
+                &|_, _| false,
+                &Default::default(),
+            ),
             mdk_window_unread: mdk_window.read_state.unread_count,
             mdk_list_unread,
         }

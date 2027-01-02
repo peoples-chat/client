@@ -2541,6 +2541,21 @@ export type AttachmentTransferStatus_Serialize = {
 	keyUnavailable: boolean,
 };
 
+/**  What a message or a draft carries. */
+export type Attachments = Attachments_Serialize | Attachments_Deserialize;
+
+/**  What a message or a draft carries. */
+export type Attachments_Deserialize = {
+	kind?: ChatListAttachmentKind | null,
+	count: number,
+};
+
+/**  What a message or a draft carries. */
+export type Attachments_Serialize = {
+	kind: ChatListAttachmentKind | null,
+	count: number,
+};
+
 /**  Where the call's sound goes. */
 export type AudioRoute = 
 /**  The phone at the ear, or a computer's own speaker. */
@@ -3576,6 +3591,15 @@ export type ChatStoragePage_Serialize = {
 	chats: ChatAttachmentUsage[],
 	nextCursor: ChatStorageCursor | null,
 };
+
+/**  What a row is called. */
+export type ChatTitle = 
+/**  The name the account gave the other person of a chat called by their name. */
+{ type: "nickname"; name: string } | 
+/**  Stored in English; the page says it in the reader's language (#395). */
+{ type: "noteToSelf" } | 
+/**  A chat of two whose other person has no name that may be shown. */
+{ type: "unknownUser" } | { type: "named"; name: string } | { type: "unnamedGroup" } | { type: "unavailable" };
 
 /**  How the checklist shows a step. */
 export type CheckState = "pending" | "checking" | "passed" | "skipped" | 
@@ -8780,13 +8804,19 @@ export type PresentedChatRow_Deserialize = {
 	row: ChatListRow_Deserialize,
 	presentation: ConversationPresentation_Deserialize,
 	avatarAsset?: AvatarAsset_Deserialize | null,
-	/**
-	 *  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. Set with
-	 *  [`PresentedChatRow::mark_note_to_self`].
-	 */
+	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
 	noteToSelf: boolean,
-	/**  What the row's swipes and menu offer, in order (`offer.rs`). Kept in step with `actions`, `row` and `note_to_self`. */
+	/**  What the row's swipes and menu offer, in order (`offer.rs`). */
 	offer: RowOffer,
+	/**  What the row is called (`saying.rs`). */
+	title: ChatTitle,
+	/**  The state beside the title. */
+	status?: RowStatus | null,
+	badge?: RowBadge | null,
+	/**  What the preview says. */
+	saying: RowSaying_Deserialize,
+	/**  When the last message may no longer be shown: from then on the preview says it expired and the row shows no time. */
+	expiresAtMs?: EpochMs | null,
 };
 
 /**  A chat as the list draws it. */
@@ -8796,14 +8826,57 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
-	/**
-	 *  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. Set with
-	 *  [`PresentedChatRow::mark_note_to_self`].
-	 */
+	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
 	noteToSelf: boolean,
-	/**  What the row's swipes and menu offer, in order (`offer.rs`). Kept in step with `actions`, `row` and `note_to_self`. */
+	/**  What the row's swipes and menu offer, in order (`offer.rs`). */
 	offer: RowOffer,
+	/**  What the row is called (`saying.rs`). */
+	title: ChatTitle,
+	/**  The state beside the title. */
+	status: RowStatus | null,
+	badge: RowBadge | null,
+	/**  What the preview says. */
+	saying: RowSaying_Serialize,
+	/**  When the last message may no longer be shown: from then on the preview says it expired and the row shows no time. */
+	expiresAtMs: EpochMs | null,
 };
+
+/**  What the last message is, as a row says it. */
+export type PreviewContent = PreviewContent_Serialize | PreviewContent_Deserialize;
+
+/**  What the last message is, as a row says it. */
+export type PreviewContent_Deserialize = 
+/**  A chat message that is nothing but a place. */
+{ type: "location" } | 
+/**  A chat message that is nothing but a person, as `npub`. */
+{ type: "contact"; npub: string } | { type: "deleted"; byAdmin: boolean } | 
+/**  A kind the app cannot show. */
+{ type: "unsupported" } | { type: "sticker" } | 
+/**  No text: its attachments, or none. */
+{ type: "noText"; attachments?: Attachments_Deserialize | null } | 
+/**  What happened in the group, when MDK read it. The page words it, and says nothing for a member's claim. */
+{ type: "groupSystem"; event?: GroupSystemEvent_Deserialize | null; sender: string } | 
+/**  An agent's progress: its line, or none. */
+{ type: "agent"; text?: string | null } | { type: "poll"; question?: string | null } | { type: "gif" } | 
+/**  Its first line. None: nothing that shows. */
+{ type: "text"; text?: string | null };
+
+/**  What the last message is, as a row says it. */
+export type PreviewContent_Serialize = 
+/**  A chat message that is nothing but a place. */
+{ type: "location" } | 
+/**  A chat message that is nothing but a person, as `npub`. */
+{ type: "contact"; npub: string } | { type: "deleted"; byAdmin: boolean } | 
+/**  A kind the app cannot show. */
+{ type: "unsupported" } | { type: "sticker" } | 
+/**  No text: its attachments, or none. */
+{ type: "noText"; attachments: Attachments_Serialize | null } | 
+/**  What happened in the group, when MDK read it. The page words it, and says nothing for a member's claim. */
+{ type: "groupSystem"; event: GroupSystemEvent_Serialize | null; sender: string } | 
+/**  An agent's progress: its line, or none. */
+{ type: "agent"; text: string | null } | { type: "poll"; question: string | null } | { type: "gif" } | 
+/**  Its first line. None: nothing that shows. */
+{ type: "text"; text: string | null };
 
 /**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
 export type PreviewReference = PreviewReference_Serialize | PreviewReference_Deserialize;
@@ -8821,6 +8894,27 @@ export type PreviewReference_Serialize = {
 	reference: string,
 	viewer: LinkTarget_Serialize,
 };
+
+/**  Who a message is from, as a row says it. */
+export type PreviewSender = PreviewSender_Serialize | PreviewSender_Deserialize;
+
+/**  Who a message is from, as a row says it. */
+export type PreviewSender_Deserialize = 
+/**  The account, from this device or another. */
+{ type: "you" } | 
+/**  Somebody else in a group: the account's name for them first, then their own. None: no name may be shown. */
+{ type: "member"; name?: string | null } | 
+/**  The other person of a chat of two. */
+{ type: "peer" };
+
+/**  Who a message is from, as a row says it. */
+export type PreviewSender_Serialize = 
+/**  The account, from this device or another. */
+{ type: "you" } | 
+/**  Somebody else in a group: the account's name for them first, then their own. None: no name may be shown. */
+{ type: "member"; name: string | null } | 
+/**  The other person of a chat of two. */
+{ type: "peer" };
 
 /**  What the profile's screen presses first. */
 export type ProfileAction = "save" | "retry";
@@ -10216,6 +10310,10 @@ export type RootView_Serialize = {
 	profiles: RootProfiles_Serialize,
 };
 
+export type RowBadge = { type: "invitation" } | 
+/**  Also for a chat the user marked unread, with a count of 0. */
+{ type: "unread"; count: number };
+
 /**  A row's actions: those of its swipes, the first nearest the edge and what a full swipe does, and those of its menu. */
 export type RowOffer = {
 	/**  Swiped in from the start. */
@@ -10225,6 +10323,44 @@ export type RowOffer = {
 	/**  The menu and the sheet, in the design's order (m-chat-actions). */
 	menu: ChatAction[],
 };
+
+/**  What a row's preview says. */
+export type RowSaying = RowSaying_Serialize | RowSaying_Deserialize;
+
+/**  What a row's preview says. */
+export type RowSaying_Deserialize = 
+/**  A request to leave that has not resolved. */
+{ type: "leaving" } | { type: "left" } | { type: "removed" } | 
+/**  An invitation: who it is from is the row's title (the design's request row, 5.2.1). */
+{ type: "request" } | 
+/**  The user's draft: its first line, or its attachments. */
+{ type: "draft"; text?: string | null; attachments?: Attachments_Deserialize | null } | 
+/**  No message yet. */
+{ type: "empty" } | 
+/**
+ *  The last message, unless the time in the row's `expiresAtMs` has come. `attachments` are those of a message
+ *  that was not deleted, for its icon.
+ */
+{ type: "message"; from: PreviewSender_Deserialize; content: PreviewContent_Deserialize; attachments?: Attachments_Deserialize | null };
+
+/**  What a row's preview says. */
+export type RowSaying_Serialize = 
+/**  A request to leave that has not resolved. */
+{ type: "leaving" } | { type: "left" } | { type: "removed" } | 
+/**  An invitation: who it is from is the row's title (the design's request row, 5.2.1). */
+{ type: "request" } | 
+/**  The user's draft: its first line, or its attachments. */
+{ type: "draft"; text: string | null; attachments: Attachments_Serialize | null } | 
+/**  No message yet. */
+{ type: "empty" } | 
+/**
+ *  The last message, unless the time in the row's `expiresAtMs` has come. `attachments` are those of a message
+ *  that was not deleted, for its icon.
+ */
+{ type: "message"; from: PreviewSender_Serialize; content: PreviewContent_Serialize; attachments: Attachments_Serialize | null };
+
+/**  The state beside a row's title. */
+export type RowStatus = "disbanding" | "disbanded" | "leaving" | "left" | "removed";
 
 export type RuntimeError = {
 	code: RuntimeErrorCode,

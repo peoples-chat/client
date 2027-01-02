@@ -16,12 +16,12 @@ import { joinedPreview, useJoinedChat } from "../invites/joined";
 import { shownName, useNicknames } from "../profile/nicknames";
 import { RadioMark, useChatRadio } from "../radio/marks";
 import { ChatAvatar } from "./ChatAvatar";
-import { badgeOf, type Preview, previewOf, type RowContext, shownMessage, statusOf, titleOf } from "./preview";
+import { type Preview, previewOf, type RowContext, shownMessage, statusOf, titleOf } from "./preview";
 import { chatListTime } from "./relativeTime";
 
 function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boolean }) {
   const t = useT();
-  const badge = badgeOf(chat);
+  const { badge } = chat;
   // Somebody joined by an invite link and the chat was not opened yet (7.1.9). What they wrote counts first.
   if (!badge && fresh) {
     return (
@@ -32,7 +32,7 @@ function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boo
   }
   if (!badge) return null;
   // The design's small label in place of the unread count (5.2.1), where White Noise has a +.
-  if (badge.kind === "invitation") return <Badge text={t("chats.request")} emphasis="neutral" />;
+  if (badge.type === "invitation") return <Badge text={t("chats.request")} emphasis="neutral" />;
   return <UnreadBadge count={badge.count} />;
 }
 

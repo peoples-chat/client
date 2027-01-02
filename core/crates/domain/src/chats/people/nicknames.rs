@@ -15,9 +15,13 @@ use std::{
 };
 
 use pc_rules::text::display_name;
-use tokio::sync::broadcast;
+use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::runtime::AppRuntime;
+use crate::{
+    radio::overlay::Fed,
+    runtime::AppRuntime,
+    subscriptions::{Received, Revision, SubscriptionSource},
+};
 
 /// The file's name, in the folder that holds MDK's.
 pub const FILE_NAME: &str = "nicknames.json";
@@ -108,6 +112,77 @@ impl WindowNames {
 
     pub fn get(&self) -> MutexGuard<'_, BTreeMap<String, String>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A window's source that is given again (`Fed::Over`) when its account changes a name, after it read the names it gives
+/// into `names`. A change that was missed may have been its account's: that gives it again too.
+pub struct Renaming<S> {
+    native: S,
+    changes: Option<broadcast::Receiver<String>>,
+    owner: String,
+    folder: Option<PathBuf>,
+    names: WindowNames,
+}
+
+impl<S> Renaming<S> {
+    /// `changes` is followed before `names` was read, so that no change falls between.
+    pub fn new(
+        native: S,
+        changes: broadcast::Receiver<String>,
+        owner: &str,
+        folder: Option<PathBuf>,
+        names: WindowNames,
+    ) -> Self {
+        Self {
+            native,
+            changes: Some(changes),
+            owner: owner.to_lowercase(),
+            folder,
+            names,
+        }
+    }
+
+    fn read(&self) {
+        *self.names.get() = self.folder.as_deref().map_or_else(BTreeMap::new, |folder| {
+            Nicknames::in_folder(folder)
+                .snapshot()
+                .given_by(&self.owner)
+        });
+    }
+}
+
+impl<S, T> SubscriptionSource for Renaming<S>
+where
+    S: SubscriptionSource<Item = Fed<T>>,
+    T: Send + 'static,
+{
+    type Item = Fed<T>;
+    const IN_FLIGHT: usize = S::IN_FLIGHT;
+
+    async fn recv(&mut self) -> Received<Self::Item> {
+        loop {
+            let Some(changes) = self.changes.as_mut() else {
+                return self.native.recv().await;
+            };
+            let change = tokio::select! {
+                biased;
+                received = self.native.recv() => return received,
+                change = changes.recv() => change,
+            };
+            match change {
+                Ok(owner) if !owner.eq_ignore_ascii_case(&self.owner) => {}
+                Ok(_) | Err(RecvError::Lagged(_)) => {
+                    self.read();
+                    return Received::Item(Fed::Over);
+                }
+                Err(RecvError::Closed) => self.changes = None,
+            }
+        }
+    }
+
+    fn revision(item: &Self::Item) -> Option<Revision> {
+        S::revision(item)
     }
 }
 
@@ -265,6 +340,41 @@ mod tests {
 
     const ME: &str = "aa11";
     const ANA: &str = "bb22";
+
+    /// A window that never changes by itself.
+    struct Still;
+
+    impl SubscriptionSource for Still {
+        type Item = Fed<()>;
+        const IN_FLIGHT: usize = 1;
+
+        async fn recv(&mut self) -> Received<Self::Item> {
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_window_is_given_again_with_the_names_when_its_account_changes_one() {
+        let (folder, store) = store();
+        let changes = NicknameChanges::default();
+        let names = WindowNames::default();
+        let mut renaming = Renaming::new(
+            Still,
+            changes.follow(),
+            &ME.to_uppercase(),
+            Some(folder.path().to_path_buf()),
+            names.clone(),
+        );
+        // Another account's names change nothing here.
+        changes.tell(ANA);
+        let quiet =
+            tokio::time::timeout(std::time::Duration::from_millis(50), renaming.recv()).await;
+        assert!(quiet.is_err());
+        store.set(ME, ANA, "Ana B").expect("set");
+        changes.tell(ME);
+        assert!(matches!(renaming.recv().await, Received::Item(Fed::Over)));
+        assert_eq!(names.get().get(ANA).map(String::as_str), Some("Ana B"));
+    }
 
     fn store() -> (tempfile::TempDir, Nicknames) {
         let folder = tempfile::tempdir().expect("folder");

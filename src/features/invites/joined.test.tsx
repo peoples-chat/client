@@ -6,10 +6,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
-import type { InviteJoined, PresentedChatRow } from "../../backend/backend";
+import type { InviteJoined } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
-import { seedChats } from "../../backend/fake/chats";
+import { presented, seedChats } from "../../backend/fake/chats";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
 import { joinedChats, joinedChatsKey, joinedPreview, joinedReplies, joinerName } from "./joined";
@@ -232,15 +232,16 @@ describe("the rules", () => {
     const joined = { joinerAccountIdHex: stranger, forName: "Mor", fresh: true };
     const [base] = seedChats(self);
     if (!base) throw new Error("no chats");
-    const empty = { ...base, row: { ...base.row, lastMessage: null }, preview: { type: "empty" } } as PresentedChatRow;
+    const nothing = { ...base, row: { ...base.row, lastMessage: null }, preview: { type: "empty" } } as const;
+    const empty = presented(nothing);
     expect(joinedPreview(empty, joined, t)).toBe("Joined from your invite. Say hello.");
     expect(joinedPreview(empty, null, t)).toBeNull();
-    const draft = {
-      ...empty,
-      preview: { type: "draft", draft: { text: "Hej", attachmentKind: null, attachmentCount: 0 } },
-    } as PresentedChatRow;
+    const draft = presented({
+      ...nothing,
+      preview: { type: "draft", draft: { text: "Hej", textTruncated: false, attachmentKind: null, attachmentCount: 0 } },
+    });
     expect(joinedPreview(draft, joined, t)).toBeNull();
-    const left = { ...empty, row: { ...empty.row, selfMembership: "left" } } as PresentedChatRow;
+    const left = presented({ ...nothing, row: { ...nothing.row, selfMembership: "left" } });
     expect(joinedPreview(left, joined, t)).toBeNull();
   });
 

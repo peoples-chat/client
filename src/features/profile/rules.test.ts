@@ -132,15 +132,21 @@ describe("a nickname", () => {
       const nickname = nicknameOf(peer);
       return new Map([[peer, { accountIdHex: peer, displayName: nickname ?? "Real Name", nickname, hasCachedProfile: true }]]) as never;
     };
-    const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
-    const named = presented(fakeChat({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } }, 1));
-    const group = presented(fakeChat({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } }, 1));
+    // So do a window's rows (chats/list/saying.rs).
+    const names = () => {
+      const nickname = nicknameOf(peer);
+      return { own: id("a"), nicknames: nickname ? { [peer]: nickname } : {} };
+    };
+    const row = (seed: Parameters<typeof fakeChat>[0]) => presented(fakeChat(seed, 1), undefined, false, names());
+    const direct = () => row({ title: "Real Name", direct: true, presentation: { peerId: peer } });
+    const named = () => row({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } });
+    const group = () => row({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } });
     const context = { ownAccountIdHex: id("a"), now: new Date(), locale: "en", t, blockedAccountIds: new Set<string>() };
     const mention = { hrp: "npub", bech32: npubOf(peer) } as const;
     const all = () => [
-      titleOf(direct, t),
-      titleOf(named, t),
-      previewOf(group, context).prefix,
+      titleOf(direct(), t),
+      titleOf(named(), t),
+      previewOf(group(), context).prefix,
       nameOf(peer, identities(), t),
       mentionNames(identities())(mention),
     ];

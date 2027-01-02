@@ -13,7 +13,7 @@ import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, useT } from "../../i18n";
 import { ListRow, LoadingState, SearchField, Sheet, toasts } from "../../ui";
 import { ChatAvatar } from "../chats/ChatAvatar";
-import { departureOf, titleOf } from "../chats/preview";
+import { departed, titleOf } from "../chats/preview";
 import { allChatsQuery, useChatScope, useChatSearch, useChatWindow } from "../chats/useChats";
 import { appLockOf } from "../lock/appLock";
 import { asPicked, dropShare, type HandedOver, handOver } from "./incoming";
@@ -97,7 +97,7 @@ function Destinations({ scopeId, query, onChoose }: { scopeId: string; query: st
   }
   if (!chats.list) return <LoadingState />;
   // Only chats that can take a message: not an invitation, not one being left.
-  const rows = chats.list.rows.filter((chat) => departureOf(chat) === null).slice(0, shownChats);
+  const rows = chats.list.rows.filter((chat) => !departed(chat)).slice(0, shownChats);
   if (rows.length === 0) return <p className="share-to-note">{t("chats.empty")}</p>;
   return (
     <ul className="share-to-list" aria-label={t("share.share-to")}>

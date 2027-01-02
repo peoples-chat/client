@@ -108,13 +108,20 @@ export const chats = ((context: FakeContext) => {
     return members.length === 1 && members[0]?.toLowerCase() === accountIdHex.toLowerCase();
   }
 
+  /** As the core's `RowNames`: the account, and what it calls people. */
+  const namesOf = (accountIdHex: string) => ({
+    own: accountIdHex.toLowerCase(),
+    nicknames: Object.fromEntries(context.kept.names.get(accountIdHex.toLowerCase()) ?? []),
+  });
+
   function found(accountIdHex: string, query: ChatListViewQuery) {
     const hidden = hiddenRequests(accountIdHex);
     return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && matches(chat, query)));
   }
 
   function read(accountIdHex: string, query: ChatListViewQuery, position: Position, prior: PresentedChatRow[]): Shown {
-    const all = found(accountIdHex, query).map((chat) => presented(chat, query.view, isNoteToSelf(accountIdHex, chat)));
+    const shown = (chat: FakeChat) => presented(chat, query.view, isNoteToSelf(accountIdHex, chat), namesOf(accountIdHex));
+    const all = found(accountIdHex, query).map(shown);
     const index = (id: string) => all.findIndex((row) => row.row.groupIdHex === id);
     const ids = prior.map((row) => row.row.groupIdHex);
     let anchor: ChatListAnchorOutcome = { type: "top" };
@@ -204,6 +211,11 @@ export const chats = ((context: FakeContext) => {
   });
 
   safety.onBlockedChange(refresh);
+  // What the account calls people names its rows (the core's `Renaming`).
+  context.kept.namesChanged.push((owner) => {
+    const accounts = new Set([...windows.values()].map(({ accountIdHex }) => accountIdHex));
+    for (const accountIdHex of accounts) if (accountIdHex.toLowerCase() === owner) refresh(accountIdHex);
+  });
 
   // MDK keeps one read state for a chat: what its conversation marked as read shows in the list too.
   conversations.onChange((accountIdHex, groupIdHex) => {
@@ -412,7 +424,7 @@ export const chats = ((context: FakeContext) => {
       return inScope<PresentedChatRow | null>(scopeId, false, (accountIdHex) => {
         const id = groupIdHex.trim().toLowerCase();
         const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === id);
-        return ok(known ? presented(known, undefined, isNoteToSelf(accountIdHex, known)) : null);
+        return ok(known ? presented(known, undefined, isNoteToSelf(accountIdHex, known), namesOf(accountIdHex)) : null);
       });
     },
 

@@ -4,7 +4,7 @@
 //! The chat list: windows, pins, mutes, archive. Every command names the scope or the subscription it is for, so one that
 //! comes after a switch of accounts is refused instead of reaching the next account. See docs/chats.md.
 
-use std::future::Future;
+use std::{future::Future, path::Path};
 
 use marmot_app::{
     AppError, ChatListWindowError, ChatListWindowHandle, ChatListWindowSnapshot, MarmotAppRuntime,
@@ -13,9 +13,13 @@ use marmot_app::{
 use crate::{
     Core,
     api::{groups, messages},
-    chats::list::{
-        ChatListDiff,
-        notes::{self, Settled, is_note_to_self},
+    chats::{
+        list::{
+            ChatListDiff,
+            notes::{self, Settled, is_note_to_self},
+            saying::RowNames,
+        },
+        people::nicknames::{self, Renaming, WindowNames},
     },
     ids::group_id_from_hex,
     radio::{
@@ -111,6 +115,8 @@ pub async fn open_chat_list_window(
     let account = scope.account().account_id_hex.clone();
     let query = marmot_app::ChatListViewQuery::try_from(query)?;
     let ticket = core.registry().ticket(scope.id())?;
+    // What the account calls people names its rows: followed before it is read, so that no change falls between.
+    let name_changes = core.nickname_changes().follow();
     let lease = core.runtime().lease()?;
     let source = until_scope_closes(
         &scope,
@@ -123,7 +129,9 @@ pub async fn open_chat_list_window(
     .await??;
     // The radio's messages lie over the rows (#1030).
     let radio = radio::scope::overlay(&scope, &lease);
+    let folder = core.runtime().host().app_data().map(Path::to_path_buf);
     drop(lease);
+    let names = WindowNames::new(nicknames::snapshot_of(core.runtime()).given_by(&account));
     let mut diff = ChatListDiff::default();
     let snapshot = source.snapshot.clone();
     // A row named "Note to self" is sent marked (#395): its members are read first.
@@ -137,6 +145,7 @@ pub async fn open_chat_list_window(
         async move { settle_notes(&core, scope_id, &account, rows).await }
     });
     let source = RadioFed::new(source, Some(radio.updates()), None);
+    let source = Renaming::new(source, name_changes, &account, folder, names.clone());
     let known = std::sync::Arc::clone(core.notes_to_self());
     core.registry().open(
         ticket,
@@ -146,7 +155,8 @@ pub async fn open_chat_list_window(
             source,
             convert: move |item| {
                 let note = |id: &str, name: &str| known.is(&account, id, name);
-                diff.update_with(replay.take(item), &radio.chats(), &note)
+                let names = RowNames::new(&account, names.get().clone());
+                diff.update_with(replay.take(item), &radio.chats(), &note, &names)
             },
             sink: channel,
         },
@@ -238,20 +248,20 @@ pub async fn presented_chat_list_row(
     let account = &scope.account().account_id_hex;
     let name = (row.row.group_id_hex.clone(), row.row.group_name.clone());
     settle_notes(core, scope_id, account, vec![name]).await;
-    let mut presented = PresentedChatRow::from(row);
+    let last = row.row.last_message.as_ref();
     let row_radio = RowRadio::new(
         &overlay,
-        presented.row.last_message_at(),
-        presented.row.last_read_timeline_at,
+        last.map(|last| (last.message_id_hex.as_str(), last.timeline_at)),
+        row.row.last_read_timeline_at,
     );
-    presented.with_radio(&row_radio);
-    let note = core.notes_to_self().is(
+    let note = core
+        .notes_to_self()
+        .is(account, &row.row.group_id_hex, &row.row.group_name);
+    let names = RowNames::new(
         account,
-        &presented.row.group_id_hex,
-        &presented.row.group_name,
+        nicknames::snapshot_of(core.runtime()).given_by(account),
     );
-    presented.mark_note_to_self(note);
-    Ok(Some(presented))
+    Ok(Some(PresentedChatRow::shown(row, &row_radio, note, &names)))
 }
 
 /// Reads the members of the rows named "Note to self" (their ids and stored names) that are not known yet. What cannot
