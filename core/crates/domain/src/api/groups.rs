@@ -16,7 +16,7 @@ use crate::{
     ids::{group_id_from_hex, normalize_member_ref},
     people::decode_picture,
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
-    scope::{AccountScope, SessionState},
+    scope::{AccountScope, SessionState, settings::SettingsStore},
 };
 pub use crate::{
     groups::{
@@ -41,9 +41,9 @@ crate::api! { $ groups as groups_api;
         -> Result<Option<ExistingDirectConversation>, OpenError>;
 
     /// The id of the account's direct chat with somebody, which is created when there is none. The disappearing time is only
-    /// for a new one. Fails when the person cannot be added (`MissingKeyPackage` and others); nothing is created then.
-    async fn start_direct_conversation(core, scope_id: U64Text, member_ref: String, disappearing_message_secs: u32)
-        -> Result<String, OpenError>;
+    /// for a new one; without it, the device's default timer for new chats. Fails when the person cannot be added (`MissingKeyPackage` and others); nothing is created then.
+    async fn start_direct_conversation(core, scope_id: U64Text, member_ref: String,
+        disappearing_message_secs: Option<u32>) -> Result<String, OpenError>;
 
     /// Creates a group with those of the people who can be added, and says about each what became of them. With people but
     /// none who can be added, nothing is created; without people, the group is the account's alone.
@@ -145,9 +145,15 @@ pub async fn start_direct_conversation(
     core: &Core,
     scope_id: U64Text,
     member_ref: String,
-    disappearing_message_secs: u32,
+    disappearing_message_secs: Option<u32>,
 ) -> Result<String, OpenError> {
     let peer = normalize_member_ref(&member_ref)?.account_id_hex;
+    // Without a time, the device's default timer for new chats (m-privacy).
+    let disappearing_message_secs = disappearing_message_secs.unwrap_or_else(|| {
+        SettingsStore::in_folder(core.device_folder())
+            .read()
+            .default_timer_seconds
+    });
     let asked = Asked::to_change(scope_id, core.runtime(), core.session()).await?;
     let options = DirectConversationOptions {
         disappearing_message_secs: disappearing_message_secs.into(),

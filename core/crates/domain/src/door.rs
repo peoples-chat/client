@@ -80,7 +80,7 @@ use crate::{
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
         lock::AppLock,
         root::Root,
-        settings::SettingsStore,
+        settings::{SettingsChanges, SettingsStore},
     },
     search::AppSearches,
     stickers,
@@ -120,6 +120,8 @@ struct Parts {
     online: Arc<Online>,
     /// Whose names changed, for the open windows (`chats/people/nicknames.rs`).
     nickname_changes: NicknameChanges,
+    /// The device's settings changed, for what follows them (`session/settings.rs`).
+    settings_changes: SettingsChanges,
     /// The links by code of this app: one at a time.
     code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
@@ -577,6 +579,7 @@ impl CoreBuilder {
             hidden_changes: HiddenChanges::default(),
             online: Arc::default(),
             nickname_changes: NicknameChanges::default(),
+            settings_changes: SettingsChanges::default(),
             code_links,
             radio_ports,
             pasteboard,
@@ -941,6 +944,10 @@ impl Core {
 
     pub fn nickname_changes(&self) -> &NicknameChanges {
         &self.0.nickname_changes
+    }
+
+    pub fn settings_changes(&self) -> &SettingsChanges {
+        &self.0.settings_changes
     }
 
     pub fn code_links(&self) -> &Arc<CodeLinks> {

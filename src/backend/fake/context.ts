@@ -5,6 +5,7 @@ import type {
   CommandResult,
   Commands,
   DesktopSystem,
+  DeviceSettings,
   EventName,
   EventPayload,
   OriginalPicture,
@@ -77,6 +78,9 @@ export interface FakeContext {
     /** Told the account whose names changed: its open windows name people again. */
     namesChanged: ((owner: string) => void)[];
     hidden: HiddenBook;
+    /** The device's settings (areas/settings.ts), and what follows them. */
+    settings: DeviceSettings;
+    settingsChanged: (() => void)[];
   };
   /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
   lockSettings: FakeLockSettings;

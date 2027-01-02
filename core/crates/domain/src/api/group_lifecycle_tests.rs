@@ -133,7 +133,7 @@ async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
     let scope = kit.activate(&me).await;
     let start = || {
         let person = bo.account_id_hex.clone();
-        start_direct_conversation(kit.core(), scope, person, 0)
+        start_direct_conversation(kit.core(), scope, person, Some(0))
     };
     let chat = settled(start).await.expect("start the chat");
     kit.invited(&bo, &chat).await;

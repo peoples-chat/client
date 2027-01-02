@@ -299,7 +299,7 @@ describe("New call", () => {
     await waitFor(() => expect(backend.calls("startCall")).toHaveLength(1));
     expect(backend.calls("startDirectConversation")).toHaveLength(1);
     // A chat this creates begins with the device's default timer, which is off at first (#1055).
-    expect(backend.calls("startDirectConversation")[0]?.[2]).toBe(0);
+    expect(backend.calls("startDirectConversation")[0]?.[2]).toBeNull();
     expect(backend.calls("startCall")[0]?.slice(1)).toEqual([DIRECT, false]);
     await waitFor(() => expect(screen.queryByTestId("new-call-sheet")).toBeNull());
     expect(await screen.findByTestId("call-voice")).toBeTruthy();
@@ -321,14 +321,15 @@ describe("New call", () => {
     expect(backend.calls("openUserSearch")).toEqual([]);
   });
 
-  it("gives a chat it creates the device's default timer (m-privacy, #1055)", async () => {
+  // The core gives a chat it creates the device's default timer (api/groups.rs, `start_direct_conversation`).
+  it("leaves the time of a chat it creates to the core (m-privacy, #1055)", async () => {
     setDefaultTimerSeconds(3600);
     const backend = await show(390);
     fireEvent.click(await screen.findByTestId("new-call"));
     const sheet = await screen.findByTestId("new-call-sheet");
     fireEvent.click(await within(sheet).findByTestId(`person-${ana.accountIdHex}`));
     await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
-    expect(backend.calls("startDirectConversation")[0]?.[2]).toBe(3600);
+    expect(backend.calls("startDirectConversation")[0]?.[2]).toBeNull();
   });
 
   it("stays open when the call is refused, and says why", async () => {

@@ -456,9 +456,9 @@ export const commands = {
 	existingDirectConversation: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<ExistingDirectConversation | null, OpenError>(__TAURI_INVOKE("existing_direct_conversation", { scopeId, memberRef }, options)),
 	/**
 	 *  The id of the account's direct chat with somebody, which is created when there is none. The disappearing time is only
-	 *  for a new one. Fails when the person cannot be added (`MissingKeyPackage` and others); nothing is created then.
+	 *  for a new one; without it, the device's default timer for new chats. Fails when the person cannot be added (`MissingKeyPackage` and others); nothing is created then.
 	 */
-	startDirectConversation: (scopeId: U64Text, memberRef: string, disappearingMessageSecs: number, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("start_direct_conversation", { scopeId, memberRef, disappearingMessageSecs }, options)),
+	startDirectConversation: (scopeId: U64Text, memberRef: string, disappearingMessageSecs: number | null, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("start_direct_conversation", { scopeId, memberRef, disappearingMessageSecs }, options)),
 	/**
 	 *  Creates a group with those of the people who can be added, and says about each what became of them. With people but
 	 *  none who can be added, nothing is created; without people, the group is the account's alone.

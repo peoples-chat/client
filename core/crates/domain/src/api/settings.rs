@@ -44,7 +44,9 @@ pub fn set_device_settings(
     core: &Core,
     change: DeviceSettingsChange,
 ) -> Result<DeviceSettings, SettingsError> {
-    store(core).change(change)
+    let changed = store(core).change(change)?;
+    core.settings_changes().tell();
+    Ok(changed)
 }
 
 pub async fn import_web_storage(
@@ -52,6 +54,7 @@ pub async fn import_web_storage(
     entries: Vec<WebStorageEntry>,
 ) -> Result<Vec<String>, SettingsError> {
     let mut taken = store(core).import(&entries)?;
+    core.settings_changes().tell();
     if taken.iter().any(|key| LOCK_KEYS.contains(&key.as_str())) {
         drop(core.app_lock().imported().await);
     }

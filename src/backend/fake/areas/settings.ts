@@ -33,20 +33,24 @@ function read(text = "{}"): Record<string, unknown> {
   }
 }
 
-const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
+export const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
 export const settings = ((context) => {
   const { erased, lockHears, kept: core } = context;
-  let kept = untouched;
-  erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
+  /** As the core's `SettingsChanges`: what follows the settings reads them again. */
+  const keep = (next: DeviceSettings) => {
+    core.settings = next;
+    for (const told of core.settingsChanged) told();
+  };
+  erased.push(() => keep(untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
-    deviceSettings: async () => kept,
-    voiceBitsPerSecond: async () => (kept.sendQuality === "high" ? 96_000 : 64_000),
+    deviceSettings: async () => core.settings,
+    voiceBitsPerSecond: async () => (core.settings.sendQuality === "high" ? 96_000 : 64_000),
     setDeviceSettings: async (change) => {
       if (!timers.includes(change.defaultTimerSeconds ?? 0)) return { status: "error", error: { code: "unknownTimer" } };
       const given = Object.entries(change).filter(([, value]) => value !== null && value !== undefined);
-      kept = { ...kept, ...Object.fromEntries(given) };
-      return { status: "ok", data: kept };
+      keep({ ...core.settings, ...Object.fromEntries(given) });
+      return { status: "ok", data: core.settings };
     },
     importWebStorage: async (entries) => {
       const taken = entries.filter(({ key }) => key in imported || key in importedLock || key === erasureKey);
@@ -70,7 +74,7 @@ export const settings = ((context) => {
           if (typeof id === "string" && /^[0-9a-f]{64}$/i.test(id.trim())) hide(core.hidden, owner, group, id.trim());
         }
       }
-      for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
+      keep(taken.reduce((settings, { key, value }) => ({ ...settings, ...imported[key]?.(value) }), core.settings));
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
       // A sign-up on its way (W-15), whose journal the core keeps now (identity/sign_up/journal.rs).

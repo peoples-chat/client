@@ -37,7 +37,6 @@ import { groupLifecycle } from "../groups/lifecycle/disband";
 import type { ChatAction } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
 import { type ChatFilter, ChatFilterChips, type ChatsFilter, forgetOldFolders } from "./ChatFilter";
-import { useArchiveMutedChats } from "./keepMutedArchived";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
@@ -118,7 +117,6 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   useListView(shown !== "all", () => setFilter("all"));
   useEffect(() => forgetOldFolders(), []);
   // "Keep muted chats archived" (Chats and storage) is applied here, where the chats are shown.
-  useArchiveMutedChats(scope.scopeId);
   // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
   const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
   const { query: text, setQuery: setText } = messages.searching;

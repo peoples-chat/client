@@ -96,6 +96,9 @@ const tabQueries: Record<ChatsTab, ChatListViewQuery> = {
   archived: { view: "archived", filter: [] },
 };
 
+/** The muted chats among the active ones. */
+const mutedChats: ChatListViewQuery = { view: "chats", filter: [{ type: "condition", condition: "muted" }] };
+
 /** A window of no chats. */
 const noChats: ChatListViewQuery = { view: "chats", filter: [{ type: "groupIds", groupIds: [] }] };
 
@@ -122,7 +125,7 @@ export const chats = ((context: FakeContext) => {
   const windows = new Map<string, Window>();
   let generations = 0;
 
-  /** The account's chats, with the mutes that ended taken off. */
+  /** The account's chats, with the mutes that ended taken off, and the muted ones archived while the device asks for it. */
   function chatsOf(accountIdHex: string): FakeChat[] {
     const known = accounts.get(accountIdHex) ?? seedChats(accountIdHex);
     accounts.set(accountIdHex, known);
@@ -131,6 +134,12 @@ export const chats = ((context: FakeContext) => {
         chat.row = { ...chat.row, muted: false, mutedUntilMs: null };
       }
     }
+    // As the core's `chats/list/muted.rs`: while the device asks for it, the muted chats among the active ones are
+    // archived, as soon as they are seen.
+    const muted = context.kept.settings.keepMutedArchived ? known.filter((chat) => matches(chat, mutedChats)) : [];
+    for (const chat of muted) chat.row = { ...chat.row, archived: true };
+    const unpinned = new Set(muted.filter(({ row }) => row.pinned).map(({ row }) => row.groupIdHex));
+    if (unpinned.size > 0) pin(accountIdHex, pinned(accountIdHex).filter((id) => !unpinned.has(id)));
     return known;
   }
 
@@ -267,6 +276,9 @@ export const chats = ((context: FakeContext) => {
   });
 
   safety.onBlockedChange(refresh);
+  context.kept.settingsChanged.push(() => {
+    for (const accountIdHex of accounts.keys()) refresh(accountIdHex);
+  });
   // What the account calls people names its rows (the core's `Renaming`).
   context.kept.namesChanged.push((owner) => {
     const accounts = new Set([...windows.values()].map(({ accountIdHex }) => accountIdHex));

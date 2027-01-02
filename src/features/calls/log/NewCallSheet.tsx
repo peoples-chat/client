@@ -8,7 +8,6 @@ import { useBackend } from "../../../backend/context";
 import { useT, userFacingError } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { classes, ErrorState, LoadingState, SearchField, Sheet, toasts } from "../../../ui";
-import { defaultTimerSeconds } from "../../chats/preferences";
 import { type ChatScope, useChatScope } from "../../chats/useChats";
 import { wasLeft } from "../../people/useDirectChat";
 import { PeopleList, StartingMark } from "../../people/PeopleList";
@@ -53,7 +52,7 @@ function Pick({ scope: { scopeId, accountIdHex }, onBusy, onClose }: { scope: Ch
     onBusy(true);
     try {
       // A chat this creates starts with the device's default timer (m-privacy); an existing one keeps its own.
-      const groupIdHex = await unwrap(commands.startDirectConversation(scopeId, person.memberRef, defaultTimerSeconds()));
+      const groupIdHex = await unwrap(commands.startDirectConversation(scopeId, person.memberRef, null));
       // The call overlay places the call and comes up over the app; the picker is done. A refusal is the overlay's toast.
       if (await requestCall({ groupIdHex, video: false })) onClose();
     } catch (error) {

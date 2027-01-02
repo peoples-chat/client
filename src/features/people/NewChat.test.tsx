@@ -465,18 +465,24 @@ describe("starting a chat", () => {
     await open();
     await choose(dani);
     await closed();
-    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 0]]);
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, null]]);
     expect((await screen.findByTestId("chat-title")).textContent).toBe("Dani Roe");
   });
 
-  // m-privacy (1.8.9, #1055): "Default timer for new chats" is the time a chat started here begins with.
+  // m-privacy (1.8.9, #1055): "Default timer for new chats" is the time a chat started here begins with. The core gives
+  // it (api/groups.rs, `start_direct_conversation`), as the fake does.
   it("starts it with the device's default timer", async () => {
     setDefaultTimerSeconds(86_400);
     show();
     await open();
     await choose(dani);
     await closed();
-    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 86_400]]);
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, null]]);
+    const [scopeId = ""] = backend.calls("startDirectConversation")[0] ?? [];
+    const chat = await backend.commands.existingDirectConversation(scopeId, dani.npub);
+    const groupIdHex = chat.status === "ok" ? (chat.data?.groupIdHex ?? "") : "";
+    const snapshot = await backend.commands.groupConversationSnapshot(scopeId, groupIdHex);
+    expect(snapshot.status === "ok" && snapshot.data.details.group.disappearingMessageSecs).toBe(86_400);
   });
 
   it("is done once, however often it is asked for, and cannot be left meanwhile", async () => {

@@ -1115,6 +1115,7 @@ describe("an open chat", () => {
 });
 
 // m-storage (1.8.10, #1055): "Keep muted chats archived", a device choice the chat list applies with the archive command.
+// The core archives them (chats/list/muted.rs), as the fake does: the page asks for nothing.
 describe("keeping muted chats archived", () => {
   it("leaves muted chats where they are while it is off", async () => {
     show(designChats());
@@ -1126,7 +1127,7 @@ describe("keeping muted chats archived", () => {
     setKeepMutedArchived(true);
     show(designChats());
     await waitFor(() => expect(titles()).not.toContain(chatId(4)));
-    expect(backend.calls("setGroupArchived")).toEqual([[expect.any(String), chatId(4), true]]);
+    expect(backend.calls("setGroupArchived")).toEqual([]);
     expect(titles()).toContain(chatId(2));
 
     await openMenu(2);
@@ -1141,12 +1142,11 @@ describe("keeping muted chats archived", () => {
   it("archives it again when it is brought back while still muted", async () => {
     setKeepMutedArchived(true);
     show(designChats());
-    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(1));
+    await waitFor(() => expect(titles()).not.toContain(chatId(4)));
     press("list-filter-archived");
     fireEvent.contextMenu(await row(4));
     press("action-unarchive");
-    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(3));
-    expect(backend.calls("setGroupArchived")[2]).toEqual([expect.any(String), chatId(4), true]);
+    await waitFor(() => expect(backend.calls("setGroupArchived")).toEqual([[expect.any(String), chatId(4), false]]));
     expect(await row(4)).toBeTruthy();
   });
 
@@ -1160,6 +1160,6 @@ describe("keeping muted chats archived", () => {
     press("mute-oneHour");
     await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
     expect(titles()).toContain(chatId(2));
-    expect(backend.calls("setGroupArchived")).toHaveLength(1);
+    expect(backend.calls("setGroupArchived")).toEqual([]);
   });
 });

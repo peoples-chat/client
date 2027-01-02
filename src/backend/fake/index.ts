@@ -17,6 +17,7 @@ import type {
 } from "../backend";
 import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
+import { untouched } from "./areas/settings";
 import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl, fakeGif } from "./attachments";
 import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
@@ -192,7 +193,15 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
-  const kept: FakeContext["kept"] = { erasing: false, originals: new Map(), names: new Map(), namesChanged: [], hidden: new Map() };
+  const kept: FakeContext["kept"] = {
+    erasing: false,
+    originals: new Map(),
+    names: new Map(),
+    namesChanged: [],
+    hidden: new Map(),
+    settings: untouched,
+    settingsChanged: [],
+  };
   const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer, kept.names);
   const calling = createFakeCalls(
     subscriptions,

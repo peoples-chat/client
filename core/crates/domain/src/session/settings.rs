@@ -17,6 +17,7 @@ use std::{
 use pc_media::quality::MediaQuality;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use tokio::sync::watch;
 
 const FILE_NAME: &str = "settings.json";
 
@@ -50,6 +51,26 @@ pub struct DeviceSettings {
     pub wall_enabled: bool,
     /// The terms were agreed to, for every profile of this installation.
     pub accepted_terms: bool,
+}
+
+/// The settings changed: whoever follows them reads them again.
+#[derive(Clone)]
+pub struct SettingsChanges(watch::Sender<()>);
+
+impl Default for SettingsChanges {
+    fn default() -> Self {
+        Self(watch::channel(()).0)
+    }
+}
+
+impl SettingsChanges {
+    pub fn tell(&self) {
+        self.0.send_replace(());
+    }
+
+    pub fn follow(&self) -> watch::Receiver<()> {
+        self.0.subscribe()
+    }
 }
 
 /// How long the app may stay unlocked after it was left, in seconds.

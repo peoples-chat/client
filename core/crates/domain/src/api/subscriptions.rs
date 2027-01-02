@@ -4,7 +4,7 @@
 
 use marmot_app::account_id_hex_from_ref;
 
-use crate::{Core, error::CommandError, radio, scope::ScopeAccount};
+use crate::{Core, chats, error::CommandError, radio, scope::ScopeAccount};
 pub use crate::{ipc::U64Text, scope::AccountScopeInfo, subscriptions::OpenError};
 
 crate::api! { $ subscriptions as subscriptions_api;
@@ -57,6 +57,8 @@ pub async fn activate_account_scope(
         return Err(CommandError::AccountUnlinked { account_ref }.into());
     }
     let scope = session.activate(request, account).await?;
+    // Its muted chats are archived while the device asks for it, whatever is on screen.
+    chats::list::muted::start(core, &scope);
     // A radio paired on this computer is opened again as its account becomes active, without waiting (docs/radio.md).
     if ports.0.is_some() {
         let runtime = runtime.clone();

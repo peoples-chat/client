@@ -9,7 +9,6 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { userFacingError } from "../../i18n";
 import { toasts } from "../../ui";
-import { defaultTimerSeconds } from "../chats/preferences";
 import { useChatScope } from "../chats/useChats";
 import { profileNpub } from "../conversation/messages/bech32";
 import type { PersonLink } from "../lock/links";
@@ -23,7 +22,7 @@ import { createdDespite } from "./startChat";
 export async function joinWithInvite(commands: Commands, scopeId: string, npub: string, token: string): Promise<string> {
   let groupIdHex: string;
   try {
-    groupIdHex = await unwrap(commands.startDirectConversation(scopeId, npub, defaultTimerSeconds()));
+    groupIdHex = await unwrap(commands.startDirectConversation(scopeId, npub, null));
   } catch (error) {
     const created = createdDespite(error);
     if (created === null) throw error;
