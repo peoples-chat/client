@@ -7,6 +7,7 @@ mod offer;
 mod query;
 mod row;
 pub mod saying;
+pub mod search;
 mod window;
 
 pub use offer::{ChatAction, MuteDuration, RowOffer};

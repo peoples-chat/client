@@ -173,9 +173,15 @@ export const commands = {
 	returnChatListWindowToTop: (subId: U64Text, sequence: U64Text, options?: InvokeOptions) => typedError<U64Text, CommandError>(__TAURI_INVOKE("return_chat_list_window_to_top", { subId, sequence }, options)),
 	/**
 	 *  Every chat a query matches, in the order of the list, also those outside any window: for select-all and for searching
-	 *  in messages. Fails with `ChatPresentationNotReady` rather than answer with a part; ask again then.
+	 *  in messages. While MDK still prepares the list it is read again, for about 16 seconds; then it fails with
+	 *  `ChatPresentationNotReady` rather than answer with a part.
 	 */
 	chatListIds: (scopeId: U64Text, query: ChatListViewQuery, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("chat_list_ids", { scopeId, query }, options)),
+	/**
+	 *  What `text` finds in the list, by the chats' names and descriptions, their people's names and their messages: the
+	 *  windows to open of the chats and of the groups that were left. Nothing for blank text.
+	 */
+	searchChats: (scopeId: U64Text, text: string, options?: InvokeOptions) => typedError<ChatSearchFound_Serialize, OpenError>(__TAURI_INVOKE("search_chats", { scopeId, text }, options)),
 	/**  Those of `groupIds` that still match, in their order and once each. Call it right before acting on several chats. */
 	revalidateChatListIds: (scopeId: U64Text, query: ChatListViewQuery, groupIds: string[], options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("revalidate_chat_list_ids", { scopeId, query, groupIds }, options)),
 	/**  One chat as the list draws it, in whichever view it is. None when the account has no such chat. */
@@ -3569,6 +3575,34 @@ export type ChatReachView_Serialize = {
 	reach: Reach,
 	/**  When the chat is `unreachable` and direct: why radio can't carry its messages. */
 	radioIssue: RadioIssue | null,
+};
+
+/**
+ *  What a search found: the windows to open, of the chats and of the groups that were left among them. None when
+ *  nothing of that kind matched.
+ */
+export type ChatSearchFound = ChatSearchFound_Serialize | ChatSearchFound_Deserialize;
+
+/**
+ *  What a search found: the windows to open, of the chats and of the groups that were left among them. None when
+ *  nothing of that kind matched.
+ */
+export type ChatSearchFound_Deserialize = {
+	chats?: ChatListViewQuery | null,
+	left?: ChatListViewQuery | null,
+	/**  More matched than the windows show. */
+	truncated: boolean,
+};
+
+/**
+ *  What a search found: the windows to open, of the chats and of the groups that were left among them. None when
+ *  nothing of that kind matched.
+ */
+export type ChatSearchFound_Serialize = {
+	chats: ChatListViewQuery | null,
+	left: ChatListViewQuery | null,
+	/**  More matched than the windows show. */
+	truncated: boolean,
 };
 
 /**  Where the next page of chats starts. */

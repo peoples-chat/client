@@ -5,7 +5,9 @@ import type {
   ChatListAnchorOutcome,
   ChatListPageDirection,
   ChatListRow,
+  ChatListView,
   ChatListViewQuery,
+  ChatSearchFound,
   ChatListWindowUpdate,
   ChatNotificationSettings,
   CommandError,
@@ -70,6 +72,23 @@ const muteLengths: Record<MuteDuration, number | null> = {
   oneWeek: 7 * 24 * HOUR,
   indefinitely: null,
 };
+
+/** The core's limits on a search (chats/list/search.rs). */
+const MAX_SHOWN_MATCHES = 500;
+const MAX_SEARCH_BYTES = 512;
+
+/** The text cut to at most `limit` bytes of UTF-8, never inside a grapheme. */
+function truncated(text: string, limit: number): string {
+  const encoder = new TextEncoder();
+  let result = "";
+  let bytes = 0;
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    bytes += encoder.encode(segment).length;
+    if (bytes > limit) break;
+    result += segment;
+  }
+  return result;
+}
 
 export const chats = ((context: FakeContext) => {
   const { subscriptions, runtime, groups, conversations, seedChats, safety } = context;
@@ -406,6 +425,32 @@ export const chats = ((context: FakeContext) => {
 
     async chatListIds(scopeId: string, asked: ChatListViewQuery) {
       return query(scopeId, asked, (accountIdHex) => ok(found(accountIdHex, asked).map(({ row }) => row.groupIdHex)));
+    },
+
+    /** As the core's `search_chats` (chats/list/search.rs): the chats and the left groups the text finds. */
+    async searchChats(scopeId: string, text: string): Promise<OpenCommandResult<ChatSearchFound>> {
+      const needle = truncated(text.trim(), MAX_SEARCH_BYTES);
+      if (needle === "") return ok({ chats: null, left: null, truncated: false });
+      const commands = context.commands();
+      const search = (view: ChatListView) =>
+        commands.chatListIds(scopeId, {
+          view,
+          filter: [
+            { type: "any", children: [1, 2] },
+            { type: "text", text: needle },
+            { type: "messageText", text: needle },
+          ],
+        });
+      const [chats, left] = await Promise.all([search("chats"), search("left")]);
+      if (chats.status !== "ok") return chats;
+      if (left.status !== "ok") return left;
+      const shown = (ids: string[], view: ChatListView): ChatListViewQuery | null =>
+        ids.length === 0 ? null : { view, filter: [{ type: "groupIds", groupIds: ids.slice(0, MAX_SHOWN_MATCHES) }] };
+      return ok({
+        chats: shown(chats.data, "chats"),
+        left: shown(left.data, "left"),
+        truncated: chats.data.length + left.data.length > MAX_SHOWN_MATCHES,
+      });
     },
 
     async revalidateChatListIds(scopeId: string, asked: ChatListViewQuery, groupIds: string[]) {

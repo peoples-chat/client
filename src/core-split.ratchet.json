@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 19490,
+  "fakeLines": 19535,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -417,14 +417,6 @@
     [
       "src/backend/chatList.ts",
       "PAGE_ROWS"
-    ],
-    [
-      "src/backend/chatListQuery.ts",
-      "MAX_SHOWN_MATCHES"
-    ],
-    [
-      "src/backend/chatListQuery.ts",
-      "MAX_SEARCH_BYTES"
     ],
     [
       "src/backend/chatListQuery.ts",

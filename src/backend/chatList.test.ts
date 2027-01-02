@@ -5,7 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { ChatListViewQuery, ChatListWindowUpdate, Commands, OpenError, PresentedChatRow } from "./backend";
 import { applyChatListUpdate, type ChatListState, followChatList } from "./chatList";
-import { searchQuery, unfilteredQuery } from "./chatListQuery";
+import { unfilteredQuery } from "./chatListQuery";
 import { createFakeBackend, type FakeBackend, fail, fakePeople, ok } from "./fake";
 import { createTauriBackend } from "./tauri";
 
@@ -264,8 +264,10 @@ describe("the fake's windows, as MDK's", () => {
   });
 
   it("refuse a search in messages, which the ids take", async () => {
-    const query = searchQuery("friday", "chats");
-    if (!query) throw new Error("no query");
+    const query: ChatListViewQuery = {
+      view: "chats",
+      filter: [{ type: "any", children: [1, 2] }, { type: "text", text: "friday" }, { type: "messageText", text: "friday" }],
+    };
     expect(await open(query)).toEqual(fail({ code: "InvalidChatListQuery", reason: "messageTextInWindow" }));
     const { backend, scopeId } = await signedIn();
     const ids = await data(backend.commands.chatListIds(scopeId, query));
@@ -302,6 +304,20 @@ describe("the fake's windows, as MDK's", () => {
 });
 
 describe("the fake's chats", () => {
+  it("are found by the text, in the chats and among the groups the user left, as by the core", async () => {
+    const { backend, scopeId } = await signedIn();
+    const { commands } = backend;
+    const club = await idOf(backend, scopeId, "Book club");
+    expect(await data(commands.searchChats(scopeId, "  friday "))).toEqual({
+      chats: { view: "chats", filter: [{ type: "groupIds", groupIds: [club] }] },
+      left: null,
+      truncated: false,
+    });
+    const nothing = { chats: null, left: null, truncated: false };
+    expect(await data(commands.searchChats(scopeId, " \n"))).toEqual(nothing);
+    expect(await data(commands.searchChats(scopeId, "é".repeat(600)))).toEqual(nothing);
+  });
+
   it("are pinned on top, in an order the user can change", async () => {
     const { backend, scopeId } = await signedIn();
     const { commands } = backend;

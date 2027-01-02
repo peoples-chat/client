@@ -15,9 +15,10 @@ use crate::{
     api::{groups, messages},
     chats::{
         list::{
-            ChatListDiff,
+            ChatListDiff, ChatListView,
             notes::{self, Settled, is_note_to_self},
             saying::RowNames,
+            search::{search_query, until_ready},
         },
         people::nicknames::{self, Renaming, WindowNames},
     },
@@ -35,6 +36,7 @@ pub use crate::{
     chats::list::{
         ChatListPageDirection, ChatListRow, ChatListViewQuery, ChatListWindowUpdate,
         ChatNotificationSettings, ChatPinState, MuteDuration, PresentedChatRow,
+        search::ChatSearchFound,
     },
     error::CommandError,
     ipc::U64Text,
@@ -59,8 +61,13 @@ crate::api! { $ chats as chats_api;
     async fn return_chat_list_window_to_top(core, sub_id: U64Text, sequence: U64Text) -> Result<U64Text, CommandError>;
 
     /// Every chat a query matches, in the order of the list, also those outside any window: for select-all and for searching
-    /// in messages. Fails with `ChatPresentationNotReady` rather than answer with a part; ask again then.
+    /// in messages. While MDK still prepares the list it is read again, for about 16 seconds; then it fails with
+    /// `ChatPresentationNotReady` rather than answer with a part.
     async fn chat_list_ids(core, scope_id: U64Text, query: ChatListViewQuery) -> Result<Vec<String>, OpenError>;
+
+    /// What `text` finds in the list, by the chats' names and descriptions, their people's names and their messages: the
+    /// windows to open of the chats and of the groups that were left. Nothing for blank text.
+    async fn search_chats(core, scope_id: U64Text, text: String) -> Result<ChatSearchFound, OpenError>;
 
     /// Those of `groupIds` that still match, in their order and once each. Call it right before acting on several chats.
     async fn revalidate_chat_list_ids(core, scope_id: U64Text, query: ChatListViewQuery, group_ids: Vec<String>)
@@ -202,6 +209,32 @@ pub async fn return_chat_list_window_to_top(
 }
 
 pub async fn chat_list_ids(
+    core: &Core,
+    scope_id: U64Text,
+    query: ChatListViewQuery,
+) -> Result<Vec<String>, OpenError> {
+    until_ready(|| read_chat_list_ids(core, scope_id, query.clone())).await
+}
+
+pub async fn search_chats(
+    core: &Core,
+    scope_id: U64Text,
+    text: String,
+) -> Result<ChatSearchFound, OpenError> {
+    let (Some(chats), Some(left)) = (
+        search_query(&text, ChatListView::Chats),
+        search_query(&text, ChatListView::Left),
+    ) else {
+        return Ok(ChatSearchFound::NOTHING);
+    };
+    let (chats, left) = tokio::try_join!(
+        chat_list_ids(core, scope_id, chats),
+        chat_list_ids(core, scope_id, left)
+    )?;
+    Ok(ChatSearchFound::of(chats, left))
+}
+
+async fn read_chat_list_ids(
     core: &Core,
     scope_id: U64Text,
     query: ChatListViewQuery,
