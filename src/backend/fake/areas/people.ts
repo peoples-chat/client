@@ -27,6 +27,7 @@ import { npubOf } from "../../../features/conversation/messages/bech32";
 import { personName } from "../../../features/chats/text";
 
 const invalidIdentity = fail({ code: "InvalidIdentity", details: "invalid Nostr public key" });
+const same = (a: PersonProfile, b: PersonProfile) => JSON.stringify(a) === JSON.stringify(b);
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idle: FollowAvailabilityRefreshStatus = {
   operationId: null,
@@ -50,7 +51,7 @@ export function nameGiven(names: FakeContext["kept"]["names"], owner: string, co
   else names.delete(owner);
 }
 
-export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext) => {
+export const people = (({ accounts, runtime, subscriptions, kept, commands }: FakeContext) => {
   const profiles = seedProfiles();
   const follows = new Map<string, Set<string>>();
   const refreshes = new Map<string, FollowAvailabilityRefreshStatus>();
@@ -353,6 +354,51 @@ export const people = (({ accounts, runtime, subscriptions, kept }: FakeContext)
     refreshProfile: async (memberRef: string): Promise<OpenCommandResult<PersonProfile>> => {
       const person = findPerson(memberRef);
       return person ? whileOpen(false, () => ok(personProfile(person))) : invalidIdentity;
+    },
+
+    /** As the core's `open_person`: what is known at once, then what the relays have, once. */
+    async openPerson(memberRef: string, channel: ChannelId) {
+      const known = await commands().personProfile(memberRef);
+      if (known.status !== "ok") return known;
+      let open = true;
+      const opened = subscriptions.openSubscription(null, channel, known.data, 1, () => (open = false));
+      if (opened.status !== "ok") return opened;
+      void commands()
+        .refreshProfile(memberRef)
+        .then(
+          (fetched) => {
+            if (!open || fetched.status !== "ok" || same(fetched.data, known.data)) return;
+            subscriptions.sendUpdate(opened.data.subId, fetched.data);
+          },
+          () => {},
+        );
+      return opened;
+    },
+
+    /** As the core's `open_people`: each once, in their order; then those without a name fetched one after the other. */
+    async openPeople(memberRefs: string[], channel: ChannelId) {
+      const people: PersonProfile[] = [];
+      for (const memberRef of memberRefs) {
+        const known = await commands().personProfile(memberRef);
+        if (known.status !== "ok" || people.some((person) => person.accountIdHex === known.data.accountIdHex)) continue;
+        people.push(known.data);
+      }
+      let open = true;
+      const opened = subscriptions.openSubscription(null, channel, [...people], 1, () => (open = false));
+      if (opened.status !== "ok") return opened;
+      void (async () => {
+        for (const [at, person] of [...people.entries()]) {
+          if (!open) return;
+          if (person.displayName !== null) continue;
+          const fetched = await commands()
+            .refreshProfile(person.accountIdHex)
+            .catch(() => null);
+          if (!open || fetched?.status !== "ok" || same(fetched.data, person)) continue;
+          people[at] = fetched.data;
+          subscriptions.sendUpdate(opened.data.subId, [...people]);
+        }
+      })();
+      return opened;
     },
 
     randomProfilePseudonym: async () => "Quiet Heron",

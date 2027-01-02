@@ -218,7 +218,9 @@ describe("the people", () => {
     );
     show({ overrides: { contacts: async () => ok(many.map((person) => ({ person, followed: false }))) } });
     await open();
-    await waitFor(() => expect(new Set(backend.calls("refreshProfile").map(([npub]) => npub)).size).toBe(24));
+    // The core fetches those of them it has no name for (`openPeople`).
+    const first = many.slice(0, 24).map(({ npub }) => npub);
+    await waitFor(() => expect(backend.calls("openPeople").at(-1)?.[0]).toEqual(first));
   });
 });
 

@@ -1307,6 +1307,13 @@ export const commands = {
 	cachedIdentities: (accountIdsHex: string[], options?: InvokeOptions) => typedError<CachedIdentity_Serialize[], OpenError>(__TAURI_INVOKE("cached_identities", { accountIdsHex }, options)),
 	/**  Fetches somebody's profile, also from the active account's relays, and answers with what is known then. */
 	refreshProfile: (memberRef: string, options?: InvokeOptions) => typedError<PersonProfile_Serialize, OpenError>(__TAURI_INVOKE("refresh_profile", { memberRef }, options)),
+	/**  What a profile's screen shows of somebody: what this device knows at once, then what the relays have, once. */
+	openPerson: (memberRef: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PersonProfile_Serialize>, OpenError>(__TAURI_INVOKE("open_person", { memberRef, channel }, options)),
+	/**
+	 *  What a list shows of some people: what this device knows of each at once, once each in their order, without a
+	 *  reference that names nobody; then, one after the other, what the relays have of those it has no name for.
+	 */
+	openPeople: (memberRefs: string[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PersonProfile_Serialize[]>, OpenError>(__TAURI_INVOKE("open_people", { memberRefs, channel }, options)),
 	/**  A made-up name for a new profile. */
 	randomProfilePseudonym: (options?: InvokeOptions) => __TAURI_INVOKE<string>("random_profile_pseudonym", undefined, options),
 	/**
