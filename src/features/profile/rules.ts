@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Shared/DeepLink.swift (url, on our web address),
 // whitenoise-ios/whitenoise-ios/Settings/ProfileEditDraftSnapshot.swift (whether the form changed),
-// Settings/ProfileEditViewModel.swift (SaveFailure), Profile/ProfileIdentityHeader.swift (how an address is shortened)
-// and Profile/ProfileFollowModel.swift (canFollow). The form's rules are the core's (identity/profile_form.rs).
+// Settings/ProfileEditViewModel.swift (SaveFailure) and Profile/ProfileIdentityHeader.swift (how an address is
+// shortened). The form's rules are the core's (identity/profile_form.rs), and so is whether somebody can be followed.
 import { commandErrorOf, type ProfileDraft } from "../../backend/backend";
 import { webHost } from "../lock/links";
 
@@ -15,11 +15,6 @@ export const shortAddress = (address: string) =>
  * not made.
  */
 export const profileLink = (npub: string) => `https://${webHost}/${encodeURIComponent(npub)}`;
-
-export function canFollow(accountIdHex: string, localAccountIds: readonly string[]): boolean {
-  if (!/^[0-9a-f]{64}$/i.test(accountIdHex)) return false;
-  return !localAccountIds.some((id) => id.toLowerCase() === accountIdHex.toLowerCase());
-}
 
 /** The form before the profile is read. */
 export const emptyDraft: ProfileDraft = { displayName: "", about: "", picture: "", nip05: "", banner: null, lud16: null };

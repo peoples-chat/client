@@ -26,7 +26,7 @@ pub use search::{MatchQuality, MatchedField, UserSearchResult, UserSearchState};
 pub use types::{
     CachedIdentity, FollowAvailability, FollowAvailabilityPage, FollowAvailabilityRefreshPhase,
     FollowAvailabilityRefreshStatus, FollowAvailabilitySource, FollowAvailabilityState,
-    PersonProfile,
+    FollowState, PersonProfile,
 };
 
 pub use address::image_url;

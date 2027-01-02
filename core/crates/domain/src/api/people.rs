@@ -41,8 +41,8 @@ pub use crate::{
     },
     people::{
         CachedIdentity, Contact, FollowAvailabilityPage, FollowAvailabilityRefreshStatus,
-        GroupsWithPerson, KnownPerson, Nip05Verification, PersonProfile, RecipientResolution,
-        UserSearchResult, UserSearchState,
+        FollowState, GroupsWithPerson, KnownPerson, Nip05Verification, PersonProfile,
+        RecipientResolution, UserSearchResult, UserSearchState,
     },
     session::settings::SettingsError,
     subscriptions::{OpenError, OpenedSubscription},
@@ -155,6 +155,10 @@ crate::api! { $ people as people_api;
 
     /// Whether the account follows somebody, as last known here.
     async fn is_following(core, scope_id: U64Text, member_ref: String) -> Result<bool, OpenError>;
+
+    /// The same for a profile's Follow, which one of this device's own accounts does not offer: they are not asked
+    /// about.
+    async fn follow_state(core, scope_id: U64Text, member_ref: String) -> Result<FollowState, OpenError>;
 
     /// Follows somebody, and answers with everybody the account follows now. `FollowListUnavailable`: nothing was changed,
     /// and it may be tried again.
@@ -270,7 +274,8 @@ pub async fn open_people_picker(
     let effects = Arc::new(PickerEffects {
         core: core.clone(),
         scope_id,
-        owner: owner.clone(),
+        owner: owner.to_lowercase(),
+        own: core.accounts().listed_ids().await,
     });
     let picking = Picking {
         owner,
@@ -301,6 +306,8 @@ struct PickerEffects {
     core: Core,
     scope_id: U64Text,
     owner: String,
+    /// This device's accounts, which have no nickname here.
+    own: Vec<String>,
 }
 
 impl picker::Effects for PickerEffects {
@@ -329,7 +336,8 @@ impl picker::Effects for PickerEffects {
     }
 
     fn nicknames(&self) -> BTreeMap<String, String> {
-        nicknames::snapshot_of(self.core.runtime()).given_by(&self.owner)
+        let mut book = nicknames::snapshot_of(self.core.runtime()).book(&self.own);
+        book.remove(&self.owner).unwrap_or_default()
     }
 }
 
@@ -635,6 +643,25 @@ pub async fn is_following(
         move |runtime, account| runtime.is_following(account, &person.account_id_hex),
     )
     .await
+}
+
+pub async fn follow_state(
+    core: &Core,
+    scope_id: U64Text,
+    member_ref: String,
+) -> Result<FollowState, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let own = core.accounts().listed_ids().await;
+    if own
+        .iter()
+        .any(|id| id.eq_ignore_ascii_case(&person.account_id_hex))
+    {
+        return Ok(FollowState::Own);
+    }
+    Ok(match is_following(core, scope_id, member_ref).await? {
+        true => FollowState::Following,
+        false => FollowState::NotFollowing,
+    })
 }
 
 pub async fn follow_user(

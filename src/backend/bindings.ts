@@ -1367,6 +1367,11 @@ export const commands = {
 	/**  Whether the account follows somebody, as last known here. */
 	isFollowing: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("is_following", { scopeId, memberRef }, options)),
 	/**
+	 *  The same for a profile's Follow, which one of this device's own accounts does not offer: they are not asked
+	 *  about.
+	 */
+	followState: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<FollowState, OpenError>(__TAURI_INVOKE("follow_state", { scopeId, memberRef }, options)),
+	/**
 	 *  Follows somebody, and answers with everybody the account follows now. `FollowListUnavailable`: nothing was changed,
 	 *  and it may be tried again.
 	 */
@@ -5533,6 +5538,11 @@ export type FollowAvailability_Serialize = {
 	keyPackageEventId: string | null,
 	source: FollowAvailabilitySource,
 };
+
+/**  Whether the account follows somebody. */
+export type FollowState = 
+/**  One of this device's own accounts: it is not followed from here. */
+"own" | "following" | "notFollowing";
 
 /**  How a forward went: the chats that have everything, and those that do not, each in the order they were given. */
 export type ForwardResult = {

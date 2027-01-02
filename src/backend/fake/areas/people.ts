@@ -6,6 +6,7 @@ import type {
   ChannelId,
   CommandResult,
   FollowAvailabilityRefreshStatus,
+  FollowState,
   GroupsWithPerson,
   KnownPerson,
   MemberRef,
@@ -519,6 +520,14 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
       const person = findPerson(memberRef);
       if (!person) return invalidIdentity;
       return inScope(scopeId, false, (accountIdHex) => ok(followsOf(accountIdHex).has(person.accountIdHex)));
+    },
+
+    /** As the core's `follow_state`: one of this device's own accounts is not asked about. */
+    async followState(scopeId: string, memberRef: string): Promise<OpenCommandResult<FollowState>> {
+      const person = findPerson(memberRef) ?? accounts.find(memberRef);
+      if (person && ownIds().includes(person.accountIdHex.toLowerCase())) return ok("own");
+      const following = await commands().isFollowing(scopeId, memberRef);
+      return following.status === "ok" ? ok(following.data ? "following" : "notFollowing") : following;
     },
 
     followUser: async (scopeId: string, memberRef: string) => changeFollow(scopeId, memberRef, true),

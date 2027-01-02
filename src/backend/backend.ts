@@ -387,6 +387,7 @@ export type {
   Shield,
   PersonProfile_Serialize as PersonProfile,
   Contact_Serialize as Contact,
+  FollowState,
   PeoplePicker_Serialize as PeoplePicker,
   PickedPerson_Serialize as PickedPerson,
   PickerMode,

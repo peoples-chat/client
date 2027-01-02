@@ -466,6 +466,16 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
     let following = |person: &str| is_following(kit.core(), kit.scope(), person.to_owned());
     assert_eq!(following(STRANGER).await, Ok(false));
     assert_eq!(code(following("nobody").await), "InvalidIdentity");
+    let state = |person: String| follow_state(kit.core(), kit.scope(), person);
+    assert_eq!(
+        state(STRANGER.to_owned()).await,
+        Ok(FollowState::NotFollowing)
+    );
+    // One of this device's own accounts, whatever the case of its id, as the page was last told which they are.
+    crate::api::accounts::list_accounts(kit.core())
+        .await
+        .expect("list");
+    assert_eq!(state(kit.me().to_uppercase()).await, Ok(FollowState::Own));
     let follow = || follow_user(kit.core(), kit.scope(), STRANGER.into());
     // The list another app of the account published.
     let other = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
@@ -485,6 +495,7 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
         Ok(vec![STRANGER.to_owned(), other.to_owned()])
     );
     assert_eq!(following(STRANGER).await, Ok(true));
+    assert_eq!(state(STRANGER.to_owned()).await, Ok(FollowState::Following));
     let left = unfollow_user(kit.core(), kit.scope(), STRANGER.into());
     assert_eq!(left.await, Ok(vec![other.to_owned()]));
     assert_eq!(following(STRANGER).await, Ok(false));
