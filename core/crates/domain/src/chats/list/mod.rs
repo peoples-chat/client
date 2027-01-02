@@ -6,6 +6,7 @@ pub mod muted;
 pub mod notes;
 mod offer;
 mod query;
+pub mod real_chat;
 mod row;
 pub mod saying;
 pub mod search;

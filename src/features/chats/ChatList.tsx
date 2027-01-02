@@ -116,7 +116,6 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const shown: ChatFilter = collapsed || (filter === "radio" && !radio) ? "all" : filter;
   useListView(shown !== "all", () => setFilter("all"));
   useEffect(() => forgetOldFolders(), []);
-  // "Keep muted chats archived" (Chats and storage) is applied here, where the chats are shown.
   // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
   const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
   const { query: text, setQuery: setText } = messages.searching;

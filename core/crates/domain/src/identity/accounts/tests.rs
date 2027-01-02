@@ -802,6 +802,9 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
     hidden
         .hide(&alice, "c0ffee", &"ab".repeat(32))
         .expect("kept");
+    let backups = crate::backup::Backups::in_folder(fixture.app_data.path());
+    // One whose account is no longer listed, as above.
+    backups.real_chat(&"dd".repeat(32), 1).expect("kept");
     fixture.take_notices();
 
     let next = fixture
@@ -834,6 +837,8 @@ async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_st
         !hidden_file.exists(),
         "nor what anybody deleted for themselves"
     );
+    let backups_file = fixture.app_data.path().join(crate::backup::FILE_NAME);
+    assert!(!backups_file.exists(), "nor what is known of a backup");
     let records = std::fs::read_dir(root.join("accounts"))
         .map(|entries| entries.count())
         .unwrap_or(0);

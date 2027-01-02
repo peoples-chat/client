@@ -75,7 +75,7 @@ function LeaveSheet({
   const deleting = intent === "deleteProfile";
   const wiping = deleting || chats === "remove";
   // Said only of a key this device holds, which it knows no backup of (#410); a signer app holds the other kind.
-  const unbackedKey = account.localSigning && backup.backedUp === undefined;
+  const unbackedKey = account.localSigning && backup?.backedUp === null;
   const allowed = canExit({ wiping, input, name, busy });
   const title = t(deleting ? "accountSettings.delete-profile" : "accountSettings.sign-out");
   const [before = "", after = ""] = t("accountSettings.type-to-confirm", { name: placeholder }).split(placeholder);

@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 19625,
+  "fakeLines": 19806,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -350,7 +350,6 @@
       "src/features/notifications/question.ts",
       "src/features/onboarding/bringPeopleStep.ts",
       "src/features/radio/settingsCheck.ts",
-      "src/features/settings/account/backup.ts",
       "src/features/settings/account/exit.ts"
     ],
     "domainKeys": [
@@ -359,7 +358,6 @@
       "invites.sentOwed",
       "notifications.questionOwed",
       "notifications.offCardSeen",
-      "profile.backup",
       "onboarding.bringPeople",
       "peoples.radio.country",
       "peoples.radio.settings-seen"
@@ -486,6 +484,9 @@
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/conversation/link_previews/settings.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/identity/backup.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/identity/accounts/mod.rs": {

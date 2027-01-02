@@ -21,6 +21,7 @@ import type { FakeRadioState } from "./areas/radio";
 import type { FakeShare } from "./areas/share";
 import type { FakeUpdatesState } from "./areas/updates";
 import type { FakeAttachmentState } from "./attachments";
+import type { FakeBackupFile } from "./backups";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
 import type { FakeDevicesState } from "./devices";
@@ -81,6 +82,8 @@ export interface FakeContext {
     /** The device's settings (areas/settings.ts), and what follows them. */
     settings: DeviceSettings;
     settingsChanged: (() => void)[];
+    /** What is known of each profile's backup (backups.ts). */
+    backups: FakeBackupFile;
   };
   /** The app lock's choices, whoever holds the device, and what the lock hears of: the scene, a change of its choices. */
   lockSettings: FakeLockSettings;

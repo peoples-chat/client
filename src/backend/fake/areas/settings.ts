@@ -2,6 +2,7 @@
 // The device's settings as the core keeps them (core/crates/domain/src/session/settings.rs), for as long as this fake
 // lives: the same defaults, the same refusal, and the same keys taken over from the web view's storage.
 import type { DeviceSettings } from "../../backend";
+import { importRecords } from "../backups";
 import type { FakeArea } from "../context";
 import { nameGiven } from "./people";
 import { type FakeLockSettings, fakeLockSettings, graces } from "./lock";
@@ -74,6 +75,9 @@ export const settings = ((context) => {
           if (typeof id === "string" && /^[0-9a-f]{64}$/i.test(id.trim())) hide(core.hidden, owner, group, id.trim());
         }
       }
+      // What is known of each profile's backup, which a profile that has a record here keeps (identity/backup.rs).
+      const backups = entries.find(({ key }) => key === "profile.backup");
+      if (backups) importRecords(core.backups, backups.value);
       keep(taken.reduce((settings, { key, value }) => ({ ...settings, ...imported[key]?.(value) }), core.settings));
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
@@ -86,7 +90,7 @@ export const settings = ((context) => {
       if (remembered) context.root.imported({ activeAccountRef: remembered.value });
       if (choosing) context.root.imported({ chooseProfile: true });
       const chosen = [remembered, choosing].flatMap((entry) => (entry ? [entry] : []));
-      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp, chosen);
+      const others = [names, hidden, backups].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp, chosen);
       return { status: "ok", data: [...taken, ...others].map(({ key }) => key) };
     },
   };

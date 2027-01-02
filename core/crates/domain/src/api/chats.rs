@@ -403,7 +403,7 @@ pub async fn presented_chat_list_row(
 
 /// Reads the members of the rows named "Note to self" (their ids and stored names) that are not known yet. What cannot
 /// be read now is read again with the next state.
-async fn settle_notes(
+pub(crate) async fn settle_notes(
     core: &Core,
     scope_id: U64Text,
     account_hex: &str,

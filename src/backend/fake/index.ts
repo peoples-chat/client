@@ -19,6 +19,7 @@ import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
 import { untouched } from "./areas/settings";
 import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl, fakeGif } from "./attachments";
+import { type FakeBackupFile, memoryBackups } from "./backups";
 import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
@@ -143,6 +144,7 @@ export function createFakeBackend(
     updatesOff = null,
     signUpJournal,
     sessionChoice,
+    backups = memoryBackups(),
   }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> & {
     /** The Photos picker of the app on a Mac (`fileDialog` set, `computer` macos): what it gives, and what it was asked. */
     macPhotos?: FakeShare;
@@ -154,6 +156,8 @@ export function createFakeBackend(
     signUpJournal?: FakeJournalFile;
     /** Where the remembered account is kept (root.ts); at first in memory. */
     sessionChoice?: FakeChoiceFile;
+    /** Where what is known of the backups is kept (backups.ts); at first in memory. */
+    backups?: FakeBackupFile;
   } = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
@@ -201,6 +205,7 @@ export function createFakeBackend(
     hidden: new Map(),
     settings: untouched,
     settingsChanged: [],
+    backups,
   };
   const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer, kept.names);
   const calling = createFakeCalls(

@@ -55,13 +55,14 @@ The page opens on the export, in place: no sheet and no choice of a kind of copy
 ## What the device remembers of a backup (#410)
 
 White Noise keeps no record of an export. peoples.chat keeps one per profile (by `accountIdHex`), on this device only, in the
-device's storage under `profile.backup`; it goes when the profile leaves the device (`forgetAccount`).
+core's `backups.json` beside MDK's folder; 0.1.16 kept it in the web view's storage under `profile.backup`, which the core
+takes over once. It goes when the profile leaves the device, and with an erase.
 
 - **Backed up**: how and when. A file counts once it was saved, or a phone's share target took it (`done` in
   `keyFileMessage`); a closed panel or sheet, no target or a failure do not. A QR code counts once it is shown. The latest one
   is kept.
-- **The first real chat**: when the chat list first saw a chat other than the note to self with a message sent or received
-  in it. The list looks for it only until it is recorded.
+- **The first real chat**: when the core first saw a chat other than the note to self with a message sent or received in
+  it, among the newest active and archived chats, while the profile is open. It looks for it only until it is recorded.
 - **Offered**: when the chat list showed its card.
 
 The row in Profile says one of these, the day in the app's language; the page says the same under its card:

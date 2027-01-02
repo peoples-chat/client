@@ -3,121 +3,71 @@
 // (whitenoise-ios/whitenoise-ios/Settings/IdentityView.swift). The chat list's card "Back up your profile" (#410, UI spec
 // U8; board 7.9.2): after the profile's first real chat (one besides the note to self with a message in it), once more a
 // week later, then only in Profile. Never once the profile is backed up, and never for a key this device does not hold.
+// When is the core's (identity/backup.rs, chats/list/real_chat.rs).
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
-import type { PresentedChatRow } from "../../backend/backend";
-import { followChatList } from "../../backend/chatList";
-import { unfilteredQuery } from "../../backend/chatListQuery";
+import type { BackupCard as Card } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
+import { useBackendEvent } from "../../backend/hooks";
 import { useT } from "../../i18n";
 import { Button, Icon } from "../../ui";
-import {
-  backupCardDue,
-  markOffered,
-  markRealChat,
-  OFFER_AGAIN_AFTER_MS,
-  useBackup,
-} from "../settings/account/backup";
+import { useBackup } from "../settings/account/backup";
 import { keysPageId, openSettingsPage, profilePageId } from "../settings/account/pageIds";
 import type { ChatScope } from "./scope";
 import "./backup.css";
 
-/** The newest chats are where a first message is: enough rows to look past a note and a few empty invitations. */
-const LOOKED_AT = 12;
+/** A list that stays open asks again at least this often, so a clock that jumped is caught up with. */
 const DAY_MS = 24 * 60 * 60 * 1000;
-const lookedAtViews = (["chats", "archived"] as const).map((view) => unfilteredQuery(view));
-
-/** Records the profile's first real chat once it is seen. Follows the list only while it is not recorded yet. */
-function useFirstRealChat(scope: ChatScope, known: boolean) {
-  const backend = useBackend();
-  const [rows, setRows] = useState<{ scopeId: string; rows: PresentedChatRow[] } | null>(null);
-
-  useEffect(() => {
-    if (known) return;
-    let seen: readonly PresentedChatRow[][] = lookedAtViews.map(() => []);
-    const windows = lookedAtViews.map((query, index) =>
-      followChatList(
-        backend,
-        scope.scopeId,
-        query,
-        {
-          onChange({ rows: now }) {
-            seen = seen.map((before, place) => (place === index ? now : before));
-            setRows({ scopeId: scope.scopeId, rows: seen.flat() });
-          },
-        },
-        LOOKED_AT,
-      ),
-    );
-    return () => {
-      for (const window of windows) window.stop();
-    };
-  }, [backend, scope.scopeId, known]);
-
-  const current = !known && rows?.scopeId === scope.scopeId ? rows.rows : [];
-  const withMessages = current.filter(({ row }) => row.lastMessage !== null);
-  const real = withMessages.some((chat) => !chat.noteToSelf);
-
-  useEffect(() => {
-    if (real) markRealChat(scope.accountIdHex);
-  }, [real, scope.accountIdHex]);
-}
 
 /**
- * Whether this device holds the profile's key, so that it can be backed up here. Asked only once the card would
- * otherwise be due: the list does not read the accounts for nothing.
+ * Whether the card is due for the list of `scope`, and what its buttons do. The core says when (`backupCard`); it is
+ * asked again when it tells of the profile, and when the week it waits is over.
  */
-function useHoldsKey(accountIdHex: string, ask: boolean): boolean {
+export function useBackupCard(scope: ChatScope) {
+  const { navigation } = useApp();
   const { commands } = useBackend();
-  const [holds, setHolds] = useState<{ accountIdHex: string; holds: boolean } | null>(null);
-  const known = holds?.accountIdHex === accountIdHex;
+  const backup = useBackup(scope.accountIdHex);
+  const [answer, setAnswer] = useState<{ scopeId: string; card: Card } | null>(null);
+  const [asked, setAsked] = useState(0);
+  // The card being shown stays until it is put away or the profile is backed up, though showing it counts as an offer.
+  const counted = useRef<string | null>(null);
+  const [shownIn, setShownIn] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
+
+  useBackendEvent("profileBackupChanged", ({ accountIdHex }) => {
+    if (accountIdHex.toLowerCase() === scope.accountIdHex.toLowerCase()) setAsked((count) => count + 1);
+  });
   useEffect(() => {
-    if (!ask || known) return;
     let current = true;
-    commands.listAccounts().then(
-      (answer) => {
-        if (!current || answer.status !== "ok") return;
-        const account = answer.data.accounts.find((it) => it.accountIdHex === accountIdHex);
-        setHolds({ accountIdHex, holds: account?.localSigning === true });
+    commands.backupCard(scope.scopeId).then(
+      (answered) => {
+        if (current && answered.status === "ok") setAnswer({ scopeId: scope.scopeId, card: answered.data });
       },
       () => {},
     );
     return () => {
       current = false;
     };
-  }, [commands, accountIdHex, ask, known]);
-  return known && holds.holds;
-}
+  }, [commands, scope.scopeId, asked]);
 
-/** Whether the card is due for the list of `scope`, and what its buttons do. */
-export function useBackupCard(scope: ChatScope) {
-  const { navigation } = useApp();
-  const record = useBackup(scope.accountIdHex);
-  useFirstRealChat(scope, record.realChatAt !== undefined || record.backedUp !== undefined);
-  const [now, setNow] = useState(() => Date.now());
-  // The card being shown stays until it is put away, though showing it counts as an offer.
-  const counted = useRef(false);
-  const [shownAt, setShownAt] = useState<number | null>(null);
-  const [closed, setClosed] = useState(false);
-  const offers = (record.offered ?? []).filter((at) => at !== shownAt);
-  const wanted = !closed && backupCardDue({ ...record, offered: offers }, now);
-  const due = useHoldsKey(scope.accountIdHex, wanted) && wanted;
+  const card = answer?.scopeId === scope.scopeId ? answer.card : null;
   // A list that stays open (a computer) offers it again when the week is over.
-  const again = offers.length === 1 && offers[0] !== undefined ? offers[0] + OFFER_AGAIN_AFTER_MS : null;
   useEffect(() => {
-    if (again === null || again <= now) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(again - now, DAY_MS));
+    const again = card?.againAtMs ?? null;
+    if (again === null) return;
+    const timer = setTimeout(() => setAsked((count) => count + 1), Math.min(Math.max(again - Date.now(), 0), DAY_MS));
     return () => clearTimeout(timer);
-  }, [again, now]);
+  }, [card]);
+
+  const stays = shownIn === scope.scopeId && backup !== null && backup.backedUp === null;
   return {
-    due,
+    due: !closed && (card?.due === true || stays),
     /** The card is on the screen: it counts as one of its two offers, once however often this is called. */
     shown() {
-      if (counted.current) return;
-      counted.current = true;
-      const at = Date.now();
-      setShownAt(at);
-      markOffered(scope.accountIdHex, at);
+      if (counted.current === scope.scopeId) return;
+      counted.current = scope.scopeId;
+      setShownIn(scope.scopeId);
+      commands.backupCardShown(scope.scopeId).catch(() => {});
     },
     dismiss: () => setClosed(true),
     backUp() {

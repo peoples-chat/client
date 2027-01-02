@@ -10,7 +10,7 @@ use tauri_specta::Event;
 use pc_domain::{
     chats::{groups, invites},
     conversation::mutations,
-    identity::{accounts, devices, linking},
+    identity::{accounts, backup, devices, linking},
     media,
     ports::{CoreEvent, EventSink},
     updates,
@@ -63,6 +63,7 @@ named! {
     groups::lifecycle::events::GroupNoticeRaised => "group-notice-raised",
     groups::lifecycle::events::GroupStateUpdated => "group-state-updated",
     invites::InviteJoined => "invite-joined",
+    backup::ProfileBackupChanged => "profile-backup-changed",
     linking::device::CodeLinkChanged => "code-link-changed",
     media::read::AttachmentPermissionChanged => "attachment-permission-changed",
     accounts::AccountsChanged => "accounts-changed",
@@ -111,6 +112,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::GroupNoticeRaised(payload) => tell(app, payload),
             CoreEvent::GroupStateUpdated(payload) => tell(app, payload),
             CoreEvent::InviteJoined(payload) => tell(app, payload),
+            CoreEvent::ProfileBackupChanged(payload) => tell(app, payload),
             CoreEvent::MessagesExpired(payload) => tell(app, payload),
             CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
             CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
@@ -188,6 +190,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 31);
+        assert_eq!(seen, 32);
     }
 }

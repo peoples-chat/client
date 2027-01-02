@@ -47,6 +47,18 @@ export const commands = {
 	exportEncryptedSecretKey: (accountRef: string, passphrase: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("export_encrypted_secret_key", { accountRef, passphrase }, options)),
 	/**  Follows the unread counts of every signed-in account. It belongs to no account, so it outlives a switch. */
 	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
+	/**  What this device knows of the profile's backup. `profileBackupChanged` tells when it changes. */
+	profileBackup: (accountIdHex: string, options?: InvokeOptions) => __TAURI_INVOKE<ProfileBackup_Serialize>("profile_backup", { accountIdHex }, options),
+	/**  The profile's protected copy was saved as a file or shown as a code, now. */
+	markProfileBackedUp: (accountIdHex: string, way: BackupWay, options?: InvokeOptions) => typedError<ProfileBackup_Serialize, SettingsError>(__TAURI_INVOKE("mark_profile_backed_up", { accountIdHex, way }, options)),
+	/**
+	 *  Whether the chat list of the scope offers the backup now (#410): after the profile's first real chat, once, and
+	 *  once more a week later; never once it is backed up, nor for a key this device does not hold. Asked again when
+	 *  `profileBackupChanged` tells of the profile, and at `againAtMs`.
+	 */
+	backupCard: (scopeId: U64Text, options?: InvokeOptions) => typedError<BackupCard_Serialize, OpenError>(__TAURI_INVOKE("backup_card", { scopeId }, options)),
+	/**  The chat list showed the card: one of its two offers. */
+	backupCardShown: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("backup_card_shown", { scopeId }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/**  The limits of what the user types. They do not change while the app runs. */
@@ -1732,6 +1744,7 @@ export const events = {
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
 	offlineChanged: makeEvent<OfflineChanged, OfflineChanged>("offline-changed"),
 	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
+	profileBackupChanged: makeEvent<ProfileBackupChanged, ProfileBackupChanged>("profile-backup-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	rootChanged: makeEvent<RootChanged_Serialize, RootChanged_Deserialize>("root-changed"),
@@ -2613,6 +2626,12 @@ export type AvatarAsset_Serialize = {
 
 export type AvatarAvailability = "missing" | "ready" | "stale" | "invalidated";
 
+/**  The last backup: how, and when. */
+export type BackedUp = {
+	way: BackupWay,
+	atMs: EpochMs,
+};
+
 /**  The background connection of this device. */
 export type BackgroundConnection = {
 	/**  Only Android has one. Elsewhere the rest is false. */
@@ -2646,6 +2665,23 @@ export type BackgroundErrorCode =
 /**  Android did not take the foreground service. */
 "foregroundServiceBlocked";
 
+/**  Whether the chat list offers the backup now, and when it will next, for a list that stays open. */
+export type BackupCard = BackupCard_Serialize | BackupCard_Deserialize;
+
+/**  Whether the chat list offers the backup now, and when it will next, for a list that stays open. */
+export type BackupCard_Deserialize = {
+	due: boolean,
+	/**  When it is offered again, while it waits the week after its first offer. */
+	againAtMs?: EpochMs | null,
+};
+
+/**  Whether the chat list offers the backup now, and when it will next, for a list that stays open. */
+export type BackupCard_Serialize = {
+	due: boolean,
+	/**  When it is offered again, while it waits the week after its first offer. */
+	againAtMs: EpochMs | null,
+};
+
 /**  Which backup a message came from. It does not prove who wrote the message. */
 export type BackupHistorySource = {
 	recoveryPublicKeyHex: string,
@@ -2653,6 +2689,13 @@ export type BackupHistorySource = {
 	headSha256Hex: string,
 	writtenAt: number,
 };
+
+/**  How the protected copy was made. */
+export type BackupWay = 
+/**  Saved as a file. */
+"file" | 
+/**  Shown as a code. */
+"code";
 
 /**  A radio's battery. */
 export type BatteryView = {
@@ -8981,6 +9024,26 @@ export type PreviewSender_Serialize =
 
 /**  What the profile's screen presses first. */
 export type ProfileAction = "save" | "retry";
+
+/**  What the profile's row and page say of its backup. */
+export type ProfileBackup = ProfileBackup_Serialize | ProfileBackup_Deserialize;
+
+/**  What the device knows of the profile's backup changed: its row, its page and the chat list's card ask again. */
+export type ProfileBackupChanged = {
+	accountIdHex: string,
+};
+
+/**  What the profile's row and page say of its backup. */
+export type ProfileBackup_Deserialize = {
+	/**  None yet. */
+	backedUp?: BackedUp | null,
+};
+
+/**  What the profile's row and page say of its backup. */
+export type ProfileBackup_Serialize = {
+	/**  None yet. */
+	backedUp: BackedUp | null,
+};
 
 /**  What the profile's screen explains, in order. */
 export type ProfileLine = "cannotContinue" | "interrupted" | "review" | "add" | 

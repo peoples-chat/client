@@ -1849,6 +1849,50 @@ mod tests {
         });
     }
 
+    /// What the device knows of a profile's backup is the core's to keep: what 0.1.16 kept in the web view is taken
+    /// over, a page reads it and tells of a backup, and it goes with the account.
+    #[test]
+    fn what_is_known_of_a_backup_is_kept_by_the_core_and_goes_with_the_account() {
+        crate::host::testing::runtime().block_on(async {
+            let world = World::make("new", Options::default())
+                .await
+                .expect("a world");
+            let me = &world.page;
+            let created = me
+                .ask("create_identity", json!({ "profile": null }))
+                .await
+                .expect("an account");
+            let id = created["account"]["accountIdHex"]
+                .as_str()
+                .expect("an id")
+                .to_owned();
+            let backup = || me.ask("profile_backup", json!({ "accountIdHex": id }));
+            assert_eq!(backup().await, Ok(json!({ "backedUp": null })));
+
+            let kept = json!({ id.clone(): { "backedUp": { "way": "code", "at": 1_800_000_000_000_i64 } } });
+            let entries = json!({ "entries": [{ "key": "profile.backup", "value": kept.to_string() }] });
+            assert_eq!(
+                me.ask("import_web_storage", entries).await,
+                Ok(json!(["profile.backup"]))
+            );
+            let code = json!({ "backedUp": { "way": "code", "atMs": 1_800_000_000_000_i64 } });
+            assert_eq!(backup().await, Ok(code));
+
+            let told = json!({ "accountIdHex": id, "way": "file" });
+            let answer = me.ask("mark_profile_backed_up", told).await.expect("told");
+            assert_eq!(answer["backedUp"]["way"], "file");
+            assert_eq!(backup().await, Ok(answer));
+
+            let removed = me
+                .ask("remove_account_locally", json!({ "accountRef": id }))
+                .await
+                .expect("removed");
+            assert_eq!(removed["removed"], true);
+            assert_eq!(backup().await, Ok(json!({ "backedUp": null })));
+            world.end().await;
+        });
+    }
+
     /// With "Always ask where to save" the save panel is asked for every file, and its user agrees to the name and the
     /// folder it offers. A computer that is no Mac does not count the changes of its clipboard.
     #[test]

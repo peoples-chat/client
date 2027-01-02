@@ -59,6 +59,8 @@ pub async fn activate_account_scope(
     let scope = session.activate(request, account).await?;
     // Its muted chats are archived while the device asks for it, whatever is on screen.
     chats::list::muted::start(core, &scope);
+    // Its first real chat is looked for until one is recorded: the chat list offers the backup after it.
+    chats::list::real_chat::start(core, &scope);
     // A radio paired on this computer is opened again as its account becomes active, without waiting (docs/radio.md).
     if ports.0.is_some() {
         let runtime = runtime.clone();

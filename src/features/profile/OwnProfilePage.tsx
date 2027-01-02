@@ -203,7 +203,7 @@ function AccountRows({ account }: { account: AccountItem }) {
         icon="key"
         label={t(account.localSigning ? "accountSettings.export-account-key" : "accountSettings.profile-key")}
         // Said only of a key this device holds: a signer app holds the other kind (#410: whether it was backed up).
-        subtitle={account.localSigning ? backupText(backup, t, locale) : undefined}
+        subtitle={account.localSigning && backup ? backupText(backup, t, locale) : undefined}
         chevron
         data-testid="profile-key"
         onClick={() => navigation.select(keysPageId, profilePageId)}

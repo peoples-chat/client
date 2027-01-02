@@ -18,6 +18,7 @@ import type {
   OpenError,
   PresentedChatRow,
 } from "../../backend";
+import { changeRecord, recordOf } from "../backups";
 import { type FakeChat, inListOrder, matches, noteToSelfName, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { applyChange } from "../groups";
@@ -98,6 +99,9 @@ const tabQueries: Record<ChatsTab, ChatListViewQuery> = {
 
 /** The muted chats among the active ones. */
 const mutedChats: ChatListViewQuery = { view: "chats", filter: [{ type: "condition", condition: "muted" }] };
+
+/** How many of the newest chats of each view a first real chat is looked for in (`chats/list/real_chat.rs`). */
+const LOOKED_AT = 12;
 
 /** A window of no chats. */
 const noChats: ChatListViewQuery = { view: "chats", filter: [{ type: "groupIds", groupIds: [] }] };
@@ -255,7 +259,25 @@ export const chats = ((context: FakeContext) => {
     subscriptions.sendUpdate(subId, { latest: () => sent(window) });
   }
 
+  /**
+   * As the core's `chats/list/real_chat.rs`: the profile's first real chat, a chat besides the note to self with a
+   * message in it among the newest active or archived ones, is recorded once, and told.
+   */
+  function lookForRealChat(accountIdHex: string) {
+    const { backups } = context.kept;
+    const record = recordOf(backups, accountIdHex);
+    if (record.realChatAt !== null || record.backedUp !== null) return;
+    const newest = (view: "chats" | "archived") => found(accountIdHex, { view, filter: [] }).slice(0, LOOKED_AT);
+    const real = [...newest("chats"), ...newest("archived")].some(
+      (chat) => chat.row.lastMessage !== null && !isNoteToSelf(accountIdHex, chat),
+    );
+    if (real && changeRecord(backups, accountIdHex, (known) => ({ ...known, realChatAt: Date.now() }))) {
+      context.emit("profileBackupChanged", { accountIdHex });
+    }
+  }
+
   function refresh(accountIdHex: string) {
+    lookForRealChat(accountIdHex);
     const open = new Set(subscriptions.openSubscriptions().map(({ subId }) => subId));
     for (const [subId, window] of windows) {
       if (!open.has(subId)) windows.delete(subId);
@@ -385,6 +407,8 @@ export const chats = ((context: FakeContext) => {
       };
       const opened = subscriptions.openSubscription(scopeId, channel, sent(window), WINDOW_IN_FLIGHT);
       if (opened.status === "ok") windows.set(opened.data.subId, window);
+      // The core looks from the moment the account is active; the fake, when its chats are first read.
+      lookForRealChat(accountIdHex);
       return opened;
     });
   }

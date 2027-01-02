@@ -3,6 +3,7 @@
 
 use crate::{
     accounts::{AccountRemoved, AccountScopeChanged, AccountsChanged},
+    backup::ProfileBackupChanged,
     calls::system::CallAudioChanged,
     devices::events::{DeviceUnlinked, DevicesChanged},
     groups::lifecycle::events::{GroupNoticeRaised, GroupStateUpdated},
@@ -40,6 +41,7 @@ pub enum CoreEvent {
     GroupNoticeRaised(GroupNoticeRaised),
     GroupStateUpdated(GroupStateUpdated),
     InviteJoined(InviteJoined),
+    ProfileBackupChanged(ProfileBackupChanged),
     MessagesExpired(MessagesExpired),
     AttachmentPermissionChanged(AttachmentPermissionChanged),
     UpdateStatusChanged(UpdateStatusChanged),

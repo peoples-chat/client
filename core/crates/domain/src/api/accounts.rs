@@ -2,12 +2,16 @@
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/account.rs (account lifecycle and keys)
 //! Accounts: list, create, sign in and out, wipe, export keys. See docs/accounts.md.
 
+use std::io;
+
 use zeroize::Zeroizing;
 
 use crate::{
     Core,
     accounts::{self, FollowingActive},
+    backup::{Backups, now_ms},
     error::CommandError,
+    ports::CoreEvent,
     radio::overlay::{Fed, Replay},
     session::settings::SettingsStore,
     subscriptions::Opening,
@@ -18,6 +22,9 @@ pub use crate::{
         RemovedAccount, SecretText, SignedInAccount, SignedOutAccount, UserProfile,
     },
     api::Sink,
+    backup::{BackedUp, BackupCard, BackupWay, ProfileBackup, ProfileBackupChanged},
+    ipc::U64Text,
+    session::settings::SettingsError,
     subscriptions::{OpenError, OpenedSubscription},
 };
 
@@ -71,6 +78,21 @@ crate::api! { $ accounts as accounts_api;
     /// Follows the unread counts of every signed-in account. It belongs to no account, so it outlives a switch.
     async fn open_account_attention(core, channel: Sink<AccountAttention>)
         -> Result<OpenedSubscription<AccountAttention>, OpenError>;
+
+    /// What this device knows of the profile's backup. `profileBackupChanged` tells when it changes.
+    async fn profile_backup(core, account_id_hex: String) -> ProfileBackup;
+
+    /// The profile's protected copy was saved as a file or shown as a code, now.
+    async fn mark_profile_backed_up(core, account_id_hex: String, way: BackupWay)
+        -> Result<ProfileBackup, SettingsError>;
+
+    /// Whether the chat list of the scope offers the backup now (#410): after the profile's first real chat, once, and
+    /// once more a week later; never once it is backed up, nor for a key this device does not hold. Asked again when
+    /// `profileBackupChanged` tells of the profile, and at `againAtMs`.
+    async fn backup_card(core, scope_id: U64Text) -> Result<BackupCard, OpenError>;
+
+    /// The chat list showed the card: one of its two offers.
+    async fn backup_card_shown(core, scope_id: U64Text) -> Result<(), OpenError>;
 }
 
 pub async fn list_accounts(core: &Core) -> Result<AccountList, OpenError> {
@@ -254,4 +276,81 @@ pub async fn open_account_attention(
             sink: channel,
         },
     )
+}
+
+/// Reads or writes what is known of the backups, off the thread that answers the page. Without a folder for it nothing
+/// is known, and nothing can be kept.
+async fn backups<T: Send + 'static>(
+    core: &Core,
+    work: impl FnOnce(Backups) -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    let nowhere = || io::Error::from(io::ErrorKind::NotFound);
+    let store = Backups::in_folder(core.runtime().host().app_data().ok_or_else(nowhere)?);
+    tokio::task::spawn_blocking(move || work(store))
+        .await
+        .map_err(io::Error::other)?
+}
+
+/// Tells the profile's row, page and card to ask again.
+fn backup_changed(core: &Core, account_id_hex: String) {
+    core.events()
+        .tell(CoreEvent::ProfileBackupChanged(ProfileBackupChanged {
+            account_id_hex,
+        }));
+}
+
+pub async fn profile_backup(core: &Core, account_id_hex: String) -> ProfileBackup {
+    let record = backups(core, move |store| Ok(store.of(&account_id_hex)));
+    record.await.unwrap_or_default().backup()
+}
+
+pub async fn mark_profile_backed_up(
+    core: &Core,
+    account_id_hex: String,
+    way: BackupWay,
+) -> Result<ProfileBackup, SettingsError> {
+    let account = account_id_hex.clone();
+    let at = now_ms();
+    let changed = backups(core, move |store| store.backed_up(&account, way, at)).await?;
+    if changed {
+        backup_changed(core, account_id_hex);
+    }
+    Ok(ProfileBackup {
+        backed_up: Some(BackedUp {
+            way,
+            at_ms: crate::chats::list::EpochMs(at),
+        }),
+    })
+}
+
+pub async fn backup_card(core: &Core, scope_id: U64Text) -> Result<BackupCard, OpenError> {
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account().account_id_hex.clone();
+    let reader = account.clone();
+    let record = backups(core, move |store| Ok(store.of(&reader)));
+    let record = record.await.unwrap_or_default();
+    let now = now_ms();
+    let card = record.card(true, now);
+    if !card.due && card.again_at_ms.is_none() {
+        return Ok(card);
+    }
+    // The accounts are read only when the card would otherwise be offered.
+    let list = core.accounts().list(core.runtime(), core.session()).await?;
+    let holds_key = list
+        .accounts
+        .iter()
+        .any(|item| item.account_id_hex == account && item.local_signing);
+    Ok(record.card(holds_key, now))
+}
+
+pub async fn backup_card_shown(core: &Core, scope_id: U64Text) -> Result<(), OpenError> {
+    let scope = core.session().scope(scope_id.into())?;
+    let account = scope.account().account_id_hex.clone();
+    let writer = account.clone();
+    let at = now_ms();
+    // Nothing to say when it cannot be written: the card is offered again next time, as before it was shown.
+    if let Ok(true) = backups(core, move |store| store.offered(&writer, at)).await {
+        backup_changed(core, account);
+    }
+    Ok(())
 }

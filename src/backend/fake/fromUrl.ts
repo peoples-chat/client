@@ -47,6 +47,7 @@ import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog,
 import type { FakePush } from "./areas/phone";
 import { fakeLibrary, fakeShare } from "./areas/share";
 import { setWallEnabled } from "../../features/wall/enabled";
+import { storedBackups } from "./backups";
 import { storedChoice } from "./root";
 import { storedJournal } from "./signUp";
 import { createFakeWall } from "./wall";
@@ -122,6 +123,7 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
       ...(typeof localStorage !== "undefined" && {
         signUpJournal: storedJournal(localStorage),
         sessionChoice: storedChoice(localStorage),
+        backups: storedBackups(localStorage),
       }),
     });
   if (isNew) backend.setAccounts([]);

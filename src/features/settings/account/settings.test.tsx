@@ -2,9 +2,9 @@
 // After whitenoise-ios: AccountExitPresentationTests, SignOutAndWipeTests, IdentityViewModel, AppDataErasureState.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../../app/App";
-import type { AccountItem, KeyFileOutcome } from "../../../backend/backend";
+import type { AccountItem, BackupWay, KeyFileOutcome } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { changeDeviceSettings, deviceSettings } from "../../../backend/deviceSettings";
 import {
@@ -23,8 +23,6 @@ import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
 import { createSignUp } from "../../onboarding/signUp";
 import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
-import { backupOf, markBackedUp, markRealChat } from "./backup";
-import { forgetAccount } from "./forget";
 import { settingsPages } from "./pages";
 
 const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær", "Sofie Lund", "Mikkel Østergaard"];
@@ -88,6 +86,15 @@ const paneBack = () => {
 };
 const type = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
 let shown: FakeBackend;
+
+/** The core was told of a backup made `at`. */
+async function backedUp(backend: FakeBackend, accountIdHex: string, way: BackupWay, at: number) {
+  vi.spyOn(Date, "now").mockReturnValueOnce(at);
+  await backend.commands.markProfileBackedUp(accountIdHex, way);
+}
+
+/** How the core knows the profile was backed up, if it was. */
+const backupOf = async (accountIdHex: string) => (await shown.commands.profileBackup(accountIdHex)).backedUp;
 /** The account the core remembers for the next start. */
 const activeRef = () => shown.sessionChoice.choice.activeAccountRef;
 
@@ -232,54 +239,56 @@ describe("the profile page", () => {
     await openSettings(1);
     const rows = within(screen.getByTestId("profile-account-rows"));
     expect(rows.getAllByRole("button").map((row) => row.dataset.testid)).toEqual(["profile-key", "sign-out"]);
-    expect(rows.getByTestId("profile-key").textContent).toBe(
-      "Back up your profileNot backed up yet. Your profile key is only on this device.",
+    await waitFor(() =>
+      expect(rows.getByTestId("profile-key").textContent).toBe(
+        "Back up your profileNot backed up yet. Your profile key is only on this device.",
+      ),
     );
     expect(screen.queryByTestId("delete-profile")).toBeNull();
   });
 
-  // #410 (UI spec U8): the row shows the backup's state, kept per profile on this device.
+  // #410 (UI spec U8): the row shows the backup's state, which the core keeps per profile on this device.
   it("shows the backup's state: none, saved as a file, shown as a code", async () => {
-    markBackedUp(id(1), "file", Date.UTC(2026, 11, 1, 12));
-    await openSettings(2);
-    const row = () => screen.getByTestId("profile-key").textContent;
+    const backend = createFakeBackend();
+    await backedUp(backend, id(1), "file", Date.UTC(2026, 11, 1, 12));
+    await openSettings(2, { backend });
+    const row = (text: string) => waitFor(() => expect(screen.getByTestId("profile-key").textContent).toBe(text));
     // Another profile's backup is not this one's.
-    expect(row()).toBe("Back up your profileNot backed up yet. Your profile key is only on this device.");
-    act(() => markBackedUp(id(0), "file", Date.UTC(2026, 11, 9, 12)));
-    expect(row()).toBe("Back up your profileBacked up on December 9, 2026, saved as a file.");
-    act(() => markBackedUp(id(0), "code", Date.UTC(2026, 11, 10, 12)));
-    expect(row()).toBe("Back up your profileBacked up on December 10, 2026, shown as a QR code.");
+    await row("Back up your profileNot backed up yet. Your profile key is only on this device.");
+    await act(() => backedUp(backend, id(0), "file", Date.UTC(2026, 11, 9, 12)));
+    await row("Back up your profileBacked up on December 9, 2026, saved as a file.");
+    await act(() => backedUp(backend, id(0), "code", Date.UTC(2026, 11, 10, 12)));
+    await row("Back up your profileBacked up on December 10, 2026, shown as a QR code.");
   });
 
   it("records a backup when the file is saved or the code shown, and not when the panel is closed", async () => {
     let outcome: KeyFileOutcome = { type: "cancelled" };
     const backend = createFakeBackend({ saveAccountKey: async () => ({ status: "ok" as const, data: outcome }) });
     await openKeys(1, { backend });
-    expect(screen.getByTestId("backup-state").textContent).toBe(
-      "Not backed up yet. Your profile key is only on this device.",
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-state").textContent).toBe(
+        "Not backed up yet. Your profile key is only on this device.",
+      ),
     );
     type("password", "a long enough password");
     press("save-key-file");
     await waitFor(() => expect(backend.calls("saveAccountKey")).toHaveLength(1));
     await waitFor(() => expect(screen.getByTestId("save-key-file").getAttribute("aria-busy")).toBeNull());
-    expect(backupOf(id(0)).backedUp).toBeUndefined();
+    expect(await backupOf(id(0))).toBeNull();
     outcome = { type: "saved", fileName: "peoples.chat profile key.txt" };
     type("password", "a long enough password");
     press("save-key-file");
-    await waitFor(() => expect(backupOf(id(0)).backedUp?.way).toBe("file"));
-    expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, saved as a file\.$/);
+    await waitFor(async () => expect((await backupOf(id(0)))?.way).toBe("file"));
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, saved as a file\.$/),
+    );
     type("password", "a long enough password");
     press("show-key-qr");
     await screen.findByTestId("exported");
-    expect(backupOf(id(0)).backedUp?.way).toBe("code");
-    expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, shown as a QR code\.$/);
-  });
-
-  it("forgets the backup when the profile leaves the device", () => {
-    markBackedUp(id(0), "file");
-    markRealChat(id(0));
-    forgetAccount({ label: "emil", accountIdHex: id(0) });
-    expect(backupOf(id(0))).toEqual({});
+    await waitFor(async () => expect((await backupOf(id(0)))?.way).toBe("code"));
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-state").textContent).toMatch(/^Backed up on .*, shown as a QR code\.$/),
+    );
   });
 
   it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {
@@ -1023,7 +1032,7 @@ describe("the keys", () => {
     expect(screen.queryByTestId("export-error")?.textContent ?? null).toBe(message);
     expect(screen.getByTestId("password")).toHaveProperty("value", "");
     // No backup either (#410).
-    expect(backupOf(id(0)).backedUp).toBeUndefined();
+    expect(await backupOf(id(0))).toBeNull();
   });
 
   it("say nothing more once a phone's share sheet took the file", async () => {
@@ -1034,7 +1043,7 @@ describe("the keys", () => {
     await waitFor(() => expect(screen.getByTestId("password")).toHaveProperty("value", ""));
     expect(screen.queryByTestId("export-error")).toBeNull();
     // A share target took it: that is a backup (#410).
-    expect(backupOf(id(0)).backedUp?.way).toBe("file");
+    await waitFor(async () => expect((await backupOf(id(0)))?.way).toBe("file"));
   });
 
   it("show the protected copy as a QR code a scanner reads", async () => {
@@ -1228,7 +1237,7 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
   it("warns when this device knows of no backup, and Back up first opens the backup", async () => {
     await openSettings(2);
     press("sign-out");
-    const warning = screen.getByTestId("backup-warning");
+    const warning = await screen.findByTestId("backup-warning");
     expect(warning.textContent).toContain("This profile isn’t backed up");
     expect(warning.textContent).toContain("Without a saved copy you can’t sign in to this profile again.");
     // The warning is there whichever way the chats go.
@@ -1244,10 +1253,13 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
   });
 
   it("has no warning once the profile is backed up, nor for a key that a signer app holds", async () => {
-    markBackedUp(id(0), "file", Date.parse("2026-12-01T12:00:00Z"));
-    await openSettings(2);
+    const backend = createFakeBackend();
+    await backedUp(backend, id(0), "file", Date.parse("2026-12-01T12:00:00Z"));
+    await openSettings(2, { backend });
     press("sign-out");
     expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    // Once the core answered.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(screen.queryByTestId("backup-warning")).toBeNull();
     cleanup();
 
@@ -1265,7 +1277,7 @@ describe("the sign-out sheet (UI spec U24, board 7.9.12)", () => {
     fireEvent.click(await screen.findByTestId("switcher-settings"));
     fireEvent.click(await screen.findByTestId("settings-advanced"));
     press("delete-profile");
-    expect(screen.getByTestId("backup-warning")).toBeTruthy();
+    expect(await screen.findByTestId("backup-warning")).toBeTruthy();
     press("back-up-first");
     expect(await screen.findByTestId("page-keys")).toBeTruthy();
     paneBack();

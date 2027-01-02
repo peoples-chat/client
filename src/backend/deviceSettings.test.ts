@@ -125,6 +125,8 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       // Which account was open, which the core's root remembers (session/root/).
       "marmot.activeAccountRef": "aa",
       "marmot.chooseProfileAfterSignOut": "true",
+      // What is known of a profile's backup, which the chat list's card asks the core about (identity/backup.rs).
+      "profile.backup": JSON.stringify({ aa: { backedUp: { way: "code", at: 1_800_000_000_000 }, offered: [3, "x"] } }),
       // The page's own.
       "appearance.theme": "dark",
     });
@@ -133,6 +135,7 @@ describe("what 0.1.16 kept in the web view's storage", () => {
     expect(await commands.nicknames()).toEqual({ aa: { bb: "Bestie" } });
     expect(signUpJournal.text).toBe(draft);
     expect(sessionChoice.choice).toEqual({ activeAccountRef: "aa", chooseProfile: true });
+    expect(await commands.profileBackup("aa")).toEqual({ backedUp: { way: "code", atMs: 1_800_000_000_000 } });
     expect(deviceSettings()).toEqual({
       callsEnabled: true,
       defaultTimerSeconds: 86_400,

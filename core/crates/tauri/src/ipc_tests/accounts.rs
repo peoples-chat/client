@@ -93,9 +93,20 @@ fn accounts_are_driven_by_commands() {
     let alice = home.create_account("alice").expect("create").account_id_hex;
     let bob = home.create_account("bob").expect("create").account_id_hex;
 
-    // The core. It tells nobody what happens: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
+    // The core. It tells nobody what happens, but for a change of a profile's backup: this app has no events. It has a push device, as a build with the feature `push` gives it, and the
     // device has no push service.
-    let told = Arc::new(|_: pc_domain::ports::CoreEvent| {});
+    let backups_told = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = Arc::new({
+        let backups_told = backups_told.clone();
+        move |event: pc_domain::ports::CoreEvent| {
+            if let pc_domain::ports::CoreEvent::ProfileBackupChanged(changed) = event {
+                backups_told
+                    .lock()
+                    .expect("told")
+                    .push(changed.account_id_hex);
+            }
+        }
+    });
     let core = Core::builder(owner.clone(), crate::testing::about(), told)
         .push_device(Arc::new(pc_domain::ports::push::NoDevice), None)
         .device_folder(Some(app_data.path().join("device")))
@@ -118,6 +129,10 @@ fn accounts_are_driven_by_commands() {
             table::reveal_nsec,
             table::export_encrypted_secret_key,
             table::open_account_attention,
+            table::profile_backup,
+            table::mark_profile_backed_up,
+            table::backup_card,
+            table::backup_card_shown,
         ])
         .build(mock_context(noop_assets()))
         .expect("build");
@@ -137,6 +152,31 @@ fn accounts_are_driven_by_commands() {
     assert_eq!(item(&alice).expect("listed")["displayName"], "alice");
     let active = call("activate_account_scope", account(&bob)).expect("activate");
     assert_eq!(active["accountIdHex"], bob.as_str());
+
+    // What is known of a backup: nothing yet, and no card before a real chat.
+    let bobs = json!({ "accountIdHex": bob });
+    let scope = json!({ "scopeId": active["scopeId"] });
+    assert_eq!(
+        call("profile_backup", bobs.clone()),
+        Ok(json!({ "backedUp": null }))
+    );
+    let no_card = json!({ "due": false, "againAtMs": null });
+    assert_eq!(call("backup_card", scope.clone()), Ok(no_card.clone()));
+    assert_eq!(call("backup_card_shown", scope.clone()), Ok(Value::Null));
+    let backed_up = json!({ "accountIdHex": bob, "way": "code" });
+    let answer = call("mark_profile_backed_up", backed_up).expect("backed up");
+    assert_eq!(answer["backedUp"]["way"], "code");
+    assert_eq!(call("profile_backup", bobs), Ok(answer));
+    assert_eq!(call("backup_card", scope), Ok(no_card));
+    assert_eq!(
+        *backups_told.lock().expect("told"),
+        [bob.clone(), bob.clone()]
+    );
+    let stale = json!({ "scopeId": "999" });
+    assert!(
+        call("backup_card", stale).is_err(),
+        "another scope's is refused"
+    );
 
     let opened = call(
         "open_account_attention",

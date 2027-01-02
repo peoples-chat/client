@@ -25,6 +25,7 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         GroupNoticeRaised => "groupNoticeRaised",
         GroupStateUpdated => "groupStateUpdated",
         InviteJoined => "inviteJoined",
+        ProfileBackupChanged => "profileBackupChanged",
         MessagesExpired => "messagesExpired",
         AttachmentPermissionChanged => "attachmentPermissionChanged",
         UpdateStatusChanged => "updateStatusChanged",
@@ -107,6 +108,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 31);
+        assert_eq!(seen, 32);
     }
 }

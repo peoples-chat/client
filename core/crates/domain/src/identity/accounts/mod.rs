@@ -429,6 +429,8 @@ impl Accounts {
             // What it deleted for itself (`MessageHideStore.clearAll`).
             let _ = crate::conversation::hidden::HiddenMessages::in_folder(folder)
                 .forget(&account.account_id_hex);
+            // What this device knew of its backup.
+            let _ = crate::backup::Backups::in_folder(folder).forget(&account.account_id_hex);
         }
         (self.notify)(Notice::Removed(AccountRemoved {
             label: account.label.clone(),
@@ -595,13 +597,14 @@ async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), Co
 /// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
 fn erase_files(app_data: &Path) -> io::Result<()> {
     storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
-    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, the names given to others and
-    // what was deleted for oneself.
+    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, the names given to others, what
+    // was deleted for oneself and what is known of the backups.
     for file in [
         notify::FILE_NAME,
         crate::link_previews::SETTINGS_FILE,
         crate::people::nicknames::FILE_NAME,
         crate::conversation::hidden::FILE_NAME,
+        crate::backup::FILE_NAME,
     ] {
         match fs::remove_file(app_data.join(file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

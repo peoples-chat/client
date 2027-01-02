@@ -43,6 +43,8 @@ export const keptInTheWebView = [
   // Which account was open, and that the user is to choose after signing out (session/root/).
   "marmot.activeAccountRef",
   "marmot.chooseProfileAfterSignOut",
+  // What is known of each profile's backup, before the chat list asks whether to offer it (identity/backup.rs).
+  "profile.backup",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

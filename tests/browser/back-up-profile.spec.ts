@@ -2,7 +2,7 @@
 // "Back up your profile" (#410, UI spec U8; boards 7.9.2 and 7.9.3), in the app as main.tsx starts it: the chat list's card
 // after the first real chat, once more a week later; the row in Profile with the backup's state; the page in neutral colours.
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, test } from "./either";
+import { expect, onHost, test } from "./either";
 import { toSettings } from "./shell/toSettings";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -22,12 +22,12 @@ function watch(page: Page): string[] {
   return errors;
 }
 
-/** The record of every profile, put back as if the card was first shown `days` ago. */
+/** The fake core's record of every profile, put back as if the card was first shown `days` ago. */
 const firstShownDaysAgo = (page: Page, days: number) =>
   page.evaluate((ago) => {
-    const records = JSON.parse(localStorage.getItem("profile.backup") ?? "{}") as Record<string, { offered?: number[] }>;
+    const records = JSON.parse(localStorage.getItem("fake.profileBackups") ?? "{}") as Record<string, { offered?: number[] }>;
     for (const record of Object.values(records)) record.offered = [Date.now() - ago * 24 * 60 * 60 * 1000];
-    localStorage.setItem("profile.backup", JSON.stringify(records));
+    localStorage.setItem("fake.profileBackups", JSON.stringify(records));
   }, days);
 
 test.beforeEach(async ({ page }) => {
@@ -58,7 +58,9 @@ test("the chat list offers the backup after the first real chat, once more a wee
   await page.waitForTimeout(300);
   await expect(card).toHaveCount(0);
 
-  // A week on: once more.
+  // A week on, and after it: the fake's record is moved back. The core's cannot be against the dev host; the core's tests
+  // have the week (identity/backup_tests.rs).
+  if (onHost) return expect(errors).toEqual([]);
   await firstShownDaysAgo(page, 8);
   await page.reload();
   await expect(card).toBeVisible();
@@ -66,9 +68,9 @@ test("the chat list offers the backup after the first real chat, once more a wee
   // Then only in Profile.
   await firstShownDaysAgo(page, 30);
   await page.evaluate(() => {
-    const records = JSON.parse(localStorage.getItem("profile.backup") ?? "{}") as Record<string, { offered?: number[] }>;
+    const records = JSON.parse(localStorage.getItem("fake.profileBackups") ?? "{}") as Record<string, { offered?: number[] }>;
     for (const record of Object.values(records)) record.offered = [...(record.offered ?? []), Date.now() - 1000];
-    localStorage.setItem("profile.backup", JSON.stringify(records));
+    localStorage.setItem("fake.profileBackups", JSON.stringify(records));
   });
   await page.reload();
   await expect(page.getByTestId("chats")).toBeVisible();

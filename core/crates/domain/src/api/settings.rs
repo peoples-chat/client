@@ -6,6 +6,7 @@ pub use crate::session::settings::{
 };
 use crate::{
     Core,
+    backup::{self, Backups},
     conversation::{
         hidden::{self, HiddenMessages},
         withheld::HiddenChange,
@@ -67,8 +68,8 @@ pub async fn import_web_storage(
     let Some(folder) = core.runtime().host().app_data() else {
         return Ok(taken);
     };
-    // The names given to others (W-7) and the messages deleted for oneself (W-8) have their own files, beside MDK's
-    // folder. What could not be written stays the web view's until the next start.
+    // The names given to others (W-7), the messages deleted for oneself (W-8) and what is known of each profile's
+    // backup (W-14) have their own files, beside MDK's folder. What could not be written stays the web view's until the next start.
     for entry in entries {
         let kept = if entry.key == nicknames::WEB_STORAGE_KEY {
             let store = Nicknames::in_folder(folder);
@@ -76,6 +77,9 @@ pub async fn import_web_storage(
         } else if entry.key == hidden::WEB_STORAGE_KEY {
             let store = HiddenMessages::in_folder(folder);
             tokio::task::spawn_blocking(move || store.import(&entry.value))
+        } else if entry.key == backup::WEB_STORAGE_KEY {
+            let store = Backups::in_folder(folder);
+            tokio::task::spawn_blocking(move || store.import(&entry.value).map(|()| Vec::new()))
         } else {
             continue;
         };

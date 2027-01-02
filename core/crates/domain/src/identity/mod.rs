@@ -3,6 +3,7 @@
 //! account.
 
 pub mod accounts;
+pub mod backup;
 pub mod devices;
 pub mod key_export;
 pub mod linking;
