@@ -7,6 +7,7 @@ import type {
   ChatListPageDirection,
   ChatListViewQuery,
   ChatListWindowUpdate,
+  ChatsShown,
   CommandResult,
   PresentedChatRow,
 } from "./backend";
@@ -46,11 +47,14 @@ export interface ChatListWindow {
   stop(): void;
 }
 
-/** Opens a window over what `query` matches and keeps it open until `stop()`. No handler runs after that. */
+/**
+ * Opens a window over what `query` matches, or of what the chat list shows (the core's, with the left groups among the
+ * chats), and keeps it open until `stop()`. No handler runs after that.
+ */
 export function followChatList(
   backend: Backend,
   scopeId: string,
-  query: ChatListViewQuery,
+  query: ChatListViewQuery | ChatsShown,
   handlers: ChatListHandlers,
   initialRows: number | null = null,
 ): ChatListWindow {
@@ -83,7 +87,8 @@ export function followChatList(
     (channel) => {
       subId = null;
       release();
-      return commands.openChatListWindow(scopeId, query, initialRows, channel);
+      if ("view" in query) return commands.openChatListWindow(scopeId, query, initialRows, channel);
+      return commands.openChatsWindow(scopeId, query, initialRows, channel);
     },
     {
       onSnapshot(snapshot, id) {

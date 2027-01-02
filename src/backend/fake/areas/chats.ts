@@ -7,9 +7,11 @@ import type {
   ChatListRow,
   ChatListView,
   ChatListViewQuery,
-  ChatSearchFound,
   ChatListWindowUpdate,
   ChatNotificationSettings,
+  ChatSearchFound,
+  ChatsShown,
+  ChatsTab,
   CommandError,
   MuteDuration,
   OpenCommandResult,
@@ -30,9 +32,16 @@ interface Position {
   before: number;
 }
 
+/** The groups the account left that a window shows among its chats: those `query` matches, archived or not. */
+interface LeftShown {
+  query: ChatListViewQuery;
+  archived: boolean;
+}
+
 interface Window {
   accountIdHex: string;
   query: ChatListViewQuery;
+  left: LeftShown | null;
   generation: string;
   sequence: number;
   /** The first sequence that shows what the latest command moved to. */
@@ -72,6 +81,23 @@ const muteLengths: Record<MuteDuration, number | null> = {
   oneWeek: 7 * 24 * HOUR,
   indefinitely: null,
 };
+
+/** As the core's `ChatsTab::query`: a group is a chat that is not direct. */
+const tabQueries: Record<ChatsTab, ChatListViewQuery> = {
+  all: { view: "chats", filter: [] },
+  direct: { view: "chats", filter: [{ type: "condition", condition: "direct" }] },
+  groups: {
+    view: "chats",
+    filter: [
+      { type: "not", child: 1 },
+      { type: "condition", condition: "direct" },
+    ],
+  },
+  archived: { view: "archived", filter: [] },
+};
+
+/** A window of no chats. */
+const noChats: ChatListViewQuery = { view: "chats", filter: [{ type: "groupIds", groupIds: [] }] };
 
 /** The core's limits on a search (chats/list/search.rs). */
 const MAX_SHOWN_MATCHES = 500;
@@ -133,14 +159,25 @@ export const chats = ((context: FakeContext) => {
     nicknames: Object.fromEntries(context.kept.names.get(accountIdHex.toLowerCase()) ?? []),
   });
 
-  function found(accountIdHex: string, query: ChatListViewQuery) {
+  /** What `query` matches, with the left groups of `left` among them in MDK's order (the core's `with_left.rs`). */
+  function found(accountIdHex: string, query: ChatListViewQuery, left: LeftShown | null = null) {
     const hidden = hiddenRequests(accountIdHex);
-    return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && matches(chat, query)));
+    const departed = (chat: FakeChat) => left !== null && chat.row.archived === left.archived && matches(chat, left.query);
+    const shown = (chat: FakeChat) => matches(chat, query) || departed(chat);
+    return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && shown(chat)));
   }
 
-  function read(accountIdHex: string, query: ChatListViewQuery, position: Position, prior: PresentedChatRow[]): Shown {
-    const shown = (chat: FakeChat) => presented(chat, query.view, isNoteToSelf(accountIdHex, chat), namesOf(accountIdHex));
-    const all = found(accountIdHex, query).map(shown);
+  function read(
+    accountIdHex: string,
+    { query, left }: Pick<Window, "query" | "left">,
+    position: Position,
+    prior: PresentedChatRow[],
+  ): Shown {
+    const shown = (chat: FakeChat) => {
+      const view = matches(chat, query) ? query.view : "left";
+      return presented(chat, view, isNoteToSelf(accountIdHex, chat), namesOf(accountIdHex));
+    };
+    const all = found(accountIdHex, query, left).map(shown);
     const index = (id: string) => all.findIndex((row) => row.row.groupIdHex === id);
     const ids = prior.map((row) => row.row.groupIdHex);
     let anchor: ChatListAnchorOutcome = { type: "top" };
@@ -196,7 +233,7 @@ export const chats = ((context: FakeContext) => {
   /** Reads a window again and sends it when it changed, or when a command asked for it. */
   function replace(subId: string, window: Window, position: Position, commanded: boolean) {
     const before = window.shown;
-    const shown = read(window.accountIdHex, window.query, position, before.rows);
+    const shown = read(window.accountIdHex, window, position, before.rows);
     const moved = JSON.stringify(position) !== JSON.stringify(window.position);
     window.position =
       shown.anchor.type === "retained" || shown.anchor.type === "recovered"
@@ -309,6 +346,37 @@ export const chats = ((context: FakeContext) => {
     });
   }
 
+  function open(
+    scopeId: string,
+    asked: ChatListViewQuery,
+    left: LeftShown | null,
+    initialRows: number | null,
+    channel: ChannelId,
+  ) {
+    return query(scopeId, asked, (accountIdHex) => {
+      const limit = initialRows ?? FIRST_ROWS;
+      if (limit < 1 || limit > 100) return refused({ code: "ChatWindowInvalidLimit" });
+      const reason = queryRefusal(asked, true) ?? (left && queryRefusal(left.query, true));
+      if (reason) return refused({ code: "InvalidChatListQuery", reason });
+      const position: Position = { limit, anchor: null, before: 0 };
+      generations += 1;
+      const window: Window = {
+        accountIdHex,
+        query: asked,
+        left,
+        generation: `fake-${generations}`,
+        sequence: 0,
+        viewport: 0,
+        position,
+        shown: read(accountIdHex, { query: asked, left }, position, []),
+        sent: [],
+      };
+      const opened = subscriptions.openSubscription(scopeId, channel, sent(window), WINDOW_IN_FLIGHT);
+      if (opened.status === "ok") windows.set(opened.data.subId, window);
+      return opened;
+    });
+  }
+
   /** Works on one of the account's chats, or on none when the account has no such chat. */
   function maybeChat<Data>(
     scopeId: string,
@@ -370,27 +438,18 @@ export const chats = ((context: FakeContext) => {
       initialRows: number | null,
       channel: ChannelId,
     ) {
-      return query(scopeId, asked, (accountIdHex) => {
-        const limit = initialRows ?? FIRST_ROWS;
-        if (limit < 1 || limit > 100) return refused({ code: "ChatWindowInvalidLimit" });
-        const reason = queryRefusal(asked, true);
-        if (reason) return refused({ code: "InvalidChatListQuery", reason });
-        const position: Position = { limit, anchor: null, before: 0 };
-        generations += 1;
-        const window: Window = {
-          accountIdHex,
-          query: asked,
-          generation: `fake-${generations}`,
-          sequence: 0,
-          viewport: 0,
-          position,
-          shown: read(accountIdHex, asked, position, []),
-          sent: [],
-        };
-        const opened = subscriptions.openSubscription(scopeId, channel, sent(window), WINDOW_IN_FLIGHT);
-        if (opened.status === "ok") windows.set(opened.data.subId, window);
-        return opened;
-      });
+      return open(scopeId, asked, null, initialRows, channel);
+    },
+
+    /** As the core's `open_chats_window`: a tab or what a search found, with the left groups among the chats. */
+    async openChatsWindow(scopeId: string, shown: ChatsShown, initialRows: number | null, channel: ChannelId) {
+      if (shown.type === "found") {
+        const left = shown.left ? { query: shown.left, archived: false } : null;
+        return open(scopeId, shown.chats ?? noChats, left, initialRows, channel);
+      }
+      const chats = tabQueries[shown.tab];
+      const left = { query: { ...chats, view: "left" as const }, archived: shown.tab === "archived" };
+      return open(scopeId, chats, left, initialRows, channel);
     },
 
     async pageChatListWindow(subId: string, sequence: string, direction: ChatListPageDirection, count: number) {

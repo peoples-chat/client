@@ -29,6 +29,8 @@ export type {
   AccountAttentionState,
   AccountItem_Serialize as AccountItem,
   ChatSearchFound_Serialize as ChatSearchFound,
+  ChatsShown_Deserialize as ChatsShown,
+  ChatsTab,
   AccountKeyPackage,
   AccountKeyPackageLocalState,
   AccountKeyPackageRelayEvent,

@@ -9,6 +9,7 @@ mod row;
 pub mod saying;
 pub mod search;
 mod window;
+pub mod with_left;
 
 pub use offer::{ChatAction, MuteDuration, RowOffer};
 pub use query::{ChatListCondition, ChatListFilterNode, ChatListView, ChatListViewQuery};

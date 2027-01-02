@@ -164,6 +164,11 @@ export const commands = {
 	 */
 	openChatListWindow: (scopeId: U64Text, query: ChatListViewQuery, initialRows: number | null, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ChatListWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_chat_list_window", { scopeId, query, initialRows, channel }, options)),
 	/**
+	 *  Opens a live window of the chat list: a tab, or what a search found, with the groups the account left among the
+	 *  chats (the archived ones under Archived). Its commands are those of `openChatListWindow`.
+	 */
+	openChatsWindow: (scopeId: U64Text, shown: ChatsShown_Deserialize, initialRows: number | null, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ChatListWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_chats_window", { scopeId, shown, initialRows, channel }, options)),
+	/**
 	 *  Adds 1 to 100 rows on one side of the window, which keeps 200 at most. The rows come over the channel; the answer is
 	 *  the sequence they come with.
 	 */
@@ -3634,6 +3639,30 @@ export type ChatTitle =
 { type: "noteToSelf" } | 
 /**  A chat of two whose other person has no name that may be shown. */
 { type: "unknownUser" } | { type: "named"; name: string } | { type: "unnamedGroup" } | { type: "unavailable" };
+
+/**  What a window of the chat list shows. */
+export type ChatsShown = ChatsShown_Serialize | ChatsShown_Deserialize;
+
+/**  What a window of the chat list shows. */
+export type ChatsShown_Deserialize = 
+/**  A tab, with the groups the account left that its filter matches among the chats. */
+{ type: "tab"; tab: ChatsTab } | 
+/**  What a search found, as `searchChats` gave it: the chats, with the groups the account left among them. */
+{ type: "found"; chats?: ChatListViewQuery | null; left?: ChatListViewQuery | null };
+
+/**  What a window of the chat list shows. */
+export type ChatsShown_Serialize = 
+/**  A tab, with the groups the account left that its filter matches among the chats. */
+{ type: "tab"; tab: ChatsTab } | 
+/**  What a search found, as `searchChats` gave it: the chats, with the groups the account left among them. */
+{ type: "found"; chats: ChatListViewQuery | null; left: ChatListViewQuery | null };
+
+/**  A tab of the chat list. */
+export type ChatsTab = "all" | 
+/**  The chats of two. */
+"direct" | 
+/**  The others; a chat whose kind is still unknown is one of them. */
+"groups" | "archived";
 
 /**  How the checklist shows a step. */
 export type CheckState = "pending" | "checking" | "passed" | "skipped" | 

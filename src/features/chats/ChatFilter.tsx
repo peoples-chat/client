@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/state/ChatFolderQuery.kt
-// (a group is a chat that is not direct, so one whose kind is not known yet stays with the groups) and
-// whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift (the Archived view and the empty filters' words).
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift (the empty filters' words). What
+// each filter shows is the core's (`ChatsTab`, chats/list/with_left.rs).
 // One fixed filter over the chat list in place of folders (Brian, 2026-12-06; ui-decisions.md item 34): All, Direct,
 // Groups and Archived, drawn as the design's chips (m-chats, d-chats). Nothing to create, rename or order.
-import type { ChatListViewQuery } from "../../backend/backend";
-import { unfilteredQuery } from "../../backend/chatListQuery";
 import { type MessageKey, useT } from "../../i18n";
 
 // Radio channels (#510, Brian 2026-12-11): the connected radio's public channels, which are not MDK's chats, so no other
@@ -16,20 +13,6 @@ export type ChatFilter = "all" | "direct" | "groups" | "archived" | "radio";
 export type ChatsFilter = Exclude<ChatFilter, "radio">;
 
 export const chatFilters: readonly ChatFilter[] = ["all", "direct", "groups", "archived", "radio"];
-
-/** What MDK is asked for each filter: Archived is the archived view; the others are over the active chats. */
-export const filterQueries: Record<ChatsFilter, ChatListViewQuery> = {
-  all: unfilteredQuery("chats"),
-  direct: unfilteredQuery("chats", "direct"),
-  groups: {
-    view: "chats",
-    filter: [
-      { type: "not", child: 1 },
-      { type: "condition", condition: "direct" },
-    ],
-  },
-  archived: unfilteredQuery("archived"),
-};
 
 const labels: Record<ChatFilter, MessageKey> = {
   all: "chats.filter-all",

@@ -258,14 +258,14 @@ describe("the list", () => {
     expect(alert.textContent).toContain("Couldn't load chats");
     cleanup();
 
-    show(designChats(), { before: () => (gate = backend.hold("openChatListWindow")) });
+    show(designChats(), { before: () => (gate = backend.hold("openChatsWindow")) });
     expect((await within(await screen.findByTestId("list")).findByRole("status")).textContent).toBe("Loading…");
     await act(async () => gate?.release());
     await row(1);
     cleanup();
 
-    // The list's window and the pane's three; each twice in strict mode.
-    show(designChats(), { before: () => backend.refuse("openChatListWindow", 8) });
+    // The list's window, twice in strict mode.
+    show(designChats(), { before: () => backend.refuse("openChatsWindow", 2) });
     const failed = within(await screen.findByTestId("list"));
     expect((await failed.findByRole("alert")).textContent).toContain("Couldn't load chats");
     fireEvent.click(failed.getByTestId("retry"));
@@ -400,26 +400,18 @@ describe("the filter (#1079)", () => {
     expect(document.body.textContent?.toLowerCase()).not.toContain("folder");
   });
 
-  it("shows the chats of each filter, as MDK is asked for them", async () => {
+  it("shows the chats of each filter, as the core is asked for them", async () => {
     show(designChats());
     await row(1);
     press("list-filter-direct");
     await waitFor(() => expect(titles()).toEqual([1, 3, 4, 5, 6, 7].map(chatId)));
     expect(pressed()).toEqual(["Direct"]);
-    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
-      view: "chats",
-      filter: [{ type: "condition", condition: "direct" }],
-    });
+    const asked = () => backend.calls("openChatsWindow").map(([, shown]) => shown);
+    expect(asked()).toContainEqual({ type: "tab", tab: "direct" });
     // A group you left is still a group (s-m-chats-requests), and a chat whose kind is not known stays with the groups.
     press("list-filter-groups");
     await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
-    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
-      view: "chats",
-      filter: [
-        { type: "not", child: 1 },
-        { type: "condition", condition: "direct" },
-      ],
-    });
+    expect(asked()).toContainEqual({ type: "tab", tab: "groups" });
     press("list-filter-archived");
     await waitFor(() =>
       expect(within(screen.getByRole("list", { name: "Archived" })).getAllByRole("listitem").map((item) => item.dataset.id)).toEqual([
@@ -654,8 +646,8 @@ describe("searching", () => {
     await row(1);
     search("group");
     await waitFor(() => expect(screen.getByTestId(`chat-${chatId(1)}`)).toBeTruthy());
-    const [, query] = backend.calls("openChatListWindow").at(-1) ?? [];
-    const [node] = query?.filter ?? [];
+    const [, shown] = backend.calls("openChatsWindow").at(-1) ?? [];
+    const [node] = (shown?.type === "found" && shown.chats?.filter) || [];
     expect(node?.type === "groupIds" && node.groupIds.length).toBe(500);
     const note = () => screen.queryByText("Showing the first 500 matches. Refine your search to see the rest.");
     const scroller = screen.getByTestId("chat-scroller");

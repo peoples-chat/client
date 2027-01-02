@@ -4,10 +4,13 @@
 //! The chat list: windows, pins, mutes, archive. Every command names the scope or the subscription it is for, so one that
 //! comes after a switch of accounts is refused instead of reaching the next account. See docs/chats.md.
 
-use std::{future::Future, path::Path};
+use std::{path::Path, sync::Arc};
+
+use tokio::sync::broadcast;
 
 use marmot_app::{
     AppError, ChatListWindowError, ChatListWindowHandle, ChatListWindowSnapshot, MarmotAppRuntime,
+    RuntimeChatListWindowSubscription,
 };
 
 use crate::{
@@ -15,10 +18,11 @@ use crate::{
     api::{groups, messages},
     chats::{
         list::{
-            ChatListDiff, ChatListView,
+            ChatListDiff, ChatListFilterNode, ChatListView,
             notes::{self, Settled, is_note_to_self},
             saying::RowNames,
             search::{search_query, until_ready},
+            with_left::{NativeWindow, Shown, WithLeft, WithLeftHandle},
         },
         people::nicknames::{self, Renaming, WindowNames},
     },
@@ -28,8 +32,10 @@ use crate::{
         overlay::{Fed, RadioFed, Replay, RowRadio},
     },
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
-    scope::SessionState,
-    subscriptions::{Opening, SubscriptionRegistry},
+    scope::{AccountScope, SessionState},
+    subscriptions::{
+        OpenTicket, Opening, SubscriptionHandle, SubscriptionRegistry, SubscriptionSource,
+    },
 };
 pub use crate::{
     api::{Sink, conversation::until_scope_closes},
@@ -37,6 +43,7 @@ pub use crate::{
         ChatListPageDirection, ChatListRow, ChatListViewQuery, ChatListWindowUpdate,
         ChatNotificationSettings, ChatPinState, MuteDuration, PresentedChatRow,
         search::ChatSearchFound,
+        with_left::{ChatsShown, ChatsTab},
     },
     error::CommandError,
     ipc::U64Text,
@@ -47,6 +54,11 @@ crate::api! { $ chats as chats_api;
     /// Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
     /// Message text in the filter is refused: ask `chatListIds` for it.
     async fn open_chat_list_window(core, scope_id: U64Text, query: ChatListViewQuery, initial_rows: Option<u32>,
+        channel: Sink<ChatListWindowUpdate>) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError>;
+
+    /// Opens a live window of the chat list: a tab, or what a search found, with the groups the account left among the
+    /// chats (the archived ones under Archived). Its commands are those of `openChatListWindow`.
+    async fn open_chats_window(core, scope_id: U64Text, shown: ChatsShown, initial_rows: Option<u32>,
         channel: Sink<ChatListWindowUpdate>) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError>;
 
     /// Adds 1 to 100 rows on one side of the window, which keeps 200 at most. The rows come over the channel; the answer is
@@ -118,56 +130,157 @@ pub async fn open_chat_list_window(
     initial_rows: Option<u32>,
     channel: Sink<ChatListWindowUpdate>,
 ) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError> {
-    let scope = core.session().scope(scope_id.into())?;
-    let account = scope.account().account_id_hex.clone();
     let query = marmot_app::ChatListViewQuery::try_from(query)?;
-    let ticket = core.registry().ticket(scope.id())?;
-    // What the account calls people names its rows: followed before it is read, so that no change falls between.
-    let name_changes = core.nickname_changes().follow();
-    let lease = core.runtime().lease()?;
-    let source = until_scope_closes(
-        &scope,
-        lease.runtime.open_chat_list_window(
-            &scope.account().account_ref,
-            query,
-            initial_rows.map(|rows| rows as usize),
-        ),
-    )
-    .await??;
-    // The radio's messages lie over the rows (#1030).
-    let radio = radio::scope::overlay(&scope, &lease);
-    let folder = core.runtime().host().app_data().map(Path::to_path_buf);
-    drop(lease);
-    let names = WindowNames::new(nicknames::snapshot_of(core.runtime()).given_by(&account));
-    let mut diff = ChatListDiff::default();
+    let opening = WindowOpening::new(core, scope_id)?;
+    let rows = initial_rows.map(|rows| rows as usize);
+    let open = opening.open(query, rows);
+    let source = until_scope_closes(&opening.scope, open).await??;
     let snapshot = source.snapshot.clone();
-    // A row named "Note to self" is sent marked (#395): its members are read first.
-    settle_notes(core, scope_id, &account, notes::names(&snapshot)).await;
-    let mut replay = Replay::new(snapshot.clone());
     let commands = source.window_handle();
-    let settling = core.clone();
-    let reader = account.clone();
-    let source = Settled::new(source, move |rows| {
-        let (core, account) = (settling.clone(), reader.clone());
-        async move { settle_notes(&core, scope_id, &account, rows).await }
-    });
-    let source = RadioFed::new(source, Some(radio.updates()), None);
-    let source = Renaming::new(source, name_changes, &account, folder, names.clone());
-    let known = std::sync::Arc::clone(core.notes_to_self());
-    core.registry().open(
-        ticket,
-        Opening {
-            snapshot: Fed::Native(snapshot),
-            commands,
-            source,
-            convert: move |item| {
-                let note = |id: &str, name: &str| known.is(&account, id, name);
-                let names = RowNames::new(&account, names.get().clone());
-                diff.update_with(replay.take(item), &radio.chats(), &note, &names)
+    opening
+        .follow(core, scope_id, source, snapshot, commands, channel)
+        .await
+}
+
+pub async fn open_chats_window(
+    core: &Core,
+    scope_id: U64Text,
+    shown: ChatsShown,
+    initial_rows: Option<u32>,
+    channel: Sink<ChatListWindowUpdate>,
+) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError> {
+    let Shown {
+        chats,
+        left,
+        archived,
+    } = shown.windows();
+    let Some(left) = left else {
+        // Without left groups it is a window of the chats; without either, of none.
+        let none = || ChatListViewQuery {
+            view: ChatListView::Chats,
+            filter: vec![ChatListFilterNode::GroupIds { group_ids: vec![] }],
+        };
+        let chats = chats.unwrap_or_else(none);
+        return open_chat_list_window(core, scope_id, chats, initial_rows, channel).await;
+    };
+    let left = marmot_app::ChatListViewQuery::try_from(left)?;
+    let chats = chats
+        .map(marmot_app::ChatListViewQuery::try_from)
+        .transpose()?;
+    let opening = WindowOpening::new(core, scope_id)?;
+    let rows = initial_rows.map(|rows| rows as usize);
+    let both = async {
+        let chats = async {
+            match chats {
+                Some(chats) => opening.open(chats, rows).await.map(Some),
+                None => Ok(None),
+            }
+        };
+        tokio::try_join!(chats, opening.open(left, rows))
+    };
+    let (chats, left) = until_scope_closes(&opening.scope, both).await??;
+    let side = |source: RuntimeChatListWindowSubscription| {
+        let (snapshot, commands) = (source.snapshot.clone(), source.window_handle());
+        (source, snapshot, commands)
+    };
+    let (source, snapshot, commands) = WithLeft::new(chats.map(side), side(left), archived);
+    opening
+        .follow(core, scope_id, source, snapshot, commands, channel)
+        .await
+}
+
+/// What every window of the chat list is opened with.
+struct WindowOpening {
+    scope: Arc<AccountScope>,
+    account: String,
+    ticket: OpenTicket,
+    name_changes: broadcast::Receiver<String>,
+    lease: RuntimeLease<OpenRuntime>,
+}
+
+impl WindowOpening {
+    fn new(core: &Core, scope_id: U64Text) -> Result<Self, OpenError> {
+        let scope = core.session().scope(scope_id.into())?;
+        let account = scope.account().account_id_hex.clone();
+        let ticket = core.registry().ticket(scope.id())?;
+        // What the account calls people names its rows: followed before it is read, so that no change falls between.
+        let name_changes = core.nickname_changes().follow();
+        let lease = core.runtime().lease()?;
+        Ok(Self {
+            scope,
+            account,
+            ticket,
+            name_changes,
+            lease,
+        })
+    }
+
+    async fn open(
+        &self,
+        query: marmot_app::ChatListViewQuery,
+        rows: Option<usize>,
+    ) -> Result<RuntimeChatListWindowSubscription, ChatListWindowError> {
+        let account = &self.scope.account().account_ref;
+        self.lease
+            .runtime
+            .open_chat_list_window(account, query, rows)
+            .await
+    }
+
+    /// Sends the window's rows as the account is shown them, until it is closed.
+    async fn follow<S, H>(
+        self,
+        core: &Core,
+        scope_id: U64Text,
+        source: S,
+        snapshot: ChatListWindowSnapshot,
+        commands: H,
+        channel: Sink<ChatListWindowUpdate>,
+    ) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError>
+    where
+        S: SubscriptionSource<Item = ChatListWindowSnapshot>,
+        H: Clone + Send + Sync + 'static,
+    {
+        let Self {
+            scope,
+            account,
+            ticket,
+            name_changes,
+            lease,
+        } = self;
+        // The radio's messages lie over the rows (#1030).
+        let radio = radio::scope::overlay(&scope, &lease);
+        let folder = core.runtime().host().app_data().map(Path::to_path_buf);
+        drop(lease);
+        let names = WindowNames::new(nicknames::snapshot_of(core.runtime()).given_by(&account));
+        let mut diff = ChatListDiff::default();
+        // A row named "Note to self" is sent marked (#395): its members are read first.
+        settle_notes(core, scope_id, &account, notes::names(&snapshot)).await;
+        let mut replay = Replay::new(snapshot.clone());
+        let settling = core.clone();
+        let reader = account.clone();
+        let source = Settled::new(source, move |rows| {
+            let (core, account) = (settling.clone(), reader.clone());
+            async move { settle_notes(&core, scope_id, &account, rows).await }
+        });
+        let source = RadioFed::new(source, Some(radio.updates()), None);
+        let source = Renaming::new(source, name_changes, &account, folder, names.clone());
+        let known = std::sync::Arc::clone(core.notes_to_self());
+        core.registry().open(
+            ticket,
+            Opening {
+                snapshot: Fed::Native(snapshot),
+                commands,
+                source,
+                convert: move |item| {
+                    let note = |id: &str, name: &str| known.is(&account, id, name);
+                    let names = RowNames::new(&account, names.get().clone());
+                    diff.update_with(replay.take(item), &radio.chats(), &note, &names)
+                },
+                sink: channel,
             },
-            sink: channel,
-        },
-    )
+        )
+    }
 }
 
 pub async fn page_chat_list_window(
@@ -177,12 +290,8 @@ pub async fn page_chat_list_window(
     direction: ChatListPageDirection,
     count: u32,
 ) -> Result<U64Text, CommandError> {
-    run_window_command(core.registry(), sub_id, |window| async move {
-        window
-            .page(sequence.0, direction.into(), count as usize)
-            .await
-    })
-    .await
+    let command = WindowCommand::Page(sequence.0, direction.into(), count as usize);
+    run_window_command(core.registry(), sub_id, command).await
 }
 
 pub async fn set_chat_list_window_anchor(
@@ -191,10 +300,8 @@ pub async fn set_chat_list_window_anchor(
     sequence: U64Text,
     group_id_hex: String,
 ) -> Result<U64Text, CommandError> {
-    run_window_command(core.registry(), sub_id, |window| async move {
-        window.set_visible_anchor(sequence.0, &group_id_hex).await
-    })
-    .await
+    let command = WindowCommand::Anchor(sequence.0, group_id_hex);
+    run_window_command(core.registry(), sub_id, command).await
 }
 
 pub async fn return_chat_list_window_to_top(
@@ -202,10 +309,7 @@ pub async fn return_chat_list_window_to_top(
     sub_id: U64Text,
     sequence: U64Text,
 ) -> Result<U64Text, CommandError> {
-    run_window_command(core.registry(), sub_id, |window| async move {
-        window.return_to_top(sequence.0).await
-    })
-    .await
+    run_window_command(core.registry(), sub_id, WindowCommand::Top(sequence.0)).await
 }
 
 pub async fn chat_list_ids(
@@ -531,19 +635,48 @@ async fn local_with<T: Send + 'static>(
 }
 
 /// Runs a window's command and sends the window it answers with over the channel, unless the stream was first.
-async fn run_window_command<F>(
+/// What a window's command asks, with the sequence it names.
+enum WindowCommand {
+    Page(u64, marmot_app::ChatListPageDirection, usize),
+    Anchor(u64, String),
+    Top(u64),
+}
+
+/// Runs a command of a window of the chat list: one of MDK's, or one with the left groups among the chats.
+async fn run_window_command(
     registry: &SubscriptionRegistry,
     sub_id: U64Text,
-    command: impl FnOnce(ChatListWindowHandle) -> F,
-) -> Result<U64Text, CommandError>
-where
-    F: Future<Output = Result<ChatListWindowSnapshot, ChatListWindowError>>,
-{
+    command: WindowCommand,
+) -> Result<U64Text, CommandError> {
+    type Native = ChatListWindowHandle;
+    let id = sub_id.into();
+    if let Some(handle) = registry.handle::<Native, Fed<ChatListWindowSnapshot>>(id) {
+        return run_on(handle, command).await;
+    }
     let handle = registry
-        .handle::<ChatListWindowHandle, Fed<ChatListWindowSnapshot>>(sub_id.into())
+        .handle::<WithLeftHandle<Native>, Fed<ChatListWindowSnapshot>>(id)
         .ok_or(CommandError::ChatWindowClosed)?;
+    run_on(handle, command).await
+}
+
+async fn run_on<W: NativeWindow>(
+    handle: SubscriptionHandle<W, Fed<ChatListWindowSnapshot>>,
+    command: WindowCommand,
+) -> Result<U64Text, CommandError> {
+    let window = handle.commands().clone();
+    let answer = async move {
+        match command {
+            WindowCommand::Page(sequence, direction, count) => {
+                window.page(sequence, direction, count).await
+            }
+            WindowCommand::Anchor(sequence, group_id_hex) => {
+                window.set_visible_anchor(sequence, &group_id_hex).await
+            }
+            WindowCommand::Top(sequence) => window.return_to_top(sequence).await,
+        }
+    };
     let snapshot = handle
-        .until_closed(command(handle.commands().clone()))
+        .until_closed(answer)
         .await
         .ok_or(CommandError::ChatWindowClosed)??;
     let sequence = U64Text(snapshot.sequence);

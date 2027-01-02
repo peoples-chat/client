@@ -439,10 +439,10 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
   await expect(page.getByRole("list", { name: "Archived" }).getByRole("listitem")).not.toHaveCount(0);
   await page.screenshot({ path: `evidence/1079/all-archived-${testInfo.project.name}.png` });
 
-  await open(page, "hold=openChatListWindow");
+  await open(page, "hold=openChatsWindow");
   await expect(page.getByTestId("list").getByRole("status")).toContainText("Loading");
   await shot(page, "loading", testInfo);
-  await open(page, "refuse=openChatListWindow");
+  await open(page, "refuse=openChatsWindow");
   await expect(page.getByTestId("list").getByRole("alert")).toContainText("Couldn't load chats");
   await fits(page);
   await shot(page, "failed", testInfo);

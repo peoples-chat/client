@@ -4,7 +4,7 @@
 // field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useApp, useListView, useNavigation } from "../../app/context";
-import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
+import type { ChatsShown, PresentedChatRow } from "../../backend/backend";
 import { type MessageKey, useLanguage, useT, userFacingError } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import {
@@ -36,7 +36,7 @@ import { accountNotices } from "../safety/rules";
 import { groupLifecycle } from "../groups/lifecycle/disband";
 import type { ChatAction } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
-import { type ChatFilter, ChatFilterChips, type ChatsFilter, filterQueries, forgetOldFolders } from "./ChatFilter";
+import { type ChatFilter, ChatFilterChips, type ChatsFilter, forgetOldFolders } from "./ChatFilter";
 import { useArchiveMutedChats } from "./keepMutedArchived";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
@@ -51,8 +51,7 @@ import { useWarmPeerProfiles } from "./peerProfiles";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
-import { type ChatScope, searchRows, useChatScope, useChatSearch, useRememberRows } from "./useChats";
-import { leftQuery, useChatWindowWithLeft } from "./withLeft";
+import { type ChatScope, searchRows, useChatScope, useChatSearch, useChatWindow, useRememberRows } from "./useChats";
 
 interface ListProps {
   collapsed: boolean;
@@ -169,7 +168,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       ) : shown === "radio" ? (
         <RadioChannelList onOpened={shared.onOpened} />
       ) : (
-        <WindowOf key={shown} {...shared} query={filterQueries[shown]} filter={shown} />
+        <WindowOf key={shown} {...shared} showing={{ type: "tab", tab: shown }} filter={shown} />
       )}
       {actions.departures.map((departure) => (
         <ChatDeparture
@@ -225,8 +224,7 @@ function SearchResults({
   return (
     <WindowOf
       {...shared}
-      query={search.query}
-      left={search.left}
+      showing={{ type: "found", chats: search.query, left: search.left }}
       initialRows={searchRows}
       found={{ truncated: search.truncated, messages: matches }}
     />
@@ -240,16 +238,13 @@ function WindowOf({
   others,
   actions,
   onOpened,
-  query,
-  left = query && leftQuery(query),
+  showing,
   initialRows = null,
   found,
   filter = "all",
 }: WindowProps & {
-  /** The chats; nothing when a search matched only left groups. */
-  query: ChatListViewQuery | null;
-  /** The left groups shown among the chats; by default those the same filter matches. */
-  left?: ChatListViewQuery | null;
+  /** A tab, or what a search found: the core shows the groups the account left among the chats. */
+  showing: ChatsShown;
   initialRows?: number | null;
   found?: Found;
   /** The chosen chip, for the list's name and what it says when empty. */
@@ -257,11 +252,7 @@ function WindowOf({
 }) {
   const t = useT();
   const archived = filter === "archived";
-  // Under Archived the left groups that are archived (a declined request is); else those that are not.
-  const chats = useChatWindowWithLeft(scope.scopeId, query, left, {
-    initialRows,
-    archived: archived || query?.view === "archived",
-  });
+  const chats = useChatWindow(scope.scopeId, showing, initialRows);
   const { list, error } = chats;
   useRememberRows(scope.scopeId, list?.rows);
   useWarmPeerProfiles(list?.rows);
