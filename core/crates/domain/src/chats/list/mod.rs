@@ -2,6 +2,7 @@
 //! The chat list: what its rows and queries are on the wire, and which rows of a window changed. The commands are in
 //! api/chats.rs. See docs/chats.md.
 
+pub mod first_days;
 pub mod muted;
 pub mod notes;
 mod offer;

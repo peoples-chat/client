@@ -181,6 +181,12 @@ export const commands = {
 	 */
 	openChatsWindow: (scopeId: U64Text, shown: ChatsShown_Deserialize, initialRows: number | null, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ChatListWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_chats_window", { scopeId, shown, initialRows, channel }, options)),
 	/**
+	 *  Follows what the chat list of a new profile shows (#396): how many chats it has besides its note to self, up to
+	 *  three, and the card about people while it has fewer. It changes with the newest chats, the account's invites and
+	 *  the days an invite that is out has left.
+	 */
+	openFirstDays: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<FirstDays_Serialize>, OpenError>(__TAURI_INVOKE("open_first_days", { scopeId, channel }, options)),
+	/**
 	 *  Adds 1 to 100 rows on one side of the window, which keeps 200 at most. The rows come over the channel; the answer is
 	 *  the sequence they come with.
 	 */
@@ -5394,6 +5400,25 @@ export type FindingLine_Serialize = {
 	address: string | null,
 };
 
+/**  What the chat list of a new profile shows. */
+export type FirstDays = FirstDays_Serialize | FirstDays_Deserialize;
+
+/**  What the chat list of a new profile shows. */
+export type FirstDays_Deserialize = {
+	/**  How many chats the profile has besides its note to self, up to three; none while it is not known. */
+	others?: number | null,
+	/**  The card about people, while there are fewer than three. */
+	card?: PeopleCard_Deserialize | null,
+};
+
+/**  What the chat list of a new profile shows. */
+export type FirstDays_Serialize = {
+	/**  How many chats the profile has besides its note to self, up to three; none while it is not known. */
+	others: number | null,
+	/**  The card about people, while there are fewer than three. */
+	card: PeopleCard_Serialize | null,
+};
+
 /**  Times are Unix seconds. */
 export type FollowAvailability = FollowAvailability_Serialize | FollowAvailability_Deserialize;
 
@@ -8683,6 +8708,27 @@ export type PendingWelcomeDelivery_Serialize = {
 	/**  Set when a relay refused it for its size, as far as that is known. It may have been delivered all the same. */
 	sizeClass: EventSizeClass | null,
 };
+
+/**  What the card about people says. */
+export type PeopleCard = PeopleCard_Serialize | PeopleCard_Deserialize;
+
+/**  What the card about people says. */
+export type PeopleCard_Deserialize = 
+/**  No invite is out: Invite makes a link. */
+{ type: "bring" } | 
+/**  The newest invite is out and unused: Share again hands on its link. */
+{ type: "out"; invite: Invite_Deserialize; daysLeft: number } | 
+/**  Somebody joined with one: Invite makes a new link. */
+{ type: "more" };
+
+/**  What the card about people says. */
+export type PeopleCard_Serialize = 
+/**  No invite is out: Invite makes a link. */
+{ type: "bring" } | 
+/**  The newest invite is out and unused: Share again hands on its link. */
+{ type: "out"; invite: Invite_Serialize; daysLeft: number } | 
+/**  Somebody joined with one: Invite makes a new link. */
+{ type: "more" };
 
 /**  What the directory knows of somebody. Reads this device only. */
 export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;

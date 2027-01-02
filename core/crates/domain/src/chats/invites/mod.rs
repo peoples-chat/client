@@ -107,6 +107,28 @@ pub struct InviteJoined {
 }
 redact!(InviteJoined);
 
+/// An account's invites changed on this device: one was made, turned off or used. Its id in hex. What shows the card
+/// about people reads them again (`chats/list/first_days.rs`).
+#[derive(Clone)]
+pub struct InviteChanges(tokio::sync::broadcast::Sender<String>);
+
+impl Default for InviteChanges {
+    fn default() -> Self {
+        Self(tokio::sync::broadcast::channel(16).0)
+    }
+}
+
+impl InviteChanges {
+    pub fn tell(&self, account_id_hex: &str) {
+        // Nothing follows them: nobody to tell.
+        let _ = self.0.send(account_id_hex.to_owned());
+    }
+
+    pub fn follow(&self) -> tokio::sync::broadcast::Receiver<String> {
+        self.0.subscribe()
+    }
+}
+
 /// Why an invite command did nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

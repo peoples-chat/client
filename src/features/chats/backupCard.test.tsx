@@ -55,8 +55,8 @@ const settle = () => act(() => new Promise((done) => setTimeout(done, 50)));
 const shownCard = () => screen.queryByTestId("backup-card");
 
 async function scope() {
-  await waitFor(() => expect(backend.calls("openChatListWindow").length).toBeGreaterThan(0));
-  return String(backend.calls("openChatListWindow")[0]?.[0]);
+  await waitFor(() => expect(backend.calls("openChatsWindow").length).toBeGreaterThan(0));
+  return String(backend.calls("openChatsWindow")[0]?.[0]);
 }
 
 beforeEach(() => {

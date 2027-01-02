@@ -90,7 +90,7 @@ describe("the app as it starts", () => {
     expect(called("accountSetupReadiness")).toBe(true);
     const label = backend.sessionChoice.choice.activeAccountRef;
     expect(backend.calls("activateAccountScope").at(-1)).toEqual([label]);
-    expect(called("openChatListWindow")).toBe(true);
+    expect(called("openChatsWindow")).toBe(true);
 
     await start();
     await shown("chats");

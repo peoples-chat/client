@@ -78,7 +78,7 @@ test("day one: the card about people, Get set up, and on a computer the pane", a
   // Somebody opens it: a chat with them, "Get set up" ends, and the card asks for more.
   await page.evaluate(async () => {
     const { fake } = window as unknown as WithFake;
-    const scopeId = String(fake.calls("openChatListWindow")[0]?.[0]);
+    const scopeId = String(fake.calls("openChatsWindow")[0]?.[0]);
     const answer = await fake.commands.invites(scopeId);
     const token = answer.status === "ok" ? (answer.data[0]?.token ?? "") : "";
     fake.inviting.join(token, "7".repeat(64));

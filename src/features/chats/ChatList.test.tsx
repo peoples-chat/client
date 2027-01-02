@@ -84,7 +84,7 @@ describe("the list", () => {
     await row(1);
     // The archived chat 9 is behind the Archived row; the groups you left (10, 11) stay in the list.
     expect(titles()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map(chatId));
-    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    const [scopeId = ""] = backend.calls("openChatsWindow")[0] ?? [];
     await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(8), true)));
     await waitFor(() => expect(titles()[0]).toBe(chatId(8)));
   });
@@ -189,7 +189,7 @@ describe("the list", () => {
     // What a browser says of a hidden scroller.
     scroller.scrollTop = 0;
     fireEvent.scroll(scroller);
-    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    const [scopeId = ""] = backend.calls("openChatsWindow")[0] ?? [];
     await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(490), true)));
     await act(async () => void (await backend.commands.setGroupArchived(scopeId, chatId(Number.parseInt(second, 16) - 8), true)));
     await act(() => new Promise((done) => setTimeout(done, 200)));
@@ -367,10 +367,10 @@ describe("the list", () => {
       backend.emit("accountScopeChanged", { scope: { scopeId: "x", accountIdHex: account(1).accountIdHex } }),
     );
     expect(backend.calls("activateAccountScope").length).toBe(before);
-    expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "x")).toBe(false);
+    expect(backend.calls("openChatsWindow").some(([scopeId]) => scopeId === "x")).toBe(false);
     // The scope the event names is taken as it is: nothing is activated again.
     await act(async () => backend.emit("accountScopeChanged", { scope: { scopeId: "y", accountIdHex: self.accountIdHex } }));
-    await waitFor(() => expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "y")).toBe(true));
+    await waitFor(() => expect(backend.calls("openChatsWindow").some(([scopeId]) => scopeId === "y")).toBe(true));
     expect(backend.calls("activateAccountScope").length).toBe(before);
   });
 });

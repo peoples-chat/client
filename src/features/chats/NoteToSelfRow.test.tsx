@@ -39,7 +39,7 @@ async function show() {
     </StrictMode>,
   );
   await screen.findByTestId("first-invite");
-  const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+  const [scopeId = ""] = backend.calls("openChatsWindow")[0] ?? [];
   return scopeId as string;
 }
 

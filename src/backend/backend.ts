@@ -68,6 +68,8 @@ export type {
   AccountSetupReadiness,
   BackedUp,
   BackupCard_Serialize as BackupCard,
+  FirstDays_Serialize as FirstDays,
+  PeopleCard_Serialize as PeopleCard,
   BackupWay,
   ProfileBackup_Serialize as ProfileBackup,
   AppFocusChanged,

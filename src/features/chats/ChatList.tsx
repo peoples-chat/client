@@ -42,7 +42,7 @@ import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
 import { NotificationsOffCard, useNotificationsOffCard } from "../notifications/NotificationsOffCard";
 import "./chats.css";
-import { PEOPLE_CARD_UNTIL, type PeopleCard, useOtherChats, usePeopleCard } from "./dayOne";
+import { type PeopleCard, useFirstDays } from "./dayOne";
 import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
 import { BackupCard, useBackupCard } from "./BackupCard";
 import { firstCard } from "./listCard";
@@ -84,13 +84,9 @@ interface OpenMenu {
  * when the list's one card is it (#409); and "Get set up" while the note is its only chat.
  */
 function useDayOne(scope: ChatScope) {
-  const others = useOtherChats(scope.scopeId);
-  const card = usePeopleCard(scope.scopeId);
-  return {
-    others,
-    card: others !== null && others < PEOPLE_CARD_UNTIL ? card : null,
-    setUp: others === 0,
-  };
+  const days = useFirstDays(scope.scopeId);
+  const others = days?.others ?? null;
+  return { others, card: days?.card ?? null, setUp: others === 0 };
 }
 
 /** The card about people can be acted on: without its step it is not shown. */

@@ -13,6 +13,7 @@ import type {
   ChatsShown,
   ChatsTab,
   CommandError,
+  FirstDays,
   MuteDuration,
   OpenCommandResult,
   OpenError,
@@ -21,6 +22,7 @@ import type {
 import { changeRecord, recordOf } from "../backups";
 import { type FakeChat, inListOrder, matches, noteToSelfName, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { COUNTED_ROWS, PEOPLE_CARD_UNTIL, peopleCard } from "../firstDays";
 import { applyChange } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 
@@ -276,8 +278,32 @@ export const chats = ((context: FakeContext) => {
     }
   }
 
+  /** What follows each account's first days: told when its chats or its invites change (the core's `first_days.rs`). */
+  const firstDays = new Map<string, { accountIdHex: string; again: () => void }>();
+
+  /** As the core's `first_days::others`: the newest chats of each view besides the note to self, up to three. */
+  function othersOf(accountIdHex: string) {
+    const newest = (view: "chats" | "archived") => found(accountIdHex, { view, filter: [] }).slice(0, COUNTED_ROWS);
+    const others = [...newest("chats"), ...newest("archived")].filter((chat) => !isNoteToSelf(accountIdHex, chat));
+    return Math.min(others.length, PEOPLE_CARD_UNTIL);
+  }
+
+  /** What the account's first days show now, and when the card changes by itself. */
+  function firstDaysOf(accountIdHex: string): { days: FirstDays; next: number | null } {
+    const others = othersOf(accountIdHex);
+    const { card, next } = peopleCard(context.invites.list(accountIdHex), Date.now());
+    const shown = others < PEOPLE_CARD_UNTIL;
+    return { days: { others, card: shown ? card : null }, next: shown ? next : null };
+  }
+
+  function againFor(accountIdHex: string) {
+    for (const follower of [...firstDays.values()]) if (follower.accountIdHex === accountIdHex) follower.again();
+  }
+  context.invites.onChange(againFor);
+
   function refresh(accountIdHex: string) {
     lookForRealChat(accountIdHex);
+    againFor(accountIdHex);
     const open = new Set(subscriptions.openSubscriptions().map(({ subId }) => subId));
     for (const [subId, window] of windows) {
       if (!open.has(subId)) windows.delete(subId);
@@ -475,6 +501,38 @@ export const chats = ((context: FakeContext) => {
       channel: ChannelId,
     ) {
       return open(scopeId, asked, null, initialRows, channel);
+    },
+
+    /** As the core's `open_first_days`: the chats besides the note, and the card about people while there are few. */
+    async openFirstDays(scopeId: string, channel: ChannelId) {
+      return inScope(scopeId, false, (accountIdHex) => {
+        let { days: last, next } = firstDaysOf(accountIdHex);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let subId = "";
+        // A timer may fire a little before the clock reaches its time: never less than a second.
+        const arm = () => {
+          clearTimeout(timer);
+          if (next !== null) timer = setTimeout(again, Math.max(1000, next - Date.now()));
+        };
+        const again = () => {
+          const now = firstDaysOf(accountIdHex);
+          next = now.next;
+          arm();
+          if (JSON.stringify(now.days) === JSON.stringify(last)) return;
+          last = now.days;
+          subscriptions.sendUpdate(subId, now.days);
+        };
+        const gone = () => {
+          clearTimeout(timer);
+          firstDays.delete(subId);
+        };
+        const opened = subscriptions.openSubscription(scopeId, channel, last, 1, gone);
+        if (opened.status !== "ok") return opened;
+        subId = opened.data.subId;
+        firstDays.set(subId, { accountIdHex, again });
+        arm();
+        return opened;
+      });
     },
 
     /** As the core's `open_chats_window`: a tab or what a search found, with the left groups among the chats. */

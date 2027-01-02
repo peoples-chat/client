@@ -26,7 +26,7 @@ async function open(page: Page) {
   await expect(page.getByTestId("chats")).toBeVisible();
   await page.evaluate(async () => {
     const { fake } = window;
-    const [scopeId] = fake.calls("openChatListWindow")[0] ?? [];
+    const [scopeId] = fake.calls("openChatsWindow")[0] ?? [];
     const { data: ids } = (await fake.commands.chatListIds(String(scopeId), { view: "chats", filter: [] })) as {
       data: string[];
     };

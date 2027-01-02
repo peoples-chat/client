@@ -17,8 +17,10 @@ use crate::{
     Core,
     api::{groups, messages},
     chats::{
+        invites::{self, Invite},
         list::{
             ChatListDiff, ChatListFilterNode, ChatListView,
+            first_days::{self, FirstDaysSource, Reads},
             notes::{self, Settled, is_note_to_self},
             saying::RowNames,
             search::{search_query, until_ready},
@@ -42,6 +44,7 @@ pub use crate::{
     chats::list::{
         ChatListPageDirection, ChatListRow, ChatListViewQuery, ChatListWindowUpdate,
         ChatNotificationSettings, ChatPinState, MuteDuration, PresentedChatRow,
+        first_days::{FirstDays, PeopleCard},
         search::ChatSearchFound,
         with_left::{ChatsShown, ChatsTab},
     },
@@ -60,6 +63,12 @@ crate::api! { $ chats as chats_api;
     /// chats (the archived ones under Archived). Its commands are those of `openChatListWindow`.
     async fn open_chats_window(core, scope_id: U64Text, shown: ChatsShown, initial_rows: Option<u32>,
         channel: Sink<ChatListWindowUpdate>) -> Result<OpenedSubscription<ChatListWindowUpdate>, OpenError>;
+
+    /// Follows what the chat list of a new profile shows (#396): how many chats it has besides its note to self, up to
+    /// three, and the card about people while it has fewer. It changes with the newest chats, the account's invites and
+    /// the days an invite that is out has left.
+    async fn open_first_days(core, scope_id: U64Text, channel: Sink<FirstDays>)
+        -> Result<OpenedSubscription<FirstDays>, OpenError>;
 
     /// Adds 1 to 100 rows on one side of the window, which keeps 200 at most. The rows come over the channel; the answer is
     /// the sequence they come with.
@@ -187,6 +196,77 @@ pub async fn open_chats_window(
     opening
         .follow(core, scope_id, source, snapshot, commands, channel)
         .await
+}
+
+pub async fn open_first_days(
+    core: &Core,
+    scope_id: U64Text,
+    channel: Sink<FirstDays>,
+) -> Result<OpenedSubscription<FirstDays>, OpenError> {
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let account = scope.account();
+    let (account_ref, account_hex) = (account.account_ref.clone(), account.account_id_hex.clone());
+    // Followed before anything is read, so that no change falls between.
+    let invite_changes = core.invite_changes().follow();
+    let lease = core.runtime().lease()?;
+    let open = |view: ChatListView| {
+        let (runtime, account) = (&lease.runtime, &account_ref);
+        async move {
+            let query = ChatListViewQuery {
+                view,
+                filter: Vec::new(),
+            };
+            let query = marmot_app::ChatListViewQuery::try_from(query)?;
+            let rows = Some(first_days::COUNTED_ROWS);
+            let window = runtime.open_chat_list_window(account, query, rows).await?;
+            let snapshot = window.snapshot.clone();
+            Ok::<_, OpenError>((window, snapshot))
+        }
+    };
+    let both = async { tokio::try_join!(open(ChatListView::Chats), open(ChatListView::Archived)) };
+    let (chats, archived) = until_scope_closes(&scope, both).await??;
+    drop(lease);
+    let (counting, counted_for) = (core.clone(), account_hex.clone());
+    let (reading, read_for) = (core.clone(), account_hex.clone());
+    let reads = Reads {
+        // A row named "Note to self" is the note only when its members say so: they are read first.
+        others: Arc::new(move |rows| {
+            let (core, account) = (counting.clone(), counted_for.clone());
+            Box::pin(async move {
+                settle_notes(&core, scope_id, &account, rows.clone()).await;
+                let known = core.notes_to_self();
+                first_days::others(&rows, |id, name| known.is(&account, id, name))
+            })
+        }),
+        // None when they cannot be read: the card then brings people, which is never wrong.
+        invites: Arc::new(move || {
+            let (core, account) = (reading.clone(), read_for.clone());
+            Box::pin(async move {
+                let Ok(store) = invites::store(core.runtime()) else {
+                    return Vec::new();
+                };
+                let now = invites::now_secs();
+                let records = store.list(&account).into_iter();
+                records
+                    .map(|record| Invite::new(record, &account, now))
+                    .collect()
+            })
+        }),
+        now: Arc::new(crate::backup::now_ms),
+    };
+    let (source, first) =
+        FirstDaysSource::new(chats, archived, invite_changes, account_hex, reads).await;
+    core.registry().open(
+        ticket,
+        Opening {
+            snapshot: first,
+            source,
+            commands: (),
+            convert: |days| days,
+            sink: channel,
+        },
+    )
 }
 
 /// What every window of the chat list is opened with.

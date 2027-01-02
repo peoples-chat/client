@@ -48,6 +48,8 @@ export interface FakeInviteState {
   turnOff(accountIdHex: string, token: string): Answer<Invite>;
   /** Whether the account sent a token in the chat before; marks it sent. */
   sendOnce(accountIdHex: string, groupIdHex: string): boolean;
+  /** Runs `listener` with the account when one of its invites is made, turned off, used or aged (`InviteChanges`). */
+  onChange(listener: (accountIdHex: string) => void): void;
 }
 
 function randomToken(): string {
@@ -66,6 +68,10 @@ export function createFakeInvites(
 ): FakeInviteState {
   const byAccount = new Map<string, FakeInvite[]>();
   const sent = new Set<string>();
+  const listeners: ((accountIdHex: string) => void)[] = [];
+  const changed = (accountIdHex: string) => {
+    for (const listener of [...listeners]) listener(accountIdHex);
+  };
   const of = (accountIdHex: string) => {
     const known = byAccount.get(accountIdHex) ?? [];
     byAccount.set(accountIdHex, known);
@@ -106,6 +112,7 @@ export function createFakeInvites(
       if (direct) return false;
       const chat = groups.create(accountIdHex, { name: "", memberIds: both, adminIds: both });
       Object.assign(invite, { state: "used", usedBy: joiner, groupIdHex: chat.row.groupIdHex });
+      changed(accountIdHex);
       const joined: InviteJoined = {
         accountIdHex,
         groupIdHex: chat.row.groupIdHex,
@@ -118,7 +125,9 @@ export function createFakeInvites(
     age(token, ageMs) {
       const accountIdHex = activeAccount();
       const invite = accountIdHex === undefined ? undefined : of(accountIdHex).find((one) => one.token === token);
-      if (invite) invite.madeAtMs = Date.now() - ageMs;
+      if (!accountIdHex || !invite) return;
+      invite.madeAtMs = Date.now() - ageMs;
+      changed(accountIdHex);
     },
   };
 
@@ -132,6 +141,7 @@ export function createFakeInvites(
       groupIdHex: null,
     };
     of(accountIdHex).push(invite);
+    changed(accountIdHex);
     return shown(accountIdHex, invite);
   }
 
@@ -144,8 +154,10 @@ export function createFakeInvites(
       if (!invite) return failed("inviteUnknown");
       if (invite.state === "used") return failed("inviteSpent");
       invite.state = "off";
+      changed(accountIdHex);
       return ok(shown(accountIdHex, invite));
     },
+    onChange: (listener) => void listeners.push(listener),
     sendOnce(accountIdHex, groupIdHex) {
       const key = `${accountIdHex}:${groupIdHex}`;
       if (sent.has(key)) return false;

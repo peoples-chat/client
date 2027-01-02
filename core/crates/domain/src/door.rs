@@ -18,7 +18,7 @@ use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
-    chats::{list::notes::NotesToSelf, people::nicknames::NicknameChanges},
+    chats::{invites::InviteChanges, list::notes::NotesToSelf, people::nicknames::NicknameChanges},
     connectivity::Connectivity,
     conversation::withheld::HiddenChanges,
     devices::{
@@ -120,6 +120,8 @@ struct Parts {
     online: Arc<Online>,
     /// Whose names changed, for the open windows (`chats/people/nicknames.rs`).
     nickname_changes: NicknameChanges,
+    /// Whose invites changed, for the card about people (`chats/invites/`).
+    invite_changes: InviteChanges,
     /// The device's settings changed, for what follows them (`session/settings.rs`).
     settings_changes: SettingsChanges,
     /// The links by code of this app: one at a time.
@@ -579,6 +581,7 @@ impl CoreBuilder {
             hidden_changes: HiddenChanges::default(),
             online: Arc::default(),
             nickname_changes: NicknameChanges::default(),
+            invite_changes: InviteChanges::default(),
             settings_changes: SettingsChanges::default(),
             code_links,
             radio_ports,
@@ -729,8 +732,9 @@ impl Core {
             GroupTold::Notice(raised) => events.tell(CoreEvent::GroupNoticeRaised(raised)),
             GroupTold::Updated(updated) => events.tell(CoreEvent::GroupStateUpdated(updated)),
         }));
-        let events = self.0.events.clone();
+        let (events, changes) = (self.0.events.clone(), self.0.invite_changes.clone());
         executor::spawn(invites::follow(runtime.clone(), move |joined| {
+            changes.tell(&joined.account_id_hex);
             events.tell(CoreEvent::InviteJoined(joined));
         }));
         let core = self.clone();
@@ -944,6 +948,10 @@ impl Core {
 
     pub fn nickname_changes(&self) -> &NicknameChanges {
         &self.0.nickname_changes
+    }
+
+    pub fn invite_changes(&self) -> &InviteChanges {
+        &self.0.invite_changes
     }
 
     pub fn settings_changes(&self) -> &SettingsChanges {
