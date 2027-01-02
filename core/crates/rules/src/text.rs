@@ -76,9 +76,9 @@ pub fn reaction_emoji(raw: &str) -> String {
 
 /// Only an `https` address of a public host on the standard port. Anything else is no picture.
 ///
-/// This is the check of a notification's picture, and not `address::image_url`, the check before a fetch, which
-/// refuses more: the test `the_notifications_check_of_a_picture_is_not_the_fetchs` lists where the two answer
-/// differently. They are two rules until a person decides for one (docs/core-split/README.md, question Q5).
+/// This is the check of the picture a sign-up publishes, and not `address::image_url`, the check before a fetch, which
+/// refuses more: the test `the_sign_ups_check_of_a_picture_is_not_the_fetchs` lists where the two answer differently.
+/// A notification's picture is checked as before a fetch (docs/core-split/README.md, question Q5).
 pub fn image_url(raw: Option<&str>) -> Option<String> {
     let trimmed = raw?.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_IMAGE_URL_LENGTH {
@@ -372,7 +372,7 @@ mod tests {
     /// Where this file's `image_url` and `address::image_url` answer differently, so that a change to either shows
     /// here.
     #[test]
-    fn the_notifications_check_of_a_picture_is_not_the_fetchs() {
+    fn the_sign_ups_check_of_a_picture_is_not_the_fetchs() {
         let both = |raw: &str| {
             (
                 image_url(Some(raw)).is_some(),

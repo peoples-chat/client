@@ -9,6 +9,7 @@ pub mod followed;
 pub mod nicknames;
 mod nip05;
 pub mod originals;
+pub mod picker;
 pub mod pictures;
 mod recipient;
 mod refresh;
@@ -25,7 +26,7 @@ pub use search::{MatchQuality, MatchedField, UserSearchResult, UserSearchState};
 pub use types::{
     CachedIdentity, FollowAvailability, FollowAvailabilityPage, FollowAvailabilityRefreshPhase,
     FollowAvailabilityRefreshStatus, FollowAvailabilitySource, FollowAvailabilityState,
-    PersonProfile,
+    FollowState, PersonProfile,
 };
 
 pub use address::image_url;

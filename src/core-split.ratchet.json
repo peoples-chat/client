@@ -269,7 +269,7 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 20010,
+  "fakeLines": 20450,
   "frontEndReadsProtocol": {
     "tags": [],
     "sourceEpoch": [
@@ -304,7 +304,6 @@
       "src/features/invites/invited.ts",
       "src/features/onboarding/InvitedHeader.tsx",
       "src/features/onboarding/setup/fakeSource.ts",
-      "src/features/people/identity.ts",
       "src/features/people/joinInvite.ts",
       "src/features/profile/AddSomeoneHere.tsx",
       "src/features/radio/RadioPage.tsx",

@@ -27,6 +27,16 @@ pub fn shown_name(profile: Option<&UserProfile>, label: Option<&str>) -> Option<
         .find_map(pc_rules::text::usable_name)
 }
 
+/// Whether the account follows somebody.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FollowState {
+    /// One of this device's own accounts: it is not followed from here.
+    Own,
+    Following,
+    NotFollowing,
+}
+
 /// What the directory knows of somebody. Reads this device only.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

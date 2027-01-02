@@ -24,7 +24,6 @@ import {
 import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
 import { qrArt } from "./qrArt";
 import {
-  canFollow,
   profileLink,
   saveFailure,
   shortAddress,
@@ -168,12 +167,6 @@ describe("the edited profile", () => {
     expect(saveFailure({ code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" })).toBe("tooLarge");
     expect(saveFailure(new Error("offline"))).toBe("publish");
   });
-});
-
-it("nobody on this device is followed", () => {
-  expect(canFollow(id("a"), [id("b")])).toBe(true);
-  expect(canFollow(id("a").toUpperCase(), [id("a")])).toBe(false);
-  expect(canFollow("abc", [])).toBe(false);
 });
 
 describe("the code", () => {

@@ -5,7 +5,7 @@
 // whitenoise-mac/whitenoise-mac/Views/ContactNicknameEditorSheet.swift, drawn as m-contact
 // Somebody's profile, over whatever it was opened from.
 import { useCallback, useEffect, useState } from "react";
-import { useApp, useSession } from "../../app/context";
+import { useApp } from "../../app/context";
 import type { MemberRef, PersonProfile } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
@@ -28,7 +28,6 @@ import { AddToGroupRow, GroupsInCommonRow } from "./Groups";
 import { Identity } from "./Identity";
 import { currentNicknameOwner, nicknameOf, setNickname, useNicknames } from "./nicknames";
 import "./profile.css";
-import { canFollow } from "./rules";
 import { useDeclaredAddress, useFollow, useGroupsWith, useProfile } from "./useProfile";
 
 /** `npub` is any reference: an `npub`, an `nprofile`, hex, or one of them in a link. */
@@ -216,10 +215,9 @@ function DirectChatNotificationsRow({ scopeId, groupIdHex }: { scopeId: string; 
  */
 export function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accountIdHex: string; blocked: boolean }) {
   const t = useT();
-  const { accounts } = useSession();
+  const follow = useFollow(scopeId, accountIdHex);
   // For one of this device's own accounts the row is there, and does nothing.
-  const allowed = canFollow(accountIdHex, accounts.map((account) => account.accountIdHex));
-  const follow = useFollow(scopeId, accountIdHex, allowed);
+  const allowed = !follow.own;
   const busy = follow.loading || follow.updating;
   const words = follow.isFollowing ? "chatDetails.remove-from-contacts" : "chatDetails.add-to-contacts";
   const label = t(follow.failed ? "profile.follow-load-failed" : words);

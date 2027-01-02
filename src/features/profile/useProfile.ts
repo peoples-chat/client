@@ -75,12 +75,15 @@ export function useGroupsWith(scopeId: string, memberRef: string) {
   return { state, reload, groups };
 }
 
-/** `isFollowing` is null until it is known. `canFollow` is false for oneself and one's other accounts. */
-export function useFollow(scopeId: string, accountIdHex: string, canFollow: boolean) {
+/**
+ * `isFollowing` is null until it is known, and for one of this device's own accounts, which `own` says: the core
+ * answers it (`followState`).
+ */
+export function useFollow(scopeId: string, accountIdHex: string) {
   const { commands } = useBackend();
   const load = useCallback(
-    async () => (canFollow ? unwrap(commands.isFollowing(scopeId, accountIdHex)) : null),
-    [commands, scopeId, accountIdHex, canFollow],
+    async () => unwrap(commands.followState(scopeId, accountIdHex)),
+    [commands, scopeId, accountIdHex],
   );
   const { state, reload } = useLoad(load);
   const [updated, setUpdated] = useState<{ load: typeof load; isFollowing: boolean } | null>(null);
@@ -95,7 +98,9 @@ export function useFollow(scopeId: string, accountIdHex: string, canFollow: bool
   }, []);
 
   const loaded = state.status === "ready" ? state.data : null;
-  const isFollowing = updated?.load === load ? updated.isFollowing : loaded;
+  const own = loaded === "own";
+  const known = loaded === null || own ? null : loaded === "following";
+  const isFollowing = updated?.load === load ? updated.isFollowing : known;
 
   const toggle = async () => {
     if (isFollowing === null || running.current) return;
@@ -115,7 +120,8 @@ export function useFollow(scopeId: string, accountIdHex: string, canFollow: bool
 
   return {
     isFollowing,
-    loading: canFollow && state.status === "loading",
+    own,
+    loading: state.status === "loading",
     failed: state.status === "failed",
     updating,
     toggle: () => void toggle(),

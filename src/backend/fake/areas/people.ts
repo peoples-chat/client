@@ -6,12 +6,14 @@ import type {
   ChannelId,
   CommandResult,
   FollowAvailabilityRefreshStatus,
+  FollowState,
   GroupsWithPerson,
   KnownPerson,
   MemberRef,
   Nip05Verification,
   OpenCommandResult,
   OpenError,
+  PeoplePicker,
   PersonProfile,
   RecipientResolution,
   SharedGroup,
@@ -21,6 +23,7 @@ import type {
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { checkProfile, profileAddress, profileDraft } from "../profileForm";
+import { type OpenPicker, openPicker, type PickerPorts } from "../peoplePicker";
 import { multilineText } from "../../../features/onboarding/sanitize";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakePeople } from "../fixtures";
@@ -58,6 +61,7 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
   const follows = new Map<string, Set<string>>();
   const refreshes = new Map<string, FollowAvailabilityRefreshStatus>();
   const searches = new Map<string, { accountIdHex: string; state: UserSearchState }>();
+  const pickers = new Map<string, OpenPicker>();
 
   const followsOf = (accountIdHex: string) => {
     const known = follows.get(accountIdHex) ?? new Set<string>();
@@ -167,6 +171,49 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
 
   const status = (accountIdHex: string) => refreshes.get(accountIdHex) ?? idle;
 
+  /** What the core's picker asks (core/crates/domain/src/api/people.rs `PickerEffects`), through the commands. */
+  function pickerPorts(scopeId: string, owner: string): PickerPorts {
+    const answered = async <T>(call: () => Promise<OpenCommandResult<T>>) => {
+      const answer = await call().catch(() => null);
+      return answer?.status === "ok" ? answer.data : null;
+    };
+    return {
+      contacts: async () => {
+        const answer = await commands().contacts(scopeId);
+        return answer.status === "ok" ? answer.data : { error: answer.error };
+      },
+      async search(query, show, over) {
+        const channel = subscriptions.channel<UserSearchState>((message) => {
+          if (message.type !== "update") return over(message.type === "failed");
+          subscriptions.acknowledge(message.subId);
+          show(message.data);
+        });
+        const opened = await commands()
+          .openUserSearch(scopeId, query, channel)
+          .catch(() => null);
+        if (opened?.status !== "ok") {
+          over(true);
+          return () => {};
+        }
+        show(opened.data.snapshot);
+        return () => subscriptions.close(opened.data.subId);
+      },
+      resolve: async (text) => {
+        const answer = await commands()
+          .resolveRecipient(text)
+          .catch(() => null);
+        return answer?.status === "ok" ? answer.data : { type: "failed" };
+      },
+      person: (id, fetch) => answered(() => (fetch ? commands().refreshProfile(id) : commands().personProfile(id))),
+      nicknames: () => new Map([...(kept.names.get(owner) ?? [])].filter(([contact]) => !ownIds().includes(contact))),
+      renamed(tell) {
+        const heard = (changed: string) => changed === owner && tell();
+        kept.namesChanged.push(heard);
+        return () => kept.namesChanged.splice(kept.namesChanged.indexOf(heard), 1);
+      },
+    };
+  }
+
   function changeFollow(scopeId: string, memberRef: string, following: boolean): OpenCommandResult<string[]> {
     const person = findPerson(memberRef);
     if (!person) return invalidIdentity;
@@ -248,6 +295,36 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
         }
         return opened;
       });
+    },
+
+    /** As the core's `open_people_picker`: the account's people read once, then for each text a search or a lookup. */
+    async openPeoplePicker(scopeId: string, text: string, excluded: string[], channel: ChannelId) {
+      const owner = subscriptions.accountOf(scopeId);
+      if (owner === undefined) return refused({ code: "scopeClosed" });
+      // What it said before it was open goes out once it is.
+      const open = { subId: null as string | null, early: null as PeoplePicker | null };
+      const show = (picker: PeoplePicker) => {
+        if (open.subId === null) open.early = picker;
+        else subscriptions.sendUpdate(open.subId, { latest: () => picker });
+      };
+      const picker = await openPicker(pickerPorts(scopeId, owner), text, excluded, show);
+      const opened = subscriptions.openSubscription(scopeId, channel, picker.first, 1, () => {
+        if (open.subId !== null) pickers.delete(open.subId);
+        picker.close();
+      });
+      if (opened.status !== "ok") {
+        picker.close();
+        return opened;
+      }
+      open.subId = opened.data.subId;
+      pickers.set(open.subId, picker);
+      if (open.early !== null) show(open.early);
+      return opened;
+    },
+
+    typeIntoPeoplePicker: async (subId: string, text: string) => {
+      pickers.get(subId)?.typed(text);
+      return pickers.has(subId);
     },
 
     setUserSearchFollowStatus: async (subId: string, accountIdHex: string, isFollowing: boolean) => {
@@ -443,6 +520,14 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
       const person = findPerson(memberRef);
       if (!person) return invalidIdentity;
       return inScope(scopeId, false, (accountIdHex) => ok(followsOf(accountIdHex).has(person.accountIdHex)));
+    },
+
+    /** As the core's `follow_state`: one of this device's own accounts is not asked about. */
+    async followState(scopeId: string, memberRef: string): Promise<OpenCommandResult<FollowState>> {
+      const person = findPerson(memberRef) ?? accounts.find(memberRef);
+      if (person && ownIds().includes(person.accountIdHex.toLowerCase())) return ok("own");
+      const following = await commands().isFollowing(scopeId, memberRef);
+      return following.status === "ok" ? ok(following.data ? "following" : "notFollowing") : following;
     },
 
     followUser: async (scopeId: string, memberRef: string) => changeFollow(scopeId, memberRef, true),

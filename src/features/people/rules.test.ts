@@ -6,9 +6,6 @@ import { BackendError } from "../../backend/call";
 import { fakePeople } from "../../backend/fake";
 import { userFacingError } from "../../i18n";
 import {
-  browseState,
-  identifierShape,
-  nameToInvite,
   pastedQuery,
   personLines,
   profileName,
@@ -132,57 +129,10 @@ describe("a row's second line (5.2.6)", () => {
 });
 
 describe("what was typed", () => {
-  it("is told apart from a name before it is looked up", () => {
-    for (const text of [bo.npub, bo.npub.toUpperCase(), ` nostr:${bo.npub}`, `marmot://profile/${bo.npub}`, account, "nprofile1x"]) {
-      expect(identifierShape(text)).toBe("reference");
-    }
-    // The app's own web link (#1114), and only with a key after the host.
-    expect(identifierShape(` https://on.peoples.chat/${bo.npub}\n`)).toBe("reference");
-    for (const text of ["https://on.peoples.chat/", "https://example.com/npub1x", `https://example.com/${bo.npub}`]) {
-      expect(identifierShape(text), text).toBeNull();
-    }
-    expect(identifierShape(" Bo@Example.com ")).toBe("address");
-    for (const text of ["", "Bo", "bo@", "@bo", "bo@example", "a@b@c.d", "abc"]) expect(identifierShape(text)).toBeNull();
-  });
-
-  it("is a name to invite by only when it is no key, link or address (#401)", () => {
-    expect(nameToInvite("  Mikkel ")).toBe("Mikkel");
-    expect(nameToInvite("Mikkel Østergaard")).toBe("Mikkel Østergaard");
-    expect(nameToInvite("@mikkel")).toBe("@mikkel");
-    for (const text of [
-      "",
-      "  ",
-      bo.npub,
-      "npub1zzz",
-      `nostr:${bo.npub}`,
-      bo.accountIdHex,
-      "mikkel@example.com",
-      "mikkel@example",
-      "https://example.com/mikkel",
-      "on.peoples.chat/mikkel",
-      "www.example.com",
-    ]) {
-      expect(nameToInvite(text), text).toBeNull();
-    }
-  });
-
   it("is pasted when it can be a reference", () => {
     expect(pastedQuery(`  ${bo.npub}\n`)).toBe(bo.npub);
     expect(pastedQuery(" \n")).toBeNull();
     expect(pastedQuery("a".repeat(1024))).not.toBeNull();
     expect(pastedQuery("a".repeat(1025))).toBeNull();
-  });
-});
-
-describe("what a list of people shows", () => {
-  const nothing = { count: 0, loading: false, failed: false, searching: false, blank: true };
-
-  it("is people before anything else, and nothing while a search runs", () => {
-    expect(browseState({ count: 1, loading: true, failed: true, searching: true, blank: false })).toBe("people");
-    expect(browseState({ ...nothing, loading: true, searching: true })).toBe("loading");
-    expect(browseState({ ...nothing, failed: true, searching: true })).toBe("failed");
-    expect(browseState({ ...nothing, searching: true, blank: false })).toBe("awaitingSearch");
-    expect(browseState({ ...nothing, blank: false })).toBe("noMatches");
-    expect(browseState(nothing)).toBe("noPeople");
   });
 });

@@ -176,6 +176,31 @@ impl SubscriptionSource for UserSearchSource {
     }
 }
 
+/// A search as what it found so far.
+pub struct Aggregated {
+    source: UserSearchSource,
+    aggregate: SearchAggregate,
+}
+
+impl Aggregated {
+    pub fn new(source: UserSearchSource, aggregate: SearchAggregate) -> Self {
+        Self { source, aggregate }
+    }
+}
+
+impl SubscriptionSource for Aggregated {
+    type Item = UserSearchState;
+    const IN_FLIGHT: usize = 1;
+
+    async fn recv(&mut self) -> Received<UserSearchState> {
+        match self.source.recv().await {
+            Received::Item(item) => Received::Item(self.aggregate.apply(item)),
+            Received::Failed(error) => Received::Failed(error),
+            Received::Ended(error) => Received::Ended(error),
+        }
+    }
+}
+
 /// What a search found so far.
 pub struct SearchAggregate {
     results: Vec<app::UserDirectorySearchResult>,
