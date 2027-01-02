@@ -10,7 +10,7 @@ use specta::Type;
 use super::{
     mode::NotificationPreviewMode,
     sanitize::{
-        compact_single_line, display_name, group_name, image_url, is_giphy_envelope, person_name,
+        compact_single_line, display_name, group_name, is_giphy_envelope, person_name,
         reaction_emoji, replacing_timestamp_tokens,
     },
     shared::{Shared, shared},
@@ -163,9 +163,12 @@ pub fn make_presentation(
         ),
         sender_name: reveals_sender.then_some(sender),
         sender_account_id_hex: reveals_sender.then(|| update.sender.account_id_hex.clone()),
+        // Checked as before a fetch, which refuses more than a profile's picture as the sign-up publishes it (Q5).
         sender_picture_url: (reveals_sender && update.trigger == NotificationTrigger::NewMessage)
-            .then(|| image_url(update.sender.picture_url.as_deref()))
-            .flatten(),
+            .then_some(update.sender.picture_url.as_deref())
+            .flatten()
+            .and_then(pc_rules::address::image_url)
+            .map(String::from),
         is_group_conversation: reveals_sender && !update.is_dm,
     })
 }

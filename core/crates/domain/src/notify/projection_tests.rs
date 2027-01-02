@@ -382,6 +382,24 @@ fn only_a_public_https_picture_of_a_message_sender_is_passed_on() {
     assert_eq!(present(&message, SenderAndMessage).sender_picture_url, None);
     message.sender.picture_url = Some("https://192.168.0.1/a.png".into());
     assert_eq!(present(&message, SenderAndMessage).sender_picture_url, None);
+    // As before a fetch (Q5): special-purpose IPv6 blocks, a backslash and a space are refused too.
+    for refused in [
+        "https://[100::1]/a.png",
+        "https://[64:ff9b:1::1]/a.png",
+        "https://cdn.example\\@127.0.0.1/a.png",
+        "https://cdn.example/a b.png",
+    ] {
+        message.sender.picture_url = Some(refused.into());
+        let shown = present(&message, SenderAndMessage).sender_picture_url;
+        assert_eq!(shown, None, "{refused}");
+    }
+    message.sender.picture_url = Some(" https://cdn.example/a.png ".into());
+    assert_eq!(
+        present(&message, SenderAndMessage)
+            .sender_picture_url
+            .as_deref(),
+        Some("https://cdn.example/a.png")
+    );
 }
 
 #[test]
