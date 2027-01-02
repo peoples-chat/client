@@ -18,7 +18,11 @@ use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
-    chats::{invites::InviteChanges, list::notes::NotesToSelf, people::nicknames::NicknameChanges},
+    chats::{
+        invites::InviteChanges,
+        list::notes::NotesToSelf,
+        people::{nicknames::NicknameChanges, warmup::Warmup},
+    },
     connectivity::Connectivity,
     conversation::withheld::HiddenChanges,
     devices::{
@@ -122,6 +126,8 @@ struct Parts {
     nickname_changes: NicknameChanges,
     /// Whose invites changed, for the card about people (`chats/invites/`).
     invite_changes: InviteChanges,
+    /// The profiles of the people the chat list cannot name, being fetched (`chats/people/warmup.rs`).
+    warmup: Warmup,
     /// The device's settings changed, for what follows them (`session/settings.rs`).
     settings_changes: SettingsChanges,
     /// The links by code of this app: one at a time.
@@ -582,6 +588,7 @@ impl CoreBuilder {
             online: Arc::default(),
             nickname_changes: NicknameChanges::default(),
             invite_changes: InviteChanges::default(),
+            warmup: Warmup::default(),
             settings_changes: SettingsChanges::default(),
             code_links,
             radio_ports,
@@ -952,6 +959,10 @@ impl Core {
 
     pub fn invite_changes(&self) -> &InviteChanges {
         &self.0.invite_changes
+    }
+
+    pub fn warmup(&self) -> &Warmup {
+        &self.0.warmup
     }
 
     pub fn settings_changes(&self) -> &SettingsChanges {

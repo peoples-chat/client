@@ -707,3 +707,33 @@ fn a_private_key_is_not_repeated_when_it_is_refused() {
         assert_eq!(public_query(query.into()), Ok(query.into()));
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_other_person_of_a_direct_chat_that_mdk_cannot_name_is_fetched() {
+    let _turn = TURN.lock().await;
+    let relay = relay::TestRelay::start().await;
+    let person = publish_elsewhere(relay.url(), relay.url()).await;
+    let data = tempfile::tempdir().expect("temporary directory");
+    let owner = open(data.path(), relay.url()).await;
+    let core = signed_out(&owner);
+    let before = person_profile(&core, person.clone()).await.expect("read");
+    assert!(before.profile.is_none());
+
+    let mut row = crate::chats::list::presented_row("d1");
+    row.row.conversation_kind = marmot_app::ChatConversationKind::Direct;
+    row.presentation.title_source = marmot_app::PresentationSource::PeerFallback;
+    row.presentation.peer_id = Some(person.to_uppercase());
+    people::warmup::warm(&core, &[row]);
+    let named = async {
+        loop {
+            let known = person_profile(&core, person.clone()).await.expect("read");
+            if let Some(name) = known.display_name {
+                return name;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let named = tokio::time::timeout(Duration::from_secs(20), named).await;
+    assert_eq!(named.expect("fetched"), "Elsewhere");
+    owner.shut_down().await;
+}

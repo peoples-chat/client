@@ -26,7 +26,10 @@ use crate::{
             search::{search_query, until_ready},
             with_left::{NativeWindow, Shown, WithLeft, WithLeftHandle},
         },
-        people::nicknames::{self, Renaming, WindowNames},
+        people::{
+            nicknames::{self, Renaming, WindowNames},
+            warmup::{self, Warming},
+        },
     },
     ids::group_id_from_hex,
     radio::{
@@ -343,6 +346,9 @@ impl WindowOpening {
             let (core, account) = (settling.clone(), reader.clone());
             async move { settle_notes(&core, scope_id, &account, rows).await }
         });
+        // The people its rows cannot name have their profiles fetched, as they are shown (#971).
+        warmup::warm(core, &snapshot.rows);
+        let source = Warming::new(source, core.clone());
         let source = RadioFed::new(source, Some(radio.updates()), None);
         let source = Renaming::new(source, name_changes, &account, folder, names.clone());
         let known = std::sync::Arc::clone(core.notes_to_self());

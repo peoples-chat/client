@@ -46,7 +46,6 @@ import { type PeopleCard, useFirstDays } from "./dayOne";
 import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
 import { BackupCard, useBackupCard } from "./BackupCard";
 import { firstCard } from "./listCard";
-import { useWarmPeerProfiles } from "./peerProfiles";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
@@ -248,7 +247,6 @@ function WindowOf({
   const chats = useChatWindow(scope.scopeId, showing, initialRows);
   const { list, error } = chats;
   useRememberRows(scope.scopeId, list?.rows);
-  useWarmPeerProfiles(list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
 
