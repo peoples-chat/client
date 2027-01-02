@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
 import { Button, Icon, Sheet } from "../../ui";
-import { coordinateLine, type SharedLocation } from "./location";
+import { coordinateLine, placeOf, type SharedLocation } from "./location";
 import { currentPosition, type PositionResult } from "./position";
 
 type Finding = { type: "finding" } | PositionResult;
@@ -51,7 +51,7 @@ export function ShareLocationSheet({
         </span>
         {found ? (
           <p className="location-sheet-coordinates" data-testid="share-location-coordinates">
-            {coordinateLine(found)}
+            {coordinateLine(placeOf(found))}
           </p>
         ) : (
           <p className="location-sheet-status" role="status" data-testid="share-location-status" data-state={finding.type}>

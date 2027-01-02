@@ -8,8 +8,8 @@ here.
 ## Places
 
 An attachment is named by its place: `{ messageIdHex, sourceMessageIdHex, attachmentIndex }`, from a row of the timeline or an
-entry of the history. The index counts the rejected ones too. The quote of an answer does not have the source's id:
-`findAttachment` looks it up. At most 64 places in one call, else `InvalidMediaReference`.
+entry of the history. The index counts the rejected ones too. At most 64 places in one call, else
+`InvalidMediaReference`.
 
 | Command | What it does |
 | --- | --- |
@@ -28,8 +28,7 @@ entry of the history. The index counts the rejected ones too. The quote of an an
 | `releaseAttachmentHandoff(lease)` | Deletes the copy |
 | `attachmentDownloadPolicy(scopeId)`, `setAttachmentDownloadPolicy(scopeId, policy)` | The account's limits |
 | `mediaAutoDownload(scopeId)`, `setMediaAutoDownload(scopeId, mediaType, level)`, `resetMediaAutoDownload(scopeId)` | What the user lets the app download by itself |
-| `mediaAutoDownloadsNow(scopeId, mediaType)` | Whether that kind comes by itself now, on this connection: for pictures that are not attachments, such as stickers |
-| `setMediaConnectivity(online)` | Whether there is a connection. `ConnectedApp` tells |
+| `networkChanged(online)` | Whether there is a connection, as the web view says ([network.md](network.md)). `ConnectedApp` tells |
 
 What the user asks for (the retry, the tap, controls, copies, limits) brings a suspended runtime back. What only looks does not.
 
@@ -50,7 +49,10 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 
 ## Demand
 
-`fetchAttachment(backend, place, demand)` asks, and waits until the bytes are kept here. Stopping to wait stops no download.
+`acquireAttachment(scopeId, groupIdHex, target, demand, previewByteLimit)` asks, and waits until the bytes are kept here
+(`media/read/acquire.rs`): `kept` with the reference and the size, or why not. Without a demand it only looks (`notKept`).
+`acquireAttachment(backend, place, mediaType, demand)` in `src/backend/attachments.ts` makes the address of it. Stopping to wait
+stops no download.
 
 | Demand | When | Failed, cancelled or removed ones |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 
 Only a load the user asked for shows the retry (`failureOffersRetry`), and one whose download failed or gave up (`failed`,
 `retryExhausted`), also when it started by itself (#466). It fails with an `AttachmentReadError`: `unavailable`, `failed`,
-`noKey`, `storageBlocked` (no room), `stale` (start again). `canAwait` and `needsRetry` judge a state.
+`noKey`, `storageBlocked` (no room), `stale` (start again). The core judges each state (`awaitable`, `needs_retry`).
 
 `received` and `total` count encrypted bytes, and start again with another `attempt`.
 
@@ -101,8 +103,8 @@ gets the focus.
 
 ## History
 
-- `role: "inlineEmoji"` is a custom emoji's picture: not for a gallery (`galleryEntries`). A page can have nothing for a gallery
-  while `hasMore`; `attachmentPreview` reads on, 20 pages at most.
+- A page has no custom emoji's pictures (`role: "inlineEmoji"`), which are not for a gallery, and nothing of messages the
+  account does not see. A page left empty so is read past, 20 at most: it can still be empty while `hasMore`.
 - The versions and cursors are numbers; MDK's own stay in Rust, the last 256 of each. They end with the runtime and the scope.
 - Keep the first page's version. `additions`: what is loaded is right. `restartRequired`: drop it, and start from the newest.
   `cursorMismatch`: the cursor is of another chat or an earlier runtime; the same.
@@ -130,4 +132,4 @@ media servers are never loaded by the web view.
 Attachments are in the messages: `receiveEvent(groupIdHex, { timeline: { media } })`. Those sent from here are kept; the others
 are `notRequested`, and ready a moment after they are asked for. `setAttachment(groupIdHex, target, status)` puts one in any state,
 `holdDownloads(true)` keeps downloads under way until `holdDownloads(false)`. All are 48 000 bytes: a picture is a plain colour,
-audio a second of silence, and a film has nothing in it. Its connection is Wi-Fi, and nothing until `setMediaConnectivity`.
+audio a second of silence, and a film has nothing in it. Its connection is Wi-Fi, and nothing until `networkChanged`.

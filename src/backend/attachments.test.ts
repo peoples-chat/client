@@ -8,22 +8,14 @@ import {
   type AttachmentPlace,
   AttachmentReadError,
   acquireAttachment,
-  attachmentPreview,
-  canAwait,
   failureOffersRetry,
-  fetchAttachment,
-  findAttachment,
-  galleryEntries,
   keptAttachment,
-  needsRetry,
-  reportConnectivity,
   tapDemand,
 } from "./attachments";
 import type {
   AttachmentLocalAsset,
   AttachmentLocalTarget,
   AttachmentTransferSnapshot,
-  AttachmentTransferState,
   MediaAttachmentOutcome,
   MediaAttachmentReference,
   OpenCommandResult,
@@ -31,6 +23,7 @@ import type {
 } from "./backend";
 import { createFakeBackend, fail, fakePeople } from "./fake";
 import { createTauriBackend } from "./tauri";
+import { described } from "./fake/kinds";
 
 const [alice, bob] = fakePeople;
 if (!alice || !bob) throw new Error("the fake knows nobody");
@@ -50,19 +43,20 @@ async function data<Data>(answer: Promise<OpenCommandResult<Data>>): Promise<Dat
   return result.data;
 }
 
-const reference = (mediaType: string, locator = "https://media.example/a"): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: locator }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName: "a.bin",
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, locator = "https://media.example/a"): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: locator }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName: "a.bin",
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 const accepted = (attachmentIndex: number, mediaType: string, locator?: string): MediaAttachmentOutcome => ({
   type: "accepted",
@@ -90,9 +84,13 @@ async function open(...media: MediaAttachmentOutcome[]) {
   const place = (attachmentIndex: number): AttachmentPlace => ({ scopeId, groupIdHex: ana, target: target(attachmentIndex) });
   const state = async (attachmentIndex: number) =>
     (await data(commands.attachmentTransferSnapshot(scopeId, ana, [target(attachmentIndex)]))).items[0]?.state;
-  await data(commands.setMediaConnectivity(true));
+  await commands.networkChanged(true);
   return { backend, commands, scopeId, message, target, place, state };
 }
+
+/** Waits for an attachment to be kept here. */
+const fetch = (backend: Parameters<typeof acquireAttachment>[0], place: AttachmentPlace, ...rest: [Parameters<typeof acquireAttachment>[3], AbortSignal?]) =>
+  acquireAttachment(backend, place, "image/png", rest[0], { signal: rest[1] });
 
 const code = async (failing: Promise<unknown>) => {
   const error = await failing.then(
@@ -126,7 +124,7 @@ describe("an attachment", () => {
 
   it("is not shown when it is too large for a preview", async () => {
     const { backend, commands, scopeId, place, target } = await open();
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const limited = acquireAttachment(backend, place(0), "image/png", "automatic", { previewByteLimit: 1000 });
     expect(await limited.catch((error: unknown) => error)).toMatchObject({ code: "previewLimitExceeded", byteCount: 48_000 });
     const assets = await data(commands.attachmentLocalAssets(scopeId, ana, [target(0), target(1), target(0)]));
@@ -149,22 +147,22 @@ describe("a demand", () => {
   it("that is automatic stays within what the user allows", async () => {
     const { backend, commands, scopeId, place, state } = await open();
     await data(commands.setMediaAutoDownload(scopeId, "video", "never"));
-    expect(await code(fetchAttachment(backend, place(1), "automatic"))).toBe("unavailable");
+    expect(await code(fetch(backend, place(1), "automatic"))).toBe("unavailable");
     expect(await state(1)).toBe("notRequested");
-    await fetchAttachment(backend, place(1), "explicit");
+    await fetch(backend, place(1), "explicit");
     expect(await state(1)).toBe("ready");
 
-    await data(commands.setMediaConnectivity(false));
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("unavailable");
+    await commands.networkChanged(false);
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("unavailable");
   });
 
   it("that is a tap starts nothing again, and a retry does", async () => {
     const { backend, place, state, target } = await open();
     for (const ended of ["failed", "cancelled", "removed", "retryExhausted"] as const) {
       backend.setAttachment(ana, target(0), { state: ended });
-      expect(await code(fetchAttachment(backend, place(0), tapDemand(false)))).toBe("unavailable");
+      expect(await code(fetch(backend, place(0), tapDemand(false)))).toBe("unavailable");
       expect(await state(0)).toBe(ended);
-      await fetchAttachment(backend, place(0), tapDemand(true));
+      await fetch(backend, place(0), tapDemand(true));
       expect(await state(0)).toBe("ready");
     }
     expect([failureOffersRetry("automatic"), failureOffersRetry("explicit"), failureOffersRetry("retry")]).toEqual([
@@ -187,74 +185,35 @@ describe("a demand", () => {
       [{ state: "failed", attempt: 0, keyUnavailable: true }, "noKey"],
     ] as const) {
       backend.setAttachment(ana, target(0), { state: "notRequested", attempt: 0, keyUnavailable: false });
-      const fetching = fetchAttachment(backend, place(0), "explicit");
-      await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
+      const fetching = fetch(backend, place(0), "explicit");
+      await vi.waitFor(() => expect(backend.calls("requestExplicitAttachment").length).toBeGreaterThan(0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       backend.setAttachment(ana, target(0), status);
       expect(await code(fetching)).toBe(expected);
-      expect(backend.openSubscriptions(), "nothing is followed any more").toHaveLength(0);
     }
   });
 
   it("that is automatic says at once when there is no key, or the download failed before", async () => {
     const { backend, place, target } = await open();
     backend.setAttachment(ana, target(0), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("noKey");
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("noKey");
     backend.setAttachment(ana, target(0), { state: "failed", attempt: 3, keyUnavailable: false });
-    expect(await code(fetchAttachment(backend, place(0), "automatic"))).toBe("failed");
-    expect(backend.openSubscriptions()).toHaveLength(0);
+    expect(await code(fetch(backend, place(0), "automatic"))).toBe("failed");
   });
 
   it("is waited for until the caller stops, which stops no download", async () => {
     const { backend, place, state } = await open();
     backend.holdDownloads(true);
     const controller = new AbortController();
-    const fetching = fetchAttachment(backend, place(0), "explicit", controller.signal);
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
+    const fetching = fetch(backend, place(0), "explicit", controller.signal);
+    await vi.waitFor(() => expect(backend.calls("requestExplicitAttachment")).toHaveLength(1));
     controller.abort();
     await expect(fetching).rejects.toThrow("aborted");
-    expect(backend.openSubscriptions()).toHaveLength(0);
     expect(await state(0)).toBe("downloading");
     backend.holdDownloads(false);
     expect(await state(0)).toBe("ready");
   });
 
-  it("that is under way ends with the account", async () => {
-    const { backend, commands, place } = await open();
-    backend.holdDownloads(true);
-    const fetching = fetchAttachment(backend, place(0), "explicit");
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(1));
-    const [{ subId } = { subId: "" }] = backend.openSubscriptions();
-    backend.endSubscription(subId);
-    await data(commands.activateAccountScope(bob.npub));
-    expect(await code(fetching)).toBe("unavailable");
-  });
-
-  it("knows every state", () => {
-    const table: Record<AttachmentTransferState, [boolean, boolean]> = {
-      unavailable: [false, false],
-      notRequested: [false, false],
-      queued: [true, false],
-      downloading: [true, false],
-      verifyingCiphertext: [true, false],
-      decrypting: [true, false],
-      verifyingPlaintext: [true, false],
-      ready: [true, false],
-      retryScheduled: [true, false],
-      failed: [false, true],
-      cancelled: [false, true],
-      paused: [false, false],
-      removed: [false, true],
-      policyBlocked: [false, true],
-      previouslyAcquiredUnavailable: [false, true],
-      completedUnretained: [false, true],
-      retryExhausted: [false, true],
-      storageBlocked: [false, false],
-      cleanedBySetting: [false, true],
-    };
-    for (const [state, expected] of Object.entries(table)) {
-      expect([canAwait(state as AttachmentTransferState), needsRetry(state as AttachmentTransferState)], state).toEqual(expected);
-    }
-  });
 });
 
 describe("transfers", () => {
@@ -322,13 +281,12 @@ describe("the history", () => {
     const change = async () => (await data(commands.attachmentHistoryVersion(scopeId, ana, first.version))).change;
     expect(await change()).toBe("unchanged");
     expect((await data(commands.attachmentHistoryVersion(scopeId, ana, null))).change).toBeNull();
-    const added = backend.receiveEvent(ana, { timeline: { plaintext: "", media: [accepted(0, "audio/ogg")] } });
+    backend.receiveEvent(ana, { timeline: { plaintext: "", media: [accepted(0, "audio/ogg")] } });
     expect(await change()).toBe("additions");
     expect(await data(commands.attachmentHistoryPage(scopeId, ana, 2, first.nextCursor))).toMatchObject({ type: "page" });
     backend.removeMessage(ana, newer);
     expect(await change()).toBe("restartRequired");
     expect(await data(commands.attachmentHistoryPage(scopeId, ana, 2, first.nextCursor))).toEqual({ type: "restartRequired" });
-    expect(await findAttachment(backend, scopeId, ana, added, 0)).toMatchObject({ messageIdHex: added });
 
     for (const limit of [0, 101]) {
       expect(await data(commands.attachmentHistoryPage(scopeId, ana, limit, null))).toEqual({ type: "invalidLimit" });
@@ -340,43 +298,25 @@ describe("the history", () => {
     expect((await data(commands.attachmentHistoryVersion(scopeId, ana, "999"))).change).toBe("restartRequired");
   });
 
-  it("leaves custom emoji out of a gallery without stopping at them", async () => {
+  it("leaves custom emoji out, and reads past pages of only those, 20 at most", async () => {
     const { backend, scopeId, message } = await open(accepted(3, "image/png"));
     const locator = "https://media.example/wave";
     const tags = [{ values: ["emoji", "wave", locator] }];
     for (let count = 0; count < 120; count += 1) {
       backend.receiveEvent(ana, { timeline: { plaintext: ":wave:", tags, media: [accepted(0, "image/png", locator)] } });
     }
-    const preview = await attachmentPreview(backend, scopeId, ana);
-    expect(backend.calls("attachmentHistoryPage")).toHaveLength(2);
-    expect(preview.entries.some(({ role }) => role === "inlineEmoji")).toBe(true);
-    expect(galleryEntries(preview.entries).map(({ messageIdHex, attachment }) => [messageIdHex, attachment.attachmentIndex])).toEqual([
-      [message, 3],
+    const first = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 100, null));
+    if (first.type !== "page") throw new Error(first.type);
+    expect(first.entries.map(({ messageIdHex, attachment, role }) => [messageIdHex, attachment.attachmentIndex, role])).toEqual([
+      [message, 3, "shared"],
     ]);
-    const since = await data(backend.commands.attachmentHistoryVersion(scopeId, ana, preview.version));
-    expect(since.change).toBe("unchanged");
-  });
-
-  it("finds the place of a quoted attachment, or that there is none", async () => {
-    const { backend, scopeId, message, target } = await open(rejected(0), accepted(1, "image/png"));
-    expect(await findAttachment(backend, scopeId, ana, message, 1)).toEqual(target(1));
-    expect(await findAttachment(backend, scopeId, ana, message, 0)).toBeNull();
-    expect(await findAttachment(backend, scopeId, ana, "ab".repeat(32), 0)).toBeNull();
-    // An interrupted search does not say that there is none.
-    backend.commands.attachmentHistoryPage = async () => ({ status: "ok", data: { type: "restartRequired" } });
-    expect(await code(findAttachment(backend, scopeId, ana, message, 1))).toBe("stale");
-    const aborted = findAttachment(backend, scopeId, ana, message, 1, AbortSignal.abort());
-    await expect(aborted).rejects.toThrow("aborted");
-  });
-
-  it("is searched for half a minute at most", async () => {
-    vi.useFakeTimers();
-    const { backend, scopeId, message } = await open();
-    backend.commands.attachmentHistoryPage = async () => {
-      vi.advanceTimersByTime(11_000);
-      return { status: "ok", data: { type: "page", entries: [], version: "1", nextCursor: "2", hasMore: true } };
-    };
-    expect(await code(findAttachment(backend, scopeId, ana, message, 0))).toBe("unavailable");
+    expect(first.hasMore).toBe(false);
+    const few = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 5, null));
+    if (few.type !== "page") throw new Error(few.type);
+    // 21 pages of five were read: 105 of the 120.
+    expect(few).toMatchObject({ entries: [], hasMore: true });
+    const rest = await data(backend.commands.attachmentHistoryPage(scopeId, ana, 5, few.nextCursor));
+    expect(rest).toMatchObject({ type: "page", entries: [{ messageIdHex: message }], hasMore: false });
   });
 });
 
@@ -385,7 +325,7 @@ describe("a copy for another app", () => {
     const { backend, commands, scopeId, target, place } = await open();
     const lend = (name: string, index = 0) => commands.openAttachmentHandoff(scopeId, ana, target(index), name);
     expect(await data(lend("a"))).toEqual({ type: "notHeld" });
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const opened = await data(lend("a"));
     if (opened.type !== "opened") throw new Error(opened.type);
     expect(opened.handoff).toMatchObject({ byteCount: 48_000, fileName: "a.bin", mediaType: "image/png" });
@@ -421,32 +361,19 @@ describe("limits and preferences", () => {
     });
     expect((await data(commands.setMediaAutoDownload(scopeId, "image", "wifiOnly"))).image).toBe("wifiOnly");
     expect((await data(commands.resetMediaAutoDownload(scopeId))).image).toBe("wifiAndCellular");
-    await data(commands.setMediaConnectivity(true));
+    await commands.networkChanged(true);
     expect(told, "the connection did not change").toBe(3);
 
     await data(commands.setMediaAutoDownload(scopeId, "audio", "never"));
     const other = await data(commands.activateAccountScope(bob.npub));
     expect((await data(commands.mediaAutoDownload(other.scopeId))).audio).toBe("wifiAndCellular");
   });
-
-  it("follow the connection of the web view", async () => {
-    const backend = createFakeBackend();
-    const line = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-    const stop = reportConnectivity(backend);
-    line.mockReturnValue(false);
-    window.dispatchEvent(new Event("offline"));
-    line.mockReturnValue(true);
-    window.dispatchEvent(new Event("online"));
-    stop();
-    window.dispatchEvent(new Event("offline"));
-    expect(backend.calls("setMediaConnectivity")).toEqual([[true], [false], [true]]);
-  });
 });
 
 describe("a command", () => {
   it("is refused with bad places, after a switch of accounts, and reads wait while the runtime is suspended", async () => {
     const { backend, commands, scopeId, target, place } = await open();
-    await fetchAttachment(backend, place(0), "explicit");
+    await fetch(backend, place(0), "explicit");
     const many = Array.from({ length: 65 }, () => target(0));
     const bad = { ...target(0), messageIdHex: "zz" };
     for (const answer of [
@@ -526,7 +453,7 @@ describe("a command", () => {
     await commands.mediaAutoDownload(scopeId);
     await commands.setMediaAutoDownload(scopeId, "document", "wifiOnly");
     await commands.resetMediaAutoDownload(scopeId);
-    await commands.setMediaConnectivity(true);
+    await commands.networkChanged(true);
     const chat = { scopeId, groupIdHex: "ab" };
     expect(calls).toEqual([
       ["attachment_local_assets", { ...chat, targets: [target] }],
@@ -548,7 +475,7 @@ describe("a command", () => {
       ["media_auto_download", { scopeId }],
       ["set_media_auto_download", { scopeId, mediaType: "document", level: "wifiOnly" }],
       ["reset_media_auto_download", { scopeId }],
-      ["set_media_connectivity", { online: true }],
+      ["network_changed", { online: true }],
     ]);
     vi.stubGlobal("__TAURI_INTERNALS__", {
       convertFileSrc: (path: string, scheme: string) => `${scheme}://localhost/${encodeURIComponent(path)}`,

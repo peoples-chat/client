@@ -38,6 +38,13 @@ export const keptInTheWebView = [
   "contacts.nicknamesByContactKey",
   // What was deleted for oneself: an open window leaves it out once the core has it (conversation/withheld.rs).
   "messages.hiddenMessageIdsByConversation",
+  // A sign-up on its way, whose journal the core reads when the accounts are first loaded (identity/sign_up/).
+  "onboarding.signUpDraft",
+  // Which account was open, and that the user is to choose after signing out (session/root/).
+  "marmot.activeAccountRef",
+  "marmot.chooseProfileAfterSignOut",
+  // What is known of each profile's backup, before the chat list asks whether to offer it (identity/backup.rs).
+  "profile.backup",
 ];
 
 type Importer = Pick<Commands, "importWebStorage">;

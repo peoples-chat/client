@@ -26,10 +26,8 @@ import {
 } from "../../backend/fake/areas/radio";
 import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
-import { backendAccounts } from "../settings/account/rules";
 import { parentOf } from "../settings/account/pageIds";
 import {
   airtimeRows,
@@ -56,8 +54,8 @@ async function openSettings(backend: FakeBackend = createFakeBackend()) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-          <App accounts={backendAccounts(backend)} />
+        <SignUpProvider signUp={createSignUp({ backend })}>
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

@@ -78,10 +78,9 @@ for (const state of params.getAll("state")) apply(state);
 // A state can also come once a chat is open: a chat that is leaving or ending is not in the list to be opened from.
 Object.assign(window, { applyState: apply });
 
-const self = { accountRef: accountIdHex, accountIdHex, displayName: "Emil Dahl", signedOut: false };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App accounts={{ load: async () => [self] }} />
+    <App />
   </BackendProvider>,
 );

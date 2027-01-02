@@ -511,3 +511,53 @@ fn a_search_stops_only_those_counted_with_it() {
     let _newer = here.clone().begin();
     assert_eq!(turn.check(), Err(Superseded));
 }
+
+/// The links of the shared media library: newest first, of the messages the account sees, from the newest 2000.
+#[test]
+fn a_chat_s_links_are_read_newest_first_and_the_scan_says_where_it_stopped() {
+    let turns = Searches::default();
+    let store = Store::new();
+    let older = store.add(0, "see https://one.example/a.");
+    store.add_kind(0, "https://poll.example", 1068);
+    let hidden = store.add(0, "https://hidden.example");
+    let newer = store.add(0, "(https://two.example) and https://one.example/a");
+    let withheld = Withheld::new(
+        std::collections::BTreeMap::from([(group(0), std::collections::BTreeSet::from([hidden]))]),
+        Vec::<String>::new(),
+    );
+    let reads = Cell::new(0);
+    let found = shared_links(store.reader(&reads), &turns.begin(), &group(0), &withheld);
+    let found = found.expect("read");
+    let links: Vec<_> = found
+        .links
+        .iter()
+        .map(|link| (link.message_id_hex.as_str(), link.url.as_str()))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            (newer.as_str(), "https://two.example"),
+            (newer.as_str(), "https://one.example/a"),
+            (older.as_str(), "https://one.example/a"),
+        ]
+    );
+    assert_eq!(found.truncated_at, None);
+
+    for index in 0..2100 {
+        store.add(1, &format!("https://example.com/{index}"));
+    }
+    let many = shared_links(
+        store.reader(&reads),
+        &turns.begin(),
+        &group(1),
+        &Withheld::default(),
+    );
+    let many = many.expect("read");
+    assert_eq!(
+        many.truncated_at,
+        Some(2000),
+        "it stopped before the oldest"
+    );
+    assert_eq!(many.links.len(), 2000, "ten pages of 200");
+    assert_eq!(many.links[0].url, "https://example.com/2099");
+}

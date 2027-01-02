@@ -3,20 +3,19 @@
 // whitenoise-ios/whitenoise-iosTests (SharedMediaLibraryViewModel and AttachmentHistoryPager tests), with the fake back end
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  AttachmentEntry,
   AttachmentPageRead,
   Commands,
   MediaAttachmentReference,
   OpenCommandResult,
   TimelineMessageRecord,
-  TimelinePage,
 } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { createConversationSearch, currentMatchOf, positionOf } from "./conversationSearch";
-import { findConversationMatches, RESULT_LIMIT, searchAllMessages, type SenderNames } from "./engine";
+import { findConversationMatches, RESULT_LIMIT, searchAllMessages } from "./engine";
 import { createSharedMediaLibrary, HISTORY_PAGE_LIMIT } from "./libraryModel";
+import { described } from "../../backend/fake/kinds";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
@@ -42,7 +41,7 @@ describe("the search of a conversation", () => {
     const groupIdHex = groupOf(title);
     const shown: string[] = [];
     const search = createConversationSearch({
-      findMatches: (words) => findConversationMatches(backend, scopeId, groupIdHex, words),
+      findMatches: (query) => findConversationMatches(backend, scopeId, groupIdHex, query),
       navigate: (id) => shown.push(id),
     });
     return { backend, scopeId, groupIdHex, search, shown };
@@ -55,9 +54,9 @@ describe("the search of a conversation", () => {
     expect(backend.calls("conversationSearchMatches")).toEqual([]);
     search.setQuery("Thanks!");
     await pass(120);
-    expect(backend.calls("conversationSearchMatches").map(([, group, words]) => [group, words])).toEqual([
-      [groupIdHex, ["thanks"]],
-    ]);
+    // The query as it was typed: the core cuts it into words.
+    expect(backend.calls("conversationSearchMatches").map(([, group, query]) => [group, query])).toEqual([[groupIdHex, "Thanks!"]]);
+    expect(search.state().words).toEqual(["thanks"]);
     // Weekend trip: 260 messages, every sixth of the earlier ones says "Thanks": more than one page of 200.
     expect(search.state().matches.length).toBe(43);
     search.setQuery("thank");
@@ -102,10 +101,10 @@ describe("the search of a conversation", () => {
     search.activate();
     search.setQuery("?!");
     await pass(120);
-    expect(search.state()).toMatchObject({ matches: [], currentIndex: null, searching: false });
+    expect(search.state()).toMatchObject({ words: [], matches: [], currentIndex: null, searching: false });
     search.setQuery("zebra");
     await pass(120);
-    expect(search.state()).toMatchObject({ matches: [], currentIndex: null, searching: false });
+    expect(search.state()).toMatchObject({ words: ["zebra"], matches: [], currentIndex: null, searching: false });
   });
 
   it("fails when the matches cannot be found, and a refresh that fails keeps what was found", async () => {
@@ -211,69 +210,68 @@ describe("the search of a conversation", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("the search of all messages", () => {
-  const names: SenderNames = async (ids) => new Map(ids.map((id) => [id, `name of ${id.slice(0, 4)}`]));
-  const scopes = (...titles: string[]) => titles.map((title) => ({ groupId: groupOf(title), title }));
-
-  it("keeps the newest 50 matches of all chats, newest first", async () => {
+  it("keeps the newest 50 matches of the chats and the archived ones, newest first", async () => {
     const { backend, scopeId } = await scoped();
-    const found = await searchAllMessages(backend, scopeId, scopes("Weekend trip", "Book club", "Ana"), "e", names);
-    expect(found.length).toBe(RESULT_LIMIT);
-    const times = found.map(({ timelineAt }) => timelineAt);
+    const { words, results } = await searchAllMessages(backend, scopeId, "e");
+    expect(words).toEqual(["e"]);
+    expect(results.length).toBe(RESULT_LIMIT);
+    const times = results.map(({ timelineAt }) => timelineAt);
     expect(times).toEqual([...times].sort((a, b) => b - a));
-    expect(new Set(found.map(({ id }) => id)).size).toBe(RESULT_LIMIT);
+    expect(new Set(results.map(({ id }) => id)).size).toBe(RESULT_LIMIT);
   });
 
-  it("names the chat and the sender, and cuts the snippet around the match", async () => {
+  it("has the chat and the sender's name from the core, and its snippet around the match", async () => {
     const { backend, scopeId } = await scoped();
-    const [result] = await searchAllMessages(backend, scopeId, scopes("Old flat"), "everything", names);
+    // Old flat is archived.
+    const { results } = await searchAllMessages(backend, scopeId, "everything");
+    const [result] = results;
     expect(result).toMatchObject({
-      chatTitle: "Old flat",
       groupId: groupOf("Old flat"),
       snippet: { leading: "Thanks for ", match: "everything", trailing: "" },
     });
-    expect(result?.senderName).toMatch(/^name of /);
+    expect(result?.chat?.row.groupIdHex).toBe(groupOf("Old flat"));
+    expect(result?.senderName).not.toMatch(/…/);
   });
 
-  it("finds nothing for a query without words, and does not ask", async () => {
+  it("finds nothing for a query without words, and says it had none", async () => {
     const { backend, scopeId } = await scoped();
-    expect(await searchAllMessages(backend, scopeId, scopes("Book club"), " ?! ", names)).toEqual([]);
-    expect(await searchAllMessages(backend, scopeId, [], "plan", names)).toEqual([]);
-    expect(backend.calls("searchMessages")).toEqual([]);
+    expect(await searchAllMessages(backend, scopeId, " ?! ")).toEqual({ words: [], results: [] });
   });
 
-  it("asks Rust once, with the chats and the words, and never reads the pages itself", async () => {
+  it("asks Rust once, with the query as typed, and never reads the pages itself", async () => {
     const { backend, scopeId } = await scoped();
     const many = groupOf("Weekend trip");
     for (let index = 0; index < RESULT_LIMIT; index += 1) backend.receiveMessage(many, `thanks ${index}`);
-    const found = await searchAllMessages(backend, scopeId, scopes("Weekend trip", "Book club"), "Thanks!", names);
-    expect(found.length).toBe(RESULT_LIMIT);
-    expect(found.every(({ snippet }) => snippet.match.toLowerCase() === "thanks")).toBe(true);
-    expect(backend.calls("searchMessages")).toEqual([[scopeId, [many, groupOf("Book club")], ["thanks"]]]);
+    const { results } = await searchAllMessages(backend, scopeId, "Thanks!");
+    expect(results.length).toBe(RESULT_LIMIT);
+    expect(results.every(({ snippet }) => snippet.match.toLowerCase() === "thanks")).toBe(true);
+    expect(backend.calls("searchMessages")).toEqual([[scopeId, "Thanks!"]]);
     expect(backend.calls("timelineMessages")).toEqual([]);
   });
 
   it("fails as the back end does", async () => {
     const { backend, scopeId } = await scoped();
     backend.fail("searchMessages", { code: "AccountWorkerBusy" });
-    await expect(searchAllMessages(backend, scopeId, scopes("Book club"), "plan", names)).rejects.toThrow("AccountWorkerBusy");
+    await expect(searchAllMessages(backend, scopeId, "plan")).rejects.toThrow("AccountWorkerBusy");
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 function attach(backend: FakeBackend, groupIdHex: string, mediaType: string, fileName: string, plaintext = "") {
   return backend.receiveEvent(groupIdHex, {
@@ -313,26 +311,6 @@ describe("the shared media library", () => {
     expect(library.state().items.length).toBe(HISTORY_PAGE_LIMIT + 5);
     expect(library.state().hasMore).toBe(false);
     expect(backend.calls("attachmentHistoryPage").map(([, , limit]) => limit)).toEqual([100, 100]);
-  });
-
-  it("reads past pages of custom emoji only, 20 at most", async () => {
-    const emojiPage = (index: number): AttachmentPageRead => ({
-      type: "page",
-      entries: [{ role: "inlineEmoji", category: "image", messageIdHex: `${index}`, attachment: { attachmentIndex: 0 } } as AttachmentEntry],
-      version: "1",
-      nextCursor: `${index + 1}`,
-      hasMore: true,
-    });
-    let reads = 0;
-    const attachmentHistoryPage: Commands["attachmentHistoryPage"] = async () => {
-      reads += 1;
-      return { status: "ok", data: emojiPage(reads) } as OpenCommandResult<AttachmentPageRead>;
-    };
-    const { backend, scopeId } = await scoped({ attachmentHistoryPage });
-    const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
-    await library.load();
-    expect(reads).toBe(21);
-    expect(library.state()).toMatchObject({ didLoad: true, items: [], hasMore: true });
   });
 
   it("starts from the newest once more when the collection changed under it, and fails the second time", async () => {
@@ -382,42 +360,33 @@ describe("the shared media library", () => {
     expect(library.state().items.map(({ fileName }) => fileName)).toEqual(["b.png"]);
   });
 
-  it("takes the links of the messages, newest first", async () => {
+  it("takes the links of the messages, newest first, each once per message, and flags a host that may mislead", async () => {
     const { backend, scopeId } = await scoped();
     const group = groupOf("Book club");
-    backend.receiveMessage(group, "see https://one.example/a.");
-    backend.receiveMessage(group, "and (https://two.example)");
+    backend.receiveMessage(group, "see https://one.example/a. and https://ONE.example/a");
+    backend.receiveMessage(group, "and (https://xn--80ak6aa92e.com)");
     const library = createSharedMediaLibrary(backend, scopeId, group);
     await library.loadLinks();
-    const { links, didLoadLinks, linksTruncated } = library.state();
-    expect({ didLoadLinks, linksTruncated }).toEqual({ didLoadLinks: true, linksTruncated: false });
-    expect(links.map(({ url }) => url)).toEqual(["https://two.example", "https://one.example/a", "https://example.com"]);
+    const { links, didLoadLinks, linksTruncatedAt } = library.state();
+    expect({ didLoadLinks, linksTruncatedAt }).toEqual({ didLoadLinks: true, linksTruncatedAt: null });
+    expect(links.map(({ url, internationalizedHost }) => [url, internationalizedHost])).toEqual([
+      ["https://xn--80ak6aa92e.com", true],
+      ["https://one.example/a", false],
+      ["https://example.com", false],
+    ]);
   });
 
-  it("stops the link scan after 2000 messages and says so", async () => {
-    let page = 0;
-    const timelineMessages: Commands["timelineMessages"] = async () => {
-      page += 1;
-      const messages = Array.from({ length: 200 }, (_, index) => ({
-        messageIdHex: `${page}-${index}`,
-        kind: 9,
-        deleted: false,
-        plaintext: index === 0 ? `https://p${page}.example` : "",
-        timelineAt: 100_000 - page * 200 + index,
-      })) as TimelineMessageRecord[];
-      return { status: "ok", data: { messages, hasMoreBefore: true, hasMoreAfter: false } } as OpenCommandResult<TimelinePage>;
-    };
-    const { backend, scopeId } = await scoped({ timelineMessages });
+  it("says where the core stopped reading the messages for links", async () => {
+    const sharedLinks: Commands["sharedLinks"] = async () => ({ status: "ok", data: { links: [], truncatedAt: 2000 } });
+    const { backend, scopeId } = await scoped({ sharedLinks });
     const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
     await library.loadLinks();
-    expect(page).toBe(10);
-    expect(library.state()).toMatchObject({ linksTruncated: true });
-    expect(library.state().links.length).toBe(10);
+    expect(library.state()).toMatchObject({ linksTruncatedAt: 2000, didLoadLinks: true });
   });
 
   it("says that the links could not be read, and reads them again", async () => {
     const { backend, scopeId } = await scoped();
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("sharedLinks", { code: "AccountWorkerBusy" });
     const library = createSharedMediaLibrary(backend, scopeId, groupOf("Book club"));
     await library.loadLinks();
     expect(library.state()).toMatchObject({ linksError: true, didLoadLinks: false });

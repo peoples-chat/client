@@ -70,39 +70,40 @@ describe("the library", () => {
     expect(first?.sticker?.emoji).toBe("😺");
   });
 
-  it("starts empty for another scope, and reads the relays once unless asked again", async () => {
+  it("starts empty for another scope, follows the core's, and asks the relays again when forced", async () => {
     const { backend, scopeId } = await scope();
     const library = libraryOf(backend, scopeId);
-    await library.loadPacks();
-    expect(library.snapshot().packs.map(({ title }) => title)).toEqual(["Everyday cats"]);
-    await Promise.all([library.syncPacks(), library.syncPacks()]);
+    expect(library.snapshot().packsLoaded).toBe(false);
+    library.follow();
+    await waitFor(() => expect(library.snapshot().packs.map(({ title }) => title)).toEqual(["Everyday cats"]));
     await library.syncPacks();
-    expect(backend.calls("syncStickerPacks")).toHaveLength(1);
     await library.syncPacks(true);
-    expect(backend.calls("syncStickerPacks")).toHaveLength(2);
+    expect(backend.calls("syncStickerPacks").map(([, force]) => force)).toEqual([false, true]);
     expect(libraryOf(backend, "another").snapshot().packsLoaded).toBe(false);
     expect(libraryOf(backend, scopeId)).not.toBe(library);
   });
 
   it("says how far an install is, and a cancelled one changes nothing", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { backend, scopeId } = await scope();
     const library = libraryOf(backend, scopeId);
     const [blobs] = await unwrap(backend.commands.emojiSets(scopeId, false, null, null));
     if (!blobs) throw new Error("no set");
+    library.follow();
+    await waitFor(() => expect(library.snapshot().setsLoaded).toBe(true));
     backend.holdInstalls(true);
     const installing = library.installSet(blobs);
-    expect(library.snapshot().progress[blobs.coordinate]).toEqual({ completedEmoji: 0, totalEmoji: 2, transferredBytes: 0 });
+    await waitFor(() =>
+      expect(library.snapshot().progress[blobs.coordinate]).toEqual({ completedEmoji: 0, totalEmoji: 2, transferredBytes: 0 }),
+    );
     await expect(library.installSet(blobs)).rejects.toThrow();
     library.cancelInstall(blobs.coordinate);
     await expect(installing).rejects.toMatchObject({ answered: { code: "EmojiSetInstallCancelled" } });
-    expect(library.snapshot().progress).toEqual({});
+    await waitFor(() => expect(library.snapshot().progress).toEqual({}));
     backend.holdInstalls(false);
-    await library.loadSets();
     expect(library.snapshot().sets).toEqual([]);
     const result = await library.installSet(blobs);
     expect(result.installedCount).toBe(2);
-    expect(library.snapshot().sets.map(({ coordinate }) => coordinate)).toEqual([blobs.coordinate]);
+    await waitFor(() => expect(library.snapshot().sets.map(({ coordinate }) => coordinate)).toEqual([blobs.coordinate]));
     expect(library.snapshot().installedEmoji.map(({ shortcode }) => shortcode)).toEqual(["wave", "blob_cat"]);
   });
 });
@@ -211,7 +212,7 @@ describe("the tray", () => {
       model: { setText: vi.fn(), setReply: vi.fn() },
     } as unknown as Parameters<typeof useEmoji>[0]["composing"];
     function Screen() {
-      const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing, composer: { current: null } });
+      const emoji = useEmoji({ scopeId, groupIdHex, composing, composer: { current: null } });
       return (
         <>
           {emoji.button}
@@ -224,12 +225,9 @@ describe("the tray", () => {
     fireEvent.click(screen.getByTestId("tray-tab-stickers"));
     fireEvent.click((await screen.findAllByTestId("sticker-cell"))[0] as HTMLElement);
     await waitFor(() => expect(backend.calls("sendSticker")).toHaveLength(1));
-    const [, , ref, tags] = backend.calls("sendSticker")[0] ?? [];
+    const [, , ref, replyTo] = backend.calls("sendSticker")[0] ?? [];
     expect(ref).toEqual(refOf(packs[0] as StickerPack));
-    expect(tags).toEqual([
-      ["e", target?.messageIdHex],
-      ["q", target?.messageIdHex],
-    ]);
+    expect(replyTo).toBe(target?.messageIdHex);
     await waitFor(() => expect(composing.model.setReply).toHaveBeenCalledWith(null));
     expect(screen.queryByTestId("composer-tray")).toBeNull();
 
@@ -258,7 +256,7 @@ describe("a sticker in a message", () => {
   it("of an installed pack waits too while images are set to never; the user's own never does", async () => {
     const { backend, scopeId, packs } = await scope();
     const cats = packs[0] as StickerPack;
-    await unwrap(backend.commands.setMediaConnectivity(true));
+    await backend.commands.networkChanged(true);
     await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
     within_(backend, <StickerMessage scopeId={scopeId} sticker={refOf(cats, 1)} mine={false} />);
     const load = await screen.findByTestId("sticker-load");
@@ -270,7 +268,7 @@ describe("a sticker in a message", () => {
 
     // The same with images allowed: it comes by itself.
     const other = await scope();
-    await unwrap(other.backend.commands.setMediaConnectivity(true));
+    await other.backend.commands.networkChanged(true);
     within_(other.backend, <StickerMessage scopeId={other.scopeId} sticker={refOf(cats, 1)} mine={false} />);
     expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 sticker");
   });
@@ -282,27 +280,25 @@ describe("a sticker in a message", () => {
     expect(await screen.findByTestId("sticker-load")).toBeTruthy();
     await act(async () => {
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
     });
     expect(screen.getByTestId("sticker-load")).toBeTruthy();
     expect(backend.calls("fetchStickerAsset")).toHaveLength(0);
-    // attachmentPermissionChanged: what is on the screen is asked again (MediaAutoDownloadStore.shouldAutoDownload(.image)).
+    // The library says again whose stickers load by themselves (MediaAutoDownloadStore.shouldAutoDownload(.image)).
     await act(async () => {
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiOnly"));
     });
     expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 sticker");
-    expect(backend.calls("mediaAutoDownloadsNow").every(([, kind]) => kind === "image")).toBe(true);
   });
 
   it("and custom emoji are drawn in the timeline", async () => {
     const { backend, scopeId, packs } = await scope();
-    await backend.commands.setMediaConnectivity(true);
+    await backend.commands.networkChanged(true);
     for (const event of stickerEvents(packs)) backend.receiveEvent(groupIdHex, event);
     function Screen() {
       const open = useConversationWindow({ scopeId, groupIdHex });
       const emoji = useEmoji({
         scopeId,
-        accountIdHex: self,
         groupIdHex,
         composing: { state: { replyTo: null, text: "" }, availability: null, model: { setText: vi.fn(), setReply: vi.fn() } } as never,
         composer: { current: null },

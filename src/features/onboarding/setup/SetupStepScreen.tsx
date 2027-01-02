@@ -190,7 +190,7 @@ function FollowsStep(props: StepProps) {
         failed={failures.length > 0}
         working={action.busy && action.last === null}
         lines={[...failures, { text: explanation }]}
-        more={findingLines(step?.findings ?? [])}
+        more={findingLines(step?.lines ?? [])}
       />
     </StepLayout>
   );

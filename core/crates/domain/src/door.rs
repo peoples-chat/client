@@ -18,6 +18,11 @@ use crate::{
     accounts::{AccountScopeChanged, Accounts, AccountsChanged, Notice},
     api::app::AppInfo,
     calls::{self, CallFollowers, CallService, MediaEngine, phone::PhoneCalls},
+    chats::{
+        invites::InviteChanges,
+        list::notes::NotesToSelf,
+        people::{nicknames::NicknameChanges, warmup::Warmup},
+    },
     connectivity::Connectivity,
     conversation::withheld::HiddenChanges,
     devices::{
@@ -26,7 +31,14 @@ use crate::{
     },
     executor,
     groups::lifecycle::events::{Told as GroupTold, follow as follow_groups, follow_events},
-    identity::{key_export::clipboard::SecretCopies, onboarding::clipboard::PastedKeys},
+    identity::{
+        key_export::clipboard::SecretCopies,
+        onboarding::{clipboard::PastedKeys, recovery::Recoveries, setup::AccountSetups},
+        sign_up::{
+            SignUp,
+            journal::{JournalStore, Memory},
+        },
+    },
     invites,
     link_previews::LinkPreviews,
     linking::device::{CodeLinkChanged, CodeLinks},
@@ -40,7 +52,8 @@ use crate::{
         write::{chosen::ChosenFiles, shrink::VideoShrinker},
     },
     mutations::sweep,
-    nip46::{OFFER_RELAYS, RemoteSigners},
+    network::online::Online,
+    nip46::{OFFER_RELAYS, RemoteSigners, flow::PairingFlow},
     notify::{
         background::{BackgroundConnectionChanged, BackgroundConnectionStop},
         desktop_follow,
@@ -70,6 +83,8 @@ use crate::{
         app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
         desktop::{self, Desktop, MenuCommandChosen, menu::MenuCommand},
         lock::AppLock,
+        root::Root,
+        settings::{SettingsChanges, SettingsStore},
     },
     search::AppSearches,
     stickers,
@@ -98,15 +113,37 @@ struct Parts {
     link_requests: LinkRequests,
     updates: UpdatesState,
     remote_signers: RemoteSigners,
+    /// The pairing with a remote signer that a page follows (`identity/nip46/flow.rs`).
+    signer_pairing: Arc<PairingFlow>,
+    /// Which chats are the accounts' notes to self (`chats/list/notes.rs`).
+    notes_to_self: Arc<NotesToSelf>,
     searches: AppSearches,
     /// What was hidden, for the open windows (`conversation/withheld.rs`).
     hidden_changes: HiddenChanges,
+    /// Whether the app is offline (`network/online.rs`).
+    online: Arc<Online>,
+    /// Whose names changed, for the open windows (`chats/people/nicknames.rs`).
+    nickname_changes: NicknameChanges,
+    /// Whose invites changed, for the card about people (`chats/invites/`).
+    invite_changes: InviteChanges,
+    /// The profiles of the people the chat list cannot name, being fetched (`chats/people/warmup.rs`).
+    warmup: Warmup,
+    /// The device's settings changed, for what follows them (`session/settings.rs`).
+    settings_changes: SettingsChanges,
     /// The links by code of this app: one at a time.
     code_links: Arc<CodeLinks>,
     radio_ports: RadioPortsState,
     pasteboard: Option<SystemPasteboard>,
     /// The key a paste put in the sign-in's field, until it is used or the form is left.
     pasted_keys: PastedKeys,
+    /// What the recovery of profiles that cannot be opened did (`identity/onboarding/recovery.rs`).
+    recoveries: Recoveries,
+    /// The account setups that screens followed (`identity/onboarding/setup.rs`).
+    account_setups: AccountSetups,
+    /// The sign-up and its journal (`identity/sign_up/`).
+    sign_up: Arc<SignUp>,
+    /// Where the app is, and which account is active (`session/root/`).
+    root: Arc<Root>,
     secret_clipboard: Option<SecretCopies>,
     call_screen: Arc<dyn CallScreen>,
     /// What a phone's own call screen was told of the calls. In a core without such a phone it holds none.
@@ -476,6 +513,9 @@ impl CoreBuilder {
             around.call_followers.add(phone_calls.follower());
         }
         let session = SessionState::in_core(registry.clone(), around.clone());
+        let root = Arc::new(Root::new(SettingsStore::in_folder(
+            device_folder.as_deref(),
+        )));
         let attachments = {
             let events = events.clone();
             let file = device_folder.as_ref().map(|folder| folder.join(FILE));
@@ -486,9 +526,11 @@ impl CoreBuilder {
             })
         };
         let accounts = {
-            let (events, attachments) = (events.clone(), attachments.clone());
+            let (events, attachments, root) =
+                (events.clone(), attachments.clone(), Arc::clone(&root));
             Accounts::new(Arc::new(move |notice| match notice {
                 Notice::Accounts(list) => {
+                    root.accounts_changed(&list);
                     events.tell(CoreEvent::AccountsChanged(AccountsChanged { list }));
                     // Which accounts may download by themselves is read again.
                     attachments.changed();
@@ -539,12 +581,26 @@ impl CoreBuilder {
             link_requests: LinkRequests::default(),
             updates: UpdatesState(Arc::new(updates)),
             remote_signers: RemoteSigners::new(signer_relays),
+            signer_pairing: Arc::default(),
+            notes_to_self: Arc::default(),
             searches: AppSearches::default(),
             hidden_changes: HiddenChanges::default(),
+            online: Arc::default(),
+            nickname_changes: NicknameChanges::default(),
+            invite_changes: InviteChanges::default(),
+            warmup: Warmup::default(),
+            settings_changes: SettingsChanges::default(),
             code_links,
             radio_ports,
             pasteboard,
             pasted_keys: PastedKeys::default(),
+            recoveries: Recoveries::default(),
+            account_setups: AccountSetups::default(),
+            root,
+            sign_up: Arc::new(SignUp::new(device_folder.as_deref().map_or_else(
+                || JournalStore::in_memory(Memory::default()),
+                JournalStore::in_folder,
+            ))),
             secret_clipboard,
             call_screen,
             phone_calls,
@@ -590,6 +646,15 @@ pub(crate) struct WeakCore(Arc<OnceLock<Weak<Parts>>>);
 impl WeakCore {
     pub(crate) fn get(&self) -> Option<Core> {
         self.0.get()?.upgrade().map(Core)
+    }
+}
+
+impl Core {
+    /// The core, for what it keeps and what must not keep it.
+    pub(crate) fn weak(&self) -> WeakCore {
+        let weak = WeakCore::default();
+        let _ = weak.0.set(Arc::downgrade(&self.0));
+        weak
     }
 }
 
@@ -674,8 +739,9 @@ impl Core {
             GroupTold::Notice(raised) => events.tell(CoreEvent::GroupNoticeRaised(raised)),
             GroupTold::Updated(updated) => events.tell(CoreEvent::GroupStateUpdated(updated)),
         }));
-        let events = self.0.events.clone();
+        let (events, changes) = (self.0.events.clone(), self.0.invite_changes.clone());
         executor::spawn(invites::follow(runtime.clone(), move |joined| {
+            changes.tell(&joined.account_id_hex);
             events.tell(CoreEvent::InviteJoined(joined));
         }));
         let core = self.clone();
@@ -867,12 +933,40 @@ impl Core {
         &self.0.remote_signers
     }
 
+    pub fn signer_pairing(&self) -> &Arc<PairingFlow> {
+        &self.0.signer_pairing
+    }
+
+    pub fn notes_to_self(&self) -> &Arc<NotesToSelf> {
+        &self.0.notes_to_self
+    }
+
     pub fn searches(&self) -> &AppSearches {
         &self.0.searches
     }
 
+    pub fn online(&self) -> &Arc<Online> {
+        &self.0.online
+    }
+
     pub fn hidden_changes(&self) -> &HiddenChanges {
         &self.0.hidden_changes
+    }
+
+    pub fn nickname_changes(&self) -> &NicknameChanges {
+        &self.0.nickname_changes
+    }
+
+    pub fn invite_changes(&self) -> &InviteChanges {
+        &self.0.invite_changes
+    }
+
+    pub fn warmup(&self) -> &Warmup {
+        &self.0.warmup
+    }
+
+    pub fn settings_changes(&self) -> &SettingsChanges {
+        &self.0.settings_changes
     }
 
     pub fn code_links(&self) -> &Arc<CodeLinks> {
@@ -885,6 +979,22 @@ impl Core {
 
     pub fn pasteboard(&self) -> Option<&SystemPasteboard> {
         self.0.pasteboard.as_ref()
+    }
+
+    pub fn recoveries(&self) -> &Recoveries {
+        &self.0.recoveries
+    }
+
+    pub fn account_setups(&self) -> &AccountSetups {
+        &self.0.account_setups
+    }
+
+    pub fn root(&self) -> &Arc<Root> {
+        &self.0.root
+    }
+
+    pub fn sign_up(&self) -> &Arc<SignUp> {
+        &self.0.sign_up
     }
 
     pub fn pasted_keys(&self) -> &PastedKeys {

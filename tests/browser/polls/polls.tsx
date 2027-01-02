@@ -27,7 +27,6 @@ import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/fe
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
 import { pollEvents } from "../../../src/features/polls/fixtures";
 import { PollButton, usePolls } from "../../../src/features/polls/usePolls";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -46,7 +45,6 @@ const self = people[0] ?? "";
 const title = params.get("chat") ?? "Book club";
 const groupIdHex = seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 Object.assign(window, { fake: backend, group: groupIdHex, people, polls: [] });
-const blocked = new Set(params.has("blocked") ? people.slice(2, 3) : []);
 
 function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
@@ -59,7 +57,6 @@ function Pane({ scopeId }: { scopeId: string }) {
     accountIdHex: self,
     groupIdHex,
     editing,
-    blocked,
     onSent: () => timeline.current?.showLatest(),
   });
   const acting = useActing({
@@ -67,7 +64,6 @@ function Pane({ scopeId }: { scopeId: string }) {
     scopeId,
     accountIdHex: self,
     groupIdHex,
-    group: true,
     extraActions: polls.extraActions,
   });
   useEffect(() => setEditing(acting.edit !== null), [acting.edit]);
@@ -119,6 +115,7 @@ function Scoped() {
     void commands.activateAccountScope(self).then((answer) => {
       if (answer.status !== "ok") return;
       backend.setUnread(groupIdHex, 0);
+      if (params.has("blocked")) backend.setBlockedUsers(people.slice(2, 3));
       window.polls = pollEvents(Math.floor(Date.now() / 1000), params.has("blank")).map(({ event, votes }) => {
         const id = backend.receiveEvent(groupIdHex, event);
         for (const [voter, options] of votes ?? []) backend.receivePollVote(groupIdHex, id, voter, options);
@@ -146,6 +143,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

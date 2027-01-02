@@ -5,7 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { ChatListViewQuery, ChatListWindowUpdate, Commands, OpenError, PresentedChatRow } from "./backend";
 import { applyChatListUpdate, type ChatListState, followChatList } from "./chatList";
-import { searchQuery, unfilteredQuery } from "./chatListQuery";
+import { unfilteredQuery } from "./chatListQuery";
 import { createFakeBackend, type FakeBackend, fail, fakePeople, ok } from "./fake";
 import { createTauriBackend } from "./tauri";
 
@@ -264,8 +264,10 @@ describe("the fake's windows, as MDK's", () => {
   });
 
   it("refuse a search in messages, which the ids take", async () => {
-    const query = searchQuery("friday", "chats");
-    if (!query) throw new Error("no query");
+    const query: ChatListViewQuery = {
+      view: "chats",
+      filter: [{ type: "any", children: [1, 2] }, { type: "text", text: "friday" }, { type: "messageText", text: "friday" }],
+    };
     expect(await open(query)).toEqual(fail({ code: "InvalidChatListQuery", reason: "messageTextInWindow" }));
     const { backend, scopeId } = await signedIn();
     const ids = await data(backend.commands.chatListIds(scopeId, query));
@@ -302,6 +304,20 @@ describe("the fake's windows, as MDK's", () => {
 });
 
 describe("the fake's chats", () => {
+  it("are found by the text, in the chats and among the groups the user left, as by the core", async () => {
+    const { backend, scopeId } = await signedIn();
+    const { commands } = backend;
+    const club = await idOf(backend, scopeId, "Book club");
+    expect(await data(commands.searchChats(scopeId, "  friday "))).toEqual({
+      chats: { view: "chats", filter: [{ type: "groupIds", groupIds: [club] }] },
+      left: null,
+      truncated: false,
+    });
+    const nothing = { chats: null, left: null, truncated: false };
+    expect(await data(commands.searchChats(scopeId, " \n"))).toEqual(nothing);
+    expect(await data(commands.searchChats(scopeId, "é".repeat(600)))).toEqual(nothing);
+  });
+
   it("are pinned on top, in an order the user can change", async () => {
     const { backend, scopeId } = await signedIn();
     const { commands } = backend;
@@ -320,18 +336,20 @@ describe("the fake's chats", () => {
     expect(await commands.setChatPinned(scopeId, "zz", true)).toMatchObject({ error: { code: "InvalidHex" } });
   });
 
-  it("are muted until a time, or until they are unmuted", async () => {
+  it("are muted for a while, or until they are unmuted", async () => {
     const { backend, scopeId } = await signedIn();
     const { commands } = backend;
     const { last } = await follow(backend, scopeId);
     const ana = await idOf(backend, scopeId, "Ana");
     const row = () => last().rows.find(({ row }) => row.groupIdHex === ana);
-    const until = Date.now() + 60_000;
-    expect(await data(commands.setChatMuted(scopeId, ana, until))).toMatchObject({ muted: true, mutedUntilMs: until });
+    const until = Date.now() + 60 * 60_000;
+    expect(await data(commands.setChatMuted(scopeId, ana, "oneHour"))).toMatchObject({ muted: true, mutedUntilMs: until });
     expect(row()).toMatchObject({ row: { muted: true }, actions: { canMute: false, canUnmute: true } });
-    await vi.advanceTimersByTimeAsync(60_000);
+    expect(row()?.offer.trailing).toContain("unmute");
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(row()).toMatchObject({ row: { muted: false, mutedUntilMs: null } });
-    expect(await data(commands.setChatMuted(scopeId, ana, null))).toMatchObject({ muted: true, mutedUntilMs: null });
+    const muted = await data(commands.setChatMuted(scopeId, ana, "indefinitely"));
+    expect(muted).toMatchObject({ muted: true, mutedUntilMs: null });
     expect(await data(commands.chatNotificationSettings(scopeId, ana))).toMatchObject({ muted: true });
     expect(await data(commands.clearChatMuted(scopeId, ana))).toMatchObject({ muted: false });
   });
@@ -345,6 +363,12 @@ describe("the fake's chats", () => {
     expect(unread.titles()).toEqual(["Ana", "Book club", "Ben"]);
     await commands.setChatManuallyUnread(scopeId, ben, false);
     expect(unread.titles()).toEqual(["Ana", "Book club"]);
+    // Read from a row: the newest message, which clears the mark too.
+    await commands.setChatManuallyUnread(scopeId, ben, true);
+    await commands.markChatRead(scopeId, ben);
+    const ana = await idOf(backend, scopeId, "Ana");
+    await commands.markChatRead(scopeId, ana);
+    expect(unread.titles()).toEqual(["Book club"]);
     expect(await data(commands.initializeChatReadState(scopeId, ben))).toMatchObject({ groupIdHex: ben });
   });
 
@@ -355,7 +379,8 @@ describe("the fake's chats", () => {
     expect(await commands.initializeChatReadState(scopeId, "abcd")).toEqual(ok(null));
     const unknown = fail({ code: "UnknownGroup", groupIdHex: "abcd" });
     expect(await commands.setChatPinned(scopeId, "abcd", true)).toEqual(unknown);
-    expect(await commands.setChatMuted(scopeId, "abcd", null)).toEqual(unknown);
+    expect(await commands.setChatMuted(scopeId, "abcd", "oneHour")).toEqual(unknown);
+    expect(await commands.markChatRead(scopeId, "abcd")).toEqual(ok(null));
     expect(await commands.clearChatMuted(scopeId, "abcd")).toEqual(unknown);
     expect(await commands.chatNotificationSettings(scopeId, "abcd")).toEqual(unknown);
     expect(await commands.setGroupArchived(scopeId, "abcd", true)).toEqual(unknown);
@@ -421,11 +446,11 @@ describe("the real commands", () => {
     });
     const { commands } = createTauriBackend();
     await commands.chatListIds("1", { view: "chats", filter: [{ type: "groupIds", groupIds: ["ab"] }] });
-    await commands.setChatMuted("1", "ab", 5);
+    await commands.setChatMuted("1", "ab", "oneWeek");
     await commands.pageChatListWindow("2", "18446744073709551615", "backward", 50);
     expect(calls).toEqual([
       ["chat_list_ids", { scopeId: "1", query: { view: "chats", filter: [{ type: "groupIds", groupIds: ["ab"] }] } }],
-      ["set_chat_muted", { scopeId: "1", groupIdHex: "ab", mutedUntilMs: 5 }],
+      ["set_chat_muted", { scopeId: "1", groupIdHex: "ab", duration: "oneWeek" }],
       ["page_chat_list_window", { subId: "2", sequence: "18446744073709551615", direction: "backward", count: 50 }],
     ]);
   });

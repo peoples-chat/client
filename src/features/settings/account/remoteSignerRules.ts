@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/settings/
-// RemoteSignerAccountSection.kt (RemoteSignerAccountActions, remoteSignerStatusRes, remoteSignerStatusText)
-import type { RemoteSignerAccountStatus, RemoteSignerHealth } from "../../../backend/backend";
+// RemoteSignerAccountSection.kt (remoteSignerStatusRes, remoteSignerStatusText). What a state allows is the core's
+// (`actions`, core/crates/domain/src/identity/nip46/mod.rs).
+import type { RemoteSignerAccountStatus, RemoteSignerHealth, SignerAction } from "../../../backend/backend";
 import type { MessageKey, Translate } from "../../../i18n";
-
-export type SignerAction = "retry" | "openApproval" | "finishApproval" | "review" | "pairAgain" | "disconnect";
 
 export const signerActionLabel: Record<SignerAction, MessageKey> = {
   retry: "remoteSigner.action-retry",
@@ -14,31 +13,6 @@ export const signerActionLabel: Record<SignerAction, MessageKey> = {
   pairAgain: "remoteSigner.action-pair-again",
   disconnect: "remoteSigner.action-disconnect",
 };
-
-/** Only the way back that fits the state; a signer that works offers Disconnect alone. */
-export function signerActions(status: RemoteSignerAccountStatus, approvalOpened: boolean): SignerAction[] {
-  const recovery = ((): SignerAction[] => {
-    switch (status.health) {
-      case "approvalNeeded":
-        // A page that is never opened: retrying asks the signer again instead.
-        if (!status.approval?.host) return ["retry"];
-        return approvalOpened ? ["openApproval", "finishApproval"] : ["openApproval"];
-      case "permissionReview":
-        return ["review"];
-      case "unreachable":
-      case "declined":
-      case "disconnected":
-        return ["retry", "pairAgain"];
-      case "pairingEnded":
-        return ["pairAgain"];
-      case "paired":
-      case "connecting":
-      case "reconnecting":
-        return [];
-    }
-  })();
-  return status.canDisconnect ? [...recovery, "disconnect"] : recovery;
-}
 
 const statusText: Record<RemoteSignerHealth, MessageKey> = {
   paired: "remoteSigner.status-paired",

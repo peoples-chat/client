@@ -12,7 +12,7 @@ import type { PresentedChatRow } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button, ConfirmDialog } from "../../../ui";
 import { ChatAvatar } from "../../chats/ChatAvatar";
-import { departureOf, isDirect, titleOf } from "../../chats/preview";
+import { isDirect, titleOf } from "../../chats/preview";
 import type { ChatScope } from "../../chats/useChats";
 import { memberSubtitle } from "../../conversation/header";
 import type { OpenConversation } from "../../conversation/timeline/useConversationWindow";
@@ -53,7 +53,7 @@ export function useInvitationParts({
   const { activeAccountRef } = useSession();
   const { groupIdHex } = chat.row;
   const { window, error } = open.state;
-  const pending = departureOf(chat) === "pendingInvite";
+  const pending = chat.saying.type === "request";
   const direct = isDirect(chat);
   const { peerId } = chat.presentation;
   const inviter = useInviter(scopeId, groupIdHex, pending);

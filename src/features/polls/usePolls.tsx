@@ -3,7 +3,7 @@
 // MessageMediaViews.swift (ConversationMessageRow: who can vote) and ComposerAttachmentMenu.swift, and
 // whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (when the sheet closes)
 // The polls of an open conversation, for the screen. See docs/polls.md.
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PollProjection, TimelineMessageRecord } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
@@ -14,7 +14,7 @@ import { PollCard } from "./PollCard";
 import { PollComposer } from "./PollComposer";
 import { PollIcon } from "./PollIcon";
 import { PollVotesSheet } from "./PollVotesSheet";
-import { offersVotes, type PollSubmission, reached } from "./rules";
+import { offersVotes, type PollSubmission } from "./rules";
 
 export interface PollsOptions {
   composing: Composing;
@@ -23,8 +23,6 @@ export interface PollsOptions {
   groupIdHex: string;
   /** A sent message is being edited: nothing else is written then. */
   editing?: boolean;
-  /** The people the account blocked, in lower case. */
-  blocked?: ReadonlySet<string>;
   /** After a poll was sent, as for `timeline.showLatest()`. */
   onSent?: () => void;
 }
@@ -43,35 +41,19 @@ export interface Polls {
 
 type Open = { type: "composer" } | { type: "votes"; messageIdHex: string; poll: PollProjection };
 
-const nobody: ReadonlySet<string> = new Set();
-
 export function usePolls(options: PollsOptions): Polls {
-  const { composing, scopeId, accountIdHex, groupIdHex, editing = false, blocked = nobody, onSent } = options;
+  const { composing, scopeId, accountIdHex, groupIdHex, editing = false, onSent } = options;
   const t = useT();
   const backend = useBackend();
-  const { conversation } = composing.open;
   const canSend = composing.availability?.canSend ?? false;
   const latest = useRef({ composing, canSend });
   useLayoutEffect(() => {
     latest.current = { composing, canSend };
   });
   const model = useMemo(
-    () =>
-      createPollModel({
-        backend,
-        scopeId,
-        groupIdHex,
-        ownAccountIdHex: accountIdHex,
-        messages: () => conversation.state().window?.messages ?? [],
-        canSend: () => latest.current.canSend,
-      }),
-    [backend, scopeId, groupIdHex, accountIdHex, conversation],
+    () => createPollModel({ backend, scopeId, groupIdHex, canSend: () => latest.current.canSend }),
+    [backend, scopeId, groupIdHex],
   );
-  const pending = useSyncExternalStore(model.subscribe, model.pending);
-  const messages = composing.open.state.window?.messages;
-  useEffect(() => {
-    if (messages) model.observe(messages);
-  }, [model, messages]);
 
   const [open, setOpen] = useState<Open | null>(null);
   // Another conversation starts with none of this.
@@ -104,8 +86,7 @@ export function usePolls(options: PollsOptions): Polls {
         <PollCard
           poll={row.poll}
           members={composing.open.state.window?.header.memberCount ?? null}
-          pending={pending.get(row.messageIdHex) ?? null}
-          onVote={canSend && reached(row, accountIdHex) ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
+          onVote={canSend && row.actions.vote ? (optionId) => void model.vote(row.messageIdHex, optionId) : undefined}
           onViewVotes={offersVotes(row) ? () => showVotes(row) : undefined}
         />
       ),
@@ -129,7 +110,6 @@ export function usePolls(options: PollsOptions): Polls {
             ownAccountIdHex={accountIdHex}
             messageIdHex={open.messageIdHex}
             poll={open.poll}
-            blocked={blocked}
             onClose={() => setOpen(null)}
           />
         )}

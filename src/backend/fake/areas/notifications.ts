@@ -261,7 +261,7 @@ export function withChatMutes(commands: MuteCommands): Pick<Commands, "chatNotif
     async setChatNotifyMode(scopeId: string, groupIdHex: string, mode: ChatNotifyMode) {
       const own = await commands.setChatNotifyMode(scopeId, groupIdHex, mode);
       if (own.status !== "ok" || (await known(scopeId, groupIdHex)) === null) return own;
-      if (mode === "nothing") await commands.setChatMuted(scopeId, groupIdHex, null);
+      if (mode === "nothing") await commands.setChatMuted(scopeId, groupIdHex, "indefinitely");
       else await commands.clearChatMuted(scopeId, groupIdHex);
       return read(scopeId, groupIdHex);
     },

@@ -16,8 +16,6 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/f
 import { seedChats } from "../../backend/fake/chats";
 import { fakeReference } from "../media/fixtures";
 import { toasts } from "../../ui";
-import { supportsMedia } from "./attach/options";
-import { composerOf } from "./composer/model";
 import { compactRetention, headerSecondary, memberSubtitle } from "./header";
 import { t } from "../../i18n";
 
@@ -50,9 +48,6 @@ async function show(prepare?: (fake: FakeBackend) => void) {
       <BackendProvider backend={backend}>
         <App
           screens={{ Profile: appScreens.Profile, sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -90,6 +85,27 @@ describe("an open chat", () => {
     expect(screen.getByTestId("open-group-details")).toBeTruthy();
   });
 
+  it("tells the core what is on the screen while it is in front, and that nothing is while it is hidden", async () => {
+    // jsdom lays nothing out: every row is on the screen.
+    const box = { top: 0, bottom: 10, left: 0, right: 10, width: 10, height: 10, x: 0, y: 0, toJSON: () => ({}) };
+    const laidOut = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(box);
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    const seen = () => backend.calls("markSeen").filter(([, groupIdHex]) => groupIdHex === club).map(([, , ids]) => ids);
+    await waitFor(() => expect(seen().at(-1)?.length).toBeGreaterThan(0));
+    const shown = seen().at(-1);
+    // The core marks the newest of them.
+    await waitFor(() => expect(backend.calls("markTimelineMessageRead").map(([, groupIdHex]) => groupIdHex)).toEqual([club]));
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(seen().at(-1)).toEqual([]));
+    hidden.mockRestore();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(seen().at(-1)).toEqual(shown));
+    laidOut.mockRestore();
+  });
+
   it("is another conversation for another chat", async () => {
     await show();
     await open(club);
@@ -123,20 +139,17 @@ describe("an open chat", () => {
     await waitFor(() => expect(field.value).toBe("there"));
   });
 
-  it("keeps its composer while shown, and drops it once left and saved; what was typed comes back", async () => {
+  it("saves what was typed once left, and shows it again; the core keeps it", async () => {
     await show();
     await open(club);
     await said("The next one is on Friday");
-    const place = { backend, scopeId: windows(club)[0]?.[0] ?? "", groupIdHex: club };
-    const shown = composerOf(place);
-    // StrictMode mounted it twice: it is still the same one.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-    expect(composerOf(place)).toBe(shown);
-
+    const scopeId = windows(club)[0]?.[0] ?? "";
     fireEvent.change(screen.getByTestId("composer-text"), { target: { value: "for the club" } });
     await open(direct);
     await said("See you at eight");
-    await waitFor(() => expect(composerOf(place)).not.toBe(shown));
+    await waitFor(async () =>
+      expect((await unwrap(backend.commands.selectedMessageDraft(scopeId, club))).draft?.content).toBe("for the club"),
+    );
     await open(club);
     await waitFor(() => expect((screen.getByTestId("composer-text") as HTMLTextAreaElement).value).toBe("for the club"));
   });
@@ -157,8 +170,10 @@ describe("Sent under the user's newest message (U10)", () => {
       send("first of mine");
       await said("first of mine");
       send("second of mine");
-      await waitFor(() => expect(sentWords()).toHaveLength(1));
-      expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent").textContent).toBe("Sent");
+      // It is shown once the core has it (the outbox), and the word moves to it when it went out.
+      await said("second of mine");
+      await waitFor(() => expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent").textContent).toBe("Sent"));
+      expect(sentWords()).toHaveLength(1);
       act(() => void backend.receiveMessage(group, "an answer"));
       await said("an answer");
       expect(sentWords()).toHaveLength(1);
@@ -508,7 +523,7 @@ describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
         },
       });
     });
-    await unwrap(backend.commands.setMediaConnectivity(true));
+    await backend.commands.networkChanged(true);
     await open(club);
     const tile = await screen.findByTestId("media-tile");
     await waitFor(() => expect(tile.getAttribute("data-state")).toBe("ready"));
@@ -548,6 +563,7 @@ describe("what a blocked person wrote", () => {
             plaintext: "Buy cheap watches",
             body: tokens("Buy cheap watches"),
             kind: 9,
+            content: { type: "text" },
             sticker: null,
             media: [],
             deleted: false,
@@ -596,15 +612,5 @@ describe("history another device brought", () => {
     const live = rows.find((row) => row.textContent?.includes("Great, see you then."));
     expect(live?.contains(divider)).toBe(true);
     expect(screen.getAllByTestId("imported-divider")).toHaveLength(1);
-  });
-});
-
-describe("whether a group takes media", () => {
-  const media = { required: true, version: "v2", allowedLocatorKinds: ["blossom-v1"] };
-  it("needs encrypted media of a known version, kept where the app can put it", () => {
-    expect(supportsMedia(media)).toBe(true);
-    expect(supportsMedia({ ...media, required: false })).toBe(false);
-    expect(supportsMedia({ ...media, version: null })).toBe(false);
-    expect(supportsMedia({ ...media, allowedLocatorKinds: ["other"] })).toBe(false);
   });
 });

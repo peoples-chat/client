@@ -2,6 +2,7 @@
 // The device's settings as the core keeps them (core/crates/domain/src/session/settings.rs), for as long as this fake
 // lives: the same defaults, the same refusal, and the same keys taken over from the web view's storage.
 import type { DeviceSettings } from "../../backend";
+import { importRecords } from "../backups";
 import type { FakeArea } from "../context";
 import { nameGiven } from "./people";
 import { type FakeLockSettings, fakeLockSettings, graces } from "./lock";
@@ -33,18 +34,24 @@ function read(text = "{}"): Record<string, unknown> {
   }
 }
 
-const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
+export const untouched: DeviceSettings = { callsEnabled: false, defaultTimerSeconds: 0, keepMutedArchived: false, sendQuality: "standard", loadsRemoteGifs: false, wallEnabled: false, acceptedTerms: false };
 
-export const settings = (({ erased, lockHears, kept: core }) => {
-  let kept = untouched;
-  erased.push(() => (kept = untouched), () => lockHears.settings?.(fakeLockSettings()));
+export const settings = ((context) => {
+  const { erased, lockHears, kept: core } = context;
+  /** As the core's `SettingsChanges`: what follows the settings reads them again. */
+  const keep = (next: DeviceSettings) => {
+    core.settings = next;
+    for (const told of core.settingsChanged) told();
+  };
+  erased.push(() => keep(untouched), () => lockHears.settings?.(fakeLockSettings()));
   return {
-    deviceSettings: async () => kept,
+    deviceSettings: async () => core.settings,
+    voiceBitsPerSecond: async () => (core.settings.sendQuality === "high" ? 96_000 : 64_000),
     setDeviceSettings: async (change) => {
       if (!timers.includes(change.defaultTimerSeconds ?? 0)) return { status: "error", error: { code: "unknownTimer" } };
       const given = Object.entries(change).filter(([, value]) => value !== null && value !== undefined);
-      kept = { ...kept, ...Object.fromEntries(given) };
-      return { status: "ok", data: kept };
+      keep({ ...core.settings, ...Object.fromEntries(given) });
+      return { status: "ok", data: core.settings };
     },
     importWebStorage: async (entries) => {
       const taken = entries.filter(({ key }) => key in imported || key in importedLock || key === erasureKey);
@@ -68,10 +75,22 @@ export const settings = (({ erased, lockHears, kept: core }) => {
           if (typeof id === "string" && /^[0-9a-f]{64}$/i.test(id.trim())) hide(core.hidden, owner, group, id.trim());
         }
       }
-      for (const { key, value } of taken) kept = { ...kept, ...imported[key]?.(value) };
+      // What is known of each profile's backup, which a profile that has a record here keeps (identity/backup.rs).
+      const backups = entries.find(({ key }) => key === "profile.backup");
+      if (backups) importRecords(core.backups, backups.value);
+      keep(taken.reduce((settings, { key, value }) => ({ ...settings, ...imported[key]?.(value) }), core.settings));
       const lock = taken.filter(({ key }) => key in importedLock);
       if (lock.length > 0) lockHears.settings?.(Object.assign({}, ...lock.map(({ key, value }) => importedLock[key]!(value))));
-      const others = [names, hidden].flatMap((entry) => (entry ? [entry] : []));
+      // A sign-up on its way (W-15), whose journal the core keeps now (identity/sign_up/journal.rs).
+      const journal = entries.find(({ key }) => key === "onboarding.signUpDraft");
+      const signedUp = journal && context.signUp.import(journal.value) ? [journal] : [];
+      // Which account was open, and that the user is to choose (session/root/).
+      const remembered = entries.find(({ key }) => key === "marmot.activeAccountRef");
+      const choosing = entries.find(({ key }) => key === "marmot.chooseProfileAfterSignOut");
+      if (remembered) context.root.imported({ activeAccountRef: remembered.value });
+      if (choosing) context.root.imported({ chooseProfile: true });
+      const chosen = [remembered, choosing].flatMap((entry) => (entry ? [entry] : []));
+      const others = [names, hidden, backups].flatMap((entry) => (entry ? [entry] : [])).concat(signedUp, chosen);
       return { status: "ok", data: [...taken, ...others].map(({ key }) => key) };
     },
   };

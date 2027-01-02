@@ -157,6 +157,31 @@ payload! {
     }
 }
 
+/// What is wrong with a new poll, by the field it is in: the question, or the options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PollIssue {
+    MissingQuestion,
+    QuestionTooLong,
+    TooFewOptions,
+    TooManyOptions,
+    OptionTooLong,
+    DuplicateOption,
+}
+
+impl std::fmt::Display for PollIssue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::MissingQuestion => "missing question",
+            Self::QuestionTooLong => "question too long",
+            Self::TooFewOptions => "too few options",
+            Self::TooManyOptions => "too many options",
+            Self::OptionTooLong => "option too long",
+            Self::DuplicateOption => "duplicate option",
+        })
+    }
+}
+
 /// Declares the error with its codes as text, so that a code can never differ from the variant's name.
 macro_rules! command_error {
     ($($(#[$meta:meta])* $code:ident $({ $($(#[$field_meta:meta])* $field:ident: $type:ty),+ $(,)? })?,)+) => {
@@ -385,6 +410,12 @@ command_error! {
     /// Ours: the password of a protected copy of a key has at least `minimum` characters, as a reader counts them.
     #[error("passphrase is shorter than {minimum} characters")]
     PassphraseTooShort { minimum: u32 },
+    /// Ours: a new poll is not sent, and `issue` says what to change.
+    #[error("poll refused: {issue}")]
+    PollRefused { issue: PollIssue },
+    /// Ours: a text of more than `maximum` characters, as a reader counts them, is not sent. It is never shortened.
+    #[error("message longer than {maximum} characters")]
+    MessageTooLong { maximum: u32 },
     #[error("encrypted secret-key export failed: {details}")]
     EncryptionFailed { details: String },
     #[error("io error: {details}")]

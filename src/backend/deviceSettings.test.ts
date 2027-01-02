@@ -99,7 +99,8 @@ describe("the device's settings in the page", () => {
 
 describe("what 0.1.16 kept in the web view's storage", () => {
   it("is handed to the core once, and what the core took is deleted there", async () => {
-    const { commands } = createFakeBackend();
+    const { commands, signUpJournal, sessionChoice } = createFakeBackend();
+    const draft = JSON.stringify({ version: 1, id: "left", revision: 1, displayName: "Ada", stage: "editing" });
     const hand = vi.spyOn(commands, "importWebStorage");
     const storage = storageOf({
       "calls.enabled": "true",
@@ -119,12 +120,22 @@ describe("what 0.1.16 kept in the web view's storage", () => {
       "contacts.nicknamesByContactKey": JSON.stringify({ "aa:bb": "Bestie" }),
       // What was deleted for oneself, which the core leaves out of what it reads (conversation/withheld.rs).
       "messages.hiddenMessageIdsByConversation": JSON.stringify({ "4:aa11:c0ffee": ["ab".repeat(32)] }),
+      // A sign-up on its way, whose journal the core keeps (identity/sign_up/journal.rs).
+      "onboarding.signUpDraft": draft,
+      // Which account was open, which the core's root remembers (session/root/).
+      "marmot.activeAccountRef": "aa",
+      "marmot.chooseProfileAfterSignOut": "true",
+      // What is known of a profile's backup, which the chat list's card asks the core about (identity/backup.rs).
+      "profile.backup": JSON.stringify({ aa: { backedUp: { way: "code", at: 1_800_000_000_000 }, offered: [3, "x"] } }),
       // The page's own.
       "appearance.theme": "dark",
     });
     await followDeviceSettings(commands, storage);
     expect(await commands.appDataErasurePending()).toBe(true);
     expect(await commands.nicknames()).toEqual({ aa: { bb: "Bestie" } });
+    expect(signUpJournal.text).toBe(draft);
+    expect(sessionChoice.choice).toEqual({ activeAccountRef: "aa", chooseProfile: true });
+    expect(await commands.profileBackup("aa")).toEqual({ backedUp: { way: "code", atMs: 1_800_000_000_000 } });
     expect(deviceSettings()).toEqual({
       callsEnabled: true,
       defaultTimerSeconds: 86_400,

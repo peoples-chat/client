@@ -2,17 +2,22 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/UnsupportedEventViews.swift
 // An event of another app: a card that says so, and the event itself.
 import { useState } from "react";
-import type { TimelineMessageRecord } from "../../../backend/backend";
+import type { MessageContent, TimelineMessageRecord } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button, Icon, Sheet } from "../../../ui";
 import { useCopy } from "../../../ui/Copy";
-import { eventJson, unsupportedEvent } from "./rules";
 import { useDisplayLocale } from "./useMarkdown";
+
+type Unsupported = Extract<MessageContent, { type: "unsupported" }>;
+
+/** The core's word on the event, or null for a message that is no event of another app. */
+const eventOf = ({ content }: TimelineMessageRecord): Unsupported | null => (content.type === "unsupported" ? content : null);
 
 export function UnsupportedEventCard({ row, senderName }: { row: TimelineMessageRecord; senderName: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const event = unsupportedEvent(row);
+  const event = eventOf(row);
+  if (!event) return null;
   return (
     <>
       <button type="button" className="message-event" data-testid="unsupported-event" onClick={() => setOpen(true)}>
@@ -27,24 +32,25 @@ export function UnsupportedEventCard({ row, senderName }: { row: TimelineMessage
           <Icon name="chevron-right" size={14} />
         </span>
       </button>
-      {open && <EventSheet row={row} senderName={senderName} onClose={() => setOpen(false)} />}
+      {open && <EventSheet row={row} event={event} senderName={senderName} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 function EventSheet({
   row,
+  event,
   senderName,
   onClose,
 }: {
   row: TimelineMessageRecord;
+  event: Unsupported;
   senderName: string;
   onClose: () => void;
 }) {
   const t = useT();
   const locale = useDisplayLocale();
-  const event = unsupportedEvent(row);
-  const json = eventJson(row);
+  const { json } = event;
   const { copied, copy } = useCopy(json);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(row.timelineAt * 1000);
   return (

@@ -19,10 +19,10 @@ import { BackendProvider } from "../../../src/backend/context";
 import { fakeAccount, fakePeople } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { setDeveloperMode } from "../../../src/features/settings/system/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
+import { kindOf } from "../../../src/backend/fake/kinds";
 
 const params = new URLSearchParams(window.location.search);
 const backend = fakeBackendFromUrl(window.location.search);
@@ -57,6 +57,7 @@ function attachment(
     mediaType,
     fileName,
     receivedAt: now - daysAgo * DAY,
+    kind: kindOf(mediaType, fileName),
   };
 }
 
@@ -113,7 +114,7 @@ async function seed() {
 void seed().then(() =>
   createRoot(document.getElementById("root") as HTMLElement).render(
     <BackendProvider backend={backend}>
-      <App accounts={backendAccounts(backend)} />
+      <App />
     </BackendProvider>,
   ),
 );

@@ -11,7 +11,7 @@ mod types;
 
 pub use attention::{
     AccountAttention, AccountAttentionEntry, AccountAttentionState, AccountAttentionUnavailable,
-    AttentionProjection,
+    AttentionProjection, FollowingActive,
 };
 pub use types::*;
 
@@ -55,8 +55,8 @@ pub struct Accounts {
     notify: Notify,
 }
 
-/// `active` is the active account's id. Which account comes next is the front end's to decide (the session in
-/// src/app/session.ts, docs/ui-decisions.md #23), so the back end only says whether there is one to choose. With none
+/// `active` is the active account's id. Which account comes next is the root's to decide (session/root/,
+/// docs/ui-decisions.md #23), so the accounts only say whether there is one to choose. With none
 /// signed in there is nothing to show but onboarding, even if accounts that were signed out are kept here.
 fn destination(active: Option<&str>, accounts: &[AccountItem]) -> AccountNext {
     let mut signed_in = accounts.iter().filter(|account| !account.signed_out);
@@ -429,6 +429,8 @@ impl Accounts {
             // What it deleted for itself (`MessageHideStore.clearAll`).
             let _ = crate::conversation::hidden::HiddenMessages::in_folder(folder)
                 .forget(&account.account_id_hex);
+            // What this device knew of its backup.
+            let _ = crate::backup::Backups::in_folder(folder).forget(&account.account_id_hex);
         }
         (self.notify)(Notice::Removed(AccountRemoved {
             label: account.label.clone(),
@@ -595,13 +597,14 @@ async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), Co
 /// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
 fn erase_files(app_data: &Path) -> io::Result<()> {
     storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
-    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, the names given to others and
-    // what was deleted for oneself.
+    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`, the names given to others, what
+    // was deleted for oneself and what is known of the backups.
     for file in [
         notify::FILE_NAME,
         crate::link_previews::SETTINGS_FILE,
         crate::people::nicknames::FILE_NAME,
         crate::conversation::hidden::FILE_NAME,
+        crate::backup::FILE_NAME,
     ] {
         match fs::remove_file(app_data.join(file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

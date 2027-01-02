@@ -25,6 +25,24 @@ const menu = (page: Page) => page.getByTestId("action-menu");
 const sheet = (page: Page) => page.getByTestId("forward-sheet");
 const chat = (page: Page, title: string) => sheet(page).getByRole("checkbox", { name: title });
 
+/** What the last forward sent into each of its chats, newest last: the text and the names of the files of each message. */
+async function forwardedInto(page: Page, count: number) {
+  return page.evaluate(async (last) => {
+    const [scopeId = "", , destinations = []] = window.fake.calls("sendForward").at(-1) ?? [];
+    const chats: [string, string[]][][] = [];
+    for (const groupIdHex of destinations) {
+      const found = await window.fake.commands.timelineMessages(scopeId, { groupIdHex, limit: 200 });
+      const messages = found.status === "ok" ? found.data.messages.filter(({ sender }) => sender === window.people[0]) : [];
+      chats.push(
+        messages
+          .slice(-last)
+          .map(({ plaintext, media }) => [plaintext, media.map((one) => (one.type === "accepted" ? one.reference.fileName : ""))]),
+      );
+    }
+    return chats;
+  }, count);
+}
+
 async function open(page: Page) {
   await page.goto("/tests/browser/actions/index.html?chat=Book%20club");
   await page.getByTestId("open-chat").click();
@@ -109,7 +127,7 @@ test("a message is forwarded from its menu to two chats", async ({ page }, testI
 
   // While it sends, the button is busy and the chats cannot be changed.
   await page.evaluate(() => {
-    const gate = window.fake.hold("sendTextWithClientToken");
+    const gate = window.fake.hold("sendForward");
     window.letForwardGo = () => gate.release();
   });
   await sheet(page).getByTestId("forward-send").click();
@@ -144,7 +162,7 @@ test("the chats load, fail to load, and may be none", async ({ page }, testInfo)
   await open(page);
   await receive(page, "Hello all");
   await page.evaluate(() => {
-    const gate = window.fake.hold("chatListIds");
+    const gate = window.fake.hold("forwardDestinations");
     window.letForwardGo = () => gate.release();
   });
   await forwardFromMenu(page, row(page, "Hello all"));
@@ -191,10 +209,7 @@ test("files that are not available are named before anything is sent", async ({ 
   await shot(page, "unavailable", testInfo);
   await question.getByTestId("confirm").click();
   await expect(sheet(page)).toBeHidden();
-  const forwarded = await page.evaluate(() =>
-    window.fake.calls("forwardAttachments").map(([, , files, , caption]) => [files.map(({ fileName }) => fileName), caption]),
-  );
-  expect(forwarded).toEqual([[["harbour.jpg"], "Both files"]]);
+  expect(await forwardedInto(page, 1)).toEqual([[["Both files", ["harbour.jpg"]]]]);
 });
 
 test("a chat that fails stays chosen, with what went wrong", async ({ page }, testInfo) => {
@@ -229,9 +244,10 @@ test("several chosen messages are forwarded from the selection bar", async ({ pa
   await chat(page, "Neighbours").click();
   await sheet(page).getByTestId("forward-send").click();
   await expect(sheet(page)).toBeHidden();
-  const order = await page.evaluate(() => [
-    window.fake.calls("sendTextWithClientToken").map(([, , text]) => text),
-    window.fake.calls("forwardAttachments").map(([, , files, , caption]) => [files.length, caption]),
+  expect(await forwardedInto(page, 2)).toEqual([
+    [
+      ["First of two", []],
+      ["", ["harbour.jpg"]],
+    ],
   ]);
-  expect(order).toEqual([["First of two"], [[1, null]]]);
 });

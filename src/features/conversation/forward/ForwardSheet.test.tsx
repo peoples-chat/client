@@ -16,6 +16,7 @@ import { ForwardSheet } from "./ForwardSheet";
 
 const idOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 const source = idOf("Book club");
+const weekend = idOf("Weekend trip");
 
 afterEach(() => cleanup());
 
@@ -58,7 +59,7 @@ describe("the chats", () => {
   });
 
   it("say when there are none", async () => {
-    await show([withMedia(ana, "Hello")], (backend) => backend.fail("chatListIds", { code: "Runtime", details: "x" }));
+    await show([withMedia(ana, "Hello")], (backend) => backend.fail("forwardDestinations", { code: "Runtime", details: "x" }));
     await screen.findByTestId("error-state");
     expect(screen.getByTestId("error-state").textContent).toContain("Couldn't load chats");
     fireEvent.click(within(screen.getByTestId("error-state")).getByRole("button"));
@@ -116,7 +117,7 @@ describe("a forward", () => {
   });
 
   it("names the files that are not available before anything is sent, and sends the rest when asked", async () => {
-    const { backend, rows, onClose } = await show([
+    const { backend, scopeId, rows, onClose } = await show([
       withMedia(ana, "Both files", fakeReference("clip.mov", "video/quicktime"), fakeReference("missing.pdf", "application/pdf")),
     ]);
     const id = rows[0]?.messageIdHex ?? "";
@@ -127,13 +128,14 @@ describe("a forward", () => {
     const question = await screen.findByTestId("forward-unavailable");
     expect(question.textContent).toContain("Files unavailable");
     expect(question.textContent).toContain("These files aren’t available and will be left out:\nmissing.pdf");
-    expect(backend.calls("forwardAttachments")).toHaveLength(0);
+    expect(backend.calls("sendForward")).toHaveLength(0);
 
     fireEvent.click(within(question).getByTestId("confirm"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    const [call] = backend.calls("forwardAttachments");
-    expect(call?.[2].map(({ fileName }) => fileName)).toEqual(["clip.mov"]);
-    expect(call?.[4]).toBe("Both files");
+    expect(backend.calls("sendForward").map(([, , to]) => to)).toEqual([[weekend]]);
+    const [sent] = (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex: weekend, limit: 200 }))).messages.slice(-1);
+    expect(sent?.plaintext).toBe("Both files");
+    expect(sent?.media.map((one) => one.type === "accepted" && one.reference.fileName)).toEqual(["clip.mov"]);
   });
 
   it("sends nothing when the question is declined", async () => {
@@ -145,7 +147,7 @@ describe("a forward", () => {
     fireEvent.click(forwardButton());
     fireEvent.click(within(await screen.findByTestId("forward-unavailable")).getByTestId("cancel"));
     await waitFor(() => expect(screen.queryByTestId("forward-unavailable")).toBeNull());
-    expect(backend.calls("forwardAttachments")).toHaveLength(0);
+    expect(backend.calls("sendForward")).toHaveLength(0);
     expect(onClose).not.toHaveBeenCalled();
     expect(forwardButton().disabled).toBe(false);
   });
@@ -162,7 +164,6 @@ describe("a forward", () => {
     expect(within(question).queryByTestId("confirm")).toBeNull();
     expect(within(question).getByTestId("cancel").textContent).toBe("OK");
     fireEvent.click(within(question).getByTestId("cancel"));
-    expect(backend.calls("forwardAttachments")).toHaveLength(0);
-    expect(backend.calls("sendTextWithClientToken")).toHaveLength(0);
+    expect(backend.calls("sendForward")).toHaveLength(0);
   });
 });

@@ -16,7 +16,6 @@ import { CallBanner } from "../calls/CallBanner";
 import { HeaderCallButtons, offersCalls, useCallsOffered } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
-import { useIsNoteToSelf } from "../chats/useNoteToSelf";
 import type { ChatScope } from "../chats/useChats";
 import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHistory";
 import { useEmoji } from "../emoji/useEmoji";
@@ -39,7 +38,6 @@ import { useVoice } from "../voice/useVoice";
 import { ActionFooter, ActionLayer } from "./actions/ActionLayer";
 import { ActionRow } from "./actions/ActionRow";
 import { type ExtraAction, useActing } from "./actions/useActing";
-import { supportsMedia } from "./attach/options";
 import { useAttachments } from "./attach/useAttachments";
 import { Composer, type ComposerHandle } from "./composer/Composer";
 import { useContactShare } from "./contact/useContactShare";
@@ -86,7 +84,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const { groupIdHex } = chat.row;
   const group = !isDirect(chat);
   // Only the account is in it: no calls, and a line that says so (#395).
-  const noteToSelf = useIsNoteToSelf(chat);
+  const noteToSelf = chat?.noteToSelf ?? false;
   const { navigation } = useApp();
   const { messageTarget } = useNavigation();
   const { columns } = useLayout();
@@ -126,13 +124,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     openingFocus.current = false;
     return opening;
   }, []);
-  const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer });
+  const emoji = useEmoji({ scopeId, groupIdHex, composing, composer });
   const acting = useActing({
     composing,
     scopeId,
     accountIdHex,
     groupIdHex,
-    group,
     emojiPicker: emoji.emojiPicker,
     // Two features have actions of their own: View Votes after the edit history, Report and Block before Delete. It is
     // asked for when a menu opens, when the polls below are there.
@@ -143,12 +140,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     ],
   });
   const editing = acting.edit !== null;
-  const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
+  const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, onSent: showLatest });
   const location = useLocation({ composing, editing, onSent: showLatest });
   const contacts = useContactShare({ composing, scopeId, accountIdHex, editing, onSent: showLatest });
 
   // Until the group is read nothing is known against media: what another app shared is not thrown away for that.
-  const mediaEnabled = status.group === null || supportsMedia(status.group.encryptedMedia);
+  const mediaEnabled = status.group === null || status.group.encryptedMedia.takesMedia;
   const attachments = useAttachments({
     composing,
     scopeId,
@@ -167,11 +164,10 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   // What is shown: with what was done to the messages. What the account does not see the core left out
   // (conversation/withheld.rs).
   const visible = acting.open;
-  const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
+  const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, timeline });
   const media = useMedia({
     open: visible,
     scopeId,
-    accountIdHex,
     groupIdHex,
     hidden: acting.hidden,
     showMessage,
@@ -210,8 +206,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
 
   const loaded = loadedIn(shown);
   const newest = useMemo(
-    () => newestOwnMessage(shown ?? [], accountIdHex, visible.state.window?.hasMoreAfter ?? false),
-    [shown, accountIdHex, visible.state.window?.hasMoreAfter],
+    () => newestOwnMessage(shown ?? [], visible.state.window?.hasMoreAfter ?? false),
+    [shown, visible.state.window?.hasMoreAfter],
   );
   // Every member's name a colour of its own, the same on each of their devices (U26).
   const memberKey = status.members.map(({ memberIdHex }) => memberIdHex).join();
@@ -230,8 +226,9 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
         // A media message on its way shows what this device has of it, and how its upload goes (#1080).
         // Photos lie on the page as polaroids.
-        photos: (one, card) => attachments.photos(one, card) ?? (emoji.attachments(one) ? null : media.photos(one, card)),
-        attachments: (one) => attachments.part(one) ?? emoji.attachments(one) ?? media.attachments(one),
+        photos: (one, card) =>
+          attachments.photos(one, row.message.outgoing ?? null, card) ?? (emoji.attachments(one) ? null : media.photos(one, card)),
+        attachments: (one) => attachments.part(one, row.message.outgoing ?? null) ?? emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
         // A text that is a place (White Noise's maps link) or a person (`nostr:npub…`, White Noise's contact share) is
@@ -319,7 +316,6 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const thread = threads.current === null ? null : (
     <ThreadView
       threads={{ ...threads, current: threads.current }}
-      ownAccountIdHex={accountIdHex}
       open={visible}
       renderMessage={(row) => (
         <ActionRow acting={acting} row={row}>

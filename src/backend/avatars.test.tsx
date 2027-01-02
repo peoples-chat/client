@@ -204,6 +204,7 @@ describe("the picture a screen draws", () => {
     const identity = (accountIdHex: string, change: Partial<ConversationIdentity>): ConversationIdentity => ({
       accountIdHex,
       displayName: accountIdHex,
+      nickname: null,
       avatar: { type: "placeholder", stableSeed: accountIdHex, source: "peerFallback" },
       hasCachedProfile: true,
       avatarAsset: null,

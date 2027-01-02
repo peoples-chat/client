@@ -16,7 +16,11 @@ use tokio::{
 
 use super::*;
 use crate::{
-    api::{emoji::*, stickers::*},
+    api::{
+        emoji::*,
+        media_read::{MediaAutoDownloadLevel, MediaAutoDownloadType, set_media_auto_download},
+        stickers::*,
+    },
     chats::list::StickerRef,
     runtime::RuntimePhase,
     stickers::pictures,
@@ -124,16 +128,10 @@ impl Kit {
         .map(|sets| serde_json::to_value(sets).expect("serialise"))
     }
 
-    async fn install_set(&self, name: &str, set: &str, version: &str) -> Result<Value, OpenError> {
-        install_emoji_set(
-            self.core(),
-            self.id(),
-            name.to_owned(),
-            set.to_owned(),
-            version.to_owned(),
-        )
-        .await
-        .map(|result| serde_json::to_value(result).expect("serialise"))
+    async fn install_set(&self, set: &str, version: &str) -> Result<Value, OpenError> {
+        install_emoji_set(self.core(), self.id(), set.to_owned(), version.to_owned())
+            .await
+            .map(|result| serde_json::to_value(result).expect("serialise"))
     }
 
     async fn preview(&self, set: &str, version: &str, name: &str) -> Result<Value, OpenError> {
@@ -154,6 +152,76 @@ impl Kit {
             .map(|asset| serde_json::to_value(asset).expect("serialise"))
     }
 
+    /// Follows the library of an account's scope.
+    async fn open_library_in(&self, scope: U64Text) -> Result<(Value, Messages), OpenError> {
+        let (sender, updates) = mpsc::unbounded_channel();
+        let opened = open_library(self.core(), scope, Box::new(Sent(sender))).await?;
+        let snapshot = serde_json::to_value(&opened.snapshot).expect("serialise");
+        Ok((snapshot, updates))
+    }
+
+    async fn open_library(&self) -> (Value, Messages) {
+        self.open_library_in(self.id()).await.expect("opened")
+    }
+
+    /// The library's next update, answered as the front end does.
+    async fn library_update(&self, updates: &mut Messages) -> Value {
+        let message = tokio::time::timeout(Duration::from_secs(60), updates.recv())
+            .await
+            .expect("an update in time")
+            .expect("a message");
+        assert_eq!(message["type"], "update", "{message}");
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        self.registry().acknowledge(sub_id.into());
+        message["data"].clone()
+    }
+
+    /// Follows the library until `wanted` holds.
+    async fn library_until(
+        &self,
+        updates: &mut Messages,
+        wanted: impl Fn(&Value) -> bool,
+    ) -> Value {
+        loop {
+            let library = self.library_update(updates).await;
+            if wanted(&library) {
+                return library;
+            }
+        }
+    }
+
+    /// Puts a pack of one sticker on the relay. Answers its coordinate.
+    async fn publish_pack(&self, keys: &Keys, identifier: &str) -> String {
+        let address = PackAddress::new(keys.public_key().to_hex(), identifier.to_owned());
+        let sticker = Sticker::new(
+            "wave".to_owned(),
+            format!("https://stickers.example/{}.png", "11".repeat(32)),
+            "11".repeat(32),
+            "image/png".to_owned(),
+            Some(1),
+            Some(1),
+            None,
+            None,
+        );
+        let pack = StickerPack::new(
+            address.expect("an address"),
+            identifier.to_owned(),
+            None,
+            None,
+            vec![sticker.expect("a sticker")],
+            None,
+        )
+        .expect("a pack");
+        let tags = build_pack_tags(&pack).into_iter().map(|tag| {
+            let values: Vec<String> =
+                serde_json::from_value(serde_json::to_value(tag).expect("serialise"))
+                    .expect("values");
+            Tag::parse(values).expect("a tag")
+        });
+        self.publish(keys, 30031, tags.collect()).await;
+        pack.address.coordinate()
+    }
+
     async fn packs(&self, installed: bool, search: Option<&str>) -> Result<Value, OpenError> {
         sticker_packs(
             self.core(),
@@ -169,14 +237,14 @@ impl Kit {
     async fn send_a_sticker(
         &self,
         sticker: &StickerRef,
-        tags: Vec<Vec<String>>,
+        reply_to: Option<String>,
     ) -> Result<String, OpenError> {
         send_sticker(
             self.core(),
             self.id(),
             self.group_hex(),
             sticker.clone(),
-            tags,
+            reply_to,
         )
         .await
         .map(|summary| summary.message_ids[0].clone())
@@ -208,11 +276,11 @@ async fn an_emoji_set_is_found_installed_and_removed() {
     let missing = emoji_set(kit.core(), kit.id(), set.clone()).await;
     assert!(missing.expect("an answer").is_none());
     assert_eq!(
-        code(kit.install_set("early", &set, &version).await),
+        code(kit.install_set(&set, &version).await),
         "EmojiSetNotFound"
     );
-    let synced = sync_emoji_sets(kit.core(), kit.id(), None).await;
-    assert_eq!(synced.expect("synced").discovered, 1);
+    let synced = sync_emoji_sets(kit.core(), kit.id(), String::new(), false).await;
+    assert_eq!(synced.expect("synced").expect("read").discovered, 1);
     let all = kit.sets(false, Some("blob")).await.expect("the sets");
     assert_eq!(all[0]["coordinate"], set);
     assert_eq!(all[0]["eventIdHex"], version);
@@ -240,7 +308,7 @@ async fn an_emoji_set_is_found_installed_and_removed() {
     let asked = server.asked();
     let changed = kit.preview(&set, &"00".repeat(32), "wave").await;
     assert_eq!(code(changed), "EmojiSetChanged");
-    let refused = kit.install_set("other", &set, &"00".repeat(32)).await;
+    let refused = kit.install_set(&set, &"00".repeat(32)).await;
     assert_eq!(code(refused), "EmojiSetChanged");
     assert_eq!(
         server.asked(),
@@ -257,7 +325,7 @@ async fn an_emoji_set_is_found_installed_and_removed() {
     );
     assert_eq!(code(kit.cover(&set, &version).await), "EmojiSetNotFound");
 
-    let installed = kit.install_set("one", &set, &version).await;
+    let installed = kit.install_set(&set, &version).await;
     let installed = installed.expect("installed");
     assert_eq!(installed["installedCount"], 1);
     let reasons: Vec<_> = installed["skipped"]
@@ -271,8 +339,8 @@ async fn an_emoji_set_is_found_installed_and_removed() {
     assert_eq!(installed["set"]["installed"]["updateAvailable"], false);
 
     let asked = server.asked();
-    let picker = installed_custom_emoji(kit.core(), kit.id());
-    let picker = serde_json::to_value(picker.await.expect("a picker")).expect("serialise");
+    let (library, _) = kit.open_library().await;
+    let picker = &library["installedEmoji"];
     assert_eq!(picker[0]["shortcode"], "wave");
     assert_eq!(picker[0]["setTitle"], "Blob cats");
     assert_eq!(picker[0]["shortcodeCollision"], false);
@@ -306,27 +374,32 @@ async fn an_install_says_how_far_it_is_and_is_cancelled() {
     let fetched = fetch_emoji_set(kit.core(), kit.id(), set.clone());
     assert_eq!(fetched.await.expect("fetched").event_id_hex, version);
 
-    let progress = |name: &str| emoji_set_install_progress(kit.core(), kit.id(), name.to_owned());
-    assert_eq!(progress("a").await, Ok(None));
-    let cancel = |name: &str| cancel_emoji_set_install(kit.core(), kit.id(), name.to_owned());
-    cancel("a").await.expect("no error");
-    let (answer, ()) = tokio::join!(kit.install_set("a", &set, &version), async {
-        while server.asked() == 0 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+    let (opened, mut updates) = kit.open_library().await;
+    assert_eq!(opened["installs"], json!([]));
+    let cancel = || cancel_emoji_set_install(kit.core(), kit.id(), set.clone());
+    cancel().await.expect("no error");
+    let (answer, ()) = tokio::join!(kit.install_set(&set, &version), async {
+        let mut now = kit.library_update(&mut updates).await;
+        while now["installs"][0]["progress"]["totalEmoji"] != 1 {
+            now = kit.library_update(&mut updates).await;
         }
-        let now = progress("a").await.expect("an answer").expect("under way");
-        assert_eq!((now.completed_emoji, now.total_emoji), (0, 1));
-        // Its name is taken, so the second one does not start.
-        assert_eq!(code(kit.install_set("a", &set, &version).await), "Runtime");
-        cancel("a").await.expect("cancelled");
+        assert_eq!(now["installs"][0]["coordinate"], set);
+        assert_eq!(now["installs"][0]["progress"]["completedEmoji"], 0);
+        // The set is being installed, so a second install does not start.
+        assert_eq!(code(kit.install_set(&set, &version).await), "Runtime");
+        cancel().await.expect("cancelled");
     });
     assert_eq!(code(answer), "EmojiSetInstallCancelled");
-    assert_eq!(progress("a").await, Ok(None));
+    let mut now = kit.library_update(&mut updates).await;
+    while now["installs"] != json!([]) {
+        now = kit.library_update(&mut updates).await;
+    }
+    assert_eq!(now["sets"], json!([]));
     assert_eq!(kit.sets(true, None).await.expect("none"), json!([]));
 
     // The account's scope takes its installs with it, and they do not keep the runtime from being suspended.
     let before = server.asked();
-    let (answer, ()) = tokio::join!(kit.install_set("b", &set, &version), async {
+    let (answer, ()) = tokio::join!(kit.install_set(&set, &version), async {
         while server.asked() == before {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -334,6 +407,77 @@ async fn an_install_says_how_far_it_is_and_is_cancelled() {
     });
     assert_eq!(code(answer), "EmojiSetInstallCancelled");
     server.release.notify_waiters();
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_library_follows_what_is_installed_and_what_loads_by_itself() {
+    let kit = Kit::new(0).await;
+    let author = Keys::generate();
+    let pack = kit.publish_pack(&author, "cats").await;
+    let wave = [("wave", "https://emoji.example/wave.png".to_owned())];
+    kit.publish_set(&author, "Blobs", &wave).await;
+
+    let (opened, mut updates) = kit.open_library().await;
+    assert_eq!(
+        opened,
+        json!({ "packs": [], "syncingPacks": false, "sets": [], "installedEmoji": [], "installs": [],
+            "automaticPacks": [] })
+    );
+
+    // The relays are read once a session, unless asked again; who asks meanwhile waits.
+    let sync = |force| sync_sticker_packs(kit.core(), kit.id(), force);
+    let (first, second) = tokio::join!(sync(false), sync(false));
+    assert_eq!(first.expect("synced").map(|read| read.discovered), Some(1));
+    assert_eq!(second.expect("waited"), None);
+    assert!(sync(true).await.expect("synced again").is_some());
+
+    let installed = install_sticker_pack(kit.core(), kit.id(), pack.clone());
+    installed.await.expect("installed");
+    let now = kit
+        .library_until(&mut updates, |now| now["packs"] != json!([]))
+        .await;
+    assert_eq!(now["packs"][0]["coordinate"], pack);
+    assert_eq!(now["automaticPacks"], json!([]), "without a connection");
+
+    // Its stickers load by themselves while pictures do.
+    kit.start_policy();
+    crate::api::network::network_changed(kit.core(), true).await;
+    let now = kit
+        .library_until(&mut updates, |now| now["automaticPacks"] != json!([]))
+        .await;
+    assert_eq!(now["automaticPacks"], json!([pack]));
+    let never = set_media_auto_download(
+        kit.core(),
+        kit.id(),
+        MediaAutoDownloadType::Image,
+        MediaAutoDownloadLevel::Never,
+    );
+    never.await.expect("set");
+    kit.library_until(&mut updates, |now| now["automaticPacks"] == json!([]))
+        .await;
+
+    // An author's sets are read whenever they are searched for; the newest once.
+    let sets =
+        |search: &str, force| sync_emoji_sets(kit.core(), kit.id(), search.to_owned(), force);
+    let npub = nostr::prelude::ToBech32::to_bech32(&author.public_key()).expect("an npub");
+    for search in [npub.as_str(), &author.public_key().to_hex(), &npub] {
+        assert!(
+            sets(search, false).await.expect("read").is_some(),
+            "{search}"
+        );
+    }
+    assert!(sets("blob", false).await.expect("read").is_some());
+    assert!(sets("blob", false).await.expect("an answer").is_none());
+    assert!(sets("", true).await.expect("read").is_some());
+
+    uninstall_sticker_pack(kit.core(), kit.id(), pack)
+        .await
+        .expect("removed");
+    let now = kit
+        .library_until(&mut updates, |now| now["packs"] == json!([]))
+        .await;
+    assert_eq!(now["syncingPacks"], false);
     kit.owner.shut_down().await;
 }
 
@@ -412,12 +556,12 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let target = screen.order().last().expect("a message").clone();
 
-    let unknown = kit.send_a_sticker(&sticker, vec![]).await;
+    let unknown = kit.send_a_sticker(&sticker, None).await;
     assert_eq!(code(unknown), "StickerNotFound", "no pack says so");
     let unknown = sticker_pack(kit.core(), kit.id(), coordinate.clone());
     assert!(unknown.await.expect("an answer").is_none());
-    let synced = sync_sticker_packs(kit.core(), kit.id());
-    let synced = synced.await.expect("synced");
+    let synced = sync_sticker_packs(kit.core(), kit.id(), false);
+    let synced = synced.await.expect("synced").expect("read");
     assert_eq!((synced.discovered, synced.installed), (1, 0));
     let all = kit.packs(false, Some("cats")).await.expect("the packs");
     assert_eq!(all[0]["coordinate"], coordinate);
@@ -436,7 +580,7 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     assert_eq!(code(asset.await), "StickerNetwork");
     assert_eq!(kit.shown(kit.id(), &json!(hash)).0, 200, "the preview");
 
-    let reply = vec![vec!["e".to_owned(), target.clone()]];
+    let reply = Some(target.clone());
     let id = kit.send_a_sticker(&sticker, reply).await.expect("sent");
     while !screen.rows.contains_key(&id) {
         kit.next(&mut messages, &mut screen).await;
@@ -447,12 +591,15 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
         json!({ "packCoordinate": coordinate, "shortcode": "wave", "plaintextSha256": hash })
     );
     assert_eq!(row["replyToMessageIdHex"], target);
-    let twice = vec![vec!["sticker".to_owned(), "x".to_owned()]];
-    assert_eq!(code(kit.send_a_sticker(&sticker, twice).await), "Runtime");
+    let nothing = Some("zz".to_owned());
+    assert_eq!(
+        code(kit.send_a_sticker(&sticker, nothing).await),
+        "InvalidHex"
+    );
     let mut other = sticker.clone();
     other.plaintext_sha256 = "11".repeat(32);
     assert_eq!(
-        code(kit.send_a_sticker(&other, vec![]).await),
+        code(kit.send_a_sticker(&other, None).await),
         "StickerNotFound"
     );
 
@@ -486,12 +633,12 @@ async fn nothing_of_packs_reaches_another_account_and_reads_do_not_bring_the_run
     for refused in [
         code(kit.sets(false, None).await),
         code(kit.packs(false, None).await),
-        code(installed_custom_emoji(kit.core(), kit.id()).await),
+        code(kit.open_library_in(kit.id()).await),
     ] {
         assert_eq!(refused, "runtimeUnavailable");
     }
     assert_eq!(kit.owner.state().phase, RuntimePhase::Suspended);
-    let synced = sync_emoji_sets(kit.core(), kit.id(), None);
+    let synced = sync_emoji_sets(kit.core(), kit.id(), String::new(), false);
     synced.await.expect("synced");
     assert_eq!(kit.owner.state().phase, RuntimePhase::Running);
 
@@ -506,14 +653,14 @@ async fn nothing_of_packs_reaches_another_account_and_reads_do_not_bring_the_run
         code(asset.await),
         code(kit.sets(false, None).await),
         code(kit.packs(false, None).await),
-        code(kit.send_a_sticker(&sticker, vec![]).await),
-        code(kit.install_set("a", &set, "").await),
+        code(kit.send_a_sticker(&sticker, None).await),
+        code(kit.install_set(&set, "").await),
         code(kit.preview(&set, "", "a").await),
         code(kit.cover(&set, "").await),
-        code(emoji_set_install_progress(kit.core(), kit.id(), "a".into()).await),
-        code(cancel_emoji_set_install(kit.core(), kit.id(), "a".into()).await),
+        code(cancel_emoji_set_install(kit.core(), kit.id(), set.clone()).await),
         code(user_emoji_list(kit.core(), kit.id()).await),
-        code(sync_sticker_packs(kit.core(), kit.id()).await),
+        code(sync_sticker_packs(kit.core(), kit.id(), false).await),
+        code(kit.open_library_in(kit.id()).await),
     ] {
         assert_eq!(refused, "scopeClosed");
     }

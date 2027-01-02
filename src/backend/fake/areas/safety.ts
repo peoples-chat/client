@@ -17,6 +17,7 @@ import type {
   TimelineMessageRecord,
   UsageDiagnosticsSettings,
 } from "../../backend";
+import { viewed } from "../content";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
@@ -170,7 +171,7 @@ export const safety = ((context: FakeContext) => {
       return inChat<TimelineMessageRecord | null>(scopeId, groupIdHex, false, (accountIdHex, group, known) => {
         const reported = state.reports(accountIdHex, group).some((report) => report.messageIdHex === id);
         const message = known?.messages.find(({ timeline }) => timeline.messageIdHex === id);
-        return ok(reported && message ? message.timeline : null);
+        return ok(reported && message ? viewed(message.timeline, accountIdHex) : null);
       });
     },
 

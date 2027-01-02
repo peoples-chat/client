@@ -707,3 +707,77 @@ fn a_private_key_is_not_repeated_when_it_is_refused() {
         assert_eq!(public_query(query.into()), Ok(query.into()));
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_other_person_of_a_direct_chat_that_mdk_cannot_name_is_fetched() {
+    let _turn = TURN.lock().await;
+    let relay = relay::TestRelay::start().await;
+    let person = publish_elsewhere(relay.url(), relay.url()).await;
+    let data = tempfile::tempdir().expect("temporary directory");
+    let owner = open(data.path(), relay.url()).await;
+    let core = signed_out(&owner);
+    let before = person_profile(&core, person.clone()).await.expect("read");
+    assert!(before.profile.is_none());
+
+    let mut row = crate::chats::list::presented_row("d1");
+    row.row.conversation_kind = marmot_app::ChatConversationKind::Direct;
+    row.presentation.title_source = marmot_app::PresentationSource::PeerFallback;
+    row.presentation.peer_id = Some(person.to_uppercase());
+    people::warmup::warm(&core, &[row]);
+    let named = async {
+        loop {
+            let known = person_profile(&core, person.clone()).await.expect("read");
+            if let Some(name) = known.display_name {
+                return name;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let named = tokio::time::timeout(Duration::from_secs(20), named).await;
+    assert_eq!(named.expect("fetched"), "Elsewhere");
+    owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_and_a_profiles_screen_show_what_is_known_then_what_the_relays_have() {
+    let kit = Kit::new().await;
+    let elsewhere = publish_elsewhere(kit.relay.url(), kit.relay.url()).await;
+
+    let (sender, mut messages) = mpsc::unbounded_channel();
+    let refs = vec![
+        elsewhere.clone(),
+        "not somebody".to_owned(),
+        elsewhere.to_uppercase(),
+    ];
+    let opened = open_people(kit.core(), refs, Box::new(Sent(sender)))
+        .await
+        .expect("open");
+    let known: Vec<_> = opened
+        .snapshot
+        .iter()
+        .map(|person| person.display_name.clone())
+        .collect();
+    assert_eq!(known, [None], "once, without what names nobody");
+    let fetched = until(&kit, &mut messages, |people| {
+        people[0]["displayName"] == "Elsewhere"
+    })
+    .await;
+    assert_eq!(fetched.as_array().map(Vec::len), Some(1));
+    kit.core.registry().close(opened.sub_id.into()).await;
+
+    let (sender, mut messages) = mpsc::unbounded_channel();
+    let opened = open_person(kit.core(), elsewhere.clone(), Box::new(Sent(sender)))
+        .await
+        .expect("open");
+    assert_eq!(opened.snapshot.display_name.as_deref(), Some("Elsewhere"));
+    // Asked for again all the same, and the same: nothing is told.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(messages.try_recv().is_err());
+    kit.core.registry().close(opened.sub_id.into()).await;
+    let refused = open_person(
+        kit.core(),
+        "nobody".to_owned(),
+        Box::new(Sent(mpsc::unbounded_channel().0)),
+    );
+    assert_eq!(code(refused.await), "InvalidIdentity");
+}

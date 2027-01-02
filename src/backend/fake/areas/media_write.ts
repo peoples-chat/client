@@ -23,7 +23,10 @@ import type {
 } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
-import { bytes, refused, runtimeError, scopedCommands } from "../scoped";
+import { described, kindOf, natureOf } from "../kinds";
+import { ownSends } from "./messages";
+import type { FakeOnTheWay } from "../outgoing";
+import { bytes, parsedId, refused, runtimeError, scopedCommands } from "../scoped";
 
 const MiB = 1024 * 1024;
 const TAG = 16;
@@ -98,6 +101,18 @@ function safeName(name: string | null | undefined, stem: string, extension: stri
   return capped.includes(".") ? capped : `${capped}.${extension}`;
 }
 
+/** As `waveform::from_levels`: the loudest level of each of 36 parts. */
+export function fromLevels(levels: (number | null)[], count = 36): number[] {
+  const bounded = levels.filter((level): level is number => Number.isFinite(level)).map((level) => Math.min(1, Math.max(0.05, level)));
+  if (bounded.length <= count) return normalized(bounded, count);
+  const peaks = Array.from({ length: count }, () => 0.08);
+  bounded.forEach((level, index) => {
+    const bucket = Math.min(count - 1, Math.floor((index * count) / bounded.length));
+    peaks[bucket] = Math.max(peaks[bucket] ?? 0, level);
+  });
+  return normalized(peaks, count);
+}
+
 /** As `waveform::normalized`. */
 function normalized(values: (number | null)[], count = 36): number[] {
   const bounded = values.filter((value): value is number => Number.isFinite(value)).map((value) => Math.min(1, Math.max(0.05, value)));
@@ -114,7 +129,7 @@ function normalized(values: (number | null)[], count = 36): number[] {
   });
 }
 
-type Prepared = Omit<SelectedMessageDraftAttachment, "id" | "fileBacked">;
+type Prepared = Omit<SelectedMessageDraftAttachment, "id" | "fileBacked" | "kind">;
 
 /** What the Rust side makes of a request, without decoding anything. */
 function prepare(request: DraftAttachmentRequest, size: number, now: number): Prepared | AttachmentRefusal {
@@ -192,6 +207,14 @@ export interface FakeOutgoingControl {
   held: boolean;
   /** What waits while they are held. */
   waiting: (() => void)[];
+  /** A chat's messages on their way, and how far each upload is, which its window lays over its rows (outgoing.ts). */
+  onTheWay: (accountIdHex: string, groupIdHex: string) => FakeOnTheWay[];
+  /** Told when a chat's messages on their way, or their uploads, changed. */
+  changed: ((accountIdHex: string, groupIdHex: string) => void)[];
+  /** MDK's rows that are tried again, and those delivered whose row does not say so yet (conversation/messages/retry.rs). */
+  retried: Map<string, "sending" | "sent">;
+  /** How many retries publish the message they try; while `held`, the attempts wait. */
+  retries: { delivers: number; held: boolean; waiting: (() => void)[] };
 }
 
 /** A media message in the fake's outbox: its account, and the bytes kept of its attachments. */
@@ -203,12 +226,18 @@ interface FakeOutgoing {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The most characters of a text, as the core's `MAX_MESSAGE_LENGTH`. */
+export const FAKE_MESSAGE_LENGTH = 8000;
+const FAKE_ON_THE_WAY_MAXIMUM = 200;
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Longer than a text may be, in characters as a reader counts them. */
+const tooLong = (text: string) => text.length > FAKE_MESSAGE_LENGTH && [...segmenter.segment(text)].length > FAKE_MESSAGE_LENGTH;
 const hex = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export const media_write = ((context: FakeContext) => {
   const { conversations } = context;
-  const { inScope } = scopedCommands(context);
+  const { inScope, inChat } = scopedCommands(context);
   const transfers = new Map<string, Transfer>();
   const uploads = new Map<string, Upload>();
   /** The bytes each attachment came with, as binary text, by its id. */
@@ -222,9 +251,35 @@ export const media_write = ((context: FakeContext) => {
   const outbox: FakeOutgoing[] = [];
   /** The end of each chat's line: what its next message waits for. */
   const lines = new Map<string, Promise<void>>();
+  const { sendOwn } = ownSends(context);
 
   function told({ accountIdHex, message }: FakeOutgoing) {
     context.emit("outgoingMediaChanged", { accountIdHex, groupIdHex: message.groupIdHex, id: message.id });
+    moved({ accountIdHex, message });
+  }
+
+  /** Its window reads it again, as the core's does while it is uploaded. */
+  function moved({ accountIdHex, message }: Pick<FakeOutgoing, "accountIdHex" | "message">) {
+    for (const listener of context.outgoing.changed) listener(accountIdHex, message.groupIdHex);
+  }
+
+  context.outgoing.onTheWay = (accountIdHex, groupIdHex) =>
+    outbox
+      .filter((item) => item.accountIdHex === accountIdHex && item.message.groupIdHex.toLowerCase() === groupIdHex.toLowerCase())
+      .map(({ message }) => ({ media: message, progress: progressOf(message.id)?.fraction ?? null }));
+
+  /** A text after the chat's messages before it, as `submitTaggedText` or `submitTaggedReply` sends it. */
+  async function deliverText(item: FakeOutgoing) {
+    const control = context.outgoing;
+    if (control.held) await new Promise<void>((resolve) => control.waiting.push(resolve));
+    const failure = control.failures.shift();
+    const { accountIdHex, message } = item;
+    const { text, clientToken, replyToMessageIdHex: replyTo, groupIdHex } = message;
+    const answer = failure
+      ? refused(failure)
+      : sendOwn(accountIdHex, groupIdHex, { text, replyTo }, () => ({ text, tags: [], clientToken, replyTo }), clientToken);
+    item.message = { ...message, state: answer.status === "ok" ? { type: "sent" } : { type: "failed", error: answer.error as CommandError } };
+    told(item);
   }
 
   /** Uploads it after the chat's messages before it, then sends it as `submitMediaAttachments` does. */
@@ -232,15 +287,17 @@ export const media_write = ((context: FakeContext) => {
     const key = `${item.accountIdHex} ${item.message.groupIdHex}`;
     const send = async () => {
       const control = context.outgoing;
+      if (item.message.attachments.length === 0) return deliverText(item);
       const sizes = item.message.attachments.map(({ plaintextSize }) => plaintextSize);
       const transfer = start(item.message.id, "upload", sizes);
       if (transfer) {
         try {
           // The first quarter, then a hold stops it where it is, as a slow upload would.
           const whole = 3 * Math.max(0, ...sizes.map((size) => size + TAG));
-          await run(transfer, 1, whole / 4);
+          const step = () => moved(item);
+          await run(transfer, 1, whole / 4, step);
           if (control.held) await new Promise<void>((resolve) => control.waiting.push(resolve));
-          await run(transfer, 4, whole);
+          await run(transfer, 4, whole, step);
         } finally {
           transfers.delete(item.message.id);
         }
@@ -261,7 +318,7 @@ export const media_write = ((context: FakeContext) => {
       const media = message.attachments.map((attachment, attachmentIndex) => ({
         type: "accepted" as const,
         attachmentIndex,
-        reference: {
+        reference: described({
           locators: [],
           ciphertextSha256: hex(32),
           plaintextSha256: hex(32),
@@ -273,7 +330,7 @@ export const media_write = ((context: FakeContext) => {
           sourceEpochIdentity: null,
           dim: attachment.dim,
           thumbhash: attachment.thumbhash,
-        } satisfies MediaAttachmentReference,
+        }),
       }));
       conversations.changeMessage(accountIdHex, message.groupIdHex, messageIdHex, { timeline: { media } });
       const publish = () => conversations.publish(accountIdHex, message.groupIdHex, messageIdHex);
@@ -288,6 +345,12 @@ export const media_write = ((context: FakeContext) => {
 
   const outgoingOf = (accountIdHex: string, id: string) =>
     outbox.find((item) => item.accountIdHex === accountIdHex && item.message.id === id);
+  /** A chat takes so many messages on their way, as the core's outbox (`ON_THE_WAY_MAXIMUM`). */
+  const full = (accountIdHex: string, groupIdHex: string) =>
+    outbox.filter(
+      ({ accountIdHex: account, message }) =>
+        account === accountIdHex && message.groupIdHex === groupIdHex && message.state.type === "sending",
+    ).length >= FAKE_ON_THE_WAY_MAXIMUM;
 
   /** The conversation whose draft has the revision now, or the conflict. */
   function current(accountIdHex: string, revision: string) {
@@ -306,13 +369,25 @@ export const media_write = ((context: FakeContext) => {
   }
 
   /** Runs the steps of a transfer. False when it was cancelled. */
-  async function run(transfer: Transfer, steps: number, total: number): Promise<boolean> {
+  async function run(transfer: Transfer, steps: number, total: number, onStep?: () => void): Promise<boolean> {
     for (let step = 1; step <= steps; step += 1) {
       await sleep(FAKE_TRANSFER_STEP_MS);
       if (transfer.cancelled) return false;
       transfer.processed = Math.max(transfer.processed, Math.round((total * step) / steps));
+      onStep?.();
     }
     return !transfer.cancelled;
+  }
+
+  /** How far a copy or an upload is (`draftTransferProgress`). */
+  function progressOf(transferId: string): TransferProgress | null {
+    const transfer = transfers.get(transferId);
+    if (!transfer) return null;
+    const [only] = transfer.sizes;
+    const one = transfer.sizes.length === 1 && only !== undefined && only > 0;
+    const whole = transfer.phase === "copy" ? (only ?? 0) : 3 * ((only ?? 0) + TAG);
+    const fraction = one ? Math.min(1, transfer.processed / whole) : null;
+    return { processedBytes: transfer.processed, fraction };
   }
 
   return {
@@ -392,7 +467,7 @@ export const media_write = ((context: FakeContext) => {
           replyToMessageIdHex: existing?.replyToMessageIdHex ?? null,
           mediaAttachments: [
             ...(existing?.mediaAttachments ?? []),
-            { ...prepared, id: request.attachmentId, fileBacked: true },
+            { ...prepared, id: request.attachmentId, fileBacked: true, kind: kindOf(prepared.mediaType, prepared.fileName) },
           ],
           createdAtMs: existing?.createdAtMs ?? at,
           updatedAtMs: at,
@@ -427,7 +502,7 @@ export const media_write = ((context: FakeContext) => {
         const references = named.flatMap((attachment) =>
           attachment
             ? [
-                {
+                described({
                   locators: [],
                   ciphertextSha256: hex(32),
                   plaintextSha256: hex(32),
@@ -439,7 +514,7 @@ export const media_write = ((context: FakeContext) => {
                   sourceEpochIdentity: null,
                   dim: attachment.dim,
                   thumbhash: attachment.thumbhash,
-                } satisfies MediaAttachmentReference,
+                }),
               ]
             : [],
         );
@@ -498,6 +573,45 @@ export const media_write = ((context: FakeContext) => {
       });
     },
 
+    async sendOutgoingText(
+      scopeId: string,
+      groupIdHex: string,
+      text: string,
+      replyToMessageIdHex: string | null,
+      outgoingId: string,
+      clientToken: string,
+    ) {
+      return inChat<OutgoingMedia>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        if (!known) return refused({ code: "Runtime", details: "not found" });
+        if (clientToken === "" || bytes(clientToken) > 128) return runtimeError("client token must contain 1 to 128 UTF-8 bytes");
+        if (!/^[A-Za-z0-9-]{1,64}$/.test(outgoingId) || outbox.some(({ message }) => message.id === outgoingId)) {
+          return fail({ code: "InvalidMessageDraft", details: "an outgoing message needs a name of its own" });
+        }
+        // As `optional_message_id_hex` in core/crates/marmot/src/ids.rs: a blank target answers nothing.
+        const target = replyToMessageIdHex?.trim() ? parsedId(replyToMessageIdHex) : null;
+        if (target !== null && typeof target !== "string") return refused(target);
+        if (text.trim() === "") return fail({ code: "InvalidMessageDraft", details: "a text message has text" });
+        if (tooLong(text)) return fail({ code: "MessageTooLong", maximum: FAKE_MESSAGE_LENGTH });
+        if (full(accountIdHex, group)) return fail({ code: "GroupSendQueueFull", groupIdHex: group });
+        const message: OutgoingMedia = {
+          id: outgoingId,
+          groupIdHex: group,
+          clientToken,
+          text,
+          replyToMessageIdHex: target,
+          sentAt: Math.floor(Date.now() / 1000),
+          attachments: [],
+          state: { type: "sending" },
+          handingOver: false,
+        };
+        const item: FakeOutgoing = { accountIdHex, message, bytes: [] };
+        outbox.push(item);
+        told(item);
+        deliver(item);
+        return ok(message);
+      });
+    },
+
     async sendDraftMedia(scopeId: string, revision: string, attachmentIds: string[], outgoingId: string, clientToken: string) {
       const accountIdHex = context.subscriptions.accountOf(scopeId);
       const checked: OpenCommandResult<null> = inScope(scopeId, true, () => ok(null));
@@ -524,6 +638,8 @@ export const media_write = ((context: FakeContext) => {
                 dim: attachment.dim ?? null,
                 thumbhash: attachment.thumbhash ?? null,
                 durationSeconds: attachment.durationSeconds ?? null,
+                kind: attachment.kind,
+                isGif: natureOf(attachment.mediaType, attachment.fileName).isGif,
               },
             ]
           : [],
@@ -537,6 +653,7 @@ export const media_write = ((context: FakeContext) => {
         sentAt: Math.floor(Date.now() / 1000),
         attachments,
         state: { type: "sending" },
+        handingOver: false,
       };
       const item: FakeOutgoing = { accountIdHex, message, bytes: attachmentIds.map((id) => kept.get(id)) };
       // The draft lets go of them, of its text and of its answer.
@@ -589,6 +706,7 @@ export const media_write = ((context: FakeContext) => {
         const item = outgoingOf(accountIdHex, outgoingId);
         if (item?.message.state.type !== "failed") return ok(false);
         outbox.splice(outbox.indexOf(item), 1);
+        moved(item);
         return ok(true);
       });
     },
@@ -614,15 +732,7 @@ export const media_write = ((context: FakeContext) => {
     },
 
     async draftTransferProgress(scopeId: string, transferId: string) {
-      return inScope<TransferProgress | null>(scopeId, false, () => {
-        const transfer = transfers.get(transferId);
-        if (!transfer) return ok(null);
-        const [only] = transfer.sizes;
-        const one = transfer.sizes.length === 1 && only !== undefined && only > 0;
-        const whole = transfer.phase === "copy" ? (only ?? 0) : 3 * ((only ?? 0) + TAG);
-        const fraction = one ? Math.min(1, transfer.processed / whole) : null;
-        return ok({ processedBytes: transfer.processed, fraction });
-      });
+      return inScope<TransferProgress | null>(scopeId, false, () => ok(progressOf(transferId)));
     },
 
     async cancelDraftTransfer(scopeId: string, transferId: string) {

@@ -37,17 +37,24 @@ impl Kit {
         .await
     }
 
-    async fn reply(&self, target: &str, text: &str, tags: Vec<Vec<String>>, token: &str) -> Sent {
-        reply_to_message_with_client_token(
+    /// A text through the outbox, as the composer sends it, named by its token.
+    async fn send_outgoing(
+        &self,
+        reply_to: Option<&str>,
+        text: &str,
+        token: &str,
+    ) -> Result<Value, OpenError> {
+        crate::api::media_write::send_outgoing_text(
             self.core(),
             self.scope_id(),
             self.group_hex(),
-            target.to_owned(),
             text.to_owned(),
-            tags,
+            reply_to.map(str::to_owned),
+            format!("out-{token}"),
             token.to_owned(),
         )
         .await
+        .map(|sent| serde_json::to_value(sent).expect("serialise"))
     }
 
     async fn edit(&self, original: &str, content: &str, token: &str) -> Sent {
@@ -58,16 +65,6 @@ impl Kit {
             original.to_owned(),
             content.to_owned(),
             Vec::new(),
-            token.to_owned(),
-        )
-        .await
-    }
-
-    async fn send_draft(&self, revision: U64Text, token: &str) -> Sent {
-        send_message_draft_with_client_token(
-            self.core(),
-            self.scope_id(),
-            revision,
             token.to_owned(),
         )
         .await
@@ -92,6 +89,18 @@ impl Kit {
         )
         .await
         .map(|result| serde_json::to_value(result).expect("serialise"))
+    }
+
+    async fn retry_send(&self, id: &str) -> Value {
+        let outcome = retry_failed_send(
+            self.core(),
+            self.scope_id(),
+            self.group_hex(),
+            id.to_owned(),
+        )
+        .await
+        .expect("an answer");
+        serde_json::to_value(outcome).expect("serialise")
     }
 
     async fn draft_of(&self, group: String) -> Draft {
@@ -273,15 +282,13 @@ async fn bad_sends_are_refused_and_show_nothing() {
         assert_eq!(code(kit.send_text("text", tags, "a").await), "Runtime");
     }
     let target = shown.last().expect("a message").clone();
-    for owned in ["e", "q"] {
-        let tags = vec![tag(&[owned, &target])];
-        let refused = kit.reply(&target, "text", tags, "a").await;
-        assert_eq!(code(refused), "Runtime", "MDK makes {owned} tags");
-    }
-    assert_eq!(code(kit.reply(&target, " ", vec![], "a").await), "Runtime");
-    for bad in ["", " ", "zz", "abcd"] {
-        let refused = kit.reply(bad, "text", vec![], "a").await;
+    let blank = kit.send_outgoing(Some(&target), " ", "a").await;
+    assert_eq!(code(blank), "InvalidMessageDraft");
+    for bad in ["zz", "abcd"] {
+        let refused = kit.send_outgoing(Some(bad), "text", "a").await;
         assert_eq!(code(refused), "InvalidHex");
+    }
+    for bad in ["", " ", "zz", "abcd"] {
         assert_eq!(code(kit.discard(bad).await), "InvalidHex");
         let refused = kit.mark_read(kit.group_hex(), bad).await;
         assert_eq!(code(refused), "InvalidHex");
@@ -340,26 +347,34 @@ async fn mdk_tags_the_people_mentioned_and_the_message_answered() {
     let expected = [emoji[0].clone(), tag(&["p", person])];
     assert_eq!(tags_of(&sent.message_id_hex), expected);
 
+    // An answer, as the composer sends it through the outbox: MDK makes its `e` and `q` tags.
     let upper = target.to_uppercase();
-    let answer = kit
-        .reply(&upper, &text, emoji.clone(), "reply")
+    kit.send_outgoing(Some(&upper), &text, "reply")
         .await
         .expect("sent");
-    let row = kit
-        .until_row(
-            &mut messages,
-            &mut screen,
-            &answer.message_id_hex,
-            delivered,
-        )
-        .await;
+    let answered = |screen: &Screen| {
+        screen
+            .rows
+            .values()
+            .find(|row| row["timeline"]["clientToken"] == "reply" && delivered(row))
+            .cloned()
+    };
+    let row = loop {
+        if let Some(row) = answered(&screen) {
+            break row;
+        }
+        kit.next(&mut messages, &mut screen).await;
+    };
     assert_eq!(row["timeline"]["replyToMessageIdHex"], target);
     assert_eq!(row["timeline"]["replyPreview"]["messageIdHex"], target);
     assert_eq!(row["references"]["mentions"], json!([person]));
-    let references = [tag(&["e", &target]), tag(&["q", &target])];
-    let [first, second] = expected;
-    let expected: Vec<_> = references.into_iter().chain([first, second]).collect();
-    assert_eq!(tags_of(&answer.message_id_hex), expected);
+    let answer = row["timeline"]["messageIdHex"].as_str().expect("an id");
+    let expected = [
+        tag(&["e", &target]),
+        tag(&["q", &target]),
+        tag(&["p", person]),
+    ];
+    assert_eq!(tags_of(answer), expected);
     drop(lease);
     kit.owner.shut_down().await;
 }
@@ -508,59 +523,11 @@ async fn saving_a_draft_keeps_what_it_does_not_name_and_removes_what_it_says() {
         let refused = kit.save(draft.revision, "text", None, bad).await;
         assert_eq!(code(refused), "InvalidMessageDraft");
     }
-    // Its file has to be uploaded first, so a draft with one is not sent without.
-    let refused = kit.send_draft(draft.revision, "files").await;
-    assert_eq!(code(refused), "InvalidMessageDraft");
-
     let removal = json!([{ "type": "removed", "id": "a" }, { "type": "removed", "id": "c" }]);
     let draft = kit.save(draft.revision, "text only", None, removal).await;
     let draft = draft.expect("saved");
     assert_eq!(ids(&draft), ["b"]);
     assert_eq!(contents(&draft), Some("text only"));
-    kit.owner.shut_down().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_draft_is_sent_once_and_what_was_typed_since_stays() {
-    let kit = Kit::new(1).await;
-    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
-    let target = screen.order().last().expect("a message").clone();
-    let empty = kit.draft().await;
-    assert_eq!(
-        code(kit.send_draft(empty.revision, "empty").await),
-        "InvalidMessageDraft"
-    );
-    let saved = kit.save(empty.revision, "from a draft", Some(&target), json!([]));
-    let saved = saved.await.expect("saved");
-    assert_eq!(
-        code(kit.send_draft(empty.revision, "stale").await),
-        "MessageDraftRevisionConflict"
-    );
-    let sent = kit.send_draft(saved.revision, "draft").await.expect("sent");
-    let after = kit.draft().await;
-    assert!(after.draft.is_none(), "sending cleared it");
-
-    // Tried again, as after an answer that was lost, while the next message is being typed.
-    let typed = kit.save(after.revision, "next", None, json!([])).await;
-    let typed = typed.expect("saved");
-    let again = kit.send_draft(saved.revision, "draft").await.expect("sent");
-    assert_eq!(again.message_id_hex, sent.message_id_hex);
-    assert_eq!(kit.draft().await, typed);
-    // The same draft does not become a second message.
-    assert_eq!(
-        code(kit.send_draft(saved.revision, "second").await),
-        "MessageDraftRevisionConflict"
-    );
-
-    let row = kit
-        .until_row(&mut messages, &mut screen, &sent.message_id_hex, delivered)
-        .await;
-    assert_eq!(row["timeline"]["plaintext"], "from a draft");
-    assert_eq!(row["timeline"]["clientToken"], "draft");
-    assert_eq!(row["timeline"]["replyToMessageIdHex"], target);
-    while screen.state["draft"]["draft"]["content"] != "next" {
-        kit.next(&mut messages, &mut screen).await;
-    }
     kit.owner.shut_down().await;
 }
 
@@ -650,6 +617,47 @@ async fn a_send_that_relays_refuse_fails_and_is_discarded() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_send_that_relays_refused_shows_as_sending_while_it_is_tried_again() {
+    let kit = Kit::new(1).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    kit._relay.refuse_group_events(true);
+    let sent = kit.send_text("again", vec![], "again").await.expect("sent");
+    let id = sent.message_id_hex.clone();
+    kit.until_row(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["delivery"] == "failed"
+    })
+    .await;
+    assert_eq!(screen.rows[&id]["timeline"]["actions"]["retry"], true);
+
+    let (outcome, ()) = tokio::join!(kit.retry_send(&id), async {
+        let row = kit
+            .until_row(&mut messages, &mut screen, &id, |row| {
+                row["timeline"]["delivery"] == "sending"
+            })
+            .await;
+        assert_eq!(row["timeline"]["actions"]["retry"], false);
+        assert_eq!(row["timeline"]["actions"]["delete"], "own");
+        // A second press while it is tried does nothing.
+        assert_eq!(kit.retry_send(&id).await, json!({ "outcome": "unchanged" }));
+        kit._relay.refuse_group_events(false);
+    });
+    // MDK 0.24's convergence publishes what the group owes, not a message relays refused: as White Noise's retry, this
+    // one is still not sent, and shows as its row says again.
+    assert_eq!(outcome, json!({ "outcome": "failed", "error": null }));
+    kit.until_row(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["delivery"] == "failed"
+    })
+    .await;
+
+    // One that is not there is not tried.
+    assert_eq!(
+        kit.retry_send(&"00".repeat(32)).await,
+        json!({ "outcome": "gone" })
+    );
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_was_seen_is_read_and_nothing_goes_back() {
     let kit = Kit::new(0).await;
     let (peer, group) = kit.invited().await;
@@ -728,6 +736,205 @@ async fn what_was_seen_is_read_and_nothing_goes_back() {
     let bad = kit.mark_read("zz".to_owned(), &id_of("one")).await;
     assert_eq!(code(bad), "InvalidHex");
     drop(lease);
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_newest_message_on_the_screen_is_read_while_the_chat_s_window_is_open() {
+    let kit = Kit::new(0).await;
+    let (peer, group) = kit.invited().await;
+    let lease = kit.owner.lease().expect("lease");
+    let account = kit.scope.account().account_id_hex.clone();
+    let group_hex = hex::encode(group.as_slice());
+    tokio::time::timeout(Duration::from_secs(60), async {
+        use marmot_app::AppError::AccountWorkerBusy;
+        while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
+            assert!(matches!(error, AccountWorkerBusy));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("accepted in time");
+    lease
+        .runtime
+        .initialize_chat_read_state(&account, &group_hex)
+        .expect("a start");
+    for text in ["one", "two", "three"] {
+        // Messages have their time in seconds.
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        let sent = lease
+            .runtime
+            .send_message(&peer, &group, text.as_bytes().to_vec());
+        sent.await.expect("send");
+    }
+    let read = |unread: u64| {
+        let row = lease.runtime.chat_list_row(&account, &group_hex);
+        row.expect("read")
+            .is_some_and(|row| row.unread_count == unread)
+    };
+    until(|| read(3)).await;
+    let seen = |ids: &[&String]| {
+        let ids = ids.iter().map(|id| id.to_uppercase()).collect();
+        mark_seen(kit.core(), kit.scope_id(), group_hex.to_uppercase(), ids)
+    };
+
+    let (opened, mut messages) = kit
+        .open_in(group_hex.clone(), latest(), Some(50), 0)
+        .await
+        .expect("open");
+    let mut screen = Screen::default();
+    screen.apply(&serde_json::to_value(&opened.snapshot).expect("serialise"));
+    let texts = |screen: &Screen| -> Vec<(String, String)> {
+        screen
+            .rows
+            .iter()
+            .filter(|(_, row)| row["timeline"]["kind"] == 9)
+            .map(|(id, row)| {
+                (
+                    row["timeline"]["plaintext"]
+                        .as_str()
+                        .expect("text")
+                        .to_owned(),
+                    id.clone(),
+                )
+            })
+            .collect()
+    };
+    while texts(&screen).len() < 3 {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let ids: std::collections::BTreeMap<_, _> = texts(&screen).into_iter().collect();
+    seen(&[&ids["one"], &ids["two"]]).await.expect("seen");
+    until(|| read(1)).await;
+    let row = lease
+        .runtime
+        .chat_list_row(&account, &group_hex)
+        .expect("read")
+        .expect("a row");
+    assert_eq!(row.last_read_message_id_hex.as_ref(), Some(&ids["two"]));
+
+    // Scrolling back marks nothing.
+    seen(&[&ids["one"]]).await.expect("seen");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(read(1));
+
+    // Nor what is seen after the window closed.
+    crate::api::subscriptions::close_subscription(kit.core(), opened.sub_id)
+        .await
+        .expect("closed");
+    seen(&[&ids["three"]]).await.expect("seen");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(read(1));
+    let bad = mark_seen(kit.core(), kit.scope_id(), "zz".to_owned(), vec![]).await;
+    assert_eq!(code(bad), "InvalidHex");
+    drop(lease);
+    kit.owner.shut_down().await;
+}
+
+/// The composer's next state that passes.
+async fn until_composer(
+    kit: &Kit,
+    messages: &mut Messages,
+    passes: impl Fn(&Value) -> bool,
+) -> Value {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(60), messages.recv())
+            .await
+            .expect("a state in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_composer_keeps_what_is_written_in_mdk_s_draft_and_sends_it() {
+    let kit = Kit::new(0).await;
+    let group = kit.group_hex();
+    let first = kit.draft().await;
+    kit.save(
+        first.revision,
+        "from before",
+        Some(&"cd".repeat(32)),
+        json!([]),
+    )
+    .await
+    .expect("saved");
+    let (sender, mut messages) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_composer(
+        kit.core(),
+        kit.scope_id(),
+        group.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    let state = serde_json::to_value(&opened.snapshot).expect("serialise");
+    let ready = |state: &Value| state["draft"] == "ready";
+    let state = if ready(&state) {
+        state
+    } else {
+        until_composer(&kit, &mut messages, ready).await
+    };
+    assert_eq!(state["text"], "from before");
+    assert_eq!(state["replyToMessageIdHex"], "cd".repeat(32));
+
+    let edit = |sequence: u64, edit: Value| {
+        let edit = serde_json::from_value(edit).expect("an edit");
+        edit_composer(
+            kit.core(),
+            kit.scope_id(),
+            group.clone(),
+            U64Text(sequence),
+            edit,
+        )
+    };
+    edit(1, json!({ "type": "text", "text": "and now" })).expect("taken");
+    edit(2, json!({ "type": "reply", "messageIdHex": null })).expect("taken");
+    // Saved after a pause, and later still when the machine is busy.
+    let mut waited = 0;
+    loop {
+        let draft = kit.draft().await.draft.expect("a draft");
+        if (
+            draft.content.as_str(),
+            draft.reply_to_message_id_hex.as_deref(),
+        ) == ("and now", None)
+        {
+            break;
+        }
+        assert!(waited < 10_000, "not saved: {:?}", draft.content);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        waited += 100;
+    }
+
+    assert!(
+        send_composer(kit.core(), kit.scope_id(), group.clone(), U64Text(3))
+            .await
+            .expect("sent")
+    );
+    until_composer(&kit, &mut messages, |state| state["text"] == "").await;
+    let outgoing =
+        crate::api::media_write::outgoing_media(kit.core(), kit.scope_id(), group.clone())
+            .await
+            .expect("read");
+    assert_eq!(outgoing.len(), 1, "the outbox has it");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(kit.draft().await.draft.is_none(), "the draft let go of it");
+    let bad = edit_composer(
+        kit.core(),
+        kit.scope_id(),
+        "zz".to_owned(),
+        U64Text(3),
+        serde_json::from_value(json!({ "type": "text", "text": "" })).expect("an edit"),
+    );
+    assert_eq!(code(bad), "InvalidHex");
     kit.owner.shut_down().await;
 }
 
@@ -903,13 +1110,12 @@ async fn nothing_reaches_another_account_and_only_sends_bring_the_runtime_back()
 
     kit.send_text("text", vec![], "send").await.expect("sent");
     assert_eq!(kit.owner.state().phase, RuntimePhase::Running);
-    for user in ["reply", "edit", "draft", "discard"] {
+    for user in ["outgoing", "edit", "discard"] {
         kit.owner.suspend().await;
         // Whether it succeeds is another test's.
         match user {
-            "reply" => drop(kit.reply(&id, "text", vec![], "reply").await),
+            "outgoing" => drop(kit.send_outgoing(Some(&id), "text", "outgoing").await),
             "edit" => drop(kit.edit("send", "edited", "edit").await),
-            "draft" => drop(kit.send_draft(revision, "draft").await),
             _ => drop(kit.discard(&id).await),
         }
         assert_eq!(kit.owner.state().phase, RuntimePhase::Running, "{user}");
@@ -922,9 +1128,8 @@ async fn nothing_reaches_another_account_and_only_sends_bring_the_runtime_back()
     kit.core.session().deactivate().await;
     for refused in [
         code(kit.send_text("text", vec![], "a").await),
-        code(kit.reply(&id, "text", vec![], "b").await),
+        code(kit.send_outgoing(None, "text", "b").await),
         code(kit.edit("a", "text", "c").await),
-        code(kit.send_draft(revision, "d").await),
         code(kit.status("a").await),
         code(kit.discard(&id).await),
         code(kit.draft_of(kit.group_hex()).await),

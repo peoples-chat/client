@@ -35,13 +35,13 @@ interface Started {
 
 async function start(commands: Commands, scopeId: string, person: Person, separate: boolean): Promise<Started> {
   try {
-    // A new chat starts with the device's default timer (m-privacy); MDK uses it only when it creates one.
-    const timer = defaultTimerSeconds();
     if (!separate) {
-      // MDK looks and creates in one step: trying again after an answer that was lost finds the same chat.
-      return { groupIdHex: await unwrap(commands.startDirectConversation(scopeId, person.memberRef, timer)) };
+      // MDK looks and creates in one step: trying again after an answer that was lost finds the same chat. Without a
+      // time, a new one starts with the device's default timer (m-privacy).
+      return { groupIdHex: await unwrap(commands.startDirectConversation(scopeId, person.memberRef, null)) };
     }
-    const options = { description: null, initialImage: null, disappearingMessageSecs: timer };
+    // A separate chat is a new group, which starts with the device's default timer too.
+    const options = { description: null, initialImage: null, disappearingMessageSecs: defaultTimerSeconds() };
     const { created, memberOutcomes } = await unwrap(
       commands.createGroup(scopeId, "", [person.memberRef], options),
     );

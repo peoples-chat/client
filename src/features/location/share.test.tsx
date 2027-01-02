@@ -67,9 +67,6 @@ async function show({ phone, previews = false }: { phone: "ios" | "android" | nu
       <BackendProvider backend={backend}>
         <App
           screens={{ Profile: appScreens.Profile, sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -90,7 +87,7 @@ async function options(): Promise<string[]> {
   return [...row, ...ids()] as string[];
 }
 
-const textSends = () => backend.calls("sendTextWithClientToken").map(([, , text]) => text);
+const textSends = () => backend.calls("sendOutgoingText").map(([, , text]) => text);
 
 beforeEach(() => {
   toasts.dismiss();
@@ -130,7 +127,8 @@ describe("sharing the position", () => {
     const scopeId = backend.calls("openConversationWindow").find(([, groupIdHex]) => groupIdHex === club)?.[0] ?? "";
     const composer = composerOf({ backend, scopeId, groupIdHex: club });
     fireEvent.change(screen.getByTestId("composer-text"), { target: { value: "half-written" } });
-    act(() => composer.setReply(`${club}reply`));
+    const target = "ab".repeat(32);
+    act(() => composer.setReply(target));
 
     await options();
     fireEvent.click(screen.getByTestId("attach-option-location"));
@@ -140,7 +138,7 @@ describe("sharing the position", () => {
     expect(textSends()).toEqual([]);
 
     fireEvent.click(within(sheet).getByTestId("share-location-send"));
-    await waitFor(() => expect(backend.calls("replyToMessageWithClientToken").map(([, , to, text]) => [to, text])).toEqual([[`${club}reply`, sent]]));
+    await waitFor(() => expect(backend.calls("sendOutgoingText").map(([, , text, to]) => [to, text])).toEqual([[target, sent]]));
     expect(screen.queryByTestId("share-location")).toBeNull();
     // What was typed stays; the answer is given.
     expect(composer.state().text).toBe("half-written");

@@ -4,12 +4,13 @@
 // MessageClusterAndReactionLayoutTests.swift, MessageActionsOverlayLayoutTests.swift and ChatListSelectionTests.swift
 // (MessageBulkCopyTests) (what is checked)
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConversationReactions, TimelineMessageRecord, TimelineUserReaction } from "../../../backend/backend";
+import type { TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { menuLayout, type MenuLayoutInput } from "./menuLayout";
 import { addRecentReaction, defaultReactions, normalized, quickKey, quickReactions, recentKey } from "./quickReactions";
-import { canRemoveAlone, detailsContent, keptFilter, pressOf, type ReactionsRead, reactorsOf, unconfirmed, withChange } from "./reactions";
+import { keptFilter, reactorsOf } from "./reactions";
 import {
   availableActions,
   canCopy,
@@ -19,13 +20,11 @@ import {
   copyText,
   deleteCapability,
   deleteRows,
-  editedText,
   exactTime,
   expiryText,
   hasActions,
   isBubble,
   isUnsent,
-  pendingEditToken,
   type Viewer,
   withVersions,
 } from "./rules";
@@ -36,7 +35,7 @@ const hex = (byte: string) => byte.repeat(32);
 const [self, ana, ben] = fakePeople.map(({ accountIdHex }) => accountIdHex) as [string, string, string];
 
 function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord {
-  return {
+  const row: UnviewedRow = {
     clientToken: null,
     hasReports: false,
     poll: null,
@@ -70,9 +69,10 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     historyImportProvenance: null,
     ...change,
   };
+  return asViewed(row, self);
 }
 const own = (change: Partial<TimelineMessageRecord> = {}) => record({ direction: "sent", sender: self, ...change });
-const viewer: Viewer = { ownAccountIdHex: self, group: true, isAdmin: false, canSend: true };
+const viewer: Viewer = { ownAccountIdHex: self, canSend: true, canModerate: false };
 const edited = { editCount: 2, latestEditMessageIdHex: hex("22"), editedAt: 5 };
 
 describe("editing", () => {
@@ -83,39 +83,25 @@ describe("editing", () => {
     expect(canEdit(record(), viewer)).toBe(false);
     expect(canEdit(own({ invalidationStatus: "rejected" }), viewer)).toBe(false);
     for (const kind of [5, 7, 1009, 1068, 1201, 1210, 4242]) expect(canEdit(own({ kind }), viewer)).toBe(false);
-    expect(canEdit(own({ messageIdHex: "pending:1" }), viewer)).toBe(false);
+    expect(canEdit(own({ messageIdHex: "outgoing:1" }), viewer)).toBe(false);
   });
 
   it("is also for what another device of the account sent", () => {
     expect(canEdit(record({ sender: self }), viewer)).toBe(true);
     expect(canEdit(record({ sender: self }), { ...viewer, ownAccountIdHex: self.toUpperCase() })).toBe(true);
   });
-
-  it("trims the text and refuses one that is blank or too long", () => {
-    expect(editedText("  replacement  ")).toBe("replacement");
-    expect(editedText(" \n ")).toBeNull();
-    expect(editedText("x".repeat(8000))).toBe("x".repeat(8000));
-    expect(editedText("x".repeat(8001))).toBeNull();
-  });
-
-  it("goes by the token while the message may not be published", () => {
-    expect(pendingEditToken(own({ clientToken: "a", sourceMessageIdHex: null }), self)).toBe("a");
-    expect(pendingEditToken(own({ clientToken: "a" }), self)).toBeNull();
-    expect(pendingEditToken(own({ sourceMessageIdHex: null }), self)).toBeNull();
-  });
 });
 
 describe("deleting", () => {
+  // The core says whether the account moderates (an admin of a group, not of a chat of two): `canModerate`.
   it.each([
-    ["own, direct", true, false, false, true],
-    ["other's, direct", false, false, false, false],
-    ["other's, direct, admin", false, false, true, false],
-    ["own, group", true, true, false, true],
-    ["other's, group, admin", false, true, true, true],
-    ["other's, group", false, true, false, false],
-  ])("%s", (_, mine, group, isAdmin, forEveryone) => {
+    ["own", true, false, true],
+    ["own, moderating", true, true, true],
+    ["other's", false, false, false],
+    ["other's, moderating", false, true, true],
+  ])("%s", (_, mine, canModerate, forEveryone) => {
     const row = mine ? own() : record();
-    expect(deleteCapability(row, { ...viewer, group, isAdmin })).toEqual({ forMe: true, forEveryone });
+    expect(deleteCapability(row, { ...viewer, canModerate })).toEqual({ forMe: true, forEveryone });
   });
 
   it("is not offered for what is gone already or has no id", () => {
@@ -126,7 +112,7 @@ describe("deleting", () => {
   });
 
   it("lets an admin remove others' valid chat messages only", () => {
-    const admin = { ...viewer, isAdmin: true };
+    const admin = { ...viewer, canModerate: true };
     expect(deleteCapability(record({ kind: 1068 }), admin).forEveryone).toBe(false);
     expect(deleteCapability(record({ invalidationStatus: "Invalidated" }), admin).forEveryone).toBe(false);
   });
@@ -135,7 +121,8 @@ describe("deleting", () => {
     const unsent = own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null });
     expect(deleteCapability(unsent, viewer)).toEqual({ forMe: true, forEveryone: false });
     expect(isUnsent(unsent)).toBe(true);
-    for (const row of [own({ invalidationStatus: "Invalidated" }), { ...unsent, recipientConfirmed: true }]) {
+    const confirmed = own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null, recipientConfirmed: true });
+    for (const row of [own({ invalidationStatus: "Invalidated" }), confirmed]) {
       expect(deleteCapability(row, viewer).forEveryone).toBe(true);
       expect(isUnsent(row)).toBe(false);
     }
@@ -144,13 +131,13 @@ describe("deleting", () => {
   it("is for the user only where nothing can be sent", () => {
     const left = { ...viewer, canSend: false };
     expect(deleteCapability(own(), left)).toEqual({ forMe: true, forEveryone: false });
-    expect(deleteCapability(record(), { ...left, isAdmin: true })).toEqual({ forMe: true, forEveryone: false });
+    expect(deleteCapability(record(), { ...left, canModerate: true })).toEqual({ forMe: true, forEveryone: false });
   });
 
   it("offers both ways as rows, or one Delete for this device (5.2.20)", () => {
     expect(deleteRows({ forMe: true, forEveryone: true })).toBe("both");
     expect(deleteRows({ forMe: true, forEveryone: false })).toBe("thisDevice");
-    expect(deleteRows(deleteCapability(record(), { ...viewer, isAdmin: true }))).toBe("both");
+    expect(deleteRows(deleteCapability(record(), { ...viewer, canModerate: true }))).toBe("both");
     expect(deleteRows(deleteCapability(record(), viewer))).toBe("thisDevice");
   });
 });
@@ -175,12 +162,12 @@ describe("the menu", () => {
   });
 
   it("is there for bubbles MDK knows", () => {
-    expect(hasActions(record(), t)).toBe(true);
-    expect(hasActions(record({ deleted: true }), t)).toBe(false);
-    expect(hasActions(own({ messageIdHex: "pending:1" }), t)).toBe(false);
-    for (const kind of [5, 7, 1009, 1202, 1210]) expect(isBubble(record({ kind }), t)).toBe(false);
-    expect(isBubble(record({ kind: 1201, plaintext: "no JSON" }), t)).toBe(false);
-    expect(isBubble(record({ kind: 1201, plaintext: '{"text":"Reading"}' }), t)).toBe(true);
+    expect(hasActions(record())).toBe(true);
+    expect(hasActions(record({ deleted: true }))).toBe(false);
+    expect(hasActions(own({ messageIdHex: "outgoing:1" }))).toBe(false);
+    for (const kind of [5, 7, 1009, 1202, 1210]) expect(isBubble(record({ kind }))).toBe(false);
+    expect(isBubble(record({ kind: 1201, plaintext: "no JSON" }))).toBe(false);
+    expect(isBubble(record({ kind: 1201, plaintext: '{"text":"Reading"}' }))).toBe(true);
     expect(canReply(record({ deleted: true }), viewer)).toBe(false);
   });
 });
@@ -289,93 +276,6 @@ describe("quick reactions", () => {
 });
 
 describe("reactions", () => {
-  const tally = (items: [string, string[]][], omittedKinds = 0): ConversationReactions => ({
-    items: items.map(([emoji, reactors]) => ({
-      emoji,
-      count: reactors.length,
-      reactors,
-      viewerReacted: reactors.includes(self),
-      reactionMessageIdHex: null,
-    })),
-    totalCount: items.reduce((sum, [, reactors]) => sum + reactors.length, 0),
-    totalKinds: items.length + omittedKinds,
-    omittedKinds,
-  });
-  const change = (added: string[], removed: string[] = []) => ({ added: new Set(added), removed: new Set(removed) });
-
-  it("show before MDK has them", () => {
-    const before = tally([["👍", [self, ana]], ["🎉", [self]]], 1);
-    const after = withChange(before, change(["🔥"], ["👍", "🎉"]), self);
-    expect(after.items.map(({ emoji, count, viewerReacted }) => [emoji, count, viewerReacted])).toEqual([
-      ["👍", 1, false],
-      ["🔥", 1, true],
-    ]);
-    expect(after).toMatchObject({ totalCount: 2, totalKinds: 3, omittedKinds: 1 });
-    expect(withChange(tally([["👍", [ana]]]), change(["👍"]), self).items[0]).toMatchObject({ count: 2, reactors: [ana, self] });
-    expect(withChange(before, undefined, self)).toBe(before);
-  });
-
-  it("need nothing of their own once MDK shows them", () => {
-    const left = unconfirmed(change(["👍", "🔥"], ["🎉", "🚀"]), tally([["👍", [self]], ["🎉", [self]]]));
-    expect([[...left.added], [...left.removed]]).toEqual([["🔥"], ["🎉"]]);
-  });
-
-  it("are taken back only when nothing else goes with them", () => {
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]], ["🎉", [ana]]]))).toBe(true);
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]]], 1))).toBe(false);
-    expect(canRemoveAlone("🥾", tally([["🥾", [self]], ["🎉", [self]]]))).toBe(false);
-  });
-
-  it("are toggled by a press when they are emoji", () => {
-    const press = (emoji: string, mine = false, omitted = 0) => pressOf(emoji, tally([[emoji, [mine ? self : ana]]], omitted));
-    expect(press("❤️")).toBe("toggle");
-    expect(press("1")).toBe("showDetails");
-    expect(press("©")).toBe("showDetails");
-    expect(press(`😀${"́".repeat(100)}`)).toBe("showDetails");
-    expect(press(":party:")).toBe("showDetails");
-    expect(press(":party:", true)).toBe("toggle");
-    expect(press(":party:", true, 1)).toBe("showDetails");
-    expect(pressOf("🎉", tally([]))).toBe("showDetails");
-  });
-
-  const by = (emoji: string, sender: string): TimelineUserReaction => ({
-    reactionMessageIdHex: hex("33"),
-    targetMessageIdHex: hex("11"),
-    sender,
-    emoji,
-    reactedAt: 1,
-  });
-  const loaded = (...reactions: TimelineUserReaction[]): ReactionsRead => ({ phase: "loaded", reactions, error: null });
-  const loading: ReactionsRead = { phase: "loading", reactions: null, error: null };
-  const failed: ReactionsRead = { phase: "failed", reactions: null, error: "x" };
-  const groups = (content: ReturnType<typeof detailsContent>) =>
-    content.type === "details" ? content.groups.map(({ emoji, senders }) => [emoji, senders]) : content.type;
-
-  it("are listed at once when the row names everybody", () => {
-    expect(groups(detailsContent(loading, tally([["👍", [ana]]]), self))).toEqual([["👍", [ana]]]);
-    expect(groups(detailsContent(loading, tally([["👍", [ana]]], 1), self))).toBe("loading");
-    expect(groups(detailsContent(loading, null, self))).toBe("loading");
-  });
-
-  it("are all that was read, by how many there are", () => {
-    const content = detailsContent(loaded(by("🎉", ana), by("👍", ana), by("👍", ben), by("👍", ben)), null, self);
-    expect(groups(content)).toEqual([["👍", [ana, ben]], ["🎉", [ana]]]);
-  });
-
-  it("follow the row in what the user just did", () => {
-    const read = loaded(by("👍", self), by("👍", ana), by("🎉", ben));
-    expect(groups(detailsContent(read, tally([["👍", [ana]], ["🔥", [self]]]), self))).toEqual([["👍", [ana]], ["🔥", [self]]]);
-    // A row that leaves kinds out says nothing of those it does not have.
-    expect(groups(detailsContent(read, tally([], 2), self))).toEqual([["👍", [ana, self]], ["🎉", [ben]]]);
-  });
-
-  it("say when there are none, or they could not be read", () => {
-    expect(detailsContent(loaded(), null, self).type).toBe("empty");
-    expect(detailsContent(failed, tally([["👍", [ana]]]), self).type).toBe("failed");
-    expect(detailsContent({ ...loaded(by("👍", ana)), phase: "failed" }, null, self)).toMatchObject({ refreshFailed: true });
-    expect(detailsContent({ ...loaded(), phase: "failed" }, null, self).type).toBe("failed");
-  });
-
   it("list the user first, then by name", () => {
     const all = [
       { emoji: "👍", senders: [ben, ana, self], count: 3 },
@@ -391,7 +291,7 @@ describe("reactions", () => {
   });
 
   it("keep the chosen emoji until the list has it no more", () => {
-    const details = detailsContent(loaded(by("👍", ana)), null, self);
+    const details = { type: "details" as const, groups: [{ emoji: "👍", senders: [ana], count: 1 }], refreshFailed: false };
     expect(keptFilter("🎉", { type: "loading" })).toBe("🎉");
     expect(keptFilter("👍", details)).toBe("👍");
     expect(keptFilter("🎉", details)).toBeNull();

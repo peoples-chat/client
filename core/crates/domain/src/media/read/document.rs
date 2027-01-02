@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageDocumentPreview.swift
-// (SharedContactPreview, MessageDocumentPreview.parse). Not PDF: the web view has no reader for it that the app may use.
+// (DocumentPreviewFormat, SharedContactPreview, MessageDocumentPreview.parse). Not PDF: the web view has no reader for it
+// that the app may use.
 //! What is in a text file or a contact somebody sent, made safe to show. The page shows what this reads, and reads no
 //! file itself.
 
+use pc_media::kinds::{canonical_media_type, safe_file_extension};
 use pc_rules::{shown_text::text_run, text::compact_single_line};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-/// What a file is read as. Which files are read at all is the page's to say, by their kind and name.
+/// What a file is read as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum DocumentFormat {
@@ -18,6 +20,24 @@ pub enum DocumentFormat {
 }
 
 impl DocumentFormat {
+    /// How an attachment is read here, by its type; by its name when the type says nothing (`.txt`, `.vcf`). None: it is
+    /// not read here.
+    pub fn of(media_type: &str, file_name: &str) -> Option<Self> {
+        let mut canonical = canonical_media_type(media_type);
+        if canonical.is_empty() || canonical == "application/octet-stream" {
+            match safe_file_extension(Some(file_name)).as_deref() {
+                Some("txt") => canonical = "text/plain".to_owned(),
+                Some("vcf") => canonical = "text/vcard".to_owned(),
+                _ => {}
+            }
+        }
+        match canonical.as_str() {
+            "text/plain" => Some(Self::Text),
+            "text/vcard" | "text/x-vcard" => Some(Self::Contact),
+            _ => None,
+        }
+    }
+
     /// A longer one is not read here.
     pub fn max_bytes(self) -> usize {
         match self {
@@ -156,6 +176,40 @@ mod tests {
             DocumentContent::Contact { contact } => Some(contact),
             DocumentContent::Text { .. } => panic!("a contact"),
         }
+    }
+
+    #[test]
+    fn a_text_or_a_contact_is_read_here_and_nothing_else() {
+        assert_eq!(
+            DocumentFormat::of("text/plain", "a.txt"),
+            Some(DocumentFormat::Text)
+        );
+        assert_eq!(
+            DocumentFormat::of("Text/Plain; charset=utf-8", "a"),
+            Some(DocumentFormat::Text)
+        );
+        assert_eq!(
+            DocumentFormat::of("text/x-vcard", "a.vcf"),
+            Some(DocumentFormat::Contact)
+        );
+        assert_eq!(
+            DocumentFormat::of("application/octet-stream", "a.vcf"),
+            Some(DocumentFormat::Contact)
+        );
+        assert_eq!(
+            DocumentFormat::of("", "notes.TXT"),
+            Some(DocumentFormat::Text)
+        );
+        assert_eq!(DocumentFormat::of("application/pdf", "a.pdf"), None);
+        assert_eq!(
+            DocumentFormat::of("application/octet-stream", "a.pdf"),
+            None
+        );
+        assert_eq!(
+            DocumentFormat::of("image/png", "a.txt"),
+            None,
+            "the type says"
+        );
     }
 
     #[test]

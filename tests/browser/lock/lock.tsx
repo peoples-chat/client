@@ -16,9 +16,7 @@ import { BackendProvider } from "../../../src/backend/context";
 import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople, fakePhone, ok } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
-import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
@@ -61,11 +59,11 @@ backend.setAccounts(
 );
 window.backend = backend;
 
-const signUp = createSignUp({ service: createFakeIdentityService() });
+const signUp = createSignUp({ backend });
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
-      <App accounts={signUp.accounts(backendAccounts(backend))} />
+      <App prepare={signUp.restore} />
     </SignUpProvider>
   </BackendProvider>,
 );

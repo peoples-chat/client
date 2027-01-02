@@ -16,6 +16,7 @@
         "pc-wire",
         "serde",
         "specta",
+        "unicode-properties",
         "unicode-segmentation",
         "url"
       ],
@@ -268,49 +269,29 @@
     "rustLines": 7000,
     "filesNamingProtocolCrates": 0
   },
-  "fakeLines": 13293,
+  "fakeLines": 20010,
   "frontEndReadsProtocol": {
-    "tags": [
-      "src/features/conversation/forward/rules.ts",
-      "src/features/conversation/messages/rules.ts",
-      "src/features/conversation/threads/rules.ts",
-      "src/features/emoji/CustomEmojiText.tsx"
-    ],
+    "tags": [],
     "sourceEpoch": [
-      "src/features/conversation/composer/optimistic.ts",
-      "src/features/conversation/timeline/downArrow.ts",
       "src/features/media/fixtures.ts",
       "src/features/media/rules.ts"
     ],
     "invalidationStatus": [
-      "src/features/conversation/actions/rules.ts",
-      "src/features/conversation/composer/optimistic.ts",
-      "src/features/conversation/composer/sendStatus.ts",
-      "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/rules.ts",
-      "src/features/search/text.ts"
+      "src/features/conversation/messages/fixtures.ts"
     ],
     "errorDetails": [
-      "src/features/conversation/composer/sizeLimit.ts",
       "src/features/conversation/threads/rules.ts",
       "src/i18n/userFacingError.ts"
     ],
     "nostrKind": [
-      "src/features/conversation/composer/optimistic.ts",
-      "src/features/conversation/composer/readMarker.ts",
       "src/features/conversation/messages/fixtures.ts",
-      "src/features/conversation/messages/rules.ts",
-      "src/features/conversation/timeline/clusters.ts",
-      "src/features/conversation/timeline/downArrow.ts",
-      "src/features/polls/fixtures.ts",
-      "src/features/search/text.ts"
+      "src/features/polls/fixtures.ts"
     ],
     "bech32": [
       "src/features/chats/ChatRow.tsx",
       "src/features/conversation/actions/ReactionsSheet.tsx",
       "src/features/conversation/actions/rules.ts",
       "src/features/conversation/composer/mentions.ts",
-      "src/features/conversation/composer/model.ts",
       "src/features/conversation/contact/ContactCard.tsx",
       "src/features/conversation/contact/rules.ts",
       "src/features/conversation/messages/Message.tsx",
@@ -320,7 +301,6 @@
       "src/features/conversation/previews/fixtures.ts",
       "src/features/emoji/EmojiSets.tsx",
       "src/features/emoji/StickerPacks.tsx",
-      "src/features/emoji/rules.ts",
       "src/features/invites/invited.ts",
       "src/features/onboarding/InvitedHeader.tsx",
       "src/features/onboarding/setup/fakeSource.ts",
@@ -343,9 +323,6 @@
       "src/features/voice/usePlayback.ts"
     ],
     "polling": [
-      "src/backend/uploads.ts",
-      "src/features/conversation/attach/outgoing.ts",
-      "src/features/emoji/library.ts",
       "src/features/radio/RadioLog.tsx",
       "src/features/search/SharedMediaLibrary.tsx",
       "src/features/settings/account/RemoteSigner.tsx"
@@ -363,7 +340,7 @@
       "src/shell/chatListWidth.ts"
     ],
     "domain": [
-      "src/app/session.ts",
+      "src/app/deviceStorage.ts",
       "src/backend/deviceSettings.ts",
       "src/backend/originals.ts",
       "src/features/chats/ChatFilter.tsx",
@@ -371,21 +348,16 @@
       "src/features/invites/joined.ts",
       "src/features/notifications/NotificationsOffCard.tsx",
       "src/features/notifications/question.ts",
-      "src/features/onboarding/signUpDraft.ts",
+      "src/features/onboarding/bringPeopleStep.ts",
       "src/features/radio/settingsCheck.ts",
-      "src/features/settings/account/backup.ts",
       "src/features/settings/account/exit.ts"
     ],
     "domainKeys": [
-      "marmot.activeAccountRef",
-      "marmot.chooseProfileAfterSignOut",
       "invites.joinedChats",
       "invites.invitedChats",
       "invites.sentOwed",
       "notifications.questionOwed",
       "notifications.offCardSeen",
-      "profile.backup",
-      "onboarding.signUpDraft",
       "onboarding.bringPeople",
       "peoples.radio.country",
       "peoples.radio.settings-seen"
@@ -417,24 +389,12 @@
       "maxRelays"
     ],
     [
-      "src/features/voice/model.ts",
-      "maxAttachmentCount"
-    ],
-    [
       "src/features/conversation/forward/rules.ts",
       "maxForwardCount"
     ],
     [
       "src/features/conversation/forward/rules.ts",
       "maxDestinationCount"
-    ],
-    [
-      "src/features/conversation/forward/rules.ts",
-      "maxForwardedBytes"
-    ],
-    [
-      "src/features/search/engine.ts",
-      "PAGE_LIMIT"
     ],
     [
       "src/features/search/engine.ts",
@@ -449,32 +409,12 @@
       "maxAnalyzedFrames"
     ],
     [
-      "src/features/media/quality.ts",
-      "voiceBitrate"
-    ],
-    [
-      "src/features/onboarding/setup/defaultRelays.ts",
-      "inboxRelays"
-    ],
-    [
-      "src/features/onboarding/setup/defaultRelays.ts",
-      "accountRelays"
-    ],
-    [
       "src/features/settings/system/rules.ts",
       "defaultLevels"
     ],
     [
       "src/backend/chatList.ts",
       "PAGE_ROWS"
-    ],
-    [
-      "src/backend/chatListQuery.ts",
-      "MAX_SHOWN_MATCHES"
-    ],
-    [
-      "src/backend/chatListQuery.ts",
-      "MAX_SEARCH_BYTES"
     ],
     [
       "src/backend/chatListQuery.ts",
@@ -487,22 +427,6 @@
     [
       "src/features/devices/codeLink.ts",
       "codeShownFor"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "minOptions"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxOptions"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxQuestionBytes"
-    ],
-    [
-      "src/features/polls/rules.ts",
-      "maxOptionBytes"
     ],
     [
       "src/features/groups/details/rules.ts",
@@ -560,6 +484,9 @@
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/conversation/link_previews/settings.rs": {
+      "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
+    },
+    "core/crates/domain/src/identity/backup.rs": {
       "WRITER": "One writer at a time for this kind of file. Cores that share it only take turns."
     },
     "core/crates/domain/src/identity/accounts/mod.rs": {

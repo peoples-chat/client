@@ -20,11 +20,9 @@ import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { useAttachments } from "../../../src/features/conversation/attach/useAttachments";
 import { Composer } from "../../../src/features/conversation/composer/Composer";
-import { sendStatus } from "../../../src/features/conversation/composer/sendStatus";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { Timeline, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -48,7 +46,7 @@ Object.assign(window, { fake: backend, group: groupIdHex, chosen: null });
 
 function Bubble({ row: { message } }: { row: TimelineRow }) {
   const { timeline } = message;
-  const status = sendStatus(timeline);
+  const status = timeline.delivery;
   return (
     <div className={status === "received" ? "bubble" : "bubble bubble-own"} data-testid="bubble" data-status={status}>
       {timeline.media.length > 0 && <strong data-testid="bubble-media">{`📎 ${timeline.media.length}`}</strong>}
@@ -131,6 +129,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

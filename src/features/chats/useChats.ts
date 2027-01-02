@@ -4,22 +4,10 @@
 // The active account's chats, as the screens load and follow them.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp } from "../../app/context";
-import type {
-  ChatListPageDirection,
-  ChatListView,
-  ChatListViewQuery,
-  PresentedChatRow,
-} from "../../backend/backend";
+import type { ChatListPageDirection, ChatListViewQuery, ChatsShown, PresentedChatRow } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { type ChatListState, type ChatListWindow, followChatList } from "../../backend/chatList";
-import {
-  MAX_SHOWN_MATCHES,
-  SEARCH_WINDOW_ROWS,
-  searchQuery,
-  searchWindowQuery,
-  unfilteredQuery,
-  untilListReady,
-} from "../../backend/chatListQuery";
+import { SEARCH_WINDOW_ROWS, unfilteredQuery } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
 import type { Loadable } from "../../backend/hooks";
 import type { ChatScope } from "./scope";
@@ -45,10 +33,10 @@ export interface ChatWindow {
   retry(): void;
 }
 
-/** Follows the chats that `query` matches; nothing for no query. */
+/** Follows the chats that `query` matches, or what the chat list shows; nothing for no query. */
 export function useChatWindow(
   scopeId: string,
-  query: ChatListViewQuery | null,
+  query: ChatListViewQuery | ChatsShown | null,
   initialRows: number | null = null,
 ): ChatWindow {
   const backend = useBackend();
@@ -59,7 +47,7 @@ export function useChatWindow(
   const opened = useRef<ChatListWindow | null>(null);
 
   useEffect(() => {
-    const [, asked] = JSON.parse(key) as [string, ChatListViewQuery | null];
+    const [, asked] = JSON.parse(key) as [string, ChatListViewQuery | ChatsShown | null];
     if (asked === null) return;
     const window = followChatList(
       backend,
@@ -105,11 +93,8 @@ export function useChatWindow(
   };
 }
 
-/** The whole list: the Chats view, with the groups of the Left view among them (see `withLeft.ts`). */
+/** MDK's Chats view: the chats that are neither archived nor left. */
 export const allChatsQuery: ChatListViewQuery = unfilteredQuery("chats");
-
-/** The Archived page (s-m-archived): archived chats that were not left. */
-export const archivedQuery: ChatListViewQuery = unfilteredQuery("archived");
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -131,28 +116,16 @@ export function useChatSearch(scopeId: string, text: string): { search: ChatSear
   const [settled, setSettled] = useState<{ key: string; search: ChatSearch }>();
 
   useEffect(() => {
-    // The chats and the groups that stay among them after you left.
-    const chatsQuery = searchQuery(trimmed, "chats");
-    const leftQuery = searchQuery(trimmed, "left");
-    if (!chatsQuery || !leftQuery) return;
+    if (trimmed === "") return;
     const stop = new AbortController();
     const settle = (search: ChatSearch) => {
       if (!stop.signal.aborted) setSettled({ key, search });
     };
-    const find = async (view: ChatListView, query: ChatListViewQuery) => {
-      const read = () => commands.chatListIds(scopeId, query);
-      const ids = await unwrap(untilListReady(read, { signal: stop.signal }));
-      return { ids, query: ids.length === 0 ? null : searchWindowQuery(ids, view) };
-    };
+    // The chats, and the groups that stay among them after you left (the core's `search_chats`).
     const run = async () => {
       try {
-        const [chats, left] = await Promise.all([find("chats", chatsQuery), find("left", leftQuery)]);
-        settle({
-          phase: "ready",
-          query: chats.query,
-          left: left.query,
-          truncated: chats.ids.length + left.ids.length > MAX_SHOWN_MATCHES,
-        });
+        const { chats, left, truncated } = await unwrap(commands.searchChats(scopeId, trimmed));
+        settle({ phase: "ready", query: chats, left, truncated });
       } catch {
         settle({ phase: "failed" });
       }

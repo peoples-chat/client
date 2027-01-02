@@ -106,8 +106,8 @@ impl Calls {
 impl Person {
     /// Makes the person's account and a second one on the same device, in `other`'s name, and has the device open
     /// the person's. Nothing says which account a device opens that has remembered none but the order the core
-    /// lists them in (`src/app/session.ts`), which is that of their keys: so the two are made, and when the wrong
-    /// one leads, each publishes the other's name.
+    /// lists them in (`session/root/` in pc-domain), which is that of their keys: so the two are made, and when the
+    /// wrong one leads, each publishes the other's name.
     pub(super) async fn sign_up_beside(&mut self, other: &str) -> Result<(), String> {
         let name = self.name.clone();
         self.sign_up().await?;

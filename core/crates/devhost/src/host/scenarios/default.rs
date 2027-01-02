@@ -74,7 +74,7 @@ pub(super) async fn fill(world: &mut Empty) -> Result<(), String> {
     a_second_later().await;
     carla.say(&neighbours, "The lift works again").await?;
     ava.reads(&neighbours, "The lift works again").await?;
-    let muted = json!({ "mutedUntilMs": null });
+    let muted = json!({ "duration": "indefinitely" });
     ava.in_chat(&neighbours, "set_chat_muted", muted).await?;
 
     // Ben, to whom she began an answer.

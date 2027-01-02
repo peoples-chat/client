@@ -11,7 +11,6 @@ import type {
   GroupNoticeRaised,
   QuarantinedGroup,
 } from "../../../backend/backend";
-import { untilListReady } from "../../../backend/chatListQuery";
 import { type MessageKey, t } from "../../../i18n";
 import { toasts as appToasts, type ToastStore } from "../../../ui/toasts";
 
@@ -159,7 +158,7 @@ export function createGroupNotices(backend: Pick<Backend, "commands">, toasts: T
     const changes: GroupChangeNotDelivered[] = [];
     const groupIds = new Set<string>();
     for (const view of everyChat) {
-      const answer = await untilListReady(() => commands.chatListIds(scopeId, { view, filter: [] }));
+      const answer = await commands.chatListIds(scopeId, { view, filter: [] });
       if (!live()) return { changes, complete: false };
       if (answer.status === "ok") for (const id of answer.data) groupIds.add(id);
       else complete = false;

@@ -28,11 +28,11 @@ afterEach(() => {
 async function show(events: FakeEvent[]) {
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
-  await backend.commands.setMediaConnectivity(true);
+  await backend.commands.networkChanged(true);
   const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, showMessage: vi.fn() });
+    const media = useMedia({ open, scopeId, groupIdHex, showMessage: vi.fn() });
     const { attachments, photos, text } = media;
     return (
       <>

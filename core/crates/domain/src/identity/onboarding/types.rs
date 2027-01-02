@@ -6,8 +6,13 @@ use marmot_app as native;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::{
+    plans::{self, CheckState, FindingLine, ProfilePlan},
+    relay_plan::{self, RelayStepPlan},
+    relays::{self, DefaultRelays, DraftRelay, ProposedRelay, RelayRepairRow},
+};
 use crate::{
-    accounts::{AccountItem, AccountNext, UserProfile},
+    accounts::{AccountItem, AccountNext, SignedInAccount, UserProfile},
     ipc::{U64Text, redact},
     scope::AccountScopeInfo,
 };
@@ -241,16 +246,31 @@ pub struct OnboardingStepState {
     /// Unix seconds.
     #[specta(type = Option<u32>)]
     pub checked_at: Option<u64>,
+    /// How the checklist shows it.
+    pub check: CheckState,
+    /// A step without a form of its own failed: its `lines` say why.
+    pub failed: bool,
+    /// Its findings as they are told, each once.
+    pub lines: Vec<FindingLine>,
+    /// For a relay step: what its screen offers and says.
+    pub relay_plan: Option<RelayStepPlan>,
 }
 redact!(OnboardingStepState);
 
 impl From<native::OnboardingStepState> for OnboardingStepState {
     fn from(value: native::OnboardingStepState) -> Self {
+        let (step, status) = (value.step.into(), value.status.into());
+        let findings: Vec<OnboardingFinding> = converted(value.findings);
+        let actions: Vec<OnboardingAction> = converted(value.actions);
         Self {
-            step: value.step.into(),
-            status: value.status.into(),
-            findings: converted(value.findings),
-            actions: converted(value.actions),
+            check: CheckState::of(step, status, &actions),
+            failed: plans::failed(step, status),
+            lines: plans::finding_lines(&findings),
+            relay_plan: None,
+            step,
+            status,
+            findings,
+            actions,
             checked_at: value.checked_at,
         }
     }
@@ -316,20 +336,58 @@ pub struct OnboardingRelayRepair {
     pub before_tags: Vec<OnboardingRelayTag>,
     pub after_tags: Vec<OnboardingRelayTag>,
     pub changes: Vec<OnboardingRelayTagChange>,
+    /// What it changes, entry by entry, as the user reads it.
+    pub rows: Vec<RelayRepairRow>,
+    /// It publishes only the changes it tells of, and each is a relay's. A manual review never is.
+    pub approvable: bool,
+    /// What is edited instead: for a manual review the list as it is, else as it would be.
+    pub draft: Vec<DraftRelay>,
+    /// Replacing the list with the step's defaults changes something.
+    pub differs_from_defaults: bool,
 }
 redact!(OnboardingRelayRepair);
 
+impl OnboardingRelayRepair {
+    /// With what the user reads of it. It differs from the defaults until its proposal's step says otherwise.
+    pub fn new(
+        mode: OnboardingRelayRepairMode,
+        original_event_id: Option<String>,
+        original_content: String,
+        proposed_content: String,
+        before_tags: Vec<OnboardingRelayTag>,
+        after_tags: Vec<OnboardingRelayTag>,
+        changes: Vec<OnboardingRelayTagChange>,
+    ) -> Self {
+        let mut repair = Self {
+            mode,
+            original_event_id,
+            original_content,
+            proposed_content,
+            before_tags,
+            after_tags,
+            rows: relays::repair_rows(&changes),
+            changes,
+            approvable: false,
+            draft: Vec::new(),
+            differs_from_defaults: true,
+        };
+        repair.approvable = relays::is_approvable(&repair);
+        repair.draft = relays::repair_draft(&repair);
+        repair
+    }
+}
+
 impl From<native::OnboardingRelayRepair> for OnboardingRelayRepair {
     fn from(value: native::OnboardingRelayRepair) -> Self {
-        Self {
-            mode: value.mode.into(),
-            original_event_id: value.original_event_id,
-            original_content: value.original_content,
-            proposed_content: value.proposed_content,
-            before_tags: converted(value.before_tags),
-            after_tags: converted(value.after_tags),
-            changes: converted(value.changes),
-        }
+        Self::new(
+            value.mode.into(),
+            value.original_event_id,
+            value.original_content,
+            value.proposed_content,
+            converted(value.before_tags),
+            converted(value.after_tags),
+            converted(value.changes),
+        )
     }
 }
 
@@ -348,21 +406,47 @@ pub struct OnboardingRepairProposal {
     /// The check it was built on was inconclusive, so a relay that did not answer may hold newer settings. Approve it only
     /// when the user accepted that risk.
     pub inconclusive: bool,
+    /// For a relay step: the relays it proposes, each once, with what each is for.
+    pub relays: Vec<ProposedRelay>,
+    /// For a relay step: all of it can be shown for what it is, and it is complete. Nothing else is approved.
+    pub valid: bool,
+    /// For a relay step: the list that is edited instead of it.
+    pub draft: Vec<DraftRelay>,
 }
 redact!(OnboardingRepairProposal);
 
 impl From<native::OnboardingRepairProposal> for OnboardingRepairProposal {
     fn from(value: native::OnboardingRepairProposal) -> Self {
+        let step = value.step.into();
+        let mut relay_repair: Option<OnboardingRelayRepair> = value.relay_repair.map(Into::into);
+        if let Some(repair) = &mut relay_repair {
+            repair.differs_from_defaults = relays::differs_from_step_defaults(repair, step);
+        }
+        let relay_step = matches!(step, OnboardingStep::Relays | OnboardingStep::InboxRelays);
+        let (shown, valid, draft) = if relay_step {
+            let (read, write) = (&value.read_relays, &value.write_relays);
+            let draft = match &relay_repair {
+                Some(repair) => repair.draft.clone(),
+                None => relays::draft_of_proposal(read, write),
+            };
+            let valid = relays::is_valid_relay_proposal(step, read, write, relay_repair.as_ref());
+            (relays::proposed_relays(read, write), valid, draft)
+        } else {
+            (Vec::new(), false, Vec::new())
+        };
         Self {
-            step: value.step.into(),
+            step,
             revision: U64Text(value.revision),
             previous_event_id: value.previous_event_id,
             read_relays: value.read_relays,
             write_relays: value.write_relays,
             profile: value.profile.map(Into::into),
             follows: value.follows,
-            relay_repair: value.relay_repair.map(Into::into),
+            relay_repair,
             inconclusive: value.inconclusive,
+            relays: shown,
+            valid,
+            draft,
         }
     }
 }
@@ -410,17 +494,26 @@ pub struct OnboardingSingleDeviceNotice {
     /// Unix seconds.
     #[specta(type = Option<u32>)]
     pub acknowledged_at: Option<u64>,
+    /// When the newest of `other_packages` was published, in unix seconds; none in the future.
+    #[specta(type = Option<u32>)]
+    pub other_published_at: Option<u64>,
 }
 redact!(OnboardingSingleDeviceNotice);
 
 impl From<native::OnboardingSingleDeviceNotice> for OnboardingSingleDeviceNotice {
     fn from(value: native::OnboardingSingleDeviceNotice) -> Self {
-        Self {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let mut notice = Self {
             discovery: value.discovery.into(),
             other_packages: converted(value.other_packages),
             discovery_complete: value.discovery_complete,
             acknowledged_at: value.acknowledged_at,
-        }
+            other_published_at: None,
+        };
+        notice.other_published_at = plans::other_published_at(&notice, now);
+        notice
     }
 }
 
@@ -438,6 +531,10 @@ pub struct OnboardingSnapshot {
     pub single_device_notice: Option<OnboardingSingleDeviceNotice>,
     /// The sign-in is being cancelled. All there is to do is to cancel it again.
     pub cancellation_pending: bool,
+    /// What "Use Default Relays" adds, and where existing settings are searched.
+    pub default_relays: DefaultRelays,
+    /// What the profile's screen offers.
+    pub profile_plan: ProfilePlan,
 }
 redact!(OnboardingSnapshot);
 
@@ -452,7 +549,35 @@ impl From<native::OnboardingSnapshot> for OnboardingSnapshot {
             proposal: value.proposal.map(Into::into),
             single_device_notice: value.single_device_notice.map(Into::into),
             cancellation_pending: value.cancellation_pending,
+            default_relays: relays::default_relays(),
+            profile_plan: plans::profile_plan(None, None),
         }
+        .planned()
+    }
+}
+
+impl OnboardingSnapshot {
+    /// With what its screens offer.
+    fn planned(mut self) -> Self {
+        let profile = self
+            .steps
+            .iter()
+            .find(|step| step.step == OnboardingStep::Profile);
+        self.profile_plan = plans::profile_plan(profile, self.proposal.as_ref());
+        for index in 0..self.steps.len() {
+            if matches!(
+                self.steps[index].step,
+                OnboardingStep::Relays | OnboardingStep::InboxRelays
+            ) {
+                let plan = relay_plan::relay_plan(
+                    &self.steps[index],
+                    self.proposal.as_ref(),
+                    &self.default_relays,
+                );
+                self.steps[index].relay_plan = Some(plan);
+            }
+        }
+        self
     }
 }
 
@@ -489,6 +614,34 @@ pub enum AccountOnboardingState {
     Unreadable,
 }
 redact!(AccountOnboardingState);
+
+/// What a sign-in with a key needs the user to decide before it goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SignInQuestion {
+    /// Another of the account's devices unlinked this one. Yes removes the account here and signs in again.
+    RemoveUnlinked,
+    /// The account's setup on this device cannot be read. Yes resets it, accepting that a key package may stay on the
+    /// relays.
+    Recover,
+}
+
+/// How a sign-in with a key went.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SignInOutcome {
+    /// Signed in. With a snapshot the setup begins; without one the account needs none.
+    Begun { begun: Box<BegunOnboarding> },
+    /// Signed in, after the setup that could not be read was reset.
+    Recovered { signed_in: SignedInAccount },
+    /// The user decides first. Nothing was changed: sign in again with the answer.
+    Asks { question: SignInQuestion },
+}
+redact!(SignInOutcome);
 
 /// A sign-in that was cancelled.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]

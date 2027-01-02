@@ -91,7 +91,6 @@ export function GroupDetails({ id }: { id: string }) {
           scopeId={scope.scopeId}
           accountIdHex={scope.accountIdHex}
           groupIdHex={id}
-          group
           onGoToMessage={goToMessage}
         />
       </>

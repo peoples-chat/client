@@ -9,7 +9,12 @@
 
 pub mod clipboard;
 pub mod key_input;
+pub mod plans;
 pub mod protected_key;
+pub mod recovery;
+pub mod relay_plan;
+pub mod relays;
+pub mod setup;
 mod types;
 
 pub use types::*;

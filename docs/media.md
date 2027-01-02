@@ -11,8 +11,13 @@
 | `Gif.tsx` | Attached GIFs, and GIFs at GIPHY |
 | `Viewer.tsx`, `ZoomImage.tsx` | The viewer: paging, zoom, films, saving |
 | `useAttachment.ts` | One attachment for one place on the screen |
-| `gallery.ts` | What the viewer pages through: the loaded messages and the chat's history |
-| `rules.ts`, `admission.ts`, `giphy.ts`, `documents.ts`, `thumbhash.ts`, `zoom.ts` | The rules, without a screen |
+| `gallery.ts` | What the viewer pages through: the core's pictures and films of the chat, and what is not sent yet |
+| `rules.ts`, `admission.ts`, `giphy.ts`, `thumbhash.ts`, `zoom.ts` | The rules, without a screen |
+
+What an attachment is, the core says on its reference: `kind` (picture, film, sound, document or none of these; SVG is no
+picture), `isGif`, `extension` (the name's own when it is safe, else the type's) and `documentFormat` (text or a contact,
+which the app reads; `core/crates/domain/src/conversation/media.rs`, `media/read/document.rs`). A draft's attachment, one
+on its way and one the storage settings list say their `kind` too.
 | `fixtures.ts` | Messages with attachments of every kind, for tests |
 
 ## Using it
@@ -46,10 +51,11 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
   service: "This GIF isn't supported."
 - Text files of 64 KiB and contacts of 256 KiB at most are shown in the app; a contact's row has the person's name. Other files
   are saved.
-- The viewer pages through the pictures and films of the chat, oldest first: those of the loaded messages, and of the
-  history as far as it was read, joined only where it reached them. Reaching the first reads another page. What was hidden or
-  sent by somebody blocked is left out. When something is taken away, the history is read again; when what is shown is gone,
-  the viewer goes back to the last one of the loaded messages, or closes.
+- The viewer pages through the pictures and films of the chat, oldest first, and then what is not sent yet. The core reads
+  them from the newest through the one opened and a page older (`mediaGallery`, `core/crates/domain/src/media/read/gallery.rs`);
+  until it answers, the viewer has those of the loaded messages. Reaching the first reads the next older page. What was
+  hidden or sent by somebody blocked is left out. When anything changed, the core reads them again around the one shown;
+  when that is gone, the viewer goes back to the last one of the loaded messages, or closes.
 - The picture that was pressed is asked for; one paged to only as `automatic`, with "Tap to download" where it waits.
 - Zoom: 1 to 5 times, by two fingers, the wheel, a double press (twice), `+` and `-`, and the menu. Zoomed, the arrows and a
   drag move it, and nothing pages. A drag down closes, one to the side pages. A press takes the bars away; the keyboard brings

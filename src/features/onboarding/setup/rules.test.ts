@@ -5,20 +5,17 @@ import { describe, expect, it } from "vitest";
 import type { OnboardingAction, OnboardingFinding, OnboardingSnapshot, OnboardingStep } from "../../../backend/backend";
 import { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep, fakePeople } from "../../../backend/fake";
 import type { SetupState } from "./accountSetup";
-import { accountRelays, inboxRelays } from "./defaultRelays";
+import { accountRelays, inboxRelays } from "../../../backend/fake/relays";
 import { exampleNsec } from "./fakeSource";
 import { pastedKey } from "./nsec";
 import { profilePlan, profileToSave } from "./plans";
 import {
   checkFailures,
-  checkState,
   deviceNotice,
   findingLines,
   followsActions,
   header,
-  needsCheckAgain,
   plainLine,
-  stepToReview,
   visibleSteps,
 } from "./presentation";
 
@@ -52,7 +49,8 @@ function withStep(
     }
     return before ? fakeOnboardingStep(it.step, "passed") : it;
   });
-  return { ...snapshot, steps };
+  // Through the fake again, which adds what the core does for these steps.
+  return fakeOnboarding(id, {}, { ...change, steps });
 }
 
 const state = (snapshot: OnboardingSnapshot, change: Partial<SetupState> = {}): SetupState => ({
@@ -67,6 +65,10 @@ const state = (snapshot: OnboardingSnapshot, change: Partial<SetupState> = {}): 
   reviewing: null,
   // As after a step was reviewed; #433's tests say when nobody was asked.
   asked: true,
+  waitsForPerson: false,
+  canFinish: false,
+  review: null,
+  needsCheckAgain: false,
   ...change,
 });
 
@@ -77,7 +79,7 @@ describe("a private key", () => {
   });
 });
 
-describe("the default relays shown", () => {
+describe("the fake's default relays", () => {
   it("are those the back end uses", () => {
     const rust = readFileSync("core/crates/marmot/src/runtime/deployment.rs", "utf8");
     const list = (name: string) => {
@@ -90,35 +92,9 @@ describe("the default relays shown", () => {
   });
 });
 
+// How a check is shown, which one is reviewed and when the checks stopped is the core's to say
+// (core/crates/domain/src/identity/onboarding/plans.rs).
 describe("a check", () => {
-  it("tells apart what is asked of the user", () => {
-    const of = (step: OnboardingStep, actions: OnboardingAction[], status: "needsInput" | "retryableFailure" = "needsInput") =>
-      checkState(fakeOnboardingStep(step, status, { actions }));
-    expect(of("profile", ["editProfile", "continueWithout"])).toBe("optionalReview");
-    expect(of("profile", ["retry", "continueWithout"], "retryableFailure")).toBe("optionalReview");
-    expect(of("profile", ["retry"], "retryableFailure")).toBe("requiredFix");
-    expect(of("singleDevice", ["continueAnyway"])).toBe("acknowledgment");
-    expect(of("singleDevice", ["retry"], "retryableFailure")).toBe("requiredFix");
-    expect(of("relays", ["useRecommendedRelays", "continueWithout"])).toBe("requiredFix");
-    expect(checkState(fakeOnboardingStep("relays", "waitingForSigner"))).toBe("requiredFix");
-    for (const status of ["pending", "checking", "passed", "skipped"] as const) {
-      expect(checkState(fakeOnboardingStep("relays", status))).toBe(status);
-    }
-  });
-
-  it("is reviewed when it is the first unfinished one and nothing runs", () => {
-    const snapshot = withStep("singleDevice", ["continueAnyway"]);
-    expect(stepToReview(snapshot, false, true)).toBe("singleDevice");
-    expect(stepToReview(snapshot, true, true)).toBeNull();
-    expect(stepToReview(snapshot, false, false)).toBeNull();
-    expect(stepToReview({ ...snapshot, ready: true }, false, true)).toBeNull();
-    expect(stepToReview({ ...snapshot, cancellationPending: true }, false, true)).toBeNull();
-    for (const status of ["checking", "pending"] as const) {
-      const steps = snapshot.steps.map((it) => (it.step === "relays" ? fakeOnboardingStep("relays", status) : it));
-      expect(stepToReview({ ...snapshot, steps }, false, true)).toBeNull();
-    }
-  });
-
   it("about this device has no row where devices are linked later, unless it needs the user", () => {
     const { steps } = withStep("singleDevice", ["continueAnyway"]);
     const shown = (links: boolean, review: OnboardingStep | null) =>
@@ -127,23 +103,6 @@ describe("a check", () => {
     expect(shown(true, null)).toBe(false);
     expect(shown(true, "singleDevice")).toBe(true);
   });
-
-  it("that waits with nothing running is offered again", () => {
-    const stalled = fakeOnboarding(id, { profile: "passed", follows: "checking" });
-    expect(needsCheckAgain(state(stalled))).toBe(true);
-    expect(needsCheckAgain(state(fakeOnboarding(id)))).toBe(true);
-    for (const change of [
-      { running: "advance" },
-      { connected: false },
-      { failure: "operation" },
-      { cancelled: true },
-    ] as Partial<SetupState>[]) {
-      expect(needsCheckAgain(state(stalled, change))).toBe(false);
-    }
-    expect(needsCheckAgain(state(withStep("singleDevice", ["continueAnyway"])))).toBe(false);
-    expect(needsCheckAgain(state({ ...stalled, ready: true }))).toBe(false);
-    expect(needsCheckAgain(state({ ...stalled, cancellationPending: true }))).toBe(false);
-  });
 });
 
 describe("the checklist's title", () => {
@@ -151,10 +110,9 @@ describe("the checklist's title", () => {
   const title = (snapshot: OnboardingSnapshot, change: Partial<SetupState> = {}) => header(state(snapshot, change)).title;
 
   it("says where the setup is", () => {
-    expect(title(waiting)).toBe("onboarding.setup-more");
+    expect(title(waiting, { review: "singleDevice" })).toBe("onboarding.setup-more");
     expect(title(waiting, { running: "advance" })).toBe("onboarding.setup-checking");
-    expect(title(waiting, { connected: false })).toBe("onboarding.setup-checking");
-    expect(title(fakeOnboarding(id))).toBe("onboarding.setup-unfinished");
+    expect(title(fakeOnboarding(id), { needsCheckAgain: true })).toBe("onboarding.setup-unfinished");
     expect(header(state({ ...waiting, ready: true }))).toEqual({
       title: "onboarding.setup-ready",
       text: "onboarding.setup-ready-text",
@@ -191,10 +149,12 @@ describe("the checklist's title", () => {
 });
 
 describe("findings", () => {
-  it("name the address once, and leave out a relay that answered", () => {
-    const retired = finding({ issue: "retiredRelay", endpoint: "wss://relay.example" });
+  it("name the issue, and the address where there is one", () => {
     expect(
-      findingLines([retired, retired, finding({ issue: "inspectionCompleted", endpoint: "wss://ok.example" }), finding()]),
+      findingLines([
+        { issue: "retiredRelay", address: "wss://relay.example" },
+        { issue: "unreachable", address: null },
+      ]),
     ).toEqual([
       { text: "onboarding.issue-retired-relay", address: "wss://relay.example" },
       { text: "onboarding.issue-unreachable" },
@@ -202,35 +162,26 @@ describe("findings", () => {
   });
 
   it("show an address for what it is, and not all of a long one", () => {
-    const endpoint = `\u{202e}wss://example.com\n${"a".repeat(1000)}`;
-    const [line] = findingLines([finding({ endpoint })]);
-    expect(line?.address).toMatch(/^wss:\/\/example\.coma+…$/);
-    expect(line?.address?.length).toBeLessThanOrEqual(201);
+    const line = plainLine(`\u{202e}wss://example.com\n${"a".repeat(1000)}`, 200);
+    expect(line).toMatch(/^wss:\/\/example\.coma+…$/);
+    expect(line?.length).toBeLessThanOrEqual(201);
     expect(plainLine("\u{200b}\n", 10)).toBeNull();
   });
 });
 
 describe("the notice about this device", () => {
-  const now = 2_000_000_000;
   const at = (unixSeconds: number) => `day ${unixSeconds}`;
-  const notice = (discovery: "noneFound" | "unknown" | "otherInstallationPossible", publishedAt: number[] = []) =>
+  type Discovery = "noneFound" | "unknown" | "otherInstallationPossible";
+  const notice = (discovery: Discovery, otherPublishedAt: number | null = null) =>
     deviceNotice(
       {
         discovery,
         discoveryComplete: discovery === "noneFound",
         acknowledgedAt: null,
-        otherPackages: publishedAt.map((value, index) => ({
-          slotId: `slot-${index}`,
-          keyPackageRefHex: null,
-          eventIdHex: "0".repeat(64),
-          publishedAt: value,
-          expiresAt: null,
-          usable: true,
-          client: null,
-        })),
+        otherPackages: [],
+        otherPublishedAt,
       },
       at,
-      now,
     );
 
   it("asks to go on, or to go on anyway when something is or may be there", () => {
@@ -251,12 +202,13 @@ describe("the notice about this device", () => {
     ]);
   });
 
-  it("names the latest day that is neither missing nor in the future", () => {
-    const day = (dates: number[]) => notice("otherInstallationPossible", dates).finding?.values?.date;
-    expect(day([1_700_000_000, 1_900_000_000, 2_100_000_000])).toBe("day 1900000000");
-    expect(day([2_100_000_000])).toBeUndefined();
-    expect(day([0])).toBeUndefined();
-    expect(day([])).toBeUndefined();
+  // Which day that is, is the core's to say (plans.rs).
+  it("names the day another installation published, where there is one", () => {
+    expect(notice("otherInstallationPossible", 1_900_000_000).finding).toEqual({
+      text: "onboarding.device-other-dated",
+      values: { date: "day 1900000000" },
+    });
+    expect(notice("otherInstallationPossible").finding).toEqual({ text: "onboarding.device-other" });
   });
 
   it("explains a failed check, also when nothing explains it", () => {

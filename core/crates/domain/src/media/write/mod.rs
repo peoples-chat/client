@@ -3,6 +3,7 @@
 //! waveform of sound, the size of a video), adding them to a draft from a file or from bytes, uploading the draft's attachments with progress
 //! and cancelling, and sending the draft with them. The commands are in api/media_write.rs. See docs/uploads.md.
 
+pub mod admission;
 pub mod chosen;
 pub mod flow;
 pub mod outbox;

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { type MessageDetails, messageDetails } from "./details";
 
@@ -12,7 +13,7 @@ const [self, ana] = fakePeople.map(({ accountIdHex }) => accountIdHex) as [strin
 const at = Date.UTC(2026, 11, 4, 21, 40) / 1000;
 
 function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord {
-  return {
+  const row: UnviewedRow = {
     clientToken: null,
     hasReports: false,
     poll: null,
@@ -46,6 +47,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     historyImportProvenance: null,
     ...change,
   };
+  return asViewed(row, self);
 }
 
 const received = (change: Partial<MessageRadio> = {}): MessageRadio => ({
@@ -74,7 +76,7 @@ const sentByRadio = (change: Partial<MessageRadio> = {}): MessageRadio => ({
 
 const rows = (facts: MessageDetails["delivery"]) => facts.map(({ id, label, value }) => [id, label, value]);
 const details = (timeline: TimelineMessageRecord, radio: MessageRadio | null = null) =>
-  messageDetails({ timeline, radio }, self, "en-GB", t);
+  messageDetails({ timeline, radio }, "en-GB", t);
 const time = (seconds: number) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "medium" }).format(seconds * 1000);
 

@@ -3,6 +3,7 @@
 // filters are those of MDK v0.19.0: crates/storage-sqlite/src/app/chat_list/query.rs.
 // The chats the fake knows, and MDK's rules for which of them a query finds.
 import type {
+  ChatAction,
   ChatListCondition,
   ChatListFilterNode,
   ChatListMessagePreview,
@@ -12,8 +13,10 @@ import type {
   ChatListView,
   ChatListViewQuery,
   PresentedChatRow,
+  RowOffer,
 } from "../backend";
 import { fakePeople } from "./fixtures";
+import { nobody, type RowNames, saidOf } from "./saying";
 
 /** A chat before MDK's read-time facts: mutes that ended, pin positions and actions are worked out when it is read. */
 export interface FakeChat {
@@ -241,6 +244,9 @@ function contains(texts: string[], text: string): boolean {
   return needle !== "" && texts.some((value) => value.toLowerCase().includes(needle));
 }
 
+/** The name the note to self is stored with (the core's `NOTE_TO_SELF_NAME`). */
+export const noteToSelfName = "Note to self";
+
 /** Pinned chats first, in their order; then the latest activity. */
 export function inListOrder(chats: FakeChat[]): FakeChat[] {
   const position = ({ row }: FakeChat) => row.pinnedPosition ?? Number.POSITIVE_INFINITY;
@@ -252,10 +258,18 @@ export function inListOrder(chats: FakeChat[]): FakeChat[] {
   );
 }
 
-/** The chat as a window shows it: no badge for an invitation, nor in the view of left chats. */
-export function presented({ row, presentation, preview, avatarAsset = null }: FakeChat, view?: ChatListView): PresentedChatRow {
+/**
+ * The chat as a window shows it: no badge for an invitation, nor in the view of left chats. `noteToSelf`: as the core's
+ * `notes.rs`, whether it is the account's note to self; `names`, as the account names people.
+ */
+export function presented(
+  { row, presentation, preview, avatarAsset = null }: FakeChat,
+  view?: ChatListView,
+  noteToSelf = false,
+  names: RowNames = nobody,
+): PresentedChatRow {
   const suppressed = row.pendingConfirmation || view === "left";
-  return {
+  const shown = {
     row: suppressed
       ? {
           ...row,
@@ -271,7 +285,35 @@ export function presented({ row, presentation, preview, avatarAsset = null }: Fa
     preview,
     actions: actionsOf(row),
     avatarAsset,
+    noteToSelf,
+    offer: offerOf(actionsOf(row), row, noteToSelf),
   };
+  return { ...shown, ...saidOf(shown, names) };
+}
+
+/** The order of the design's sheet, as the core's `offer.rs` has it. */
+const menuOrder: ChatAction[] = ["pin", "unpin", "mute", "unmute", "read", "unread", "archive", "unarchive", "leave", "delete"];
+
+/** As the core's `RowOffer::of`: a chat of two is deleted and not left, and the note to self is not left. */
+function offerOf(actions: ChatListRowActions, row: ChatListRow, noteToSelf: boolean): RowOffer {
+  const chosen = (candidates: [boolean, ChatAction][]) => candidates.flatMap(([may, action]) => (may ? [action] : []));
+  const direct = row.conversationKind === "direct";
+  const leaves = actions.canStartLeave && !row.leaveRequestPending;
+  const leading = chosen([
+    [actions.canMarkRead, "read"],
+    [actions.canMarkUnread, "unread"],
+    [actions.canPin, "pin"],
+    [actions.canUnpin, "unpin"],
+  ]);
+  const trailing = chosen([
+    [actions.canRestore, "unarchive"],
+    [actions.canMute || actions.canUnmute, row.muted ? "unmute" : "mute"],
+    [leaves && !direct && !noteToSelf, "leave"],
+    [actions.canDeleteLocal || (leaves && direct), "delete"],
+    [actions.canArchive, "archive"],
+  ]);
+  const menu = menuOrder.filter((action) => leading.includes(action) || trailing.includes(action));
+  return { leading, trailing, menu };
 }
 
 function actionsOf(row: ChatListRow): ChatListRowActions {

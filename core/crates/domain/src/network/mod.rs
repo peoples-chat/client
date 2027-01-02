@@ -4,6 +4,7 @@
 //! What relays and key packages are on the wire. The commands are in api/network.rs. See docs/network.md.
 
 pub mod connectivity;
+pub mod online;
 
 use marmot_app as app;
 pub use pc_marmot::runtime::deployment::MediaServer;

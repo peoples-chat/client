@@ -54,6 +54,25 @@ pub fn bucket_index(frame: u64, analyzed: u64, buckets: usize) -> usize {
     index.min(buckets - 1)
 }
 
+/// The waveform a recording is sent with, from the levels the recorder measured as it went (0 to 1, one each 40 ms): the
+/// loudest of each of 36 parts, a part with none 0.08. Fewer levels than parts are only spread over them.
+pub fn from_levels(levels: &[f64]) -> Vec<f64> {
+    let bounded: Vec<f64> = levels
+        .iter()
+        .filter(|level| level.is_finite())
+        .map(|level| level.clamp(0.05, 1.0))
+        .collect();
+    if bounded.len() <= SAMPLE_COUNT {
+        return normalized(&bounded, SAMPLE_COUNT);
+    }
+    let mut peaks = [0.08f64; SAMPLE_COUNT];
+    for (index, level) in bounded.iter().enumerate() {
+        let bucket = bucket_index(index as u64, bounded.len() as u64, SAMPLE_COUNT);
+        peaks[bucket] = peaks[bucket].max(*level);
+    }
+    normalized(&peaks, SAMPLE_COUNT)
+}
+
 /// Peaks per bucket of decoded mono samples (−1 to 1), for a whole recording. The samples are of the first channel. An
 /// empty recording gives the stand-in shape.
 pub fn from_samples(samples: &[f32]) -> Vec<f64> {
@@ -139,5 +158,18 @@ mod tests {
         // Exactly 36 peaks are only bounded, as White Noise does.
         assert_eq!(shape[1], 0.05);
         assert_eq!(from_samples(&[]), fallback(SAMPLE_COUNT));
+    }
+
+    #[test]
+    fn a_recording_keeps_the_loudest_level_of_each_part() {
+        let levels: Vec<f64> = (0..360)
+            .map(|index| if index % 10 == 0 { 0.9 } else { 0.1 })
+            .collect();
+        assert_eq!(from_levels(&levels), vec![0.9; SAMPLE_COUNT]);
+        let few = from_levels(&[0.5, 0.5]);
+        assert_eq!(few.len(), SAMPLE_COUNT);
+        assert!(few.iter().all(|height| *height == 0.5));
+        assert_eq!(from_levels(&[]), fallback(SAMPLE_COUNT));
+        assert_eq!(from_levels(&[f64::NAN; 40]), fallback(SAMPLE_COUNT));
     }
 }

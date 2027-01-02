@@ -18,7 +18,6 @@ import type { OpenConversation } from "../../../src/features/conversation/timeli
 import { createThreadComposer, threadOutline } from "../../../src/features/conversation/threads/model";
 import { ThreadComposer, ThreadView } from "../../../src/features/conversation/threads/ThreadView";
 import type { Threads } from "../../../src/features/conversation/threads/useThreads";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/features/conversation/conversation.css";
 import "../../../src/styles/base.css";
@@ -42,7 +41,7 @@ function Pane({ scopeId }: { scopeId: string }) {
   }, [scopeId]);
   const placement = failed ? "error" : "checking";
   const model = useMemo(
-    () => createThreadComposer({ backend, scopeId, groupIdHex, parent: () => root, placement: () => placement, members: () => [] }),
+    () => createThreadComposer({ backend, scopeId, groupIdHex, parent: () => root, placement: () => placement }),
     [scopeId, placement],
   );
   const threads: Threads & { current: string } = {
@@ -67,7 +66,7 @@ function Pane({ scopeId }: { scopeId: string }) {
         </h2>
       </PaneHeader>
       <div className="conversation" data-testid="conversation">
-        <ThreadView threads={threads} ownAccountIdHex={self} open={open} renderMessage={() => null} renderRoot={() => null} />
+        <ThreadView threads={threads} open={open} renderMessage={() => null} renderRoot={() => null} />
         <ThreadComposer threads={threads} />
       </div>
     </>
@@ -101,6 +100,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

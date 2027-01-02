@@ -27,7 +27,6 @@ import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/fe
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
 import { self } from "../../../src/features/media/fixtures";
 import { useMedia } from "../../../src/features/media/useMedia";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { fakeMicrophone, spokenWav, voiceEvents } from "../../../src/features/voice/fixtures";
 import { useVoice } from "../../../src/features/voice/useVoice";
 import { PaneHeader } from "../../../src/shell/headers";
@@ -65,9 +64,9 @@ function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
-  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: false });
+  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex });
   const actions = useMessageActions(acting.bubble);
-  const media = useMedia({ open: acting.open, scopeId, accountIdHex: self, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
+  const media = useMedia({ open: acting.open, scopeId, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const mediaEnabled = !params.has("no-media");
   const attachments = useAttachments({ composing, scopeId, groupIdHex, mediaEnabled });
   const showLatest = () => timeline.current?.showLatest();
@@ -125,7 +124,7 @@ function Scoped() {
     void (async () => {
       const answer = await commands.activateAccountScope(self);
       if (answer.status !== "ok") return;
-      await commands.setMediaConnectivity(true);
+      await commands.networkChanged(true);
       backend.setUnread(groupIdHex, 0);
       for (const event of voiceEvents()) {
         const id = backend.receiveEvent(groupIdHex, event);
@@ -146,6 +145,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

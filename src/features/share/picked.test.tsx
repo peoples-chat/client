@@ -13,7 +13,6 @@ import { toasts } from "../../ui";
 import { createComposer } from "../conversation/composer/model";
 import { AttachButton } from "../conversation/attach/AttachButton";
 import { createAttachments } from "../conversation/attach/model";
-import { createOutgoing } from "../conversation/attach/outgoing";
 import { rejectionText } from "../conversation/attach/rejection";
 import { asPicked } from "./incoming";
 import { pickMedia } from "./pickMedia";
@@ -36,7 +35,8 @@ async function open() {
   const backend = createFakeBackend({}, { phone: own });
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
+  composer.follow();
+  const attach = createAttachments({ backend, scopeId, composer });
   await pass();
   return { backend, share: own.share, composer, attach };
 }

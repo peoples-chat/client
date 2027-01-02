@@ -13,9 +13,7 @@ import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, ok } from
 import { OUT_OF_RANGE_AFTER_MS } from "../../backend/fake/areas/radio";
 import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 import { wordNotification } from "../desktop/words";
 
 const me = fakePeople[0]?.accountIdHex ?? "";
@@ -34,8 +32,8 @@ function renderApp(backend: FakeBackend) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-          <App accounts={backendAccounts(backend)} />
+        <SignUpProvider signUp={createSignUp({ backend })}>
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

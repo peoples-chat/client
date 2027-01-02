@@ -4,10 +4,8 @@
 // The media of an open conversation, for the screen. See docs/media.md.
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TimelineMessageRecord } from "../../backend/backend";
-import { isMine } from "../conversation/messages/rules";
 import type { OpenConversation } from "../conversation/timeline/useConversationWindow";
 import { RemoteGifView } from "./Gif";
-import { remoteGif } from "./giphy";
 import { MediaAttachments, type MediaPlace, PhotoPile, photosOf } from "./MediaAttachments";
 import { Look } from "./polaroid/Look";
 import type { PhotoCard } from "./polaroid/Polaroids";
@@ -19,7 +17,6 @@ export interface MediaOptions {
   /** As the timeline gets it: without what is hidden. */
   open: OpenConversation;
   scopeId: string;
-  accountIdHex: string;
   groupIdHex: string;
   /**
    * What was deleted for the user since the chat opened. The core leaves it out of what is read from then on, and the
@@ -48,7 +45,7 @@ export interface Media {
 const nothing: ReadonlySet<string> = new Set();
 
 export function useMedia(options: MediaOptions): Media {
-  const { open, scopeId, accountIdHex, groupIdHex, hidden = nothing, showMessage, deleteFlow, forward } = options;
+  const { open, scopeId, groupIdHex, hidden = nothing, showMessage, deleteFlow, forward } = options;
   const [opening, setOpening] = useState<MediaItem | null>(null);
   /** The message whose photos are looked at, and those photos. */
   const [looking, setLooking] = useState<{ id: string; messageIdHex: string; photos: MediaItem[] } | null>(null);
@@ -78,17 +75,17 @@ export function useMedia(options: MediaOptions): Media {
           <PhotoPile
             photos={photos}
             card={card}
-            mine={isMine(row, accountIdHex)}
+            mine={row.mine}
             place={place}
             onLook={() => setLooking({ id: card.id, messageIdHex: row.messageIdHex, photos })}
           />
         )
       );
     },
-    attachments: (row) => <MediaAttachments row={row} mine={isMine(row, accountIdHex)} place={place} />,
+    attachments: (row) => <MediaAttachments row={row} mine={row.mine} place={place} />,
     text: (row) => {
-      const gif = remoteGif(row.plaintext);
-      return gif && <RemoteGifView key={gif.url} gif={gif} mine={isMine(row, accountIdHex)} />;
+      const gif = row.content.type === "remoteGif" ? row.content : null;
+      return gif && <RemoteGifView key={gif.url} gif={gif} mine={row.mine} />;
     },
     layer: opening ? (
       <Viewer

@@ -20,9 +20,7 @@ import {
 } from "../../backend/fake";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 const text = (testId: string) => screen.getByTestId(testId).textContent ?? "";
@@ -33,8 +31,8 @@ function show(backend: FakeBackend) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-          <App accounts={backendAccounts(backend)} />
+        <SignUpProvider signUp={createSignUp({ backend })}>
+          <App />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,

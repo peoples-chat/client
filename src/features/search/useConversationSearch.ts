@@ -35,7 +35,7 @@ export function useConversationSearch({
   });
   const [search] = useState(() =>
     createConversationSearch({
-      findMatches: (words) => findConversationMatches(backend, scopeId, groupIdHex, words),
+      findMatches: (query) => findConversationMatches(backend, scopeId, groupIdHex, query),
       navigate: (id) => latestNavigate.current(id),
     }),
   );

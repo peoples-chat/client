@@ -25,6 +25,7 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         GroupNoticeRaised => "groupNoticeRaised",
         GroupStateUpdated => "groupStateUpdated",
         InviteJoined => "inviteJoined",
+        ProfileBackupChanged => "profileBackupChanged",
         MessagesExpired => "messagesExpired",
         AttachmentPermissionChanged => "attachmentPermissionChanged",
         UpdateStatusChanged => "updateStatusChanged",
@@ -42,10 +43,12 @@ pub(crate) fn named(event: CoreEvent) -> (&'static str, Value) {
         NotificationProblem => "notificationProblem",
         CallAudioChanged => "callAudioChanged",
         RuntimeStateChanged => "runtimeStateChanged",
+        RootChanged => "rootChanged",
         AppFocusChanged => "appFocusChanged",
         ScenePhaseChanged => "scenePhaseChanged",
         AppLockChanged => "appLockChanged",
         LinkOpened => "linkOpened",
+        OfflineChanged => "offlineChanged",
     };
     (name, payload.unwrap_or(Value::Null))
 }
@@ -105,6 +108,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 29);
+        assert_eq!(seen, 32);
     }
 }

@@ -42,9 +42,8 @@ export function JoinedLines({ name, invited = false }: { name: string | null; in
   );
 }
 
-/** Whether the account sent anything in the chat: a message of theirs is there, or one is on its way. */
+/** Whether the account sent anything in the chat: a message of theirs is there, also one on its way. */
 export function sentAnything(composing: Composing, accountIdHex: string): boolean {
-  if (composing.state.pending.length > 0) return true;
   const own = accountIdHex.toLowerCase();
   return (composing.open.state.window?.messages ?? []).some(({ timeline }) => timeline.sender.toLowerCase() === own);
 }

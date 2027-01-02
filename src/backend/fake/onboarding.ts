@@ -10,7 +10,8 @@ import type {
   OnboardingStep,
   OnboardingStepState,
 } from "../backend";
-import type { FakeSubscriptionState } from "./subscriptions";
+import { type FakeSetup, type FakeStep, planned, plannedStep } from "./plans";
+import { type FakeProposal, fakeDefaultRelays, shownProposal } from "./relays";
 
 export interface FakeOnboarding {
   /**
@@ -39,6 +40,13 @@ function createFakeClipboard(): FakeClipboard {
   };
 }
 
+/** Who follows a setup: a subscription, or the fake's account setup. */
+export interface FakeFollower {
+  update(snapshot: OnboardingSnapshot): void;
+  /** The setup was removed, reset or cancelled. */
+  end(): void;
+}
+
 export interface FakeOnboardingState extends FakeOnboarding {
   get(accountIdHex: string): OnboardingSnapshot | "recoveryRequired" | null;
   /** An account's setup, when it can be read and is not being cancelled. */
@@ -47,10 +55,10 @@ export interface FakeOnboardingState extends FakeOnboarding {
   wasEnded(accountIdHex: string): boolean;
   begin(accountIdHex: string): OnboardingSnapshot;
   /** Saves a change under the next revision, and tells who follows it. */
-  save(accountIdHex: string, change: Partial<OnboardingSnapshot>): OnboardingSnapshot;
+  save(accountIdHex: string, change: Partial<FakeSetup>): OnboardingSnapshot;
   cancel(accountIdHex: string): void;
   recover(accountIdHex: string): string;
-  follow(accountIdHex: string, subId: string): void;
+  follow(accountIdHex: string, follower: FakeFollower): void;
 }
 
 const steps: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
@@ -74,24 +82,25 @@ function offered(step: OnboardingStep, status: OnboardingStatus): OnboardingActi
   return [...actions, "cancelOnboarding"];
 }
 
-/** A step as MDK saves it. */
+/** A step as MDK saves it, with what the core adds. */
 export function fakeOnboardingStep(
   step: OnboardingStep,
   status: OnboardingStatus,
-  change: Partial<OnboardingStepState> = {},
+  change: Partial<FakeStep> = {},
 ): OnboardingStepState {
   const checked = status !== "pending" && status !== "checking";
-  return { step, status, findings: [], actions: offered(step, status), checkedAt: checked ? 1_790_000_000 : null, ...change };
+  const checkedAt = checked ? 1_790_000_000 : null;
+  return plannedStep({ step, status, findings: [], actions: offered(step, status), checkedAt, ...change });
 }
 
 /** A saved setup. The steps that are not named wait. */
 export function fakeOnboarding(
   accountIdHex: string,
   statuses: Partial<Record<OnboardingStep, OnboardingStatus>> = {},
-  change: Partial<OnboardingSnapshot> = {},
+  change: Partial<FakeSetup> = {},
 ): OnboardingSnapshot {
   const states = steps.map((step) => fakeOnboardingStep(step, statuses[step] ?? "pending"));
-  return {
+  return planned({
     accountIdHex,
     recoveryEpoch: null,
     revision: "1",
@@ -100,17 +109,18 @@ export function fakeOnboarding(
     proposal: null,
     singleDeviceNotice: null,
     cancellationPending: false,
+    defaultRelays: fakeDefaultRelays(),
     ...change,
-  };
+  });
 }
 
 /** A proposal for a step, as of a revision. */
 export function fakeOnboardingProposal(
   step: OnboardingStep,
   revision: string,
-  change: Partial<OnboardingRepairProposal> = {},
+  change: Partial<FakeProposal> = {},
 ): OnboardingRepairProposal {
-  return {
+  return shownProposal({
     step,
     revision,
     previousEventId: null,
@@ -121,38 +131,39 @@ export function fakeOnboardingProposal(
     relayRepair: null,
     inconclusive: false,
     ...change,
-  };
+  });
 }
 
-export const isComplete = ({ status }: OnboardingStepState): boolean => status === "passed" || status === "skipped";
+export const isComplete = ({ status }: FakeStep): boolean => status === "passed" || status === "skipped";
 
-const isReady = (states: OnboardingStepState[]) => states.every(isComplete);
+const isReady = (states: FakeStep[]) => states.every(isComplete);
 
 /** The steps with one of them changed. */
 export function withStep(
   snapshot: OnboardingSnapshot,
   step: OnboardingStep,
   status: OnboardingStatus,
-  change: Partial<OnboardingStepState> = {},
+  change: Partial<FakeStep> = {},
 ): OnboardingStepState[] {
   return snapshot.steps.map((state) => (state.step === step ? fakeOnboardingStep(step, status, change) : state));
 }
 
-export function createFakeOnboarding(subscriptions: FakeSubscriptionState): FakeOnboardingState {
+export function createFakeOnboarding(): FakeOnboardingState {
   const setups = new Map<string, OnboardingSnapshot | "recoveryRequired">();
   /** What a cancelled or reset setup leaves behind for the next one. */
   const last = new Map<string, { revision: string; recoveryEpoch: string | null }>();
-  const followers = new Map<string, string[]>();
+  const followers = new Map<string, FakeFollower[]>();
   let recoveries = 0;
 
   const tell = (accountIdHex: string, snapshot: OnboardingSnapshot) => {
-    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.sendUpdate(subId, { latest: () => snapshot });
+    for (const follower of followers.get(accountIdHex) ?? []) follower.update(snapshot);
   };
   const end = (accountIdHex: string) => {
-    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.endSubscription(subId);
+    for (const follower of followers.get(accountIdHex) ?? []) follower.end();
     followers.delete(accountIdHex);
   };
-  const store = (snapshot: OnboardingSnapshot) => {
+  const store = (setup: FakeSetup) => {
+    const snapshot = planned(setup);
     setups.set(snapshot.accountIdHex, snapshot);
     tell(snapshot.accountIdHex, snapshot);
     return snapshot;
@@ -203,8 +214,8 @@ export function createFakeOnboarding(subscriptions: FakeSubscriptionState): Fake
       state.setOnboarding(accountIdHex, null);
       return recoveryEpoch;
     },
-    follow(accountIdHex, subId) {
-      followers.set(accountIdHex, [...(followers.get(accountIdHex) ?? []), subId]);
+    follow(accountIdHex, follower) {
+      followers.set(accountIdHex, [...(followers.get(accountIdHex) ?? []), follower]);
     },
   };
   return state;

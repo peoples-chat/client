@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { unwrap } from "../../../backend/call";
 import { createFakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
-import { createComposer, saveDelay } from "../composer/model";
+import { saveDelay } from "../../../backend/fake/composer";
+import { createComposer } from "../composer/model";
 import { createConversationWindow, type ConversationWindowState } from "./conversationWindow";
 import { sameData, sameOnScreen } from "./shown";
 
@@ -30,6 +31,7 @@ describe("an update of the window", () => {
     const { backend, scopeId, conversation } = await openClub();
     const before = conversation.state();
     const composer = createComposer({ backend, scopeId, groupIdHex: club });
+    composer.follow();
     await pass();
     composer.setText("Half a thought");
     await pass(saveDelay + 10);
@@ -41,15 +43,12 @@ describe("an update of the window", () => {
     expect(sameOnScreen(before, after)).toBe(true);
   });
 
-  test("that only moves the revision is passed on: the votes and reactions sheets read again for it", async () => {
+  test("that only moves the revision shows nothing new: the votes and reactions sheets follow the core", async () => {
     const { conversation } = await openClub();
     const before = conversation.state() as ConversationWindowState & { window: NonNullable<ConversationWindowState["window"]> };
     const { revision } = before.window;
     const next = { ...revision, sequence: String(Number(revision.sequence) + 1) };
-    // Rust sends no message again when a vote or reaction was taken back and the same one given by another (window.rs, `update`).
-    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: next } })).toBe(false);
-    // The same revision, read again, is the same.
-    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: { ...revision } } })).toBe(true);
+    expect(sameOnScreen(before, { ...before, window: { ...before.window, revision: next } })).toBe(true);
   });
 
   test("that brings a message shows something new", async () => {

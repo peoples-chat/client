@@ -8,7 +8,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TimelinePage } from "../src/backend/backend.ts";
-import { isSearchableRecord, matchesSearchable, searchableText, tokens } from "../src/features/search/text.ts";
+
+// The page's matching as it was then: the query folded and cut into words, each found in order in the folded text.
+const fold = (text: string) => text.normalize("NFC").toLowerCase();
+const tokens = (query: string) => fold(query).split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== "");
+function matchesSearchable(folded: string, words: readonly string[]): boolean {
+  let from = 0;
+  for (const word of words) {
+    const at = folded.indexOf(word, from);
+    if (at < 0) return false;
+    from = at + word.length;
+  }
+  return words.length > 0;
+}
+const isSearchableRecord = (record: TimelinePage["messages"][number]) =>
+  record.kind === 9 && !record.deleted && record.invalidationStatus === null && record.messageIdHex !== "";
 
 const file = join(import.meta.dirname, "..", ".factory", "search-pages.jsonl");
 const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
@@ -23,7 +37,7 @@ for (let run = 0; run < 3; run += 1) {
     const page = JSON.parse(line) as TimelinePage;
     for (const record of page.messages) {
       rows += 1;
-      if (isSearchableRecord(record) && matchesSearchable(searchableText(record.plaintext), words)) found += 1;
+      if (isSearchableRecord(record) && matchesSearchable(fold(record.plaintext), words)) found += 1;
     }
   }
   const took = performance.now() - started;

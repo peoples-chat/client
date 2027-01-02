@@ -7,6 +7,9 @@ has the commands, `core/crates/domain/src/identity/nip46/` their types and the p
 | File | What it holds |
 | --- | --- |
 | `nip46/mod.rs` | What crosses the boundary, the pairings under way, and an account's status as White Noise shows it |
+| `nip46/flow.rs` | The pairing a screen shows (`RemoteSignerPairing.kt`, `RemoteSignerApproval.kt`): choose, link, review, connecting or code, browser check, signing in, failed. MDK's reasons as the user is told them, and the grants by group |
+| `nip46/flow_tests.rs` | The flow with MDK's steps scripted |
+| `api/nip46_flow.rs` | The flow over the pairing commands below |
 | `nip46/tests.rs` | Over a real runtime, with a fake signer on a relay in the test process |
 | `core/crates/tauri/src/ipc_tests/nip46.rs` | The commands on the wire, through Tauri |
 
@@ -17,6 +20,15 @@ Translated from White Noise for Android (`state/RemoteSignerStatus.kt`, `RemoteS
 ## Pairing
 
 A pairing is an MDK session that no account has yet. Its id is of this run of the app only.
+
+The screen follows one flow, `openRemoteSignerFlow(repair, link)`, and sends it what the user does,
+`sendRemoteSignerFlow(command)`: `choose`, `submitLink`, `linkEdited`, `approve`, `retry`, `approvalFinished`, `back`.
+Opening it again begins a new one and ends the pairing of the one before; letting the subscription go ends its pairing,
+unless it is signing in. `repair` is the account that pairs again: a signer for another account is refused before it is
+given the pairing. `link` is a bunker link from the key field, which goes straight to its review. The flow reads the
+status every half second while it connects, for a browser check, and keeps a check the user finished from coming back.
+The view's `linkField` changes when the screen empties the link's field: going back from it, or when a link was spent.
+The steps below are what the flow does; no screen calls them.
 
 1. `startRemoteSignerPairing(method)` with `{ type: "bunkerLink", link }` (a `bunker://` link from the signer) or
    `{ type: "connectionCode" }` (a `nostrconnect://` code this app makes). Offline. Answers `{ pairingId, permissions }`.
@@ -56,13 +68,13 @@ MDK's; the commands read it back from MDK's memory or storage (`nip46_resume`), 
 | --- | --- |
 | `remoteSignerStatus(accountRef)` | `RemoteSignerAccountStatus`, or none for an account with a key of its own. Read it every two seconds while shown |
 | `reconnectRemoteSigner(accountRef)` | Connects again. The status tells how that went |
-| `reviewRemoteSignerPermissions(accountRef)` | The grants to review again, for `permissionReview` |
+| `reviewRemoteSignerPermissions(accountRef)` | The grants to review again, for `permissionReview`, by group (`Nip46Review`) |
 | `approveRemoteSignerPermissions(accountRef, permissions)` | Approves them and reconnects |
 | `completeRemoteSignerApproval(accountRef, requestId)` | The user is back from the signer's page, for `approvalNeeded` |
 | `disconnectRemoteSigner(accountRef)` | Asks the signer to forget this device and erases the pairing here, whether or not the signer answered. The account stays; `pairingEnded` |
 | `removeRemoteSigner(accountRef)` | Erases the pairing here without asking the signer. The account and its history stay |
 
-`RemoteSignerAccountStatus` is `{ health, needsAttention, canDisconnect, approval, generation }`. `health` is White
+`RemoteSignerAccountStatus` is `{ health, needsAttention, canDisconnect, approval, actions, generation }`. `health` is White
 Noise's projection of MDK's status:
 
 | `health` | When |
@@ -76,7 +88,10 @@ Noise's projection of MDK's status:
 | `disconnected` | The connection was interrupted, or the signer answered for another account |
 | `pairingEnded` | Disconnected, signed out, or cancelled: pair again |
 
-`needsAttention` is all but `paired`, `connecting` and `reconnecting`; `canDisconnect` all but `pairingEnded`.
+`needsAttention` is all but `paired`, `connecting` and `reconnecting`; `canDisconnect` all but `pairingEnded`. `actions`
+is what the settings offer, as White Noise's `RemoteSignerAccountActions`: the way back that fits the state (Retry, the
+check's page and "I've finished", Review, Pair again), then Disconnect when there is a pairing. A check whose page is not
+https offers Retry. The page shows "I've finished" only once it opened the check's page.
 
 ## Browser checks
 
@@ -105,10 +120,9 @@ Translated from White Noise for Android's `ui/onboarding/remotesigner/` and `ui/
 
 | File | What it holds |
 | --- | --- |
-| `src/features/onboarding/remoteSigner/pairing.ts` | The flow's steps (`RemoteSignerPairing.kt`, `RemoteSignerApproval.kt`): choose, link, review, connecting or code, browser check, signing in, failed |
-| `src/features/onboarding/remoteSigner/failure.ts` | MDK's reasons in the user's words, and which of them start over (`RemoteSignerFailure.kt`) |
-| `src/features/onboarding/remoteSigner/grants.ts` | The grants by group in plain words; one not known is shown as it is, under Other |
-| `src/features/onboarding/remoteSigner/RemoteSignerFlow.tsx` | The screen. Its way in is "Use a remote signer" under the key field, or a `bunker://` link put in it: from the start and from adding a profile alike |
+| `src/features/onboarding/remoteSigner/failure.ts` | Why a pairing stopped, in the user's words (`RemoteSignerFailure.kt`) |
+| `src/features/onboarding/remoteSigner/grants.ts` | The groups and grants in plain words; one not known is shown as it is, under Other |
+| `src/features/onboarding/remoteSigner/RemoteSignerFlow.tsx` | The screen over the core's flow. Its way in is "Use a remote signer" under the key field, or a `bunker://` link put in it: from the start and from adding a profile alike. It keeps the link's text, and opens the app with the account the flow signed in with |
 | `src/features/settings/account/RemoteSigner.tsx` | In place of the private key in Account: who holds the key, the signer's status (read every two seconds while shown) and the way back that fits it |
 
 A browser check's page is opened only when it is `https`, and "I've finished" is offered only once it was opened. A link

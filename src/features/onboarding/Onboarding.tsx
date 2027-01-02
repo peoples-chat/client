@@ -66,7 +66,7 @@ export function Onboarding({
   const accepted = useDeviceSettings().acceptedTerms;
   const { state: signUpState } = useSignUpModel();
   // Not for another profile beside those there are, whose links open at once.
-  const invite = addingProfile ? null : (signUpState.draft.invite ?? null);
+  const invite = addingProfile ? null : signUpState.invite;
   const toAgree = addingProfile || accepted ? null : terms;
   // A sign-up on a phone has a second step, "Bring your people" (#397); one beside another profile does not, nor one made
   // from an invite (#398, which signs up below without it), and a computer opens the list with its pane (#396).
@@ -76,15 +76,9 @@ export function Onboarding({
   const enter = async (account: IdentityAccount) => {
     // Asked once it shares an invite or sends a message, not now (#397).
     oweNotificationQuestion(account.accountIdHex);
-    if (addingProfile) {
-      await session.refreshAccounts();
-      session.setActiveAccount(account.accountRef);
-      addingProfile.onDone();
-    } else {
-      // First, so that the accounts are read with it as the active one and no choice of a profile is shown in between.
-      session.setActiveAccount(account.accountRef);
-      await session.refreshAccounts();
-    }
+    // The core reads the accounts with it, no longer held back, and makes it the active one.
+    await session.enter(account.accountIdHex);
+    addingProfile?.onDone();
   };
 
   // On a computer "I already have a profile" opens the code to link (#413), with the key form behind it, not the chooser.

@@ -37,7 +37,7 @@ export function ConversationSearchBar({
 }) {
   const t = useT();
   const strip = useRef<HTMLDivElement>(null);
-  useMatchHighlight(container, state.active ? currentMatchOf(state) : null, state.query);
+  useMatchHighlight(container, state.active ? currentMatchOf(state) : null, state.words);
 
   useEffect(() => {
     if (state.active) strip.current?.querySelector("input")?.focus();

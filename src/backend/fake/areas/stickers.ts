@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules are those of MDK v0.19.0: crates/marmot-app/src/stickers.rs.
+// The rules are those of MDK v0.19.0: crates/marmot-app/src/stickers.rs; the library, and when the relays are read,
+// those of core/crates/domain/src/api/stickers.rs.
 import type {
+  ChannelId,
+  Library,
   OpenCommandResult,
   SendSummary,
   Sticker,
@@ -12,7 +15,8 @@ import type {
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { fakePeople } from "../fixtures";
-import { badTags, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
+import { replyOf } from "./polls";
 
 const LINK = "https://sonarprivacy.xyz/stickers";
 const invalid = (details: string) => fail({ code: "InvalidSticker", details });
@@ -56,7 +60,7 @@ function seedPacks(): StickerPack[] {
 }
 
 export const stickers = ((context: FakeContext) => {
-  const { conversations } = context;
+  const { conversations, library, subscriptions } = context;
   const { inScope, inChat } = scopedCommands(context);
   const accounts = new Map<string, StickerPack[]>();
 
@@ -65,6 +69,7 @@ export const stickers = ((context: FakeContext) => {
     accounts.set(accountIdHex, packs);
     return packs;
   }
+  library.readers.packs = (accountIdHex) => packsOf(accountIdHex).filter((pack) => pack.installed);
 
   /** A pack by its coordinate or link. The fake does not read an `naddr`. */
   function inPack<Data>(
@@ -82,6 +87,7 @@ export const stickers = ((context: FakeContext) => {
       return work(pack, (installed) => {
         const changed = { ...(pack as StickerPack), installed };
         packs[index] = changed;
+        library.changed(accountIdHex);
         return changed;
       });
     });
@@ -93,15 +99,26 @@ export const stickers = ((context: FakeContext) => {
       ?.stickers.find(({ shortcode, plaintextSha256 }) => shortcode === ref.shortcode && plaintextSha256 === ref.plaintextSha256);
 
   return {
-    async sendSticker(scopeId: string, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][]) {
+    async openLibrary(scopeId: string, channel: ChannelId) {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      const snapshot: Library =
+        accountIdHex === undefined
+          ? { packs: null, syncingPacks: false, sets: null, installedEmoji: [], installs: [], automaticPacks: [] }
+          : library.library(accountIdHex);
+      // As `LibraryChanges::IN_FLIGHT`: one at a time, the latest library.
+      const opened = subscriptions.openSubscription(scopeId, channel, snapshot, 1);
+      if (opened.status === "ok" && accountIdHex !== undefined) library.follow(opened.data.subId, accountIdHex);
+      return opened;
+    },
+
+    async sendSticker(scopeId: string, groupIdHex: string, stickerRef: StickerRef, replyTo: string | null) {
+      const reply = replyOf(replyTo);
+      if (reply !== null && typeof reply !== "string") return refused(reply);
       return inChat<SendSummary>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
         if (!stickerOf(accountIdHex, stickerRef)) return notFound;
         if (!known) return runtimeError("not found");
         if (isLeft(known.row)) return refused({ code: "GroupRemoved", groupIdHex: group });
-        const bad = badTags(messageTags, ["sticker"]);
-        if (bad) return refused(bad.error);
-        const replyTo = messageTags.find(([name]) => name === "e")?.[1] ?? null;
-        const id = conversations.addOwn(accountIdHex, group, { text: "", tags: [], clientToken: null, replyTo });
+        const id = conversations.addOwn(accountIdHex, group, { text: "", tags: [], clientToken: null, replyTo: reply });
         conversations.changeMessage(accountIdHex, group, id, { timeline: { sticker: stickerRef } });
         conversations.publish(accountIdHex, group, id);
         return ok(summaryOf(id));
@@ -130,8 +147,10 @@ export const stickers = ((context: FakeContext) => {
       );
     },
 
-    async syncStickerPacks(scopeId: string) {
-      return inScope<StickerSyncResult>(scopeId, true, (accountIdHex) => {
+    async syncStickerPacks(scopeId: string, force: boolean) {
+      return inScope<StickerSyncResult | null>(scopeId, true, (accountIdHex) => {
+        if (library.synced.packs.has(scopeId) && !force) return ok(null);
+        library.synced.packs.add(scopeId);
         const packs = packsOf(accountIdHex);
         const installed = packs.filter((pack) => pack.installed).length;
         return ok({ discovered: packs.length, updated: 0, installed, pendingOperations: 0 });

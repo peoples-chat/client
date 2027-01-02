@@ -19,7 +19,6 @@ import { Composer } from "../../../src/features/conversation/composer/Composer";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { Timeline } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -77,6 +76,6 @@ const screens: Screens = { ...appScreens, sections: { ...appScreens.sections, ch
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

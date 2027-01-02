@@ -11,6 +11,9 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
+    actions::{MessageActions, actions_of},
+    content::{Delivery, MessageContent, Row, content, delivery, is_mine},
+    custom_emoji::{TextRun, pictures, runs},
     markdown::{MessageBody, message_body},
     media::{MediaAttachmentOutcome, timeline_media_outcomes},
 };
@@ -46,6 +49,9 @@ pub struct PollProjection {
     pub participants: u32,
     /// What this account voted for.
     pub local_selection: Vec<String>,
+    /// What the account voted for since, on its way until MDK shows it (`voteInPoll`, conversation/mutations/pending.rs).
+    /// Only a window's rows have it.
+    pub pending_selection: Option<Vec<String>>,
     pub creator: String,
     #[specta(type = Option<u32>)]
     pub ends_at: Option<u64>,
@@ -69,6 +75,7 @@ impl From<app::PollProjection> for PollProjection {
             poll_type: value.poll_type.into(),
             participants: count(value.participants),
             local_selection: value.local_selection,
+            pending_selection: None,
             creator: value.creator,
             ends_at: value.ends_at,
             open: value.open,
@@ -107,6 +114,8 @@ pub struct TimelineReplyPreview {
     pub body: MessageBody,
     #[specta(type = u32)]
     pub kind: u64,
+    /// What the message is, as for the row itself.
+    pub content: MessageContent,
     pub sticker: Option<StickerRef>,
     pub media: Vec<MediaAttachmentOutcome>,
     pub deleted: bool,
@@ -119,8 +128,20 @@ redact!(TimelineReplyPreview);
 
 impl From<app::TimelineReplyPreview> for TimelineReplyPreview {
     fn from(value: app::TimelineReplyPreview) -> Self {
+        let body = message_body(value.kind, &value.tags, &value.plaintext);
         Self {
-            body: message_body(value.kind, &value.tags, &value.plaintext),
+            content: content(&Row {
+                kind: value.kind,
+                deleted: value.deleted,
+                plaintext: &value.plaintext,
+                tags: &value.tags,
+                in_thread: value.thread.is_some(),
+                parsed: body.parsed,
+                message_id_hex: &value.message_id_hex,
+                sender: &value.sender,
+                timeline_at: 0,
+            }),
+            body,
             media: timeline_media_outcomes(value.media.as_ref(), value.source_epoch),
             sticker: native_sticker(value.kind, &value.tags, value.deleted).map(presented_sticker),
             message_id_hex: value.message_id_hex,
@@ -248,6 +269,18 @@ pub struct TimelineMessageRecord {
     pub kind: u64,
     /// Of a custom event all tags, of a chat message the `emoji` tags, else none.
     pub tags: Vec<MessageTag>,
+    /// What the message is, as it is drawn. Read it, not `kind`.
+    pub content: MessageContent,
+    /// The text cut where it draws a custom emoji. None when it draws none: then the text is drawn as any other.
+    pub text_runs: Option<Vec<TextRun>>,
+    /// The places of the attachments that are pictures of custom emoji. They are not forwarded.
+    #[specta(type = Vec<u32>)]
+    pub emoji_pictures: Vec<usize>,
+    /// The account's own, also from another of its devices.
+    pub mine: bool,
+    pub delivery: Delivery,
+    /// What can be done with it, as far as the message decides.
+    pub actions: MessageActions,
     pub sticker: Option<StickerRef>,
     #[specta(type = u32)]
     pub timeline_at: u64,
@@ -258,6 +291,9 @@ pub struct TimelineMessageRecord {
     pub reply_to_message_id_hex: Option<String>,
     pub reply_preview: Option<TimelineReplyPreview>,
     pub thread: Option<TimelineThreadRef>,
+    /// In its thread it quotes what it answers, as it names it in a `q` tag. One that does not quotes nothing there;
+    /// outside its thread it quotes `replyToMessageIdHex`, as a client without threads does.
+    pub quotes_in_thread: bool,
     pub media: Vec<MediaAttachmentOutcome>,
     /// Only when MDK itself recorded the change of the group, never what a member says.
     pub group_system: Option<GroupSystemEvent>,
@@ -316,14 +352,31 @@ pub(super) fn custom_tags(row: &app::TimelineMessageRecord) -> Cow<'_, [Vec<Stri
     )
 }
 
-/// `trusted`: MDK recorded the row's change of the group itself.
+/// It names what it answers in a `q` tag.
+fn quotes(row: &app::TimelineMessageRecord) -> bool {
+    let quoted = row
+        .tags
+        .iter()
+        .find(|tag| tag.len() >= 2 && tag[0] == "q")
+        .map(|tag| tag[1].as_str());
+    quoted.is_some() && quoted == row.reply_to_message_id_hex.as_deref()
+}
+
+/// `trusted`: MDK recorded the row's change of the group itself. `own`: the account that reads it.
 pub(super) fn presented(
     row: &app::TimelineMessageRecord,
     trusted: bool,
     body: MessageBody,
     sticker: Option<app::AppStickerRef>,
+    own: Option<&str>,
 ) -> TimelineMessageRecord {
-    TimelineMessageRecord {
+    let mut record = TimelineMessageRecord {
+        actions: MessageActions::default(),
+        content: content(&Row::of(row, body.parsed)),
+        text_runs: None,
+        emoji_pictures: Vec::new(),
+        mine: is_mine(&row.direction, &row.sender, own),
+        delivery: delivery(row, own),
         client_token: row.client_token.clone(),
         has_reports: row.has_reports,
         poll: row.poll.clone().map(Into::into),
@@ -345,6 +398,7 @@ pub(super) fn presented(
         reply_to_message_id_hex: row.reply_to_message_id_hex.clone(),
         reply_preview: row.reply_preview.clone().map(Into::into),
         thread: row.thread.clone().map(Into::into),
+        quotes_in_thread: row.thread.is_some() && quotes(row),
         media: timeline_media_outcomes(row.media.as_ref(), row.source_epoch),
         group_system: row.group_system.clone().filter(|_| trusted).map(Into::into),
         edit: row.edit.clone().map(Into::into),
@@ -355,13 +409,24 @@ pub(super) fn presented(
         recipient_confirmed: row.recipient_confirmed,
         imported_from: row.imported_from.clone().map(Into::into),
         history_import_provenance: row.history_import_provenance.clone().map(Into::into),
+    };
+    let found = pictures(&record.tags, &record.media);
+    if !record.deleted {
+        record.text_runs = runs(&record.plaintext, &found);
     }
+    record.emoji_pictures = found.into_iter().map(|(_, index)| index).collect();
+    record.actions = actions_of(&record);
+    record
 }
 
-/// A row outside a window. Nothing vouches for what it says of the group's changes, as a window's page does.
-pub fn timeline_record(row: &app::TimelineMessageRecord) -> TimelineMessageRecord {
+/// A row outside a window, as `own` reads it. Nothing vouches for what it says of the group's changes, as a window's page
+/// does.
+pub fn timeline_record(
+    row: &app::TimelineMessageRecord,
+    own: Option<&str>,
+) -> TimelineMessageRecord {
     let body = message_body(row.kind, &row.tags, &row.plaintext);
-    presented(row, false, body, sticker(row))
+    presented(row, false, body, sticker(row), own)
 }
 
 #[cfg(test)]

@@ -29,6 +29,29 @@ export interface FakeUpdatesState extends FakeUpdatesControl {
 export const FAKE_CURRENT_VERSION = "0.1.11";
 const FAKE_SIZE = 48_000_000;
 
+/** As `UpdateStatus::new` in core/crates/domain/src/updates/mod.rs: what About and the band offer in a phase. */
+function offered(phase: UpdatePhase): Pick<UpdateStatus, "shown" | "rowAction" | "band"> {
+  const shown = !(phase.type === "off" && phase.reason === "notInBuild");
+  switch (phase.type) {
+    case "off":
+      return { shown, rowAction: null, band: null };
+    case "idle":
+    case "checking":
+      return { shown, rowAction: "check", band: null };
+    case "failed":
+      // A failed check, or one that knows no update, has nothing to download again.
+      return phase.stage === "check" || phase.version === null
+        ? { shown, rowAction: "check", band: null }
+        : { shown, rowAction: "download", band: "failed" };
+    case "available":
+      return { shown, rowAction: "download", band: "available" };
+    case "downloading":
+      return { shown, rowAction: "show", band: "downloading" };
+    case "ready":
+      return { shown, rowAction: "restart", band: "ready" };
+  }
+}
+
 export function createFakeUpdates(
   emit: FakeContext["emit"],
   { off = null, answers = [] }: { off?: UpdatesOff | null; answers?: FakeUpdateAnswer[] } = {},
@@ -39,6 +62,7 @@ export function createFakeUpdates(
       currentVersion: FAKE_CURRENT_VERSION,
       automaticChecks: true,
       lastCheckedAt: null,
+      ...offered(off === null ? { type: "idle" } : { type: "off", reason: off }),
     },
     answers: [...answers],
     downloadFails: false,
@@ -47,7 +71,7 @@ export function createFakeUpdates(
     failNextDownload: () => void (state.downloadFails = true),
     failNextInstall: () => void (state.installFails = true),
     setPhase(phase) {
-      state.status = { ...state.status, phase };
+      state.status = { ...state.status, phase, ...offered(phase) };
       emit("updateStatusChanged", { status: state.status });
     },
   };

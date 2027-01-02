@@ -17,6 +17,7 @@ pub const MAX_NAME_LENGTH: usize = 80;
 pub const MAX_GROUP_NAME_LENGTH: usize = 100;
 pub const MAX_REACTION_LENGTH: usize = 8;
 pub const MAX_IMAGE_URL_LENGTH: usize = 2048;
+pub const MAX_ABOUT_LENGTH: usize = 1000;
 
 /// At most `max` characters as a reader sees them, and no more than eight code points for each, as White Noise counts.
 fn bounded_prefix(value: &str, max: usize) -> String {
@@ -40,6 +41,22 @@ pub fn compact_single_line(raw: Option<&str>, max: usize) -> Option<String> {
     let collapsed = single_line(raw, max)?;
     let stripped: String = collapsed.chars().filter(|c| !is_invisible(*c)).collect();
     (!stripped.is_empty()).then(|| bounded_prefix(&stripped, max))
+}
+
+/// Text of several lines, as a profile's about: unsafe characters gone, every line break a newline, at most one blank
+/// line in a row, trimmed, capped. None when nothing shows.
+pub fn multiline_text(raw: Option<&str>, max: usize) -> Option<String> {
+    let lines = strip_unsafe(raw?).replace("\r\n", "\n").replace('\r', "\n");
+    let mut clean = String::with_capacity(lines.len());
+    let mut breaks = 0;
+    for c in lines.chars() {
+        breaks = if c == '\n' { breaks + 1 } else { 0 };
+        if breaks <= 2 {
+            clean.push(c);
+        }
+    }
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| bounded_prefix(clean, max))
 }
 
 pub fn display_name(raw: Option<&str>) -> Option<String> {

@@ -41,11 +41,6 @@ async function show(
       <BackendProvider backend={backend}>
         <App
           screens={{ sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () => [
-              { accountRef: self.accountIdHex, accountIdHex: self.accountIdHex, displayName: "Emil Dahl", signedOut: false },
-            ],
-          }}
         />
       </BackendProvider>
     </StrictMode>,

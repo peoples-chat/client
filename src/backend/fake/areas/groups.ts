@@ -29,7 +29,7 @@ export const published: SendSummary = {
   maintenanceDisposition: "ready",
 };
 
-export const groups = (({ accounts, runtime, subscriptions, groups: state }: FakeContext) => {
+export const groups = (({ accounts, runtime, subscriptions, groups: state, kept }: FakeContext) => {
   /** Runs `work` for the scope's account. `userAction`: it brings a suspended runtime back in Rust, so it works then. */
   function inScope<Data>(
     scopeId: string,
@@ -141,7 +141,9 @@ export const groups = (({ accounts, runtime, subscriptions, groups: state }: Fak
       });
     },
 
-    startDirectConversation: async (scopeId: string, memberRef: string, disappearingMessageSecs: number) => {
+    startDirectConversation: async (scopeId: string, memberRef: string, asked: number | null) => {
+      // Without a time, the device's default timer for new chats.
+      const disappearingMessageSecs = asked ?? kept.settings.defaultTimerSeconds;
       const person = findPerson(memberRef);
       if (!person) return invalidIdentity;
       return inScope<string>(scopeId, true, (accountIdHex) => {

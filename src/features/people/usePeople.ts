@@ -18,6 +18,7 @@ import {
 } from "../../backend/people";
 import { followSubscription } from "../../backend/subscription";
 import { nicknameOf, shownName, useNicknames } from "../profile/nicknames";
+import { useProfile } from "../profile/useProfile";
 import { browseState, type Distinction, identifierShape } from "./identity";
 
 export interface Person {
@@ -47,29 +48,28 @@ const warmupLimit = 24;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const noKeys: string[] = [];
 
-/** Profiles that are missing here, fetched once each. Nothing comes of one that cannot be. */
-export function useFetchedProfiles(npubs: string[]): ReadonlyMap<string, PersonProfile> {
-  const { commands } = useBackend();
-  const [fetched, setFetched] = useState<ReadonlyMap<string, PersonProfile>>(new Map());
-  const key = npubs.join(" ");
+/**
+ * What is known of each of `memberRefs`, by lowercase account id: at once what this device knows, then, as the core
+ * fetches them one after the other, the profiles of those it had no name for (`openPeople`).
+ */
+export function useProfiles(memberRefs: readonly string[]): ReadonlyMap<string, PersonProfile> {
+  const backend = useBackend();
+  const [known, setKnown] = useState<{ key: string; people: ReadonlyMap<string, PersonProfile> }>();
+  const key = memberRefs.join(" ");
   useEffect(() => {
-    let current = true;
-    for (const npub of key.split(" ").filter(Boolean)) {
-      commands.refreshProfile(npub).then(
-        (answer) => {
-          if (current && answer.status === "ok") {
-            setFetched((before) => new Map(before).set(answer.data.accountIdHex, answer.data));
-          }
-        },
-        () => {},
-      );
-    }
-    return () => {
-      current = false;
-    };
-  }, [commands, key]);
-  return fetched;
+    const refs = key.split(" ").filter(Boolean);
+    if (refs.length === 0) return;
+    const show = (people: PersonProfile[]) =>
+      setKnown({ key, people: new Map(people.map((person) => [person.accountIdHex.toLowerCase(), person])) });
+    return followSubscription<PersonProfile[]>(backend, (channel) => backend.commands.openPeople(refs, channel), {
+      onSnapshot: show,
+      onUpdate: show,
+    });
+  }, [backend, key]);
+  return known?.key === key ? known.people : noPeople;
 }
+
+const noPeople: ReadonlyMap<string, PersonProfile> = new Map();
 
 /** The people of the account's chats and those it follows, in the core's order (`contacts`), contacts first. */
 function useDirectory(scopeId: string) {
@@ -93,7 +93,7 @@ function useDirectory(scopeId: string) {
         : known.slice(0, warmupLimit).flatMap(({ npub, profile }) => (profile === null ? [npub] : [])),
     [known],
   );
-  const fetched = useFetchedProfiles(missing);
+  const fetched = useProfiles(missing);
   const people = useMemo(
     () =>
       (known ?? []).map((person) => {
@@ -241,8 +241,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
   // A key or an address was typed on purpose, so the profile is fetched; who is only found by a search is not.
   const named = classified.type === "resolved" ? classified.member : null;
   const namedNpub = named?.npub;
-  const fetched = useFetchedProfiles(useMemo(() => (namedNpub === undefined ? noKeys : [namedNpub]), [namedNpub]));
-  const cached = useCachedProfile(namedNpub ?? null);
+  const typed = useProfile(namedNpub ?? null).state;
 
   let resolution: Resolution | null = null;
   if (mode === "resolve") {
@@ -250,7 +249,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
       const { member, queriedNip05 } = classified;
       const id = member.accountIdHex;
       const known = byId.get(id.toLowerCase());
-      const profile = fetched.get(id) ?? (cached?.accountIdHex === id ? cached : null);
+      const profile = typed.status === "ready" && same(typed.data.accountIdHex, id) ? typed.data : null;
       const declared = profile?.profile?.nip05 ?? known?.profile?.nip05;
       resolution = excludedAccountIds.some((excluded) => same(excluded, id))
         ? { type: "excluded", accountIdHex: id }
@@ -290,14 +289,3 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
 }
 
 export type People = ReturnType<typeof usePeople>;
-
-/** What this device knows, at once, while the profile is fetched. */
-function useCachedProfile(npub: string | null): PersonProfile | null {
-  const { commands } = useBackend();
-  const load = useCallback(
-    async () => (npub === null ? null : unwrap(commands.personProfile(npub))),
-    [commands, npub],
-  );
-  const { state } = useLoad(load);
-  return state.status === "ready" ? state.data : null;
-}

@@ -18,6 +18,7 @@ use super::*;
 use crate::{
     accounts::{Accounts, Notice},
     api::{
+        accounts::list_accounts,
         chats::command_tests::{TURN, relay::TestRelay},
         conversation::command_tests::attachments::MediaServer,
         groups::command_tests::{Kit, code, settled, wire},
@@ -25,6 +26,7 @@ use crate::{
             attachment_history_page, attachment_local_assets, attachment_transfer_snapshot,
             request_explicit_attachment,
         },
+        onboarding::{SignInQuestion, sign_in},
     },
     devices::events::{Told, told},
     groups::lifecycle::events::follow_events,
@@ -358,6 +360,37 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     .await;
     assert_eq!(first.devices().await, json!([]));
     assert!(first.session().active_scope().is_some());
+
+    // Its key signs the unlinked device in again once the user agreed that the account here goes.
+    let signing_in = |answer| sign_in(second.core(), nsec.clone(), answer);
+    let asked = wire(signing_in(None).await.expect("asked"));
+    assert_eq!(
+        asked,
+        json!({ "type": "asks", "question": "removeUnlinked" })
+    );
+    let listed = list_accounts(second.core()).await.expect("listed");
+    assert!(
+        listed.accounts[0].unlinked,
+        "nothing changed before the answer"
+    );
+    let again = wire(
+        signing_in(Some(SignInQuestion::RemoveUnlinked))
+            .await
+            .expect("signed in"),
+    );
+    assert_eq!(again["type"], "begun");
+    assert_eq!(again["begun"]["account"]["accountIdHex"], json!(account));
+    assert_eq!(again["begun"]["account"]["unlinked"], false);
+    // Its setup is the one shown, as after a sign-in that was not asked first.
+    if !again["begun"]["snapshot"].is_null() {
+        let shown = second
+            .core()
+            .root()
+            .view()
+            .setup
+            .map(|setup| setup.account_id_hex);
+        assert_eq!(shown.map(|id| json!(id)), Some(json!(account)));
+    }
     first.shut_down().await;
     second.shut_down().await;
 }

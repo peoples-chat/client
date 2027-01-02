@@ -487,7 +487,7 @@ test("reactions that load, that cannot be read, and none",async ({ page }, testI
             totalCount: 9,
             totalKinds: 2,
             omittedKinds: 1,
-            items: [{ emoji: "👍", count: 8, reactors: [ana ?? ""], viewerReacted: false, reactionMessageIdHex: null }],
+            items: [{ emoji: "👍", count: 8, reactors: [ana ?? ""], viewerReacted: false, reactionMessageIdHex: null, press: "add" }],
           },
         },
       });

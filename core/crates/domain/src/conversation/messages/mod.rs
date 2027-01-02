@@ -3,6 +3,7 @@
 
 mod draft;
 mod order;
+pub mod retry;
 mod send;
 
 pub use draft::{DraftRevisions, MessageDraftAttachmentInput};

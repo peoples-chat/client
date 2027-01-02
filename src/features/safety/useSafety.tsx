@@ -47,7 +47,7 @@ export function useSafety({ scopeId, accountIdHex, groupIdHex, group }: SafetyOp
   const [report, setReport] = useState<Reporting | null>(null);
 
   const extraActions = (row: TimelineMessageRecord): ExtraAction[] => {
-    const can = eligibility(row, { own: accountIdHex, group, bubble: isBubble(row, t), teamAvailable: team });
+    const can = eligibility(row, { own: accountIdHex, group, bubble: isBubble(row), teamAvailable: team });
     const { author } = can;
     if (author === null || !(can.toGroup || can.toTeam)) return [];
     return [

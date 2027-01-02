@@ -1,104 +1,135 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The rules of whitenoise-ios: RuntimeLifecycle.performBootstrap and resumeAfterForegroundActivation, AccountStore.
+// The rules of whitenoise-ios: RuntimeLifecycle.performBootstrap and resumeAfterForegroundActivation, AccountStore. The
+// core has them (core/crates/domain/src/session/root/tests.rs); these run them through the fake's copy (fake/root.ts),
+// as the page follows it.
 import { describe, expect, it, vi } from "vitest";
-import { BackendError } from "../backend/call";
-import { createFakeBackend, fakeAccount, fakePeople } from "../backend/fake";
-import { backendAccounts } from "../features/settings/account/rules";
-import {
-  type Account,
-  activeAccountKey,
-  createSession,
-  profileSelectionKey,
-  resolvePresentation,
-  retryDelays,
-  type SessionOptions,
-} from "./session";
+import type { AccountItem } from "../backend/backend";
+import { BackendError, unwrap } from "../backend/call";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../backend/fake";
+import { createSession, type SessionOptions } from "./session";
 
-const account = (accountRef: string, signedOut = false): Account => ({
-  accountRef,
-  accountIdHex: accountRef,
-  displayName: accountRef,
-  signedOut,
-});
+/** An account the fake lists, named by its id. */
+const item = (id: string, signedOut = false): AccountItem => ({ ...fakeAccount(id, "", id), signedOut });
 
-function storageWith(entries: Record<string, string> = {}) {
-  const kept = new Map(Object.entries(entries));
-  return {
-    kept,
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => void kept.set(key, value),
-    removeItem: (key: string) => void kept.delete(key),
-  };
+function withAccounts(...accounts: AccountItem[]) {
+  const backend = createFakeBackend();
+  backend.setAccounts(accounts);
+  return backend;
 }
 
-function open(options: Partial<SessionOptions> = {}, backend = createFakeBackend()) {
-  const storage = storageWith();
-  const accounts = list(account("a"));
-  const session = createSession({ backend, accounts, storage, sleep: async () => {}, ...options });
-  return { backend, storage, session, stop: session.start() };
+function open(backend: FakeBackend = withAccounts(item("a")), options: Partial<SessionOptions> = {}) {
+  const session = createSession({ backend, prepare: async () => {}, ...options });
+  return { backend, session, stop: session.start() };
 }
 
-const list = (...accounts: Account[]) => ({ load: vi.fn(async () => accounts) });
 const settle = () => new Promise((resolve) => setTimeout(resolve));
+const presentation = ({ session }: ReturnType<typeof open>) => session.state().presentation;
 
 describe("the start", () => {
   it("waits for the runtime", async () => {
-    const backend = createFakeBackend();
+    const backend = withAccounts(item("a"));
     backend.setRuntimePhase("starting");
-    const { session } = open({}, backend);
+    const opened = open(backend);
     await settle();
-    expect(resolvePresentation(session.state())).toBe("bootstrap");
+    expect(presentation(opened)).toBe("bootstrap");
     backend.setRuntimePhase("running");
     await settle();
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(presentation(opened)).toBe("main");
   });
 
-  it("believes an event over an older answer", async () => {
-    const backend = createFakeBackend();
-    const gate = backend.hold("runtimeState");
-    const { session } = open({}, backend);
-    await gate.reached;
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    gate.release();
+  it("asks the core for nothing before it is prepared: what the web view kept is the core's first", async () => {
+    let prepared = () => {};
+    const backend = withAccounts(item("a"));
+    const opened = open(backend, { prepare: () => new Promise((resolve) => (prepared = resolve)) });
     await settle();
-    expect(session.state().phase).toEqual({ kind: "failed", error: { code: "storageFull" }, retrying: false });
+    expect(backend.calls("openRoot")).toEqual([]);
+    expect(backend.calls("listAccounts")).toEqual([]);
+    prepared();
+    await settle();
+    expect(presentation(opened)).toBe("main");
+  });
+
+  it("hands over the account the web view remembered", async () => {
+    localStorage.setItem("marmot.activeAccountRef", "b");
+    const backend = withAccounts(item("a"), item("b"));
+    const session = createSession({ backend });
+    session.start();
+    await settle();
+    expect(session.state().activeAccountRef).toBe("b");
+    expect(localStorage.getItem("marmot.activeAccountRef")).toBeNull();
+  });
+
+  it("shows the newest view: an older one that comes later changes nothing", async () => {
+    const opened = open();
+    await settle();
+    const { view } = await unwrap(opened.backend.commands.sendRoot({ type: "refresh" }));
+    opened.backend.emit("rootChanged", { view: { ...view, version: "1", presentation: "onboarding" } });
+    expect(presentation(opened)).toBe("main");
   });
 
   it("does nothing more once stopped", async () => {
-    const { session, stop, backend } = open({ accounts: list(account("a")) });
-    stop();
+    const backend = withAccounts(item("a"));
+    backend.setRuntimePhase("starting");
+    const opened = open(backend);
     await settle();
-    backend.setRuntimePhase("failed", { code: "io" });
-    expect(resolvePresentation(session.state())).toBe("bootstrap");
+    opened.stop();
+    backend.setRuntimePhase("running");
+    await settle();
+    expect(presentation(opened)).toBe("bootstrap");
   });
 
   it("can be stopped and begun again", async () => {
-    const { session, stop } = open({ accounts: list(account("a")) });
-    stop();
-    session.start();
+    const opened = open();
+    opened.stop();
+    opened.session.start();
     await settle();
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(presentation(opened)).toBe("main");
+  });
+
+  it("fails when the core cannot be asked, and asks again on Retry", async () => {
+    const backend = withAccounts(item("a"));
+    backend.refuse("openRoot");
+    const opened = open(backend);
+    await settle();
+    expect(presentation(opened)).toBe("failed");
+    const gate = backend.hold("openRoot");
+    const retried = opened.session.retry();
+    expect(opened.session.state().phase).toEqual({ kind: "failed", error: { code: "runtimeUnavailable" }, retrying: true });
+    gate.release();
+    await retried;
+    await settle();
+    expect(presentation(opened)).toBe("main");
   });
 });
 
 describe("the accounts", () => {
   it.each([
     ["onboarding", []],
-    ["onboarding", [account("a", true)]],
-    ["main", [account("a")]],
-  ] as const)("lead to %s", async (presentation, accounts) => {
-    const { session } = open({ accounts: list(...accounts) });
+    ["onboarding", [item("a", true)]],
+    ["main", [item("a")]],
+  ] as const)("lead to %s", async (shown, accounts) => {
+    const opened = open(withAccounts(...accounts));
     await settle();
-    expect(resolvePresentation(session.state())).toBe(presentation);
+    expect(presentation(opened)).toBe(shown);
   });
 
   it("make the first signed-in one active, and remember it", async () => {
     const onActiveAccount = vi.fn();
-    const { session, storage } = open({ accounts: list(account("a", true), account("b"), account("c")), onActiveAccount });
+    const backend = withAccounts(item("a", true), item("b"), item("c"));
+    const { session } = open(backend, { onActiveAccount });
     await settle();
     expect(session.state().activeAccountRef).toBe("b");
-    expect(storage.kept.get(activeAccountKey)).toBe("b");
+    expect(backend.sessionChoice.choice.activeAccountRef).toBe("b");
     expect(onActiveAccount.mock.calls).toEqual([["b"]]);
+    // What the settings show of them is the core's too.
+    expect(session.state().profiles).toEqual({
+      signedIn: [
+        { accountRef: "b", mark: "active" },
+        { accountRef: "c", mark: null },
+      ],
+      others: ["c"],
+      keyMissing: [],
+    });
   });
 
   it.each([
@@ -106,441 +137,168 @@ describe("the accounts", () => {
     ["another when it is signed out", "c", "a"],
     ["another when it is gone", "x", "a"],
   ])("from before: %s", async (_, stored, active) => {
-    const accounts = list(account("a"), account("b"), account("c", true));
-    const { session } = open({ accounts, storage: storageWith({ [activeAccountKey]: stored }) });
+    const backend = withAccounts(item("a"), item("b"), item("c", true));
+    backend.sessionChoice.choice = { activeAccountRef: stored, chooseProfile: false };
+    const { session } = open(backend);
     await settle();
     expect(session.state().activeAccountRef).toBe(active);
   });
 
   it("are for the user to choose from after signing out, also after a restart", async () => {
-    const accounts = list(account("a"), account("b"));
-    const { session, storage } = open({ accounts });
+    const backend = withAccounts(item("a"), item("b"));
+    const { session } = open(backend);
     await settle();
-    session.requestProfileSelection();
-    expect(resolvePresentation(session.state())).toBe("profileSelection");
-    expect([...storage.kept.keys()]).toEqual([profileSelectionKey]);
+    await session.requestProfileSelection();
+    expect(session.state().presentation).toBe("profileSelection");
+    expect(backend.sessionChoice.choice).toEqual({ activeAccountRef: null, chooseProfile: true });
+    expect(backend.calls("deactivateAccountScope")).toHaveLength(1);
 
-    const again = open({ accounts, storage });
+    const again = withAccounts(item("a"), item("b"));
+    again.sessionChoice.choice = backend.sessionChoice.choice;
+    const restarted = open(again);
     await settle();
-    expect(resolvePresentation(again.session.state())).toBe("profileSelection");
-    again.session.setActiveAccount("b");
-    expect(resolvePresentation(again.session.state())).toBe("main");
-    expect([...storage.kept]).toEqual([[activeAccountKey, "b"]]);
+    expect(presentation(restarted)).toBe("profileSelection");
+    expect(await restarted.session.setActiveAccount("b")).toBe(true);
+    expect(presentation(restarted)).toBe("main");
+    expect(again.sessionChoice.choice).toEqual({ activeAccountRef: "b", chooseProfile: false });
+  });
+
+  it("are not opened when signed out", async () => {
+    const opened = open(withAccounts(item("a"), item("b", true)));
+    await settle();
+    expect(opened.session.canActivate("b")).toBe(false);
+    expect(await opened.session.setActiveAccount("b")).toBe(false);
+    expect(opened.session.state().activeAccountRef).toBe("a");
   });
 
   it("are tried again while they fail for a moment", async () => {
-    const load = vi.fn(async () => [account("a")]);
-    load
-      .mockRejectedValueOnce(new BackendError({ code: "StorageBusy", details: "" }))
-      .mockRejectedValueOnce(new BackendError({ code: "runtimeBusy" }))
-      .mockRejectedValueOnce(new BackendError({ code: "storageBusy" }))
-      .mockRejectedValueOnce(new BackendError({ code: "keystoreUnavailable" }));
-    const sleep = vi.fn(async () => {});
-    const { session } = open({ accounts: { load }, sleep });
-    await settle();
-    expect(sleep.mock.calls).toEqual([[100], [200], [400], [800]]);
-    expect(resolvePresentation(session.state())).toBe("main");
+    const backend = withAccounts(item("a"));
+    backend.fail("listAccounts", { code: "StorageBusy", details: "" });
+    backend.fail("listAccounts", { code: "RuntimeBusy" });
+    const opened = open(backend);
+    await vi.waitFor(() => expect(presentation(opened)).toBe("main"), { timeout: 2000 });
+    expect(backend.calls("listAccounts")).toHaveLength(3);
   });
 
-  it("retry a runtime's busy answer to listAccounts, as Rust sends it", async () => {
-    const backend = createFakeBackend();
-    const listAccounts = backend.commands.listAccounts;
-    let refusals = 2;
-    backend.commands.listAccounts = async () =>
-      refusals-- > 0 ? { status: "error", error: { code: "runtimeBusy" } } : listAccounts();
-    const sleep = vi.fn(async () => {});
-    const { session } = open({ accounts: backendAccounts(backend), sleep }, backend);
+  it("fail at once for other errors", async () => {
+    const backend = withAccounts(item("a"));
+    backend.fail("listAccounts", { code: "StorageFull", details: "" });
+    const opened = open(backend);
     await settle();
-    expect(sleep.mock.calls).toEqual([[100], [200]]);
-    expect(session.state().phase.kind).not.toBe("failed");
+    expect(opened.session.state().phase).toEqual({
+      kind: "failed",
+      error: { code: "StorageFull", details: "" },
+      retrying: false,
+    });
   });
 
-  it("fail after the last pause, and at once for other errors", async () => {
-    const busy = vi.fn().mockRejectedValue(new BackendError({ code: "runtimeBusy" }));
-    const first = open({ accounts: { load: busy } });
+  it("can be refreshed; a failure is the caller's, and the screens stay", async () => {
+    const backend = withAccounts(item("a"));
+    const opened = open(backend);
     await settle();
-    expect(busy).toHaveBeenCalledTimes(retryDelays.length + 1);
-    expect(first.session.state().phase).toMatchObject({ kind: "failed", error: { message: "runtimeBusy" } });
-
-    const other = vi.fn().mockRejectedValue(new BackendError({ code: "Io", details: "" }));
-    const second = open({ accounts: { load: other } });
-    await settle();
-    expect(other).toHaveBeenCalledTimes(1);
-    expect(resolvePresentation(second.session.state())).toBe("failed");
+    backend.setAccounts([item("a"), item("b")]);
+    await opened.session.refreshAccounts();
+    expect(opened.session.state().accounts.map(({ accountRef }) => accountRef)).toEqual(["a", "b"]);
+    backend.fail("listAccounts", { code: "StorageFull", details: "" });
+    await expect(opened.session.refreshAccounts()).rejects.toBeInstanceOf(BackendError);
+    expect(presentation(opened)).toBe("main");
   });
 
-  it("can be refreshed; a failure is the caller's", async () => {
-    const load = vi.fn(async () => [account("a")]);
-    const { session } = open({ accounts: { load } });
+  it("are named by their own name, or else their key shortened", async () => {
+    const opened = open(withAccounts(fakeAccount("a", "npub1abcdefghijklmnopqrstuvwxyz", null)));
     await settle();
-    load.mockResolvedValueOnce([account("a"), account("b")]);
-    await session.refreshAccounts();
-    expect(session.state().accounts).toHaveLength(2);
-    expect([session.canActivate("b"), session.canActivate("x")]).toEqual([true, false]);
-    load.mockRejectedValueOnce(new Error("no"));
-    await expect(session.refreshAccounts()).rejects.toThrow("no");
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(opened.session.state().accounts[0]?.displayName).toBe("npub1abc…uvwxyz");
   });
 });
 
 describe("the background", () => {
   it("leaves the screens as they are, and reads the accounts again on the return", async () => {
-    const accounts = list(account("a"));
-    const { session, backend } = open({ accounts });
+    const opened = open();
     await settle();
     for (const phase of ["suspending", "suspended", "starting"] as const) {
-      backend.setRuntimePhase(phase);
-      expect(resolvePresentation(session.state())).toBe("main");
+      opened.backend.setRuntimePhase(phase);
+      expect(presentation(opened)).toBe("main");
     }
-    backend.setRuntimePhase("running");
+    opened.backend.setRuntimePhase("running");
     await settle();
-    expect(accounts.load).toHaveBeenCalledTimes(2);
-    expect(resolvePresentation(session.state())).toBe("main");
-  });
-
-  it("drops a load under way, which starts again when the app comes back first", async () => {
-    let answer = (_: Account[]) => {};
-    const load = vi.fn(() => new Promise<Account[]>((resolve) => (answer = resolve)));
-    const { session, backend } = open({ accounts: { load } });
-    await settle();
-    const late = answer;
-    backend.setRuntimePhase("suspending");
-    late([account("old")]);
-    await settle();
-    expect(resolvePresentation(session.state())).toBe("bootstrap");
-    backend.setRuntimePhase("running");
-    answer([account("new")]);
-    await settle();
-    expect(session.state().activeAccountRef).toBe("new");
+    expect(opened.backend.calls("listAccounts")).toHaveLength(2);
+    expect(presentation(opened)).toBe("main");
   });
 
   it("fails when the return does", async () => {
-    const { session, backend } = open({ accounts: list(account("a")) });
+    const opened = open();
     await settle();
-    backend.setRuntimePhase("suspended");
-    backend.setRuntimePhase("starting");
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    expect(resolvePresentation(session.state())).toBe("failed");
+    opened.backend.setRuntimePhase("suspended");
+    opened.backend.setRuntimePhase("starting");
+    opened.backend.setRuntimePhase("failed", { code: "storageFull" });
+    expect(presentation(opened)).toBe("failed");
   });
-});
 
-describe("an active account that is lost after the start", () => {
-  const background = async ({ backend }: ReturnType<typeof open>) => {
+  it("does not bring back an active account that was lost", async () => {
+    const backend = withAccounts(item("a"), item("b"));
+    const opened = open(backend);
+    await settle();
+    backend.setAccounts([item("b")]);
     for (const phase of ["suspending", "suspended", "starting", "running"] as const) backend.setRuntimePhase(phase);
     await settle();
-  };
-  const refresh = ({ session }: ReturnType<typeof open>) => session.refreshAccounts();
-
-  describe.each([
-    ["the background", background],
-    ["a refresh", refresh],
-  ])("by %s", (_, readAgain) => {
-    it.each([
-      ["missing, with another signed in", [account("b")], "profileSelection"],
-      ["signed out, with another signed in", [account("a", true), account("b")], "profileSelection"],
-      ["missing, with none signed in", [account("b", true)], "onboarding"],
-      ["missing, with none left", [], "onboarding"],
-      ["signed out, with none signed in", [account("a", true), account("b", true)], "onboarding"],
-    ] as const)("%s", async (_, after, presentation) => {
-      const load = vi.fn(async (): Promise<Account[]> => [account("a"), account("b")]);
-      const onActiveAccount = vi.fn();
-      const opened = open({ accounts: { load }, onActiveAccount });
-      await settle();
-      expect(opened.session.state().activeAccountRef).toBe("a");
-      load.mockResolvedValueOnce([...after]);
-      await readAgain(opened);
-      expect(load).toHaveBeenCalledTimes(2);
-      expect(opened.session.state().activeAccountRef).toBeNull();
-      expect(opened.session.state().accounts).toEqual(after);
-      expect(resolvePresentation(opened.session.state())).toBe(presentation);
-      expect(onActiveAccount.mock.calls).toEqual([["a"], [null]]);
-      expect([...opened.storage.kept]).toEqual([]);
-    });
-
-    it("stays the user's choice, also when it comes back", async () => {
-      const load = vi.fn(async (): Promise<Account[]> => [account("a"), account("b")]);
-      const opened = open({ accounts: { load } });
-      await settle();
-      load.mockResolvedValueOnce([account("b")]);
-      await readAgain(opened);
-      await readAgain(opened);
-      expect(resolvePresentation(opened.session.state())).toBe("profileSelection");
-      opened.session.setActiveAccount("b");
-      await readAgain(opened);
-      expect(opened.session.state().activeAccountRef).toBe("b");
-    });
-
-    it("leaves onboarding for the choice when one is signed in, without making it active", async () => {
-      const load = vi.fn(async (): Promise<Account[]> => []);
-      const opened = open({ accounts: { load } });
-      await settle();
-      load.mockResolvedValueOnce([account("a")]);
-      await readAgain(opened);
-      expect(resolvePresentation(opened.session.state())).toBe("profileSelection");
-    });
-  });
-
-  it("is replaced by the first one on a retry, as on a cold start", async () => {
-    const load = vi.fn(async (): Promise<Account[]> => [account("a"), account("b")]);
-    const { session, backend } = open({ accounts: { load } });
-    await settle();
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    load.mockResolvedValueOnce([account("b")]);
-    await session.retry();
-    await settle();
-    expect(session.state().activeAccountRef).toBe("b");
-    expect(resolvePresentation(session.state())).toBe("main");
-  });
-
-  it("is looked for among those signed in when the first start was put off by the background", async () => {
-    const answers: ((accounts: Account[]) => void)[] = [];
-    const load = () => new Promise<Account[]>((resolve) => answers.push(resolve));
-    const opened = open({ accounts: { load }, storage: storageWith({ [activeAccountKey]: "x" }) });
-    await settle();
-    await background(opened);
-    answers[1]?.([account("a")]);
-    await settle();
-    expect(opened.session.state().activeAccountRef).toBe("a");
+    expect(opened.session.state().activeAccountRef).toBeNull();
+    expect(presentation(opened)).toBe("profileSelection");
   });
 });
 
 // whitenoise-mac/whitenoise-mac/Core/AccountExit.swift (leaveSignedOutAccount, finishSigningOut)
 describe("what the back end tells of the accounts", () => {
-  /** The fake's accounts, as the app reads them; the first of `fakePeople` is active, its scope open. */
-  async function following(...people: typeof fakePeople) {
-    const backend = createFakeBackend();
-    backend.setAccounts(people.map((person) => fakeAccount(person.accountIdHex, person.npub, person.accountIdHex)));
-    const opened = open({ accounts: backendAccounts(backend) }, backend);
-    await settle();
-    const active = opened.session.state().activeAccountRef ?? "";
-    await backend.commands.activateAccountScope(active);
-    return { ...opened, active };
-  }
   type Person = (typeof fakePeople)[number];
-  const [ava, bo, cleo] = fakePeople as [Person, Person, Person];
+  const [ava, bo] = fakePeople as [Person, Person];
+
+  async function following(...people: Person[]) {
+    const backend = createFakeBackend();
+    backend.setAccounts(people.map((person) => fakeAccount(person.accountIdHex, person.npub, null)));
+    const opened = open(backend);
+    await settle();
+    await backend.commands.activateAccountScope(opened.session.state().activeAccountRef ?? "");
+    return opened;
+  }
 
   it("leaves an active account that another device unlinked for the choice of a profile", async () => {
-    const { session, backend, active } = await following(ava, bo, cleo);
-    expect(active).toBe(ava.accountIdHex);
-    backend.hearUnlink(ava.accountIdHex);
+    const opened = await following(ava, bo);
+    opened.backend.hearUnlink(ava.accountIdHex);
     await settle();
-    expect(session.state().activeAccountRef).toBeNull();
-    expect(resolvePresentation(session.state())).toBe("profileSelection");
-    expect(session.canActivate(ava.accountIdHex)).toBe(false);
-  });
-
-  it("asks also when one other account is left, as the back end does not move into it", async () => {
-    const { session, backend } = await following(ava, bo);
-    backend.hearUnlink(ava.accountIdHex);
-    await settle();
-    expect(resolvePresentation(session.state())).toBe("profileSelection");
-    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+    expect(opened.session.state().activeAccountRef).toBeNull();
+    expect(presentation(opened)).toBe("profileSelection");
+    expect(opened.session.canActivate(ava.accountIdHex)).toBe(false);
   });
 
   it("leads to onboarding when the unlinked account was the only one", async () => {
-    const { session, backend } = await following(ava);
-    backend.hearUnlink(ava.accountIdHex);
+    const opened = await following(ava);
+    opened.backend.hearUnlink(ava.accountIdHex);
     await settle();
-    expect(resolvePresentation(session.state())).toBe("onboarding");
-  });
-
-  it("leaves the active account alone when another one is unlinked, and knows of it", async () => {
-    const { session, backend, active } = await following(ava, bo);
-    backend.hearUnlink(bo.accountIdHex);
-    await settle();
-    expect(session.state().activeAccountRef).toBe(active);
-    expect(session.canActivate(bo.accountIdHex)).toBe(false);
-  });
-
-  it("knows of an account that was removed elsewhere, and leaves it", async () => {
-    const { session, backend } = await following(ava, bo);
-    backend.setAccounts([fakeAccount(bo.accountIdHex, bo.npub, null)]);
-    await settle();
-    expect(session.state().accounts.map((account) => account.accountIdHex)).toEqual([bo.accountIdHex]);
-    expect(session.state().activeAccountRef).toBeNull();
-    expect(resolvePresentation(session.state())).toBe("profileSelection");
-  });
-
-  it("takes from the list only what is gone or signed out, and reads the source for nothing", async () => {
-    const { session, backend } = await following(ava);
-    const reads = backend.calls("listAccounts").length;
-    // A new account waits for the flow that adds it: its setup may not be finished.
-    backend.setAccounts([fakeAccount(ava.accountIdHex, ava.npub, null), fakeAccount(bo.accountIdHex, bo.npub, null)]);
-    await settle();
-    expect(session.canActivate(bo.accountIdHex)).toBe(false);
-    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
-    expect(backend.calls("listAccounts")).toHaveLength(reads);
-  });
-
-  it("ignores a list older than one it was told of", async () => {
-    const { session, backend } = await following(ava, bo);
-    const listed = (...people: Person[]) =>
-      people.map((person) => fakeAccount(person.accountIdHex, person.npub, person.accountIdHex));
-    backend.emit("accountsChanged", { list: { revision: "10", accounts: listed(ava, bo) } });
-    backend.emit("accountsChanged", { list: { revision: "9", accounts: listed(bo) } });
-    await settle();
-    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
-  });
-
-  it("is not followed once stopped", async () => {
-    const { session, backend, stop } = await following(ava);
-    stop();
-    backend.hearUnlink(ava.accountIdHex);
-    await settle();
-    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
-  });
-
-  it("closes what the back end has active when the user is to choose", async () => {
-    const { session, backend } = await following(ava, bo);
-    session.requestProfileSelection();
-    await settle();
-    expect(backend.calls("deactivateAccountScope")).toEqual([[]]);
-  });
-});
-
-describe("a refresh", () => {
-  /** A source whose answers are given by hand, in any order. */
-  function held() {
-    const answers: ((accounts: Account[]) => void)[] = [];
-    const load = vi.fn(() => new Promise<Account[]>((resolve) => answers.push(resolve)));
-    const answer = async (index: number, ...accounts: Account[]) => {
-      answers[index]?.(accounts);
-      await settle();
-    };
-    return { load, answer };
-  }
-
-  async function ready() {
-    const source = held();
-    const opened = open({ accounts: source });
-    await settle();
-    await source.answer(0, account("a"));
-    return { ...source, ...opened };
-  }
-
-  it("that answers after the runtime failed leaves the failure", async () => {
-    const { session, backend, answer } = await ready();
-    const refreshed = session.refreshAccounts();
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    await answer(1, account("a"), account("b"));
-    await refreshed;
-    expect(resolvePresentation(session.state())).toBe("failed");
-    expect(session.state().accounts).toEqual([account("a")]);
-  });
-
-  it("asked for during a failure leaves it too", async () => {
-    const { session, backend, answer } = await ready();
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    const refreshed = session.refreshAccounts();
-    await answer(1, account("a"), account("b"));
-    await refreshed;
-    expect(resolvePresentation(session.state())).toBe("failed");
-    expect(session.state().accounts).toEqual([account("a")]);
-  });
-
-  it.each(["suspending", "suspended", "starting"] as const)("that answers after %s changes nothing", async (phase) => {
-    const { session, backend, answer } = await ready();
-    const refreshed = session.refreshAccounts();
-    backend.setRuntimePhase(phase);
-    await answer(1, account("b"));
-    await refreshed;
-    expect(session.state().accounts).toEqual([account("a")]);
-    expect(session.state().activeAccountRef).toBe("a");
-  });
-
-  it("from before the background does not overwrite the accounts read on the return", async () => {
-    const { session, backend, answer } = await ready();
-    const refreshed = session.refreshAccounts();
-    for (const phase of ["suspended", "starting", "running"] as const) backend.setRuntimePhase(phase);
-    await answer(2, account("a"), account("b"));
-    await answer(1, account("old"));
-    await refreshed;
-    expect(session.state().accounts).toEqual([account("a"), account("b")]);
-  });
-
-  it("does not overwrite a newer refresh that answered first", async () => {
-    const { session, answer } = await ready();
-    const older = session.refreshAccounts();
-    const newer = session.refreshAccounts();
-    await answer(2, account("a"), account("b"));
-    await answer(1, account("old"));
-    await Promise.all([older, newer]);
-    expect(session.state().accounts).toEqual([account("a"), account("b")]);
-    expect(session.state().activeAccountRef).toBe("a");
-  });
-
-  it("asked for before the user's choice of an account does not undo it", async () => {
-    const { session, answer } = await ready();
-    // As an event's refresh while onboarding enters a new account, which the older list does not have yet.
-    const older = session.refreshAccounts();
-    session.setActiveAccount("new");
-    const newer = session.refreshAccounts();
-    await answer(1, account("a"));
-    expect(session.state().activeAccountRef).toBe("new");
-    await answer(2, account("a"), account("new"));
-    await Promise.all([older, newer]);
-    expect(session.state().activeAccountRef).toBe("new");
-    expect(session.state().accounts).toEqual([account("a"), account("new")]);
-  });
-
-  it("that answers after the stop changes nothing", async () => {
-    const { session, stop, answer } = await ready();
-    const refreshed = session.refreshAccounts();
-    stop();
-    await answer(1, account("b"));
-    await refreshed;
-    expect(session.state().activeAccountRef).toBe("a");
-  });
-
-  it("during the start does not end it, and is newer than the start's older answer", async () => {
-    const { load, answer } = held();
-    const { session } = open({ accounts: { load } });
-    await settle();
-    const refreshed = session.refreshAccounts();
-    await answer(1, account("new"));
-    await refreshed;
-    expect(resolvePresentation(session.state())).toBe("bootstrap");
-    await answer(0, account("old"));
-    expect(session.state().accounts).toEqual([account("new")]);
-    expect(session.state().activeAccountRef).toBe("new");
-    expect(resolvePresentation(session.state())).toBe("main");
-  });
-
-  it("during a retry does not end it", async () => {
-    const { session, backend, answer } = await ready();
-    backend.setRuntimePhase("failed", { code: "storageFull" });
-    await session.retry();
-    const refreshed = session.refreshAccounts();
-    await answer(2, account("a"), account("b"));
-    await refreshed;
-    expect(resolvePresentation(session.state())).toBe("failed");
-    await answer(1, account("a"));
-    expect(resolvePresentation(session.state())).toBe("main");
-    expect(session.state().accounts).toHaveLength(2);
+    expect(presentation(opened)).toBe("onboarding");
   });
 });
 
 describe("retry", () => {
-  async function failed(options: Partial<SessionOptions> = {}) {
-    const backend = createFakeBackend();
+  async function failed() {
+    const backend = withAccounts(item("a"));
     backend.setRuntimePhase("failed", { code: "storageFull" });
-    const opened = open(options, backend);
+    const opened = open(backend);
     await settle();
-    expect(resolvePresentation(opened.session.state())).toBe("failed");
+    expect(presentation(opened)).toBe("failed");
     return opened;
   }
 
   it("starts the runtime, with the failure on screen meanwhile", async () => {
-    const { session, backend } = await failed({ accounts: list(account("a")) });
+    const { session, backend } = await failed();
     const gate = backend.hold("startRuntime");
     const retry = session.retry();
+    await gate.reached;
     expect(session.state().phase).toEqual({ kind: "failed", error: { code: "storageFull" }, retrying: true });
     await session.retry();
     gate.release();
     await retry;
     await settle();
     expect(backend.calls("startRuntime")).toHaveLength(1);
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(session.state().presentation).toBe("main");
   });
 
   it("shows why it failed again, and can be pressed again", async () => {
@@ -548,40 +306,38 @@ describe("retry", () => {
     backend.failNextStart({ code: "keystoreUnavailable" });
     await session.retry();
     expect(session.state().phase).toEqual({ kind: "failed", error: { code: "keystoreUnavailable" }, retrying: false });
-    backend.refuse("startRuntime");
-    await session.retry();
-    expect(session.state().phase).toMatchObject({ kind: "failed", retrying: false });
     await session.retry();
     await settle();
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(session.state().presentation).toBe("main");
   });
 
   it("reads the accounts again when only they had failed", async () => {
-    const load = vi.fn(async () => [account("a")]);
-    load.mockRejectedValueOnce({ code: "Io" });
-    const { session } = open({ accounts: { load } });
+    const backend = withAccounts(item("a"));
+    backend.fail("listAccounts", { code: "Io", details: "" });
+    const opened = open(backend);
     await settle();
-    expect(resolvePresentation(session.state())).toBe("failed");
-    await session.retry();
+    expect(presentation(opened)).toBe("failed");
+    await opened.session.retry();
     await settle();
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(resolvePresentation(session.state())).toBe("main");
+    expect(backend.calls("listAccounts")).toHaveLength(2);
+    expect(presentation(opened)).toBe("main");
   });
 
   it("is the user's: a return to the foreground does not retry", async () => {
-    const load = vi.fn().mockRejectedValueOnce({ code: "Io" });
-    const { session, backend } = open({ accounts: { load } });
+    const backend = withAccounts(item("a"));
+    backend.fail("listAccounts", { code: "Io", details: "" });
+    const opened = open(backend);
     await settle();
     for (const phase of ["suspended", "starting", "running"] as const) backend.setRuntimePhase(phase);
     await settle();
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(resolvePresentation(session.state())).toBe("failed");
+    expect(backend.calls("listAccounts")).toHaveLength(1);
+    expect(presentation(opened)).toBe("failed");
   });
 
   it("does nothing when nothing failed", async () => {
-    const { session, backend } = open();
+    const opened = open();
     await settle();
-    await session.retry();
-    expect(backend.calls("startRuntime")).toEqual([]);
+    await opened.session.retry();
+    expect(opened.backend.calls("startRuntime")).toEqual([]);
   });
 });

@@ -7,38 +7,42 @@ import type { GroupsWithPerson, PersonProfile } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { type Loadable, useLoad } from "../../backend/hooks";
+import { followSubscription } from "../../backend/subscription";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
-import { profileAddress } from "./rules";
 
-/** What this device knows, at once, and then what the relays do. Fetching that fails changes nothing. */
-export function useProfile(memberRef: string): { state: Loadable<PersonProfile>; reload: () => void } {
-  const { commands } = useBackend();
-  const load = useCallback(() => unwrap(commands.personProfile(memberRef)), [commands, memberRef]);
-  const { state, reload } = useLoad(load);
-  const [fetched, setFetched] = useState<{ memberRef: string; profile: PersonProfile } | null>(null);
-  const known = state.status === "ready";
+/**
+ * What this device knows, at once, and then what the relays have: the core asks them (`openPerson`). Fetching that fails
+ * changes nothing; a reference that names nobody fails. Without one, it is loading.
+ */
+export function useProfile(memberRef: string | null): { state: Loadable<PersonProfile>; reload: () => void } {
+  const backend = useBackend();
+  const [attempt, setAttempt] = useState(0);
+  const key = JSON.stringify([memberRef, attempt]);
+  const [shown, setShown] = useState<{ key: string; state: Loadable<PersonProfile> }>();
   useEffect(() => {
-    if (!known) return;
-    let current = true;
-    commands.refreshProfile(memberRef).then(
-      (answer) => {
-        if (current && answer.status === "ok") setFetched({ memberRef, profile: answer.data });
-      },
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [commands, memberRef, known]);
-  if (known && fetched?.memberRef === memberRef) return { state: { status: "ready", data: fetched.profile }, reload };
-  return { state, reload };
+    if (memberRef === null) return;
+    const show = (person: PersonProfile) => setShown({ key, state: { status: "ready", data: person } });
+    return followSubscription<PersonProfile>(backend, (channel) => backend.commands.openPerson(memberRef, channel), {
+      onSnapshot: show,
+      onUpdate: show,
+      // What is shown stays; before anything is, the screen says why.
+      onError: (error) =>
+        setShown((before) =>
+          before?.key === key && before.state.status === "ready" ? before : { key, state: { status: "failed", error } },
+        ),
+    });
+  }, [backend, memberRef, key]);
+  const reload = useCallback(() => setAttempt((count) => count + 1), []);
+  return { state: shown?.key === key ? shown.state : { status: "loading" }, reload };
 }
 
-/** The address the profile declares, and whether its domain says the same. Earned for each key and address anew. */
-export function useDeclaredAddress(accountIdHex: string, declared: string | null | undefined) {
+/**
+ * The address the profile declares, as the core found it well-formed (`PersonProfile.address`), and whether its domain
+ * says the same. Earned for each key and address anew.
+ */
+export function useDeclaredAddress(accountIdHex: string, address: string | null) {
   const { commands } = useBackend();
-  const address = profileAddress(declared);
   const [verified, setVerified] = useState<string | null>(null);
   const key = `${accountIdHex}/${address ?? ""}`;
   useEffect(() => {

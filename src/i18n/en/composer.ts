@@ -31,7 +31,5 @@ export const composer = {
   "send-failed": "Send failed",
   "still-sending": "This message is still sending. Try again in a moment.",
   "too-long": "Message too long",
-  "too-long-kept": "Your message was kept in the failed bubble.",
   "too-long-restored": "Shorten your message, then send again.",
-  "waiting-for-pending": "Waiting for pending messages to resolve.",
 } as const;

@@ -28,7 +28,7 @@ export function problemToast(kind: NotificationProblemKind): { title: string; me
     case "markReadFailed":
       return { title: t("notifications.mark-read-failed"), message: t("notifications.open-chat-to-try-again") };
     case "replyTooLong":
-      return sizeNotice(t, true);
+      return sizeNotice(t);
   }
 }
 

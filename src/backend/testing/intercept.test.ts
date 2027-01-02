@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The intercept over a back end of the test's own: what it records, holds, refuses, fails and answers, and that a call
 // it lets through is the back end's.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Backend } from "../backend";
 import { interceptFromAddress, interceptParameters, intercepted } from "./intercept";
 
@@ -170,6 +170,11 @@ describe("what a page's address asks", () => {
     await new Promise((later) => setTimeout(later, 20));
     expect(answered).toBe(false);
     expect(held.host.calls("appInfo")).toHaveLength(1);
+    // A test lets it go.
+    held.host.gate("appInfo")?.release();
+    await vi.waitFor(() => expect(answered).toBe(true));
+    expect(held.host.gate("appInfo")).toBeDefined();
+    expect(held.host.gate("startRuntime")).toBeUndefined();
   });
 
   it("refuses a command or an error that there is not", () => {

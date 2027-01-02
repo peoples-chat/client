@@ -6,13 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import type { ChatDestination, CommandName, Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const person = fakePeople[1];
 const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
@@ -20,6 +18,9 @@ const chatOf = (accountIdHex: string) => seedChats(accountIdHex)[0]?.row.groupId
 
 /** 0.1.16 kept the lock's choices here; a launch with them there is a launch with the lock as they say. */
 const enabledKey = "marmot.appLock.enabled";
+
+/** The fake the app runs on, whose core remembers the active account. */
+let shown: FakeBackend;
 
 function open(
   phone: ReturnType<typeof fakePhone> | null,
@@ -29,11 +30,12 @@ function open(
   confirms: boolean | null = null,
 ) {
   const backend = createFakeBackend(overrides, { phone, computer });
+  shown = backend;
   backend.owner.confirms = confirms;
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-        <App accounts={backendAccounts(backend)} />
+      <SignUpProvider signUp={createSignUp({ backend })}>
+        <App />
       </SignUpProvider>
     </BackendProvider>,
   );
@@ -396,8 +398,8 @@ describe("a link that opened the app", () => {
       const gates = held.map((name) => backend.hold(name));
       render(
         <BackendProvider backend={backend}>
-          <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-            <App accounts={backendAccounts(backend)} />
+          <SignUpProvider signUp={createSignUp({ backend })}>
+            <App />
           </SignUpProvider>
         </BackendProvider>,
       );
@@ -493,14 +495,14 @@ describe("a link that opened the app", () => {
 
   it("to a chat of another account moves there", async () => {
     visit(`marmot://chat/${chatOf(id(2))}`, leads({ type: "open", accountRef: id(2) }));
-    await waitFor(() => expect(localStorage.getItem("marmot.activeAccountRef")).toBe(id(2)));
+    await waitFor(() => expect(shown.sessionChoice.choice.activeAccountRef).toBe(id(2)));
     expect(screen.queryByTestId("link-accounts")).toBeNull();
   });
 
   it("to a chat of several others asks in which", async () => {
     visit(`marmot://chat/${chatOf(id(2))}`, leads({ type: "choose", accountRefs: [id(1), id(2)] }));
     fireEvent.click(await screen.findByTestId(`link-account-${id(2)}`));
-    await waitFor(() => expect(localStorage.getItem("marmot.activeAccountRef")).toBe(id(2)));
+    await waitFor(() => expect(shown.sessionChoice.choice.activeAccountRef).toBe(id(2)));
     expect(screen.queryByTestId("link-accounts")).toBeNull();
   });
 
@@ -557,8 +559,8 @@ describe("an invite link that opened the app", () => {
     );
     render(
       <BackendProvider backend={backend}>
-        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-          <App accounts={backendAccounts(backend)} />
+        <SignUpProvider signUp={createSignUp({ backend })}>
+          <App />
         </SignUpProvider>
       </BackendProvider>,
     );
@@ -615,15 +617,16 @@ describe("an invite link that opened the app", () => {
     const { backend } = visit(inviteLink, { count: 0 });
     expect(await screen.findByTestId("invited-welcome")).toBeTruthy();
     expect(screen.queryByTestId("welcome")).toBeNull();
-    expect(JSON.parse(localStorage.getItem("onboarding.signUpDraft") ?? "{}").invite).toEqual({ npub: dani?.npub, token });
+    // The core's journal holds it.
+    expect(JSON.parse(backend.signUpJournal.text ?? "{}").invite).toEqual({ npub: dani?.npub, token });
     expect(backend.calls("startDirectConversation")).toEqual([]);
   });
 
   it("without a token, before there is a profile, leaves the ordinary Welcome", async () => {
-    visit(`https://on.peoples.chat/${dani?.npub}`, { count: 0 });
+    const { backend } = visit(`https://on.peoples.chat/${dani?.npub}`, { count: 0 });
     expect(await screen.findByTestId("welcome")).toBeTruthy();
     expect(screen.queryByTestId("invited-welcome")).toBeNull();
-    expect(localStorage.getItem("onboarding.signUpDraft")).toBeNull();
+    expect(backend.signUpJournal.text).toBeNull();
   });
 });
 

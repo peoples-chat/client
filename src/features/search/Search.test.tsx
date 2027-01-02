@@ -18,6 +18,7 @@ import { ConversationSearchBar, ConversationSearchButton } from "./ConversationS
 import { takeHandOff } from "./handOff";
 import { SharedMediaLibrary } from "./SharedMediaLibrary";
 import { useConversationSearch } from "./useConversationSearch";
+import { described } from "../../backend/fake/kinds";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const groupOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
@@ -170,9 +171,6 @@ describe("searching all messages", () => {
         <BackendProvider backend={backend}>
           <App
             screens={{ sections: { ...appScreens.sections, chats } }}
-            accounts={{
-              load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
-            }}
           />
         </BackendProvider>
       </StrictMode>,
@@ -309,19 +307,20 @@ describe("searching all messages", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 describe("the shared media library", () => {
   async function showLibrary(prepare: (backend: FakeBackend, group: string, scopeId: string) => unknown = () => {}) {
@@ -335,7 +334,6 @@ describe("the shared media library", () => {
           scopeId={scopeId}
           accountIdHex={self}
           groupIdHex={group}
-          group
           onGoToMessage={(id) => went.push(id)}
         />
       </BackendProvider>,
@@ -361,7 +359,7 @@ describe("the shared media library", () => {
   it("opens a picture that is there in the viewer, over the pictures and films of the library", async () => {
     const ids: Record<string, string> = {};
     await showLibrary(async (backend, group, scopeId) => {
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
       ids.picture = attach(backend, group, "image/png", "photo.png");
       ids.video = attach(backend, group, "video/mp4", "walk.mp4");
@@ -386,7 +384,7 @@ describe("the shared media library", () => {
     async function openPicture(sender?: string) {
       const ids: Record<string, string> = {};
       const shown = await showLibrary(async (backend, group, scopeId) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
         ids.picture = backend.receiveEvent(group, {
           timeline: {
@@ -459,7 +457,7 @@ describe("the shared media library", () => {
   it("shows the pictures by month, voice messages and files that lead to their message", async () => {
     const ids: Record<string, string> = {};
     const { went } = await showLibrary(async (backend, group, scopeId) => {
-      await unwrap(backend.commands.setMediaConnectivity(true));
+      await backend.commands.networkChanged(true);
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
       ids.picture = attach(backend, group, "image/png", "photo.png");
       ids.voice = attach(backend, group, "audio/ogg", "note.ogg");
@@ -516,7 +514,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend } = await showLibrary(async (backend, group) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         ids.picture = attach(backend, group, "image/png", "photo.png");
       });
       const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
@@ -534,7 +532,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend, scopeId } = await showLibrary(async (backend, group, scopeId) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
         ids.picture = attach(backend, group, "image/png", "photo.png");
       });
@@ -553,7 +551,7 @@ describe("the shared media library", () => {
       const show = observeTiles();
       const ids: Record<string, string> = {};
       const { backend } = await showLibrary(async (backend, group) => {
-        await unwrap(backend.commands.setMediaConnectivity(true));
+        await backend.commands.networkChanged(true);
         ids.picture = attach(backend, group, "image/png", "huge.png");
         const real = backend.commands.attachmentLocalAssets.bind(backend.commands);
         vi.spyOn(backend.commands, "attachmentLocalAssets").mockImplementation(async (...args) => {
@@ -603,7 +601,7 @@ describe("the shared media library", () => {
   });
 
   it("says that the links could not be read, and reads them again", async () => {
-    await showLibrary((backend) => backend.fail("timelineMessages", { code: "AccountWorkerBusy" }));
+    await showLibrary((backend) => backend.fail("sharedLinks", { code: "AccountWorkerBusy" }));
     segment("Links");
     const failed = await screen.findByTestId("shared-media-failed");
     expect(failed.textContent).toContain("Couldn't load links.");

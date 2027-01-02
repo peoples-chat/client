@@ -5,14 +5,25 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use cgka_traits::app_event::MARMOT_APP_EVENT_KIND_CHAT;
 use marmot_app::{self as app, conversation_presentation as presentation};
+use pc_media::kinds::MediaAttachmentKind;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
+    Delivery,
+    actions::{Deletion, actions_of},
     cache::ConversionCache,
+    messages::retry::Retries,
+    mutations::{
+        pending::PendingActions,
+        press::{ReactionPress, press},
+    },
+    outgoing::{Awaiting, Outgoing, OutgoingRow},
+    polls::clock::PollClock,
     timeline::{TimelineMessageRecord, count},
     withheld::Withheld,
 };
@@ -130,6 +141,8 @@ pub struct ConversationCapabilities {
     pub can_cancel_leave: bool,
     pub can_enable_disbanding: bool,
     pub can_disband: bool,
+    /// An admin of a group, not of a chat of two, deletes others' chat messages for everyone (`Deletion::Moderated`).
+    pub can_moderate: bool,
 }
 redact!(ConversationCapabilities);
 
@@ -147,6 +160,7 @@ impl From<presentation::ConversationCapabilities> for ConversationCapabilities {
             can_cancel_leave: value.can_cancel_leave,
             can_enable_disbanding: value.can_enable_disbanding,
             can_disband: value.can_disband,
+            can_moderate: false,
         }
     }
 }
@@ -164,24 +178,109 @@ pub struct ConversationHeader {
     pub disbanding: bool,
     pub unrecoverable: bool,
     pub capabilities: ConversationCapabilities,
+    /// Whether something can be written here, and why not.
+    pub composer: Composer,
     pub avatar_asset: Option<AvatarAsset>,
 }
 redact!(ConversationHeader);
 
-impl From<presentation::ConversationHeader> for ConversationHeader {
-    fn from(value: presentation::ConversationHeader) -> Self {
-        Self {
-            selected: value.selected.into(),
-            member_count: value.member_count.map(count),
-            archived: value.archived,
-            epoch: value.epoch.map(U64Text),
-            lifecycle: lifecycle(value.lifecycle),
-            disbanding: value.disbanding,
-            unrecoverable: value.unrecoverable,
-            capabilities: value.capabilities.into(),
-            avatar_asset: value.avatar_asset.map(Into::into),
-        }
+/// Whether something can be written in a chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Composer {
+    Open,
+    /// An invitation, which is accepted or declined before anything can be written.
+    Invitation,
+    /// Not yet: MDK does not have the group's live state, or the group is busy.
+    GettingReady,
+    /// Nothing can be written here; the composer gives way to why.
+    Closed {
+        reason: ComposerClosed,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ComposerClosed {
+    /// The group ended.
+    Ended,
+    /// An admin is ending it.
+    Ending,
+    /// The account asked to leave.
+    Leaving,
+    /// This device's copy is frozen until it joins again.
+    RejoinRequired,
+    Left,
+    /// Removed, or the group is gone from this device.
+    Inactive,
+}
+
+/// What MDK says of a chat, with whether it is an invitation not answered yet (`pending_confirmation`).
+fn header(
+    value: presentation::ConversationHeader,
+    pending_confirmation: bool,
+) -> ConversationHeader {
+    let mut capabilities: ConversationCapabilities = value.capabilities.into();
+    // A chat of two has the other person (MDK's `presentation_peer`); every other chat is a group's.
+    capabilities.can_moderate = capabilities.is_self_admin && value.selected.peer_id.is_none();
+    let lifecycle = lifecycle(value.lifecycle);
+    let composer = composer(
+        &capabilities,
+        pending_confirmation,
+        value.epoch.is_some(),
+        lifecycle,
+        value.disbanding,
+        value.unrecoverable,
+    );
+    ConversationHeader {
+        selected: value.selected.into(),
+        member_count: value.member_count.map(count),
+        archived: value.archived,
+        epoch: value.epoch.map(U64Text),
+        lifecycle,
+        disbanding: value.disbanding,
+        unrecoverable: value.unrecoverable,
+        capabilities,
+        composer,
+        avatar_asset: value.avatar_asset.map(Into::into),
     }
+}
+
+/// White Noise: `ConversationViewModel.canSendMessages` and `inactiveGroupMessage` (whitenoise-ios).
+fn composer(
+    capabilities: &ConversationCapabilities,
+    pending_confirmation: bool,
+    live: bool,
+    lifecycle: GroupLifecycleState,
+    disbanding: bool,
+    unrecoverable: bool,
+) -> Composer {
+    use ConversationParticipation as P;
+    let participation = capabilities.participation;
+    if pending_confirmation || participation == P::PendingInvitation {
+        return Composer::Invitation;
+    }
+    if capabilities.can_send {
+        return Composer::Open;
+    }
+    // Without the live state the lifecycle says nothing.
+    let reason =
+        if participation == P::Disbanded || (live && lifecycle == GroupLifecycleState::Disbanded) {
+            ComposerClosed::Ended
+        } else if disbanding {
+            ComposerClosed::Ending
+        } else if participation == P::Leaving {
+            ComposerClosed::Leaving
+        } else if unrecoverable {
+            ComposerClosed::RejoinRequired
+        } else if participation == P::Left {
+            ComposerClosed::Left
+        } else if participation == P::Active {
+            return Composer::GettingReady;
+        } else {
+            ComposerClosed::Inactive
+        };
+    Composer::Closed { reason }
 }
 
 pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleState {
@@ -202,18 +301,24 @@ pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleSta
 #[serde(rename_all = "camelCase")]
 pub struct ConversationIdentity {
     pub account_id_hex: String,
+    /// The name to show them under: what the account calls them, else MDK's (their profile's, this device's label for
+    /// one of its accounts, or a made-up name).
     pub display_name: String,
+    /// What the account calls them, which goes before what anybody else says of them.
+    pub nickname: Option<String>,
     pub avatar: SelectedAvatar,
     pub has_cached_profile: bool,
     pub avatar_asset: Option<AvatarAsset>,
 }
 redact!(ConversationIdentity);
 
-impl From<presentation::ConversationIdentity> for ConversationIdentity {
-    fn from(value: presentation::ConversationIdentity) -> Self {
+impl ConversationIdentity {
+    /// MDK's identity, as the account calls them (`nickname`).
+    pub fn named(value: presentation::ConversationIdentity, nickname: Option<String>) -> Self {
         Self {
             account_id_hex: value.account_id_hex,
-            display_name: value.display_name,
+            display_name: nickname.clone().unwrap_or(value.display_name),
+            nickname,
             avatar: value.avatar.into(),
             has_cached_profile: value.has_cached_profile,
             avatar_asset: value.avatar_asset.map(Into::into),
@@ -240,6 +345,8 @@ pub struct ConversationReaction {
     pub viewer_reacted: bool,
     /// The first reaction with this emoji, which has the picture of a custom one.
     pub reaction_message_id_hex: Option<String>,
+    /// What a press on it under the bubble does (`conversation/mutations/press.rs`).
+    pub press: ReactionPress,
 }
 redact!(ConversationReaction);
 
@@ -255,18 +362,22 @@ redact!(ConversationReactions);
 
 impl From<presentation::ConversationReactions> for ConversationReactions {
     fn from(value: presentation::ConversationReactions) -> Self {
+        let presses: Vec<ReactionPress> =
+            value.items.iter().map(|item| press(item, &value)).collect();
         Self {
             total_count: saturating_u32(value.total_count),
             total_kinds: saturating_u32(value.total_kinds),
             items: value
                 .items
                 .into_iter()
-                .map(|item| ConversationReaction {
+                .zip(presses)
+                .map(|(item, press)| ConversationReaction {
                     emoji: item.emoji,
                     count: saturating_u32(item.count),
                     reactors: item.reactors,
                     viewer_reacted: item.viewer_reacted,
                     reaction_message_id_hex: item.reaction_message_id_hex,
+                    press,
                 })
                 .collect(),
             omitted_kinds: saturating_u32(value.omitted_kinds),
@@ -311,7 +422,7 @@ impl From<presentation::ConversationMessageReferences> for ConversationMessageRe
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationOpenReadState {
     pub initialized: bool,
@@ -352,12 +463,15 @@ pub struct SelectedMessageDraftAttachment {
     pub waveform_samples: Vec<f64>,
     /// Its bytes are a file in MDK's media store.
     pub file_backed: bool,
+    /// What it is, by its type and its name.
+    pub kind: MediaAttachmentKind,
 }
 redact!(SelectedMessageDraftAttachment);
 
 impl From<app::SelectedMessageDraftAttachment> for SelectedMessageDraftAttachment {
     fn from(value: app::SelectedMessageDraftAttachment) -> Self {
         Self {
+            kind: MediaAttachmentKind::classify(&value.media_type, Some(&value.file_name)),
             id: value.id,
             file_name: value.file_name,
             media_type: value.media_type,
@@ -454,7 +568,8 @@ impl From<app::ConversationOpenAnchorOutcome> for ConversationAnchorOutcome {
 }
 
 /// The message with what it refers to.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationMessage {
     pub timeline: TimelineMessageRecord,
     pub references: ConversationMessageReferences,
@@ -463,6 +578,18 @@ pub struct ConversationMessage {
     pub radio: Option<MessageRadio>,
     /// The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out.
     pub call: Option<CallLine>,
+    /// How many answers in its thread the window has. Counted from what is loaded, so it is too few while answers are
+    /// not; a deleted answer stays in the thread and is not counted.
+    pub replies: u32,
+    /// It answers a message the window has in a thread, so it is shown in that thread and not in the conversation. One
+    /// whose parent is not loaded is shown where it is, as the reply it also is.
+    pub threaded: bool,
+    /// The row is a media message of the account's on its way (`conversation/outgoing.rs`), until MDK's own row with
+    /// its token takes its place: what only such a row has.
+    pub outgoing: Option<OutgoingRow>,
+    /// Its place in MDK's order, as text that sorts as the rows do, also those of other windows of the chat. Compare it;
+    /// do not read it.
+    pub order_key: String,
 }
 redact!(ConversationMessage);
 
@@ -489,34 +616,70 @@ pub struct ConversationWindowUpdate {
     pub anchor: ConversationAnchorOutcome,
     pub has_more_before: bool,
     pub has_more_after: bool,
+    /// A page timed out and may still come: no other is asked for until this is false again.
+    pub awaiting_page: bool,
+    /// The window was opened for a message that is gone, and is at the latest ones instead.
+    pub target_gone: bool,
 }
 redact!(ConversationWindowUpdate);
 
-/// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, and whether the
-/// quote it has is of somebody blocked, and is left out.
+/// What a row is shown with, beside its timeline record: its references, its radio fields, its call line, whether the
+/// quote it has is of somebody blocked, and is left out, its place in the threads (`replies`, `threaded`), and whether
+/// its poll closed since MDK read it, what it has as a message on its way, and the account's vote on its way.
 type Shown = (
     presentation::ConversationMessageReferences,
     Option<MessageRadio>,
     Option<CallLine>,
     bool,
+    (u32, bool),
+    bool,
+    Option<OutgoingRow>,
+    Option<Delivery>,
+    Option<Vec<String>>,
 );
+
+/// Where a row of a window comes from: MDK's page or the radio, in their order, then the messages on their way.
+#[derive(Clone, Copy)]
+enum Placed {
+    Slot(Slot),
+    Outgoing(usize),
+}
+
+/// What the account has on its way, as a window lays it over MDK's rows.
+#[derive(Default)]
+pub struct OnItsWay {
+    /// Its media messages, at the end of a window that has the newest rows, in the order they were sent in, until MDK has
+    /// a row with their token.
+    pub outgoing: Vec<Outgoing>,
+    /// A row of MDK's that is tried again shows as these have it.
+    pub retries: Arc<Retries>,
+    /// And its edits, deletions and reactions as these have them.
+    pub pending: Arc<PendingActions>,
+}
 
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ConversationDiff {
     cache: ConversionCache,
     references: HashMap<String, Shown>,
-    identities: BTreeMap<String, presentation::ConversationIdentity>,
+    identities: BTreeMap<String, ConversationIdentity>,
     drafts: DraftRevisions,
     /// MDK's rows around each radio row of the last update.
     neighbors: HashMap<String, Neighbors>,
+    polls: PollClock,
+    /// The account that reads the window: its messages on their way are its own.
+    own: String,
+    /// The messages on their way it showed, until it has MDK's rows of them.
+    awaiting: Awaiting,
 }
 
 impl ConversationDiff {
-    /// `drafts` gets the revisions of the drafts this sends.
-    pub fn new(drafts: DraftRevisions) -> Self {
+    /// `drafts` gets the revisions of the drafts this sends. `own` is the account that reads the window.
+    pub fn new(drafts: DraftRevisions, own: String) -> Self {
         Self {
             drafts,
+            cache: ConversionCache::for_account(Some(own.clone())),
+            own,
             ..Self::default()
         }
     }
@@ -525,19 +688,33 @@ impl ConversationDiff {
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
     ) -> ConversationWindowUpdate {
-        self.update_with(snapshot, &ChatOverlay::default(), &Withheld::default())
+        self.update_with(
+            snapshot,
+            &ChatOverlay::default(),
+            &Withheld::default(),
+            &BTreeMap::new(),
+            &OnItsWay::default(),
+        )
     }
 
     /// MDK's rows of the chat with the radio's laid over them (`radio`): a received radio message MDK doesn't have yet
     /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
     /// passes it. What the account does not see (`withheld`) is left out: a message it deleted for itself, and those of
-    /// the people it blocked, whose words an answer to them does not quote either.
+    /// the people it blocked, whose words an answer to them does not quote either. People are named by what the account
+    /// calls them first (`names`, by their id in lowercase). What the account has on its way shows as `OnItsWay` says.
     pub fn update_with(
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
         radio: &ChatOverlay,
         withheld: &Withheld,
+        names: &BTreeMap<String, String>,
+        mine: &OnItsWay,
     ) -> ConversationWindowUpdate {
+        let OnItsWay {
+            outgoing,
+            retries,
+            pending,
+        } = mine;
         let kept;
         let radio = if radio
             .rows
@@ -600,6 +777,8 @@ impl ConversationDiff {
             .map(|&index| page.messages[index].message_id_hex.as_str())
             .collect();
         self.neighbors = neighbors(&slots, &ids, &radio.rows);
+        let replies = replies(visible.iter().map(|&index| &page.messages[index]));
+        let loaded: HashSet<&str> = ids.iter().copied().collect();
         let identities = snapshot.presentation.identities;
         let mut native_references: Vec<Option<presentation::ConversationMessageReferences>> =
             snapshot
@@ -611,26 +790,69 @@ impl ConversationDiff {
         let mut before = std::mem::take(&mut self.references);
         let mut order = Vec::with_capacity(slots.len());
         let mut upserts = Vec::new();
+        let mut polls = Vec::new();
         let mut native_index = HashMap::with_capacity(page.messages.len());
-        for slot in &slots {
-            let (row, trusted, references, call) = match *slot {
-                Slot::Native(position) => {
+        let claimed: HashSet<&str> = page
+            .messages
+            .iter()
+            .filter_map(|message| message.client_token.as_deref())
+            .collect();
+        let on_the_way = self
+            .awaiting
+            .shown(outgoing, &claimed, !page.has_more_after)
+            .into_iter()
+            .map(Placed::Outgoing);
+        let placed: Vec<Placed> = slots
+            .iter()
+            .copied()
+            .map(Placed::Slot)
+            .chain(on_the_way)
+            .collect();
+        let by_id: HashMap<&str, &app::TimelineMessageRecord> = visible
+            .iter()
+            .map(|&index| {
+                (
+                    page.messages[index].message_id_hex.as_str(),
+                    &page.messages[index],
+                )
+            })
+            .collect();
+        for placed in placed {
+            let mut on_its_way = None;
+            let mut vote = None;
+            let (row, trusted, references, call) = match placed {
+                Placed::Outgoing(index) => {
+                    let item = &outgoing[index];
+                    let target = item
+                        .media
+                        .reply_to_message_id_hex
+                        .as_deref()
+                        .and_then(|id| by_id.get(id).copied());
+                    let Some(row) = item.record(&self.own, target) else {
+                        continue;
+                    };
+                    let references = item.references(&self.own, target, &identities);
+                    on_its_way = Some(item.row());
+                    (Cow::Owned(row), false, references, None)
+                }
+                Placed::Slot(Slot::Native(position)) => {
                     let index = visible[position];
                     native_index.insert(index, order.len());
-                    let Some(references) = native_references.get_mut(index).and_then(Option::take)
+                    let Some(mut references) =
+                        native_references.get_mut(index).and_then(Option::take)
                     else {
                         continue;
                     };
                     let trusted = snapshot.page.authenticated_system_content(index).is_some();
                     let call = call_lines.remove(&index);
-                    (
-                        Cow::Borrowed(&page.messages[index]),
-                        trusted,
-                        references,
-                        call,
-                    )
+                    // What the account did and the row does not show yet (conversation/mutations/pending.rs).
+                    let row = pending
+                        .applied(&page.messages[index], &mut references, &self.own)
+                        .map_or(Cow::Borrowed(&page.messages[index]), Cow::Owned);
+                    vote = pending.vote_of(&row.message_id_hex);
+                    (row, trusted, references, call)
                 }
-                Slot::Radio(index) => {
+                Placed::Slot(Slot::Radio(index)) => {
                     let radio_row = &radio.rows[index];
                     let Some(row) = radio_record(radio_row) else {
                         continue;
@@ -649,28 +871,79 @@ impl ConversationDiff {
                 .reply_preview
                 .as_ref()
                 .is_some_and(|quote| withheld.blocks(&quote.sender));
-            let shown = (references, mark, call, unquoted);
+            let threaded = row
+                .thread
+                .as_ref()
+                .is_some_and(|thread| loaded.contains(thread.parent_message_id_hex.as_str()));
+            let thread = (replies.get(id.as_str()).copied().unwrap_or(0), threaded);
+            let closed = timeline
+                .poll
+                .as_ref()
+                .is_some_and(|poll| self.polls.closed(poll));
+            if !closed && let Some(poll) = &timeline.poll {
+                polls.push(poll.clone());
+            }
+            // A row of MDK's that is tried again shows as the retry has it (conversation/messages/retry.rs).
+            let retried = on_its_way
+                .is_none()
+                .then(|| retries.shown(&id, timeline.delivery))
+                .flatten();
+            // A poll that closed takes no vote.
+            let vote = vote.filter(|_| !closed);
+            let shown = (
+                references, mark, call, unquoted, thread, closed, on_its_way, retried, vote,
+            );
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 let mut timeline = timeline.clone();
                 if unquoted {
                     timeline.reply_preview = None;
                 }
+                if let Some(poll) = timeline.poll.as_mut().filter(|_| closed) {
+                    poll.open = false;
+                    timeline.actions.vote = false;
+                }
+                if let Some(poll) = timeline.poll.as_mut() {
+                    poll.pending_selection.clone_from(&shown.8);
+                }
+                if let Some(outgoing) = &shown.6 {
+                    timeline.media = outgoing.media();
+                }
+                if let Some(delivery) = shown.7 {
+                    timeline.delivery = delivery;
+                    timeline.actions = actions_of(&timeline);
+                    // What is tried again has left this device: it is no longer discarded unseen.
+                    if timeline.actions.delete == Deletion::Discard {
+                        timeline.actions.delete = Deletion::Own;
+                    }
+                }
                 upserts.push(ConversationMessage {
+                    order_key: super::read_marker::OrderKey::of(&timeline).text(),
                     timeline,
                     references: shown.0.clone().into(),
                     radio: shown.1.clone(),
                     call: shown.2.clone(),
+                    replies: thread.0,
+                    threaded: thread.1,
+                    outgoing: shown.6.clone(),
                 });
             }
             order.push(id.clone());
             self.references.insert(id, shown);
         }
+        self.polls.set_next(&polls);
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();
         self.cache
             .retain(&order.iter().map(String::as_str).collect::<HashSet<_>>());
 
+        let identities: BTreeMap<String, ConversationIdentity> = identities
+            .into_iter()
+            .map(|(id, identity)| {
+                let nickname = names.get(&id.to_lowercase()).cloned();
+                (id, ConversationIdentity::named(identity, nickname))
+            })
+            .collect();
         let identities_removed = self
             .identities
             .keys()
@@ -680,7 +953,7 @@ impl ConversationDiff {
         let identity_upserts = identities
             .iter()
             .filter(|(id, identity)| self.identities.get(*id) != Some(*identity))
-            .map(|(_, identity)| identity.clone().into())
+            .map(|(_, identity)| identity.clone())
             .collect();
         self.identities = identities;
 
@@ -710,7 +983,7 @@ impl ConversationDiff {
 
         ConversationWindowUpdate {
             revision: snapshot.revision.into(),
-            header: snapshot.presentation.header.into(),
+            header: header(snapshot.presentation.header, snapshot.pending_confirmation),
             order,
             upserts,
             removed,
@@ -722,6 +995,8 @@ impl ConversationDiff {
             anchor,
             has_more_before: page.has_more_before,
             has_more_after: page.has_more_after,
+            awaiting_page: false,
+            target_gone: false,
         }
     }
 
@@ -729,6 +1004,34 @@ impl ConversationDiff {
     pub fn neighbors(&self) -> &HashMap<String, Neighbors> {
         &self.neighbors
     }
+
+    /// When the polls it shows close. The window's source follows it, to be converted again then.
+    pub fn polls(&self) -> &PollClock {
+        &self.polls
+    }
+
+    /// Reads its polls against `clock`.
+    #[must_use]
+    pub fn with_clock(mut self, clock: PollClock) -> Self {
+        self.polls = clock;
+        self
+    }
+}
+
+/// How many answers each message has in its thread, by its id, of `rows`. A deleted answer, another's or one's own,
+/// stays in the thread and is not counted: threads.odin leaves the loop for a deleted record before it counts.
+fn replies<'a>(
+    rows: impl Iterator<Item = &'a app::TimelineMessageRecord>,
+) -> HashMap<&'a str, u32> {
+    let mut counts = HashMap::new();
+    for row in rows.filter(|row| !row.deleted) {
+        if let Some(thread) = &row.thread {
+            *counts
+                .entry(thread.parent_message_id_hex.as_str())
+                .or_insert(0) += 1;
+        }
+    }
+    counts
 }
 
 /// A received radio message as a row of MDK's: a plain text (kind 9) without tags, at its sender's time, that no relay
@@ -783,6 +1086,8 @@ fn radio_references(
 pub struct ConversationCommands {
     pub window: app::ConversationWindowHandle,
     pub generation: String,
+    /// What the reader asks of it, one at a time.
+    pub navigator: std::sync::Arc<super::navigation::Navigator>,
     /// The radio rows laid over the window, if any.
     pub radio: Option<RadioOverlay>,
 }
@@ -796,18 +1101,12 @@ impl ConversationCommands {
         }
     }
 
-    /// The revision in MDK's form. One of another window is refused.
-    pub fn revision(
-        &self,
-        revision: ConversationWindowRevision,
-    ) -> Result<app::ConversationWindowRevision, CommandError> {
-        if revision.generation != self.generation {
-            return Err(CommandError::ConversationWindowWrongGeneration);
+    /// The revision of this window with `sequence`, in MDK's form.
+    pub fn revision(&self, sequence: u64) -> app::ConversationWindowRevision {
+        app::ConversationWindowRevision {
+            generation: self.generation.clone(),
+            sequence,
         }
-        Ok(app::ConversationWindowRevision {
-            generation: revision.generation,
-            sequence: revision.sequence.0,
-        })
     }
 }
 

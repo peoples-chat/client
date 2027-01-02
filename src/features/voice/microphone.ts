@@ -2,7 +2,6 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/VoiceRecordingMicrophone.swift (asking for the
 // microphone, starting a take, its meter and its clock) and VoiceAudioSession.swift (letting go of the microphone afterwards)
 // The web view's microphone: `getUserMedia` and `MediaRecorder`, with an analyser for the level.
-import { sendQuality, voiceBitrate } from "../media/quality";
 import { audioFormatOf, describeAudioFormat, preferredTypes } from "./format";
 import { decibelsOf } from "./rules";
 import { type Microphone, RecordingFailure, type Take } from "./recorder";
@@ -26,7 +25,7 @@ const isDenied = (error: unknown) =>
   error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
 
 export const webMicrophone: Microphone = {
-  async start(): Promise<Take> {
+  async start(bitsPerSecond: number | null): Promise<Take> {
     const type = recordingType();
     if (type === null || !navigator.mediaDevices?.getUserMedia) throw new RecordingFailure("startFailed");
     let stream: MediaStream;
@@ -38,8 +37,8 @@ export const webMicrophone: Microphone = {
     const release = () => stream.getTracks().forEach((track) => track.stop());
     let recorder: MediaRecorder;
     try {
-      // At the bitrate of the Sent Media Quality, as White Noise records (`MediaQuality.audioBitrateBps`).
-      recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: voiceBitrate(sendQuality()) });
+      // At the bitrate of the Sent Media Quality, as White Noise records (`MediaQuality.audioBitrateBps`): the core says it.
+      recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), ...(bitsPerSecond && { audioBitsPerSecond: bitsPerSecond }) });
     } catch {
       release();
       throw new RecordingFailure("startFailed");

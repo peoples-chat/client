@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
 import { appScreens } from "../../../app/screens";
-import type { Account } from "../../../app/session";
 import type { CallLogEntry, Commands } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
@@ -15,7 +14,6 @@ import { callsEnabled, setCallsEnabled } from "../enabled";
 
 const [alice, ana] = fakePeople;
 if (!alice || !ana) throw new Error("the fake knows nobody");
-const account: Account = { accountRef: alice.accountIdHex, accountIdHex: alice.accountIdHex, displayName: "Alice", signedOut: false };
 /** The fake's first chat is the group "Weekend trip", its second the direct chat with Ana. */
 const GROUP = (1).toString(16).padStart(32, "0");
 const DIRECT = (2).toString(16).padStart(32, "0");
@@ -48,7 +46,7 @@ async function show(width: number, entries: CallLogEntry[] = log(), overrides: P
   backend.calling.log(entries);
   render(
     <BackendProvider backend={backend}>
-      <App screens={appScreens} accounts={{ load: async () => [account] }} />
+      <App screens={appScreens} />
     </BackendProvider>,
   );
   await screen.findByTestId("shell");
@@ -187,7 +185,7 @@ describe("the call log (1.7.1)", () => {
     without.calling.log(log());
     render(
       <BackendProvider backend={without}>
-        <App screens={appScreens} accounts={{ load: async () => [account] }} />
+        <App screens={appScreens} />
       </BackendProvider>,
     );
     fireEvent.click(await screen.findByTestId("rail-calls"));
@@ -301,7 +299,7 @@ describe("New call", () => {
     await waitFor(() => expect(backend.calls("startCall")).toHaveLength(1));
     expect(backend.calls("startDirectConversation")).toHaveLength(1);
     // A chat this creates begins with the device's default timer, which is off at first (#1055).
-    expect(backend.calls("startDirectConversation")[0]?.[2]).toBe(0);
+    expect(backend.calls("startDirectConversation")[0]?.[2]).toBeNull();
     expect(backend.calls("startCall")[0]?.slice(1)).toEqual([DIRECT, false]);
     await waitFor(() => expect(screen.queryByTestId("new-call-sheet")).toBeNull());
     expect(await screen.findByTestId("call-voice")).toBeTruthy();
@@ -323,14 +321,15 @@ describe("New call", () => {
     expect(backend.calls("openUserSearch")).toEqual([]);
   });
 
-  it("gives a chat it creates the device's default timer (m-privacy, #1055)", async () => {
+  // The core gives a chat it creates the device's default timer (api/groups.rs, `start_direct_conversation`).
+  it("leaves the time of a chat it creates to the core (m-privacy, #1055)", async () => {
     setDefaultTimerSeconds(3600);
     const backend = await show(390);
     fireEvent.click(await screen.findByTestId("new-call"));
     const sheet = await screen.findByTestId("new-call-sheet");
     fireEvent.click(await within(sheet).findByTestId(`person-${ana.accountIdHex}`));
     await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
-    expect(backend.calls("startDirectConversation")[0]?.[2]).toBe(3600);
+    expect(backend.calls("startDirectConversation")[0]?.[2]).toBeNull();
   });
 
   it("stays open when the call is refused, and says why", async () => {

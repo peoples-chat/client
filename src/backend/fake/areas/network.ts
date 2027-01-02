@@ -32,9 +32,16 @@ function classify(endpoint: string): RelayEndpointClassification {
 /** As `endpoints` in core/crates/marmot/src/ids.rs. */
 const endpoints = (relays: string[]) => [...new Set(relays.map((relay) => relay.trim()).filter((relay) => relay !== ""))];
 
+/** `LOSS_GRACE` in core/crates/domain/src/network/online.rs. */
+const LOSS_GRACE_MS = 3000;
+
 export const network = ((context: FakeContext) => {
-  const { network: state, runtime, subscriptions } = context;
+  const { emit, network: state, runtime, subscriptions } = context;
   const { inScope } = scopedCommands(context);
+  /** As network/online.rs: slow to say that the network is gone, quick to say that it is back. */
+  let said: boolean | null = null;
+  let offline = false;
+  let losses = 0;
 
   // The fake's rule: a list with no relays is one the account has not published.
   const listsOf = (accountIdHex: string): AccountRelayLists => ({
@@ -60,8 +67,28 @@ export const network = ((context: FakeContext) => {
   }
 
   return {
-    // The fake has no outbound queue and nothing to catch up; the call is recorded.
-    connectivityRestored: async () => {},
+    // The fake has no outbound queue and nothing to catch up on the network's return.
+    async networkChanged(online: boolean) {
+      context.networkHears.online?.(online);
+      const before = said;
+      said = online;
+      if (online) {
+        losses += 1;
+        if (offline) {
+          offline = false;
+          emit("offlineChanged", { offline });
+        }
+      } else if (before !== false) {
+        losses += 1;
+        const loss = losses;
+        setTimeout(() => {
+          if (loss !== losses || offline) return;
+          offline = true;
+          emit("offlineChanged", { offline });
+        }, LOSS_GRACE_MS);
+      }
+    },
+    offline: async () => offline,
     retiredRelayHosts: async () => [retiredHost],
     classifyRelayEndpoints: async (asked: string[]) => onDevice(() => asked.map(classify)),
 

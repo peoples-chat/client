@@ -10,7 +10,7 @@ use tauri_specta::Event;
 use pc_domain::{
     chats::{groups, invites},
     conversation::mutations,
-    identity::{accounts, devices, linking},
+    identity::{accounts, backup, devices, linking},
     media,
     ports::{CoreEvent, EventSink},
     updates,
@@ -63,6 +63,7 @@ named! {
     groups::lifecycle::events::GroupNoticeRaised => "group-notice-raised",
     groups::lifecycle::events::GroupStateUpdated => "group-state-updated",
     invites::InviteJoined => "invite-joined",
+    backup::ProfileBackupChanged => "profile-backup-changed",
     linking::device::CodeLinkChanged => "code-link-changed",
     media::read::AttachmentPermissionChanged => "attachment-permission-changed",
     accounts::AccountsChanged => "accounts-changed",
@@ -79,10 +80,12 @@ named! {
     pc_domain::notify::local::NotificationProblem => "notification-problem",
     pc_domain::calls::system::CallAudioChanged => "call-audio-changed",
     pc_domain::session::app::RuntimeStateChanged => "runtime-state-changed",
+    pc_domain::session::root::RootChanged => "root-changed",
     pc_domain::session::app::AppFocusChanged => "app-focus-changed",
     pc_domain::session::app::ScenePhaseChanged => "scene-phase-changed",
     pc_domain::session::lock::AppLockChanged => "app-lock-changed",
     pc_domain::session::app::LinkOpened => "link-opened",
+    pc_domain::network::online::OfflineChanged => "offline-changed",
 }
 
 /// Tells the front end what an area has to tell. The only failure is a window that is closing, which needs no event.
@@ -109,6 +112,7 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::GroupNoticeRaised(payload) => tell(app, payload),
             CoreEvent::GroupStateUpdated(payload) => tell(app, payload),
             CoreEvent::InviteJoined(payload) => tell(app, payload),
+            CoreEvent::ProfileBackupChanged(payload) => tell(app, payload),
             CoreEvent::MessagesExpired(payload) => tell(app, payload),
             CoreEvent::AttachmentPermissionChanged(payload) => tell(app, payload),
             CoreEvent::UpdateStatusChanged(payload) => tell(app, payload),
@@ -126,10 +130,12 @@ impl<R: Runtime> EventSink for Front<R> {
             CoreEvent::NotificationProblem(payload) => tell(app, payload),
             CoreEvent::CallAudioChanged(payload) => tell(app, payload),
             CoreEvent::RuntimeStateChanged(payload) => tell(app, payload),
+            CoreEvent::RootChanged(payload) => tell(app, *payload),
             CoreEvent::AppFocusChanged(payload) => tell(app, payload),
             CoreEvent::ScenePhaseChanged(payload) => tell(app, payload),
             CoreEvent::AppLockChanged(payload) => tell(app, payload),
             CoreEvent::LinkOpened(payload) => tell(app, payload),
+            CoreEvent::OfflineChanged(payload) => tell(app, payload),
         }
     }
 }
@@ -184,6 +190,6 @@ mod tests {
             );
             seen += 1;
         }
-        assert_eq!(seen, 29);
+        assert_eq!(seen, 32);
     }
 }

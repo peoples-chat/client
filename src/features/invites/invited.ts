@@ -3,11 +3,10 @@
 // docs/invite-protocol.md, section 5: start or reuse the direct chat with the inviter, send the token once, open the chat.
 // The chats this device joined by an invite link, kept on the device for their line and quick replies.
 import { useSyncExternalStore } from "react";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Commands } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import type { Translate } from "../../i18n";
-import { defaultTimerSeconds } from "../chats/preferences";
 import { publicKeyOf } from "../conversation/messages/bech32";
 import type { Invite } from "../lock/links";
 import { createdDespite } from "../people/startChat";
@@ -85,7 +84,7 @@ export async function joinByInvite(
 ): Promise<string> {
   let groupIdHex: string;
   try {
-    groupIdHex = await unwrap(commands.startDirectConversation(scope.scopeId, invite.npub, defaultTimerSeconds()));
+    groupIdHex = await unwrap(commands.startDirectConversation(scope.scopeId, invite.npub, null));
   } catch (error) {
     const created = createdDespite(error);
     if (created === null) throw error;

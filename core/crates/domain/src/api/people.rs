@@ -6,10 +6,13 @@
 use marmot_app::{AppError, AvatarAssetTarget, MarmotAppRuntime, UserSearchParams};
 
 use crate::{
-    Core, ids,
+    Core,
+    identity::profile_form,
+    ids,
     people::{
         self,
         directory::blocking,
+        followed::{Asked, Fetch, Followed},
         nicknames::Nicknames,
         originals::OriginalPictures,
         search::{self, SearchAggregate, SearchItem, UserSearchSource},
@@ -23,6 +26,7 @@ pub use crate::{
     api::Sink,
     chats::list::AvatarAsset,
     error::CommandError,
+    identity::profile_form::{ProfileCheck, ProfileDraft, ProfileField},
     ids::MemberRef,
     ipc::U64Text,
     people::nicknames::NicknameBook,
@@ -80,8 +84,24 @@ crate::api! { $ people as people_api;
     /// Fetches somebody's profile, also from the active account's relays, and answers with what is known then.
     async fn refresh_profile(core, member_ref: String) -> Result<PersonProfile, OpenError>;
 
+    /// What a profile's screen shows of somebody: what this device knows at once, then what the relays have, once.
+    async fn open_person(core, member_ref: String, channel: Sink<PersonProfile>)
+        -> Result<OpenedSubscription<PersonProfile>, OpenError>;
+
+    /// What a list shows of some people: what this device knows of each at once, once each in their order, without a
+    /// reference that names nobody; then, one after the other, what the relays have of those it has no name for.
+    async fn open_people(core, member_refs: Vec<String>, channel: Sink<Vec<PersonProfile>>)
+        -> Result<OpenedSubscription<Vec<PersonProfile>>, OpenError>;
+
     /// A made-up name for a new profile.
     fn random_profile_pseudonym(core) -> String;
+
+    /// The form of the own profile as it is published: empty without one.
+    fn profile_draft(core, profile: Option<UserProfile>) -> ProfileDraft;
+
+    /// What the form of the own profile comes to: whether it has a name, which field cannot be published, and what Save
+    /// publishes.
+    fn check_profile(core, draft: ProfileDraft) -> ProfileCheck;
 
     /// Publishes an account's profile. Fields that are none are removed from it; those this app does not know are kept.
     /// Answers with what was published.
@@ -300,6 +320,92 @@ pub async fn refresh_profile(core: &Core, member_ref: String) -> Result<PersonPr
     Ok(blocking(move || people::types::person_profile(&open, person.account_id_hex)).await?)
 }
 
+pub async fn open_person(
+    core: &Core,
+    member_ref: String,
+    channel: Sink<PersonProfile>,
+) -> Result<OpenedSubscription<PersonProfile>, OpenError> {
+    let person = ids::normalize_member_ref(&member_ref)?;
+    let (ticket, people) = open_followed(core, vec![person.account_id_hex]).await?;
+    let Some(first) = people.first().cloned() else {
+        let details = "nobody".to_owned();
+        return Err(CommandError::InvalidIdentity { details }.into());
+    };
+    let source = Followed::new(people, Asked::Everybody, fetch(core));
+    core.registry().open(
+        ticket,
+        Opening {
+            snapshot: vec![first.clone()],
+            source,
+            commands: (),
+            convert: move |people: Vec<PersonProfile>| {
+                people.into_iter().next().unwrap_or_else(|| first.clone())
+            },
+            sink: channel,
+        },
+    )
+}
+
+pub async fn open_people(
+    core: &Core,
+    member_refs: Vec<String>,
+    channel: Sink<Vec<PersonProfile>>,
+) -> Result<OpenedSubscription<Vec<PersonProfile>>, OpenError> {
+    let ids = member_refs
+        .iter()
+        .filter_map(|member_ref| ids::normalize_member_ref(member_ref).ok())
+        .map(|person| person.account_id_hex)
+        .collect();
+    let (ticket, people) = open_followed(core, ids).await?;
+    let source = Followed::new(people, Asked::Unknown, fetch(core));
+    let snapshot = source.people().to_vec();
+    core.registry().open(
+        ticket,
+        Opening {
+            snapshot,
+            source,
+            commands: (),
+            convert: |people| people,
+            sink: channel,
+        },
+    )
+}
+
+/// A ticket of the app's, as what is known of somebody is the device's, and what this device knows of the people `ids`
+/// name.
+async fn open_followed(
+    core: &Core,
+    ids: Vec<String>,
+) -> Result<(crate::subscriptions::OpenTicket, Vec<PersonProfile>), OpenError> {
+    let ticket = core.registry().ticket(core.registry().app_scope())?;
+    let lease = core.runtime().lease()?;
+    let open = lease.clone();
+    let people = blocking(move || {
+        ids.into_iter()
+            .map(|id| people::types::person_profile(&open, id))
+            .collect::<Result<Vec<_>, _>>()
+    })
+    .await?;
+    Ok((ticket, people))
+}
+
+/// Asks the relays for somebody through [`refresh_profile`].
+fn fetch(core: &Core) -> Fetch {
+    let core = core.clone();
+    std::sync::Arc::new(move |id| {
+        let core = core.clone();
+        Box::pin(async move { refresh_profile(&core, id).await.ok() })
+    })
+}
+
+pub fn profile_draft(_core: &Core, profile: Option<UserProfile>) -> ProfileDraft {
+    profile_form::draft_of(profile.as_ref())
+}
+
+pub fn check_profile(_core: &Core, draft: ProfileDraft) -> ProfileCheck {
+    profile_form::check(&draft)
+}
+
 pub fn random_profile_pseudonym(_core: &Core) -> String {
     marmot_app::random_profile_pseudonym()
 }
@@ -396,6 +502,7 @@ pub async fn set_nickname(
     name: String,
 ) -> Result<NicknameBook, SettingsError> {
     let own = core.accounts().listed_ids().await;
+    let owner = account_id_hex.clone();
     let book = names(core, move |store| {
         let contact = contact_id_hex.trim();
         if !own.iter().any(|id| id.eq_ignore_ascii_case(contact)) {
@@ -403,7 +510,9 @@ pub async fn set_nickname(
         }
         Ok(store.snapshot().book(&own))
     });
-    Ok(book.await?)
+    let book = book.await?;
+    core.nickname_changes().tell(&owner);
+    Ok(book)
 }
 
 pub async fn is_following(

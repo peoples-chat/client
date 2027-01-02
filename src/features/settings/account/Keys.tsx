@@ -283,7 +283,7 @@ function ExportKey({ account }: { account: AccountItem }) {
     try {
       const key = await unwrap(commands.exportEncryptedSecretKey(account.label, password));
       // Shown, so it can be scanned: that is a backup too (#410).
-      markBackedUp(account.accountIdHex, "code");
+      markBackedUp(commands, account.accountIdHex, "code");
       if (alive.current) setExported(key);
     } catch (failure) {
       if (alive.current) setError(keyExportError(failure));
@@ -301,7 +301,7 @@ function ExportKey({ account }: { account: AccountItem }) {
       );
       const { done, error: failure, saved } = keyFileMessage(outcome);
       // Saved, or handed to a share target that took it: a closed panel or sheet is no backup (#410).
-      if (done) markBackedUp(account.accountIdHex, "file");
+      if (done) markBackedUp(commands, account.accountIdHex, "file");
       if (!alive.current) return;
       if (failure) setError(failure);
       if (saved) toasts.success({ title: saved });
@@ -324,7 +324,7 @@ function ExportKey({ account }: { account: AccountItem }) {
         {t("accountSettings.backup-why-text")}
       </InfoCard>
       <p className="settings-hint" role="status" data-testid="backup-state">
-        {backupText(backup, t, locale)}
+        {backup && backupText(backup, t, locale)}
       </p>
       <TextField
         ref={field}

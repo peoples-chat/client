@@ -8,7 +8,7 @@ import type { TimelineMessageRecord } from "../../backend/backend";
 import type { Composing } from "../conversation/composer/useComposer";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { LocationCard } from "./LocationCard";
-import { locationText, parseLocation } from "./location";
+import { locationText } from "./location";
 import { hasGeolocation, type PositionResult } from "./position";
 import { ShareLocationSheet } from "./ShareLocationSheet";
 
@@ -33,7 +33,7 @@ export interface Locations {
   layer: ReactNode;
 }
 
-const located = (row: TimelineMessageRecord) => (row.deleted ? null : parseLocation(row.plaintext));
+const located = ({ content }: TimelineMessageRecord) => (content.type === "location" ? content : null);
 
 export function useLocation({ composing, editing = false, onSent, locate }: LocationOptions): Locations {
   const phone = usePhoneSystem();

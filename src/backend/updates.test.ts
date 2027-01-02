@@ -29,6 +29,9 @@ describe("the updater over the fake", () => {
       currentVersion: FAKE_CURRENT_VERSION,
       automaticChecks: true,
       lastCheckedAt: null,
+      shown: true,
+      rowAction: "check",
+      band: null,
     } satisfies UpdateStatus);
     const phone = createFakeBackend({}, { phone: fakePhone() });
     expect((await phone.commands.updateStatus()).phase).toEqual({ type: "off", reason: "notInBuild" });

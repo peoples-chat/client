@@ -19,8 +19,9 @@ use std::{
 use marmot_app::{AppError, MarmotAppRuntime, RuntimeBlockListSubscription};
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use super::hidden::HiddenMessages;
+use super::{hidden::HiddenMessages, outgoing::OutgoingChanges, polls::clock::PollClosing};
 use crate::{
+    chats::people::nicknames::{Nicknames, WindowNames},
     radio::overlay::Fed,
     subscriptions::{Received, Revision, SubscriptionSource},
 };
@@ -120,12 +121,16 @@ impl WindowWithheld {
     }
 }
 
-/// A window's source that also follows what its chat withholds: MDK's block list and the messages hidden in it. A change
-/// of either gives [`Fed::Over`], so the window is converted again from MDK's last state.
+/// A window's source that also follows what its chat withholds, MDK's block list and the messages hidden in it, the
+/// names the account gives others, when the next poll it shows closes, and the account's media messages on their way. A change of any gives [`Fed::Over`], so the
+/// window is converted again from MDK's last state.
 pub struct Withholding<S> {
     inner: S,
     blocks: Option<RuntimeBlockListSubscription>,
     hidden: Option<broadcast::Receiver<HiddenChange>>,
+    names: Option<(broadcast::Receiver<String>, WindowNames)>,
+    closing: Option<PollClosing>,
+    outgoing: Option<OutgoingChanges>,
     owner: String,
     group: String,
     folder: Option<PathBuf>,
@@ -146,10 +151,41 @@ impl<S> Withholding<S> {
             inner,
             blocks: Some(blocks),
             hidden: Some(hidden),
+            names: None,
+            closing: None,
+            outgoing: None,
             owner,
             group,
             folder,
             shown,
+        }
+    }
+
+    /// Follows the names the account gives (`changes`), into `names`.
+    pub fn naming(mut self, changes: broadcast::Receiver<String>, names: WindowNames) -> Self {
+        self.names = Some((changes, names));
+        self
+    }
+
+    /// Follows when the polls of the window close.
+    pub fn closing(mut self, polls: PollClosing) -> Self {
+        self.closing = Some(polls);
+        self
+    }
+
+    /// Follows the chat's media messages on their way, and their uploads.
+    pub fn outgoing(mut self, changes: OutgoingChanges) -> Self {
+        self.outgoing = Some(changes);
+        self
+    }
+
+    fn read_names(&self) {
+        if let Some((_, names)) = &self.names {
+            *names.get() = self.folder.as_deref().map_or_else(BTreeMap::new, |folder| {
+                Nicknames::in_folder(folder)
+                    .snapshot()
+                    .given_by(&self.owner)
+            });
         }
     }
 
@@ -165,11 +201,41 @@ impl<S> Withholding<S> {
 enum Change {
     Blocks(Option<marmot_app::BlockListSnapshot>),
     Hidden(Result<HiddenChange, RecvError>),
+    Names(Result<String, RecvError>),
+    PollClosed,
+    Outgoing,
 }
 
 async fn next_list(blocks: &mut Option<RuntimeBlockListSubscription>) -> Change {
     match blocks {
         Some(blocks) => Change::Blocks(blocks.recv().await),
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_names(names: &mut Option<(broadcast::Receiver<String>, WindowNames)>) -> Change {
+    match names {
+        Some((changes, _)) => Change::Names(changes.recv().await),
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_closed(closing: &mut Option<PollClosing>) -> Change {
+    match closing {
+        Some(closing) => {
+            closing.closed().await;
+            Change::PollClosed
+        }
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_outgoing(outgoing: &mut Option<OutgoingChanges>) -> Change {
+    match outgoing {
+        Some(outgoing) => {
+            outgoing.changed().await;
+            Change::Outgoing
+        }
         None => std::future::pending().await,
     }
 }
@@ -196,6 +262,9 @@ where
                 received = self.inner.recv() => return received,
                 change = next_list(&mut self.blocks) => change,
                 change = next_hidden(&mut self.hidden) => change,
+                change = next_names(&mut self.names) => change,
+                change = next_closed(&mut self.closing) => change,
+                change = next_outgoing(&mut self.outgoing) => change,
             };
             match change {
                 Change::Blocks(Some(list)) => {
@@ -222,6 +291,14 @@ where
                     return Received::Item(Fed::Over);
                 }
                 Change::Hidden(Err(RecvError::Closed)) => self.hidden = None,
+                // Some may have been missed, and one of them may have been this account's.
+                Change::Names(Ok(owner)) if !owner.eq_ignore_ascii_case(&self.owner) => {}
+                Change::Names(Ok(_) | Err(RecvError::Lagged(_))) => {
+                    self.read_names();
+                    return Received::Item(Fed::Over);
+                }
+                Change::Names(Err(RecvError::Closed)) => self.names = None,
+                Change::PollClosed | Change::Outgoing => return Received::Item(Fed::Over),
             }
         }
     }

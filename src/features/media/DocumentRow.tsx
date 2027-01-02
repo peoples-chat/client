@@ -12,7 +12,6 @@ import { reportShare, shareAttachment } from "../share/shareOut";
 import { useShareCapability } from "../share/useShareCapability";
 import { useLanguage, useT } from "../../i18n";
 import { Button, Icon, Sheet, Spinner, toasts } from "../../ui";
-import { documentFormat } from "./documents";
 import type { MediaPlace } from "./MediaAttachments";
 import { fileDetail, type MediaItem } from "./rules";
 import { useAttachment, useVisible } from "./useAttachment";
@@ -47,7 +46,7 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
     id: item.id,
     visible,
   });
-  const format = documentFormat(item);
+  const format = item.reference.documentFormat;
   const backend = useBackend();
   const { target } = item;
   const mounted = useRef(true);

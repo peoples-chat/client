@@ -34,10 +34,9 @@ if (params.has("admin")) {
   const admins = params.get("admin") === "only" ? [accountIdHex] : [accountIdHex, other.accountIdHex];
   backend.setGroupAdmins(accountIdHex, invited?.row.groupIdHex ?? "", admins);
 }
-const self = { accountRef: accountIdHex, accountIdHex, displayName: "Emil Dahl", signedOut: false };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App accounts={{ load: async () => [self] }} />
+    <App />
   </BackendProvider>,
 );

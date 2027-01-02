@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatRow.swift (previewPresentation),
 // SelectedChatPresentation.swift, ChatDeparturePresentation.swift, ChatRowStatusPresentation.swift and
-// ChatPreviewRetention.swift in the same folder, Core/MessagePreview.swift (the chat list's previews) and
-// Core/AgentEventPresentation.swift (previewText), with ChatsListViewModel.swift (Item.init: a blocked peer's preview) and
-// Core/BlockedUsersModel.swift (showsBlockedPeerPreview). Shared locations and contacts are recognised as the conversation
-// does (Conversation/SharedLocationPresentation.swift; Android's share/UserShare.kt).
-// What a row says, from what MDK selected for it.
-import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
-import type { Translate } from "../../i18n";
+// ChatPreviewRetention.swift in the same folder, Core/MessagePreview.swift (the chat list's previews), with
+// ChatsListViewModel.swift (Item.init: a blocked peer's preview) and Core/BlockedUsersModel.swift (showsBlockedPeerPreview).
+// What a row says, in words, from what the core says of it (`PresentedChatRow`: title, status, badge, saying).
+import type {
+  Attachments,
+  ChatListMessagePreview,
+  PresentedChatRow,
+  PreviewContent,
+  RowStatus,
+} from "../../backend/backend";
+import type { MessageKey, Translate } from "../../i18n";
 import type { IconName } from "../../ui";
-import { sharedContact } from "../conversation/contact/rules";
-import { parseLocation } from "../location/location";
-import { isRemoteGifText } from "../media/giphy";
-import { nicknameOf } from "../profile/nicknames";
 import { groupSystemText } from "./groupSystem";
-import { isKnownNoteToSelf } from "./noteToSelf";
-import { groupName, personName, previewLine, singleLine } from "./text";
+import { previewLine } from "./text";
 
 export interface RowContext {
   /** The active account's. */
@@ -27,66 +26,40 @@ export interface RowContext {
   blockedAccountIds: ReadonlySet<string>;
 }
 
-const kinds = { chat: 9, comment: 1111, poll: 1068, agentActivity: 1201, agentOperation: 1202, groupSystem: 1210 };
-/** A preview has no tags, so a deletion, reaction or edit (5, 7, 1009) counts as one without its target. */
-const knownKinds: readonly number[] = [5, 7, 1009, ...Object.values(kinds)];
+/** The chat is over, on its way out, or an invitation: its preview says so in place of a message. */
+export const departed = ({ saying }: PresentedChatRow) =>
+  saying.type === "leaving" || saying.type === "left" || saying.type === "removed" || saying.type === "request";
 
-/** White Noise reads no more of a structured message. */
-const maxJsonBytes = 64 * 1024;
-
-export type Departure = "leaving" | "left" | "removed" | "deviceRemoved" | "pendingInvite";
-
-/** An ended membership counts before a request to leave that has not resolved, and before an invitation. */
-export function departureOf({ row }: PresentedChatRow): Departure | null {
-  if (row.selfMembership !== "member") return row.selfMembership;
-  if (row.leaveRequestPending) return "leaving";
-  return row.pendingConfirmation ? "pendingInvite" : null;
-}
-
-export type RowBadge = { kind: "invitation" } | { kind: "unread"; count: number };
-
-export function badgeOf({ row }: PresentedChatRow): RowBadge | null {
-  if (row.pendingConfirmation) return { kind: "invitation" };
-  if (row.hasUnread || row.manuallyMarkedUnread) return { kind: "unread", count: row.unreadCount };
-  return null;
-}
+const statusLooks: Record<RowStatus, { icon: IconName; label: MessageKey }> = {
+  disbanding: { icon: "clock", label: "chats.status-disbanding" },
+  disbanded: { icon: "block", label: "chats.status-disbanded" },
+  leaving: { icon: "clock", label: "chats.status-leaving" },
+  left: { icon: "arrow-up-right", label: "chats.status-left" },
+  removed: { icon: "arrow-up-right", label: "chats.status-removed" },
+};
 
 /** The state beside the title, with its name for a screen reader. */
-export function statusOf(chat: PresentedChatRow, t: Translate): { icon: IconName; label: string } | null {
-  if (chat.row.disbanding) return { icon: "clock", label: t("chats.status-disbanding") };
-  if (chat.row.lifecycleState === "disbanded") return { icon: "block", label: t("chats.status-disbanded") };
-  switch (departureOf(chat)) {
-    case "leaving":
-      return { icon: "clock", label: t("chats.status-leaving") };
-    case "left":
-      return { icon: "arrow-up-right", label: t("chats.status-left") };
-    case "removed":
-    case "deviceRemoved":
-      return { icon: "arrow-up-right", label: t("chats.status-removed") };
-    default:
-      return null;
-  }
+export function statusOf({ status }: PresentedChatRow, t: Translate): { icon: IconName; label: string } | null {
+  if (status === null) return null;
+  const { icon, label } = statusLooks[status];
+  return { icon, label: t(label) };
 }
 
 export const isDirect = ({ row }: PresentedChatRow) => row.conversationKind === "direct";
 
-/** A chat that is called by the other person's name is called by their nickname. */
-const nicknamed = ({ presentation: { titleSource, peerId } }: PresentedChatRow) =>
-  titleSource === "peerProfile" || titleSource === "peerFallback" ? nicknameOf(peerId) : null;
-
-export function titleOf(chat: PresentedChatRow, t: Translate): string {
-  const { title, titleSource } = chat.presentation;
-  const nickname = nicknamed(chat);
-  if (nickname !== null) return nickname;
-  // Stored in English; shown in the reader's language (#395).
-  if (isKnownNoteToSelf(chat)) return t("chats.note-to-self");
+export function titleOf({ title }: PresentedChatRow, t: Translate): string {
   switch (title.type) {
-    case "literal":
-      if (titleSource === "peerFallback") return t("chats.unknown-user");
-      return groupName(title.text) ?? t("chats.unnamed-group");
+    case "nickname":
+    case "named":
+      return title.name;
+    // Stored in English; shown in the reader's language (#395).
+    case "noteToSelf":
+      return t("chats.note-to-self");
+    case "unknownUser":
+      return t("chats.unknown-user");
     case "unnamedGroup":
       return t("chats.unnamed-group");
-    case "unavailableConversation":
+    case "unavailable":
       return t("chats.unavailable-conversation");
   }
 }
@@ -104,11 +77,7 @@ export function remotePictureOf({ presentation: { avatar } }: PresentedChatRow):
 }
 
 /** When the preview may no longer be shown, in milliseconds. */
-export function expiryOf({ row }: PresentedChatRow): number | null {
-  const message = row.lastMessage;
-  if (!message?.retentionSeconds || typeof message.retentionExpiresAt !== "number") return null;
-  return message.retentionExpiresAt * 1000;
-}
+export const expiryOf = ({ expiresAtMs }: PresentedChatRow): number | null => expiresAtMs;
 
 const isExpired = (chat: PresentedChatRow, now: Date) => {
   const expiry = expiryOf(chat);
@@ -143,107 +112,73 @@ export function showsBlockedPeer({ row, presentation }: PresentedChatRow, blocke
 }
 
 export function previewOf(chat: PresentedChatRow, context: RowContext): Preview {
-  const { t, now, ownAccountIdHex } = context;
-  const { row, preview } = chat;
-  switch (departureOf(chat)) {
+  const { t, now } = context;
+  const { saying } = chat;
+  switch (saying.type) {
     case "leaving":
       return plain(t("chats.status-leaving"));
     case "left":
       return plain(t("chats.you-left"));
     case "removed":
-    case "deviceRemoved":
       return plain(t("chats.you-were-removed"));
-    case "pendingInvite":
-      // The design's request row (5.2.1): who it is from is the row's title, for a person as for a group. Also when MDK
-      // selected a message: what was written is read in the request, where it is not marked read.
+    case "request":
+      // The design's request row (5.2.1): who it is from is the row's title, for a person as for a group.
       return plain(t("chats.request-preview"));
-  }
-  if (preview.type === "draft") {
-    const { draft } = preview;
-    const text = previewLine(draft.text) ?? attachmentLabel(draft.attachmentKind, draft.attachmentCount, t);
-    if (text) return { ...plain(t("chats.draft", { text })), draft: t("chats.draft", { text: "" }).trimEnd() };
+    case "draft": {
+      const text = saying.text ?? attachmentLabel(saying.attachments, t) ?? "";
+      return { ...plain(t("chats.draft", { text })), draft: t("chats.draft", { text: "" }).trimEnd() };
+    }
   }
   if (isExpired(chat, now)) return plain(t("chats.message-expired"));
-  const message = row.lastMessage;
-  if (preview.type === "empty" || !message) {
-    return plain(t(isKnownNoteToSelf(chat) ? "chats.note-to-self-empty" : "chats.no-messages"));
-  }
+  if (saying.type === "empty") return plain(t(chat.noteToSelf ? "chats.note-to-self-empty" : "chats.no-messages"));
 
+  const { from, content, attachments } = saying;
   const blocked = showsBlockedPeer(chat, context.blockedAccountIds);
-  const shared = blocked ? null : sharedThing(message);
+  const shared = blocked ? null : content.type === "location" || content.type === "contact" ? content : null;
   const text = blocked
     ? t("safety.you-blocked")
     : shared
-      ? t(shared.kind === "location" ? "chats.location" : "chats.contact")
-      : (previewLine(messageText(message, context)) ?? "");
-  if (message.kind === kinds.groupSystem) return plain(text || t("chats.membership-updated"));
-  const icon = shared ? (shared.kind === "location" ? "location" : "user") : text && !blocked ? attachmentIcon(message) : null;
-  const contact = shared?.kind === "contact" ? { contact: shared.npub } : {};
-  if (message.sender === ownAccountIdHex) {
-    return text ? { prefix: t("chats.you"), text, icon, ...contact } : plain(t("chats.you-sent"));
-  }
-  if (row.conversationKind === "group" && text) {
-    return { prefix: nicknameOf(message.sender) ?? personName(message.senderDisplayName), text, icon, ...contact };
-  }
+      ? t(shared.type === "location" ? "chats.location" : "chats.contact")
+      : (previewLine(messageText(content, context)) ?? "");
+  if (content.type === "groupSystem") return plain(text || t("chats.membership-updated"));
+  const icon = shared ? (shared.type === "location" ? "location" : "user") : text && !blocked ? attachmentIcon(attachments) : null;
+  const contact = shared?.type === "contact" ? { contact: shared.npub } : {};
+  if (from.type === "you") return text ? { prefix: t("chats.you"), text, icon, ...contact } : plain(t("chats.you-sent"));
+  if (from.type === "member" && text) return { prefix: from.name, text, icon, ...contact };
   return { prefix: null, text: text || t("chats.new-message"), icon, ...contact };
 }
 
-type Shared = { kind: "location" } | { kind: "contact"; npub: string };
-
-/**
- * A chat message that is nothing but a location's maps link or a reference to a person: the conversation draws it as a
- * card, so the row says what it is rather than the link (design audit P3).
- */
-function sharedThing(message: ChatListMessagePreview): Shared | null {
-  if (message.deleted || message.kind !== kinds.chat || message.sticker || message.attachmentCount > 0) return null;
-  if (parseLocation(message.plaintext)) return { kind: "location" };
-  const npub = sharedContact(message.plaintext);
-  return npub ? { kind: "contact", npub } : null;
-}
-
-function messageText(message: ChatListMessagePreview, context: RowContext): string {
+function messageText(content: PreviewContent, context: RowContext): string {
   const { t } = context;
-  if (message.deleted) return t(message.deletionSource === "admin" ? "chats.deleted-by-admin" : "chats.deleted");
-  // The content of a kind the app cannot show is not text.
-  if (!knownKinds.includes(message.kind)) return t("chats.unsupported");
-  if (message.sticker && message.plaintext === "") return t("chats.sticker");
-  if (message.plaintext === "") {
-    return attachmentLabel(message.attachmentKind, message.attachmentCount, t) ?? t("chats.new-message");
-  }
-  switch (message.kind) {
-    case kinds.groupSystem:
-      return message.groupSystem ? (groupSystemText(message.groupSystem, message.sender, context) ?? "") : "";
-    case kinds.agentActivity:
-    case kinds.agentOperation:
-      return agentText(message.plaintext);
-    case kinds.poll: {
-      const question = singleLine(message.plaintext, 1024);
-      return question ? t("chats.poll-named", { question }) : t("chats.poll");
-    }
-    default:
-      return isRemoteGifText(message.plaintext) ? t("media.gif-from-giphy") : message.plaintext;
+  switch (content.type) {
+    case "deleted":
+      return t(content.byAdmin ? "chats.deleted-by-admin" : "chats.deleted");
+    // The content of a kind the app cannot show is not text.
+    case "unsupported":
+      return t("chats.unsupported");
+    case "sticker":
+      return t("chats.sticker");
+    case "noText":
+      return attachmentLabel(content.attachments, t) ?? t("chats.new-message");
+    case "groupSystem":
+      return content.event ? (groupSystemText(content.event, content.sender, context) ?? "") : "";
+    case "agent":
+      return content.text ?? "";
+    case "poll":
+      return content.question ? t("chats.poll-named", { question: content.question }) : t("chats.poll");
+    case "gif":
+      return t("media.gif-from-giphy");
+    case "text":
+      return content.text ?? "";
+    case "location":
+    case "contact":
+      return "";
   }
 }
 
-/** The text of an agent's progress message, which is JSON. */
-function agentText(plaintext: string): string {
-  if (new TextEncoder().encode(plaintext).length > maxJsonBytes) return "";
-  let payload: unknown;
-  try {
-    payload = JSON.parse(plaintext);
-  } catch {
-    return "";
-  }
-  if (typeof payload !== "object" || payload === null) return "";
-  const { text, preview } = payload as Record<string, unknown>;
-  const line = (value: unknown) => (typeof value === "string" ? previewLine(value) : null);
-  return line(text) ?? line(preview) ?? "";
-}
-
-type AttachmentKind = ChatListMessagePreview["attachmentKind"];
-
-function attachmentLabel(kind: AttachmentKind, count: number, t: Translate): string | null {
-  if (!kind && count === 0) return null;
+function attachmentLabel(attachments: Attachments | null, t: Translate): string | null {
+  if (!attachments) return null;
+  const { kind, count } = attachments;
   if (count > 1) {
     if (kind === "photo") return t("chats.photos", { count });
     if (kind === "video") return t("chats.videos", { count });
@@ -255,9 +190,10 @@ function attachmentLabel(kind: AttachmentKind, count: number, t: Translate): str
   return t(kind === "audio" ? "chats.voice-message" : "chats.file");
 }
 
-function attachmentIcon({ deleted, attachmentKind, attachmentCount }: ChatListMessagePreview): IconName | null {
-  if (deleted || (!attachmentKind && attachmentCount === 0)) return null;
-  if (attachmentKind === "photo") return "picture";
-  if (attachmentKind === "video") return "video";
-  return attachmentKind === "audio" ? "mic" : "file";
+function attachmentIcon(attachments: Attachments | null): IconName | null {
+  if (!attachments) return null;
+  const { kind } = attachments;
+  if (kind === "photo") return "picture";
+  if (kind === "video") return "video";
+  return kind === "audio" ? "mic" : "file";
 }

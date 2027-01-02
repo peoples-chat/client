@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-ios: TimelineDatePinningTests, TimelinePaginationVisibilityTests, TimelineDownArrowStopsTests,
-// TimelineBottomTests, MessageClusterAndReactionLayoutTests, and the rules of ConversationWindowIntent.
-import { describe, expect, it, vi } from "vitest";
-import type { ConversationMessage, ConversationWindowRevision } from "../../../backend/backend";
-import { BackendError } from "../../../backend/call";
+// TimelineBottomTests and MessageClusterAndReactionLayoutTests. ConversationWindowIntent is the core's
+// (conversation/navigation_tests.rs).
+import { describe, expect, it } from "vitest";
+import type { ConversationMessage } from "../../../backend/backend";
 import { createFakeConversations } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
 import { createFakeGroups } from "../../../backend/fake/groups";
@@ -16,7 +16,6 @@ import { clusterPositions } from "./clusters";
 import { headingPadding, type HeadingPosition, headingPosition, pinnedDate, pinnedOpacity } from "./datePinning";
 import { dayHeadings, dayLabel, nextDay, startOfDay, timestampOf } from "./days";
 import {
-  compareKeys,
   destinationOf,
   hasPassed,
   isAhead,
@@ -24,122 +23,9 @@ import {
   isPassed,
   keyRange,
   type OrderKey,
-  orderKey,
   placementOf,
 } from "./downArrow";
-import { createPageAdmission, isAfter, needsLatestCommand, runCommand } from "./intent";
 import { createPagingEdge, isWithinReach, retryLimit } from "./paging";
-
-const at = (sequence: number, generation = "g"): ConversationWindowRevision => ({ generation, sequence: String(sequence) });
-const failure = (code: "ConversationWindowStale" | "ConversationWindowTimedOut" | "ConversationWindowNotReady" | "ConversationWindowClosed") =>
-  new BackendError({ code });
-
-describe("running a command", () => {
-  const steps = {
-    isCurrent: () => true,
-    revision: () => at(1) as ConversationWindowRevision | null,
-    waitForUpdate: async () => {},
-    execute: async () => "done",
-  };
-
-  it("answers with the result", async () => {
-    expect(await runCommand(steps)).toEqual({ type: "applied", value: "done" });
-  });
-
-  it("tries a stale one three times, each with the revision that is shown then", async () => {
-    let shown = 0;
-    const tried: string[] = [];
-    const waited: string[] = [];
-    const result = await runCommand({
-      ...steps,
-      revision: () => at(shown),
-      waitForUpdate: async (revision) => {
-        waited.push(revision.sequence);
-        shown += 1;
-      },
-      execute: async (revision) => {
-        tried.push(revision.sequence);
-        throw failure("ConversationWindowStale");
-      },
-    });
-    expect(tried).toEqual(["0", "1", "2"]);
-    expect(waited).toEqual(["0", "1"]);
-    expect(result).toMatchObject({ type: "rejected" });
-  });
-
-  it("succeeds on a later try", async () => {
-    const execute = vi.fn().mockRejectedValueOnce(failure("ConversationWindowStale")).mockResolvedValue("done");
-    expect(await runCommand({ ...steps, execute })).toEqual({ type: "applied", value: "done" });
-  });
-
-  it.each(["ConversationWindowTimedOut", "ConversationWindowNotReady"] as const)("does not repeat %s: it may still happen", async (code) => {
-    const execute = vi.fn().mockRejectedValue(failure(code));
-    expect(await runCommand({ ...steps, execute })).toMatchObject({ type: "awaitingProjection" });
-    expect(execute).toHaveBeenCalledOnce();
-  });
-
-  it("does not repeat any other error", async () => {
-    for (const error of [failure("ConversationWindowClosed"), new Error("refused")]) {
-      const execute = vi.fn().mockRejectedValue(error);
-      expect(await runCommand({ ...steps, execute })).toEqual({ type: "rejected", error });
-      expect(execute).toHaveBeenCalledOnce();
-    }
-  });
-
-  it("is superseded before, while and without a window", async () => {
-    const execute = vi.fn().mockResolvedValue("done");
-    expect(await runCommand({ ...steps, isCurrent: () => false, execute })).toEqual({ type: "superseded" });
-    expect(await runCommand({ ...steps, revision: () => null, execute })).toEqual({ type: "superseded" });
-    expect(execute).not.toHaveBeenCalled();
-    const current = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
-    expect(await runCommand({ ...steps, isCurrent: current, execute })).toEqual({ type: "superseded" });
-  });
-});
-
-describe("a page that timed out", () => {
-  it("blocks the next until the same window is later", () => {
-    const admission = createPageAdmission();
-    admission.awaitCompletion(at(3), at(3));
-    expect(admission.isAwaiting()).toBe(true);
-    admission.observe(at(3));
-    admission.observe(at(9, "other"));
-    expect(admission.isAwaiting()).toBe(true);
-    admission.observe(at(4));
-    expect(admission.isAwaiting()).toBe(false);
-  });
-
-  it("does not block when a later one is shown already, or the window was opened again", () => {
-    const admission = createPageAdmission();
-    admission.awaitCompletion(at(3), at(4));
-    expect(admission.isAwaiting()).toBe(false);
-    admission.awaitCompletion(at(3), null);
-    admission.reset();
-    expect(admission.isAwaiting()).toBe(false);
-  });
-
-  it("compares sequences larger than JavaScript counts", () => {
-    const large = { generation: "g", sequence: "18446744073709551614" };
-    expect(isAfter({ generation: "g", sequence: "18446744073709551615" }, large)).toBe(true);
-    expect(isAfter(large, large)).toBe(false);
-    expect(isAfter(large, large, true)).toBe(true);
-  });
-});
-
-it("following the tail needs a command only when something would change", () => {
-  const following = {
-    hasWindow: true,
-    intent: { type: "followingLatest" as const },
-    hasMoreAfter: false,
-    pendingAnchor: null,
-    navigationFailed: false,
-  };
-  expect(needsLatestCommand(following)).toBe(false);
-  expect(needsLatestCommand({ ...following, hasWindow: false })).toBe(true);
-  expect(needsLatestCommand({ ...following, intent: { type: "history", messageIdHex: null } })).toBe(true);
-  expect(needsLatestCommand({ ...following, hasMoreAfter: true })).toBe(true);
-  expect(needsLatestCommand({ ...following, pendingAnchor: "a" })).toBe(true);
-  expect(needsLatestCommand({ ...following, navigationFailed: true })).toBe(true);
-});
 
 function message(id: string, timelineAt: number, change: Partial<ConversationMessage["timeline"]> = {}): ConversationMessage {
   const runtime = createFakeRuntime(() => {});
@@ -385,14 +271,10 @@ it("the divider is left out when what it stands for is on the screen anyway", ()
 });
 
 describe("the down arrow", () => {
-  const key = (timelineAt: number, change: { epoch?: string | null; id?: string; source?: string; kind?: number } = {}): OrderKey =>
-    orderKey({
-      sourceMessageIdHex: change.source ?? null,
-      sourceEpoch: change.epoch === undefined ? "10" : change.epoch,
-      kind: change.kind ?? 9,
-      timelineAt,
-      messageIdHex: change.id ?? "m",
-    });
+  // As the core writes a delivered message's key (read_marker.rs, `OrderKey::text`), which the page only compares.
+  const wide = (value: string | number) => String(value).padStart(20, "0");
+  const key = (timelineAt: number, change: { epoch?: string; id?: string } = {}): OrderKey =>
+    `1${wide(change.epoch ?? "10")}1${wide(timelineAt)}${change.id ?? "m"}`;
   const page = { first: key(100), last: key(200) };
   const unloaded = (wanted: OrderKey | null, hasMoreAfter = true, loaded: typeof page | null = page) =>
     placementOf({ index: null, visible: { first: 5, last: 9 }, key: wanted, loaded, hasMoreAfter });
@@ -418,16 +300,7 @@ describe("the down arrow", () => {
     expect(unloaded(key(100, { id: "l" }))).toBe("unloadedOlder");
   });
 
-  it("has MDK's order", () => {
-    const expected = [
-      key(900, { epoch: null, source: "s" }),
-      key(500, { id: "z", kind: 1210 }),
-      key(1, { id: "a" }),
-      key(0, { epoch: "11" }),
-      key(0, { epoch: "18446744073709551615" }),
-      key(0, { epoch: null }),
-    ];
-    expect([...expected].reverse().sort(compareKeys)).toEqual(expected);
+  it("knows the first and the last of what is loaded", () => {
     expect(keyRange([key(150), key(120), key(180)])).toEqual({ first: key(120), last: key(180) });
     expect(keyRange([])).toBeNull();
   });
@@ -479,6 +352,6 @@ describe("a run of messages", () => {
 
   it("is broken by the divider, and by what is no message", () => {
     expect(runs([from("a", "ana", 0), from("b", "ana", 1), from("c", "ana", 2)], "b")).toEqual(["alone", "first", "last"]);
-    expect(runs([from("a", "ana", 0), from("b", "ana", 1, { kind: 1210 }), from("c", "ana", 2)])).toEqual(["alone", "alone", "alone"]);
+    expect(runs([from("a", "ana", 0), from("b", "ana", 1, { content: { type: "system" } }), from("c", "ana", 2)])).toEqual(["alone", "alone", "alone"]);
   });
 });

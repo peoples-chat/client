@@ -3,12 +3,14 @@
 //! The attachments a message names. Their bytes are read elsewhere.
 
 use marmot_app as app;
+use pc_media::kinds::{MediaAttachmentKind, canonical_media_type, file_extension};
 use serde::Serialize;
 use specta::Type;
 
 use crate::{
     error::MediaAttachmentRejectionKind,
     ipc::{U64Text, from_native, redact},
+    media::read::document::DocumentFormat,
 };
 
 from_native! {
@@ -38,13 +40,46 @@ pub struct MediaAttachmentReference {
     pub source_epoch_identity: Option<String>,
     pub dim: Option<String>,
     pub thumbhash: Option<String>,
+    /// What it is, by its type and its name. SVG is no picture: it is a document that can have scripts.
+    pub kind: MediaAttachmentKind,
+    /// A GIF: it plays where it is, and is not in the gallery.
+    pub is_gif: bool,
+    /// What its name ends in, or its type's usual ending when the name has none that is safe: shown with its size.
+    pub extension: String,
+    /// How the app reads what is in it; none for what it does not read.
+    pub document_format: Option<DocumentFormat>,
 }
 redact!(MediaAttachmentReference);
+
+/// What an attachment is, as its type and its name say.
+pub struct Nature {
+    pub kind: MediaAttachmentKind,
+    pub is_gif: bool,
+    pub extension: String,
+    pub document_format: Option<DocumentFormat>,
+}
+
+impl Nature {
+    pub fn of(media_type: &str, file_name: &str) -> Self {
+        Self {
+            kind: MediaAttachmentKind::classify(media_type, Some(file_name)),
+            is_gif: canonical_media_type(media_type) == "image/gif",
+            extension: file_extension(media_type, Some(file_name)),
+            document_format: DocumentFormat::of(media_type, file_name),
+        }
+    }
+}
 
 impl TryFrom<app::MediaAttachmentReference> for MediaAttachmentReference {
     type Error = app::AppError;
 
     fn try_from(value: app::MediaAttachmentReference) -> Result<Self, Self::Error> {
+        let Nature {
+            kind,
+            is_gif,
+            extension,
+            document_format,
+        } = Nature::of(&value.media_type, &value.file_name);
         Ok(Self {
             locators: value
                 .locators
@@ -64,6 +99,10 @@ impl TryFrom<app::MediaAttachmentReference> for MediaAttachmentReference {
             source_epoch_identity: value.source_epoch_identity,
             dim: value.dim,
             thumbhash: value.thumbhash,
+            kind,
+            is_gif,
+            extension,
+            document_format,
         })
     }
 }
@@ -87,7 +126,8 @@ redact!(MediaAttachmentRejection);
 pub enum MediaAttachmentOutcome {
     Accepted {
         attachment_index: u32,
-        reference: MediaAttachmentReference,
+        // Boxed: the reference is several times larger than a rejection. Serde and specta see through the box.
+        reference: Box<MediaAttachmentReference>,
     },
     Rejected {
         attachment_index: u32,
@@ -105,7 +145,7 @@ impl From<app::MediaAttachmentOutcome> for MediaAttachmentOutcome {
             } => match MediaAttachmentReference::try_from(*reference) {
                 Ok(reference) => Self::Accepted {
                     attachment_index,
-                    reference,
+                    reference: Box::new(reference),
                 },
                 // The parser accepts known versions only. If that ever changes, the attachment stays visible.
                 Err(_) => Self::Rejected {
@@ -190,6 +230,15 @@ pub(super) mod tests {
         assert_eq!(reference["version"], "v1");
         assert_eq!(reference["dim"], "800x600");
         assert_eq!(reference["sourceEpoch"], u64::MAX.to_string(), "exact");
+        assert_eq!(
+            (
+                &reference["kind"],
+                &reference["isGif"],
+                &reference["extension"]
+            ),
+            (&json!("image"), &json!(false), &json!("png"))
+        );
+        assert_eq!(reference["documentFormat"], Value::Null);
         assert_eq!(reference["nonceHex"], "11".repeat(12));
         assert_eq!(reference["locators"][0]["kind"], "blossom-v1");
 
@@ -198,6 +247,25 @@ pub(super) mod tests {
         tag[2] = "locator blossom-v1 http://10.0.0.1/blob".to_owned();
         let media = outcomes(json!({ "imeta": [tag] }), 9);
         assert_eq!(media[0]["reference"]["version"], "v2");
+    }
+
+    #[test]
+    fn a_reference_says_what_its_attachment_is() {
+        let gif = Nature::of("Image/GIF", "party");
+        assert_eq!((gif.kind, gif.is_gif), (MediaAttachmentKind::Image, true));
+        assert_eq!(gif.extension, "gif", "the type's, as the name has none");
+        let svg = Nature::of("image/svg+xml", "logo.svg");
+        assert_eq!(
+            (svg.kind, svg.is_gif),
+            (MediaAttachmentKind::Unsupported, false)
+        );
+        let plan = Nature::of("application/pdf", "Plan.PDF");
+        assert_eq!(plan.kind, MediaAttachmentKind::Document);
+        assert_eq!(plan.extension, "pdf");
+        assert_eq!(plan.document_format, None, "the web view reads no PDF");
+        let card = Nature::of("application/octet-stream", "ella.vcf");
+        assert_eq!(card.document_format, Some(DocumentFormat::Contact));
+        assert_eq!(Nature::of("text/plain", "noname").extension, "txt");
     }
 
     #[test]

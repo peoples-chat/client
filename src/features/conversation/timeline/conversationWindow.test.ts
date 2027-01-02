@@ -31,7 +31,6 @@ async function open(title: string, { messageIdHex = null as string | null, befor
 }
 
 const stale: CommandError = { code: "ConversationWindowStale" };
-const timedOut: CommandError = { code: "ConversationWindowTimedOut" };
 const busy: CommandError = { code: "StorageBusy", details: "" };
 
 describe("opening", () => {
@@ -152,8 +151,9 @@ describe("a window that ends", () => {
     backend.endSubscription(subId());
     backend.removeMessage(group, place);
     await pass(1000);
-    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
-    expect(state()).toMatchObject({ intent: { type: "followingLatest" }, error: null });
+    // The core opens it at the latest.
+    expect(ids()).not.toContain(place);
+    expect(state()).toMatchObject({ intent: { type: "followingLatest" }, openingTargetUnavailable: false, error: null });
   });
 
   it("is open and goes on after a read that failed", async () => {
@@ -211,7 +211,7 @@ describe("messages that left without the window being told", () => {
     backend.expireMessages(group, [place]);
     conversation.reopen();
     await pass(250);
-    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "message", messageIdHex: place });
     expect(ids()).not.toContain(place);
     expect(state()).toMatchObject({ intent: { type: "followingLatest" }, openingTargetUnavailable: false, error: null });
   });
@@ -238,7 +238,7 @@ describe("pages", () => {
     await first;
     expect(state().loadingOlder).toBe(false);
     expect(ids()).toHaveLength(100);
-    expect(backend.calls("pageConversationWindow")[0]?.slice(2)).toEqual(["older", 50, 0]);
+    expect(backend.calls("pageConversationWindow")[0]?.slice(1)).toEqual(["older", null]);
     await conversation.loadNewer();
     expect(called("pageConversationWindow")).toBe(1);
     const short = await open("Ana");
@@ -246,41 +246,33 @@ describe("pages", () => {
     expect(short.called("pageConversationWindow")).toBe(0);
   });
 
-  it("are loading until their messages are there", async () => {
-    const { conversation, backend, state } = await open("Weekend trip");
-    // The answer comes before what it names.
-    backend.commands.pageConversationWindow = async () => {
-      const revision = state().window?.revision;
-      return { status: "ok", data: { generation: revision?.generation ?? "", sequence: String(Number(revision?.sequence) + 1) } };
-    };
-    const page = conversation.loadOlder();
-    await pass(1000);
-    expect(state().loadingOlder).toBe(true);
-    backend.receiveMessage(groupOf("Weekend trip"), "the update");
-    await page;
-    expect(state().loadingOlder).toBe(false);
+  it("around the message the reader sees, which they then look at", async () => {
+    const { conversation, backend, state, ids } = await open("Weekend trip");
+    const seen = ids()[3] ?? "";
+    await conversation.loadOlder(seen);
+    expect(backend.calls("pageConversationWindow")[0]?.slice(1)).toEqual(["older", seen]);
+    expect(state().intent).toEqual({ type: "history", messageIdHex: seen });
   });
 
-  it("wait for an update after a timeout", async () => {
-    const { conversation, backend, state, called, group } = await open("Weekend trip");
-    backend.fail("pageConversationWindow", timedOut);
+  it("wait for an update while the core says that one may still come", async () => {
+    const { conversation, backend, state, group } = await open("Weekend trip");
+    const page = vi.fn(async () => ({ status: "ok" as const, data: "waiting" as const }));
+    backend.commands.pageConversationWindow = page;
     await conversation.loadOlder();
-    expect(state()).toMatchObject({ awaitingPage: true, error: timedOut });
+    expect(state()).toMatchObject({ awaitingPage: true, error: null });
     await conversation.loadOlder();
-    expect(called("pageConversationWindow")).toBe(1);
+    expect(page).toHaveBeenCalledOnce();
     backend.receiveMessage(group, "it goes on");
     expect(state()).toMatchObject({ awaitingPage: false, error: null });
     await conversation.loadOlder();
-    expect(called("pageConversationWindow")).toBe(2);
+    expect(page).toHaveBeenCalledTimes(2);
   });
 
   it("are asked for again when another update overtook them, without an error", async () => {
     const { conversation, backend, state, called } = await open("Weekend trip");
-    backend.fail("pageConversationWindow", stale, 3);
-    const page = conversation.loadOlder();
-    await pass(1500);
-    await page;
-    expect(called("pageConversationWindow")).toBe(3);
+    backend.fail("pageConversationWindow", stale);
+    await conversation.loadOlder();
+    expect(called("pageConversationWindow")).toBe(1);
     expect(state()).toMatchObject({ pagingRetry: 1, error: null });
   });
 
@@ -310,19 +302,6 @@ describe("where the reader is", () => {
     expect(called("setConversationWindowAnchor")).toBe(1);
   });
 
-  it("is told only with the last of several places", async () => {
-    const { conversation, backend, ids, called } = await open("Weekend trip");
-    const gate = backend.hold("setConversationWindowAnchor");
-    for (const index of [20, 21, 22]) {
-      conversation.setVisibleAnchor(ids()[index] ?? "");
-      await pass();
-    }
-    gate.release();
-    await pass();
-    expect(called("setConversationWindowAnchor")).toBe(2);
-    expect(backend.calls("setConversationWindowAnchor").at(-1)?.[2]).toBe(ids()[22]);
-  });
-
   it("follows again at the end, once", async () => {
     const { conversation, ids, called, state } = await open("Weekend trip");
     conversation.reportViewport(true, null);
@@ -334,7 +313,6 @@ describe("where the reader is", () => {
     await pass();
     expect(called("returnConversationWindowToLatest")).toBe(1);
     expect(state()).toMatchObject({ intent: { type: "followingLatest" }, window: { anchor: { kind: "latest" } } });
-    expect(conversation.isFollowingLatest()).toBe(true);
   });
 
   it("is not the end while newer messages are not loaded", async () => {
@@ -351,12 +329,10 @@ describe("where the reader is", () => {
     backend.fail("returnConversationWindowToLatest", busy);
     await conversation.followLatest();
     expect(state().error).toEqual(busy);
-    expect(conversation.isFollowingLatest()).toBe(false);
     backend.receiveMessage(group, "an update");
     expect(state().error).toEqual(busy);
     await conversation.followLatest();
-    expect(state().error).toBeNull();
-    expect(conversation.isFollowingLatest()).toBe(true);
+    expect(state()).toMatchObject({ error: null, window: { anchor: { kind: "latest" } } });
   });
 });
 
@@ -404,18 +380,5 @@ describe("a jump", () => {
     await pass(250);
     again.release();
     expect(await third).toEqual({ type: "superseded" });
-  });
-
-  it("retires a page that waits behind it", async () => {
-    const { conversation, backend, called } = await open("Weekend trip");
-    const gate = backend.hold("setConversationWindowAnchor");
-    conversation.setVisibleAnchor(messageOf("Weekend trip", 230));
-    const page = conversation.loadOlder();
-    const jump = conversation.jumpTo(messageOf("Weekend trip", 30));
-    await pass();
-    gate.release();
-    await page;
-    expect(await jump).toEqual({ type: "landed" });
-    expect(called("pageConversationWindow")).toBe(0);
   });
 });

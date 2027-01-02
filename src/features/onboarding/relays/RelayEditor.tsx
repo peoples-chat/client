@@ -2,13 +2,14 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupRelayEditor.swift
 // The user's own list of relays. It proposes; nothing is published from here.
 import { useEffect, useId, useRef, useState } from "react";
+import { useBackend } from "../../../backend/context";
 import { type MessageKey, useT } from "../../../i18n";
 import { Button, Icon, Sheet, SwitchRow, TextField } from "../../../ui";
 import type { SetupFailure } from "../setup/accountSetup";
 import { failureText } from "../setup/presentation";
 import { Callout, StepLayout, type StepProps } from "../setup/StepLayout";
-import { enteredRelay, maxRelays, normalizedRelay, relayName, shownAddress } from "./address";
-import { type DraftProblem, type DraftRelay, draftRelay, isProblem, type RelayDraft, selectionOf } from "./draft";
+import { maxRelays } from "./address";
+import { type DraftProblem, type DraftRelay, draftRelay, entriesOf, type RelayDraft } from "./draft";
 import type { RelayStep } from "./plan";
 import { editOutcome } from "./repair";
 
@@ -38,8 +39,11 @@ export function RelayEditor({
   onClose: () => void;
 }) {
   const t = useT();
+  const { commands } = useBackend();
   const listId = useId();
   const inbox = step === "inboxRelays";
+  /** The list is checked before anything runs: a second press meanwhile is the same one. */
+  const checking = useRef(false);
   const [editing, setEditing] = useState<DraftRelay | null>(null);
   const [error, setError] = useState<{ text: MessageKey; relay?: number; operation?: boolean } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -58,13 +62,17 @@ export function RelayEditor({
   }, [editing]);
 
   const submit = async () => {
-    const selection = selectionOf(draft, step);
-    if (isProblem(selection)) {
-      setError({ text: problemText[selection.type], relay: "id" in selection ? selection.id : undefined });
+    if (checking.current) return;
+    checking.current = true;
+    const check = await commands.checkRelayDraft(step, entriesOf(draft)).finally(() => {
+      checking.current = false;
+    });
+    if (check.type !== "selection") {
+      setError({ text: problemText[check.type], relay: "index" in check ? draft[check.index]?.id : undefined });
       return;
     }
     onStarted();
-    const done = await setup.send({ type: "proposeRelays", step, ...selection });
+    const done = await setup.send({ type: "proposeRelays", step, reads: check.reads, writes: check.writes });
     const after = setup.state();
     const outcome = editOutcome(after.snapshot, step, !done || !after.connected);
     if (outcome === "review") onClose();
@@ -177,7 +185,7 @@ function DraftRow({
   onClick: () => void;
 }) {
   const t = useT();
-  const invalid = normalizedRelay(relay.address) === null;
+  const { name, shown, invalid } = relay.relay;
   return (
     <button
       type="button"
@@ -187,9 +195,9 @@ function DraftRow({
       onClick={onClick}
     >
       <span className="repair-text">
-        <span>{relayName(relay.address) ?? t("relaySetup.relay")}</span>
+        <span>{name ?? t("relaySetup.relay")}</span>
         <span className="ui-row-subtitle" dir="ltr">
-          {shownAddress(relay.address) ?? t("relaySetup.invalid-address")}
+          {shown ?? t("relaySetup.invalid-address")}
         </span>
         {invalid && <span className="relay-problem">{t("relaySetup.invalid-address")}</span>}
         {showsRoles && <span className="ui-row-subtitle">{t(usesText(relay))}</span>}
@@ -218,17 +226,36 @@ function RelaySheet({
   onSave: (relay: DraftRelay) => void;
 }) {
   const t = useT();
+  const { commands } = useBackend();
   const [entry, setEntry] = useState(relay);
+  const [text, setText] = useState(relay.relay.address);
   const [validates, setValidates] = useState(false);
+  /** What was typed is no relay's address. Asked once the user pressed to save, and then as it changes. */
+  const [invalid, setInvalid] = useState(false);
+  const saving = useRef(false);
   const usesId = useId();
-  const address = enteredRelay(entry.address);
+  useEffect(() => {
+    if (!validates) return;
+    let current = true;
+    void commands.enteredRelay(text).then((entered) => {
+      if (current) setInvalid(entered === null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [commands, text, validates]);
   const missingUse = !inbox && !entry.reads && !entry.writes;
-  const empty = entry.address.trim() === "";
-  const save = () => {
-    if (empty) return;
+  const empty = text.trim() === "";
+  const save = async () => {
+    if (empty || saving.current) return;
     setValidates(true);
-    if (address === null || missingUse) return;
-    onSave({ ...entry, address });
+    saving.current = true;
+    const entered = await commands.enteredRelay(text).finally(() => {
+      saving.current = false;
+    });
+    setInvalid(entered === null);
+    if (entered === null || missingUse) return;
+    onSave({ ...entry, relay: entered });
     onClose();
   };
   const title: MessageKey = inbox
@@ -244,11 +271,11 @@ function RelaySheet({
         <TextField
           label={t("relaySetup.relay-url")}
           placeholder="wss://relay.example.com"
-          value={entry.address}
-          onChange={(next) => setEntry({ ...entry, address: next })}
-          error={validates && address === null ? t("relaySetup.url-invalid") : undefined}
+          value={text}
+          onChange={setText}
+          error={validates && invalid ? t("relaySetup.url-invalid") : undefined}
           enterKeyHint="done"
-          onSubmit={save}
+          onSubmit={() => void save()}
           data-autofocus
           data-testid="relay-url"
         />
@@ -279,7 +306,7 @@ function RelaySheet({
           </fieldset>
         )}
         <div className="setup-actions">
-          <Button disabled={empty} data-testid="relay-save" onClick={save}>
+          <Button disabled={empty} data-testid="relay-save" onClick={() => void save()}>
             {t(isNew ? "relaySetup.add" : "relaySetup.done")}
           </Button>
           <Button emphasis="secondary" data-testid="relay-cancel" onClick={onClose}>

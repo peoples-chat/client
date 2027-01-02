@@ -40,12 +40,9 @@ import {
   type ImportedRow,
 } from "../../../src/features/devices/ImportedHistory";
 import { deviceLinksOf } from "../../../src/features/devices/useDeviceLinks";
-import { createIdentityService } from "../../../src/features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
-import { markBackedUp } from "../../../src/features/settings/account/backup";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -178,7 +175,7 @@ function seed() {
   });
   // The seeded chats have messages, which a device that just signed in with the key would not have yet. Backed up, so the
   // card that backs up the profile (#410, before it in the list's order) does not take the bring-chats card's place.
-  if (params.has("signins")) markBackedUp(self, "file");
+  if (params.has("signins")) void backend.commands.markProfileBackedUp(self, "file");
   if (params.has("other")) {
     backend.setDevices(second, { snapshot: { ...snapshot, prompts: [comparing("other-1")] } });
   }
@@ -228,11 +225,11 @@ function Seeded() {
     if (params.has("setup")) deviceLinksOf(backend).noteSetupFinished(self);
     setReady(true);
   }, []);
-  return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;
+  return ready ? <App screens={screens} prepare={signUp.restore} /> : null;
 }
 
 // As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.
-const signUp = createSignUp({ service: createIdentityService(backend) });
+const signUp = createSignUp({ backend });
 const signIn = createSignIn({ backend, linksDevices: true });
 
 createRoot(document.getElementById("root") as HTMLElement).render(

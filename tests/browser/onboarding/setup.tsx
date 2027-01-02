@@ -25,6 +25,7 @@ import type {
 import { BackendProvider } from "../../../src/backend/context";
 import {
   createFakeBackend,
+  type FakeSetup,
   fakeAccount,
   fakeOnboarding,
   fakeOnboardingProposal,
@@ -35,9 +36,7 @@ import {
 } from "../../../src/backend/fake";
 import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
-import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { Onboarding } from "../../../src/features/onboarding/Onboarding";
-import { backendAccounts } from "../../../src/features/onboarding/setup/fakeSource";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
 import "../../../src/styles/base.css";
@@ -53,12 +52,13 @@ const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", 
 function waitingFor(
   step: OnboardingStep,
   change: Partial<OnboardingStepState> = {},
-  more: Partial<OnboardingSnapshot> = {},
+  more: Partial<FakeSetup> = {},
 ): OnboardingSnapshot {
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, Object.fromEntries(before.map((it) => [it, "passed" as const])), more);
   const steps = setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it));
-  return { ...setup, steps };
+  // Through the fake again, which plans the relay steps as the core does.
+  return fakeOnboarding(id, {}, { ...setup, steps });
 }
 
 const finding = (issue: OnboardingFinding["issue"], endpoint: string | null, context: OnboardingFinding["context"]): OnboardingFinding => ({
@@ -107,8 +107,7 @@ const lists = {
   other: { fields: ["alt", "relay list"], endpoint: null, role: "other" as const },
 };
 const unchanged = { restores: "none", removalReason: "none" } as const;
-const repairProposal = {
-  ...fakeOnboardingProposal("relays", "1"),
+const repairProposal = fakeOnboardingProposal("relays", "1", {
   relayRepair: {
     mode: "removalAndAdditive" as const,
     originalEventId: "0".repeat(64),
@@ -124,13 +123,14 @@ const repairProposal = {
       { ...lists.added, ...unchanged, disposition: "added" as const, beforeIndex: null, afterIndex: 2, restores: "readAndWrite" as const },
     ],
   },
-};
+});
 const currentList = [lists.kept, lists.unsafe];
-const currentProposal = {
-  ...fakeOnboardingProposal("relays", "1"),
+const currentProposal = fakeOnboardingProposal("relays", "1", {
   relayRepair: {
-    ...repairProposal.relayRepair,
     mode: "manualReview" as const,
+    originalEventId: "0".repeat(64),
+    originalContent: "",
+    proposedContent: "",
     beforeTags: currentList,
     afterTags: currentList,
     changes: currentList.map((it, index) => ({
@@ -141,7 +141,7 @@ const currentProposal = {
       afterIndex: index,
     })),
   },
-};
+});
 
 const setups: Record<string, OnboardingSnapshot> = {
   "relays-attention": waitingFor("relays", {
@@ -206,8 +206,8 @@ const setups: Record<string, OnboardingSnapshot> = {
     "relays",
     { actions: ["cancelRepair"] },
     {
-      proposal: {
-        ...fakeOnboardingProposal("relays", "1", { writeRelays: ["wss://relay.one.example"] }),
+      proposal: fakeOnboardingProposal("relays", "1", {
+        writeRelays: ["wss://relay.one.example"],
         relayRepair: {
           mode: "manualReview",
           originalEventId: "0".repeat(64),
@@ -217,7 +217,7 @@ const setups: Record<string, OnboardingSnapshot> = {
           afterTags: [],
           changes: [],
         },
-      },
+      }),
     },
   ),
   inbox: waitingFor("inboxRelays"),
@@ -263,7 +263,7 @@ if (nip46) backend.fail("connectRemoteSignerPairing", { code: "Nip46", reason: n
 
 // ?devices: devices can be linked after the sign-in, as in the app, so the checks need nobody (#433).
 const signIn = createSignIn({ backend, linksDevices: params.has("devices") });
-const signUp = createSignUp({ service: createFakeIdentityService() });
+const signUp = createSignUp({ backend });
 // The ways in beside the key that do not exist yet, to show the chooser of Welcome back (#1002).
 const otherWaysIn = (params.get("ways") ?? "")
   .split(",")
@@ -280,7 +280,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
       <SignInProvider signIn={signIn}>
-        <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+        <App screens={screens} />
       </SignInProvider>
     </SignUpProvider>
   </BackendProvider>,

@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createFakeBackend, fakeAccount, fakeOnboarding, fakePeople, fakeSignIn } from "../backend/fake";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
-import { markBackedUp } from "../features/settings/account/backup";
 import { ConnectedApp } from "./ConnectedApp";
 import { themeStore } from "./theme/theme";
 
 afterEach(cleanup);
 
-it("tells the back end whether there is a connection, until it is gone", () => {
+it("tells the back end what the web view says of the network, at the start and at each change, until it is gone", () => {
   const backend = createFakeBackend();
+  const line = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   const { unmount } = render(<ConnectedApp backend={backend} />);
-  expect(backend.calls("setMediaConnectivity")).toEqual([[true]]);
-  unmount();
+  expect(backend.calls("networkChanged")).toEqual([[true]]);
+  line.mockReturnValue(false);
+  window.dispatchEvent(new Event("offline"));
+  line.mockReturnValue(true);
   window.dispatchEvent(new Event("online"));
-  expect(backend.calls("setMediaConnectivity")).toHaveLength(1);
+  expect(backend.calls("networkChanged")).toEqual([[true], [false], [true]]);
+  unmount();
+  window.dispatchEvent(new Event("offline"));
+  expect(backend.calls("networkChanged")).toHaveLength(3);
+  line.mockRestore();
 });
 
 // whitenoise-ios: Core/AppAppearance.swift (the window takes the choice, at start and on each change).
@@ -30,22 +36,6 @@ it("gives the app's theme to the system's own parts, at start and when it is cho
   expect(backend.calls("setAppearance")).toHaveLength(2);
 });
 
-// whitenoise-ios: whitenoise_iosApp.swift (connectivityRestored → scheduleConnectivityCatchUp(connectivityRestored: true)).
-it("tells the back end each time the network comes back, and not at the start or when it goes", () => {
-  const backend = createFakeBackend();
-  const { unmount } = render(<ConnectedApp backend={backend} />);
-  expect(backend.calls("connectivityRestored")).toEqual([]);
-  window.dispatchEvent(new Event("offline"));
-  expect(backend.calls("connectivityRestored")).toEqual([]);
-  window.dispatchEvent(new Event("online"));
-  window.dispatchEvent(new Event("offline"));
-  window.dispatchEvent(new Event("online"));
-  expect(backend.calls("connectivityRestored")).toEqual([[], []]);
-  unmount();
-  window.dispatchEvent(new Event("online"));
-  expect(backend.calls("connectivityRestored")).toHaveLength(2);
-});
-
 /** A profile whose setup on this device is held, and whose first sign-in check found the user's other device. */
 function secondDevice() {
   const backend = createFakeBackend();
@@ -56,7 +46,7 @@ function secondDevice() {
   backend.setDevices(id, { signIns: [fakeSignIn("77".repeat(32), { beforeThisDevice: true })] });
   // The fake's chats have messages, which a device that just signed in would not have yet. Backed up, so the card that
   // backs up the profile (#410, before this one in the list's order) does not take the bring-chats card's place.
-  markBackedUp(id, "file");
+  void backend.commands.markProfileBackedUp(id, "file");
   const checks = backend.hold("advanceOnboarding");
   render(<ConnectedApp backend={backend} />);
   return { backend, id, checks };
@@ -128,6 +118,8 @@ it("does not show the screen on a device that was already signed in, but the car
   const id = ava?.accountIdHex ?? "";
   backend.setAccounts([fakeAccount(id, ava?.npub ?? "", "Ava")]);
   backend.setDevices(id, { signIns: [fakeSignIn("77".repeat(32), { beforeThisDevice: true })] });
+  // Backed up, so the card that backs up the profile does not take the bring-chats card's place (as in `secondDevice`).
+  void backend.commands.markProfileBackedUp(id, "file");
   render(<ConnectedApp backend={backend} />);
   await screen.findByTestId("chats");
   act(() => backend.emit("devicesChanged", { accountIdHex: id, part: "signIns" }));

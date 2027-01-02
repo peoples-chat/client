@@ -7,7 +7,6 @@ import { followDeviceSettings } from "../../backend/deviceSettings";
 import { createFakeBackend } from "../../backend/fake";
 import { createFakeWall } from "../../backend/fake/wall";
 import { mostUp, type WallPiece, wallKinds } from "../../backend/wall";
-import { backendAccounts } from "../settings/account/rules";
 import { DeveloperPage } from "../settings/system/DeveloperPage";
 import { setWallEnabled, wallEnabled } from "./enabled";
 import { guess, linkIn, siteOf, sites } from "./links";
@@ -143,7 +142,7 @@ describe("the Developer tools toggle", () => {
     const backend = createFakeBackend();
     render(
       <BackendProvider backend={backend}>
-        <AppProvider accounts={backendAccounts(backend)}>
+        <AppProvider>
           <DeveloperPage />
         </AppProvider>
       </BackendProvider>,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/ConnectivityPolicy.swift (the loss of the interface),
-// and whitenoise-ios/whitenoise-ios/whitenoise_iosApp.swift (connectivityRestored: the network's return wakes MDK)
+// and whitenoise-ios/whitenoise-ios/whitenoise_iosApp.swift (connectivityRestored: the network's return wakes MDK), both
+// decided in the core now (core/crates/domain/src/network/online.rs)
 import { useEffect, useState } from "react";
 import type { Backend, RuntimeState } from "../backend/backend";
 import { useBackend } from "../backend/context";
@@ -42,42 +43,40 @@ export function useRuntimeStarting(): boolean {
 }
 
 /**
- * Tells the back end each time the network comes back, so that what was sent offline goes now and the accounts are
- * caught up. Not at the start: the runtime's own start catches up. See docs/network.md.
+ * Tells the back end what the web view says of the network, at the start and at each change. The core decides the rest:
+ * whether the app is offline, that the network came back, what is downloaded by itself. See docs/network.md.
  */
-export function reportNetworkReturns(backend: Backend): () => void {
-  const back = () => {
+export function reportNetwork(backend: Backend): () => void {
+  const report = () => {
     // The only failure is a back end that is gone.
-    backend.commands.connectivityRestored().catch(() => {});
+    backend.commands.networkChanged(navigator.onLine).catch(() => {});
   };
-  window.addEventListener("online", back);
-  return () => window.removeEventListener("online", back);
+  report();
+  window.addEventListener("online", report);
+  window.addEventListener("offline", report);
+  return () => {
+    window.removeEventListener("online", report);
+    window.removeEventListener("offline", report);
+  };
 }
 
-/** Wi-Fi roaming and waking up drop the network for a moment; none of that is being offline. */
-export const interfaceLossGraceMs = 3000;
-
-/** Slow to say that the network is gone, quick to say that it is back. */
+/** Whether the app is offline, as the core says: slow to say that the network is gone, quick to say that it is back. */
 export function useOffline(): boolean {
-  const [offline, setOffline] = useState(false);
+  const { commands } = useBackend();
+  const [offline, setOffline] = useState<boolean | null>(null);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const lost = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setOffline(true), interfaceLossGraceMs);
-    };
-    const back = () => {
-      clearTimeout(timer);
-      setOffline(false);
-    };
-    if (!navigator.onLine) lost();
-    window.addEventListener("offline", lost);
-    window.addEventListener("online", back);
+    let current = true;
+    commands.offline().then(
+      (now) => {
+        // What an event said meanwhile is newer.
+        if (current) setOffline((known) => known ?? now);
+      },
+      () => {},
+    );
     return () => {
-      clearTimeout(timer);
-      window.removeEventListener("offline", lost);
-      window.removeEventListener("online", back);
+      current = false;
     };
-  }, []);
-  return offline;
+  }, [commands]);
+  useBackendEvent("offlineChanged", (changed) => setOffline(changed.offline));
+  return offline ?? false;
 }

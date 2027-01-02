@@ -38,7 +38,7 @@ const receive = (page: Page, title: string, plaintext: string, photos = 0) =>
           thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
         },
       }));
-      void fake.commands.setMediaConnectivity(true);
+      void fake.commands.networkChanged(true);
       fake.receiveEvent(group, { timeline: { sender, plaintext: text, media } });
     },
     [groupOf(title), ana, plaintext, photos] as const,

@@ -66,15 +66,6 @@ async function show({
       <BackendProvider backend={backend}>
         <App
           screens={{ sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () =>
-              [self, eli].map(({ accountIdHex }) => ({
-                accountRef: accountIdHex,
-                accountIdHex,
-                displayName: "Emil Dahl",
-                signedOut: false,
-              })),
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -163,7 +154,7 @@ describe("an invitation", () => {
     const { accountIdHex, npub } = eli;
     const nameless = {
       ...{ accountIdHex, npub, displayName: null, pseudonym: "Quiet Heron" },
-      ...{ profile: null, pictureUrl: null, website: null },
+      ...{ profile: null, pictureUrl: null, website: null, address: null, about: null },
     };
     await show({ snapshot: from(eli), commands: { personProfile: async () => ok(nameless) } });
     const key = `${npub.slice(0, 8)}…${npub.slice(-6)}`;
@@ -492,7 +483,7 @@ describe("declining", () => {
     });
     await press("decline-invitation");
     await waitFor(() => expect(backend.calls("declineGroupInvite")).toHaveLength(1));
-    act(() => session.setActiveAccount(eli.accountIdHex));
+    await act(() => session.setActiveAccount(eli.accountIdHex));
     await answered();
     await act(async () => gate.release());
     expect(toasts.active()).toBeNull();

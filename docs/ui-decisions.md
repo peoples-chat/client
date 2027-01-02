@@ -323,7 +323,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 
 ### 23. Signing out when one other account is left
 - **Update 2026-12-11 (#428):** since #428 (UI spec U24, board 7.9.12) Sign out on the profile page is the one way out there. Its sheet offers "Keep my chats on this device" (chosen first) or "Remove my chats from this device", in place of White Noise's switch "Wipe Local Data"; the second asks for the profile's name, as before. Where this device knows of no backup of a key it holds, the sheet warns first and offers "Back up first". After either choice the app still asks which profile to open, even of one (iOS), so the question below is still open.
-- **Built:** the app asks the user to choose (iOS, `src/app/session.ts`), also after an unlink. The session alone decides (#940): the back end never moves into the remaining account, so an answer changes `requestProfileSelection` only.
+- **Built:** the app asks the user to choose (iOS, `core/crates/domain/src/session/root/`), also after an unlink. The root alone decides (#940): the back end never moves into the remaining account, so an answer changes `requestProfileSelection` only.
 - **White Noise:** the Mac moves into it; iOS asks.
 - **Design:** not drawn.
 - **Question for Brian:** after a sign-out that leaves one account, open it directly or ask?

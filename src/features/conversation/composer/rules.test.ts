@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What can be written, what a size error is, and messages that were not sent.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { CommandError } from "../../../backend/backend";
-import { BackendError, unwrap } from "../../../backend/call";
+import type { CommandError, ComposerClosed } from "../../../backend/backend";
+import { unwrap } from "../../../backend/call";
 import type { ConversationState } from "../../../backend/conversation";
-import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
+import { createFakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
+import type { MessageKey } from "../../../i18n";
 import { en } from "../../../i18n/en";
 import { toasts } from "../../../ui";
 import { createOutgoing } from "../attach/outgoing";
 import { createConversationWindow } from "../timeline/conversationWindow";
 import { availabilityOf } from "./availability";
-import { deliveryAttempts, deliveryDelay, discardSend, retrySend } from "./failedSend";
+import { discardSend, retrySend } from "./failedSend";
 import { createComposer } from "./model";
-import { withDeliveries } from "./optimistic";
-import { sendStatus } from "./sendStatus";
-import { isSizeRejection, textOverage } from "./sizeLimit";
+import { maxMessageLength, textOverage } from "./sizeLimit";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const pass = (milliseconds = 0) => vi.advanceTimersByTimeAsync(milliseconds);
@@ -34,11 +34,12 @@ async function open(title = "Weekend trip") {
   const conversation = createConversationWindow({ backend, scopeId, groupIdHex });
   conversation.start();
   const model = createComposer({ backend, scopeId, groupIdHex });
+  model.follow();
   await pass();
   const messages = () => conversation.state().window?.messages ?? [];
   const outgoing = createOutgoing(backend, scopeId, self);
-  const place = { backend, scopeId, groupIdHex, model, outgoing, messages, canSend: () => true };
-  return { ...place, place, window: conversation.state().window as ConversationState };
+  const place = { backend, scopeId, groupIdHex, outgoing, messages, canSend: () => true };
+  return { ...place, place, model, window: conversation.state().window as ConversationState };
 }
 
 describe("what can be written", () => {
@@ -46,55 +47,43 @@ describe("what can be written", () => {
     const { window } = await open();
     expect(availabilityOf(window)).toEqual({ canSend: true, inactive: null, blocked: null });
     expect(availabilityOf(null)).toMatchObject({ canSend: false, inactive: null, blocked: "composer.getting-ready" });
-    expect(availabilityOf(window, false)).toMatchObject({ canSend: false, inactive: "composer.waiting-for-pending" });
   });
 
   test("not in an invitation", async () => {
     expect(availabilityOf((await open("Choir")).window)).toBeNull();
   });
 
-  type Header = ConversationState["header"];
-  const cases: [Partial<Omit<Header, "capabilities">>, Header["capabilities"]["participation"], keyof typeof en.composer | "rejoin" | null][] = [
-    [{}, "active", null],
-    [{ lifecycle: "disbanded" }, "active", "ended"],
-    [{ lifecycle: "disbanded", epoch: null }, "active", null],
-    [{}, "disbanded", "ended"],
-    [{ disbanding: true }, "leaving", "ending"],
-    [{}, "leaving", "leaving"],
-    [{ unrecoverable: true }, "left", "rejoin"],
-    [{}, "left", "left"],
-    [{}, "removed", "inactive"],
-    [{}, "deviceRemoved", "inactive"],
+  // Why is the core's (window.rs `composer`); the page says it.
+  const cases: [ComposerClosed, MessageKey][] = [
+    ["ended", "composer.ended"],
+    ["ending", "composer.ending"],
+    ["leaving", "composer.leaving"],
+    ["rejoinRequired", "errors.rejoin-required"],
+    ["left", "composer.left"],
+    ["inactive", "composer.inactive"],
   ];
-  test.each(cases)("%j %s", async (header, participation, text) => {
+  test.each(cases)("closed: %s", async (reason, text) => {
     const { window } = await open();
-    const capabilities = { ...window.header.capabilities, canSend: false, participation };
-    const shown = availabilityOf({ ...window, header: { ...window.header, ...header, capabilities } });
-    expect(shown).toEqual({
-      canSend: false,
-      inactive: text === null ? null : text === "rejoin" ? "errors.rejoin-required" : `composer.${text}`,
-      blocked: text === null ? "composer.getting-ready" : null,
-    });
+    const closed = { ...window, header: { ...window.header, composer: { state: "closed" as const, reason } } };
+    expect(availabilityOf(closed)).toEqual({ canSend: false, inactive: text, blocked: null });
+  });
+
+  test("getting ready", async () => {
+    const { window } = await open();
+    const waiting = { ...window, header: { ...window.header, composer: { state: "gettingReady" as const } } };
+    expect(availabilityOf(waiting)).toEqual({ canSend: false, inactive: null, blocked: "composer.getting-ready" });
   });
 });
 
-test("size errors", () => {
+test("how much too long a text is, by the core's limit", async () => {
   expect(textOverage("a".repeat(8000))).toBeNull();
   expect(textOverage("a".repeat(8001))).toBe(1);
-  expect(isSizeRejection({ code: "EventTooLarge", artifact: "applicationMessage", sizeClass: "over4Mib" })).toBe(true);
-  expect(isSizeRejection({ code: "EventTooLarge", artifact: "commit", sizeClass: "over4Mib" })).toBe(false);
-  expect(isSizeRejection(new BackendError({ code: "Runtime", details: "Message too long" }))).toBe(true);
-  expect(isSizeRejection({ code: "Runtime", details: "no" })).toBe(false);
-  expect(isSizeRejection(new Error("too large"))).toBe(false);
-});
-
-test("how far an own message got", () => {
-  const row = { direction: "sent", sourceMessageIdHex: null, invalidationStatus: null, recipientConfirmed: false };
-  expect(sendStatus(row)).toBe("sending");
-  expect(sendStatus({ ...row, sourceMessageIdHex: "00" })).toBe("sent");
-  expect(sendStatus({ ...row, invalidationStatus: "local_publish_failed" })).toBe("failed");
-  expect(sendStatus({ ...row, invalidationStatus: "local_publish_failed", recipientConfirmed: true })).toBe("sent");
-  expect(sendStatus({ ...row, direction: "received" })).toBe("received");
+  // One limit: the core's, which refuses a longer text (`MessageTooLong`).
+  const outgoing = readFileSync("core/crates/domain/src/conversation/outgoing.rs", "utf8");
+  expect(outgoing).toContain(`pub const MAX_MESSAGE_LENGTH: usize = ${maxMessageLength.toLocaleString("en").replace(",", "_")};`);
+  expect(outgoing).toContain(`pub const MAX_MESSAGE_LENGTH_U32: u32 = ${maxMessageLength.toLocaleString("en").replace(",", "_")};`);
+  const { messageLengthMaximum } = await createFakeBackend().commands.limits();
+  expect(messageLengthMaximum).toBe(maxMessageLength);
 });
 
 describe("a message MDK could not deliver", () => {
@@ -105,141 +94,64 @@ describe("a message MDK could not deliver", () => {
     opened.model.send(true);
     await pass(1);
     const row = opened.messages().at(-1);
-    expect(row && sendStatus(row.timeline)).toBe("failed");
+    expect(row?.timeline.delivery).toBe("failed");
     const id = row?.timeline.messageIdHex ?? "";
-    /** As the bubble shows it. */
-    const status = () => {
-      const window = { ...opened.window, messages: [...opened.messages()] };
-      const shown = withDeliveries(window, opened.model.state().deliveries).messages;
-      const message = shown.find(({ timeline }) => timeline.messageIdHex === id);
-      return message && sendStatus(message.timeline);
-    };
+    /** As the bubble shows it: the core's window says while it is tried again (conversation/messages/retry.rs). */
+    const status = () => opened.messages().find(({ timeline }) => timeline.messageIdHex === id)?.timeline.delivery;
     return { ...opened, id, status };
   }
 
-  /** Makes MDK answer that relays took as many messages, for each call; the last answer stays. */
-  function publishes(backend: FakeBackend, ...counts: number[]) {
-    const { retryGroupConvergence } = backend.commands;
-    let call = 0;
-    backend.commands.retryGroupConvergence = async (...args) => {
-      const answer = await retryGroupConvergence(...args);
-      const published = counts[Math.min(call, counts.length - 1)] ?? 0;
-      call += 1;
-      return answer.status === "ok" ? { ...answer, data: { ...answer.data, published } } : answer;
-    };
-  }
-
-  test("is delivered again without sending its text again, and that relays took it is enough", async () => {
-    const { place, backend, model, messages, id, status } = await failed();
-    publishes(backend, 0, 1);
-    const retried = retrySend(place, id);
-    await pass(deliveryDelay);
-    await retried;
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(2);
-    expect(backend.calls("sendTextWithClientToken")).toEqual([]);
-    expect(toasts.active()).toBeNull();
-    // Its row still says that it failed.
-    expect(messages().at(-1)?.timeline.invalidationStatus).toBe("local_publish_failed");
-    expect(status()).toBe("sent");
-    expect(model.state().deliveries.size).toBe(1);
-    // Until MDK's row says it too.
-    const row = messages().at(-1);
-    if (!row) throw new Error("no row");
-    model.observe([{ ...row, timeline: { ...row.timeline, invalidationStatus: null, sourceMessageIdHex: id } }]);
-    expect(model.state().deliveries.size).toBe(0);
-  });
-
-  test("is tried no more when its row says that it was sent", async () => {
-    const { place, backend, messages, id, status } = await failed();
-    const retried = retrySend(place, id);
-    await pass();
-    const row = messages().at(-1);
-    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null });
-    await pass(deliveryDelay);
-    await retried;
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
-    expect(toasts.active()).toBeNull();
-    expect(status()).toBe("sent");
-  });
-
-  test("shows as sending meanwhile, when neither another press nor Delete does anything", async () => {
+  test("is tried again by the core, which shows it as sending meanwhile and as sent once relays took it", async () => {
     const { place, backend, id, status } = await failed();
+    backend.holdRetries(true);
     const retried = retrySend(place, id);
     await pass();
+    expect(backend.calls("retryFailedSend").map(([, , message]) => message)).toEqual([id]);
     expect(status()).toBe("sending");
+    // Another press and Delete do nothing meanwhile.
     await retrySend(place, id);
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
     const deleteForMe = vi.fn();
     await discardSend(place, id, deleteForMe);
     expect(backend.calls("discardFailedSend")).toEqual([]);
     expect(deleteForMe).not.toHaveBeenCalled();
     expect(toasts.active()?.title).toBe("This message is still sending. Try again in a moment.");
-    await pass(deliveryDelay * deliveryAttempts);
-    await retried;
-    expect(status()).toBe("failed");
-    // Then it can be tried again.
-    publishes(backend, 1);
-    await retrySend(place, id);
-    expect(status()).toBe("sent");
-  });
-
-  test("that cannot be delivered says so in the end", async () => {
-    const { place, backend, id, status } = await failed();
-    const retried = retrySend(place, id);
-    await pass(deliveryDelay * deliveryAttempts);
-    await retried;
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(deliveryAttempts);
-    expect(toasts.active()?.title).toBe("Send failed");
-    expect(status()).toBe("failed");
-  });
-
-  test("is tried again after an error, and the last one is said", async () => {
-    const { place, backend, id } = await failed();
-    backend.fail("retryGroupConvergence", { code: "AccountWorkerBusy" }, deliveryAttempts);
-    const retried = retrySend(place, id);
-    await pass(deliveryDelay * deliveryAttempts);
-    await retried;
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(deliveryAttempts);
-    expect(toasts.active()).toMatchObject({ title: "Send failed", message: en.errors["account-busy"] });
-  });
-
-  test("is not tried again where another member has to help", async () => {
-    const { place, backend, id, status } = await failed();
-    backend.fail("retryGroupConvergence", { code: "GroupUnrecoverableRepairRequired", groupIdHex: place.groupIdHex } as CommandError);
-    await retrySend(place, id);
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
-    expect(toasts.active()).toMatchObject({ title: "Send failed", message: en.errors["rejoin-required"] });
-    expect(status()).toBe("failed");
-  });
-
-  test("is looked up before it is tried again when the answer was lost", async () => {
-    const { place, backend, id, status } = await failed();
-    const { timelineMessages } = backend.commands;
-    backend.fail("retryGroupConvergence", { code: "AccountWorkerResponseTimedOut" } as CommandError, 2);
-    const retried = retrySend(place, id);
+    toasts.dismiss();
+    backend.deliverNextRetry();
+    backend.holdRetries(false);
     await pass();
-    // It was not delivered.
-    expect(backend.calls("timelineMessages")).toHaveLength(1);
-    backend.commands.timelineMessages = async (...args) => {
-      const answer = await timelineMessages(...args);
-      if (answer.status === "error") return answer;
-      const messages = answer.data.messages.map((row) =>
-        row.messageIdHex === id ? { ...row, invalidationStatus: null, sourceMessageIdHex: id } : row,
-      );
-      return { ...answer, data: { ...answer.data, messages } };
-    };
-    await pass(deliveryDelay);
     await retried;
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(2);
+    // Its text was not sent again.
+    expect(backend.calls("sendTextWithClientToken")).toEqual([]);
+    expect(backend.calls("sendOutgoingText")).toHaveLength(1);
     expect(toasts.active()).toBeNull();
     expect(status()).toBe("sent");
+  });
+
+  test("that cannot be delivered says so in the end, and can be tried again", async () => {
+    const { place, backend, id, status } = await failed();
+    const retried = retrySend(place, id);
+    await pass(2500 * 6);
+    await retried;
+    expect(toasts.active()?.title).toBe("Send failed");
+    expect(status()).toBe("failed");
+    backend.deliverNextRetry();
+    await retrySend(place, id);
+    expect(status()).toBe("sent");
+  });
+
+  test("says the error the core had last", async () => {
+    const { place, backend, id } = await failed();
+    const error: CommandError = { code: "AccountWorkerBusy" };
+    backend.commands.retryFailedSend = async () => ({ status: "ok", data: { outcome: "failed", error } });
+    await retrySend(place, id);
+    expect(toasts.active()).toMatchObject({ title: "Send failed", message: en.errors["account-busy"] });
   });
 
   test("is left alone when the account is no longer the active one", async () => {
     const { place, backend, id } = await failed();
     await unwrap(backend.commands.deactivateAccountScope());
     await retrySend(place, id);
-    expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
+    expect(backend.calls("retryFailedSend")).toHaveLength(1);
     expect(toasts.active()).toBeNull();
   });
 
@@ -247,7 +159,7 @@ describe("a message MDK could not deliver", () => {
     const { place, backend, id } = await failed();
     vi.stubGlobal("navigator", { ...navigator, onLine: false });
     await retrySend(place, id);
-    expect(backend.calls("retryGroupConvergence")).toEqual([]);
+    expect(backend.calls("retryFailedSend")).toEqual([]);
     expect(toasts.active()?.title).toBe("You're offline. Try again once you're connected.");
   });
 
@@ -275,7 +187,7 @@ describe("a message MDK could not deliver", () => {
     const { place, messages, id } = await failed();
     // Delivered since: MDK's row is no failed send any more.
     const row = messages().at(-1);
-    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null });
+    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null, delivery: "sent" });
     const deleteForMe = vi.fn();
     await discardSend(place, id, deleteForMe);
     expect(deleteForMe).toHaveBeenCalledWith(id);

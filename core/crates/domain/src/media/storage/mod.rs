@@ -4,6 +4,7 @@
 //! What the space attachments take is on the wire. The commands are in api/storage.rs. See docs/storage.md.
 
 use marmot_app as app;
+use pc_media::kinds::MediaAttachmentKind;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -211,12 +212,15 @@ pub struct RetainedAttachmentSummary {
     pub file_name: String,
     #[specta(type = u32)]
     pub received_at: u64,
+    /// What it is, by its type and its name.
+    pub kind: MediaAttachmentKind,
 }
 redact!(RetainedAttachmentSummary);
 
 impl From<app::RetainedAttachmentSummary> for RetainedAttachmentSummary {
     fn from(value: app::RetainedAttachmentSummary) -> Self {
         Self {
+            kind: MediaAttachmentKind::classify(&value.media_type, Some(&value.file_name)),
             group_id_hex: value.group_id_hex,
             target: AttachmentLocalTarget {
                 message_id_hex: value.target.message_id_hex,
@@ -377,6 +381,7 @@ mod tests {
                     "mediaType": "image/png",
                     "fileName": "PRIVATE",
                     "receivedAt": 83,
+                    "kind": "image",
                 }],
                 "nextCursor": {
                     "byteCount": 79,

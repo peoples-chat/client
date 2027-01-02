@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupProfilePresentation.swift and
 // whitenoise-mac/whitenoise-mac/Features/Onboarding/AccountSetupStepPlans.swift
-// What the profile's screen offers for a snapshot. The relays' is in ../relays/plan.ts.
+// How the profile's screen words what the core offers. The relays' is in ../relays/plan.ts.
 import type {
-  OnboardingAction,
-  OnboardingFinding,
   OnboardingRepairProposal,
   OnboardingSnapshot,
+  ProfileLine,
+  ProfileTitle,
   UserProfile,
 } from "../../../backend/backend";
 import type { MessageKey } from "../../../i18n";
 import { displayName, multilineText } from "../sanitize";
-import { stepOf } from "./presentation";
-
-/** MDK takes neither an approval nor a withdrawal: its publication was begun, and is finished with a retry. */
-export const isBegun = (proposal: OnboardingRepairProposal | null, actions: OnboardingAction[]) =>
-  proposal !== null && !actions.includes("approveRepair") && !actions.includes("cancelRepair");
 
 export const proposalOf = ({ proposal }: OnboardingSnapshot, step: OnboardingRepairProposal["step"]) =>
   proposal?.step === step ? proposal : null;
@@ -31,41 +26,28 @@ export interface ProfilePlan {
   lines: MessageKey[];
 }
 
-export function profilePlan(snapshot: OnboardingSnapshot): ProfilePlan {
-  const step = stepOf(snapshot, "profile");
-  const actions = step?.actions ?? [];
-  const proposal = proposalOf(snapshot, "profile");
-  const profile = proposal?.profile ?? null;
-  const interrupted = isBegun(proposal, actions);
-  const canEdit = !interrupted && (actions.includes("editProfile") || actions.includes("approveRepair"));
-  const canSkip = !interrupted && actions.includes("continueWithout");
-  const primary = canEdit ? "save" : actions.includes("retry") ? "retry" : null;
-  const plan = { profile, interrupted, primary, canSkip, canDiscard: actions.includes("cancelRepair") } as const;
-  const title: MessageKey = interrupted
-    ? "onboarding.profile-interrupted"
-    : profile
-      ? "onboarding.profile-review"
-      : canEdit
-        ? "onboarding.profile-add"
-        : "onboarding.profile-not-loaded";
-  if (!primary && !canSkip) return { ...plan, title, lines: ["onboarding.setup-cannot-continue"] };
-  if (interrupted) return { ...plan, title, lines: ["onboarding.profile-interrupted-text"] };
-  if (profile) return { ...plan, title, lines: ["onboarding.profile-review-text"] };
-  if (canEdit) return { ...plan, title, lines: ["onboarding.profile-add-text"] };
-  const lookups: Partial<Record<OnboardingFinding["issue"], MessageKey>> = {
-    timedOut: "onboarding.profile-timed-out",
-    unreachable: "onboarding.profile-unreachable",
-    malformed: "onboarding.profile-malformed",
-  };
-  const lookup = step?.findings.map(({ issue }) => lookups[issue]).find(Boolean);
-  return {
-    ...plan,
-    title,
-    lines: [
-      lookup ?? "onboarding.profile-failed",
-      canSkip ? "onboarding.profile-retry-or-skip" : "onboarding.profile-retry",
-    ],
-  };
+const titleText: Record<ProfileTitle, MessageKey> = {
+  interrupted: "onboarding.profile-interrupted",
+  review: "onboarding.profile-review",
+  add: "onboarding.profile-add",
+  notLoaded: "onboarding.profile-not-loaded",
+};
+
+const lineText: Record<ProfileLine, MessageKey> = {
+  cannotContinue: "onboarding.setup-cannot-continue",
+  interrupted: "onboarding.profile-interrupted-text",
+  review: "onboarding.profile-review-text",
+  add: "onboarding.profile-add-text",
+  timedOut: "onboarding.profile-timed-out",
+  unreachable: "onboarding.profile-unreachable",
+  malformed: "onboarding.profile-malformed",
+  failed: "onboarding.profile-failed",
+  retryOrSkip: "onboarding.profile-retry-or-skip",
+  retry: "onboarding.profile-retry",
+};
+
+export function profilePlan({ profilePlan: plan }: OnboardingSnapshot): ProfilePlan {
+  return { ...plan, title: titleText[plan.title], lines: plan.lines.map((line) => lineText[line]) };
 }
 
 /** What Save publishes. What the form does not show stays as it was. `null` without a name. */

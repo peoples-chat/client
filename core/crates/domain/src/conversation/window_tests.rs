@@ -124,6 +124,8 @@ fn references_keep_the_bounded_reactions_and_the_people() {
                     "reactors": ["alice", "bob"],
                     "viewerReacted": true,
                     "reactionMessageIdHex": "reaction",
+                    // Others are not shown: taking it back may take one of them too.
+                    "press": "details",
                 }],
                 "omittedKinds": 1,
             },
@@ -181,6 +183,165 @@ fn the_read_state_and_a_draft_keep_their_fields() {
             "durationSeconds": 1.5,
             "waveformSamples": [0.25, 0.5],
             "fileBacked": true,
+            "kind": "audio",
         })
     );
+}
+
+#[test]
+fn the_composer_says_why_nothing_can_be_written() {
+    use ConversationParticipation as P;
+    let capabilities = |participation, can_send| ConversationCapabilities {
+        participation,
+        is_self_admin: false,
+        is_last_admin: false,
+        can_send,
+        can_invite: false,
+        can_edit_group: false,
+        can_leave: false,
+        requires_self_demote_before_leave: false,
+        can_cancel_leave: false,
+        can_enable_disbanding: false,
+        can_disband: false,
+        can_moderate: false,
+    };
+    let stable = GroupLifecycleState::Stable;
+    let closed = |reason| Composer::Closed { reason };
+    let active = capabilities(P::Active, true);
+    assert_eq!(
+        composer(&active, false, true, stable, false, false),
+        Composer::Open
+    );
+    assert_eq!(
+        composer(&active, true, true, stable, false, false),
+        Composer::Invitation
+    );
+    let invited = capabilities(P::PendingInvitation, false);
+    assert_eq!(
+        composer(&invited, false, true, stable, false, false),
+        Composer::Invitation
+    );
+    let waiting = capabilities(P::Active, false);
+    assert_eq!(
+        composer(&waiting, false, false, stable, false, false),
+        Composer::GettingReady
+    );
+    for (participation, live, lifecycle, disbanding, unrecoverable, expected) in [
+        (
+            P::Disbanded,
+            false,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Ended),
+        ),
+        (
+            P::Active,
+            true,
+            GroupLifecycleState::Disbanded,
+            false,
+            false,
+            closed(ComposerClosed::Ended),
+        ),
+        // Without the live state the lifecycle says nothing.
+        (
+            P::Active,
+            false,
+            GroupLifecycleState::Disbanded,
+            false,
+            false,
+            Composer::GettingReady,
+        ),
+        (
+            P::Active,
+            true,
+            stable,
+            true,
+            false,
+            closed(ComposerClosed::Ending),
+        ),
+        (
+            P::Leaving,
+            true,
+            stable,
+            false,
+            true,
+            closed(ComposerClosed::Leaving),
+        ),
+        (
+            P::Active,
+            true,
+            stable,
+            false,
+            true,
+            closed(ComposerClosed::RejoinRequired),
+        ),
+        (
+            P::Left,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Left),
+        ),
+        (
+            P::Removed,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+        (
+            P::DeviceRemoved,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+        (
+            P::Unavailable,
+            true,
+            stable,
+            false,
+            false,
+            closed(ComposerClosed::Inactive),
+        ),
+    ] {
+        let state = capabilities(participation, false);
+        assert_eq!(
+            composer(&state, false, live, lifecycle, disbanding, unrecoverable),
+            expected,
+            "{participation:?} {lifecycle:?}"
+        );
+    }
+    assert_eq!(
+        wire(closed(ComposerClosed::RejoinRequired)),
+        json!({ "state": "closed", "reason": "rejoinRequired" })
+    );
+}
+
+#[test]
+fn a_message_counts_the_answers_whose_parent_it_is_and_not_those_deleted() {
+    let row = |id: &str, parent: Option<&str>, deleted: bool| {
+        let mut row = crate::conversation::timeline::tests::record(id);
+        row.deleted = deleted;
+        row.thread = parent.map(|parent| app::TimelineThreadRef {
+            root_message_id_hex: "root".to_owned(),
+            parent_message_id_hex: parent.to_owned(),
+        });
+        row
+    };
+    let rows = [
+        row("root", None, false),
+        row("a", Some("root"), false),
+        row("b", Some("root"), true),
+        row("c", Some("a"), false),
+        row("d", Some("root"), false),
+    ];
+    let counts = replies(rows.iter());
+    assert_eq!(counts.get("root"), Some(&2));
+    assert_eq!(counts.get("a"), Some(&1));
+    assert_eq!(counts.get("c"), None);
 }

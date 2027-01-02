@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/PollVotesSheet.swift, ConversationViewModel.swift
 // (showPollVotes, reprojectPollVotes), and whitenoise-ios/whitenoise-ios/Conversation/PollVotesSheet.swift (a poll that is gone)
-// Who voted for what. Votes are not anonymous, and the sheet says so.
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { PollProjection } from "../../backend/backend";
-import { unwrap } from "../../backend/call";
+// Who voted for what, as the core keeps it (conversation/polls/votes.rs). Votes are not anonymous, and the sheet says so.
+import { useEffect, useId, useRef, useState } from "react";
+import type { PollProjection, PollVotes, VoteGroup } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
-import { useBackendEvent } from "../../backend/hooks";
+import { followSubscription } from "../../backend/subscription";
 import { useT } from "../../i18n";
 import { Badge, Button, EmptyState, Icon, ListRow, LoadingState, Sheet, Spinner } from "../../ui";
 import { PersonAvatar } from "../people/PersonAvatar";
@@ -16,7 +15,6 @@ import { nameOf } from "../conversation/messages/rules";
 import { useDisplayLocale } from "../conversation/messages/useMarkdown";
 import "./polls.css";
 import { dateText, pollText } from "./rules";
-import { createPollVotes, type VoteGroup, voteGroups } from "./votes";
 
 /** A read is fast: only a slow one says that it loads. */
 const loadingDelay = 300;
@@ -27,8 +25,7 @@ export function PollVotesSheet({
   groupIdHex,
   ownAccountIdHex,
   messageIdHex,
-  poll,
-  blocked,
+  poll: chosen,
   onClose,
 }: {
   composing: Pick<Composing, "open" | "candidates">;
@@ -36,55 +33,44 @@ export function PollVotesSheet({
   groupIdHex: string;
   ownAccountIdHex: string;
   messageIdHex: string;
-  /** MDK's, without a vote on its way. */
+  /** The poll as it was chosen: shown until the core has read it. */
   poll: PollProjection;
-  /** The people the account blocked, in lower case. */
-  blocked: ReadonlySet<string>;
   onClose: () => void;
 }) {
   const t = useT();
-  const { commands } = useBackend();
+  const backend = useBackend();
   const { window } = composing.open.state;
-  const first = useRef(poll);
-  const votes = useMemo(
+  const [state, setState] = useState<PollVotes | null>(null);
+  const subId = useRef<string | null>(null);
+
+  useEffect(
     () =>
-      createPollVotes(
-        (after, limit) =>
-          unwrap(
-            commands.pollVotes(scopeId, groupIdHex, messageIdHex, after?.votedAt ?? null, after?.voterAccountIdHex ?? null, limit),
-          ),
-        first.current,
+      followSubscription<PollVotes>(
+        backend,
+        (channel) => backend.commands.openPollVotes(scopeId, groupIdHex, messageIdHex, channel),
+        {
+          onSnapshot: (snapshot, id) => {
+            subId.current = id;
+            setState(snapshot);
+          },
+          onUpdate: setState,
+        },
       ),
-    [commands, scopeId, groupIdHex, messageIdHex],
+    [backend, scopeId, groupIdHex, messageIdHex],
   );
-  const state = useSyncExternalStore(votes.subscribe, votes.state);
+  // The next page, or what failed again. A sheet that closed meanwhile needs nothing.
+  const more = () => {
+    if (subId.current !== null) void backend.commands.morePollVotes(subId.current).catch(() => {});
+  };
 
-  useEffect(() => {
-    void votes.reload();
-    return () => votes.cancel();
-  }, [votes]);
-
-  // Who voted for what can change without the tally, so every revision counts. A window without the poll says nothing of it.
-  const revision = window ? JSON.stringify(window.revision) : "";
-  const seen = useRef(revision);
-  const row = window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.timeline;
-  useEffect(() => {
-    if (seen.current === revision) return;
-    seen.current = revision;
-    if (row) void votes.reproject(row.deleted ? null : row.poll);
-    else if (votes.state().poll) void votes.refresh();
-  }, [votes, revision, row]);
-  useBackendEvent("runtimeStateChanged", ({ state: runtime }) => {
-    if (runtime.phase === "running" && votes.state().poll) void votes.refresh();
-  });
-
+  const loading = state?.loading ?? true;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
-    if (!state.loading) return;
+    if (!loading) return;
     const timer = setTimeout(() => setSlow(true), loadingDelay);
     return () => clearTimeout(timer);
-  }, [state.loading]);
+  }, [loading]);
 
   // Those the window does not name can still be members, or have been.
   const name = (id: string) => {
@@ -92,50 +78,52 @@ export function PollVotesSheet({
     return personName(composing.candidates.find(({ accountIdHex }) => accountIdHex === id)?.displayName) ?? t("chats.unknown-user");
   };
 
-  const isEmpty = state.votes.length === 0;
+  const poll = state?.poll ?? chosen;
+  const failed = state?.failed ?? false;
+  const hasMoreAfter = state?.hasMoreAfter ?? false;
+  const isEmpty = (state?.voters ?? 0) === 0;
   return (
     <Sheet title={t("polls.votes-title")} onClose={onClose} data-testid="poll-votes">
-      {state.poll === null ? (
+      {state?.gone ? (
         <EmptyState icon="info" title={t("polls.gone")}>
           {t("polls.gone-hint")}
         </EmptyState>
       ) : (
         <>
           <div className="poll-votes-head">
-            <p className="poll-votes-question">{pollText(state.poll.question)}</p>
+            <p className="poll-votes-question">{pollText(poll.question)}</p>
             <p className="poll-votes-count" data-testid="poll-votes-count">
-              {t("polls.votes", { count: state.poll.participants })}
+              {t("polls.votes", { count: poll.participants })}
             </p>
             <p className="poll-votes-note">
               <Icon name="eye" size={16} />
               {t("polls.votes-visible")}
             </p>
           </div>
-          {isEmpty && state.hasLoaded && !state.loading && !state.failed && (
+          {isEmpty && state?.hasLoaded && !loading && !failed && (
             <p className="poll-votes-none" data-testid="poll-no-votes">
               {t("polls.no-votes")}
             </p>
           )}
-          {isEmpty && state.loading && <div className="poll-votes-wait">{slow && <LoadingState />}</div>}
-          {!isEmpty && voteGroups(state, blocked).map((group) => (
-            <Group key={group.option.id} group={group} name={name} own={ownAccountIdHex} />
-          ))}
-          {(state.failed || state.hasMoreAfter || (slow && !isEmpty)) && (
+          {isEmpty && loading && <div className="poll-votes-wait">{slow && <LoadingState />}</div>}
+          {!isEmpty &&
+            state?.groups.map((group) => <Group key={group.option.id} group={group} name={name} own={ownAccountIdHex} />)}
+          {(failed || hasMoreAfter || (slow && !isEmpty)) && (
             <div className="poll-votes-foot">
-              {state.failed && (
+              {failed && (
                 <p role="alert" data-testid="poll-votes-failed">
                   {t("polls.votes-failed")}
                 </p>
               )}
-              {state.failed || state.hasMoreAfter ? (
+              {failed || hasMoreAfter ? (
                 <Button
                   size="compact"
                   emphasis="secondary"
                   loading={slow}
-                  data-testid={state.failed ? "poll-votes-retry" : "poll-votes-more"}
-                  onClick={() => void (state.failed ? votes.retry() : votes.loadMore())}
+                  data-testid={failed ? "poll-votes-retry" : "poll-votes-more"}
+                  onClick={more}
                 >
-                  {t(state.failed ? "ui.retry" : "polls.load-more")}
+                  {t(failed ? "ui.retry" : "polls.load-more")}
                 </Button>
               ) : (
                 <Spinner />

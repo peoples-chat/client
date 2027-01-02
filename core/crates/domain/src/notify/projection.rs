@@ -280,7 +280,7 @@ fn notification_preview(
         return Some(NotificationPreview::Gif);
     }
     match shared(raw) {
-        Some(Shared::Location) => return Some(NotificationPreview::Location),
+        Some(Shared::Location(_)) => return Some(NotificationPreview::Location),
         Some(Shared::Contact(person)) => {
             return Some(display_name(nickname(&person).as_deref()).map_or(
                 NotificationPreview::Contact,

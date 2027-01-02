@@ -27,6 +27,8 @@ use crate::{
     subscriptions::OpenError,
 };
 
+pub mod flow;
+
 /// The relays a connection code asks the signer to answer on; signers commonly listen on both. White Noise's.
 pub const OFFER_RELAYS: [&str; 2] = ["wss://relay.nsec.app", "wss://nos.lol"];
 
@@ -228,6 +230,49 @@ impl RemoteSignerHealth {
     }
 }
 
+/// What the user can do about an account's signer, in the order the settings offer it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SignerAction {
+    Retry,
+    /// Opens the signer's page for its check.
+    OpenApproval,
+    /// The user is back from the page: offered once the page was opened, so a check is never confirmed unseen.
+    FinishApproval,
+    /// Reviews the permissions again.
+    Review,
+    PairAgain,
+    Disconnect,
+}
+
+/// Only the way back that fits the state; a signer that works offers Disconnect alone.
+fn actions(
+    health: RemoteSignerHealth,
+    approval: Option<&Nip46Approval>,
+    can_disconnect: bool,
+) -> Vec<SignerAction> {
+    use SignerAction::*;
+    let mut actions = match health {
+        // A page that is never opened: retrying asks the signer again instead.
+        RemoteSignerHealth::ApprovalNeeded if approval.is_none_or(|it| it.host.is_none()) => {
+            vec![Retry]
+        }
+        RemoteSignerHealth::ApprovalNeeded => vec![OpenApproval, FinishApproval],
+        RemoteSignerHealth::PermissionReview => vec![Review],
+        RemoteSignerHealth::Unreachable
+        | RemoteSignerHealth::Declined
+        | RemoteSignerHealth::Disconnected => vec![Retry, PairAgain],
+        RemoteSignerHealth::PairingEnded => vec![PairAgain],
+        RemoteSignerHealth::Paired
+        | RemoteSignerHealth::Connecting
+        | RemoteSignerHealth::Reconnecting => Vec::new(),
+    };
+    if can_disconnect {
+        actions.push(Disconnect);
+    }
+    actions
+}
+
 /// One account's signer status.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -237,17 +282,21 @@ pub struct RemoteSignerAccountStatus {
     pub can_disconnect: bool,
     /// With `approvalNeeded` only.
     pub approval: Option<Nip46Approval>,
+    /// What the user can do. The page leaves out `finishApproval` until it opened the approval's page.
+    pub actions: Vec<SignerAction>,
     pub generation: U64Text,
 }
 redact!(RemoteSignerAccountStatus);
 
 impl RemoteSignerAccountStatus {
     pub fn without_session(health: RemoteSignerHealth) -> Self {
+        let can_disconnect = health.can_disconnect();
         Self {
             health,
             needs_attention: health.needs_attention(),
-            can_disconnect: health.can_disconnect(),
+            can_disconnect,
             approval: None,
+            actions: actions(health, None, can_disconnect),
             generation: U64Text(0),
         }
     }
@@ -268,10 +317,12 @@ impl From<marmot_app::Nip46Status> for RemoteSignerAccountStatus {
             Native::Cancelled | Native::LoggedOut => RemoteSignerHealth::PairingEnded,
             Native::Unavailable => RemoteSignerHealth::of_error(status.last_error.as_ref()),
         };
+        let can_disconnect = health.can_disconnect();
         Self {
             health,
             needs_attention: health.needs_attention(),
-            can_disconnect: health.can_disconnect(),
+            can_disconnect,
+            actions: actions(health, approval.as_ref(), can_disconnect),
             approval,
             generation: U64Text(status.generation),
         }

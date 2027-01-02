@@ -56,15 +56,26 @@ test("shell", async ({ page }, testInfo) => {
   expect(errors).toEqual([]);
 });
 
+/**
+ * The back end the page talks to, the fake's or the dev host's, as the page's address made it. Only the page's calls can
+ * be held or refused there: the start itself is the core's, which the page opens with `openRoot`.
+ */
+type Gated = {
+  gate(name: "openRoot"): { release(): void } | undefined;
+  hold(name: "openRoot"): unknown;
+  refuse(name: "openRoot", times?: number): void;
+};
+type WithGates = { host?: Gated; fake?: Gated };
+
 test("starting, failed, retrying and started", async ({ page }, testInfo) => {
-  await page.goto("/?hold=runtimeState");
+  await page.goto("/?hold=openRoot");
   await expect(page.getByRole("status").filter({ hasText: "Starting peoples.chat" })).toBeVisible();
   await fits(page);
   await shot(page, "starting", testInfo);
 
-  await page.goto("/?refuse=runtimeState&hold=startRuntime");
+  await page.goto("/?refuse=openRoot");
   await expect(page.getByRole("alert")).toContainText("Startup failed");
-  await expect(page.getByRole("alert")).toContainText("Something went wrong. Please try again.");
+  await expect(page.getByRole("alert")).toContainText("The secure runtime isn't ready yet. Try again in a moment.");
   await fits(page);
   await shot(page, "failed", testInfo);
   // With the keyboard: Retry is the first and only stop. The app is covered until the core has said how the app lock is:
@@ -73,16 +84,28 @@ test("starting, failed, retrying and started", async ({ page }, testInfo) => {
   await expect(page.getByRole("alert")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("retry")).toBeFocused();
+  await page.evaluate(() => {
+    const found = window as unknown as WithGates;
+    (found.host ?? found.fake)?.hold("openRoot");
+  });
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("retry")).toHaveAttribute("aria-busy", "true");
   await shot(page, "retrying", testInfo);
 
-  await page.goto("/?refuse=runtimeState&refuse=startRuntime");
+  await page.goto("/?refuse=openRoot");
   await page.getByTestId("retry").click();
   await expect(page.getByTestId("retry")).not.toHaveAttribute("aria-busy");
   await expect(page.getByRole("alert")).toContainText("Startup failed");
 
-  await page.goto("/?refuse=runtimeState");
+  // The first call is refused once it goes on; Retry's is answered.
+  await page.goto("/?hold=openRoot");
+  await page.evaluate(() => {
+    const found = window as unknown as WithGates;
+    const backend = found.host ?? found.fake;
+    backend?.refuse("openRoot", 1);
+    backend?.gate("openRoot")?.release();
+  });
+  await expect(page.getByRole("alert")).toContainText("Startup failed");
   await page.getByTestId("retry").click();
   await expect(page.getByTestId("shell")).toBeVisible();
 });

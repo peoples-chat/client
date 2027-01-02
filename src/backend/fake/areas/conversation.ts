@@ -7,22 +7,29 @@ import type {
   CommandError,
   ConversationAnchorKind,
   ConversationAnchorOutcome,
+  ConversationIdentity,
   ConversationMessage,
   ConversationOpenTarget,
   ConversationPageDirection,
-  ConversationWindowRevision,
   ConversationWindowUpdate,
   OpenError,
   SelectedMessageDraft,
+  TimelineMessageRecord,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
 import { managementOf } from "../groups";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
+import { actionsOf, sayIn } from "../content";
+import { onTheWayRow } from "../outgoing";
+import { placed } from "../order";
+import { withThreads } from "../threads";
 import { shownRows, withheldOf } from "../withheld";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
+/** As the core's `navigation::PAGE`. */
+const PAGE = 50;
 
 type Target = ConversationOpenTarget | { type: "anchor"; messageIdHex: string };
 
@@ -48,28 +55,93 @@ interface Window {
   groupIdHex: string;
   generation: string;
   sequence: number;
-  /** The first sequence that shows what the latest command moved to. */
-  viewport: number;
   position: Position;
+  /** It was opened for a message that is gone. */
+  targetGone: boolean;
+  /** As the core's navigator (conversation/navigation.rs): it follows the latest, and the message the reader looks at. */
+  following: boolean;
+  pendingAnchor: string | null;
   shown: Shown;
   /** What the front end was sent last: an update that waited goes out as the change from it. */
   sent: ConversationMessage[];
+  /** The people it was sent last. */
+  sentPeople: ConversationIdentity[];
   /** How many members the header counted when the window was read last. */
   members?: number;
+  /** Reads it again when the next poll it shows closes. */
+  closing?: ReturnType<typeof setTimeout>;
+}
+
+/** A timer waits no longer. A poll can: the window is read then, and waits again. */
+const LONGEST_WAIT = 2 ** 31 - 1;
+
+/** MDK says whether a poll is open when it reads the row; the window closes one after its last second (polls/clock.rs). */
+function closedOnTime(message: ConversationMessage, nowMs: number): ConversationMessage {
+  const { timeline } = message;
+  const { poll } = timeline;
+  if (!poll?.open || poll.endsAt === null || nowMs < (poll.endsAt + 1) * 1000) return message;
+  // A poll that closed takes no vote: one on its way is not shown (window.rs).
+  const closed = { ...poll, open: false, pendingSelection: null };
+  return { ...message, timeline: { ...timeline, poll: closed, actions: { ...timeline.actions, vote: false } } };
 }
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
 
-export const conversation = (({ subscriptions, runtime, conversations, groups, safety, kept }: FakeContext) => {
+export const conversation = ((context: FakeContext) => {
+  const { subscriptions, runtime, conversations, groups, safety, kept, outgoing } = context;
   const windows = new Map<string, Window>();
+  /** What is on the screen in each chat, and the timer of its burst of scrolling. */
+  const seen = new Map<string, { ids: readonly string[]; timer?: ReturnType<typeof setTimeout> }>();
   let generations = 0;
 
   /** A chat as the account sees it: without what it deleted for itself and what the people it blocked wrote. */
-  const chatOf = (accountIdHex: string, groupIdHex: string): FakeConversation | undefined => {
+  const chatOf = (accountIdHex: string, groupIdHex: string): (FakeConversation & { onTheWay: ConversationMessage[] }) | undefined => {
     const known = conversations.of(accountIdHex, groupIdHex);
-    return known && { ...known, messages: shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex)) };
+    if (!known) return undefined;
+    const shown = shownRows(known.messages, withheldOf(kept.hidden, safety, accountIdHex));
+    for (const { timeline } of shown) sayIn(timeline, accountIdHex);
+    const now = Date.now();
+    // The account's messages on their way, until a row with their token is there (conversation/window.rs). The fake has
+    // that row before it says sent, so a sent one is never shown: its row may be gone since (discarded, deleted for the account).
+    const tokens = new Set(known.messages.map(({ timeline }) => timeline.clientToken));
+    const onTheWay = outgoing
+      .onTheWay(accountIdHex, groupIdHex)
+      .filter(({ media }) => media.state.type !== "sent" && !tokens.has(media.clientToken))
+      .map((item) => onTheWayRow(item, accountIdHex, shown.find(({ timeline }) => timeline.messageIdHex === item.media.replyToMessageIdHex)));
+    return { ...known, messages: shown.map((message) => retriedAs(closedOnTime(message, now))), onTheWay };
   };
+
+  /** A row of MDK's that is tried again shows as the retry has it (conversation/messages/retry.rs). */
+  function retriedAs(message: ConversationMessage): ConversationMessage {
+    const { timeline } = message;
+    const shown = outgoing.retried.get(timeline.messageIdHex);
+    if (shown === undefined) return message;
+    if (shown === "sent" && timeline.delivery === "sent") {
+      outgoing.retried.delete(timeline.messageIdHex);
+      return message;
+    }
+    const retried = { ...timeline, delivery: shown };
+    const actions = actionsOf(retried);
+    // What is tried again has left this device: it is no longer discarded unseen.
+    if (actions.delete === "discard") actions.delete = "own";
+    return { ...message, timeline: { ...retried, actions } };
+  }
+
+  /** Reads the window again when the next poll it shows closes. */
+  function closeLater(subId: string, window: Window) {
+    clearTimeout(window.closing);
+    window.closing = undefined;
+    const ends = window.shown.messages.flatMap(({ timeline: { poll } }) => (poll?.open && poll.endsAt !== null ? [poll.endsAt] : []));
+    if (ends.length === 0) return;
+    const wait = Math.min(LONGEST_WAIT, Math.max(0, (Math.min(...ends) + 1) * 1000 - Date.now()));
+    window.closing = setTimeout(() => {
+      window.closing = undefined;
+      if (!isOpen(subId)) return;
+      replace(subId, window, window.position, false);
+      closeLater(subId, window);
+    }, wait);
+  }
 
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
 
@@ -78,8 +150,9 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     const { messages, hasMoreBefore, hasMoreAfter, anchor, live } = window.shown;
     const order = messages.map(idOf);
     const earlier = new Map(before.map((message) => [idOf(message), JSON.stringify(message)]));
-    const people = identitiesOf(messages);
-    const knownPeople = new Set(identitiesOf(before).map((person) => person.accountIdHex));
+    const people = identitiesOf(messages, kept.names.get(window.accountIdHex.toLowerCase()));
+    const earlierPeople = new Map(window.sentPeople.map((person) => [person.accountIdHex, JSON.stringify(person)]));
+    const knownPeople = new Set(earlierPeople.keys());
     const { row, draft } = known;
     const group = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex);
     return {
@@ -88,7 +161,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       order,
       upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
       removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),
-      identityUpserts: people.filter((person) => !knownPeople.has(person.accountIdHex)),
+      identityUpserts: people.filter((person) => earlierPeople.get(person.accountIdHex) !== JSON.stringify(person)),
       identitiesRemoved: [...knownPeople].filter((id) => !people.some((person) => person.accountIdHex === id)),
       readState: {
         initialized: true,
@@ -104,6 +177,8 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       anchor,
       hasMoreBefore,
       hasMoreAfter,
+      awaitingPage: false,
+      targetGone: window.targetGone,
     };
   }
 
@@ -114,7 +189,6 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     const before = window.shown;
     const shown = read(known, position, before.messages, live);
     if (shown === null) return;
-    const moved = JSON.stringify(position) !== JSON.stringify(window.position);
     window.position = retained(position, shown);
     // The header counts the members: a committed leave changes it, with no message.
     const members = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex)?.memberIds.length;
@@ -122,8 +196,8 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
     window.members = members;
     if (!commanded && !recounted && JSON.stringify(shown) === JSON.stringify(before)) return;
     window.shown = shown;
+    closeLater(subId, window);
     window.sequence += 1;
-    if (moved) window.viewport = window.sequence;
     const latest = () => sent(window, chatOf(window.accountIdHex, window.groupIdHex) ?? known);
     subscriptions.sendUpdate(subId, { latest });
   }
@@ -132,6 +206,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
   function sent(window: Window, known: FakeConversation): ConversationWindowUpdate {
     const update = difference(window, known, window.sent);
     window.sent = window.shown.messages;
+    window.sentPeople = identitiesOf(window.sent, kept.names.get(window.accountIdHex.toLowerCase()));
     return update;
   }
 
@@ -143,33 +218,60 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
       }
     }
   });
+  // What the account calls people names them in its windows (chats/people/nicknames.rs).
+  kept.namesChanged.push((owner) => {
+    for (const [subId, window] of windows) {
+      if (isOpen(subId) && window.accountIdHex.toLowerCase() === owner) replace(subId, window, window.position, true);
+    }
+  });
+  outgoing.changed.push((accountIdHex, groupIdHex) => {
+    for (const [subId, window] of windows) {
+      if (isOpen(subId) && window.accountIdHex === accountIdHex && window.groupIdHex === groupIdHex.toLowerCase()) {
+        replace(subId, window, window.position, false);
+      }
+    }
+  });
   safety.onBlockedChange((accountIdHex) => {
     for (const [subId, window] of windows) {
       if (isOpen(subId) && window.accountIdHex === accountIdHex) replace(subId, window, window.position, false);
     }
   });
 
-  function command(
+  /** A window's command: the fake has its newest state, so nothing is overtaken. */
+  function command<Data>(
     subId: string,
-    revision: ConversationWindowRevision,
     messageIdHex: string | null,
-    move: (window: Window, id: string) => Position | CommandError,
+    work: (window: Window, id: string, holds: (id: string) => boolean) => Data | CommandError,
   ) {
     const window = windows.get(subId);
     if (!window || !isOpen(subId)) return fail({ code: "ConversationWindowClosed" });
-    if (revision.generation !== window.generation) return fail({ code: "ConversationWindowWrongGeneration" });
     const id = messageIdHex === null ? "" : parsed(messageIdHex);
     if (typeof id !== "string") return fail(id);
-    const sequence = Number(revision.sequence);
-    if (sequence < window.viewport || sequence > window.sequence) return fail({ code: "ConversationWindowStale" });
-    const next = move(window, id);
-    if ("code" in next) return fail(next);
+    const holds = (target: string) => window.shown.messages.some((message) => idOf(message) === target);
+    const answer = work(window, id, holds);
+    if (typeof answer === "object" && answer !== null && "code" in answer) return fail(answer);
+    return ok(answer);
+  }
+
+  /** Moves the window, unless the message it names is gone. */
+  function move(subId: string, window: Window, next: Position): boolean {
     const known = chatOf(window.accountIdHex, window.groupIdHex);
-    if (known && read(known, next, window.shown.messages, true) === null) {
-      return fail({ code: "ConversationWindowMessageNotRetained" });
-    }
+    if (known && read(known, next, window.shown.messages, true) === null) return false;
     replace(subId, window, next, true);
-    return ok({ generation: window.generation, sequence: String(window.sequence) });
+    return true;
+  }
+
+  /** As the navigator's `anchor`: nothing when the window is around it already, or no longer has it. */
+  function anchor(subId: string, window: Window, id: string, holds: (id: string) => boolean) {
+    if (!holds(id)) return;
+    const { anchor: at, messages } = window.shown;
+    const unchanged = window.pendingAnchor === id || (at.index !== null && idOf(messages[at.index]) === id);
+    const wasFollowing = window.following;
+    window.following = false;
+    if (!wasFollowing && unchanged) return;
+    window.pendingAnchor = id;
+    const index = messages.findIndex((message) => idOf(message) === id);
+    move(subId, window, { ...window.position, target: { type: "anchor", messageIdHex: id }, before: index });
   }
 
   return {
@@ -197,6 +299,9 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
         limit,
         before: null,
       };
+      // A message that is gone opens the latest ones, which says so.
+      const targetGone = read(known, position, [], false) === null;
+      if (targetGone) Object.assign(position, { target: { type: "latest" } });
       const shown = read(known, position, [], false);
       if (shown === null) return refused({ code: "ConversationWindowMessageNotRetained" });
       generations += 1;
@@ -205,84 +310,116 @@ export const conversation = (({ subscriptions, runtime, conversations, groups, s
         groupIdHex: group,
         generation: `fake-conversation-${generations}`,
         sequence: 0,
-        viewport: 0,
         position: retained(position, shown),
+        targetGone,
+        following: shown.anchor.kind !== "firstUnread" && shown.anchor.kind !== "message",
+        pendingAnchor: null,
         shown,
         sent: [],
+        sentPeople: [],
       };
       const opened = subscriptions.openSubscription(scopeId, channel, sent(window, known), WINDOW_IN_FLIGHT);
       if (opened.status === "ok") {
         const { subId } = opened.data;
         windows.set(subId, window);
+        closeLater(subId, window);
         // The group's live state comes soon after the local one.
         setTimeout(() => isOpen(subId) && replace(subId, window, window.position, false, true), 0);
       }
       return opened;
     },
 
-    async pageConversationWindow(
-      subId: string,
-      revision: ConversationWindowRevision,
-      direction: ConversationPageDirection,
-      count: number,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, null, ({ position, shown }) => {
-        if (count < 1 || count > MOST_ROWS) return { code: "ConversationWindowInvalidLimit" };
+    async pageConversationWindow(subId: string, direction: ConversationPageDirection, visibleMessageIdHex: string | null) {
+      return command(subId, visibleMessageIdHex, (window, visible, holds) => {
+        if (visible !== "") anchor(subId, window, visible, holds);
+        const { position, shown } = window;
         let { target, before } = position;
         if (direction === "older" && target.type === "latest" && shown.messages.length > 0) {
           target = { type: "anchor", messageIdHex: idOf(shown.messages.at(-1)) };
           before = shown.messages.length - 1;
         }
-        const limit = Math.min(position.limit + count, MOST_ROWS);
-        return {
+        const limit = Math.min(position.limit + PAGE, MOST_ROWS);
+        move(subId, window, {
           target,
           limit,
           before:
             direction === "older"
-              ? Math.min((before ?? 0) + count, limit - 1)
-              : Math.max(0, (before ?? 0) - (position.limit + count - limit)),
-        };
+              ? Math.min((before ?? 0) + PAGE, limit - 1)
+              : Math.max(0, (before ?? 0) - (position.limit + PAGE - limit)),
+        });
+        return "added" as const;
       });
     },
 
-    async setConversationWindowAnchor(
-      subId: string,
-      revision: ConversationWindowRevision,
-      messageIdHex: string,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, messageIdHex, (window, id) => {
-        const index = window.shown.messages.findIndex((message) => idOf(message) === id);
-        if (index < 0) {
-          const current = Number(revision.sequence) === window.sequence;
-          return { code: current ? "ConversationWindowAnchorOutside" : "ConversationWindowStale" };
+    async setConversationWindowAnchor(subId: string, messageIdHex: string) {
+      return command(subId, messageIdHex, (window, id, holds) => {
+        anchor(subId, window, id, holds);
+        return null;
+      });
+    },
+
+    async returnConversationWindowToLatest(subId: string) {
+      return command(subId, null, (window) => {
+        if (window.following && !window.shown.hasMoreAfter && window.pendingAnchor === null) return null;
+        Object.assign(window, { following: true, pendingAnchor: null });
+        move(subId, window, { ...window.position, target: { type: "latest" }, before: null });
+        return null;
+      });
+    },
+
+    /**
+     * The core's read marker (conversation/read_marker.rs), plainly: the newest message on the screen that an open window
+     * has and that can be marked, once the scrolling stops, when it is after what was read. One that fails is not tried
+     * again until the screen changes.
+     */
+    async markSeen(scopeId: string, groupIdHex: string, messageIdsHex: string[]) {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      const group = groupIdHex.trim().toLowerCase();
+      if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+      const windowOf = () =>
+        [...windows].find(([subId, window]) => isOpen(subId) && window.accountIdHex === accountIdHex && window.groupIdHex === group)?.[1];
+      const chat = seen.get(`${scopeId} ${group}`) ?? { ids: [] };
+      seen.set(`${scopeId} ${group}`, chat);
+      chat.ids = windowOf() ? messageIdsHex.map((id) => id.toLowerCase()) : [];
+      chat.timer ??= setTimeout(() => {
+        chat.timer = undefined;
+        const rows = windowOf()?.shown.messages.map(({ timeline }) => timeline) ?? [];
+        const newest = rows.filter((row) => chat.ids.includes(row.messageIdHex) && markable(row)).at(-1);
+        const lastRead = conversations.of(accountIdHex, group)?.row.lastReadMessageIdHex;
+        const read = rows.findIndex(({ messageIdHex }) => messageIdHex === lastRead);
+        if (newest && rows.indexOf(newest) > read) void context.commands().markTimelineMessageRead(scopeId, group, newest.messageIdHex);
+      }, 100);
+      return ok(null);
+    },
+
+    async jumpConversationWindowToMessage(subId: string, messageIdHex: string) {
+      return command(subId, messageIdHex, (window, id, holds) => {
+        Object.assign(window, { following: false, pendingAnchor: null });
+        if (holds(id)) {
+          anchor(subId, window, id, holds);
+          return "landed" as const;
         }
-        return { ...window.position, target: { type: "anchor", messageIdHex: id }, before: index };
+        const moved = move(subId, window, { ...window.position, target: { type: "message", messageIdHex: id }, before: null });
+        return moved && holds(id) ? ("landed" as const) : ("notFound" as const);
       });
-    },
-
-    async returnConversationWindowToLatest(subId: string, revision: ConversationWindowRevision, _timeoutMs: number) {
-      return command(subId, revision, null, ({ position }) => ({ ...position, target: { type: "latest" }, before: null }));
-    },
-
-    async jumpConversationWindowToMessage(
-      subId: string,
-      revision: ConversationWindowRevision,
-      messageIdHex: string,
-      _timeoutMs: number,
-    ) {
-      return command(subId, revision, messageIdHex, ({ position }, id) => ({
-        ...position,
-        target: { type: "message", messageIdHex: id },
-        before: null,
-      }));
     },
   };
 }) satisfies FakeArea;
 
+/** Chat messages, polls, thread messages and what the group system says, that were delivered and are not deleted. */
+const markable = ({ deleted, sourceMessageIdHex, sourceEpoch, content: { type } }: TimelineMessageRecord) =>
+  !deleted &&
+  (sourceMessageIdHex !== null || sourceEpoch !== null) &&
+  ["text", "location", "contact", "remoteGif", "poll", "system"].includes(type);
+
 /** The rows around a position, or null when the message it names is gone. */
-function read(known: FakeConversation, position: Position, prior: ConversationMessage[], live: boolean): Shown | null {
+function read(
+  known: FakeConversation & { onTheWay?: ConversationMessage[] },
+  position: Position,
+  prior: ConversationMessage[],
+  live: boolean,
+): Shown | null {
   const { messages } = known;
   const find = (id: string) => messages.findIndex((message) => idOf(message) === id);
   const { target, limit } = position;
@@ -313,7 +450,10 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
     end = Math.min(messages.length, start + limit);
     start = Math.max(0, end - limit);
   }
-  const rows = messages.slice(start, end);
+  const native = withThreads(messages.slice(start, end));
+  // Messages on their way are no part of the past: only a window at the end has them, after MDK's rows. MDK's anchor is
+  // among its own; a window of them alone follows the latest (window.rs).
+  const rows = [...native, ...(end === messages.length ? (known.onTheWay ?? []) : [])].map(placed);
   return {
     messages: rows,
     hasMoreBefore: start > 0,
@@ -321,7 +461,9 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
     anchor:
       rows.length === 0
         ? { kind: "empty", index: null }
-        : { kind, index: key >= 0 ? key - start : rows.length - 1 },
+        : native.length === 0
+          ? { kind: "latest", index: rows.length - 1 }
+          : { kind, index: key >= 0 ? key - start : native.length - 1 },
     live,
     draft: known.draft,
     row: known.row,

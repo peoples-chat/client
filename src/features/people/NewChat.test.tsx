@@ -34,15 +34,6 @@ function show(options: { overrides?: Partial<Commands>; before?: () => void; act
       <BackendProvider backend={backend}>
         <App
           screens={{ sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () =>
-              [self, eli].map(({ accountIdHex }) => ({
-                accountRef: accountIdHex,
-                accountIdHex,
-                displayName: "Emil Dahl",
-                signedOut: false,
-              })),
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -227,7 +218,9 @@ describe("the people", () => {
     );
     show({ overrides: { contacts: async () => ok(many.map((person) => ({ person, followed: false }))) } });
     await open();
-    await waitFor(() => expect(new Set(backend.calls("refreshProfile").map(([npub]) => npub)).size).toBe(24));
+    // The core fetches those of them it has no name for (`openPeople`).
+    const first = many.slice(0, 24).map(({ npub }) => npub);
+    await waitFor(() => expect(backend.calls("openPeople").at(-1)?.[0]).toEqual(first));
   });
 });
 
@@ -474,18 +467,24 @@ describe("starting a chat", () => {
     await open();
     await choose(dani);
     await closed();
-    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 0]]);
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, null]]);
     expect((await screen.findByTestId("chat-title")).textContent).toBe("Dani Roe");
   });
 
-  // m-privacy (1.8.9, #1055): "Default timer for new chats" is the time a chat started here begins with.
+  // m-privacy (1.8.9, #1055): "Default timer for new chats" is the time a chat started here begins with. The core gives
+  // it (api/groups.rs, `start_direct_conversation`), as the fake does.
   it("starts it with the device's default timer", async () => {
     setDefaultTimerSeconds(86_400);
     show();
     await open();
     await choose(dani);
     await closed();
-    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 86_400]]);
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, null]]);
+    const [scopeId = ""] = backend.calls("startDirectConversation")[0] ?? [];
+    const chat = await backend.commands.existingDirectConversation(scopeId, dani.npub);
+    const groupIdHex = chat.status === "ok" ? (chat.data?.groupIdHex ?? "") : "";
+    const snapshot = await backend.commands.groupConversationSnapshot(scopeId, groupIdHex);
+    expect(snapshot.status === "ok" && snapshot.data.details.group.disappearingMessageSecs).toBe(86_400);
   });
 
   it("is done once, however often it is asked for, and cannot be left meanwhile", async () => {
@@ -588,7 +587,7 @@ describe("starting a chat", () => {
     await open();
     await choose(dani);
     await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
-    act(() => session.setActiveAccount(eli.accountIdHex));
+    await act(() => session.setActiveAccount(eli.accountIdHex));
     await closed();
     await act(async () => gate.release());
     await act(() => new Promise((done) => setTimeout(done, 100)));
@@ -610,7 +609,8 @@ describe("a chat that could not be started", () => {
     expect(within(card).getByText("This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.")).toBeTruthy();
     expect(within(card).getByTestId("share-invite").textContent).toBe("Invite");
     expect(card.textContent).not.toMatch(/relay|key package|npub/i);
-    expect(document.activeElement).toBe(card);
+    // The card takes the focus once it is drawn.
+    await waitFor(() => expect(document.activeElement).toBe(card));
     backend.setMemberStatus(eli.accountIdHex, "selected");
     press("retry-start");
     await closed();

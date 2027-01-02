@@ -7,6 +7,7 @@ use super::*;
 use crate::{
     api::{mutations::*, polls::*},
     conversation::PollType,
+    conversation::mutations::pending::ReactionOperation,
     messages::SendSummary,
     mutations::{RetentionSweepReport, sweep},
     runtime::RuntimePhase,
@@ -46,10 +47,13 @@ impl Kit {
             emoji.to_owned(),
         )
         .await
+        .map(|sent| sent.expect("nothing on its way"))
     }
 
     async fn unreact(&self, target: &str) -> Sent {
-        unreact_from_message(self.core(), self.id(), self.group_hex(), target.to_owned()).await
+        unreact_from_message(self.core(), self.id(), self.group_hex(), target.to_owned())
+            .await
+            .map(|sent| sent.expect("nothing on its way"))
     }
 
     async fn unreact_matching(&self, target: &str, emoji: &str) -> Sent {
@@ -132,8 +136,8 @@ impl Kit {
         question: &str,
         options: &[&str],
         poll_type: PollType,
-        ends_at: Option<u32>,
-        tags: Vec<Vec<String>>,
+        lasts: Option<u32>,
+        reply_to: Option<String>,
     ) -> Sent {
         create_poll(
             self.core(),
@@ -142,8 +146,8 @@ impl Kit {
             question.to_owned(),
             options.iter().map(|option| (*option).to_owned()).collect(),
             poll_type,
-            ends_at,
-            tags,
+            lasts,
+            reply_to,
         )
         .await
     }
@@ -281,6 +285,11 @@ fn emojis(reactions: &Value) -> Vec<&str> {
     emojis
 }
 
+/// Deleted as MDK's row has it, which says who deleted it: what is on its way says nobody.
+fn deleted_by_mdk(row: &Value) -> bool {
+    row["timeline"]["deleted"] == true && row["timeline"]["deletionSource"] != "unknown"
+}
+
 fn sent_one(answer: Sent) -> String {
     let summary = answer.expect("sent");
     assert_eq!(summary.message_ids.len(), 1);
@@ -297,6 +306,7 @@ async fn an_edit_replaces_the_text_and_its_versions_are_kept() {
     let row = kit
         .row_that(&mut messages, &mut screen, &id, |row| {
             row["timeline"]["plaintext"] == "second **text**"
+                && row["timeline"]["edit"]["editCount"] == 1
         })
         .await;
     assert_eq!(row["timeline"]["edit"]["editCount"], 1);
@@ -355,9 +365,7 @@ async fn only_an_available_own_message_is_edited() {
 
     let deletion = sent_one(kit.delete(&id.to_uppercase()).await);
     let row = kit
-        .row_that(&mut messages, &mut screen, &id, |row| {
-            row["timeline"]["deleted"] == true
-        })
+        .row_that(&mut messages, &mut screen, &id, deleted_by_mdk)
         .await;
     // Their own message, though they made the group: on MDK v0.22.0 an admin takes back their own as its author.
     assert_eq!(row["timeline"]["deletionSource"], "author");
@@ -417,15 +425,155 @@ async fn reactions_are_added_listed_and_taken_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_is_on_its_way_shows_in_the_window_and_overlaps_nothing() {
+    let kit = Kit::new(1).await;
+    let (mut messages, mut screen, id) = kit.last_message().await;
+    let chat = kit.group_hex().to_ascii_lowercase();
+    let pending = kit.scope.outbox().pending();
+    // As a command does while MDK has not answered.
+    let begun = pending
+        .begin_reaction(&chat, &id, ReactionOperation::Add("👍".to_owned()))
+        .expect("begun");
+    pending.edit(&chat, &id, "on its **way**".to_owned());
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["references"]["reactions"]["totalCount"] == 1
+                && row["timeline"]["plaintext"] == "on its **way**"
+        })
+        .await;
+    assert_eq!(
+        row["references"]["reactions"]["items"][0]["viewerReacted"],
+        true
+    );
+    assert!(row["timeline"]["edit"].is_object(), "it says Edited");
+    assert!(row["timeline"]["body"].to_string().contains("way"));
+    let again = react_to_message(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        id.clone(),
+        "👍".to_owned(),
+    );
+    assert!(again.await.expect("answered").is_none(), "nothing was sent");
+    let back = unreact_from_message(kit.core(), kit.id(), kit.group_hex(), id.clone());
+    assert!(back.await.expect("answered").is_none(), "nothing was sent");
+
+    // Refused: all is as MDK's row has it.
+    pending.end_reaction(&chat, &id, &begun, true);
+    pending.edit_refused(&chat, &id, "on its **way**");
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["references"]["reactions"]["totalCount"] == 0
+            && row["timeline"]["plaintext"] != "on its **way**"
+    })
+    .await;
+    pending.deleting(&chat, &id, true);
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["deleted"] == true
+    })
+    .await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_back_what_this_device_does_not_know_keeps_what_mdk_says() {
+    let kit = Kit::new(1).await;
+    let (mut messages, mut screen, id) = kit.last_message().await;
+    assert_eq!(code(kit.unreact(&id).await), "ReactionNotFound");
+    // Nothing of that taking back is left to hide a later reaction.
+    sent_one(kit.react(&id, "👍").await);
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["references"]["reactions"]["totalCount"] == 1
+        })
+        .await;
+    assert_eq!(
+        row["references"]["reactions"]["items"][0]["viewerReacted"],
+        true
+    );
+    sent_one(kit.unreact(&id).await);
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["references"]["reactions"]["totalCount"] == 0
+    })
+    .await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_reacted_is_kept_current_while_it_is_followed() {
+    let kit = Kit::new(1).await;
+    let (_, _, id) = kit.last_message().await;
+    let (sender, mut details) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_reaction_details(
+        kit.core(),
+        kit.id(),
+        kit.group_hex().to_uppercase(),
+        id.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    assert_eq!(
+        serde_json::to_value(&opened.snapshot).expect("serialise")["type"],
+        "loading"
+    );
+    let mut until = async |passes: &dyn Fn(&Value) -> bool| loop {
+        let message: Value = tokio::time::timeout(Duration::from_secs(60), details.recv())
+            .await
+            .expect("details in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    };
+    until(&|data| data["type"] == "empty").await;
+
+    sent_one(kit.react(&id, "👍").await);
+    let shown = until(&|data| data["type"] == "details").await;
+    let own = kit.scope.account().account_id_hex.clone();
+    assert_eq!(
+        shown["groups"],
+        json!([{ "emoji": "👍", "senders": [own], "count": 1 }])
+    );
+    assert_eq!(shown["refreshFailed"], false);
+    // What is on its way counts before MDK has it.
+    let chat = kit.group_hex().to_ascii_lowercase();
+    let pending = kit.scope.outbox().pending();
+    let begun = pending
+        .begin_reaction(&chat, &id, ReactionOperation::Add("🎉".to_owned()))
+        .expect("begun");
+    until(&|data| {
+        data["groups"]
+            .as_array()
+            .is_some_and(|groups| groups.len() == 2)
+    })
+    .await;
+    pending.end_reaction(&chat, &id, &begun, true);
+    until(&|data| {
+        data["groups"]
+            .as_array()
+            .is_some_and(|groups| groups.len() == 1)
+    })
+    .await;
+
+    sent_one(kit.unreact(&id).await);
+    until(&|data| data["type"] == "empty").await;
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_deleted_message_has_no_reactions() {
     let kit = Kit::new(1).await;
     let (mut messages, mut screen, id) = kit.last_message().await;
     sent_one(kit.react(&id, "👍").await);
     kit.delete(&id).await.expect("deleted");
-    kit.row_that(&mut messages, &mut screen, &id, |row| {
-        row["timeline"]["deleted"] == true
-    })
-    .await;
+    kit.row_that(&mut messages, &mut screen, &id, deleted_by_mdk)
+        .await;
     assert_eq!(wire(kit.reactions(&id).await), json!([]));
     // Nothing is pending once all was published.
     assert_eq!(kit.retry().await.expect("tried").published, 0);
@@ -467,6 +615,18 @@ async fn messages_are_searched_and_paged() {
     assert_eq!(before["hasMoreBefore"], false);
     let bad = kit.search(json!({ "groupIdHex": "zz" })).await;
     assert_eq!(code(bad), "InvalidHex");
+
+    // One message by its id, as a page gives it.
+    let id = found[0]["messageIdHex"].as_str().expect("an id").to_owned();
+    let one = timeline_message(kit.core(), kit.id(), group.clone(), id.to_uppercase()).await;
+    assert_eq!(wire(one), found[0]);
+    let unknown = timeline_message(kit.core(), kit.id(), group.clone(), "ab".repeat(32)).await;
+    assert_eq!(wire(unknown), Value::Null);
+    let bad = timeline_message(kit.core(), kit.id(), "zz".to_owned(), id.clone()).await;
+    assert_eq!(code(bad), "InvalidHex");
+    let bad = timeline_message(kit.core(), kit.id(), group.clone(), "ab".to_owned()).await;
+    assert_eq!(code(bad), "InvalidHex");
+
     let half = kit.search(json!({ "before": 1 })).await;
     assert!(half.is_err(), "half a cursor");
     kit.owner.shut_down().await;
@@ -565,9 +725,7 @@ async fn a_member_changes_neither_the_timer_nor_what_others_wrote() {
     let (mut messages, mut screen, mine) = kit.window_with("mine").await;
     let deletion = sent_one(kit.delete(&mine).await);
     let row = kit
-        .row_that(&mut messages, &mut screen, &mine, |row| {
-            row["timeline"]["deleted"] == true
-        })
+        .row_that(&mut messages, &mut screen, &mine, deleted_by_mdk)
         .await;
     assert_eq!(row["timeline"]["deletionSource"], "author");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
@@ -590,7 +748,7 @@ async fn an_admin_deletes_what_a_member_wrote() {
         "admins remove, they do not edit"
     );
     let deletion = sent_one(kit.delete(&id).await);
-    let deleted = |row: &Value| row["timeline"]["deleted"] == true;
+    let deleted = deleted_by_mdk;
     let row = kit.row_that(&mut messages, &mut screen, &id, deleted).await;
     assert_eq!(row["timeline"]["deletionSource"], "admin");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
@@ -659,7 +817,7 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     let kit = Kit::new(0).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let single = PollType::SingleChoice;
-    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, vec![]);
+    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, None);
     let id = sent_one(poll.await);
     let row = kit
         .row_that(&mut messages, &mut screen, &id, |row| {
@@ -722,13 +880,83 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     kit.owner.shut_down().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn who_voted_is_kept_current_while_it_is_followed() {
+    let kit = Kit::new(0).await;
+    let single = PollType::SingleChoice;
+    let id = sent_one(
+        kit.poll("When?", &["Today", "Tomorrow"], single, None, None)
+            .await,
+    );
+    let (sender, mut shown) = tokio::sync::mpsc::unbounded_channel();
+    let opened = open_poll_votes(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        id.to_uppercase(),
+        Box::new(crate::api::chats::command_tests::Sent(sender)),
+    )
+    .await
+    .expect("open");
+    let first = serde_json::to_value(&opened.snapshot).expect("serialise");
+    assert_eq!(
+        (first["loading"].clone(), first["hasLoaded"].clone()),
+        (json!(true), json!(false))
+    );
+    let mut until = async |passes: &dyn Fn(&Value) -> bool| loop {
+        let message: Value = tokio::time::timeout(Duration::from_secs(60), shown.recv())
+            .await
+            .expect("votes in time")
+            .expect("a message");
+        if message["type"] != "update" {
+            continue;
+        }
+        // As the front end: the next one comes once this one is answered.
+        let sub_id: U64Text = serde_json::from_value(message["subId"].clone()).expect("an id");
+        kit.registry().acknowledge(sub_id.into());
+        if passes(&message["data"]) {
+            return message["data"].clone();
+        }
+    };
+    let none = until(&|votes| votes["hasLoaded"] == true && votes["loading"] == false).await;
+    assert_eq!(none["poll"]["question"], "When?");
+    assert_eq!(none["voters"], 0);
+    let labels: Vec<&Value> = none["groups"]
+        .as_array()
+        .expect("groups")
+        .iter()
+        .map(|group| &group["option"]["label"])
+        .collect();
+    assert_eq!(labels, [&json!("Today"), &json!("Tomorrow")]);
+
+    kit.vote(&id, &["1"]).await.expect("voted");
+    let me = kit.scope.account().account_id_hex.clone();
+    let voted = until(&|votes| votes["voters"] == 1 && votes["loading"] == false).await;
+    assert_eq!(voted["groups"][0]["voters"], json!([]));
+    assert_eq!(voted["groups"][1]["voters"][0]["accountIdHex"], me);
+    assert_eq!(voted["groups"][1]["voters"][0]["blocked"], false);
+    // Nothing more to read: nothing is read.
+    more_poll_votes(kit.core(), opened.sub_id).expect("asked");
+
+    kit.delete(&id).await.expect("deleted");
+    let gone = until(&|votes| votes["gone"] == true).await;
+    assert!(gone["poll"].is_null());
+    assert_eq!(gone["groups"], json!([]));
+    assert_eq!(
+        serde_json::to_value(more_poll_votes(kit.core(), U64Text(u64::MAX)).expect_err("none"))
+            .expect("serialise")["code"],
+        "Runtime"
+    );
+    kit.owner.shut_down().await;
+}
+
 /// #1037: a vote changed at once, in the second of the one it replaces, counted half of the time.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_vote_changed_at_once_is_the_one_that_counts() {
     let kit = Kit::new(0).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let single = PollType::SingleChoice;
-    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, vec![]);
+    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, None);
     let id = sent_one(poll.await);
     kit.row_that(&mut messages, &mut screen, &id, |row| {
         !row["timeline"]["poll"].is_null()
@@ -754,14 +982,45 @@ async fn a_vote_changed_at_once_is_the_one_that_counts() {
     kit.owner.shut_down().await;
 }
 
+/// MDK says whether a poll is open when it reads the row, and reads it again only when something else changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_poll_on_the_screen_closes_at_its_deadline() {
+    let kit = Kit::new(0).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let single = PollType::SingleChoice;
+    let poll = kit.poll("Now?", &["Yes", "No"], single, Some(2), None);
+    let id = sent_one(poll.await);
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["actions"]["vote"] == true
+        })
+        .await;
+    assert_eq!(row["timeline"]["poll"]["open"], true);
+    let ends_at = row["timeline"]["poll"]["endsAt"]
+        .as_u64()
+        .expect("a deadline");
+
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["open"] == false
+        })
+        .await;
+    assert_eq!(row["timeline"]["actions"]["vote"], false);
+    assert!(
+        sweep::now_ms() / 1_000 > ends_at,
+        "not before its last second"
+    );
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_poll_has_choices_a_deadline_and_context() {
     let kit = Kit::new(1).await;
     let (mut messages, mut screen, target) = kit.last_message().await;
     let many = PollType::MultipleChoice;
     let now = u32::try_from(sweep::now_ms() / 1_000).expect("in range");
-    let reply = vec![vec!["e".to_owned(), target.clone()]];
-    let poll = kit.poll("Which?", &["a", "b", "c"], many, Some(now + 600), reply);
+    let reply = Some(target.to_uppercase());
+    let poll = kit.poll(" Which?\n", &["a", " ", "b", "c"], many, Some(600), reply);
     let id = sent_one(poll.await);
     kit.vote(&id, &["0", "2"]).await.expect("two of them");
     let row = kit
@@ -769,26 +1028,39 @@ async fn a_poll_has_choices_a_deadline_and_context() {
             row["timeline"]["poll"]["localSelection"] == json!(["0", "2"])
         })
         .await;
-    assert_eq!(row["timeline"]["poll"]["endsAt"], now + 600);
+    let ends_at = row["timeline"]["poll"]["endsAt"]
+        .as_u64()
+        .expect("a deadline");
+    assert!((u64::from(now) + 600..u64::from(now) + 610).contains(&ends_at));
     assert_eq!(row["timeline"]["replyToMessageIdHex"], target);
+    assert_eq!(row["timeline"]["poll"]["question"], "Which?");
+    let labels: Vec<_> = row["timeline"]["poll"]["options"]
+        .as_array()
+        .expect("options")
+        .iter()
+        .map(|option| option["label"].clone())
+        .collect();
+    assert_eq!(labels, [json!("a"), json!("b"), json!("c")]);
 
-    let eleven = ["x"; 11];
-    let month = 31 * 24 * 60 * 60;
-    let tag = |name: &str| vec![vec![name.to_owned(), "x".to_owned()]];
-    for (question, options, ends_at, tags) in [
-        (" ", &["a", "b"][..], None, vec![]),
-        ("q", &["a"], None, vec![]),
-        ("q", &eleven, None, vec![]),
-        ("q", &["a", ""], None, vec![]),
-        ("q", &["a", "b"], Some(1), vec![]),
-        ("q", &["a", "b"], Some(now + month), vec![]),
-        ("q", &["a", "b"], None, tag("option")),
-        ("q", &["a", "b"], None, tag("imeta")),
-        ("q", &["a", "b"], None, vec![vec!["t".to_owned()]; 30]),
+    // What is wrong is said by field, and nothing is sent.
+    let eleven: Vec<String> = (0..11).map(|n| n.to_string()).collect();
+    let eleven: Vec<&str> = eleven.iter().map(String::as_str).collect();
+    for (question, options, issue) in [
+        (" ", &["a", "b"][..], "missingQuestion"),
+        ("q", &["a"], "tooFewOptions"),
+        ("q", &["a", ""], "tooFewOptions"),
+        ("q", &eleven, "tooManyOptions"),
+        ("q", &["a", "A"], "duplicateOption"),
     ] {
-        let refused = kit.poll(question, options, many, ends_at, tags).await;
-        assert_eq!(code(refused), "Runtime");
+        let refused = kit.poll(question, options, many, None, None).await;
+        let refused = serde_json::to_value(refused.expect_err("refused")).expect("serialise");
+        assert_eq!(refused, json!({ "code": "PollRefused", "issue": issue }));
     }
+    let month = 31 * 24 * 60 * 60;
+    let refused = kit.poll("q", &["a", "b"], many, Some(month), None).await;
+    assert_eq!(code(refused), "Runtime", "MDK takes 30 days at most");
+    let refused = kit.poll("q", &["a", "b"], many, None, Some("zz".to_owned()));
+    assert_eq!(code(refused.await), "InvalidHex");
     kit.owner.shut_down().await;
 }
 
@@ -822,7 +1094,7 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
             "match" => kit.unreact_matching(&id, "👍").await,
             "retry" => kit.retry().await,
             "timer" => kit.keep_for(30).await,
-            "poll" => kit.poll("q", &["a", "b"], single, None, vec![]).await,
+            "poll" => kit.poll("q", &["a", "b"], single, None, None).await,
             _ => kit.vote(&id, &["0"]).await,
         });
         assert_eq!(kit.owner.state().phase, RuntimePhase::Running, "{user}");
@@ -838,7 +1110,7 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
         code(kit.unreact_matching(&id, "👍").await),
         code(kit.retry().await),
         code(kit.keep_for(30).await),
-        code(kit.poll("q", &["a", "b"], single, None, vec![]).await),
+        code(kit.poll("q", &["a", "b"], single, None, None).await),
         code(kit.vote(&id, &["0"]).await),
         code(kit.reactions(&id).await),
         code(kit.history(&id, None, None, 1).await),
@@ -849,5 +1121,71 @@ async fn nothing_reaches_another_account_and_only_the_user_brings_the_runtime_ba
     ] {
         assert_eq!(refused, "scopeClosed");
     }
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_on_an_option_votes_and_shows_on_the_window_until_mdk_has_it() {
+    let kit = Kit::new(0).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let several = PollType::MultipleChoice;
+    let id = sent_one(
+        kit.poll("When?", &["Today", "Tomorrow"], several, None, None)
+            .await,
+    );
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["actions"]["vote"] == true
+    })
+    .await;
+    let press = async |option: &str| {
+        vote_in_poll(
+            kit.core(),
+            kit.id(),
+            kit.group_hex(),
+            id.to_uppercase(),
+            option.to_owned(),
+        )
+        .await
+    };
+    let shown = |row: &Value| {
+        (
+            row["timeline"]["poll"]["localSelection"].clone(),
+            row["timeline"]["poll"]["pendingSelection"].clone(),
+        )
+    };
+
+    press("0").await.expect("voted");
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["localSelection"] == json!(["0"])
+        })
+        .await;
+    // Once MDK's row has it, nothing is on its way.
+    let row = if row["timeline"]["poll"]["pendingSelection"].is_null() {
+        row
+    } else {
+        kit.row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["pendingSelection"].is_null()
+        })
+        .await
+    };
+    assert_eq!(shown(&row), (json!(["0"]), Value::Null));
+
+    // Several are taken in, in the poll's order; taking out the last one is no vote.
+    press("1").await.expect("voted");
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        row["timeline"]["poll"]["localSelection"] == json!(["0", "1"])
+    })
+    .await;
+    press("0").await.expect("voted");
+    press("1").await.expect("nothing");
+    press("9").await.expect("nothing");
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["localSelection"] == json!(["1"])
+                && row["timeline"]["poll"]["pendingSelection"].is_null()
+        })
+        .await;
+    assert_eq!(row["timeline"]["poll"]["options"][1]["votes"], 1);
     kit.owner.shut_down().await;
 }

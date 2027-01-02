@@ -47,7 +47,7 @@ function show(chats: FakeChat[], options: { firstSteps?: FirstSteps; before?: ()
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => options.accounts ?? [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -84,7 +84,7 @@ describe("the list", () => {
     await row(1);
     // The archived chat 9 is behind the Archived row; the groups you left (10, 11) stay in the list.
     expect(titles()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map(chatId));
-    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    const [scopeId = ""] = backend.calls("openChatsWindow")[0] ?? [];
     await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(8), true)));
     await waitFor(() => expect(titles()[0]).toBe(chatId(8)));
   });
@@ -189,7 +189,7 @@ describe("the list", () => {
     // What a browser says of a hidden scroller.
     scroller.scrollTop = 0;
     fireEvent.scroll(scroller);
-    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    const [scopeId = ""] = backend.calls("openChatsWindow")[0] ?? [];
     await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(490), true)));
     await act(async () => void (await backend.commands.setGroupArchived(scopeId, chatId(Number.parseInt(second, 16) - 8), true)));
     await act(() => new Promise((done) => setTimeout(done, 200)));
@@ -258,14 +258,14 @@ describe("the list", () => {
     expect(alert.textContent).toContain("Couldn't load chats");
     cleanup();
 
-    show(designChats(), { before: () => (gate = backend.hold("openChatListWindow")) });
+    show(designChats(), { before: () => (gate = backend.hold("openChatsWindow")) });
     expect((await within(await screen.findByTestId("list")).findByRole("status")).textContent).toBe("Loading…");
     await act(async () => gate?.release());
     await row(1);
     cleanup();
 
-    // The list's window and the pane's three; each twice in strict mode.
-    show(designChats(), { before: () => backend.refuse("openChatListWindow", 8) });
+    // The list's window, twice in strict mode.
+    show(designChats(), { before: () => backend.refuse("openChatsWindow", 2) });
     const failed = within(await screen.findByTestId("list"));
     expect((await failed.findByRole("alert")).textContent).toContain("Couldn't load chats");
     fireEvent.click(failed.getByTestId("retry"));
@@ -335,24 +335,6 @@ describe("the list", () => {
     expect((await row(3)).textContent).not.toContain("npub");
   });
 
-  // #971: a newly linked device brings the chat, not the other person's profile. ChatsListViewModel.scheduleRowEnrichment
-  // and ProfileStore.scheduleProfileRefresh.
-  it("fetches the profile of the other person of a direct chat it cannot name, and of nobody else", async () => {
-    const peer = fakePeople[1]?.accountIdHex ?? "";
-    const known = fakePeople[2]?.accountIdHex ?? "";
-    show([
-      fakeChat({ title: "", direct: true, message: "Written on the phone", presentation: { titleSource: "peerFallback", peerId: peer } }, 1),
-      fakeChat({ title: "Astrid", direct: true, message: "Hi", presentation: { peerId: known } }, 2),
-      fakeChat({ title: "Familien", message: "Dinner", presentation: { titleSource: "peerFallback" } }, 3),
-    ]);
-    expect((await row(1)).textContent).toContain("Unknown user");
-    await waitFor(() => expect(backend.calls("refreshProfile")).toEqual([[peer]]));
-    // The list changing does not ask again while the profile is fetched or was just found.
-    act(() => backend.setBlockedUsers([known]));
-    await waitFor(async () => expect((await row(2)).textContent).toContain("You blocked this user"));
-    expect(backend.calls("refreshProfile")).toEqual([[peer]]);
-  });
-
   it("is of the active account", async () => {
     show(designChats(), { accounts: [self, account(1)] });
     await row(1);
@@ -367,10 +349,10 @@ describe("the list", () => {
       backend.emit("accountScopeChanged", { scope: { scopeId: "x", accountIdHex: account(1).accountIdHex } }),
     );
     expect(backend.calls("activateAccountScope").length).toBe(before);
-    expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "x")).toBe(false);
+    expect(backend.calls("openChatsWindow").some(([scopeId]) => scopeId === "x")).toBe(false);
     // The scope the event names is taken as it is: nothing is activated again.
     await act(async () => backend.emit("accountScopeChanged", { scope: { scopeId: "y", accountIdHex: self.accountIdHex } }));
-    await waitFor(() => expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "y")).toBe(true));
+    await waitFor(() => expect(backend.calls("openChatsWindow").some(([scopeId]) => scopeId === "y")).toBe(true));
     expect(backend.calls("activateAccountScope").length).toBe(before);
   });
 });
@@ -400,26 +382,18 @@ describe("the filter (#1079)", () => {
     expect(document.body.textContent?.toLowerCase()).not.toContain("folder");
   });
 
-  it("shows the chats of each filter, as MDK is asked for them", async () => {
+  it("shows the chats of each filter, as the core is asked for them", async () => {
     show(designChats());
     await row(1);
     press("list-filter-direct");
     await waitFor(() => expect(titles()).toEqual([1, 3, 4, 5, 6, 7].map(chatId)));
     expect(pressed()).toEqual(["Direct"]);
-    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
-      view: "chats",
-      filter: [{ type: "condition", condition: "direct" }],
-    });
+    const asked = () => backend.calls("openChatsWindow").map(([, shown]) => shown);
+    expect(asked()).toContainEqual({ type: "tab", tab: "direct" });
     // A group you left is still a group (s-m-chats-requests), and a chat whose kind is not known stays with the groups.
     press("list-filter-groups");
     await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
-    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
-      view: "chats",
-      filter: [
-        { type: "not", child: 1 },
-        { type: "condition", condition: "direct" },
-      ],
-    });
+    expect(asked()).toContainEqual({ type: "tab", tab: "groups" });
     press("list-filter-archived");
     await waitFor(() =>
       expect(within(screen.getByRole("list", { name: "Archived" })).getAllByRole("listitem").map((item) => item.dataset.id)).toEqual([
@@ -654,8 +628,8 @@ describe("searching", () => {
     await row(1);
     search("group");
     await waitFor(() => expect(screen.getByTestId(`chat-${chatId(1)}`)).toBeTruthy());
-    const [, query] = backend.calls("openChatListWindow").at(-1) ?? [];
-    const [node] = query?.filter ?? [];
+    const [, shown] = backend.calls("openChatsWindow").at(-1) ?? [];
+    const [node] = (shown?.type === "found" && shown.chats?.filter) || [];
     expect(node?.type === "groupIds" && node.groupIds.length).toBe(500);
     const note = () => screen.queryByText("Showing the first 500 matches. Refine your search to see the rest.");
     const scroller = screen.getByTestId("chat-scroller");
@@ -780,12 +754,10 @@ describe("the actions", () => {
     expect(picker.getByRole("heading").textContent).toBe("Mute notifications");
     const lengths = ["oneHour", "eightHours", "oneWeek", "indefinitely"].map((d) => screen.getByTestId(`mute-${d}`).textContent);
     expect(lengths).toEqual(["For 1 hour", "For 8 hours", "For 1 week", "Until I turn it back on"]);
-    const before = Date.now();
     press("mute-oneHour");
     await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
-    const until = backend.calls("setChatMuted")[0]?.[2] ?? 0;
-    expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
-    expect(until).toBeLessThan(before + 3_700_000);
+    // The core measures the hour.
+    expect(backend.calls("setChatMuted")[0]?.[2]).toBe("oneHour");
     await openMenu(2);
     press("action-unmute");
     await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: "Muted" })).toBeNull());
@@ -1125,6 +1097,7 @@ describe("an open chat", () => {
 });
 
 // m-storage (1.8.10, #1055): "Keep muted chats archived", a device choice the chat list applies with the archive command.
+// The core archives them (chats/list/muted.rs), as the fake does: the page asks for nothing.
 describe("keeping muted chats archived", () => {
   it("leaves muted chats where they are while it is off", async () => {
     show(designChats());
@@ -1136,7 +1109,7 @@ describe("keeping muted chats archived", () => {
     setKeepMutedArchived(true);
     show(designChats());
     await waitFor(() => expect(titles()).not.toContain(chatId(4)));
-    expect(backend.calls("setGroupArchived")).toEqual([[expect.any(String), chatId(4), true]]);
+    expect(backend.calls("setGroupArchived")).toEqual([]);
     expect(titles()).toContain(chatId(2));
 
     await openMenu(2);
@@ -1151,12 +1124,11 @@ describe("keeping muted chats archived", () => {
   it("archives it again when it is brought back while still muted", async () => {
     setKeepMutedArchived(true);
     show(designChats());
-    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(1));
+    await waitFor(() => expect(titles()).not.toContain(chatId(4)));
     press("list-filter-archived");
     fireEvent.contextMenu(await row(4));
     press("action-unarchive");
-    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(3));
-    expect(backend.calls("setGroupArchived")[2]).toEqual([expect.any(String), chatId(4), true]);
+    await waitFor(() => expect(backend.calls("setGroupArchived")).toEqual([[expect.any(String), chatId(4), false]]));
     expect(await row(4)).toBeTruthy();
   });
 
@@ -1170,6 +1142,6 @@ describe("keeping muted chats archived", () => {
     press("mute-oneHour");
     await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
     expect(titles()).toContain(chatId(2));
-    expect(backend.calls("setGroupArchived")).toHaveLength(1);
+    expect(backend.calls("setGroupArchived")).toEqual([]);
   });
 });

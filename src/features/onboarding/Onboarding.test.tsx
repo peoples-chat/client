@@ -6,14 +6,14 @@ import { App } from "../../app/App";
 import { useSession } from "../../app/context";
 import { appScreens, type Screens } from "../../app/screens";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
+import type { CommandError } from "../../backend/backend";
+import { unwrap } from "../../backend/call";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, fakePhone } from "../../backend/fake";
 import { SignUpProvider } from "./context";
-import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
 import { type CropSource, PhotoError, type PhotoTools } from "./photo";
 import { createSignUp } from "./signUp";
 import { stampPhoto } from "./stampPhoto";
-import { createSignUpDraftStore, draftKey, newDraft } from "./signUpDraft";
 import { deviceSettings } from "../../backend/deviceSettings";
 
 // jsdom loads no pictures, so no stamp can be drawn; who signs up goes on without one. The browser tests draw them.
@@ -22,8 +22,26 @@ vi.mock("./stampPhoto", () => ({
   stampPhoto: vi.fn(async () => Promise.reject(new Error("no pictures here"))),
 }));
 
-let service: FakeIdentityService;
 let backend: FakeBackend;
+/** A failure whose details the page never shows. */
+const failure: CommandError = { code: "Publish", details: "secret details" };
+
+/** A fake back end without accounts yet. */
+function newInstall(options: Parameters<typeof createFakeBackend>[1] = {}) {
+  backend = createFakeBackend({}, options);
+  backend.setAccounts([]);
+}
+
+/** The back end's accounts; the one the sign-up made is the last. */
+const accounts = async () => (await unwrap(backend.commands.listAccounts())).accounts;
+const made = async () => (await accounts()).at(-1);
+
+/** What an earlier run left in the journal: the profile is made, and its setup was under way. */
+const leftJournal = (accountIdHex: string) =>
+  JSON.stringify({
+    ...{ version: 1, id: "left", revision: 1, displayName: "Ada", photo: null, uploadedPhotoUrl: null },
+    ...{ accountRef: accountIdHex, accountIdHex, baselineAccountIds: [], stage: "setup" },
+  });
 let active: string | null = null;
 const opened: string[] = [];
 const released = vi.fn();
@@ -40,7 +58,7 @@ function SignIn({ onClose }: { onClose: () => void }) {
   );
 }
 
-function show(props: OnboardingProps = {}, signUp = createSignUp({ service, photos }), chats: ReactNode = null) {
+function show(props: OnboardingProps = {}, signUp = createSignUp({ backend, photos }), chats: ReactNode = null) {
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding SignIn={SignIn} {...props} />,
@@ -63,7 +81,7 @@ function show(props: OnboardingProps = {}, signUp = createSignUp({ service, phot
     <StrictMode>
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
-          <App screens={screens} accounts={signUp.accounts(service.source)} />
+          <App screens={screens} prepare={signUp.restore} />
         </SignUpProvider>
       </BackendProvider>
     </StrictMode>,
@@ -101,8 +119,7 @@ const alert = async (id: string) => within(await screen.findByTestId(id));
 
 beforeEach(() => {
   localStorage.clear();
-  service = createFakeIdentityService();
-  backend = createFakeBackend();
+  newInstall();
   active = null;
   opened.length = 0;
   released.mockClear();
@@ -256,7 +273,7 @@ describe("welcome back (#1002, board 1.1.2)", () => {
   });
 
   it("says phone on a phone", async () => {
-    backend = createFakeBackend({}, { phone: fakePhone({ system: "ios" }) });
+    newInstall({ phone: fakePhone({ system: "ios" }) });
     show({ otherWaysIn: [{ way: "link", onOpen: () => {} }] });
     fireEvent.click(await screen.findByTestId("sign-in"));
     expect(await screen.findByText("Choose how to get your profile onto this phone.")).toBeTruthy();
@@ -268,7 +285,7 @@ describe("the form", () => {
     await openEmptyForm();
     expect(field("name").value).toBe("");
     expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(true);
-    expect(service.count("createIdentity")).toBe(0);
+    expect(backend.calls("createIdentity")).toHaveLength(0);
   });
 
   it("is the design's: photo, name, the stamps and the way on, without About or the public-profile note", async () => {
@@ -298,24 +315,24 @@ describe("the form", () => {
     submit();
     await screen.findByText("Signed in");
     expect(vi.mocked(stampPhoto)).toHaveBeenLastCalledWith({ pattern: "burst", ink: "hello" });
-    expect(service.calls.find(({ name }) => name === "uploadPhoto")?.args[1]).toEqual(drawn);
+    expect(backend.calls("uploadProfileImage")[0]?.slice(1)).toEqual([drawn.data, drawn.mediaType]);
   });
 
   it("goes on without the stamp's picture when it cannot be drawn", async () => {
     await openForm();
     submit();
     await screen.findByText("Signed in");
-    expect(service.count("uploadPhoto")).toBe(0);
+    expect(backend.calls("uploadProfileImage")).toHaveLength(0);
   });
 
   it("goes on with Return in the name, once there is one", async () => {
     await openEmptyForm();
     fireEvent.keyDown(field("name"), { key: "Enter" });
-    expect(service.count("createIdentity")).toBe(0);
+    expect(backend.calls("createIdentity")).toHaveLength(0);
     type("name", "Ada");
     fireEvent.keyDown(field("name"), { key: "Enter" });
     expect(await screen.findByText("Signed in")).toBeTruthy();
-    expect(service.count("createIdentity")).toBe(1);
+    expect(backend.calls("createIdentity")).toHaveLength(1);
   });
 
   it("cannot be sent without a name", async () => {
@@ -340,7 +357,7 @@ describe("the form", () => {
   it("creates the account and opens the chats with it", async () => {
     await openForm();
     type("name", " Ada ");
-    const gate = service.hold("readiness");
+    const gate = backend.hold("accountSetupReadiness");
     submit();
     await act(() => gate.reached);
     const button = screen.getByTestId("continue");
@@ -351,20 +368,21 @@ describe("the form", () => {
     submit();
     gate.release();
     expect(await screen.findByText("Signed in")).toBeTruthy();
-    expect(active).toBe(service.accounts[0]?.accountRef);
-    expect(service.count("createIdentity")).toBe(1);
-    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(active).toBe((await made())?.label);
+    expect(backend.calls("createIdentity")).toHaveLength(1);
+    expect(backend.signUpJournal.text).toBeNull();
   });
 
   it("adds a profile beside another", async () => {
-    service.accounts = [fakeAccount("other")];
+    const other = "1".repeat(64);
+    backend.setAccounts([fakeAccount(other, "npub1other", "Other")]);
     const onDone = vi.fn();
-    const signUp = createSignUp({ service, photos });
+    const signUp = createSignUp({ backend, photos });
     render(
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <App
-            accounts={signUp.accounts(service.source)}
+            prepare={signUp.restore}
             screens={{
               ...appScreens,
               ProfileSelection: () => <p>Choose a profile</p>,
@@ -387,13 +405,14 @@ describe("the form", () => {
     type("name", "Alma");
     submit();
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-    expect(active).toBe(service.accounts[1]?.accountRef);
+    expect(active).toBe((await made())?.label);
+    expect(active).not.toBe(other);
     expect(screen.queryByText("Choose a profile")).toBeNull();
   });
 
   it("stops when the runtime closes for the background, and goes on when it is back", async () => {
     await openForm();
-    const gate = service.hold("readiness");
+    const gate = backend.hold("accountSetupReadiness");
     submit();
     await act(() => gate.reached);
     await act(async () => backend.setRuntimePhase("suspending"));
@@ -404,7 +423,7 @@ describe("the form", () => {
     await act(async () => backend.setRuntimePhase("running"));
     submit();
     expect(await screen.findByText("Signed in")).toBeTruthy();
-    expect(service.count("createIdentity")).toBe(1);
+    expect(backend.calls("createIdentity")).toHaveLength(1);
   });
 });
 
@@ -412,14 +431,18 @@ describe("a failure", () => {
   it.each([
     ["createIdentity", "Couldn’t finish sign-up", "Couldn’t create your profile. Please try again."],
     [
-      "readiness",
+      "accountSetupReadiness",
       "Couldn’t finish sign-up",
       "Couldn’t finish setting up your profile. Check your connection and try again.",
     ],
-    ["uploadPhoto", "Couldn’t upload photo", "Couldn’t upload your photo. Please try again or choose another photo."],
-    ["publishProfile", "Couldn’t finish sign-up", "Couldn’t save your profile details. Please try again."],
+    [
+      "uploadProfileImage",
+      "Couldn’t upload photo",
+      "Couldn’t upload your photo. Please try again or choose another photo.",
+    ],
+    ["publishUserProfile", "Couldn’t finish sign-up", "Couldn’t save your profile details. Please try again."],
   ] as const)("of %s is explained, and Retry goes on", async (name, title, message) => {
-    service.fail(name, { error: new Error("secret details") });
+    backend.fail(name, failure);
     await openForm();
     await addPhoto();
     submit();
@@ -432,7 +455,7 @@ describe("a failure", () => {
   });
 
   it("of a too large profile offers no retry", async () => {
-    service.fail("createIdentity", { error: { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" } });
+    backend.fail("createIdentity", { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" });
     await openForm();
     submit();
     const dialog = await alert("sign-up-failure");
@@ -443,7 +466,7 @@ describe("a failure", () => {
   });
 
   it("is not repeated when the form is opened again, and comes again when it fails again", async () => {
-    service.fail("createIdentity", { times: 2 });
+    backend.fail("createIdentity", failure, 2);
     await openForm();
     type("name", "Ada");
     submit();
@@ -459,20 +482,18 @@ describe("a failure", () => {
 
   it("to save the progress is explained", async () => {
     await openForm();
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
+    backend.signUpJournal.refuses = true;
     submit();
     const dialog = await alert("sign-up-failure");
     expect(dialog.getByText(/Couldn’t save your sign-up progress on this device/)).toBeTruthy();
-    expect(service.count("createIdentity")).toBe(0);
+    expect(backend.calls("createIdentity")).toHaveLength(0);
   });
 });
 
 describe("starting over", () => {
+  /** The profile is made, and its setup failed. */
   async function failedForm() {
-    service.fail("publishProfile");
-    service.keepsInitialProfile = false;
+    backend.fail("accountSetupReadiness", failure);
     await openForm();
     expect(screen.queryByTestId("sign-up-more")).toBeNull();
     type("name", "Ada");
@@ -487,16 +508,16 @@ describe("starting over", () => {
     const question = await failedForm();
     expect(question.getByText(/discard your name, photo, and unfinished profile/)).toBeTruthy();
     fireEvent.click(question.getByRole("button", { name: "Cancel" }));
-    expect(service.count("removeAccount")).toBe(0);
+    expect(backend.calls("removeAccountLocally")).toHaveLength(0);
     press("sign-up-more");
     fireEvent.click(screen.getByRole("menuitem", { name: "Start over" }));
     fireEvent.click((await alert("start-over-question")).getByRole("button", { name: "Start over" }));
     await waitFor(() => expect(field("name").value).toBe(""));
-    expect(service.accounts).toEqual([]);
+    expect(await accounts()).toEqual([]);
   });
 
   it("that fails is explained, and has to be finished", async () => {
-    service.fail("removeAccount", { times: 2 });
+    backend.fail("removeAccountLocally", failure, 2);
     const question = await failedForm();
     fireEvent.click(question.getByRole("button", { name: "Start over" }));
     const first = await alert("sign-up-failure");
@@ -512,21 +533,24 @@ describe("starting over", () => {
 });
 
 describe("an unfinished sign-up", () => {
+  // A key the fake knows, as the account is one of its own.
+  const left = fakePeople[0] ?? { accountIdHex: "", npub: "" };
+
   it("is shown when the app starts, with what was entered", async () => {
-    service.accounts = [fakeAccount("aa")];
-    createSignUpDraftStore().save({ ...newDraft(), stage: "setup", accountRef: "aa", accountIdHex: "aa", displayName: "Ada" });
+    backend.setAccounts([fakeAccount(left.accountIdHex, left.npub, null)]);
+    backend.signUpJournal.text = leftJournal(left.accountIdHex);
     show();
     await screen.findByTestId("continue");
     expect(field("name").value).toBe("Ada");
     submit();
     expect(await screen.findByText("Signed in")).toBeTruthy();
-    expect(service.count("createIdentity")).toBe(0);
+    expect(backend.calls("createIdentity")).toHaveLength(0);
   });
 
   it("is not shown again once it is finished, to add a profile or after the last one is gone", async () => {
-    service.accounts = [fakeAccount("aa")];
-    createSignUpDraftStore().save({ ...newDraft(), stage: "setup", accountRef: "aa", accountIdHex: "aa", displayName: "Ada" });
-    const signUp = createSignUp({ service, photos });
+    backend.setAccounts([fakeAccount(left.accountIdHex, left.npub, null)]);
+    backend.signUpJournal.text = leftJournal(left.accountIdHex);
+    const signUp = createSignUp({ backend, photos });
     show({}, signUp);
     await screen.findByTestId("continue");
     submit();
@@ -542,13 +566,13 @@ describe("an unfinished sign-up", () => {
     expect(field("name").value).toBe("");
     cleanup();
 
-    service.accounts = [];
+    backend.setAccounts([]);
     show({ terms: agreements }, signUp);
     expect(await screen.findByTestId("terms")).toBeTruthy();
   });
 
   it("that cannot be read is tried again or discarded, after asking", async () => {
-    localStorage.setItem(draftKey, "broken");
+    backend.signUpJournal.text = "broken";
     show();
     expect(await screen.findByText("Couldn’t restore your unfinished sign-up. Please try again.")).toBeTruthy();
     press("retry");
@@ -560,19 +584,19 @@ describe("an unfinished sign-up", () => {
     expect(question.getByText(/All profiles and anything already uploaded or published are kept/)).toBeTruthy();
     fireEvent.click(question.getByRole("button", { name: "Discard draft" }));
     expect(await screen.findByTestId("create-account")).toBeTruthy();
-    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(backend.signUpJournal.text).toBeNull();
   });
 
   it("says when it could not be discarded", async () => {
-    localStorage.setItem(draftKey, "broken");
+    backend.signUpJournal.text = "broken";
     show();
     await screen.findByTestId("restoration-failed");
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("refused");
-    });
+    backend.signUpJournal.refuses = true;
     press("discard-draft");
     fireEvent.click((await alert("discard-question")).getByRole("button", { name: "Discard draft" }));
-    expect(screen.getByRole("alert").textContent).toContain("Couldn’t save your sign-up progress on this device.");
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("Couldn’t save your sign-up progress on this device."),
+    );
   });
 });
 
@@ -591,8 +615,8 @@ describe("the photo", () => {
     await waitFor(() => expect(released).toHaveBeenCalled());
     submit();
     await screen.findByText("Signed in");
-    expect(service.calls.find(({ name }) => name === "uploadPhoto")?.args[1]).toEqual(cropped);
-    expect(service.profiles.get(active ?? "")?.picture).toBe("https://example.com/avatar.jpg");
+    expect(backend.calls("uploadProfileImage")[0]?.slice(1)).toEqual([cropped.data, cropped.mediaType]);
+    expect(backend.calls("publishUserProfile").at(-1)?.[1].picture).toBe("https://pictures.example/uploaded.jpg");
   });
 
   it("is zoomed and moved with the keyboard and the pointer", async () => {
@@ -639,10 +663,10 @@ describe("the photo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change photo" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Choose a photo", "Remove photo"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove photo" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose a photo" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose a photo" })));
     submit();
     await screen.findByText("Signed in");
-    expect(service.count("uploadPhoto")).toBe(0);
+    expect(backend.calls("uploadProfileImage")).toHaveLength(0);
   });
 
   it("is taken with the front camera on a phone, chosen, or removed (#1012)", async () => {
@@ -709,15 +733,12 @@ describe("the photo", () => {
   });
 
   it("that cannot be kept, or removed, is explained", async () => {
-    service.fail("publishProfile");
-    service.keepsInitialProfile = false;
+    backend.fail("publishUserProfile", failure);
     await openForm();
     await addPhoto();
     submit();
     fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Close" }));
-    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
+    backend.signUpJournal.refuses = true;
     choosePhoto();
     fireEvent.click(await screen.findByTestId("crop-done"));
     const dialog = await alert("photo-failure");
@@ -728,20 +749,20 @@ describe("the photo", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove photo" }));
     const removal = await alert("photo-failure");
     expect(removal.getByRole("heading", { name: "Couldn’t remove photo" })).toBeTruthy();
-    refuse.mockRestore();
+    backend.signUpJournal.refuses = false;
     fireEvent.click(removal.getByRole("button", { name: "Retry" }));
-    expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Choose a photo" })).toBeTruthy();
   });
 });
 
 // UI spec P0, card 9 (board 7.2.2): an invite link opened before there is a profile.
 describe("the welcome of an invite link", () => {
   const invite = { npub: fakePeople[1]?.npub ?? "", token: "Ab-_0123456789abcdefgh" };
-  /** The draft with the invite, as OpenedLinks writes it, or an earlier run left it. */
-  const keepInvite = () => createSignUpDraftStore().save(newDraft(invite));
+  /** The sign-up holds the invite, as OpenedLinks has it do, or an earlier run left it. */
+  const keepInvite = () => backend.commands.sendSignUp({ type: "holdInvite", invite });
 
   it("replaces Welcome: the inviter, one name field, Add a photo, Continue and I already have a profile", async () => {
-    keepInvite();
+    await keepInvite();
     show();
     const welcome = await screen.findByTestId("invited-welcome");
     expect(screen.queryByTestId("welcome")).toBeNull();
@@ -754,7 +775,7 @@ describe("the welcome of an invite link", () => {
   });
 
   it("names the inviter as the device or the relays know them, before there is an account", async () => {
-    keepInvite();
+    await keepInvite();
     show();
     await waitFor(() => expect(screen.getByTestId("invited-title").textContent).toBe("Bo Marsh invited you"));
     expect(screen.getByTestId("invited-header").textContent).toContain(
@@ -765,14 +786,14 @@ describe("the welcome of an invite link", () => {
   });
 
   it("calls them Someone until they are known", async () => {
-    keepInvite();
+    await keepInvite();
     backend.hold("personProfile");
     show();
     expect((await screen.findByTestId("invited-title")).textContent).toBe("Someone invited you");
   });
 
   it("goes to signing in, and back to it", async () => {
-    keepInvite();
+    await keepInvite();
     show();
     fireEvent.click(await screen.findByTestId("invited-sign-in"));
     fireEvent.click(screen.getByText("Close sign-in"));
@@ -780,17 +801,17 @@ describe("the welcome of an invite link", () => {
   });
 
   it("makes the profile with the name, as the ordinary form does", async () => {
-    keepInvite();
+    await keepInvite();
     show();
     await screen.findByTestId("invited-welcome");
     type("name", "Nora");
     submit();
     expect(await screen.findByText("Signed in")).toBeTruthy();
-    expect(service.accounts).toHaveLength(1);
+    expect(await accounts()).toHaveLength(1);
   });
 
   it("comes after terms that are still to be agreed to", async () => {
-    keepInvite();
+    await keepInvite();
     show({ terms: agreements });
     fireEvent.click(await screen.findByTestId("agree"));
     expect(await screen.findByTestId("invited-welcome")).toBeTruthy();

@@ -3,18 +3,17 @@
 // whitenoise-ios/whitenoise-iosTests/MessageMutationPresentationTests.swift (the destinations) and the rules of
 // MessageSelectionPolicy and ForwardMessagePresentation (what is checked)
 import { describe, expect, it } from "vitest";
-import type { ChatListRow, PresentedChatRow, TimelineMessageRecord } from "../../../backend/backend";
+import type { TimelineMessageRecord } from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asViewed, type UnviewedRow } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { fakeReference } from "../../media/fixtures";
 import {
   canForward,
   canForwardSelection,
-  contentMedia,
   forwardable,
   type ForwardPlan,
-  hasContent,
-  isDestination,
+  forwardSource,
   matching,
   maxDestinationCount,
   maxForwardCount,
@@ -26,7 +25,7 @@ const hex = (byte: string) => byte.repeat(32);
 const [self, ana] = fakePeople.map(({ accountIdHex }) => accountIdHex) as [string, string];
 
 function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord {
-  return {
+  const row: UnviewedRow = {
     clientToken: null,
     hasReports: false,
     poll: null,
@@ -60,6 +59,7 @@ function record(change: Partial<TimelineMessageRecord> = {}): TimelineMessageRec
     historyImportProvenance: null,
     ...change,
   };
+  return asViewed(row, self);
 }
 
 const photo = fakeReference("photo.jpg", "image/jpeg");
@@ -79,10 +79,10 @@ describe("a message", () => {
     expect(canForward(record({ kind: 1068 }))).toBe(false);
     expect(canForward(record({ kind: 7 }))).toBe(false);
     expect(canForward(record({ kind: 1210 }))).toBe(false);
-    expect(canForward(record({ messageIdHex: "pending:1" }))).toBe(false);
+    expect(canForward(record({ messageIdHex: "outgoing:1" }))).toBe(false);
   });
 
-  it("does not forward the pictures of custom emoji in its text, which alone make nothing to forward", () => {
+  it("does not forward the pictures of custom emoji in its text, which alone make nothing to forward: the core leaves them out", () => {
     const emoji = fakeReference("wave.png", "image/png");
     const url = emoji.locators[0]?.value ?? "";
     const row = record({
@@ -90,11 +90,26 @@ describe("a message", () => {
       tags: [{ values: ["emoji", "wave", url] }],
       media: [{ type: "accepted", attachmentIndex: 0, reference: emoji }],
     });
-    expect(contentMedia(row)).toEqual([]);
     expect(canForward(row)).toBe(false);
-    const both = { ...row, media: [...row.media, { type: "accepted" as const, attachmentIndex: 1, reference: photo }] };
-    expect(contentMedia(both).map(({ attachmentIndex }) => attachmentIndex)).toEqual([1]);
+    const both = record({
+      plaintext: " ",
+      tags: row.tags,
+      media: [...row.media, { type: "accepted", attachmentIndex: 1, reference: photo }],
+    });
     expect(canForward(both)).toBe(true);
+    expect(forwardSource(both)).toMatchObject({ emojiPictures: [0], media: [{ fileName: "wave.png" }, { fileName: "photo.jpg" }] });
+  });
+
+  it("is given to the core as the window shows it, a rejected attachment as null", () => {
+    const rejected = { type: "rejected" as const, attachmentIndex: 1, rejection: { kind: "unsupportedFormat" as const, detail: "" } };
+    const row = record({ plaintext: " Look ", media: [{ type: "accepted", attachmentIndex: 0, reference: photo }, rejected] });
+    expect(forwardSource(row)).toEqual({
+      messageIdHex: hex("11"),
+      sourceMessageIdHex: hex("11"),
+      text: " Look ",
+      media: [{ attachmentIndex: 0, fileName: "photo.jpg", mediaType: "image/jpeg", dim: photo.dim, thumbhash: photo.thumbhash }, null],
+      emojiPictures: [],
+    });
   });
 });
 
@@ -113,47 +128,7 @@ describe("a selection", () => {
   });
 });
 
-function chat(row: Partial<ChatListRow> = {}, peerId: string | null = null): PresentedChatRow {
-  return {
-    row: {
-      archived: false,
-      pendingConfirmation: false,
-      selfMembership: "member",
-      leaveRequestPending: false,
-      disbanding: false,
-      lifecycleState: "stable",
-      conversationKind: peerId ? "direct" : "group",
-      ...row,
-    },
-    presentation: { peerId },
-  } as PresentedChatRow;
-}
-
-describe("the chats a forward goes to", () => {
-  it("are those where the user can write", () => {
-    const none = new Set<string>();
-    expect(isDestination(chat(), none)).toBe(true);
-    expect(isDestination(chat({}, ana), none)).toBe(true);
-    for (const change of [
-      { archived: true },
-      { pendingConfirmation: true },
-      { selfMembership: "left" as const },
-      { selfMembership: "removed" as const },
-      { leaveRequestPending: true },
-      { disbanding: true },
-      { lifecycleState: "disbanded" as const },
-      { lifecycleState: "unrecoverable" as const },
-    ]) {
-      expect(isDestination(chat(change), none)).toBe(false);
-    }
-  });
-
-  it("leave out a chat of two with a blocked person, and only that", () => {
-    const blocked = new Set([ana.toLowerCase()]);
-    expect(isDestination(chat({}, ana.toUpperCase()), blocked)).toBe(false);
-    expect(isDestination(chat({ conversationKind: "group" }, ana), blocked)).toBe(true);
-  });
-
+describe("choosing the chats a forward goes to", () => {
   it("are found by their name, ignoring case and blanks", () => {
     const names = ["Book club", "Ana", "Weekend trip"];
     expect(matching(names, "", (name) => name)).toEqual(names);
@@ -172,17 +147,15 @@ describe("the chats a forward goes to", () => {
 });
 
 describe("files that are not available", () => {
-  const plan = (messages: ForwardPlan["messages"], unavailable: string[]): ForwardPlan => ({ messages, unavailable });
+  const plan = (sendable: boolean, unavailable: string[]): ForwardPlan => ({ forwardId: "1", unavailable, sendable });
 
   it("are named before anything is sent, and the rest may go", () => {
-    const some = plan([{ text: "Both files", attachments: [] }], ["missing.pdf", "gone.png"]);
-    expect(hasContent(some)).toBe(true);
+    const some = plan(true, ["missing.pdf", "gone.png"]);
     expect(unavailableMessage(some, t)).toBe("These files aren’t available and will be left out:\nmissing.pdf\ngone.png");
   });
 
   it("leave nothing to forward when they were all there was", () => {
-    const nothing = plan([], ["gone.pdf"]);
-    expect(hasContent(nothing)).toBe(false);
+    const nothing = plan(false, ["gone.pdf"]);
     expect(unavailableMessage(nothing, t)).toBe("These files aren’t available, so there is nothing to forward:\ngone.pdf");
   });
 });

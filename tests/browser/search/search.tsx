@@ -9,13 +9,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
+import { reportNetwork } from "../../../src/app/connectivity";
 import { useApp, useNavigation } from "../../../src/app/context";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import type { MediaAttachmentReference } from "../../../src/backend/backend";
-import { reportConnectivity } from "../../../src/backend/attachments";
 import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { fakePeople, type FakeBackend } from "../../../src/backend/fake";
+import { described } from "../../../src/backend/fake/kinds";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { useMessageActions } from "../../../src/features/conversation/messages/actions";
@@ -25,7 +26,6 @@ import { useConversationWindow } from "../../../src/features/conversation/timeli
 import { ConversationSearchBar, ConversationSearchButton } from "../../../src/features/search/ConversationSearchBar";
 import { SharedMediaLibrary } from "../../../src/features/search/SharedMediaLibrary";
 import { useConversationSearch } from "../../../src/features/search/useConversationSearch";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { useT } from "../../../src/i18n";
 import { DetailsHeader, PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -48,19 +48,20 @@ const mediaTitle = params.get("chat") ?? "Book club";
 const groupIdHex = chats.find(({ row }) => row.title === mediaTitle)?.row.groupIdHex ?? "";
 Object.assign(window, { fake: backend, group: groupIdHex, mediaMessages: {} });
 
-const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
-  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
-  ciphertextSha256: "11".repeat(32),
-  plaintextSha256: "22".repeat(32),
-  nonceHex: "33".repeat(12),
-  fileName,
-  mediaType,
-  version: "v1",
-  sourceEpoch: "1",
-  sourceEpochIdentity: null,
-  dim: null,
-  thumbhash: null,
-});
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference =>
+  described({
+    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+    ciphertextSha256: "11".repeat(32),
+    plaintextSha256: "22".repeat(32),
+    nonceHex: "33".repeat(12),
+    fileName,
+    mediaType,
+    version: "v1",
+    sourceEpoch: "1",
+    sourceEpochIdentity: null,
+    dim: null,
+    thumbhash: null,
+  });
 
 const DAY = 24 * 60 * 60;
 
@@ -119,7 +120,6 @@ function Conversation({ scopeId, id }: { scopeId: string; id: string }) {
           scopeId={scopeId}
           accountIdHex={self}
           groupIdHex={id}
-          group
           onGoToMessage={(messageId) => {
             setLibrary(false);
             requestAnimationFrame(() => timeline.current?.showMessage(messageId));
@@ -176,7 +176,7 @@ function Seeding() {
   useEffect(() => {
     if (seeded) return;
     seeded = true;
-    const stop = reportConnectivity(backend);
+    const stop = reportNetwork(backend);
     void commands.activateAccountScope(self).then(async (answer) => {
       if (answer.status !== "ok") return;
       if (params.has("blocked")) await commands.setMediaAutoDownload(answer.data.scopeId, "image", "never");
@@ -207,6 +207,6 @@ const screens: Screens = {
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

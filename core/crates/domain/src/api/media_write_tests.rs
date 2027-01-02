@@ -615,6 +615,8 @@ async fn a_draft_s_picture_is_staged_and_sent_behind_the_screen_through_the_comm
     let revision: U64Text =
         serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
 
+    // The chat's window shows it on its way.
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let ids = || vec!["p1".to_owned()];
     let long = "t".repeat(129);
     let refused = send_draft_media(core, id, revision, ids(), "out-1".to_owned(), long).await;
@@ -627,7 +629,39 @@ async fn a_draft_s_picture_is_staged_and_sent_behind_the_screen_through_the_comm
     assert_eq!(sent["draft"]["draft"]["mediaAttachments"], json!([]));
     let account = kit.scope.account().account_id_hex.clone();
     let outbox = kit._app_data.path().join("data").join("MediaOutbox");
-    assert!(outbox.join(account).is_dir(), "the account's outbox");
+    assert!(
+        outbox.join(account.clone()).is_dir(),
+        "the account's outbox"
+    );
+
+    // In the window at once, as the account's, until MDK's row with its token takes its place.
+    while !screen.rows.contains_key("outgoing:out-1") {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let row = &screen.rows["outgoing:out-1"];
+    assert_eq!(row["timeline"]["sender"], account);
+    assert_eq!(row["timeline"]["delivery"], "sending");
+    assert_eq!(row["outgoing"]["id"], "out-1");
+    assert_eq!(row["outgoing"]["attachments"][0]["id"], "p1");
+    // Its record lists the attachments as they will be sent, as a bubble with media.
+    assert_eq!(row["timeline"]["media"][0]["type"], "accepted");
+    assert_eq!(
+        row["timeline"]["media"][0]["reference"]["fileName"],
+        row["outgoing"]["attachments"][0]["fileName"]
+    );
+    assert_eq!(
+        screen.order().last().map(String::as_str),
+        Some("outgoing:out-1")
+    );
+    let mdk_row = |screen: &Screen| {
+        screen
+            .rows
+            .values()
+            .any(|row| row["timeline"]["clientToken"] == "token-1" && row["outgoing"].is_null())
+    };
+    while screen.rows.contains_key("outgoing:out-1") || !mdk_row(&screen) {
+        kit.next(&mut messages, &mut screen).await;
+    }
 
     // Its picture is read from the outbox while it is on its way, and the core tells when it was sent.
     let read = |limit| read_outgoing_media(core, id, "out-1".to_owned(), 0, U64Text(0), limit);
@@ -661,6 +695,64 @@ async fn a_draft_s_picture_is_staged_and_sent_behind_the_screen_through_the_comm
     let removed = discard_outgoing_media(core, id, "nothing".to_owned());
     assert!(!removed.await.expect("an answer"));
     kit.owner.shut_down().await;
+}
+
+/// A text goes the same way, without files: in the window from its Send until MDK's row takes its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_is_sent_behind_the_screen_and_shown_until_mdk_has_it() {
+    let (_server, kit) = MediaServer::kit().await;
+    let (core, id, group) = (kit.core(), kit.id(), kit.group_hex());
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let send = |text: String, outgoing: &str, token: &str| {
+        send_outgoing_text(
+            core,
+            id,
+            group.clone(),
+            text,
+            None,
+            outgoing.to_owned(),
+            token.to_owned(),
+        )
+    };
+    let long = send("a".repeat(8_001), "text-0", "token-0").await;
+    let long = json(long.map(|_| ()).expect_err("refused"));
+    assert_eq!(long, json!({ "code": "MessageTooLong", "maximum": 8000 }));
+    let sent = json(
+        send("Hello there".to_owned(), "text-1", "token-t1")
+            .await
+            .expect("sent"),
+    );
+    assert_eq!(sent["state"]["type"], "sending");
+    assert_eq!(sent["attachments"], json!([]));
+
+    while !screen.rows.contains_key("outgoing:text-1") {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let row = &screen.rows["outgoing:text-1"];
+    assert_eq!(row["timeline"]["plaintext"], "Hello there");
+    assert_eq!(row["timeline"]["content"]["type"], "text");
+    assert_eq!(row["timeline"]["delivery"], "sending");
+    assert_eq!(row["timeline"]["media"], json!([]));
+    assert_eq!(row["outgoing"]["attachments"], json!([]));
+    while screen.rows.contains_key("outgoing:text-1") || !mdk_row(&screen, "token-t1") {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    let mdk = screen
+        .rows
+        .values()
+        .find(|row| row["timeline"]["clientToken"] == "token-t1")
+        .expect("MDK's row");
+    assert_eq!(mdk["timeline"]["plaintext"], "Hello there");
+    assert_eq!(mdk["timeline"]["mine"], true);
+    kit.owner.shut_down().await;
+}
+
+/// MDK's row of a send: its token, and no `outgoing`.
+fn mdk_row(screen: &Screen, token: &str) -> bool {
+    screen
+        .rows
+        .values()
+        .any(|row| row["timeline"]["clientToken"] == token && row["outgoing"].is_null())
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -74,7 +74,7 @@ into_native! {
 
 /// A view narrowed by an optional filter, matched over every chat in the view before paging. Windows, select-all and
 /// revalidation all take it, so list, count and selection agree.
-#[derive(Clone, PartialEq, Eq, Deserialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatListViewQuery {
     pub view: ChatListView,
@@ -85,7 +85,7 @@ pub struct ChatListViewQuery {
 redact!(ChatListViewQuery);
 
 /// Children are indices into the query's list. An empty `all` matches every chat in the view; an empty `any` none.
-#[derive(Clone, PartialEq, Eq, Deserialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

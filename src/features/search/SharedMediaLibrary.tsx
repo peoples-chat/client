@@ -49,14 +49,11 @@ import {
   waitingForFirstLinkScan,
   waitingForFirstPage,
 } from "./libraryModel";
-import { LINK_SCAN_MESSAGE_LIMIT } from "./sharedMedia";
 
 export interface SharedMediaLibraryProps {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
   /** Brings the conversation to a message: the library goes, as the chat opens there. */
   onGoToMessage: (messageIdHex: string) => void;
   initialCategory?: Category;
@@ -84,13 +81,12 @@ export function SharedMediaLibrary({
   scopeId,
   accountIdHex,
   groupIdHex,
-  group,
   onGoToMessage,
   initialCategory = "media",
 }: SharedMediaLibraryProps) {
   const t = useT();
   const model = useSharedMediaModel(scopeId, groupIdHex);
-  const place = useMemo(() => ({ scopeId, accountIdHex, groupIdHex, group }), [scopeId, accountIdHex, groupIdHex, group]);
+  const place = useMemo(() => ({ scopeId, accountIdHex, groupIdHex }), [scopeId, accountIdHex, groupIdHex]);
   const [category, setCategory] = useState<Category>(initialCategory);
 
   useEffect(() => {
@@ -542,9 +538,9 @@ function Links({
           </li>
         ))}
       </ul>
-      {state.linksTruncated && (
+      {state.linksTruncatedAt !== null && (
         <p className="shared-media-note" data-testid="links-truncated">
-          {t("search.links-truncated", { count: LINK_SCAN_MESSAGE_LIMIT })}
+          {t("search.links-truncated", { count: state.linksTruncatedAt })}
         </p>
       )}
       {opening && (

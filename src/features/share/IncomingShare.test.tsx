@@ -10,9 +10,7 @@ import { createFakeBackend, fakePhone } from "../../backend/fake";
 import { fakeShare } from "../../backend/fake/areas/share";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const file = (handle: string) => ({ handle, fileName: `${handle}.jpg`, mediaType: "image/jpeg", byteCount: 1000 });
 
@@ -34,8 +32,8 @@ describe("a share from another app", () => {
     render(
       <StrictMode>
         <BackendProvider backend={backend}>
-          <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-            <App accounts={backendAccounts(backend)} />
+          <SignUpProvider signUp={createSignUp({ backend })}>
+            <App />
           </SignUpProvider>
         </BackendProvider>
       </StrictMode>,

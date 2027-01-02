@@ -4,74 +4,37 @@
 // MessageEditHistory.swift,
 // MessageDetailsSheets.swift (MessageInfoPresentation), ChatSurfacePresentation.swift (MessageSelectionPolicy.combinedCopyText),
 // ConversationViewModel.swift (deleteCapability) and ConversationView.swift (canReply, the selection bar), and
-// whitenoise-ios/whitenoise-ios/Core/MessagePreview.swift (canCopyFromMessageMenu, copyBody)
-// What can be done with a message, without a screen.
+// whitenoise-ios/whitenoise-ios/Core/MessagePreview.swift (copyBody)
+// What can be done with a message, without a screen: what the message allows, as the core says it, where the user may act.
 import type { TimelineEditVersion, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import { singleLine } from "../../chats/text";
 import { isLocalRow } from "../composer/optimistic";
-import { canForward } from "../forward/rules";
-import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
-import { agentEvent, deliveryState, eventJson, isMine, kinds, mediaLabel, messageKind, pollTitle } from "../messages/rules";
-import { offersReply } from "../threads/rules";
+import { isText, mediaLabel, pollTitle } from "../messages/rules";
 
-/** Who looks, and where. */
+/**
+ * Who looks, and what they may do in the chat (the window's header). A message says what it allows itself (its `actions`);
+ * the two together are what is offered.
+ */
 export interface Viewer {
   ownAccountIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
-  isAdmin: boolean;
   canSend: boolean;
+  /** An admin of a group deletes others' messages for everyone. */
+  canModerate: boolean;
 }
 
-const isMessageId = (id: string) => /^[0-9a-f]{64}$/.test(id);
-
 /** Whether a row is a bubble, which has actions and can be selected. The others are lines, or show nothing. */
-export function isBubble(row: TimelineMessageRecord, t: Translate): boolean {
-  switch (messageKind(row)) {
-    case "chat":
-    case "poll":
-    case "unsupported":
-      return true;
-    case "agentActivity":
-      return row.deleted || agentEvent(row, t) !== null;
-    default:
-      return false;
-  }
+export function isBubble({ content }: TimelineMessageRecord): boolean {
+  return isText(content) || ["poll", "unsupported", "agentActivity", "deleted"].includes(content.type);
 }
 
 /** A deleted message has none, and neither has one MDK does not know yet. */
-export const hasActions = (row: TimelineMessageRecord, t: Translate) =>
-  isBubble(row, t) && !row.deleted && !isLocalRow(row.messageIdHex);
+export const hasActions = (row: TimelineMessageRecord) => isBubble(row) && !row.deleted && !isLocalRow(row.messageIdHex);
 
-/** A thread message is answered in its thread (#917, whitenoise-linux/app/menus.odin): a reply cannot carry its tags. */
-export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) =>
-  canSend && !row.deleted && isMessageId(row.messageIdHex) && offersReply(row);
+export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.reply;
 
-export function canEdit(row: TimelineMessageRecord, { canSend, ownAccountIdHex }: Viewer): boolean {
-  return (
-    canSend &&
-    !row.deleted &&
-    row.invalidationStatus === null &&
-    isMessageId(row.messageIdHex) &&
-    isMine(row, ownAccountIdHex) &&
-    // MDK edits chat messages only.
-    row.kind === kinds.chat
-  );
-}
-
-/** The text an edit saves; null when it is blank or too long. It is never shortened. */
-export function editedText(text: string): string | null {
-  const trimmed = text.trim();
-  return trimmed !== "" && admitsText(trimmed) ? trimmed : null;
-}
-
-/**
- * The token of a message that may not be published yet. MDK then publishes the edit after it.
- */
-export const pendingEditToken = (row: TimelineMessageRecord, own: string) =>
-  row.clientToken && deliveryState(row, own) === "sending" ? row.clientToken : null;
+export const canEdit = (row: TimelineMessageRecord, { canSend }: Viewer) => canSend && row.actions.edit;
 
 export interface DeleteCapability {
   forMe: boolean;
@@ -80,13 +43,11 @@ export interface DeleteCapability {
 
 const unavailable: DeleteCapability = { forMe: false, forEveryone: false };
 
-/** An admin may remove others' messages in a group, never in a chat of two. */
+/** `isHidden`: deleted for the user a moment ago, before the core says so. */
 export function deleteCapability(row: TimelineMessageRecord, viewer: Viewer, isHidden = false): DeleteCapability {
-  if (row.deleted || isHidden || !isMessageId(row.messageIdHex)) return unavailable;
-  // MDK v0.19.0, marmot-app/src/client/mod.rs, send_app_event_with_context: of others, an admin removes chat messages that are valid;
-  // what is one's own can always be retracted. But what nobody received is discarded (runtime/mod.rs, discard_failed_send).
-  const moderates = viewer.group && viewer.isAdmin && row.kind === kinds.chat && row.invalidationStatus === null;
-  const allowed = isMine(row, viewer.ownAccountIdHex) ? !isUnsent(row) : moderates;
+  const deletion = row.actions.delete;
+  if (isHidden || deletion === "none") return unavailable;
+  const allowed = deletion === "own" || (deletion === "moderated" && viewer.canModerate);
   return { forMe: true, forEveryone: viewer.canSend && allowed };
 }
 
@@ -98,20 +59,23 @@ export const deleteRows = ({ forEveryone }: DeleteCapability): "both" | "thisDev
 
 // Copying
 
-/** Unsupported events copy as a whole, also when their content is empty. */
-export const canCopy = (row: TimelineMessageRecord) => row.plaintext.trim() !== "" || messageKind(row) === "unsupported";
+export const canCopy = (row: TimelineMessageRecord) => row.actions.copy;
 
 /** The text as it was written, with the names of those mentioned. */
 export function copyText(row: TimelineMessageRecord, mentionName: MentionName, t: Translate): string {
-  switch (messageKind(row)) {
+  const { content } = row;
+  switch (content.type) {
     case "unsupported":
-      return eventJson(row);
+      return content.json;
     case "poll":
       return `📊 ${pollTitle(row.plaintext, t)}`;
     case "agentActivity":
     case "agentOperation":
-      return agentEvent(row, t)?.text ?? "";
-    case "chat":
+      return content.text;
+    case "text":
+    case "location":
+    case "contact":
+    case "remoteGif":
       if (row.plaintext === "") return row.sticker ? t("messages.sticker") : mediaLabel(row.media, t);
       return row.plaintext.replace(/@(npub1[02-9ac-hj-np-z]{58})(?![0-9a-z])/g, (whole, bech32: string) => {
         const name = mentionName({ hrp: "npub", bech32 });
@@ -135,12 +99,11 @@ export type ActionId = "retry" | "reply" | "forward" | "copy" | "edit" | "select
  * `delete` (report, block).
  */
 export function availableActions(row: TimelineMessageRecord, viewer: Viewer): ActionId[] {
-  const failed = isFailed(row, viewer.ownAccountIdHex);
   const { forMe, forEveryone } = deleteCapability(row, viewer);
   const all: [ActionId, boolean][] = [
-    ["retry", failed],
+    ["retry", row.actions.retry],
     ["reply", canReply(row, viewer)],
-    ["forward", canForward(row)],
+    ["forward", row.actions.forward],
     ["copy", canCopy(row)],
     ["edit", canEdit(row, viewer)],
     ["select", true],
@@ -150,11 +113,8 @@ export function availableActions(row: TimelineMessageRecord, viewer: Viewer): Ac
   return all.flatMap(([id, offered]) => (offered ? [id] : []));
 }
 
-const isFailed = (row: TimelineMessageRecord, own: string) => deliveryState(row, own) === "failed";
-
 /** It never left this device, so it is discarded, not deleted: nobody has it. The only rows MDK discards. */
-export const isUnsent = (row: TimelineMessageRecord) =>
-  row.direction === "sent" && row.invalidationStatus === "local_publish_failed" && !row.recipientConfirmed;
+export const isUnsent = (row: TimelineMessageRecord) => row.actions.delete === "discard";
 
 // The edit history
 

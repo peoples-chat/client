@@ -11,11 +11,10 @@ import { Icon } from "../../../ui";
 import type { ExtraAction } from "../actions/useActing";
 import type { ComposerSource } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
-import { isMine } from "../messages/rules";
 import type { TimelineHandle, TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { createThreadComposer, type ThreadComposerModel, threadOutline } from "./model";
-import { mainMessages, offersThread, type Placement, placementOf, replyCounts } from "./rules";
+import { mainMessages, offersThread, type Placement, placementOf } from "./rules";
 import "./threads.css";
 
 export interface ThreadsOptions {
@@ -25,7 +24,6 @@ export interface ThreadsOptions {
   open: OpenConversation;
   scopeId: string;
   groupIdHex: string;
-  accountIdHex: string;
   timeline: RefObject<TimelineHandle | null>;
 }
 
@@ -50,7 +48,7 @@ export interface Threads {
   heading: RefObject<HTMLHeadingElement | null>;
 }
 
-export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex, timeline }: ThreadsOptions): Threads {
+export function useThreads({ composing, open, scopeId, groupIdHex, timeline }: ThreadsOptions): Threads {
   const backend = useBackend();
   const [stack, setStack] = useState<readonly string[]>([]);
   /** The root of the thread that was left: it is shown, and its count of answers has the focus. */
@@ -61,7 +59,6 @@ export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex,
   const chips = useRef(new Map<string, HTMLButtonElement>());
   const { window, error } = open.state;
   const messages = window?.messages;
-  const counts = useMemo(() => replyCounts(messages ?? []), [messages]);
   const main = useMemo((): OpenConversation => {
     if (!window) return open;
     const kept = mainMessages(window.messages);
@@ -73,9 +70,9 @@ export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex,
   if (current !== null && messages?.some(({ timeline: row }) => row.messageIdHex === current)) seen.current.add(current);
   const placement = current === null ? "ready" : placementOf(window, Boolean(error), current, seen.current.has(current));
 
-  const latest = useRef({ current, placement, candidates: composing.candidates });
+  const latest = useRef({ current, placement });
   useEffect(() => {
-    latest.current = { current, placement, candidates: composing.candidates };
+    latest.current = { current, placement };
   });
   const model = useMemo(
     () =>
@@ -85,10 +82,11 @@ export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex,
         groupIdHex,
         parent: () => latest.current.current,
         placement: () => latest.current.placement,
-        members: () => latest.current.candidates,
       }),
     [backend, scopeId, groupIdHex],
   );
+  // What is written in the threads is the core's while the conversation is open.
+  useEffect(() => model.follow(), [model]);
 
   // Where the reader comes back to.
   useEffect(() => {
@@ -125,15 +123,14 @@ export function useThreads({ composing, open, scopeId, groupIdHex, accountIdHex,
       offersThread(row, current)
         ? [{ id: "thread", label: t("threads.reply-in-thread"), icon: "message", place: "middle", onSelect: () => push(row.messageIdHex) }]
         : [],
-    chip: ({ message: { timeline: row } }) => {
-      const count = counts.get(row.messageIdHex) ?? 0;
+    chip: ({ message: { timeline: row, replies: count } }) => {
       if (count === 0 || row.messageIdHex === current) return null;
       const id = row.messageIdHex;
       const register = (button: HTMLButtonElement | null) => {
         if (button) chips.current.set(id, button);
         else chips.current.delete(id);
       };
-      return <RepliesChip row={row} count={count} mine={isMine(row, accountIdHex)} onOpen={() => push(id)} register={register} />;
+      return <RepliesChip row={row} count={count} mine={row.mine} onOpen={() => push(id)} register={register} />;
     },
     composer: {
       model,

@@ -3,7 +3,7 @@
 // legacy names are read by the core now (core/crates/domain/src/session/settings.rs).
 import { beforeEach, describe, expect, test } from "vitest";
 import { forgetDeviceSettings } from "../../backend/deviceSettings";
-import { sendQuality, setSendQuality, voiceBitrate } from "./quality";
+import { sendQuality, setSendQuality } from "./quality";
 
 beforeEach(() => forgetDeviceSettings());
 
@@ -14,10 +14,5 @@ describe("the Sent Media Quality", () => {
     expect(sendQuality()).toBe("high");
     setSendQuality("standard");
     expect(sendQuality()).toBe("standard");
-  });
-
-  test("records voice notes at 64 kbit/s at Standard and 96 at High", () => {
-    expect(voiceBitrate("standard")).toBe(64_000);
-    expect(voiceBitrate("high")).toBe(96_000);
   });
 });

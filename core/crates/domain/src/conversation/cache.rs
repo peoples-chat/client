@@ -24,6 +24,8 @@ struct CachedRow {
 #[derive(Default)]
 pub(super) struct ConversionCache {
     rows: HashMap<String, CachedRow>,
+    /// The account that reads the window.
+    own: Option<String>,
     #[cfg(test)]
     pub(super) conversions: usize,
     #[cfg(test)]
@@ -31,6 +33,13 @@ pub(super) struct ConversionCache {
 }
 
 impl ConversionCache {
+    pub(super) fn for_account(own: Option<String>) -> Self {
+        Self {
+            own,
+            ..Self::default()
+        }
+    }
+
     /// The row as a window shows it, and whether it is another one than the last time.
     pub(super) fn row(
         &mut self,
@@ -75,7 +84,7 @@ impl ConversionCache {
         }
         let body = parsed.unwrap_or_else(|| message_body(row.kind, &row.tags, &row.plaintext));
         CachedRow {
-            converted: presented(&source, trusted, body, sticker.clone()),
+            converted: presented(&source, trusted, body, sticker.clone(), self.own.as_deref()),
             source,
             sticker,
         }

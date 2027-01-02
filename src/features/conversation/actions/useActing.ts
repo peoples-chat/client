@@ -14,8 +14,7 @@ import { copyText as copyToClipboard, type MessageActions } from "../messages/ac
 import { mentionNames } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import type { OpenConversation } from "../timeline/useConversationWindow";
-import { type ActionModel, createActionModel, withActions } from "./model";
-import { pressOf } from "./reactions";
+import { type ActionModel, createActionModel } from "./model";
 import { type ActionId, canEdit, combinedText, copyText, isBubble, isUnsent, type Viewer } from "./rules";
 import { type EditComposer, useEditing } from "./useEditing";
 
@@ -35,8 +34,6 @@ export interface ActingOptions {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  /** False in a chat of two. */
-  group: boolean;
   extraActions?: (row: TimelineMessageRecord) => ExtraAction[];
   /** The emoji picker. Without it there are the quick reactions only. */
   emojiPicker?: (picker: { onPick: (emoji: string) => void; onClose: () => void }) => ReactNode;
@@ -64,7 +61,7 @@ export interface Acting {
   options: ActingOptions;
   model: ActionModel;
   viewer: Viewer;
-  /** For the timeline, in place of the composer's: with what was done to the messages. */
+  /** The conversation, for the timeline: the core's window has what was done to the messages. */
   open: OpenConversation;
   /** For `useMessageActions`. */
   bubble: Pick<MessageActions, "showFailed" | "showEdits" | "showReactions" | "toggleReaction">;
@@ -104,14 +101,13 @@ export interface Acting {
 }
 
 export function useActing(options: ActingOptions): Acting {
-  const { composing, scopeId, accountIdHex, groupIdHex, group } = options;
+  const { composing, scopeId, accountIdHex, groupIdHex } = options;
   const backend = useBackend();
   const { open: conversation } = composing;
   const viewer: Viewer = {
     ownAccountIdHex: accountIdHex,
-    group,
-    isAdmin: conversation.state.window?.header.capabilities.isSelfAdmin ?? false,
     canSend: composing.availability?.canSend ?? false,
+    canModerate: conversation.state.window?.header.capabilities.canModerate ?? false,
   };
   const latest = useRef({ conversation, viewer });
   useLayoutEffect(() => {
@@ -123,30 +119,20 @@ export function useActing(options: ActingOptions): Acting {
         backend,
         scopeId,
         groupIdHex,
-        ownAccountIdHex: accountIdHex,
         window: () => latest.current.conversation.state.window,
         viewer: () => latest.current.viewer,
       }),
-    [backend, scopeId, groupIdHex, accountIdHex],
+    [backend, scopeId, groupIdHex],
   );
   const state = useSyncExternalStore(model.subscribe, model.state);
-  const messages = conversation.state.window?.messages;
-  useEffect(() => {
-    if (messages) model.observe(messages);
-  }, [model, messages]);
-
-  const open = useMemo((): OpenConversation => {
-    const { window } = conversation.state;
-    if (!window) return conversation;
-    return { ...conversation, state: { ...conversation.state, window: withActions(window, state, accountIdHex) } };
-  }, [conversation, state, accountIdHex]);
+  const open = conversation;
   const shown = open.state.window?.messages ?? [];
 
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [sheet, showSheet] = useState<ActionSheet | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const [deletingSelected, setDeletingSelected] = useState(false);
-  const editing = useEditing(composing, model);
+  const editing = useEditing(composing, scopeId, groupIdHex);
 
   // Another conversation starts with none of this.
   useEffect(
@@ -238,8 +224,9 @@ export function useActing(options: ActingOptions): Acting {
       ? (messageIdHex, emoji) => {
           const reactions = model.reactionsOf(messageIdHex);
           if (!reactions) return;
-          if (pressOf(emoji, reactions) === "toggle") void react(messageIdHex, emoji);
-          else showSheet({ type: "reactions", messageIdHex, emoji });
+          const press = reactions.items.find((item) => item.emoji === emoji)?.press ?? "details";
+          if (press === "details") showSheet({ type: "reactions", messageIdHex, emoji });
+          else void react(messageIdHex, emoji);
         }
       : undefined,
   };
@@ -292,7 +279,7 @@ export function useActing(options: ActingOptions): Acting {
     editLast: () => {
       // Without the end of the conversation the last one here is not the latest.
       if (open.state.window?.hasMoreAfter) return;
-      const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline, t) && canEdit(timeline, viewer));
+      const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline) && canEdit(timeline, viewer));
       if (last) editing.begin(last.timeline);
     },
     deleteFlow: (found) => {

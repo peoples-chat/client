@@ -13,8 +13,8 @@ import { Button, CheckboxRow, ConfirmDialog, EmptyState, ErrorState, LoadingStat
 import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import "./forward.css";
-import { loadDestinations, makePlan, sendPlan, tokenBook } from "./model";
-import { type ForwardPlan, forwardable, hasContent, matching, maxDestinationCount, toggled, unavailableMessage } from "./rules";
+import { loadDestinations, makePlan, sendPlan } from "./model";
+import { type ForwardPlan, forwardable, matching, maxDestinationCount, toggled, unavailableMessage } from "./rules";
 
 type Destinations = { type: "loading" } | { type: "failed" } | { type: "ready"; chats: PresentedChatRow[] };
 type Phase = { type: "choosing" } | { type: "preparing" } | { type: "confirming"; plan: ForwardPlan } | { type: "sending" };
@@ -39,7 +39,6 @@ export function ForwardSheet({ scopeId, groupIdHex, rows, onClose }: ForwardShee
   const [chosen, setChosen] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>({ type: "choosing" });
   const [failed, setFailed] = useState(false);
-  const [tokenOf] = useState(() => tokenBook());
   const preparing = useRef<AbortController | null>(null);
   const mounted = useRef(true);
 
@@ -68,7 +67,7 @@ export function ForwardSheet({ scopeId, groupIdHex, rows, onClose }: ForwardShee
 
   async function send(plan: ForwardPlan, to: string[]) {
     setPhase({ type: "sending" });
-    const result = await sendPlan(backend, scopeId, groupIdHex, plan, to, tokenOf);
+    const result = await sendPlan(backend, scopeId, plan, to);
     if (!mounted.current) return;
     if (result.failed.length === 0) {
       onClose();
@@ -165,8 +164,8 @@ export function ForwardSheet({ scopeId, groupIdHex, rows, onClose }: ForwardShee
         <ConfirmDialog
           title={t("forward.files-unavailable")}
           message={<span className="forward-files">{unavailableMessage(phase.plan, t)}</span>}
-          action={hasContent(phase.plan) ? { label: t("forward.forward-anyway") } : undefined}
-          cancelLabel={hasContent(phase.plan) ? t("ui.cancel") : t("forward.ok")}
+          action={phase.plan.sendable ? { label: t("forward.forward-anyway") } : undefined}
+          cancelLabel={phase.plan.sendable ? t("ui.cancel") : t("forward.ok")}
           // It closes before it confirms: the forward starts from the plan it was asked about.
           onClose={() => setPhase((now) => (now.type === "confirming" ? { type: "choosing" } : now))}
           onConfirm={() => void send(phase.plan, chosen)}

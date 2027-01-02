@@ -22,15 +22,14 @@ import {
   FAKE_OTHER_PORT,
   FAKE_RADIO_PORT,
   fakeAccount,
+  fakeAttention,
   fakePeople,
   fakeRadio,
   fakeRemoteSignerStatus,
 } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
-import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
@@ -65,13 +64,18 @@ const unread: AccountAttentionState[] = [
 ];
 if (params.has("unread")) {
   backend.commands.openAccountAttention = async (channel) =>
-    backend.openSubscription(null, channel, {
-      accounts: fakePeople.slice(0, count).map(({ accountIdHex }, index) => ({
-        accountIdHex,
-        state: unread[index] ?? (unread[0] as AccountAttentionState),
-      })),
-      applicationBadgeCount: null,
-    });
+    backend.openSubscription(
+      null,
+      channel,
+      fakeAttention(
+        fakePeople.slice(0, count).map(({ accountIdHex }, index) => ({
+          accountIdHex,
+          state: unread[index] ?? (unread[0] as AccountAttentionState),
+        })),
+        fakePeople[0]?.accountIdHex ?? null,
+        null,
+      ),
+    );
 }
 
 // ?radio=far: the radio on the USB port is on another preset than the EU/UK (Narrow) the app expects (#1031).
@@ -159,24 +163,28 @@ if (wipe) {
   backend.commands.removeAccount = changed;
 }
 
-// The session has read the accounts by then; only the screens' own reads wait or fail.
-const source = { load: backendAccounts(backend).load };
+// The core has read the accounts by then; only the screens' own reads wait or fail.
 const reads = params.get("listAccounts");
 if (reads) {
   const list = backend.commands.listAccounts;
-  const session = { ...backend, commands: { ...backend.commands, listAccounts: list } };
-  source.load = backendAccounts(session).load;
+  let read = false;
+  void backend.listen("rootChanged", ({ view }) => {
+    read ||= view.phase.kind === "ready";
+  });
   backend.commands.listAccounts = () =>
-    reads === "hold" ? new Promise(() => {}) : Promise.resolve({ status: "error", error: { code: "StorageBusy", details: "" } });
+    !read
+      ? list()
+      : reads === "hold"
+        ? new Promise(() => {})
+        : Promise.resolve({ status: "error", error: { code: "StorageBusy", details: "" } });
 }
 
-const service = createFakeIdentityService();
-const signUp = createSignUp({ service });
+const signUp = createSignUp({ backend });
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
     <SignUpProvider signUp={signUp}>
-      <App accounts={signUp.accounts(source)} />
+      <App prepare={signUp.restore} />
     </SignUpProvider>
   </BackendProvider>,
 );

@@ -10,9 +10,11 @@ import type {
   MessageDraftAttachmentInput,
   OpenCommandResult,
   OpenError,
+  RetryOutcome,
   SelectedMessageDraft,
 } from "../../backend";
 import { isLeft } from "../chats";
+import { composerCommands } from "../composer";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversation, OwnMessage } from "../conversations";
 import { badTags, bytes, parsedId as parsed, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
@@ -130,30 +132,11 @@ export const messages = ((context: FakeContext) => {
   }
 
   return {
+    ...composerCommands(context),
+
     async sendTextWithClientToken(scopeId: string, groupIdHex: string, text: string, tags: string[][], clientToken: string) {
       return inChat(scopeId, groupIdHex, true, (accountIdHex, group) =>
         sendOwn(accountIdHex, group, { text, tags }, () => badTags(tags) ?? { text, tags, clientToken, replyTo: null }, clientToken),
-      );
-    },
-
-    async replyToMessageWithClientToken(
-      scopeId: string,
-      groupIdHex: string,
-      targetMessageIdHex: string,
-      text: string,
-      tags: string[][],
-      clientToken: string,
-    ) {
-      const replyTo = parsed(targetMessageIdHex);
-      if (typeof replyTo !== "string") return refused(replyTo);
-      return inChat(scopeId, groupIdHex, true, (accountIdHex, group) =>
-        sendOwn(
-          accountIdHex,
-          group,
-          { text, tags, replyTo },
-          () => badReply(text, tags) ?? { text, tags, clientToken, replyTo },
-          clientToken,
-        ),
       );
     },
 
@@ -186,25 +169,6 @@ export const messages = ((context: FakeContext) => {
       });
     },
 
-    async sendMessageDraftWithClientToken(scopeId: string, revision: string, clientToken: string) {
-      return inDraft(scopeId, revision, true, (accountIdHex, group, known) => {
-        const own = (): OwnMessage | { error: OpenError } => {
-          const { draft } = known;
-          if (draft.revision !== revision) return conflict;
-          if (!draft.draft) return fail({ code: "InvalidMessageDraft", details: "draft is empty" });
-          if (draft.draft.mediaAttachments.length > 0) {
-            return fail({ code: "InvalidMessageDraft", details: "prepared media must match the selected draft" });
-          }
-          const { content: text, replyToMessageIdHex: replyTo } = draft.draft;
-          const bad = replyTo === null ? undefined : badReply(text, []);
-          if (bad) return bad;
-          conversations.setDraft(accountIdHex, group, null);
-          return { text, tags: [], clientToken, replyTo };
-        };
-        return sendOwn(accountIdHex, group, { revision }, own, clientToken);
-      });
-    },
-
     async localSendStatus(scopeId: string, groupIdHex: string, clientToken: string) {
       return inChat<LocalSendStatus | null>(scopeId, groupIdHex, false, (accountIdHex, group) =>
         ok(submissions.get(keyOf(accountIdHex, group, clientToken))?.status ?? null),
@@ -228,6 +192,42 @@ export const messages = ((context: FakeContext) => {
         }
         return ok({ outcome, mediaCiphertextSha256: [], erasurePending: false });
       });
+    },
+
+    /** As `retry_failed_send` (conversation/messages/retry.rs): up to six attempts, 2.5 s apart. */
+    async retryFailedSend(scopeId: string, groupIdHex: string, messageIdHex: string): Promise<OpenCommandResult<RetryOutcome>> {
+      const id = parsed(messageIdHex);
+      if (typeof id !== "string") return refused(id);
+      const { retried, retries } = context.outgoing;
+      let place: { accountIdHex: string; group: string } | null = null;
+      const begun = inChat<RetryOutcome>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        const row = known?.messages.find(({ timeline }) => timeline.messageIdHex === id)?.timeline;
+        if (!row) return ok({ outcome: "gone" });
+        if ((row.delivery !== "failed" && row.delivery !== "sending") || retried.has(id)) return ok({ outcome: "unchanged" });
+        retried.set(id, "sending");
+        place = { accountIdHex, group };
+        return ok({ outcome: "unchanged" });
+      });
+      if (place === null) return begun;
+      const { accountIdHex, group }: { accountIdHex: string; group: string } = place;
+      const tell = () => {
+        for (const listener of context.outgoing.changed) listener(accountIdHex, group);
+      };
+      tell();
+      let delivered = false;
+      for (let attempt = 0; attempt < 6 && !delivered; attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (retries.held) await new Promise<void>((resolve) => retries.waiting.push(resolve));
+        if (retries.delivers > 0) {
+          retries.delivers -= 1;
+          conversations.changeMessage(accountIdHex, group, id, { timeline: { invalidationStatus: null, sourceMessageIdHex: id } });
+          delivered = true;
+        }
+      }
+      if (delivered) retried.set(id, "sent");
+      else retried.delete(id);
+      tell();
+      return ok(delivered ? { outcome: "delivered" } : { outcome: "failed", error: null });
     },
 
     async selectedMessageDraft(scopeId: string, groupIdHex: string) {
@@ -322,7 +322,3 @@ const completed = (messageIdHex: string): LocalSendStatus => ({
 
 const invalidDraft = (details: string) => fail({ code: "InvalidMessageDraft", details });
 
-function badReply(text: string, tags: string[][]): { error: OpenError } | undefined {
-  if (text.trim() === "") return { error: { code: "Runtime", details: "reply requires non-empty text" } };
-  return badTags(tags, ["e", "q"]);
-}

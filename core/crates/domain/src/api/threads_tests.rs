@@ -34,6 +34,13 @@ impl Kit {
             self.next(messages, screen).await;
         }
     }
+
+    /// Follows the window until the row `id` has `count` answers.
+    async fn replies(&self, messages: &mut Messages, screen: &mut Screen, id: &str, count: u32) {
+        while screen.rows.get(id).map(|row| &row["replies"]) != Some(&json!(count)) {
+            self.next(messages, screen).await;
+        }
+    }
 }
 
 fn sent_one(answer: Sent) -> String {
@@ -61,6 +68,10 @@ async fn a_thread_message_names_its_root_and_parent_at_any_depth() {
         row["timeline"]["thread"],
         json!({ "rootMessageIdHex": root, "parentMessageIdHex": root })
     );
+    // It is in the thread of a message the window has, which counts it, and quotes nothing there.
+    assert_eq!(row["threaded"], true);
+    assert_eq!(row["timeline"]["quotesInThread"], false);
+    kit.replies(&mut messages, &mut screen, &root, 1).await;
 
     // A thread in the thread: its root stays the first one's.
     let nested = sent_one(kit.thread(&first, "nested answer", Vec::new()).await);
@@ -75,6 +86,19 @@ async fn a_thread_message_names_its_root_and_parent_at_any_depth() {
     // What a screen without threads quotes: the parent.
     assert_eq!(row["timeline"]["replyToMessageIdHex"], first);
     assert_eq!(row["timeline"]["replyPreview"]["messageIdHex"], first);
+    // The answers of a message are those whose parent it is.
+    kit.replies(&mut messages, &mut screen, &first, 1).await;
+    assert_eq!(screen.rows[&root]["replies"], 1);
+    assert_eq!(screen.rows[&nested]["replies"], 0);
+
+    // One that names its parent in a `q` tag quotes it in the thread too.
+    let quoting = vec![vec!["q".to_owned(), first.clone()]];
+    sent_one(kit.thread(&first, "quoting answer", quoting).await);
+    let row = kit
+        .row_with(&mut messages, &mut screen, "quoting answer")
+        .await;
+    assert_eq!(row["timeline"]["quotesInThread"], true);
+    kit.replies(&mut messages, &mut screen, &first, 2).await;
     kit.owner.shut_down().await;
 }
 
@@ -129,5 +153,107 @@ async fn a_closed_scope_sends_nothing_in_a_thread() {
         code(kit.thread(&root, "text", Vec::new()).await),
         "scopeClosed"
     );
+    kit.owner.shut_down().await;
+}
+
+impl Kit {
+    /// A text composer of the group, and its first state.
+    async fn text_composer(&self, purpose: Value) -> (U64Text, Value) {
+        let (sender, _) = mpsc::unbounded_channel();
+        let opened = crate::api::messages::open_text_composer(
+            self.core(),
+            self.id(),
+            self.group_hex(),
+            serde_json::from_value(purpose).expect("a purpose"),
+            Box::new(Sent(sender)),
+        )
+        .await
+        .expect("open");
+        let first = serde_json::to_value(&opened.snapshot).expect("serialise");
+        (opened.sub_id, first)
+    }
+
+    fn write(&self, composer: U64Text, sequence: u64, edit: Value) {
+        crate::api::messages::edit_text_composer(
+            self.core(),
+            composer,
+            U64Text(sequence),
+            serde_json::from_value(edit).expect("an edit"),
+        )
+        .expect("taken");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_composer_answers_in_a_thread_and_edits_an_own_message() {
+    use crate::api::messages::send_text_composer;
+
+    let kit = Kit::new(1).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let root = screen.order().last().expect("a message").clone();
+
+    // An answer goes to the message the composer answers.
+    let (answer, first) = kit.text_composer(json!({ "type": "thread" })).await;
+    assert_eq!(
+        (first["text"].clone(), first["original"].clone()),
+        (json!(""), Value::Null)
+    );
+    kit.write(answer, 1, json!({ "type": "text", "text": "  an answer " }));
+    kit.write(
+        answer,
+        2,
+        json!({ "type": "reply", "messageIdHex": root.to_uppercase() }),
+    );
+    assert!(
+        send_text_composer(kit.core(), answer, U64Text(3))
+            .await
+            .expect("sent")
+    );
+    let row = kit.row_with(&mut messages, &mut screen, "an answer").await;
+    assert_eq!(row["timeline"]["thread"]["parentMessageIdHex"], json!(root));
+    let answered = row["timeline"]["messageIdHex"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    // An own message is edited with its text as it is shown; a thread message is no chat message to edit.
+    let (_, gone) = kit
+        .text_composer(json!({ "type": "edit", "messageIdHex": answered }))
+        .await;
+    assert_eq!(
+        (gone["missing"].clone(), gone["canSend"].clone()),
+        (json!(true), json!(false))
+    );
+    kit.send("to change").await;
+    let row = kit.row_with(&mut messages, &mut screen, "to change").await;
+    let id = row["timeline"]["messageIdHex"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let (edit, first) = kit
+        .text_composer(json!({ "type": "edit", "messageIdHex": id }))
+        .await;
+    assert_eq!(
+        (
+            first["text"].clone(),
+            first["original"].clone(),
+            first["canSend"].clone()
+        ),
+        (json!("to change"), json!("to change"), json!(false))
+    );
+    assert!(
+        !send_text_composer(kit.core(), edit, U64Text(1))
+            .await
+            .expect("nothing to save")
+    );
+    kit.write(edit, 2, json!({ "type": "text", "text": "changed" }));
+    assert!(
+        send_text_composer(kit.core(), edit, U64Text(3))
+            .await
+            .expect("saved")
+    );
+    while screen.rows[&id]["timeline"]["plaintext"] != "changed" {
+        kit.next(&mut messages, &mut screen).await;
+    }
     kit.owner.shut_down().await;
 }

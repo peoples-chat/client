@@ -47,6 +47,7 @@ pub async fn make_invite(
     let record = store
         .make(&account, for_name, now)
         .map_err(|_| InviteError::of(InviteErrorCode::InvitesUnwritable))?;
+    core.invite_changes().tell(&account);
     Ok(Invite::new(record, &account, now))
 }
 
@@ -80,7 +81,10 @@ pub async fn turn_off_invite(
         .clone();
     let now = invites::now_secs();
     match store.turn_off(&account, &token, now) {
-        Ok(Ok(record)) => Ok(Invite::new(record, &account, now)),
+        Ok(Ok(record)) => {
+            core.invite_changes().tell(&account);
+            Ok(Invite::new(record, &account, now))
+        }
         Ok(Err(TurnOffRefusal::Unknown)) => Err(InviteError::of(InviteErrorCode::InviteUnknown)),
         Ok(Err(TurnOffRefusal::Used)) => Err(InviteError::of(InviteErrorCode::InviteSpent)),
         Err(_) => Err(InviteError::of(InviteErrorCode::InvitesUnwritable)),

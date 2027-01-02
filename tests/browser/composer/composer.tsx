@@ -13,12 +13,11 @@ import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
+import { OutgoingNotices } from "../../../src/features/conversation/attach/OutgoingNotices";
 import { Composer, type ComposerHandle, FailedSendDialog } from "../../../src/features/conversation/composer/Composer";
-import { sendStatus } from "../../../src/features/conversation/composer/sendStatus";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import { useLayout } from "../../../src/shell/layout";
 import "../../../src/styles/base.css";
@@ -83,7 +82,7 @@ function Bubble({
   onReply: (id: string) => void;
 }) {
   const { timeline } = message;
-  const status = sendStatus(timeline);
+  const status = timeline.delivery;
   const name = identities.get(timeline.sender)?.displayName;
   const block = timeline.body.blocks[0];
   const shown = block?.type === "paragraph" ? block.runs.map((run) => run.text).join("") : timeline.plaintext;
@@ -190,10 +189,11 @@ function List() {
   ));
 }
 
-const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pane: Scoped } } };
+// A message that failed on its way is told as in the app.
+const screens: Screens = { Overlay: OutgoingNotices, sections: { ...appScreens.sections, chats: { List, Pane: Scoped } } };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

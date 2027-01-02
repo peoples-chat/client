@@ -3,7 +3,7 @@
 // starts it. White Noise has no such step. A computer opens the list with its pane (#396).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { fakePeople } from "../../src/backend/fake/fixtures";
-import { bringPeopleKey } from "../../src/features/onboarding/signUpDraft";
+import { bringPeopleKey } from "../../src/features/onboarding/bringPeopleStep";
 
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");

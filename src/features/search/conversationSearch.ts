@@ -5,6 +5,7 @@
 // here that read would cross IPC). The conversation learns of a match only through `navigate`, which it answers by
 // bringing the message on screen.
 import {
+  type ConversationFound,
   type ConversationSearchEntry,
   conversationMatches,
   displayPosition,
@@ -13,7 +14,6 @@ import {
   olderIndex,
   reanchoredIndex,
 } from "./engine";
-import { tokens } from "./text";
 
 export const QUERY_DEBOUNCE_MS = 120;
 export const REFRESH_DEBOUNCE_MS = 400;
@@ -21,6 +21,8 @@ export const REFRESH_DEBOUNCE_MS = 400;
 export interface ConversationSearchState {
   active: boolean;
   query: string;
+  /** The words the core cut the query into, to mark them; none for a query without a letter or digit. */
+  words: readonly string[];
   /** The matching messages, oldest first. */
   matches: readonly string[];
   currentIndex: number | null;
@@ -33,8 +35,8 @@ export interface ConversationSearchState {
 }
 
 export interface ConversationSearchOptions {
-  /** Every message of the chat with the words, in order, oldest first. */
-  findMatches: (words: string[]) => Promise<ConversationSearchEntry[]>;
+  /** Every message of the chat with the words of the query, in order, oldest first, and the words. */
+  findMatches: (query: string) => Promise<ConversationFound>;
   /** Brings a match on screen. Each step asks again, also for the match that is already shown. */
   navigate: (messageId: string) => void;
   queryDebounceMs?: number;
@@ -44,6 +46,7 @@ export interface ConversationSearchOptions {
 const closed: ConversationSearchState = {
   active: false,
   query: "",
+  words: [],
   matches: [],
   currentIndex: null,
   searching: false,
@@ -116,10 +119,10 @@ export function createConversationSearch({
    */
   function find(delay: number, refresh: boolean) {
     cancel();
-    const words = tokens(state.query);
-    if (words.length === 0) {
+    const { query } = state;
+    if (query.trim() === "") {
       found = null;
-      set({ matches: [], currentIndex: null, searching: false, failed: false });
+      set({ words: [], matches: [], currentIndex: null, searching: false, failed: false });
       return;
     }
     if (!refresh || found === null) {
@@ -130,12 +133,12 @@ export function createConversationSearch({
     pending = run;
     const start = () => {
       run.timer = null;
-      findMatches(words).then(
-        (entries) => {
+      findMatches(query).then(
+        ({ words, entries }) => {
           if (pending !== run) return;
           pending = null;
           found = entries;
-          set({ failed: false });
+          set({ failed: false, words });
           apply(conversationMatches(entries));
         },
         () => {
@@ -211,7 +214,7 @@ export function createConversationSearch({
 
     /** The chat's newest message changed. An open search looks again, a burst once, and counts again. */
     historyDidChange() {
-      if (state.active && tokens(state.query).length > 0) find(refreshDebounceMs, true);
+      if (state.active && state.query.trim() !== "") find(refreshDebounceMs, true);
     },
 
     goToOlder() {
@@ -252,7 +255,8 @@ export function createConversationSearch({
 
 export type ConversationSearch = ReturnType<typeof createConversationSearch>;
 
-export const hasQuery = (state: ConversationSearchState) => tokens(state.query).length > 0;
+/** The query has words, as the core cut it: a query of only signs finds nothing, and says nothing. */
+export const hasQuery = (state: ConversationSearchState) => state.words.length > 0;
 
 export const currentMatchOf = (state: ConversationSearchState): string | null =>
   state.currentIndex === null ? null : (state.matches[state.currentIndex] ?? null);

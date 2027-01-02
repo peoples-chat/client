@@ -86,7 +86,7 @@ it("ends the reply it was, shows the end of the conversation and closes", async 
   const { model, createPoll } = show(open);
   write();
   await send();
-  expect(createPoll).toHaveBeenCalledWith("1", "03", "Tea?", ["0", "1"], "singleChoice", null, [["e", "aa"], ["q", "aa"]]);
+  expect(createPoll).toHaveBeenCalledWith("1", "03", "Tea?", ["0", "1"], "singleChoice", null, "aa");
   expect(model.setReply).toHaveBeenCalledWith(null);
   expect(onSent).toHaveBeenCalledOnce();
   expect(screen.queryByTestId("poll-composer")).toBeNull();

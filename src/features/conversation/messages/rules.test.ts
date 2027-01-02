@@ -2,8 +2,16 @@
 // After whitenoise-ios: MessageLinkPolicyTests, MessageLinkCopyTests, UnsupportedEventPresentationTests,
 // GroupSystemEventPresentationTests and the rules of MessageBubble.
 import { describe, expect, it } from "vitest";
-import type { ConversationIdentity, ConversationMessage, LinkHost, LinkTarget, TimelineMessageRecord } from "../../../backend/backend";
+import type {
+  AgentStatus,
+  ConversationIdentity,
+  ConversationMessage,
+  LinkHost,
+  LinkTarget,
+  TimelineMessageRecord,
+} from "../../../backend/backend";
 import { fakePeople } from "../../../backend/fake";
+import { asPreview, asViewed } from "../../../backend/fake/content";
 import { t } from "../../../i18n";
 import { npubOf, profileNpub, publicKeyOf } from "./bech32";
 import { para, text, tokens } from "./fixtures";
@@ -13,13 +21,9 @@ import {
   agentEvent,
   collapsedLength,
   deletedText,
-  deliveryState,
-  eventJson,
-  isMine,
   loadedIn,
   mediaLabel,
   mentionNames,
-  messageKind,
   nameOf,
   needsReader,
   newestOwnMessage,
@@ -29,7 +33,6 @@ import {
   singleEmoji,
   sourceText,
   systemText,
-  unsupportedEvent,
 } from "./rules";
 import { messageBody } from "./sanitize";
 
@@ -39,18 +42,19 @@ const [self = "", ana = ""] = fakePeople.map((person) => person.accountIdHex);
 
 const empty = tokens();
 const row = (change: Partial<TimelineMessageRecord> = {}): TimelineMessageRecord =>
-  ({
+  asViewed({
     clientToken: null, hasReports: false, poll: null, messageIdHex: "01", sourceMessageIdHex: "01", sourceEpoch: "1",
     retentionSeconds: 0, retentionExpiresAt: null, direction: "received", groupIdHex: "0a", sender: ana, plaintext: "",
     body: empty, kind: 9, tags: [], sticker: null, timelineAt: 10, receivedAt: 10, replyToMessageIdHex: null,
     replyPreview: null, thread: null, media: [], groupSystem: null, edit: null, deleted: false, deletionSource: "unknown",
     deletedByMessageIdHex: null, invalidationStatus: null, recipientConfirmed: false, importedFrom: null,
     historyImportProvenance: null, ...change,
-  }) as TimelineMessageRecord;
+  } as TimelineMessageRecord, self);
 
-const identity = (accountIdHex: string, displayName: string, hasCachedProfile = true): ConversationIdentity => ({
+const identity = (accountIdHex: string, displayName: string, hasCachedProfile = true, nickname: string | null = null): ConversationIdentity => ({
   accountIdHex,
-  displayName,
+  displayName: nickname ?? displayName,
+  nickname,
   avatar: { type: "placeholder", stableSeed: accountIdHex, source: "peerFallback" },
   hasCachedProfile,
   avatarAsset: null,
@@ -129,52 +133,17 @@ describe("what is said before a link opens", () => {
   });
 });
 
-describe("what a message is", () => {
-  it("is told by its kind", () => {
-    expect([9, 1068, 1201, 1202, 1210, 5, 7, 1009, 4242].map((kind) => messageKind(row({ kind })))).toEqual([
-      "chat", "poll", "agentActivity", "agentOperation", "groupSystem", "control", "control", "control", "unsupported",
-    ]);
-  });
-
-  it("is a message of a thread only where MDK says so", () => {
-    expect(messageKind(row({ kind: 1111, thread: { rootMessageIdHex: "01", parentMessageIdHex: "01" } }))).toBe("chat");
-    expect(messageKind(row({ kind: 1111 }))).toBe("unsupported");
-  });
-
-  it("is one's own also from another device", () => {
-    expect(isMine(row({ direction: "sent" }), null)).toBe(true);
-    expect(isMine(row({ sender: self.toUpperCase() }), self)).toBe(true);
-    expect(isMine(row(), self)).toBe(false);
-  });
-});
-
-describe("the delivery state", () => {
-  const own = (change: Partial<TimelineMessageRecord>) => deliveryState(row({ direction: "sent", sender: self, ...change }), self);
-
-  it("is sending until there is a source, and failed only when MDK says so", () => {
-    expect(own({ sourceMessageIdHex: null })).toBe("sending");
-    expect(own({})).toBe("sent");
-    expect(own({ sourceMessageIdHex: null, recipientConfirmed: true })).toBe("sent");
-    expect(own({ sourceMessageIdHex: null, invalidationStatus: "local_publish_failed" })).toBe("failed");
-  });
-
-  it("is sent for another device's message, and none for others'", () => {
-    expect(deliveryState(row({ sender: self, sourceMessageIdHex: null }), self)).toBe("sent");
-    expect(deliveryState(row({ sender: self, invalidationStatus: "x" }), self)).toBe("received");
-    expect(deliveryState(row(), self)).toBe("received");
-  });
-
+describe("the footer", () => {
   it("is shown at the end of a run, and where there is something to say", () => {
     const inside = { startsCluster: false, endsCluster: false };
-    const shows = (change: Partial<TimelineMessageRecord>, state: "sent" | "sending" | "failed" = "sent") =>
-      showsFooter(row(change), state, inside);
-    expect(showsFooter(row(), "sent", { ...inside, endsCluster: true })).toBe(true);
+    const shows = (change: Partial<TimelineMessageRecord>) => showsFooter(row(change), inside);
+    expect(showsFooter(row(), { ...inside, endsCluster: true })).toBe(true);
     expect(shows({})).toBe(false);
     expect(shows({ deleted: true })).toBe(true);
     expect(shows({ hasReports: true })).toBe(true);
     expect(shows({ edit: { editCount: 1, latestEditMessageIdHex: "02", editedAt: 1 } })).toBe(true);
-    expect(shows({}, "sending")).toBe(true);
-    expect(shows({}, "failed")).toBe(true);
+    expect(shows({ delivery: "sending" })).toBe(true);
+    expect(shows({ delivery: "failed" })).toBe(true);
   });
 });
 
@@ -192,18 +161,18 @@ describe("the user's newest message (U10)", () => {
       message("04", { ...mine, kind: 1210 }),
       message("05", { ...mine, kind: 7 }),
     ];
-    expect(newestOwnMessage(shown, self, false)).toBe("02");
+    expect(newestOwnMessage(shown, false)).toBe("02");
   });
 
   it("is one from another device of the account, and never a deleted one", () => {
-    expect(newestOwnMessage([message("01", mine), message("02", { sender: self })], self, false)).toBe("02");
-    expect(newestOwnMessage([message("01", mine), message("02", { ...mine, deleted: true })], self, false)).toBe("01");
+    expect(newestOwnMessage([message("01", mine), message("02", { sender: self })], false)).toBe("02");
+    expect(newestOwnMessage([message("01", mine), message("02", { ...mine, deleted: true })], false)).toBe("01");
   });
 
   it("is none while newer messages are to load, or without one of theirs", () => {
-    expect(newestOwnMessage([message("01", mine)], self, true)).toBeNull();
-    expect(newestOwnMessage([message("01")], self, false)).toBeNull();
-    expect(newestOwnMessage([], self, false)).toBeNull();
+    expect(newestOwnMessage([message("01", mine)], true)).toBeNull();
+    expect(newestOwnMessage([message("01")], false)).toBeNull();
+    expect(newestOwnMessage([], false)).toBeNull();
   });
 });
 
@@ -256,43 +225,28 @@ describe("a change of the group", () => {
   });
 });
 
+// What an agent's event is, the core reads (conversation/content.rs); the page says it in words and an icon.
 describe("what an agent does", () => {
-  const event = (payload: unknown, kind = 1201) => agentEvent({ kind, plaintext: JSON.stringify(payload) }, t);
-
   it("is its text and status", () => {
-    expect(event({ text: "Looking", status: "thinking" })).toMatchObject({ text: "Looking", status: "Thinking", statusInIcon: true });
-    expect(event({ preview: "Ready", status: "done" })).toMatchObject({ text: "Ready", status: "Done", icon: "tick" });
-    expect(event({ text: "Hm", status: "waiting_for_you" })).toMatchObject({ status: "Waiting For You", statusInIcon: false });
-    expect(event({ text: "Ran", name: "read_file", event_type: "tool_call" }, 1202)).toMatchObject({ status: "read file", icon: "sliders" });
+    const activity = (status: AgentStatus) => agentEvent({ type: "agentActivity", text: "Looking", status }, t);
+    expect(activity({ state: "thinking" })).toMatchObject({ text: "Looking", status: "Thinking", icon: "more", statusInIcon: true });
+    expect(activity({ state: "done" })).toMatchObject({ status: "Done", icon: "tick" });
+    expect(activity({ state: "working", label: "In Progress" })).toMatchObject({ status: "In Progress", icon: "clock" });
+    expect(activity({ state: "other", label: "Waiting For You" })).toMatchObject({ status: "Waiting For You", statusInIcon: false });
+    expect(agentEvent({ type: "agentOperation", text: "Ran", label: "read file", operation: "toolCall" }, t)).toMatchObject({
+      status: "read file",
+      icon: "sliders",
+    });
   });
 
-  it("is nothing without text, or when it is no JSON", () => {
-    expect(event({ status: "done" })).toBeNull();
-    expect(agentEvent({ kind: 1201, plaintext: "text" }, t)).toBeNull();
-    expect(event({ text: "x".repeat(70_000) })).toBeNull();
-  });
-});
-
-describe("an event of another app", () => {
-  const tags = [["subject", " A\u{202e}  title "], ["alt", "What it is"], ["x", 'q"']].map((values) => ({ values }));
-
-  it("has its title and description", () => {
-    expect(unsupportedEvent({ kind: 4242, tags })).toEqual({ kind: 4242, title: "A title", summary: "What it is" });
-    expect(unsupportedEvent({ kind: 4242, tags: [{ values: ["title", "T"] }] }).title).toBe("T");
-    expect(unsupportedEvent({ kind: 1, tags: [] })).toEqual({ kind: 1, title: null, summary: null });
-  });
-
-  it("is written as Nostr does", () => {
-    const json = eventJson(row({ kind: 4242, tags, plaintext: "a\n/b" }));
-    expect(json).toContain('    ["x", "q\\""]\n  ]');
-    expect(JSON.parse(json)).toEqual({ id: "01", pubkey: ana, created_at: 10, kind: 4242, tags: tags.map((tag) => tag.values), content: "a\n/b" });
-    expect(eventJson(row())).toContain('"tags": []');
+  it("is nothing for a message that is no agent's", () => {
+    expect(agentEvent({ type: "text" }, t)).toBeNull();
   });
 });
 
 describe("a quote", () => {
   const context: BuildContext = { now: 0, locale: "en", mentionName: () => null, imageLabel: "Image" };
-  const preview = (change: object) => ({
+  const preview = (change: object) => asPreview({
     messageIdHex: "02", replyToMessageIdHex: null, sender: ana, plaintext: "", body: empty, kind: 9, sticker: null,
     media: [], deleted: false, deletionSource: "unknown" as const, invalidationStatus: null, thread: null, ...change,
   });

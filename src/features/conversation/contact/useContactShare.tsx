@@ -14,7 +14,7 @@ import type { Person } from "../../people/usePeople";
 import type { Composing } from "../composer/useComposer";
 import { ContactCard } from "./ContactCard";
 import { ContactPicker } from "./ContactPicker";
-import { contactShareText, sharedContact } from "./rules";
+import { contactShareText } from "./rules";
 
 export interface ContactShareOptions {
   composing: Composing;
@@ -62,8 +62,8 @@ export function useContactShare({
 
   /**
    * Each person as a message of their own, in the order they were chosen (picked.forEach { sendSharedUser(it) }), through
-   * the composer's queue as White Noise's `sendPreparedComposerText`: the row is there at once, and one that is refused
-   * stays as a failed bubble to try again (#1059).
+   * the composer as White Noise's `sendPreparedComposerText`: the core shows it at once and sends it in the chat's order,
+   * and one that fails stays as a failed bubble to try again (#1059).
    */
   const send = (people: readonly Person[]) => {
     setPicking(false);
@@ -80,8 +80,8 @@ export function useContactShare({
       if (canShare) setPicking(true);
     },
     part: (row) => {
-      const npub = sharedContact(row.plaintext);
-      if (npub === null) return null;
+      if (row.content.type !== "contact") return null;
+      const { npub } = row.content;
       return (
         <ContactCard
           npub={npub}

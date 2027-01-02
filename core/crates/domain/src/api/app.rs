@@ -24,6 +24,11 @@ pub struct AppInfo {
 pub struct Limits {
     /// The shortest password a protected copy of a key takes, in characters as a reader counts them.
     pub key_password_minimum: u32,
+    /// The fewest options a new poll has, and the most.
+    pub poll_options_minimum: u32,
+    pub poll_options_maximum: u32,
+    /// The most characters a message's text has, as a reader counts them, with the keys of who is mentioned.
+    pub message_length_maximum: u32,
 }
 
 crate::api! { $ app as app_api;
@@ -37,6 +42,9 @@ crate::api! { $ app as app_api;
 pub fn limits(_core: &Core) -> Limits {
     Limits {
         key_password_minimum: crate::accounts::KEY_PASSWORD_MINIMUM,
+        poll_options_minimum: crate::polls::draft::OPTIONS_MINIMUM,
+        poll_options_maximum: crate::polls::draft::OPTIONS_MAXIMUM,
+        message_length_maximum: crate::conversation::outgoing::MAX_MESSAGE_LENGTH_U32,
     }
 }
 

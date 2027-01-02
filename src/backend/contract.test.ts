@@ -20,6 +20,104 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#756 (core split P4.16b): the core pairs with a remote signer through them (openRemoteSignerFlow, identity/nip46/flow.rs)",
+    names: [
+      "startRemoteSignerPairing",
+      "approveRemoteSignerPairing",
+      "remoteSignerPairingOffer",
+      "connectRemoteSignerPairing",
+      "remoteSignerPairingStatus",
+      "completeRemoteSignerPairingApproval",
+      "cancelRemoteSignerPairing",
+      "signInWithRemoteSigner",
+      "pairRemoteSignerAgain",
+    ],
+  },
+  {
+    why: "#756 (core split P4.17b): the core reads a chat from its row (markChatRead, api/chats.rs)",
+    names: ["markTimelineMessageRead"],
+  },
+  {
+    why: "#756 (core split P4.17a): the core reads the members of rows named Note to self (PresentedChatRow.noteToSelf, chats/list/notes.rs)",
+    names: ["groupMemberIdsPage"],
+  },
+  {
+    why: "#756 (core split P4.11g): the core reads who reacted for the reactions sheet (openReactionDetails, conversation/mutations/reactors.rs)",
+    names: ["messageReactions"],
+  },
+  {
+    why: "#756 (core split P4.11h): the core reads who voted for the votes sheet (openPollVotes, conversation/polls/votes.rs)",
+    names: ["pollVotes"],
+  },
+  {
+    why: "#756 (core split P4.11k): the core sends an answer in a thread and an edit from its text composer (openTextComposer, conversation/composer/text.rs)",
+    names: ["editLocalMessageWithClientToken", "editMessage", "sendThreadMessage"],
+  },
+  {
+    why: "#756 (core split P4.11l): the core casts what a press on an option votes for (voteInPoll, api/polls.rs)",
+    names: ["castPollVote"],
+  },
+  {
+    why: "#756 (core split P4.12a): the core's composer measures what is added against the limits (media/write/admission.rs)",
+    names: ["mediaUploadLimits"],
+  },
+  {
+    why: "#756 (core split P4.12b): the core's composer adds the files and the voice notes to the draft, follows their copies and takes attachments out of it (conversation/composer/attach.rs, voice.rs)",
+    names: ["stageDraftAttachment", "draftTransferProgress", "cancelDraftTransfer", "saveMessageDraftInputsIfRevision"],
+  },
+  {
+    why: "#756 (core split P4.12c): the core asks for an attachment and follows its download until it is kept or will not be (acquireAttachment, media/read/acquire.rs)",
+    names: ["requestAutomaticAttachment", "requestExplicitAttachment", "downloadAttachmentAgain", "openAttachmentTransfers"],
+  },
+  {
+    why: "#756 (core split P4.12d): the core sends a forward's text and asks what a send that failed did (sendForward, conversation/forward/plan.rs)",
+    names: ["sendTextWithClientToken", "localSendStatus"],
+  },
+  {
+    why: "#756 (core split P4.15a): the key form signs in with signIn, which takes these steps and asks the user before it goes on past a refusal; tests begin a setup with the first, and refuse either to bring the questions",
+    names: ["beginOnboarding", "loginRecoveringIncompleteSetup"],
+  },
+  {
+    why: "#756 (core split P4.15d): the account setup runs in the core (openAccountSetup, sendAccountSetup, identity/onboarding/setup.rs), which takes these steps; the fake's copy of it sends through them, so that tests hold, refuse and count each",
+    names: [
+      "onboardingSnapshot",
+      "openOnboarding",
+      "advanceOnboarding",
+      "retryOnboardingStep",
+      "continueOnboardingWithout",
+      "setOnboardingDiscoveryRelays",
+      "searchOnboardingDefaultRelays",
+      "proposeOnboardingRelays",
+      "proposeOnboardingRelayRepair",
+      "useOnboardingRecommendedRelays",
+      "saveOnboardingProfile",
+      "approveOnboardingRepair",
+      "cancelOnboardingRepair",
+      "acknowledgeOnboardingSingleDevice",
+      "cancelOnboarding",
+    ],
+  },
+  {
+    why: "#756 (core split P4.15b): the recovery before the key form resets and removes with recoverProfile and removeBrokenProfile, which take these steps; tests hold and refuse the reset, and count both",
+    names: ["onboardingRecoveryRequired", "recoverOnboarding"],
+  },
+  {
+    why: "#756 (core split P4.15g): the sign-up runs in the core (openSignUp, sendSignUp, identity/sign_up/), which takes these steps; the fake's copy of it sends through them, so that tests hold, refuse and count each",
+    names: ["accountSetupReadiness", "resumeAccountSetup", "removeAccountLocally"],
+  },
+  {
+    why: "#756 (core split P4.14b): the core's root (session/root/) starts the runtime on a Retry, reads the setups and closes the account's scope when the user is to choose; the fake's copy of it sends through them, so that tests hold, fail and count each",
+    names: ["startRuntime", "listOnboarding", "refreshAccountSetup", "deactivateAccountScope"],
+  },
+  {
+    why: "#756 (core split P4.13c): no screen pages the messages itself now; the core reads them for the window, the searches, the links (sharedLinks) and one message (timelineMessage). White Noise's apps have it, and the tests read with it",
+    names: ["timelineMessages"],
+  },
+  {
+    why: "#756 (core split P4.11e): the core's composer reads and saves the draft, names who can be mentioned and sends through them (conversation/composer/mdk.rs); the page tells it what is written",
+    names: ["selectedMessageDraft", "clearMessageDraftIfRevision", "groupRoster", "sendOutgoingText", "sendDraftMedia"],
+  },
+  {
     why: "docs/uploads.md: the composer sends media behind the screen (sendDraftMedia); the upload-then-send of a draft stays for a send that has to wait for its answer",
     names: ["uploadDraftAttachments", "sendMessageDraftWithUploads", "releaseDraftUpload"],
   },

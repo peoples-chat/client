@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The accounts, as core/crates/domain/src/identity/accounts/ keeps them. Where the app goes next is decided by the same rules.
-import type { AccountItem, AccountList, AccountNext, AccountScopeInfo } from "../backend";
+import type {
+  AccountAttention,
+  AccountAttentionState,
+  AccountItem,
+  AccountList,
+  AccountNext,
+  AccountScopeInfo,
+} from "../backend";
 import type { FakeContext } from "./context";
 import { fakePeople } from "./fixtures";
 import type { FakeSubscriptionState } from "./subscriptions";
@@ -8,6 +15,8 @@ import type { FakeSubscriptionState } from "./subscriptions";
 export interface FakeAccounts {
   /** Replaces the accounts and tells the listeners. Everybody in `fakePeople` has one at first; `[]` is a new install. */
   setAccounts(accounts: AccountItem[]): void;
+  /** Changes one account and tells the listeners. */
+  changeAccount(accountIdHex: string, change: Partial<AccountItem>): void;
   /** Another device unlinks this one, as MDK would hear of it. */
   unlinkAccount(accountIdHex: string): void;
   /** What an account has unread, for whoever asks for the accounts' attention from now on. */
@@ -32,6 +41,26 @@ export interface FakeAccountState extends FakeAccounts {
 }
 
 const names = ["Ava Lind", "Bo Marsh", "Cleo Hart", "Dani Roe", "Eli Stone"];
+
+/**
+ * What is unread in each account, with what the core counts of it (core/crates/domain/src/identity/accounts/attention.rs):
+ * a row's count, and the sum of those of the accounts other than the active one.
+ */
+export function fakeAttention(
+  states: { accountIdHex: string; state: AccountAttentionState }[],
+  activeAccountIdHex: string | null,
+  applicationBadgeCount: number | null,
+): AccountAttention {
+  const accounts = states.map(({ accountIdHex, state }) => ({
+    accountIdHex,
+    state,
+    rowCount: state.type === "ready" && state.hasUnread ? Math.max(state.unreadCount, 1) : null,
+  }));
+  const elsewhere = accounts
+    .filter(({ accountIdHex }) => accountIdHex.toLowerCase() !== activeAccountIdHex?.toLowerCase())
+    .reduce((sum, { rowCount }) => sum + (rowCount ?? 0), 0);
+  return { accounts, applicationBadgeCount, elsewhere };
+}
 
 /** An account as it is listed, signed in. */
 export function fakeAccount(accountIdHex: string, npub: string, displayName: string | null): AccountItem {
@@ -97,6 +126,10 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
     },
     setAccounts(next) {
       install(next);
+      changed();
+    },
+    changeAccount(accountIdHex, change) {
+      state.change(accountIdHex, change);
       changed();
     },
     unreadOf: (accountIdHex) => unread.get(accountIdHex) ?? 0,

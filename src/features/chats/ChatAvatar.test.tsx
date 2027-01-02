@@ -15,7 +15,7 @@ import { avatarSrc } from "../../backend/people";
 import { stampOf } from "../../ui/stamp";
 import { ChatAvatar } from "./ChatAvatar";
 import { fakeAvatarAsset } from "./fixtures";
-import { makeNoteToSelf } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
 
 const [me, bo, cleo] = fakePeople;
 if (!me || !bo || !cleo) throw new Error("the fake knows too few people");
@@ -33,7 +33,7 @@ async function draw(make: () => Promise<string>, size = 52, change: (chat: Prese
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -89,7 +89,7 @@ describe("a chat's avatar", () => {
   });
 
   it("is the bookmark for the note to self", async () => {
-    await draw(() => makeNoteToSelf(backend.commands, scopeId, self.accountIdHex));
+    await draw(() => makeNoteToSelf(backend.commands, scopeId));
     await waitFor(() => expect(avatar()?.classList.contains("ui-avatar-green")).toBe(true));
     expect(avatar()?.querySelector("svg")).not.toBeNull();
   });

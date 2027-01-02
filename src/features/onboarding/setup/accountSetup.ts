@@ -1,48 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupModel.swift and
 // whitenoise-mac/whitenoise-mac/Features/Onboarding/OnboardingCoordinator.swift (settledSnapshot)
-// One account's setup as its screens drive it. MDK keeps the progress; here is only what was last heard of it.
-import {
-  type AccountNext,
-  type Backend,
-  commandErrorOf,
-  type OnboardingSnapshot,
-  type OnboardingStep,
-  type UserProfile,
+// One account's setup as its screens show it. The core runs it (`openAccountSetup`, `sendAccountSetup`); here is what
+// the screen adds: whether the updates reach it, the step it shows, whether the person was asked, the chats opening.
+import type {
+  AccountNext,
+  Backend,
+  OnboardingSnapshot,
+  OnboardingStep,
+  SetupCommand,
+  SetupFailure as CoreFailure,
+  SetupView,
 } from "../../../backend/backend";
-import { hasCode, unwrap } from "../../../backend/call";
+import { unwrap } from "../../../backend/call";
 import { followSubscription } from "../../../backend/subscription";
 
-export type SetupCommand =
-  | { type: "advance" }
-  | { type: "retry" | "skip" | "useDefaults"; step: OnboardingStep }
-  /** The revision and the epoch are those of the snapshot the user saw. */
-  | { type: "acknowledge"; revision: string; recoveryEpoch: string | null }
-  | { type: "approve"; revision: string; recoveryEpoch: string | null; acceptsInconclusiveCheck: boolean }
-  | { type: "cancelRepair" }
-  | { type: "searchDefaults" }
-  /** On these relays only. */
-  | { type: "search"; relays: string[] }
-  /** The next two only propose: the proposal is reviewed and approved. */
-  | { type: "suggestRepair"; step: OnboardingStep }
-  | { type: "proposeRelays"; step: OnboardingStep; reads: string[]; writes: string[] }
-  | { type: "saveProfile"; profile: UserProfile };
+export type { SetupCommand };
 
 export type SetupFailure =
-  | "settingsChanged"
-  | "operation"
+  | CoreFailure
+  /** The updates ended. */
   | "updatesStopped"
+  /** The updates never came. */
   | "loadChecks"
-  | "closeSignIn"
-  | "refreshAccounts"
-  /** Every relay refused what was published for its size. The same again fails again. */
-  | "tooLarge";
-
-export function operationFailure(error: unknown): SetupFailure {
-  if (hasCode(error, "OnboardingActionUnavailable")) return "settingsChanged";
-  if (hasCode(error, "EventTooLarge")) return "tooLarge";
-  return "operation";
-}
+  /** The chats could not be opened. */
+  | "refreshAccounts";
 
 export interface SetupState {
   /** The latest. The checklist follows it, also while a command runs. */
@@ -52,7 +34,7 @@ export interface SetupState {
    * failures.
    */
   settled: OnboardingSnapshot;
-  running: SetupCommand["type"] | "cancel" | null;
+  running: SetupView["running"];
   connected: boolean;
   /** The updates ended or never came, rather than that nobody asked for them yet. */
   connectionFailed: boolean;
@@ -67,30 +49,21 @@ export interface SetupState {
    * the chats open without a press once every check passed (#433).
    */
   asked: boolean;
-}
-
-/** Something waits for the person rather than for MDK. */
-export function waitsForPerson(state: SetupState): boolean {
-  if (state.failure !== null || state.cancelled || state.reviewing !== null) return true;
-  const { snapshot } = state;
-  if (!state.connected || state.running !== null || snapshot.ready || snapshot.cancellationPending) return false;
-  // A step that is not done, with nothing running: one to review, or checks that stopped.
-  return snapshot.steps.some(({ status }) => status !== "passed" && status !== "skipped");
+  /** Something waits for the person rather than for MDK. */
+  waitsForPerson: boolean;
+  /** The chats can be opened. */
+  canFinish: boolean;
+  /** The step that waits for the person, once nothing runs. */
+  review: OnboardingStep | null;
+  /** The checks stopped before a step that waits or is being checked, with nothing running or failed. */
+  needsCheckAgain: boolean;
 }
 
 export const isDurablyReady = ({ ready, cancellationPending }: OnboardingSnapshot): boolean =>
   ready && !cancellationPending;
 
-export const canFinish = (state: SetupState): boolean =>
-  state.running === null &&
-  !state.opening &&
-  !state.cancelled &&
-  state.connected &&
-  state.failure === null &&
-  isDurablyReady(state.snapshot);
-
 /** Nobody was asked anything, and the chats can be opened: they open without a press. */
-export const opensByItself = (state: SetupState): boolean => !state.asked && canFinish(state);
+export const opensByItself = (state: SetupState): boolean => !state.asked && state.canFinish;
 
 export interface AccountSetupOptions {
   backend: Backend;
@@ -98,156 +71,141 @@ export interface AccountSetupOptions {
   snapshot: OnboardingSnapshot;
   /** Whether devices can be linked after the setup; then the notice about this device is not shown. */
   linksDevices?: boolean;
-  log?: (message: string) => void;
 }
 
-export function createAccountSetup({
-  backend,
-  account,
+/** What the core's setup is before the screen heard of it. */
+const unheard = (snapshot: OnboardingSnapshot): SetupView => ({
+  version: "0",
   snapshot,
-  linksDevices = false,
-  log = console.error,
-}: AccountSetupOptions) {
+  settled: snapshot,
+  running: null,
+  connected: false,
+  cancelled: false,
+  failure: null,
+  waitsForPerson: false,
+  canFinish: false,
+  review: null,
+  needsCheckAgain: false,
+});
+
+export function createAccountSetup({ backend, account, snapshot, linksDevices = false }: AccountSetupOptions) {
   const { commands } = backend;
   const { accountRef, accountIdHex } = account;
-  let state: SetupState = {
-    snapshot,
-    settled: snapshot,
-    running: null,
-    connected: false,
-    connectionFailed: false,
-    cancelled: false,
-    opening: false,
-    failure: null,
-    reviewing: null,
-    asked: false,
-  };
-  const listeners = new Set<() => void>();
+  let view = unheard(snapshot);
+  /** The screen follows the core's setup. */
+  let following = false;
+  /** What failed here rather than in the core. */
+  let lost: Exclude<SetupFailure, CoreFailure> | null = null;
+  let opening = false;
+  let reviewing: OnboardingStep | null = null;
+  let asked = false;
+  /** Sent, and not answered yet: it shows as running from the snapshot it was sent from until the core took it. */
+  let sending: { running: NonNullable<SetupView["running"]>; from: OnboardingSnapshot } | null = null;
   /** Changes with every connection: what belongs to an earlier one changes nothing any more. */
   let session = 0;
   let stopFollowing: (() => void) | null = null;
-  let operation: Promise<unknown> = Promise.resolve();
+  const listeners = new Set<() => void>();
 
-  function set(change: Partial<SetupState>) {
-    const next = { ...state, ...change };
-    if (next.running === null) next.settled = next.snapshot;
-    if (!next.asked && waitsForPerson(next)) next.asked = true;
-    state = next;
+  const connectionLost = () => lost === "updatesStopped" || lost === "loadChecks";
+
+  function compose(): SetupState {
+    // While the screen does not follow it, nothing runs for the screen and nothing of it waits.
+    const live = following && !connectionLost();
+    const pending = view.running === null ? sending : null;
+    const running = pending?.running ?? (live || view.running === "cancel" ? view.running : null);
+    const failure = lost ?? (pending ? null : view.failure);
+    // What the core says of its own state holds while the screen adds nothing to it.
+    const still = live && running === null;
+    return {
+      snapshot: view.snapshot,
+      settled: pending?.from ?? (live ? view.settled : view.snapshot),
+      running,
+      connected: live && view.connected,
+      connectionFailed: connectionLost(),
+      cancelled: view.cancelled,
+      opening,
+      failure,
+      reviewing,
+      asked,
+      waitsForPerson:
+        reviewing !== null ||
+        lost !== null ||
+        (pending ? false : live ? view.waitsForPerson : view.failure !== null || view.cancelled),
+      canFinish: live && !opening && lost === null && !pending && view.canFinish,
+      review: still ? view.review : null,
+      needsCheckAgain: still && failure === null && view.needsCheckAgain,
+    };
+  }
+
+  let state = compose();
+  function changed() {
+    state = compose();
+    if (!asked && state.waitsForPerson) {
+      asked = true;
+      state = compose();
+    }
     for (const listener of [...listeners]) listener();
   }
 
-  /** Not what is older, or from another recovery: an answer can be older than what came meanwhile. */
-  const isCurrent = (next: OnboardingSnapshot) =>
-    next.accountIdHex === accountIdHex &&
-    next.recoveryEpoch === state.snapshot.recoveryEpoch &&
-    BigInt(next.revision) >= BigInt(state.snapshot.revision);
-
-  function apply(next: OnboardingSnapshot) {
-    if (isCurrent(next)) set({ snapshot: next });
+  /** The core's view, unless a newer one came already. */
+  function show(next: SetupView) {
+    if (BigInt(next.version) >= BigInt(view.version)) view = next;
+    changed();
   }
 
-  function perform(command: SetupCommand): Promise<OnboardingSnapshot> {
-    switch (command.type) {
-      case "advance":
-        return unwrap(commands.advanceOnboarding(accountRef, linksDevices));
-      case "retry":
-        return unwrap(commands.retryOnboardingStep(accountRef, command.step));
-      case "skip":
-        return unwrap(commands.continueOnboardingWithout(accountRef, command.step));
-      case "useDefaults":
-        return unwrap(commands.useOnboardingRecommendedRelays(accountRef, command.step));
-      case "acknowledge":
-        return unwrap(commands.acknowledgeOnboardingSingleDevice(accountRef, command.revision, command.recoveryEpoch));
-      case "approve":
-        return unwrap(
-          commands.approveOnboardingRepair(
-            accountRef,
-            command.revision,
-            command.recoveryEpoch,
-            command.acceptsInconclusiveCheck,
-          ),
-        );
-      case "cancelRepair":
-        return unwrap(commands.cancelOnboardingRepair(accountRef));
-      case "searchDefaults":
-        return unwrap(commands.searchOnboardingDefaultRelays(accountRef));
-      case "search":
-        return unwrap(commands.setOnboardingDiscoveryRelays(accountRef, command.relays));
-      case "suggestRepair":
-        return unwrap(commands.proposeOnboardingRelayRepair(accountRef, command.step));
-      case "proposeRelays":
-        return unwrap(commands.proposeOnboardingRelays(accountRef, command.step, command.reads, command.writes));
-      case "saveProfile":
-        return unwrap(commands.saveOnboardingProfile(accountRef, command.profile));
-    }
+  function stop() {
+    session += 1;
+    stopFollowing?.();
+    stopFollowing = null;
+    following = false;
   }
 
-  async function run(command: SetupCommand, own: number) {
-    let current: SetupCommand["type"] = command.type;
-    try {
-      const answer = await perform(command);
-      if (own !== session) return;
-      apply(answer);
-      if (command.type !== "advance" && !state.snapshot.ready && !state.snapshot.cancellationPending) {
-        current = "advance";
-        // The command is done, so a screen shows what it led to.
-        set({ running: current, settled: state.snapshot });
-        const advanced = await perform({ type: "advance" });
-        if (own !== session) return;
-        apply(advanced);
-      }
-      set({ running: null });
-    } catch (error) {
-      log(`Setup ${current} failed code=${commandErrorOf(error)?.code ?? "other"}`);
-      if (own === session) set({ running: null, failure: operationFailure(error) });
-    }
+  function disconnected(failure: "updatesStopped" | "loadChecks") {
+    // Cancelling closes it first.
+    if (state.running === "cancel" || view.cancelled) return;
+    lost = failure;
+    changed();
+  }
+
+  function suspend() {
+    stop();
+    if (lost === "updatesStopped" || lost === "loadChecks") lost = null;
+    changed();
+  }
+
+  /** What was sent is answered. */
+  function answered(next: SetupView | null) {
+    sending = null;
+    show(next ?? view);
   }
 
   /** One at a time. Whether it was done. */
   async function send(command: SetupCommand): Promise<boolean> {
-    if (state.running !== null || !state.connected || state.opening || state.cancelled) return false;
+    if (state.running !== null || !state.connected || opening || view.cancelled) return false;
     const own = session;
-    set({ running: command.type, settled: state.snapshot, failure: null });
-    const work = run(command, own);
-    operation = work;
-    await work;
-    return own === session && state.failure === null;
-  }
-
-  function disconnected(failure: SetupFailure) {
-    // Cancelling closes it first.
-    if (state.running === "cancel" || state.cancelled) return;
-    set({ connected: false, connectionFailed: true, failure });
-  }
-
-  function suspend() {
-    session += 1;
-    stopFollowing?.();
-    stopFollowing = null;
-    set({ connected: false, connectionFailed: false, running: null });
+    sending = { running: command.type, from: state.snapshot };
+    lost = null;
+    changed();
+    const sent = await unwrap(commands.sendAccountSetup(accountIdHex, command)).catch(() => null);
+    answered(sent?.view ?? null);
+    return sent !== null && sent.done && own === session;
   }
 
   /** Leaves the sign-in at any step. The account stays here, signed out. */
   async function cancel(): Promise<AccountNext | null> {
-    if (state.running !== null || state.opening || state.cancelled) return null;
-    const own = session;
-    set({ running: "cancel", settled: state.snapshot, failure: null, reviewing: null });
-    const work = unwrap(commands.cancelOnboarding(accountRef));
-    operation = work.catch(() => {});
-    try {
-      const { next } = await work;
-      suspend();
-      set({ cancelled: true });
-      return next;
-    } catch (error) {
-      log(`Setup cancel failed code=${commandErrorOf(error)?.code ?? "other"}`);
-      // Its scope was closed for it: only the cancellation, or a new connection, goes on.
-      if (own === session) {
-        suspend();
-        set({ failure: "closeSignIn" });
-      }
-      return null;
-    }
+    if (state.running !== null || opening || view.cancelled) return null;
+    sending = { running: "cancel", from: state.snapshot };
+    reviewing = null;
+    lost = null;
+    changed();
+    const { next, view: after } = await unwrap(commands.cancelAccountSetup(accountIdHex)).catch(() => ({
+      next: null,
+      view,
+    }));
+    // Its scope was closed for it, either way: only the cancellation, or a new connection, goes on.
+    if (after.cancelled || after.failure === "closeSignIn") stop();
+    answered(after);
+    return next;
   }
 
   const model = {
@@ -261,19 +219,21 @@ export function createAccountSetup({
         listeners.delete(listener);
       };
     },
-    apply,
-    send,
     suspend,
+    send,
     cancel,
+
+    /** Shows the setup as the core read it again, while the screen does not follow it too. */
+    apply: show,
 
     /** Follows the setup, and goes on with it. Again after it was lost. */
     async connect() {
-      if (state.cancelled) return;
+      if (view.cancelled) return;
       suspend();
       const own = session;
       const current = () => own === session;
-      // MDK goes on with what was sent before.
-      await operation;
+      // A connection replaced at once, as React's development run of the effects does, asks for nothing.
+      await Promise.resolve();
       if (!current()) return;
       let scopeId: string;
       try {
@@ -284,23 +244,22 @@ export function createAccountSetup({
       }
       if (!current()) return;
       let wasOpen = false;
-      stopFollowing = followSubscription<OnboardingSnapshot>(
+      stopFollowing = followSubscription<SetupView>(
         backend,
-        (channel) => commands.openOnboarding(scopeId, channel),
+        (channel) => commands.openAccountSetup(scopeId, linksDevices, channel),
         {
           onSnapshot(opened) {
             wasOpen = true;
-            apply(opened);
-            const { ready, cancellationPending } = state.snapshot;
-            const advancing = !ready && !cancellationPending && !state.opening;
-            // Connected and checking at once: in between, nothing waits for the person.
-            set({ connected: true, connectionFailed: false, failure: null, ...(advancing ? { running: "advance" } : {}) });
-            if (cancellationPending) void cancel();
-            else if (advancing) operation = run({ type: "advance" }, own);
+            following = true;
+            lost = null;
+            view = opened;
+            changed();
+            if (opened.snapshot.cancellationPending) void cancel();
           },
-          onUpdate(update) {
-            apply(update);
-            if (!state.connected) set({ connected: true, connectionFailed: false, failure: null });
+          onUpdate(next) {
+            // What comes after all is heard again.
+            if (connectionLost()) lost = null;
+            show(next);
           },
           onError: () => disconnected(wasOpen ? "updatesStopped" : "loadChecks"),
           onScopeClosed: () => disconnected("updatesStopped"),
@@ -309,18 +268,22 @@ export function createAccountSetup({
     },
 
     review(step: OnboardingStep | null) {
-      set({ reviewing: step });
+      reviewing = step;
+      changed();
     },
 
     /** Opens the chats with `enter`. It stays on the checklist until that worked. */
     async finish(enter: () => Promise<void>): Promise<boolean> {
-      if (!canFinish(state)) return false;
-      set({ opening: true });
+      if (!state.canFinish) return false;
+      opening = true;
+      changed();
       try {
         await enter();
         return true;
       } catch {
-        set({ opening: false, failure: "refreshAccounts" });
+        opening = false;
+        lost = "refreshAccounts";
+        changed();
         return false;
       }
     },

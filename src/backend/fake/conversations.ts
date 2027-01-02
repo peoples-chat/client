@@ -3,6 +3,7 @@
 // The messages of the fake's chats. Every account has its own.
 import type {
   ChatListRow,
+  Composer,
   ConversationHeader,
   ConversationIdentity,
   ConversationMessage,
@@ -19,6 +20,10 @@ import { plainMessageBody as plain, plainRun as run } from "../../features/conve
 import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
 import { fakePeople, webLink } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
+import { noActions } from "./content";
+import { type BareOutcome, describedOutcome } from "./kinds";
+import { orderKeyOf, placed } from "./order";
+import { pressed } from "./reactions";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeConversation {
@@ -54,7 +59,8 @@ export interface FakeConversations {
 }
 
 export interface FakeEvent {
-  timeline: Partial<ConversationMessage["timeline"]>;
+  /** Its attachments as a test writes them: what the core tells of each (`Nature`) is told from its type and name. */
+  timeline: Partial<Omit<ConversationMessage["timeline"], "media">> & { media?: BareOutcome[] };
   references?: Partial<ConversationMessage["references"]>;
   /** It travelled by radio. */
   radio?: ConversationMessage["radio"];
@@ -183,6 +189,10 @@ export function createFakeConversations(
               references: reactions ? { ...message.references, reactions } : message.references,
               radio: radio === undefined ? message.radio : radio,
               call: message.call ?? null,
+              replies: message.replies,
+              threaded: message.threaded,
+              outgoing: message.outgoing,
+              orderKey: orderKeyOf({ ...message.timeline, ...timeline }),
             }
           : message,
       ),
@@ -353,12 +363,16 @@ export function createFakeConversations(
       const event = message(id, groupIdHex, sender, accountIdHex, timeline.plaintext ?? "", at);
       conversation.messages = [
         ...conversation.messages,
-        {
-          timeline: { ...event.timeline, ...timeline },
+        placed({
+          timeline: { ...event.timeline, ...timeline, media: (timeline.media ?? event.timeline.media).map(describedOutcome) },
           references: { ...event.references, ...references },
           radio,
           call,
-        },
+          replies: 0,
+          threaded: false,
+          outgoing: null,
+          orderKey: "",
+        }),
       ];
       changed();
       return id;
@@ -414,12 +428,12 @@ function seed({ row, presentation }: FakeChat, accountIdHex: string): Omit<FakeC
     answered.timeline.replyPreview = quote(quoted);
     answered.references.replyAuthor = quoted.timeline.sender;
     const reactor = others[0] ?? accountIdHex;
-    answered.references.reactions = {
+    answered.references.reactions = pressed({
       totalCount: 2,
       totalKinds: 1,
       items: [{ emoji: "👍", count: 2, reactors: [reactor, accountIdHex], viewerReacted: true, reactionMessageIdHex: null }],
       omittedKinds: 0,
-    };
+    });
   }
   return { row, presentation, messages };
 }
@@ -439,7 +453,7 @@ function seedDraft({ row, preview }: FakeChat): SelectedMessageDraft["draft"] {
 }
 
 /** What an answer shows of the message it answers. */
-function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
+export function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
   const { messageIdHex, sender, plaintext, body, kind } = timeline;
   return {
     messageIdHex,
@@ -448,6 +462,7 @@ function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
     plaintext,
     body,
     kind,
+    content: timeline.content,
     sticker: null,
     media: [],
     deleted: false,
@@ -472,7 +487,7 @@ const friday: MessageBody = {
   previewLinks: ["https://example.com/"],
 };
 
-function message(
+export function message(
   messageIdHex: string,
   groupIdHex: string,
   sender: string,
@@ -497,6 +512,14 @@ function message(
       body: plain(plaintext),
       kind: 9,
       tags: [],
+      // As the core says it: `viewed` (./content.ts) says it again when a window or a page is sent.
+      content: { type: "text" },
+      textRuns: null,
+      emojiPictures: [],
+      quotesInThread: false,
+      mine: sender === accountIdHex,
+      delivery: sender === accountIdHex ? "sent" : "received",
+      actions: noActions,
       sticker: null,
       timelineAt,
       receivedAt: timelineAt,
@@ -528,6 +551,11 @@ function message(
     // The fake back end has no radio.
     radio: null,
     call: null,
+    // A window counts them (./threads.ts).
+    replies: 0,
+    threaded: false,
+    outgoing: null,
+    orderKey: orderKeyOf({ sourceMessageIdHex: messageIdHex, sourceEpoch: "1", content: { type: "text" }, timelineAt, messageIdHex }),
   };
 }
 
@@ -537,8 +565,11 @@ export function firstUnread({ row, messages }: FakeConversation): string | null 
   return (row.unreadCount > 0 && received.at(-row.unreadCount)?.timeline.messageIdHex) || null;
 }
 
-/** Everybody the messages refer to. */
-export function identitiesOf(messages: ConversationMessage[]): ConversationIdentity[] {
+/** Everybody the messages refer to, as the account calls them first (`given`, by id in lowercase). */
+export function identitiesOf(
+  messages: ConversationMessage[],
+  given: ReadonlyMap<string, string> = new Map(),
+): ConversationIdentity[] {
   const ids = messages.flatMap(({ references: { sender, replyAuthor, mentions, replyMentions, reactions } }) => [
     sender,
     replyAuthor,
@@ -551,7 +582,11 @@ export function identitiesOf(messages: ConversationMessage[]): ConversationIdent
     .sort()
     .map((accountIdHex) => ({
       accountIdHex,
-      displayName: names[fakePeople.findIndex((person) => person.accountIdHex === accountIdHex)] ?? "Somebody",
+      displayName:
+        given.get(accountIdHex.toLowerCase()) ??
+        names[fakePeople.findIndex((person) => person.accountIdHex === accountIdHex)] ??
+        "Somebody",
+      nickname: given.get(accountIdHex.toLowerCase()) ?? null,
       avatar: { type: "placeholder", stableSeed: accountIdHex, source: "peerFallback" },
       hasCachedProfile: true,
       avatarAsset: null,
@@ -571,27 +606,51 @@ export function headerOf(
   const left = isLeft(row);
   const admin = live && !left ? management : null;
   const usable = live && !left && !row.pendingConfirmation;
+  const capabilities: ConversationHeader["capabilities"] = {
+    participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
+    isSelfAdmin: admin?.isSelfAdmin ?? false,
+    isLastAdmin: admin?.isLastAdmin ?? false,
+    canSend: usable,
+    canInvite: false,
+    canEditGroup: false,
+    canLeave: usable,
+    requiresSelfDemoteBeforeLeave: admin?.requiresSelfDemoteBeforeLeave ?? false,
+    canCancelLeave: false,
+    canEnableDisbanding: false,
+    canDisband: false,
+    canModerate: (admin?.isSelfAdmin ?? false) && presentation.peerId === null,
+  };
+  const lifecycle = live ? row.lifecycleState : "recovering";
   return {
     selected: presentation,
     memberCount: memberCount ?? (presentation.peerId ? 2 : 4),
     archived: row.archived,
     epoch: live ? "1" : null,
-    lifecycle: live ? row.lifecycleState : "recovering",
+    lifecycle,
     disbanding: false,
     unrecoverable: false,
-    capabilities: {
-      participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
-      isSelfAdmin: admin?.isSelfAdmin ?? false,
-      isLastAdmin: admin?.isLastAdmin ?? false,
-      canSend: usable,
-      canInvite: false,
-      canEditGroup: false,
-      canLeave: usable,
-      requiresSelfDemoteBeforeLeave: admin?.requiresSelfDemoteBeforeLeave ?? false,
-      canCancelLeave: false,
-      canEnableDisbanding: false,
-      canDisband: false,
-    },
+    capabilities,
+    composer: composerOf(capabilities, row.pendingConfirmation, live, lifecycle, false, false),
     avatarAsset: null,
   };
+}
+
+/** As core/crates/domain/src/conversation/window.rs says whether something can be written. */
+export function composerOf(
+  { participation, canSend }: ConversationHeader["capabilities"],
+  pendingConfirmation: boolean,
+  live: boolean,
+  lifecycle: ConversationHeader["lifecycle"],
+  disbanding: boolean,
+  unrecoverable: boolean,
+): Composer {
+  if (pendingConfirmation || participation === "pendingInvitation") return { state: "invitation" };
+  if (canSend) return { state: "open" };
+  const closed = (reason: Extract<Composer, { state: "closed" }>["reason"]): Composer => ({ state: "closed", reason });
+  if (participation === "disbanded" || (live && lifecycle === "disbanded")) return closed("ended");
+  if (disbanding) return closed("ending");
+  if (participation === "leaving") return closed("leaving");
+  if (unrecoverable) return closed("rejoinRequired");
+  if (participation === "left") return closed("left");
+  return participation === "active" ? { state: "gettingReady" } : closed("inactive");
 }

@@ -5,7 +5,6 @@
 import type { ConversationMessage } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import type { IconName } from "../../../ui";
-import { deliveryState, isMine } from "../messages/rules";
 import { exactTime } from "./rules";
 
 export interface DetailFact {
@@ -27,7 +26,6 @@ const seconds = (ms: number | null | undefined) => (ms ? ms / 1000 : 0);
 
 export function messageDetails(
   { timeline, radio }: Pick<ConversationMessage, "timeline" | "radio">,
-  own: string | null,
   locale: string,
   t: Translate,
 ): MessageDetails {
@@ -39,9 +37,9 @@ export function messageDetails(
   const sent = exactTime(timeline.timelineAt, locale);
   if (sent) add("info-sent", "tick", t("messageActions.sent"), sent);
 
-  if (isMine(timeline, own)) {
+  if (timeline.mine) {
     // What the bubble's mark says, as White Noise's status. The app keeps no time for it.
-    const state = deliveryState(timeline, own);
+    const { delivery: state } = timeline;
     add("info-relays", "globe", t("messageActions.relays"), t(`messages.${state === "received" ? "sent" : state}`));
   }
 

@@ -23,7 +23,7 @@ import {
 } from "../../../ui";
 import { avatarSeedOf, titleOf } from "../../chats/preview";
 import { chatListTime } from "../../chats/relativeTime";
-import { byteLabel, kindOf } from "../../media/rules";
+import { byteLabel } from "../../media/rules";
 import {
   attachmentId,
   attachmentTitle,
@@ -373,7 +373,7 @@ function AttachmentRow({
     chat !== null && received !== null ? t("systemSettings.chat-and-time", { chat, time: received }) : (chat ?? received ?? "");
   return (
     <li className="system-item" data-testid="attachment-row">
-      <Icon name={kindIcon[kindOf(attachment.mediaType, attachment.fileName)] ?? "file"} size={22} />
+      <Icon name={kindIcon[attachment.kind] ?? "file"} size={22} />
       <div className="system-item-text">
         <span className="system-ellipsis">{title}</span>
         {subtitle && <span className="system-small system-muted system-ellipsis">{subtitle}</span>}

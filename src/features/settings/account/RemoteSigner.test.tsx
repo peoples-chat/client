@@ -17,7 +17,7 @@ import {
 import { t } from "../../../i18n";
 import { Keys } from "./Keys";
 import { RemoteSignerSection } from "./RemoteSigner";
-import { signerActions, signerStatusText } from "./remoteSignerRules";
+import { signerStatusText } from "./remoteSignerRules";
 
 const person = fakePeople[0];
 if (!person) throw new Error("the fake knows nobody");
@@ -59,26 +59,6 @@ afterEach(() => {
 });
 
 describe("what is offered", () => {
-  const offered = (health: RemoteSignerHealth, opened = false, page = approval) =>
-    signerActions(fakeRemoteSignerStatus(health, page), opened);
-
-  it("fits the signer's state, as White Noise offers it", () => {
-    expect(offered("paired")).toEqual(["disconnect"]);
-    expect(offered("connecting")).toEqual(["disconnect"]);
-    expect(offered("reconnecting")).toEqual(["disconnect"]);
-    expect(offered("approvalNeeded")).toEqual(["openApproval", "disconnect"]);
-    expect(offered("approvalNeeded", true)).toEqual(["openApproval", "finishApproval", "disconnect"]);
-    expect(offered("approvalNeeded", false, { ...approval, url: "http://signer.example", host: null } as never)).toEqual([
-      "retry",
-      "disconnect",
-    ]);
-    expect(offered("permissionReview")).toEqual(["review", "disconnect"]);
-    for (const health of ["unreachable", "declined", "disconnected"] as const) {
-      expect(offered(health)).toEqual(["retry", "pairAgain", "disconnect"]);
-    }
-    expect(offered("pairingEnded")).toEqual(["pairAgain"]);
-  });
-
   it("says how the signer is, naming the page of a check", () => {
     const text = (health: RemoteSignerHealth, page: typeof approval | null = null) =>
       signerStatusText(t, fakeRemoteSignerStatus(health, page as never));
@@ -223,7 +203,7 @@ describe("the way back", () => {
     await press("signer-pairAgain");
     const sheet = await screen.findByTestId("signer-pair-sheet");
     fireEvent.click(within(sheet).getByTestId("signer-method-link"));
-    fireEvent.change(within(sheet).getByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
+    fireEvent.change(await within(sheet).findByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
     fireEvent.click(within(sheet).getByTestId("signer-continue"));
     fireEvent.click(await within(sheet).findByTestId("signer-approve"));
     await waitFor(() => expect(screen.queryByTestId("signer-pair-sheet")).toBeNull());
@@ -238,7 +218,7 @@ describe("the way back", () => {
     await press("signer-pairAgain");
     const sheet = await screen.findByTestId("signer-pair-sheet");
     fireEvent.click(within(sheet).getByTestId("signer-method-link"));
-    fireEvent.change(within(sheet).getByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
+    fireEvent.change(await within(sheet).findByTestId("signer-link"), { target: { value: "bunker://key?secret=s" } });
     fireEvent.click(within(sheet).getByTestId("signer-continue"));
     fireEvent.click(await within(sheet).findByTestId("signer-approve"));
     expect((await within(sheet).findByTestId("signer-error")).textContent).toBe(

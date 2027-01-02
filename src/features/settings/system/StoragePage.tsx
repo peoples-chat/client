@@ -319,7 +319,7 @@ function AutoDownload({ scopeId }: { scopeId: string }) {
   );
 }
 
-/** For the device; the chat list applies it (`useArchiveMutedChats`). */
+/** For the device; the core applies it while the account is open (`chats/list/muted.rs`). */
 function KeepMutedArchived() {
   const t = useT();
   const on = useKeepMutedArchived();

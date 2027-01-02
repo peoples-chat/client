@@ -6,7 +6,7 @@ nothing of bubbles (#222) or the composer (#224); they give it and get from it w
 | File | What it holds |
 | --- | --- |
 | `conversationWindow.ts`, `useConversationWindow.ts` | One conversation's window, kept open, and its commands |
-| `intent.ts` | Running a command: three tries when stale, none when it may still happen |
+| `intent.ts` | What the reader wants of the window |
 | `viewport.ts` | The scroll position: opening, holding still, paging, the down arrow, the pinned date |
 | `Timeline.tsx` | What is drawn |
 | `days.ts`, `datePinning.ts`, `paging.ts`, `bottom.ts`, `downArrow.ts`, `clusters.ts` | The rules, without a screen |
@@ -44,7 +44,7 @@ const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex });
 - A page of 50 is asked for three screens before an end, once each time the reader comes there, twice more when it was
   overtaken. The message that is seen is told to MDK first. After a timeout no page is asked for until the next update.
 - The down arrow goes to the message a quote was tapped in, then to the first unread one, then to the end. Only the reader's
-  own scrolling passes a stop.
+  own scrolling passes a stop. A stop that left the window is placed by the `orderKey` it had.
 - Every message of the window, 200 at most, is in the page, so positions are measured and never estimated.
 
 ## Tests

@@ -7,7 +7,6 @@ import { createPortal } from "react-dom";
 import { useT } from "../../../i18n";
 import { useBackStep } from "../../../shell/useHistoryDepth";
 import { classes, Icon, type IconName } from "../../../ui";
-import { isMine } from "../messages/rules";
 import { elided, reactionEmoji } from "../messages/sanitize";
 import type { TimelineRow } from "../timeline/Timeline";
 import { type MenuLayout, menuLayout } from "./menuLayout";
@@ -69,7 +68,7 @@ export function ActionMenu({
   const emojis = [...quick, ...own.slice(0, 1).filter((emoji) => !quick.includes(emoji))];
   const picker = acting.options.emojiPicker !== undefined;
   const reactionCount = viewer.canSend ? emojis.length + (picker ? 1 : 0) : 0;
-  const mine = isMine(timeline, viewer.ownAccountIdHex);
+  const mine = timeline.mine;
 
   const extra = acting.options.extraActions?.(timeline) ?? [];
   const more = (place: "middle" | "end") =>

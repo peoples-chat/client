@@ -15,7 +15,6 @@ import { type Library, useLibrary } from "./library";
 import { SetImage } from "./Pictures";
 import {
   fraction,
-  hostsOf,
   lookupInput,
   setAction,
   setDescription,
@@ -39,7 +38,6 @@ export function EmojiSetsBrowser({ scopeId, onBack, onClose }: { scopeId: string
   );
 
   useEffect(() => {
-    void library.loadSets();
     // Text only. A failure leaves the section out; Discover still works.
     void library.suggestedSets().then(setSuggestions, () => undefined);
   }, [library]);
@@ -170,7 +168,6 @@ function EmojiSetDetail({
   const title = setTitle(set, t);
   const description = setDescription(set);
   const skipped = skippedCount(set);
-  const hosts = hostsOf(set);
   // What this device stored is read here, not from the host; not while a newer version is shown.
   const stored = new Map(
     installed && !set.installed?.updateAvailable
@@ -264,7 +261,7 @@ function EmojiSetDetail({
             );
           })}
         </ul>
-        {hosts.length > 0 && <p className="browser-note">{t("emoji.hosts", { hosts: hosts.join(", ") })}</p>}
+        {set.hosts.length > 0 && <p className="browser-note">{t("emoji.hosts", { hosts: set.hosts.join(", ") })}</p>}
         <p className="browser-note">{t("emoji.sets-egress")}</p>
         {installed && action === "update" && (
           <Button size="compact" emphasis="danger-text" disabled={working || progress !== undefined} data-testid="set-remove" onClick={() => setConfirming(true)}>

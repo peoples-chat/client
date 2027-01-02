@@ -1,36 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/TimelineDownArrowStops.swift
 // The down arrow goes to the end in steps: the message whose quote was tapped, the first unread one, the latest.
-import type { TimelineMessageRecord } from "../../../backend/backend";
+/** A message's place in MDK's order, as the core sends it (`ConversationMessage.orderKey`): compared, never read. */
+export type OrderKey = string;
 
-/** MDK's order of the history (`canonical_timeline_order_key`): the time alone goes back and forth across epochs. */
-export type OrderKey = readonly [rank: number, primary: bigint, phase: number, at: number, messageIdHex: string];
-
-export const groupSystemKind = 1210;
-
-export function orderKey(
-  row: Pick<TimelineMessageRecord, "sourceMessageIdHex" | "sourceEpoch" | "kind" | "timelineAt" | "messageIdHex">,
-): OrderKey {
-  const { sourceMessageIdHex, sourceEpoch, kind, timelineAt, messageIdHex } = row;
-  // Own messages that were not delivered stay at the end.
-  const rank = sourceEpoch !== null ? 1 : sourceMessageIdHex === null ? 2 : 0;
-  // What MDK recorded of the group comes first in its epoch.
-  const phase = kind === groupSystemKind && sourceMessageIdHex === null && sourceEpoch !== null ? 0 : 1;
-  return [rank, BigInt(sourceEpoch ?? timelineAt), phase, phase === 0 ? 0 : timelineAt, messageIdHex];
-}
-
-export function compareKeys(a: OrderKey, b: OrderKey): number {
-  for (let index = 0; index < a.length; index += 1) {
-    const [one, other] = [a[index], b[index]];
-    if (one !== undefined && other !== undefined && one !== other) return one < other ? -1 : 1;
-  }
-  return 0;
-}
+const compareKeys = (a: OrderKey, b: OrderKey): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function keyRange(keys: readonly OrderKey[]): { first: OrderKey; last: OrderKey } | null {
   const sorted = [...keys].sort(compareKeys);
   const [first, last] = [sorted[0], sorted.at(-1)];
-  return first && last ? { first, last } : null;
+  return first !== undefined && last !== undefined ? { first, last } : null;
 }
 
 export type Placement =

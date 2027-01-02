@@ -6,7 +6,7 @@ import type { Commands } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { toasts } from "../../../ui";
 import { defaultTimerSeconds } from "../../chats/preferences";
-import { type Person, useFetchedProfiles } from "../../people/usePeople";
+import { type Person, useProfiles } from "../../people/usePeople";
 import { createGroup, emptyDraft, type NewGroupDraft } from "./createGroup";
 import { canCreate, isChosen, withMember, withoutMember } from "./rules";
 
@@ -70,7 +70,7 @@ export function useNewGroup(scopeId: string, editing: NewGroupEditing, onCreated
     () => editing.draft.members.flatMap(({ name, npub }) => (name === null ? [npub] : noKeys)),
     [editing.draft.members],
   );
-  const fetched = useFetchedProfiles(unnamed);
+  const fetched = useProfiles(unnamed);
   const draft = useMemo(
     (): NewGroupDraft => ({
       ...editing.draft,

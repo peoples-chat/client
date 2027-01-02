@@ -19,10 +19,8 @@ import {
   ok,
 } from "../../../backend/fake";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding } from "../Onboarding";
-import { accountRelays, inboxRelays } from "../setup/defaultRelays";
-import { backendAccounts } from "../setup/fakeSource";
+import { accountRelays, inboxRelays } from "../../../backend/fake/relays";
 import { createSignIn } from "../setup/signIn";
 import { createSignUp } from "../signUp";
 
@@ -33,7 +31,11 @@ const refused = { code: "Publish", details: "" } as CommandError;
 
 let backend: FakeBackend;
 
-const press = async (testId: string) => fireEvent.click(await screen.findByTestId(testId));
+/** What a press asks the core comes back before the next line. */
+const press = async (testId: string) => {
+  fireEvent.click(await screen.findByTestId(testId));
+  await act(() => new Promise((settled) => setTimeout(settled, 0)));
+};
 const button = (testId: string) => screen.getByTestId<HTMLButtonElement>(testId);
 const callout = () => screen.getByTestId("setup-callout").textContent ?? "";
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
@@ -51,10 +53,9 @@ function waitingFor(
   const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, Object.fromEntries(before.map((it) => [it, "passed" as const])), more);
-  return {
-    ...setup,
-    steps: setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it)),
-  };
+  const steps = setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it));
+  // Through the fake again, which plans the relay steps as the core does.
+  return fakeOnboarding(id, {}, { ...setup, steps });
 }
 
 /** The app starts with this setup under way, and its step is open. */
@@ -62,13 +63,13 @@ async function review(setup: OnboardingSnapshot) {
   backend.setAccounts([fakeAccount(id, person?.npub ?? "", "Ava Lind")]);
   backend.setOnboarding(id, setup);
   const signIn = createSignIn({ backend });
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} /> };
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>
         <SignInProvider signIn={signIn}>
-          <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+          <App screens={screens} />
         </SignInProvider>
       </SignUpProvider>
     </BackendProvider>,
@@ -84,8 +85,7 @@ function manualReview(addresses: string[], step: "relays" | "inboxRelays" = "rel
     endpoint,
     role: inbox ? ("inbox" as const) : ("unmarked" as const),
   }));
-  return {
-    ...fakeOnboardingProposal(step, revision),
+  return fakeOnboardingProposal(step, revision, {
     relayRepair: {
       mode: "manualReview",
       originalEventId: "event",
@@ -102,7 +102,7 @@ function manualReview(addresses: string[], step: "relays" | "inboxRelays" = "rel
         removalReason: "none" as const,
       })),
     },
-  };
+  });
 }
 
 const editable = { actions: ["editRelays", "cancelOnboarding"] as OnboardingSnapshot["steps"][number]["actions"] };
@@ -153,8 +153,7 @@ describe("a suggestion", () => {
         "inboxRelays",
         { actions: ["approveRepair", "cancelRepair"] },
         {
-          proposal: {
-            ...fakeOnboardingProposal("inboxRelays", "1"),
+          proposal: fakeOnboardingProposal("inboxRelays", "1", {
             relayRepair: {
               mode: "removalOnly",
               originalEventId: "event",
@@ -167,7 +166,7 @@ describe("a suggestion", () => {
                 { ...kept, ...change, beforeIndex: 1, disposition: "retained", afterIndex: 0, removalReason: "none" },
               ],
             },
-          },
+          }),
         },
       ),
     );
@@ -242,7 +241,7 @@ describe("the editor", () => {
     fireEvent.click(screen.getByTestId("draft-relay"));
     enter("relay-url", "wss://b.example");
     fireEvent.keyDown(screen.getByTestId("relay-url"), { key: "Enter" });
-    expect(rows()).toEqual(["b.examplewss://b.example"]);
+    await waitFor(() => expect(rows()).toEqual(["b.examplewss://b.example"]));
     screen.getByTestId("draft-relay").focus();
     fireEvent.click(screen.getByTestId("draft-relay"));
     await press("relay-remove");
@@ -449,7 +448,8 @@ describe("a search on another relay", () => {
     await review(notFound);
     await press("relay-discovery");
     enter("discovery-url", "wss://mine.example");
-    const [subscription] = backend.openSubscriptions();
+    // The setup's, the newest: the sign-up's is open from the start.
+    const subscription = backend.openSubscriptions().at(-1);
     act(() => backend.failSubscription(subscription?.subId ?? "", { code: "StorageBusy", details: "" }));
     expect(screen.queryByTestId("search-relay")).toBeNull();
     await press("setup-retry");

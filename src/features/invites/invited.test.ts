@@ -36,7 +36,7 @@ describe("joining by an invite", () => {
     const { joining, asked } = commands({ status: "ok", data: group });
     expect(await joinByInvite(joining, scope, invite)).toBe(group);
     expect(asked).toEqual([
-      ["start", "7", invite.npub, expect.any(Number)],
+      ["start", "7", invite.npub, null],
       ["token", "7", group, invite.token],
     ]);
     expect(invitedChats.get(scope.accountIdHex, group)).toEqual({ inviterAccountIdHex: inviter?.accountIdHex });

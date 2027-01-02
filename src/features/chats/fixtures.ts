@@ -2,6 +2,7 @@
 // Chats for the tests of the list: the design's people (m-chats), and as many more as a test needs.
 import type { AvatarAsset, ChatListMessagePreview, ChatListRow, PresentedChatRow } from "../../backend/backend";
 import { type FakeChat, presented, seedChats } from "../../backend/fake/chats";
+import type { RowNames } from "../../backend/fake/saying";
 
 type Message = Partial<ChatListMessagePreview>;
 
@@ -97,7 +98,9 @@ export function withPictures(chats: FakeChat[]): FakeChat[] {
   });
 }
 
-export const shownChat =(seed: ChatSeed, number = 1) => presented(fakeChat(seed, number));
+/** As a window shows it to the account `names` has, which calls people as it says. */
+export const shownChat = (seed: ChatSeed, number = 1, names?: RowNames) =>
+  presented(fakeChat(seed, number), undefined, false, names);
 
 const unread = (count: number): Partial<ChatListRow> => ({ unreadCount: count, hasUnread: true });
 const DAY = 24 * 60 * 60_000;

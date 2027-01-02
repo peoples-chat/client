@@ -28,10 +28,18 @@ there: one that is not the current one is `MessageDraftRevisionConflict`.
 
 | Command | What it does |
 | --- | --- |
-| `mediaUploadLimits()` | The sizes and counts, to refuse a file before it is read |
+| `mediaUploadLimits()` | The sizes and counts. The composer refuses a file before it is read by them (below); no caller in the app |
+| `addComposerAttachments(scopeId, groupIdHex, files, inline, replacing)` | The composer takes files by name, type and size, before they are read: a tile's id for each it took, null for each it refused (`rejections` in its state). `inline`: they come as bytes from the web view |
+| `stageComposerAttachment(scopeId, groupIdHex, id, source, quality)` | The file of a tile, into the draft as `stageDraftAttachment` adds one; sound in place of the text and the earlier sound. The tile shows how far it is |
+| `reserveComposerAttachments(scopeId, groupIdHex, kinds)` | Tiles for what the Mac's picker still copies (#1078); `addComposerAttachments` takes their place |
+| `removeComposerAttachment(scopeId, groupIdHex, id)` | Takes an attachment out of the draft, cancels one on its way in, or takes a tile of the picker away |
+| `dismissComposerRejection(scopeId, groupIdHex, id)` | A refusal the user has read |
+| `beginComposerVoiceHold(scopeId, groupIdHex)` | A hold on the microphone began: what the composer has now decides whether its recording is sent at once |
+| `addComposerVoiceNote(scopeId, groupIdHex, recording, sendsWhenReady, editing, quality)` | A recording into the draft as its voice note, in place of the text and of an earlier sound: `added` with its id and whether to send it now, `limitReached`, `refused` or `cancelled`. `recording` is `{ source, mediaType, durationSeconds, levels }`: the levels the recorder measured each 40 ms, of which the core keeps the loudest of each of 36 parts as the waveform (`waveform::from_levels`) |
+| `voiceBitsPerSecond()` | What a voice note is recorded at, by the saved `sendQuality`: 64 kbit/s at Standard, 96 at High (`api/settings.rs`) |
 | `stageDraftAttachment(scopeId, revision, request, transferId)` | Makes an attachment ready and adds it to the draft, after its others: `staged` with the new draft, `refused`, or `cancelled` |
 | `uploadDraftAttachments(scopeId, revision, attachmentIds, transferId)` | Uploads the draft's attachments in this order: `uploaded` with `uploadId`, `refused`, or `cancelled` |
-| `sendMessageDraftWithUploads(scopeId, revision, uploadId, clientToken)` | Sends the draft with them and clears it, as `sendMessageDraftWithClientToken` |
+| `sendMessageDraftWithUploads(scopeId, revision, uploadId, clientToken)` | Sends the draft with them and clears it |
 | `releaseDraftUpload(scopeId, uploadId)` | Forgets an upload |
 | `draftTransferProgress(scopeId, transferId)` | `{ processedBytes, fraction }`, or null when nothing of that name is under way |
 | `cancelDraftTransfer(scopeId, transferId)` | Cancels a copy or an upload |
@@ -49,13 +57,12 @@ Adding, uploading and sending are what the user asks for, and bring a suspended 
 - The references an upload makes hold the attachments' keys: they stay in Rust, under `uploadId`, until it is released or the
   account's scope ends. The last 32 are kept. The same send with the same token answers as the first time while the upload is
   kept.
-- `uploadDraftAttachments` uploads only. A draft with attachments is sent with `sendMessageDraftWithUploads`;
-  `sendMessageDraftWithClientToken` refuses it (`InvalidMessageDraft`). An upload of another chat or one that is not known
+- `uploadDraftAttachments` uploads only. A draft with attachments is sent with `sendMessageDraftWithUploads`. An upload of another chat or one that is not known
   is `InvalidMessageDraft`. What MDK says about the media is `InvalidMediaReference`, as in White Noise.
 - Removing an attachment is a save of the draft with `{ type: "removed", id }` ([messages.md](messages.md)).
 
-`uploads.ts` has `stageAttachment(...)`, which answers a `Transfer` with `done`, `cancel()` and progress every 250 ms.
-`bytesSource(blob)` makes bytes of a paste, a drop or a recording. `attachmentRefusalText(refusal)`
+The page calls none of the draft's commands above any more: the core's composer does, and asks for a copy's progress every
+250 ms. `uploads.ts` has `bytesSource(blob)`, which makes bytes of a paste, a drop or a recording. `attachmentRefusalText(refusal)`
 (`src/i18n/attachmentRefusal.ts`) gives White Noise's sentence. The composer no longer uploads and sends a draft itself: it
 sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWithUploads` stay, with no caller in the app.
 
@@ -66,20 +73,33 @@ sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWi
 | Command | What it does |
 | --- | --- |
 | `sendDraftMedia(scopeId, revision, attachmentIds, outgoingId, clientToken)` | Copies the draft's attachments (MDK's `open_message_draft_attachment_handoff`, moved into `<outgoingId>/<place>`), writes the message down beside them, takes them, the text and the answer out of the draft, and sends it there. Answers at once `{ outgoing, draft }` |
+| `sendOutgoingText(scopeId, groupIdHex, text, replyToMessageIdHex, outgoingId, clientToken)` | Writes a text down and sends it there, as an answer when `replyToMessageIdHex` names a message. Answers at once with it |
 | `outgoingMedia(scopeId, groupIdHex)` | The chat's messages on their way: `sending`, `failed { error }` (null: the app quit while it was sent) and the last 32 `sent`, in the order they were sent |
 | `retryOutgoingMedia(scopeId, outgoingId, clientToken)` | Sends a failed one again from its copies, with a new token. Null when there is no failed one |
 | `discardOutgoingMedia(scopeId, outgoingId)` | Removes a failed one and its copies. False when there is none |
 | `readOutgoingMedia(scopeId, outgoingId, index, offset, limit)` | Up to 1 MiB of a copy as base64, for its picture in the conversation |
 
 - `outgoingMediaChanged { accountIdHex, groupIdHex, id }` says that one was sent, failed or is sent again.
+- A text is a message without attachments: nothing is uploaded, and it is admitted with `submit_tagged_text`, or
+  `submit_tagged_reply` for an answer, in the same order, so a text sent after a photo waits for the photo. A blank one is
+  `InvalidMessageDraft`; one longer than `limits.messageLengthMaximum` (8 000) characters, as a reader counts them, is
+  `MessageTooLong { maximum }`: it is never shortened. A chat has at most 200 still being sent
+  (`GroupSendQueueFull`); failed and sent ones do not count.
 - The upload is `upload_media_files_with_client_token` (upload only), and the message is admitted with
   `submit_media_attachments` in the chat's order of sends (`SendOrder`). A chat's messages go one after the other, in the
   order of their Sends; other chats do not wait. `draftTransferProgress(scopeId, outgoingId)` says how far its upload is.
+- An open window has the chat's messages on their way as rows of the account's at its end (`conversation/outgoing.rs`), from
+  the Send until MDK's row with the same token is there: a row is `outgoing:<outgoingId>`, its `outgoing` has the
+  attachments, whether they are still being copied out of the draft (`handingOver`) and how far the upload is, in
+  thousandths. The window reads that every 250 ms while one is uploaded. A window that is not at the end has none of them.
 - A failure that MDK admitted all the same (`local_send_status`) counts as sent, as White Noise's `recoverSubmission`.
 - Sent, the copies go. Failed, they stay until Retry or Delete. They also stay when the window is closed to the tray: the
   back end goes on. **When the app quits mid-upload**, the upload is lost (MDK keeps no half upload); when the app opens again
-  the message is there as failed, with Retry, unless MDK admitted it before the quit: then it is sent and its copies go. The
+  the message is there as failed, with Retry, unless MDK admitted it before the quit. A text is kept the same way: then it is sent and its copies go. The
   scope's end (another account, signing out) stops the upload the same way.
+- The composer sends every text this way, with or without an answer, and also what another feature made; it no longer keeps
+  messages of its own while they are on their way. A text the core refuses at Send comes back into the composer when
+  nothing was typed since, with the reason.
 - A voice note's length and waveform are not sent this way: MDK's file upload has no field for them, as in White Noise's own
   upload without a draft (`uploadFilesWithClientToken`). Neither is shown in a bubble here.
 
@@ -182,5 +202,5 @@ has no `dim`.
 `readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A picked file
 has 48 000 bytes, and only a handle the fake picker or open panel gave is taken. A copy takes one step and an upload four, of
 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and cancelling can be seen. A send adds the message with its attachments,
-which count as kept here. Its open panel (`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or
+which count as kept here, and an open window of its chat has it at its end, with each step of its upload. Its open panel (`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or
 a PDF and keeps each opening; without it the fake is a plain browser, whose + has the web view's file field.

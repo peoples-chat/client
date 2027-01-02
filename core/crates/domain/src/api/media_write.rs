@@ -12,15 +12,16 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use specta::Type;
 
-use super::messages::for_user;
+use super::messages::{composer_of, for_user};
 use crate::{
     Core,
     conversation::SelectedMessageDraft,
+    ids::{group_id_from_hex, optional_message_id_hex},
     ipc::redact,
     media::write::{
         chosen::allowed_extensions,
         flow, limits,
-        outbox::{MdkCourier, Outbox, OutgoingMediaChanged, send_draft},
+        outbox::{MdkCourier, Outbox, OutgoingMediaChanged, send_draft, text_manifest},
         prepare::StagingDirectory,
     },
     ports::{CoreEvent, OpenPanel},
@@ -28,13 +29,18 @@ use crate::{
     scope::AccountScope,
 };
 pub use crate::{
+    conversation::composer::keeper::voice::{VoiceOutcome, VoiceRecording},
     error::CommandError,
     ipc::U64Text,
     media::write::{
         DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits,
         TransferProgress,
+        admission::AttachmentCandidate,
         chosen::{ChooseOutcome, ChooserKind},
+        kinds::MediaAttachmentKind,
         outbox::OutgoingMedia,
+        prepare::AttachmentSource,
+        quality::MediaQuality,
     },
     messages::LocalSendAcceptance,
     subscriptions::OpenError,
@@ -66,7 +72,7 @@ crate::api! { $ media_write as media_write_api;
     async fn upload_draft_attachments(core, scope_id: U64Text, revision: U64Text, attachment_ids: Vec<String>,
         transfer_id: String) -> Result<DraftAttachmentUpload, OpenError>;
 
-    /// Sends the draft with its uploaded attachments and clears it, as `sendMessageDraftWithClientToken` does without them.
+    /// Sends the draft with its uploaded attachments and clears it, as `sendOutgoingText` sends a text without them.
     async fn send_message_draft_with_uploads(core, scope_id: U64Text, revision: U64Text, upload_id: U64Text,
         client_token: String) -> Result<LocalSendAcceptance, OpenError>;
 
@@ -94,7 +100,52 @@ crate::api! { $ media_write as media_write_api;
     async fn send_draft_media(core, scope_id: U64Text, revision: U64Text, attachment_ids: Vec<String>,
         outgoing_id: String, client_token: String) -> Result<SentDraftMedia, OpenError>;
 
-    /// The chat's media messages on their way: sending, failed, and those just sent, in the order they were sent in.
+    /// Sends a text behind the screen, as `sendDraftMedia` sends attachments: it is in the account's outbox from now on and
+    /// admitted there, after the chat's messages before it, as an answer to `replyToMessageIdHex` when that is given. The
+    /// text is as it is sent, with the keys of who is mentioned. Answers at once with the message (`outgoingId`, a name of the
+    /// front end's). `MessageTooLong` when it is longer than `limits` allows, `GroupSendQueueFull` when the chat has as many
+    /// messages on their way as it may: nothing is sent then. `outgoingMediaChanged` tells when it was sent or failed.
+    async fn send_outgoing_text(core, scope_id: U64Text, group_id_hex: String, text: String,
+        reply_to_message_id_hex: Option<String>, outgoing_id: String, client_token: String)
+        -> Result<OutgoingMedia, OpenError>;
+
+    /// Files for a composer's draft, before they are read (`conversation/composer/attach.rs`): each answer is the tile to
+    /// bring its file by (`stageComposerAttachment`), or none when it was not taken. What does not fit is refused at once
+    /// with its reason (the state's `rejections`, which those of earlier files leave), and new sound takes the place of the
+    /// text. `inline`: the files come as bytes from the web view. `replacing`: the tiles `reserveComposerAttachments` gave
+    /// them, in the same order; a file whose tile was taken out meanwhile is not taken.
+    fn add_composer_attachments(core, scope_id: U64Text, group_id_hex: String, files: Vec<AttachmentCandidate>,
+        inline: bool, replacing: Vec<String>) -> Result<Vec<Option<String>>, OpenError>;
+
+    /// The file of a tile `addComposerAttachments` gave, into the draft after what it has, as `stageDraftAttachment` adds
+    /// one; sound in place of the draft's earlier sound and text. The tile shows how far the copy is, and goes when it ends;
+    /// a refusal stays in `rejections`. Answers when it ended. A tile taken out meanwhile adds nothing.
+    async fn stage_composer_attachment(core, scope_id: U64Text, group_id_hex: String, id: String,
+        source: AttachmentSource, quality: MediaQuality) -> Result<(), OpenError>;
+
+    /// Tiles for what the Mac's picker is still copying (#1078), of these kinds, in this order: their ids, for
+    /// `addComposerAttachments` when the files come, or `removeComposerAttachment`.
+    fn reserve_composer_attachments(core, scope_id: U64Text, group_id_hex: String, kinds: Vec<MediaAttachmentKind>)
+        -> Result<Vec<String>, OpenError>;
+
+    /// Takes an attachment out of a composer's draft. One on its way in is cancelled, and a tile of the picker goes.
+    async fn remove_composer_attachment(core, scope_id: U64Text, group_id_hex: String, id: String)
+        -> Result<(), OpenError>;
+
+    /// A refusal of a file the user has read.
+    fn dismiss_composer_rejection(core, scope_id: U64Text, group_id_hex: String, id: String) -> Result<(), OpenError>;
+
+    /// A hold on the microphone began (`conversation/composer/voice.rs`): what the composer has now decides whether the
+    /// recording it ends is sent at once.
+    fn begin_composer_voice_hold(core, scope_id: U64Text, group_id_hex: String) -> Result<(), OpenError>;
+
+    /// A recording into a composer's draft as its voice note, in place of the text and of an earlier sound. `sendsWhenReady`:
+    /// the hold ended it; the answer says to send it when nothing else changed the composer since the hold began and no
+    /// message is being edited (`editing`). Refused when the message has as many attachments as it may.
+    async fn add_composer_voice_note(core, scope_id: U64Text, group_id_hex: String, recording: VoiceRecording,
+        sends_when_ready: bool, editing: bool, quality: MediaQuality) -> Result<VoiceOutcome, OpenError>;
+
+    /// The chat's messages on their way: sending, failed, and those just sent, in the order they were sent in.
     async fn outgoing_media(core, scope_id: U64Text, group_id_hex: String) -> Result<Vec<OutgoingMedia>, OpenError>;
 
     /// Sends a failed message again from its kept attachments, with a new `clientToken`. Null when there is no failed message
@@ -283,6 +334,35 @@ pub async fn send_draft_media(
     Ok(SentDraftMedia { outgoing, draft })
 }
 
+pub async fn send_outgoing_text(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    text: String,
+    reply_to_message_id_hex: Option<String>,
+    outgoing_id: String,
+    client_token: String,
+) -> Result<OutgoingMedia, OpenError> {
+    group_id_from_hex(&group_id_hex)?;
+    let reply_to = optional_message_id_hex(reply_to_message_id_hex)?;
+    token_fits(&client_token)?;
+    let sent_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let manifest = text_manifest(
+        outgoing_id,
+        group_id_hex,
+        client_token,
+        text,
+        reply_to,
+        sent_at,
+    )?;
+    let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
+    let open = OpenRuntime::clone(&lease);
+    drop(lease);
+    Ok(outbox_of(core, &scope, &open).add(manifest)?)
+}
+
 pub async fn outgoing_media(
     core: &Core,
     scope_id: U64Text,
@@ -373,7 +453,7 @@ fn folder_in(folder: Option<&std::path::Path>, name: &str) -> std::path::PathBuf
 }
 
 /// The account's outbox, opened at its first use with what an earlier run of the app left there.
-fn outbox_of(
+pub(super) fn outbox_of(
     core: &Core,
     scope: &Arc<AccountScope>,
     open: &OpenRuntime,
@@ -393,6 +473,87 @@ fn outbox_of(
         || folder_in(core.device_folder(), OUTBOX_DIRECTORY).join(&account_id_hex),
         notify,
     )
+}
+
+pub fn add_composer_attachments(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    files: Vec<AttachmentCandidate>,
+    inline: bool,
+    replacing: Vec<String>,
+) -> Result<Vec<Option<String>>, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    Ok(composer.add(&files, inline, &replacing))
+}
+
+pub async fn stage_composer_attachment(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+    source: AttachmentSource,
+    quality: MediaQuality,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.stage(&id, source, quality).await;
+    Ok(())
+}
+
+pub fn reserve_composer_attachments(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    kinds: Vec<MediaAttachmentKind>,
+) -> Result<Vec<String>, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    Ok(composer.reserve(&kinds))
+}
+
+pub async fn remove_composer_attachment(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.remove_attachment(&id).await
+}
+
+pub fn dismiss_composer_rejection(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    id: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.dismiss(&id);
+    Ok(())
+}
+
+pub fn begin_composer_voice_hold(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<(), OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer.hold_began();
+    Ok(())
+}
+
+pub async fn add_composer_voice_note(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    recording: VoiceRecording,
+    sends_when_ready: bool,
+    editing: bool,
+    quality: MediaQuality,
+) -> Result<VoiceOutcome, OpenError> {
+    let (composer, _) = composer_of(core, scope_id, &group_id_hex)?;
+    composer
+        .add_voice(recording, sends_when_ready, editing, quality)
+        .await
 }
 
 #[cfg(test)]

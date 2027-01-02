@@ -23,6 +23,8 @@ specta = { workspace = true, optional = true }
 nostr = { workspace = true }
 # What a reader sees as one character (src/preview_text.rs).
 unicode-segmentation = "1.13"
+# Unicode's emoji properties, for whether a text is one emoji (src/emoji.rs).
+unicode-properties = { version = "0.1", default-features = false, features = ["emoji"] }
 url = "2.5"
 
 [dev-dependencies]

@@ -3,8 +3,14 @@
 //! Emoji sets and installed custom emoji. Every command names the scope it is for, as those in messages.rs do. See
 //! docs/stickers.md.
 
+use std::time::Duration;
+
 use super::messages::for_user;
-use crate::Core;
+use crate::{
+    Core,
+    emoji::library::{self as library, names_author},
+    scope::AccountScope,
+};
 pub use crate::{
     emoji::{
         EmojiSet, EmojiSetAsset, EmojiSetInstallProgress, EmojiSetInstallResult,
@@ -23,8 +29,11 @@ crate::api! { $ emoji as emoji_api;
     /// A set this device knows, by its coordinate or `naddr`.
     async fn emoji_set(core, scope_id: U64Text, coordinate: String) -> Result<Option<EmojiSet>, OpenError>;
 
-    /// Reads the 60 latest sets from relays, or those of the author `search` names. Text only, no picture.
-    async fn sync_emoji_sets(core, scope_id: U64Text, search: Option<String>) -> Result<EmojiSetSyncResult, OpenError>;
+    /// Reads from relays the sets of the author `search` names, when it is a whole `npub` or hex key; else the 60 latest,
+    /// once a session or again when `force`d. Who asks while they are read waits for it. Text only, no picture. None when
+    /// nothing was read.
+    async fn sync_emoji_sets(core, scope_id: U64Text, search: String, force: bool)
+        -> Result<Option<EmojiSetSyncResult>, OpenError>;
 
     /// Reads a set from relays, by its coordinate or `naddr`. Text only, no picture.
     async fn fetch_emoji_set(core, scope_id: U64Text, input: String) -> Result<EmojiSet, OpenError>;
@@ -33,17 +42,14 @@ crate::api! { $ emoji as emoji_api;
     async fn user_emoji_list(core, scope_id: U64Text) -> Result<UserEmojiList, OpenError>;
 
     /// Downloads and stores every emoji of the version the user was shown. Their hosts see the user's address, so only after the
-    /// user asked to install. `EmojiSetChanged` when another version is known now. `installId` is a name of this install's own,
-    /// for its progress and to cancel it: it is `EmojiSetInstallCancelled` then, and what was installed before stays.
-    async fn install_emoji_set(core, scope_id: U64Text, install_id: String, coordinate: String,
-        expected_event_id_hex: String) -> Result<EmojiSetInstallResult, OpenError>;
+    /// user asked to install. `EmojiSetChanged` when another version is known now. The library says how far it is while it
+    /// runs; a second install of the set meanwhile is `Runtime`. Cancelled, it is `EmojiSetInstallCancelled`, and what was
+    /// installed before stays.
+    async fn install_emoji_set(core, scope_id: U64Text, coordinate: String, expected_event_id_hex: String)
+        -> Result<EmojiSetInstallResult, OpenError>;
 
-    /// How far an install is. None when it is not under way.
-    async fn emoji_set_install_progress(core, scope_id: U64Text, install_id: String)
-        -> Result<Option<EmojiSetInstallProgress>, OpenError>;
-
-    /// Cancels an install. One that is not under way is no error, and one that is storing already succeeds.
-    async fn cancel_emoji_set_install(core, scope_id: U64Text, install_id: String) -> Result<(), OpenError>;
+    /// Cancels the install of a set. One that is not under way is no error, and one that is storing already succeeds.
+    async fn cancel_emoji_set_install(core, scope_id: U64Text, coordinate: String) -> Result<(), OpenError>;
 
     /// Removes an installed set and its pictures. Whether it was installed.
     async fn uninstall_emoji_set(core, scope_id: U64Text, coordinate: String) -> Result<bool, OpenError>;
@@ -56,9 +62,6 @@ crate::api! { $ emoji as emoji_api;
     /// The same for the set's cover. `EmojiSetNotFound` when it has none.
     async fn fetch_emoji_set_cover(core, scope_id: U64Text, coordinate: String, expected_event_id_hex: String)
         -> Result<EmojiSetAsset, OpenError>;
-
-    /// Every installed emoji, for a picker.
-    async fn installed_custom_emoji(core, scope_id: U64Text) -> Result<Vec<InstalledCustomEmoji>, OpenError>;
 
     /// Reads and checks the stored picture of an installed emoji, for the web view. Never the network.
     async fn read_installed_custom_emoji(core, scope_id: U64Text, coordinate: String, shortcode: String)
@@ -95,15 +98,47 @@ pub async fn emoji_set(
     Ok(set.map(Into::into))
 }
 
+/// How often the library says how far an install is: MDK counts, and tells nobody.
+const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+
+/// Reads the installed sets and emoji into the account's library, when something asked for it. A failure keeps what it
+/// has.
+pub(super) async fn reread_sets(core: &Core, scope: &AccountScope) {
+    let Some(library) = scope.library().get() else {
+        return;
+    };
+    let Ok(lease) = core.runtime().lease() else {
+        return;
+    };
+    let account = &scope.account().account_ref;
+    let sets = lease.app.emoji_sets(account, true, None, None).await;
+    let emoji = lease.app.installed_custom_emoji(account).await;
+    if let (Ok(sets), Ok(emoji)) = (sets, emoji) {
+        let sets = sets.into_iter().map(Into::into).collect();
+        library.set_sets(sets, emoji.into_iter().map(Into::into).collect());
+    }
+}
+
 pub async fn sync_emoji_sets(
     core: &Core,
     scope_id: U64Text,
-    search: Option<String>,
-) -> Result<EmojiSetSyncResult, OpenError> {
+    search: String,
+    force: bool,
+) -> Result<Option<EmojiSetSyncResult>, OpenError> {
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
     let account = &scope.account().account_ref;
-    let synced = lease.app.sync_emoji_sets(account, search.as_deref());
-    Ok(synced.await?.into())
+    if names_author(&search) {
+        let synced = lease.app.sync_emoji_sets(account, Some(search.trim()));
+        return Ok(Some(synced.await?.into()));
+    }
+    let library = library::service(&scope, core.attachments());
+    let read = async { Ok::<_, OpenError>(lease.app.sync_emoji_sets(account, None).await?) };
+    let synced = library.sync_sets(force, read).await?;
+    drop(lease);
+    if synced.is_some() {
+        reread_sets(core, &scope).await;
+    }
+    Ok(synced.map(Into::into))
 }
 
 pub async fn fetch_emoji_set(
@@ -125,46 +160,47 @@ pub async fn user_emoji_list(core: &Core, scope_id: U64Text) -> Result<UserEmoji
 pub async fn install_emoji_set(
     core: &Core,
     scope_id: U64Text,
-    install_id: String,
     coordinate: String,
     expected_event_id_hex: String,
 ) -> Result<EmojiSetInstallResult, OpenError> {
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
-    let install = scope.emoji_installs().start(install_id)?;
+    let install = scope.emoji_installs().start(coordinate.clone())?;
     let control = install.control.clone();
     let cancellation = scope.add_cancellation(move || control.cancel());
     // An install can take long, and MDK ends it by itself when the runtime closes: it does not keep suspension waiting.
     let app = lease.app.clone();
     drop(lease);
-    let installed = app
-        .install_emoji_set(
-            &scope.account().account_ref,
-            &coordinate,
-            &expected_event_id_hex,
-            &install.control,
-        )
-        .await;
+    let library = library::service(&scope, core.attachments());
+    let installing = app.install_emoji_set(
+        &scope.account().account_ref,
+        &coordinate,
+        &expected_event_id_hex,
+        &install.control,
+    );
+    tokio::pin!(installing);
+    let mut ticks = tokio::time::interval(PROGRESS_EVERY);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let installed = loop {
+        tokio::select! {
+            installed = &mut installing => break installed,
+            _ = ticks.tick() => library.install_progress(&coordinate, install.control.progress().into()),
+        }
+    };
     scope.release_cancellation(cancellation);
+    if installed.is_ok() {
+        reread_sets(core, &scope).await;
+    }
+    library.install_ended(&coordinate);
     Ok(installed?.into())
-}
-
-pub async fn emoji_set_install_progress(
-    core: &Core,
-    scope_id: U64Text,
-    install_id: String,
-) -> Result<Option<EmojiSetInstallProgress>, OpenError> {
-    let scope = core.session().scope(scope_id.into())?;
-    let control = scope.emoji_installs().get(&install_id);
-    Ok(control.map(|control| control.progress().into()))
 }
 
 pub async fn cancel_emoji_set_install(
     core: &Core,
     scope_id: U64Text,
-    install_id: String,
+    coordinate: String,
 ) -> Result<(), OpenError> {
     let scope = core.session().scope(scope_id.into())?;
-    if let Some(control) = scope.emoji_installs().get(&install_id) {
+    if let Some(control) = scope.emoji_installs().get(&coordinate) {
         control.cancel();
     }
     Ok(())
@@ -177,7 +213,10 @@ pub async fn uninstall_emoji_set(
 ) -> Result<bool, OpenError> {
     let (lease, scope) = for_user(core.runtime(), core.session(), scope_id).await?;
     let account = &scope.account().account_ref;
-    Ok(lease.app.uninstall_emoji_set(account, &coordinate).await?)
+    let removed = lease.app.uninstall_emoji_set(account, &coordinate).await?;
+    drop(lease);
+    reread_sets(core, &scope).await;
+    Ok(removed)
 }
 
 pub async fn fetch_emoji_set_asset(
@@ -227,17 +266,6 @@ pub async fn fetch_emoji_set_cover(
         frames: cover.frames,
         picture_id: scope.pictures().hold(cover.sha256, cover.mime, cover.bytes),
     })
-}
-
-pub async fn installed_custom_emoji(
-    core: &Core,
-    scope_id: U64Text,
-) -> Result<Vec<InstalledCustomEmoji>, OpenError> {
-    let lease = core.runtime().lease()?;
-    let scope = core.session().scope(scope_id.into())?;
-    let account = &scope.account().account_ref;
-    let emoji = lease.app.installed_custom_emoji(account).await?;
-    Ok(emoji.into_iter().map(Into::into).collect())
 }
 
 pub async fn read_installed_custom_emoji(

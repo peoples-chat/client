@@ -2,55 +2,19 @@
 // Translated from White Noise, in whitenoise-mac/whitenoise-mac/: Features/Conversation/PollPresentation.swift,
 // Views/PollMessageViews.swift (PollOptionVisualState, PollFooter) and Views/ComposerAttachmentMenu.swift (pollsAvailable)
 // What a poll shows and takes, without a screen.
-import type { PollProjection, PollType, TimelineMessageRecord } from "../../backend/backend";
-import type { Translate } from "../../i18n";
-import { isLocalRow } from "../conversation/composer/optimistic";
-import { deliveryState } from "../conversation/messages/rules";
+import { commandErrorOf, type PollIssue, type PollProjection, type PollType, type TimelineMessageRecord } from "../../backend/backend";
+import type { MessageKey, Translate } from "../../i18n";
 import { messageBody } from "../conversation/messages/sanitize";
-
-/** MDK says whether it is open when it reads the row. One on the screen still closes at its deadline. */
-export function isOpen({ open, endsAt }: PollProjection, nowMs: number): boolean {
-  return open && (endsAt === null || nowMs / 1000 <= endsAt);
-}
-
-/** How long until a poll on the screen closes; null when it does not. */
-export function closesIn(poll: PollProjection, nowMs: number): number | null {
-  return poll.endsAt !== null && isOpen(poll, nowMs) ? Math.max(0, (poll.endsAt + 1) * 1000 - nowMs) : null;
-}
-
-/**
- * The selection that pressing an option makes; null when it changes nothing. MDK v0.19.0 takes no empty one, so a vote can be
- * changed and not taken back.
- */
-export function toggledSelection(
-  current: readonly string[],
-  optionId: string,
-  { pollType, options }: Pick<PollProjection, "pollType" | "options">,
-): string[] | null {
-  const order = options.map(({ id }) => id);
-  if (!order.includes(optionId)) return null;
-  if (pollType === "singleChoice") return current.length === 1 && current[0] === optionId ? null : [optionId];
-  const selected = new Set(current);
-  if (!selected.delete(optionId)) selected.add(optionId);
-  const next = order.filter((id) => selected.has(id));
-  return next.length > 0 ? next : null;
-}
-
-export const sameSelection = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 
 /** The share of the voters who chose an option. */
 export const fraction = (votes: number, participants: number) => (participants > 0 ? Math.min(1, votes / participants) : 0);
 
-/** What an option shows: what MDK counted, and whether a vote on its way changes that. */
-export function optionState(optionId: string, poll: PollProjection, pending: readonly string[] | null, open: boolean) {
+/** What an option shows: what MDK counted, and whether the account's vote on its way (the core's) changes that. */
+export function optionState(optionId: string, poll: PollProjection, open: boolean) {
   const selected = poll.localSelection.includes(optionId);
+  const pending = poll.pendingSelection ?? null;
   return { selected, changing: open && pending !== null && pending.includes(optionId) !== selected };
 }
-
-/** Whether the row got to the group, so that it can be voted in. */
-export const reached = (row: TimelineMessageRecord, own: string | null) =>
-  !row.deleted && !isLocalRow(row.messageIdHex) && !["sending", "failed"].includes(deliveryState(row, own));
 
 /** Nobody who voted is nobody to show. */
 export const offersVotes = (row: TimelineMessageRecord) => !row.deleted && (row.poll?.participants ?? 0) > 0;
@@ -84,12 +48,7 @@ export const dateText = (seconds: number, locale: string) =>
 /** What others wrote, safe to show. */
 export const pollText = (raw: string) => messageBody(raw);
 
-// A new poll
-
-export const minOptions = 2;
-export const maxOptions = 10;
-export const maxQuestionBytes = 1024;
-export const maxOptionBytes = 256;
+// A new poll. The core checks it when it is sent and says what is wrong (`PollRefused`); `limits` has how many options.
 
 export const durations = { none: null, oneHour: 3600, oneDay: 24 * 3600, oneWeek: 7 * 24 * 3600 } as const;
 export type Duration = keyof typeof durations;
@@ -103,57 +62,41 @@ export interface PollDraft {
 
 export const emptyDraft: PollDraft = { question: "", options: ["", ""], multiple: false, duration: "none" };
 
-export type DraftIssue = "missing-question" | "question-too-long" | "too-few-options" | "option-too-long" | "duplicate-option";
-
+/** What is sent: the draft as it was written. */
 export interface PollSubmission {
   question: string;
   options: string[];
   pollType: PollType;
-  endsAt: number | null;
+  lastsSeconds: number | null;
 }
 
-export function withOption(draft: PollDraft): PollDraft {
-  return draft.options.length < maxOptions ? { ...draft, options: [...draft.options, ""] } : draft;
+export const submissionOf = ({ question, options, multiple, duration }: PollDraft): PollSubmission => ({
+  question,
+  options: [...options],
+  pollType: multiple ? "multipleChoice" : "singleChoice",
+  lastsSeconds: durations[duration],
+});
+
+/** The words of what the core found wrong, and whether they are about the question or the options. */
+export const issueTexts: Record<Exclude<PollIssue, "tooManyOptions">, { key: MessageKey; question: boolean }> = {
+  missingQuestion: { key: "polls.missing-question", question: true },
+  questionTooLong: { key: "polls.question-too-long", question: true },
+  tooFewOptions: { key: "polls.too-few-options", question: false },
+  optionTooLong: { key: "polls.option-too-long", question: false },
+  duplicateOption: { key: "polls.duplicate-option", question: false },
+};
+
+/** What the core refused a poll for; null for any other failure. More options than the most is never written. */
+export function refusedFor(error: unknown): Exclude<PollIssue, "tooManyOptions"> | null {
+  const failure = commandErrorOf(error);
+  return failure?.code === "PollRefused" && failure.issue !== "tooManyOptions" ? failure.issue : null;
 }
 
-export function withoutOption(draft: PollDraft, index: number): PollDraft {
-  if (draft.options.length <= minOptions) return draft;
+export function withOption(draft: PollDraft, most: number): PollDraft {
+  return draft.options.length < most ? { ...draft, options: [...draft.options, ""] } : draft;
+}
+
+export function withoutOption(draft: PollDraft, index: number, fewest: number): PollDraft {
+  if (draft.options.length <= fewest) return draft;
   return { ...draft, options: draft.options.filter((_, at) => at !== index) };
-}
-
-/** As MDK takes text: no controls, nothing that turns the text around, no space around it. Line breaks become spaces. */
-export function normalized(value: string): string {
-  return value
-    .replace(/[\n-\r\u{85}\u{2028}\u{2029}]/gu, " ")
-    .replace(/[\p{Cc}\u{61c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, "")
-    .replace(/^\p{Zs}+|\p{Zs}+$/gu, "");
-}
-
-const bytes = (text: string) => new TextEncoder().encode(text).length;
-
-/** The same but for capitals and accents. Only the accents of Latin, Greek and Cyrillic: elsewhere marks are vowels. */
-const folded = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u{300}-\u{36f}]/gu, "")
-    .toLowerCase();
-
-/** What MDK would be asked to send, or what is wrong. Options that are left blank do not count. */
-export function validated(draft: PollDraft, nowMs: number): { submission: PollSubmission } | { issue: DraftIssue } {
-  const question = normalized(draft.question);
-  if (question === "") return { issue: "missing-question" };
-  if (bytes(question) > maxQuestionBytes) return { issue: "question-too-long" };
-  const options = draft.options.map(normalized).filter((label) => label !== "");
-  if (options.length < minOptions) return { issue: "too-few-options" };
-  if (options.some((label) => bytes(label) > maxOptionBytes)) return { issue: "option-too-long" };
-  if (new Set(options.map(folded)).size < options.length) return { issue: "duplicate-option" };
-  const seconds = durations[draft.duration];
-  return {
-    submission: {
-      question,
-      options,
-      pollType: draft.multiple ? "multipleChoice" : "singleChoice",
-      endsAt: seconds === null ? null : Math.max(0, Math.floor(nowMs / 1000)) + seconds,
-    },
-  };
 }

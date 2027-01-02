@@ -2,29 +2,21 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (the window: opening,
 // following, its commands) and whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationViewModel.swift (the unread
 // divider, how a jump ends)
-// One open conversation: its window, kept open, and what the reader asks of it.
+// One open conversation: its window, kept open, and what the reader asks of it. The core runs the window's commands one at
+// a time with its newest state, tries again what another state overtook, and opens at the latest messages when the one
+// asked for is gone (conversation/navigation.rs).
 import type {
   Backend,
   ConversationAnchorKind,
   ConversationOpenTarget,
   ConversationPageDirection,
-  ConversationWindowRevision,
   ConversationWindowUpdate,
 } from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { applyConversationUpdate, type ConversationState } from "../../../backend/conversation";
 import { followSubscription } from "../../../backend/subscription";
-import {
-  createPageAdmission,
-  executeCommand,
-  isAfter,
-  needsLatestCommand,
-  runCommand,
-  type CommandResolution,
-  type ViewportIntent,
-  type WindowCommand,
-} from "./intent";
+import type { ViewportIntent } from "./intent";
 
 export interface ConversationWindowState {
   /** The last one that was shown; it stays while the window is opened again. Null until the first. */
@@ -34,7 +26,7 @@ export interface ConversationWindowState {
   intent: ViewportIntent;
   loadingOlder: boolean;
   loadingNewer: boolean;
-  /** A page was asked for and timed out: it may still come, and until then no other one is asked for. */
+  /** A page timed out: it may still come, and until then no other one is asked for. */
   awaitingPage: boolean;
   /** Counts up when a page was refused for what another update changed, so that its edge asks again. */
   pagingRetry: number;
@@ -63,11 +55,8 @@ export interface ConversationWindowOptions {
   messageIdHex?: string | null;
 }
 
-/** How long a stale command waits for the update that overtook it, in milliseconds. */
-const updateWait = 500;
-
-const isMissing = (error: unknown) =>
-  hasCode(error, "ConversationWindowMessageNotRetained", "ConversationWindowInvalidTarget");
+/** How long a jump that landed waits for the window that has the message, in milliseconds. */
+const landingWait = 500;
 
 export function anchorMessage({ anchor, messages }: ConversationState): string | null {
   return (anchor.index === null ? undefined : messages[anchor.index]?.timeline.messageIdHex) ?? null;
@@ -76,6 +65,7 @@ export function anchorMessage({ anchor, messages }: ConversationState): string |
 let lastKey = 0;
 
 export function createConversationWindow({ backend, scopeId, groupIdHex, messageIdHex = null }: ConversationWindowOptions) {
+  const { commands } = backend;
   let state: ConversationWindowState = {
     window: null,
     error: null,
@@ -91,23 +81,16 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
   const listeners = new Set<() => void>();
   /** Run when a window was installed or it ended. */
   const waiters = new Set<() => void>();
-  const admission = createPageAdmission();
   let close: (() => void) | null = null;
   /** Null while no window is open. */
   let subId: string | null = null;
-  /** The next opening is at the latest message: the one asked for is gone. */
-  let targetGone = false;
-  /** Changes with each navigation: what was queued for an earlier one is void. */
-  let navigation = 0;
-  let pendingAnchor: string | null = null;
-  /** The last move to the latest message or to another one was refused. */
-  let navigationFailed = false;
+  /** Counts the reader's moves: a jump that another one followed was superseded. */
+  let moves = 0;
   /**
    * Why a page or the move to the latest message was refused; shown until a page comes or the reader moves on. A jump says
    * itself how it ended.
    */
   let commandFailure: unknown = null;
-  let queue: Promise<unknown> = Promise.resolve();
   /** The chat's read state, made once before the first window opens. */
   let readState: Promise<void> | null = null;
   /** Counts up with each start and its end: an opening that waited for the read state is void after either. */
@@ -118,17 +101,12 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
     for (const listener of [...listeners]) listener();
   }
 
-  function moved() {
-    navigationFailed = false;
-    commandFailure = null;
-  }
-
   function wake() {
     for (const waiter of [...waiters]) waiter();
   }
 
   /** Resolves when `done` holds, or after `limit` milliseconds. */
-  function until(done: () => boolean, limit?: number): Promise<void> {
+  function until(done: () => boolean, limit: number): Promise<void> {
     return new Promise((resolve) => {
       const finish = () => {
         waiters.delete(check);
@@ -138,18 +116,15 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
       const check = () => {
         if (done()) finish();
       };
-      const timer = limit === undefined ? undefined : setTimeout(finish, limit);
+      const timer = setTimeout(finish, limit);
       waiters.add(check);
       check();
     });
   }
 
-  const revision = () => state.window?.revision ?? null;
   const holds = (id: string) => state.window?.messages.some(({ timeline }) => timeline.messageIdHex === id) ?? false;
-  const isPaging = () => admission.isAwaiting();
 
   function openTarget(): ConversationOpenTarget {
-    if (targetGone) return { type: "latest" };
     const id = state.window === null ? messageIdHex : state.intent.type === "history" ? state.intent.messageIdHex : null;
     if (id !== null) return { type: "message", messageIdHex: id };
     return { type: state.window === null ? "automatic" : "latest" };
@@ -158,125 +133,79 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
   function install(update: ConversationWindowUpdate, isSnapshot: boolean) {
     const first = state.window === null;
     const window = applyConversationUpdate(isSnapshot ? null : state.window, update);
-    const change: Partial<ConversationWindowState> = { window, error: null };
+    const change: Partial<ConversationWindowState> = { window, awaitingPage: update.awaitingPage };
     if (first) {
       const at = anchorMessage(window);
       const { firstUnreadMessageIdHex, unreadCount } = window.readState;
       change.openedAt = { kind: window.anchor.kind, messageIdHex: at };
       change.firstUnread = unreadCount > 0 ? firstUnreadMessageIdHex : null;
+      change.openingTargetUnavailable = update.targetGone;
       if (window.anchor.kind === "firstUnread" || window.anchor.kind === "message") {
         change.intent = { type: "history", messageIdHex: at };
       }
+    } else if (isSnapshot && update.targetGone) {
+      // Opened again at the latest: the message the reader was at went away by itself.
+      change.intent = { type: "followingLatest" };
     }
-    const wasAwaiting = isPaging();
-    admission.observe(window.revision);
-    if (wasAwaiting && !isPaging()) commandFailure = null;
+    if (state.awaitingPage && !update.awaitingPage) commandFailure = null;
     change.error = commandFailure;
-    change.awaitingPage = isPaging();
     set(change);
     wake();
   }
 
-  function enqueue(command: WindowCommand): Promise<CommandResolution<ConversationWindowRevision>> {
-    const window = subId;
-    const intended = navigation;
-    const result = queue.then(() => perform(command, window, intended));
-    queue = result;
-    return result;
+  function moved() {
+    moves += 1;
+    commandFailure = null;
+    return moves;
   }
 
-  async function perform(
-    command: WindowCommand,
-    window: string | null,
-    intended: number,
-  ): Promise<CommandResolution<ConversationWindowRevision>> {
-    let attempted: ConversationWindowRevision | null = null;
-    const isOpen = () => window !== null && subId === window;
-    const result = await runCommand<ConversationWindowRevision>({
-      isCurrent() {
-        if (!isOpen() || navigation !== intended) return false;
-        if (command.type === "page") return !isPaging();
-        if (command.type === "anchor") return pendingAnchor === command.messageIdHex && holds(command.messageIdHex);
-        return true;
-      },
-      revision,
-      waitForUpdate: (overtaken) => until(() => !isOpen() || revision() !== overtaken, updateWait),
-      execute(current) {
-        attempted = current;
-        return unwrap(executeCommand(backend.commands, window ?? "", command, current));
-      },
-    });
-    if (!isOpen()) return { type: "superseded" };
-    if (result.type === "applied") {
-      if (command.type !== "anchor") moved();
-      if (command.type === "page" && state.error !== null) set({ error: null });
-      // The answer names the revision; its messages come over the channel.
-      await until(() => !isOpen() || isAfter(revision() ?? result.value, result.value, true));
-      return isOpen() ? result : { type: "superseded" };
-    }
-    if (result.type === "superseded") return result;
-
-    const change: Partial<ConversationWindowState> = {};
-    const { error } = result;
-    // An anchor is only a hint.
-    const overtaken = hasCode(error, "ConversationWindowStale", "ConversationWindowAnchorOutside");
-    // A page that was overtaken is asked for again.
-    if (command.type === "latest" || (command.type === "page" && !overtaken)) {
-      commandFailure = answeredError(error);
-      change.error = commandFailure;
-    }
-    if (result.type === "awaitingProjection") {
-      if (command.type === "page" && attempted) admission.awaitCompletion(attempted, revision());
-      change.awaitingPage = isPaging();
-    } else {
-      if (command.type === "anchor" && pendingAnchor === command.messageIdHex) pendingAnchor = null;
-      if (overtaken) change.pagingRetry = state.pagingRetry + 1;
-      if (command.type === "latest" || command.type === "jump") navigationFailed = true;
-    }
-    set(change);
-    return result;
-  }
-
-  function isFollowingLatest(): boolean {
-    return !needsLatestCommand({
-      hasWindow: state.window !== null,
-      intent: state.intent,
-      hasMoreAfter: state.window?.hasMoreAfter ?? false,
-      pendingAnchor,
-      navigationFailed,
-    });
+  function failed(error: unknown) {
+    commandFailure = answeredError(error);
+    set({ error: commandFailure });
   }
 
   /** The window follows new messages again. */
   async function followLatest(): Promise<void> {
-    if (isFollowingLatest()) return;
+    const window = subId;
+    if (window === null) return;
     moved();
-    navigation += 1;
-    pendingAnchor = null;
     set({ intent: { type: "followingLatest" } });
-    await enqueue({ type: "latest" });
+    try {
+      await unwrap(commands.returnConversationWindowToLatest(window));
+    } catch (error) {
+      if (subId === window) failed(error);
+    }
   }
 
   /** The message the reader looks at; the window stays around it. */
   function setVisibleAnchor(id: string) {
-    if (!state.window || !holds(id)) return;
-    const wasFollowing = state.intent.type === "followingLatest";
-    if (!wasFollowing && pendingAnchor === id) return;
-    navigationFailed = false;
-    pendingAnchor = id;
-    if (state.intent.type !== "history" || state.intent.messageIdHex !== id) {
-      set({ intent: { type: "history", messageIdHex: id } });
-    }
-    if (wasFollowing || id !== anchorMessage(state.window)) void enqueue({ type: "anchor", messageIdHex: id });
+    if (subId === null || !holds(id)) return;
+    if (state.intent.type === "history" && state.intent.messageIdHex === id) return;
+    set({ intent: { type: "history", messageIdHex: id } });
+    void commands.setConversationWindowAnchor(subId, id).catch(() => undefined);
   }
 
-  async function page(direction: ConversationPageDirection): Promise<void> {
+  /** A page on one side, around `visible`, the message the reader sees. */
+  async function page(direction: ConversationPageDirection, visible: string | null): Promise<void> {
     const loading = direction === "older" ? "loadingOlder" : "loadingNewer";
     const more = direction === "older" ? state.window?.hasMoreBefore : state.window?.hasMoreAfter;
-    if (subId === null || !more || state[loading] || isPaging()) return;
+    const window = subId;
+    if (window === null || !more || state[loading] || state.awaitingPage) return;
+    if (visible !== null && holds(visible)) set({ intent: { type: "history", messageIdHex: visible } });
     set({ [loading]: true });
     try {
-      await enqueue({ type: "page", direction });
+      const answer = await unwrap(commands.pageConversationWindow(window, direction, visible));
+      if (subId !== window) return;
+      if (answer === "waiting") set({ awaitingPage: true });
+      else if (answer === "added") {
+        commandFailure = null;
+        if (state.error !== null) set({ error: null });
+      }
+    } catch (error) {
+      if (subId !== window) return;
+      // One that another update overtook is asked for again.
+      if (hasCode(error, "ConversationWindowStale", "ConversationWindowAnchorOutside")) set({ pagingRetry: state.pagingRetry + 1 });
+      else failed(error);
     } finally {
       set({ [loading]: false });
     }
@@ -285,29 +214,14 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
   function open() {
     close = followSubscription<ConversationWindowUpdate>(
       backend,
-      (channel) => backend.commands.openConversationWindow(scopeId, groupIdHex, openTarget(), null, 0, channel),
+      (channel) => commands.openConversationWindow(scopeId, groupIdHex, openTarget(), null, 0, channel),
       {
         onSnapshot(snapshot, id) {
           subId = id;
-          admission.reset();
-          targetGone = false;
-          pendingAnchor = null;
           install(snapshot, true);
         },
         onUpdate: (update) => install(update, false),
-        onError(error) {
-          if (!isMissing(error)) {
-            set({ error: answeredError(error) });
-            return;
-          }
-          // It opens again by itself, and then at the latest message. Only the first opening says so: reopened, the
-          // message the reader was at went away by itself.
-          targetGone = true;
-          set({
-            intent: { type: "followingLatest" },
-            openingTargetUnavailable: state.window === null || state.openingTargetUnavailable,
-          });
-        },
+        onError: (error) => set({ error: answeredError(error) }),
         onScopeClosed: stop,
       },
     );
@@ -340,7 +254,7 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
     start() {
       stop();
       const ticket = ++starts;
-      readState ??= backend.commands.initializeChatReadState(scopeId, groupIdHex).then(
+      readState ??= commands.initializeChatReadState(scopeId, groupIdHex).then(
         () => undefined,
         () => undefined,
       );
@@ -370,11 +284,10 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
     },
 
     holds,
-    isFollowingLatest,
     followLatest,
     setVisibleAnchor,
-    loadOlder: () => page("older"),
-    loadNewer: () => page("newer"),
+    loadOlder: (visible: string | null = null) => page("older", visible),
+    loadNewer: (visible: string | null = null) => page("newer", visible),
 
     /** Where the reader came to rest. */
     reportViewport(atTail: boolean, visible: string | null) {
@@ -385,21 +298,20 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
       }
     },
 
-    /** A queued command outlives what asked for it: a new target needs to retire it, also one that is loaded. */
-    supersedeNavigation() {
-      navigation += 1;
-    },
-
     async jumpTo(id: string): Promise<JumpOutcome> {
-      moved();
-      navigation += 1;
-      pendingAnchor = null;
+      const window = subId;
+      if (window === null) return { type: "superseded" };
+      const move = moved();
       set({ intent: { type: "history", messageIdHex: id } });
-      const result = await enqueue({ type: "jump", messageIdHex: id });
-      if (result.type === "superseded") return result;
-      if (result.type === "applied") return { type: holds(id) ? "landed" : "notFound" };
-      if (isMissing(result.error)) return { type: "notFound" };
-      return { type: "failed", error: result.error };
+      let answer;
+      try {
+        answer = await unwrap(commands.jumpConversationWindowToMessage(window, id));
+      } catch (error) {
+        return move === moves && subId === window ? { type: "failed", error } : { type: "superseded" };
+      }
+      if (answer === "landed") await until(() => holds(id) || subId !== window || move !== moves, landingWait);
+      if (move !== moves || subId !== window || answer === "superseded") return { type: "superseded" };
+      return { type: answer === "landed" && holds(id) ? "landed" : "notFound" };
     },
   };
 }

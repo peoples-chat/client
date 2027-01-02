@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/MessageSemantics.swift, AgentEventPresentation.swift and
-// MessagePreview.swift, and in Conversation/: MessageOwnership.swift, TimelineStore.swift (durableRowStatus,
-// visibleTimelineItem, replyPreview), TimelineItem.swift (showsFooter), ChatSurfacePresentation.swift
-// (SingleEmojiMessagePresentation), UnsupportedEventPresentation.swift and MessageBubble.swift (MessageBodyCollapsePresentation,
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AgentEventPresentation.swift and MessagePreview.swift, and in
+// Conversation/: TimelineStore.swift (visibleTimelineItem, replyPreview), TimelineItem.swift (showsFooter),
+// ChatSurfacePresentation.swift (SingleEmojiMessagePresentation) and MessageBubble.swift (MessageBodyCollapsePresentation,
 // TranscriptMessagePreview)
-// What a message is and what its bubble says, without a screen.
+// What a message's bubble says, without a screen. What the message is, whose it is and how far it got is the core's
+// (`content`, `mine`, `delivery`: core/crates/domain/src/conversation/content.rs).
 import type {
+  AgentOperation,
   ConversationIdentity,
   ConversationMessage,
+  MessageContent,
   TimelineMessageRecord,
   TimelineReplyPreview,
 } from "../../../backend/backend";
@@ -15,8 +17,6 @@ import type { Translate } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import { groupSystemText } from "../../chats/groupSystem";
 import { personName, singleLine } from "../../chats/text";
-import { isRemoteGifText } from "../../media/giphy";
-import { nicknameOf } from "../../profile/nicknames";
 import type { ClusterPosition } from "../timeline/clusters";
 import { publicKeyOf } from "./bech32";
 import { buildMarkdown, type BuildContext, type MentionName, textFields } from "./markdown";
@@ -24,76 +24,9 @@ import { graphemePrefix, maxMessageLength, messageBody, scalarBudget, scalarPref
 
 type Identities = ReadonlyMap<string, ConversationIdentity>;
 
-export type MessageKind =
-  | "chat"
-  | "poll"
-  | "agentActivity"
-  | "agentOperation"
-  | "groupSystem"
-  /** A call signal: the line of a call that is over, or nothing (#997). */
-  | "call"
-  | "unsupported"
-  /** A reaction, deletion or edit: it is in another message. */
-  | "control";
-
-export const kinds = {
-  chat: 9,
-  comment: 1111,
-  poll: 1068,
-  agentActivity: 1201,
-  agentOperation: 1202,
-  groupSystem: 1210,
-  /** Pika's call signal (docs/calls.md). */
-  call: 10,
-};
-
-/**
- * A comment of another app is not a message of a thread. A window has no tags of one, but MDK parses the text of a thread
- * message only.
- */
-export function messageKind({
-  kind,
-  thread,
-  body,
-}: Pick<TimelineMessageRecord, "kind" | "thread" | "body">): MessageKind {
-  switch (kind) {
-    case kinds.chat:
-      return "chat";
-    case kinds.comment:
-      return thread !== null || body.parsed ? "chat" : "unsupported";
-    case kinds.poll:
-      return "poll";
-    case kinds.agentActivity:
-      return "agentActivity";
-    case kinds.agentOperation:
-      return "agentOperation";
-    case kinds.groupSystem:
-      return "groupSystem";
-    case kinds.call:
-      return "call";
-    case 5:
-    case 7:
-    case 1009:
-      return "control";
-    default:
-      return "unsupported";
-  }
-}
-
-/** Also what another device of the account sent, which MDK records as received. */
-export function isMine({ direction, sender }: Pick<TimelineMessageRecord, "direction" | "sender">, own: string | null) {
-  return direction === "sent" || (own !== null && sender.toLowerCase() === own.toLowerCase());
-}
-
-export type DeliveryState = "received" | "sending" | "sent" | "failed";
-
-export function deliveryState(row: TimelineMessageRecord, own: string | null): DeliveryState {
-  const invalidated = row.invalidationStatus !== null;
-  // Another device sent it, so it is not pending here.
-  if (row.direction !== "sent") return isMine(row, own) && !invalidated ? "sent" : "received";
-  if (invalidated) return "failed";
-  return row.sourceMessageIdHex === null && !row.recipientConfirmed ? "sending" : "sent";
-}
+/** A chat message: words, a place, a person or a GIF, with or without attachments or a sticker. */
+export const isText = ({ type }: MessageContent) =>
+  type === "text" || type === "location" || type === "contact" || type === "remoteGif";
 
 /**
  * The user's newest message in what is shown, which says in a word how it went (UI spec U10, decision 56): a text or a poll
@@ -101,28 +34,26 @@ export function deliveryState(row: TimelineMessageRecord, own: string | null): D
  */
 export function newestOwnMessage(
   messages: readonly Pick<ConversationMessage, "timeline">[],
-  own: string | null,
   hasMoreAfter: boolean,
 ): string | null {
   if (hasMoreAfter) return null;
   for (let index = messages.length - 1; index >= 0; index--) {
     const row = messages[index]?.timeline;
     if (!row) continue;
-    const kind = messageKind(row);
-    if ((kind === "chat" || kind === "poll") && !row.deleted && isMine(row, own)) return row.messageIdHex;
+    if ((isText(row.content) || row.content.type === "poll") && !row.deleted && row.mine) return row.messageIdHex;
   }
   return null;
 }
 
 /** The time is below the last message of a run, and below one there is something to say of. */
-export function showsFooter(row: TimelineMessageRecord, state: DeliveryState, { endsCluster }: ClusterPosition): boolean {
-  return (
-    endsCluster || row.deleted || row.edit !== null || row.hasReports || state === "sending" || state === "failed"
-  );
+export function showsFooter(row: TimelineMessageRecord, { endsCluster }: ClusterPosition): boolean {
+  const { delivery } = row;
+  return endsCluster || row.deleted || row.edit !== null || row.hasReports || delivery === "sending" || delivery === "failed";
 }
 
+/** The window's people come named by what the account calls them first. */
 export function nameOf(accountIdHex: string, identities: Identities, t: Translate): string {
-  const name = nicknameOf(accountIdHex) ?? personName(identities.get(accountIdHex)?.displayName);
+  const name = personName(identities.get(accountIdHex)?.displayName);
   // A key is not a name, whoever says so.
   return name === null || /^[0-9a-f]{64}$/i.test(name) ? t("chats.unknown-user") : name;
 }
@@ -131,7 +62,8 @@ export function mentionNames(identities: Identities): MentionName {
   return ({ bech32 }) => {
     const id = publicKeyOf(bech32);
     const identity = id === null ? undefined : identities.get(id);
-    return nicknameOf(id) ?? (identity?.hasCachedProfile ? personName(identity.displayName) : null);
+    // Not a made-up name: one the account gave, or the person's own.
+    return identity && (identity.nickname !== null || identity.hasCachedProfile) ? personName(identity.displayName) : null;
   };
 }
 
@@ -144,8 +76,10 @@ export function systemText(
   const event = timeline.groupSystem;
   if (!event) return null;
   const actor = event.actorAccountIdHex ?? timeline.sender;
-  const known = (id: string | null, name: string | null) =>
-    nicknameOf(id) ?? personName(name) ?? (id === null ? null : (identities.get(id.toLowerCase())?.displayName ?? null));
+  const known = (id: string | null, name: string | null) => {
+    const identity = id === null ? undefined : identities.get(id.toLowerCase());
+    return personName(identity?.nickname) ?? personName(name) ?? identity?.displayName ?? null;
+  };
   return groupSystemText(
     {
       ...event,
@@ -173,9 +107,6 @@ export const systemIcon = (systemType: string): IconName => systemIcons[systemTy
 
 // Agents
 
-/** White Noise reads no more of a structured message. */
-const maxJsonBytes = 64 * 1024;
-
 export interface AgentEvent {
   text: string;
   status: string | null;
@@ -184,91 +115,32 @@ export interface AgentEvent {
   statusInIcon: boolean;
 }
 
-export function agentEvent(row: Pick<TimelineMessageRecord, "kind" | "plaintext">, t: Translate): AgentEvent | null {
-  if (new TextEncoder().encode(row.plaintext).length > maxJsonBytes) return null;
-  let payload: unknown;
-  try {
-    payload = JSON.parse(row.plaintext);
-  } catch {
-    return null;
-  }
-  if (typeof payload !== "object" || payload === null) return null;
-  const fields = payload as Record<string, unknown>;
-  const field = (name: string) => (typeof fields[name] === "string" ? fields[name] : null);
-  const normal = (name: string) => field(name)?.trim().toLowerCase() || null;
-  const text = singleLine(field("text"), 140) ?? singleLine(field("preview"), 140);
-  if (text === null) return null;
-  return row.kind === kinds.agentActivity
-    ? { text, ...activity(normal("status"), t) }
-    : { text, ...operation(normal("name"), normal("event_type")) };
-}
-
-const words = (raw: string) => raw.replaceAll("_", " ");
-const capitalized = (raw: string) => words(raw).replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase());
-
-function activity(status: string | null, t: Translate): Omit<AgentEvent, "text"> {
-  switch (status) {
-    case "thinking":
-      return { status: t("messages.agent-thinking"), icon: "more", statusInIcon: true };
-    case "running":
-    case "started":
-    case "in_progress":
-      return { status: singleLine(capitalized(status), 80), icon: "clock", statusInIcon: true };
-    case "done":
-    case "completed":
-    case "finished":
-      return { status: t("messages.agent-done"), icon: "tick", statusInIcon: true };
-    default:
-      return { status: status && singleLine(capitalized(status), 80), icon: "chevron-right", statusInIcon: false };
-  }
-}
-
-const operationIcons: Record<string, IconName> = {
-  tool_call: "sliders",
+const operationIcons: Record<AgentOperation, IconName> = {
+  toolCall: "sliders",
   approval: "shield",
   hook: "link",
   handoff: "forward",
   delivery: "arrow-up-right",
+  other: "sliders",
 };
 
-function operation(name: string | null, eventType: string | null): Omit<AgentEvent, "text"> {
-  return {
-    status: name ? singleLine(words(name), 80) : eventType && singleLine(capitalized(eventType), 80),
-    icon: (eventType && operationIcons[eventType]) || "sliders",
-    statusInIcon: false,
-  };
-}
-
-// Events of other apps
-
-export interface UnsupportedEvent {
-  kind: number;
-  title: string | null;
-  summary: string | null;
-}
-
-export function unsupportedEvent({ kind, tags }: Pick<TimelineMessageRecord, "kind" | "tags">): UnsupportedEvent {
-  const first = (name: string) => tags.find(({ values }) => values[0] === name && values.length > 1)?.values[1] ?? null;
-  return {
-    kind,
-    title: singleLine(first("subject") ?? first("title"), 120),
-    summary: singleLine(first("alt"), 280),
-  };
-}
-
-/** The event as Nostr writes it, a tag on each line. It is not signed. */
-export function eventJson(row: TimelineMessageRecord): string {
-  const text = (value: string) => JSON.stringify(value);
-  const lines = row.tags.map(({ values }) => `    [${values.map(text).join(", ")}]`);
-  const tags = lines.length === 0 ? "[]" : `[\n${lines.join(",\n")}\n  ]`;
-  return `{
-  "id": ${text(row.messageIdHex)},
-  "pubkey": ${text(row.sender)},
-  "created_at": ${row.timelineAt},
-  "kind": ${row.kind},
-  "tags": ${tags},
-  "content": ${text(row.plaintext)}
-}`;
+/** What an agent's event says, in words and an icon. `null` for a message that is no agent's. */
+export function agentEvent(content: MessageContent, t: Translate): AgentEvent | null {
+  if (content.type === "agentOperation") {
+    return { text: content.text, status: content.label ?? null, icon: operationIcons[content.operation], statusInIcon: false };
+  }
+  if (content.type !== "agentActivity") return null;
+  const { text, status } = content;
+  switch (status.state) {
+    case "thinking":
+      return { text, status: t("messages.agent-thinking"), icon: "more", statusInIcon: true };
+    case "working":
+      return { text, status: status.label ?? null, icon: "clock", statusInIcon: true };
+    case "done":
+      return { text, status: t("messages.agent-done"), icon: "tick", statusInIcon: true };
+    case "other":
+      return { text, status: status.label ?? null, icon: "chevron-right", statusInIcon: false };
+  }
 }
 
 // Quotes
@@ -306,9 +178,9 @@ export function quoteOf(
   if (!row.replyToMessageIdHex) return null;
   const preview = row.replyPreview;
   if (!preview) return { name: t("messages.message"), text: t("messages.message-unavailable"), poll: false };
-  const poll = !preview.deleted && preview.sticker === null && preview.kind === kinds.poll;
+  const poll = !preview.deleted && preview.sticker === null && preview.content.type === "poll";
   const target = poll ? loaded?.(row.replyToMessageIdHex) : undefined;
-  const malformed = target?.kind === kinds.poll && target.poll === null;
+  const malformed = target?.content.type === "poll" && target.poll === null;
   return {
     name: nameOf(preview.sender, identities, t),
     text: malformed ? t("messages.poll-unavailable") : firstLine(quoteText(preview, context, t)),
@@ -318,17 +190,20 @@ export function quoteOf(
 
 function quoteText(preview: TimelineReplyPreview, context: BuildContext, t: Translate): string {
   if (preview.deleted) return t(preview.deletionSource === "admin" ? "messages.deleted-by-admin" : "messages.deleted-quote");
-  const kind = messageKind(preview);
-  if (kind === "unsupported") return t("messages.unsupported");
+  const { content } = preview;
+  if (content.type === "unsupported") return t("messages.unsupported");
   if (preview.sticker && preview.plaintext === "") return t("messages.sticker");
-  switch (kind) {
+  switch (content.type) {
     case "poll":
       return pollTitle(preview.plaintext, t);
     case "agentActivity":
     case "agentOperation":
-      return agentEvent(preview, t)?.text ?? "";
-    case "chat": {
-      if (isRemoteGifText(preview.plaintext)) return t("media.gif-from-giphy");
+      return content.text;
+    case "text":
+    case "location":
+    case "contact":
+    case "remoteGif": {
+      if (content.type === "remoteGif") return t("media.gif-from-giphy");
       const { blocks } = buildMarkdown(preview.body, { ...context, staticTimestamps: true });
       const line = blocks && textFields(blocks, false).map(firstLine).find(Boolean);
       return line || preview.plaintext || mediaLabel(preview.media, t);

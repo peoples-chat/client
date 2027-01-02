@@ -4,7 +4,7 @@
 // field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useApp, useListView, useNavigation } from "../../app/context";
-import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
+import type { ChatsShown, PresentedChatRow } from "../../backend/backend";
 import { type MessageKey, useLanguage, useT, userFacingError } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import {
@@ -34,26 +34,22 @@ import { useBlockedAccountIds } from "../safety/blockList";
 import { AccountHistoryNotices, useHistoryNotices } from "../safety/HistoryNotices";
 import { accountNotices } from "../safety/rules";
 import { groupLifecycle } from "../groups/lifecycle/disband";
-import { type ChatAction, leadingActions, menuActions, trailingActions } from "./actions";
+import type { ChatAction } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
-import { type ChatFilter, ChatFilterChips, type ChatsFilter, filterQueries, forgetOldFolders } from "./ChatFilter";
-import { useArchiveMutedChats } from "./keepMutedArchived";
+import { type ChatFilter, ChatFilterChips, type ChatsFilter, forgetOldFolders } from "./ChatFilter";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
 import { NotificationsOffCard, useNotificationsOffCard } from "../notifications/NotificationsOffCard";
 import "./chats.css";
-import { PEOPLE_CARD_UNTIL, type PeopleCard, useOtherChats, usePeopleCard } from "./dayOne";
+import { type PeopleCard, useFirstDays } from "./dayOne";
 import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
 import { BackupCard, useBackupCard } from "./BackupCard";
 import { firstCard } from "./listCard";
-import { useWarmPeerProfiles } from "./peerProfiles";
-import { useNotesToSelf } from "./useNoteToSelf";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
-import { type ChatScope, searchRows, useChatScope, useChatSearch, useRememberRows } from "./useChats";
-import { leftQuery, useChatWindowWithLeft } from "./withLeft";
+import { type ChatScope, searchRows, useChatScope, useChatSearch, useChatWindow, useRememberRows } from "./useChats";
 
 interface ListProps {
   collapsed: boolean;
@@ -87,13 +83,9 @@ interface OpenMenu {
  * when the list's one card is it (#409); and "Get set up" while the note is its only chat.
  */
 function useDayOne(scope: ChatScope) {
-  const others = useOtherChats(scope.scopeId);
-  const card = usePeopleCard(scope.scopeId);
-  return {
-    others,
-    card: others !== null && others < PEOPLE_CARD_UNTIL ? card : null,
-    setUp: others === 0,
-  };
+  const days = useFirstDays(scope.scopeId);
+  const others = days?.others ?? null;
+  return { others, card: days?.card ?? null, setUp: others === 0 };
 }
 
 /** The card about people can be acted on: without its step it is not shown. */
@@ -119,8 +111,6 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const shown: ChatFilter = collapsed || (filter === "radio" && !radio) ? "all" : filter;
   useListView(shown !== "all", () => setFilter("all"));
   useEffect(() => forgetOldFolders(), []);
-  // "Keep muted chats archived" (Chats and storage) is applied here, where the chats are shown.
-  useArchiveMutedChats(scope.scopeId);
   // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
   const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
   const { query: text, setQuery: setText } = messages.searching;
@@ -170,7 +160,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       ) : shown === "radio" ? (
         <RadioChannelList onOpened={shared.onOpened} />
       ) : (
-        <WindowOf key={shown} {...shared} query={filterQueries[shown]} filter={shown} />
+        <WindowOf key={shown} {...shared} showing={{ type: "tab", tab: shown }} filter={shown} />
       )}
       {actions.departures.map((departure) => (
         <ChatDeparture
@@ -226,8 +216,7 @@ function SearchResults({
   return (
     <WindowOf
       {...shared}
-      query={search.query}
-      left={search.left}
+      showing={{ type: "found", chats: search.query, left: search.left }}
       initialRows={searchRows}
       found={{ truncated: search.truncated, messages: matches }}
     />
@@ -241,16 +230,13 @@ function WindowOf({
   others,
   actions,
   onOpened,
-  query,
-  left = query && leftQuery(query),
+  showing,
   initialRows = null,
   found,
   filter = "all",
 }: WindowProps & {
-  /** The chats; nothing when a search matched only left groups. */
-  query: ChatListViewQuery | null;
-  /** The left groups shown among the chats; by default those the same filter matches. */
-  left?: ChatListViewQuery | null;
+  /** A tab, or what a search found: the core shows the groups the account left among the chats. */
+  showing: ChatsShown;
   initialRows?: number | null;
   found?: Found;
   /** The chosen chip, for the list's name and what it says when empty. */
@@ -258,14 +244,9 @@ function WindowOf({
 }) {
   const t = useT();
   const archived = filter === "archived";
-  // Under Archived the left groups that are archived (a declined request is); else those that are not.
-  const chats = useChatWindowWithLeft(scope.scopeId, query, left, {
-    initialRows,
-    archived: archived || query?.view === "archived",
-  });
+  const chats = useChatWindow(scope.scopeId, showing, initialRows);
   const { list, error } = chats;
   useRememberRows(scope.scopeId, list?.rows);
-  useWarmPeerProfiles(list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
 
@@ -354,9 +335,6 @@ function useRowActions({
   const moreButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
-  // The note to self is not left (#395).
-  const notes = useNotesToSelf(rows);
-  const options = (chat: PresentedChatRow) => ({ noteToSelf: notes.has(chat.row.groupIdHex) });
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
@@ -370,7 +348,7 @@ function useRowActions({
     const working = busy.has(id);
     const selected = items.chats === id;
     const showMenu = (at: { x: number; y: number }, anchor: Element | null = null) => {
-      if (working || menuActions(chat, options(chat)).length === 0) return;
+      if (working || chat.offer.menu.length === 0) return;
       setSwiped(null);
       setMenu({ id, at, anchor });
     };
@@ -384,8 +362,8 @@ function useRowActions({
     };
     return (
       <SwipeRow
-        leading={leadingActions(chat)}
-        trailing={trailingActions(chat, options(chat))}
+        leading={chat.offer.leading}
+        trailing={chat.offer.trailing}
         open={swiped?.id === id ? swiped.side : null}
         disabled={working || collapsed || !phone}
         onOpen={(side) => setSwiped(side && { id, side })}
@@ -441,7 +419,7 @@ function useRowActions({
   const target = menu && find(menu.id);
   const shared = target && {
     title: titleOf(target, t),
-    actions: menuActions(target, options(target)),
+    actions: target.offer.menu,
     onAction: (action: ChatAction) => act(target, action),
     onClose: () => setMenu(null),
   };

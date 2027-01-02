@@ -4,6 +4,9 @@
 //! What edits, deletions, reactions and disappearing messages are on the wire. The commands are in api/mutations.rs.
 //! See docs/mutations.md.
 
+pub mod pending;
+pub mod press;
+pub mod reactors;
 pub mod sweep;
 
 use marmot_app as app;
@@ -67,8 +70,8 @@ pub struct TimelinePosition {
 }
 
 impl TimelinePage {
-    /// MDK's page without what `withheld` says the account does not see.
-    pub fn withholding(value: app::TimelinePage, withheld: &Withheld) -> Self {
+    /// MDK's page without what `withheld` says the account does not see, as `own` reads it.
+    pub fn withholding(value: app::TimelinePage, withheld: &Withheld, own: &str) -> Self {
         Self {
             oldest: value.messages.first().map(|oldest| TimelinePosition {
                 timeline_at: oldest.timeline_at,
@@ -78,7 +81,7 @@ impl TimelinePage {
                 .messages
                 .iter()
                 .filter(|row| !withheld.hides(&row.group_id_hex, &row.message_id_hex, &row.sender))
-                .map(timeline_record)
+                .map(|row| timeline_record(row, Some(own)))
                 .collect(),
             has_more_before: value.has_more_before,
             has_more_after: value.has_more_after,

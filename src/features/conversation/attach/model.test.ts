@@ -11,7 +11,8 @@ import { toasts } from "../../../ui";
 import { setSendQuality } from "../../media/quality";
 import { asPickedFile, type PickedFile } from "../../share/pickMedia";
 import { fakeShare } from "../../../backend/fake/areas/share";
-import { createComposer, saveDelay } from "../composer/model";
+import { saveDelay } from "../../../backend/fake/composer";
+import { createComposer } from "../composer/model";
 import { maxMessageLength } from "../composer/sizeLimit";
 import { createAttachments } from "./model";
 import { createOutgoing } from "./outgoing";
@@ -41,9 +42,10 @@ async function open(
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const groupIdHex = groupOf(title);
   before?.(backend);
-  const composer = createComposer({ backend, scopeId, groupIdHex });
   const outgoing = createOutgoing(backend, scopeId, self);
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing });
+  const composer = createComposer({ backend, scopeId, groupIdHex });
+  composer.follow();
+  const attach = createAttachments({ backend, scopeId, composer });
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
   return { backend, scopeId, groupIdHex, composer, attach, outgoing, draft };
@@ -95,6 +97,7 @@ describe("adding", () => {
     expect(refused?.name).toBe("setup.exe");
     expect(rejectionText(refused ?? { reason: { type: "unreadable" } })).toBe("That file type is not supported.");
     attach.dismiss(refused?.id ?? "");
+    await pass();
     expect(attach.state().rejections).toEqual([]);
 
     const again = attach.add([new File(["MZ"], "setup.exe", { type: "application/x-msdownload" })], "dropped");
@@ -257,7 +260,8 @@ describe("what the Mac's picker is still copying", () => {
 
   test("shows a tile for each at once, which its file takes the place of", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     expect(attach.state().staging.map(({ kind, copying, name }) => [kind, copying, name])).toEqual([
       ["image", true, null],
       ["video", true, null],
@@ -266,8 +270,8 @@ describe("what the Mac's picker is still copying", () => {
     const adding = attach.add(await photoAndVideo(backend), "picked", ids);
     await pass();
     expect(attach.state().staging.map(({ name, copying }) => [name, copying])).toEqual([
-      ["IMG_0001.jpg", undefined],
-      ["IMG_0002.mov", undefined],
+      ["IMG_0001.jpg", false],
+      ["IMG_0002.mov", false],
     ]);
     await settle();
     await adding;
@@ -277,7 +281,8 @@ describe("what the Mac's picker is still copying", () => {
 
   test("one pick is one tile each: the same answer a second time is not added", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["video"]);
+    const ids = await attach.reserve(["video"]);
+    await pass();
     const [, video] = await photoAndVideo(backend);
     // A second copy of the same video, as a second delivery would make it.
     const picker = backend.photosPicker;
@@ -296,8 +301,10 @@ describe("what the Mac's picker is still copying", () => {
 
   test("a tile taken out while its file is copied goes at once, and its file is deleted when it comes", async () => {
     const { attach, composer, backend } = await onMac();
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     await attach.remove(ids[1] ?? "");
+    await pass();
     expect(attach.state().staging.map(({ kind }) => kind)).toEqual(["image"]);
     const adding = attach.add(await photoAndVideo(backend), "picked", ids);
     await settle();
@@ -308,9 +315,11 @@ describe("what the Mac's picker is still copying", () => {
 
   test("nothing came, or fewer than were chosen: the tiles go", async () => {
     const { attach, composer, backend } = await onMac();
-    attach.unreserve(attach.reserve(["video"]));
+    attach.unreserve(await attach.reserve(["video"]));
+    await pass();
     expect(attach.state().staging).toEqual([]);
-    const ids = attach.reserve(["image", "video"]);
+    const ids = await attach.reserve(["image", "video"]);
+    await pass();
     const [image] = await photoAndVideo(backend);
     const adding = attach.add(image ? [image] : [], "picked", ids);
     await settle();
@@ -345,12 +354,12 @@ describe("sending", () => {
     expect(sent).toHaveBeenCalledOnce();
     expect(composer.state().text).toBe("");
     expect(composer.state().attachments).toEqual([]);
-    const [shown] = outgoing.list(groupIdHex);
-    expect(shown).toMatchObject({ text: "The plans", state: { type: "sending" }, handingOver: true });
-    expect(shown?.attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Plan.pdf"]);
     await pass();
-    // The back end has it, and the draft let go of it.
-    expect(outgoing.list(groupIdHex)[0]).toMatchObject({ state: { type: "sending" }, handingOver: false });
+    // The core has it, and the draft let go of it.
+    const [shown] = outgoing.list(groupIdHex);
+    expect(shown).toMatchObject({ text: "The plans", state: { type: "sending" }, handingOver: false });
+    expect(shown?.attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Plan.pdf"]);
+    expect(composer.state()).toMatchObject({ text: "", attachments: [] });
     expect(await draft()).toBeNull();
     expect(backend.calls("sendDraftMedia")[0]?.[2]).toHaveLength(2);
     await settle();
@@ -411,16 +420,20 @@ describe("sending", () => {
     expect(outgoing.list(groupIdHex)).toEqual([]);
   });
 
-  test("a text sent meanwhile waits for it and keeps its place", async () => {
+  test("a text sent meanwhile waits for it in the core and keeps its place", async () => {
     const opened = await withFiles((fake) => fake.holdOutgoing(true));
-    const { attach, composer, backend } = opened;
+    const { attach, composer, backend, groupIdHex, outgoing } = opened;
     attach.send(true);
     await pass();
     composer.setText("After the photos");
     expect(composer.send(true)).toBe(true);
     await settle(4);
-    expect(composer.state().pending.map(({ shown }) => shown)).toEqual(["After the photos"]);
-    expect(backend.calls("sendTextWithClientToken")).toHaveLength(0);
+    // Both are on their way, in the order they were sent; neither reached MDK.
+    expect(outgoing.list(groupIdHex).map(({ text, state }) => [text, state.type])).toEqual([
+      ["The plans", "sending"],
+      ["After the photos", "sending"],
+    ]);
+    expect((await timeline(opened)).map(({ plaintext }) => plaintext)).not.toContain("After the photos");
     backend.holdOutgoing(false);
     await settle();
     const rows = (await timeline(opened)).map(({ plaintext }) => plaintext);
@@ -432,7 +445,6 @@ describe("sending", () => {
     backend.fail("sendDraftMedia", { code: "MessageDraftRevisionConflict" });
     const error = vi.spyOn(toasts, "error");
     attach.send(true);
-    expect(outgoing.list(groupIdHex)).toHaveLength(1);
     await settle();
     expect(outgoing.list(groupIdHex)).toEqual([]);
     expect(composer.state().text).toBe("The plans");
@@ -454,6 +466,7 @@ describe("sending", () => {
   test("does not send a text that is too long", async () => {
     const { attach, composer, backend } = await withFiles();
     composer.setText("x".repeat(maxMessageLength + 1));
+    await pass();
     expect(attach.send(true)).toBe(false);
     expect(toasts.active()?.title).toBe("Message too long");
     expect(backend.calls("sendDraftMedia")).toHaveLength(0);

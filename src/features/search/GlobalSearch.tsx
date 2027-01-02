@@ -4,7 +4,8 @@
 // Searching all messages of the account from the chat list's own field: the messages that match are shown under the
 // chats that do, in the list's column. The keyboard chooses among them from the field, as a combobox.
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
-import { useApp, useSession } from "../../app/context";
+import { useApp } from "../../app/context";
+import type { Snippet } from "../../backend/backend";
 import { useLanguage, useT } from "../../i18n";
 import { Avatar, Button, EmptyState, ErrorState, LoadingState, type SearchFieldProps } from "../../ui";
 import { ChatAvatar } from "../chats/ChatAvatar";
@@ -12,18 +13,12 @@ import { chatListTime } from "../chats/relativeTime";
 import type { ChatScope } from "../chats/useChats";
 import { handOffSearch } from "./handOff";
 import "./search.css";
-import type { Snippet } from "./text";
 import { type Searcher, type ShownResult, useGlobalSearch } from "./useGlobalSearch";
 
 /** The search of all messages for the chat list's field, and how a result is opened. */
 export function useMessageSearch(scope: ChatScope, onOpened: () => void) {
   const { navigation } = useApp();
-  const { accounts, activeAccountRef } = useSession();
-  const displayName = accounts.find(({ accountRef }) => accountRef === activeAccountRef)?.displayName ?? "";
-  const searcher = useMemo<Searcher>(
-    () => ({ scopeId: scope.scopeId, accountIdHex: scope.accountIdHex, displayName }),
-    [scope, displayName],
-  );
+  const searcher = useMemo<Searcher>(() => ({ scopeId: scope.scopeId }), [scope]);
   const searching = useGlobalSearch(searcher);
   const open = (result: ShownResult) => {
     handOffSearch({ groupIdHex: result.groupId, messageIdHex: result.messageId, query: searching.query });

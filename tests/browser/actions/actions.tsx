@@ -25,7 +25,6 @@ import { Message } from "../../../src/features/conversation/messages/Message";
 import { loadedIn } from "../../../src/features/conversation/messages/rules";
 import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -39,16 +38,15 @@ const groupIdHex = seedChats(self).find(({ row }) => row.title === title)?.row.g
 Object.assign(window, { fake: backend, group: groupIdHex, people: fakePeople.map(({ accountIdHex }) => accountIdHex) });
 
 function Pane({ scopeId }: { scopeId: string }) {
-  const group = !params.has("direct");
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
+  const group = !params.has("direct");
   const acting = useActing({
     composing,
     scopeId,
     accountIdHex: self,
     groupIdHex,
-    group,
     emojiPicker: params.has("picker")
       ? ({ onPick, onClose }) => (
           <Sheet title="Emoji" onClose={onClose}>
@@ -114,6 +112,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

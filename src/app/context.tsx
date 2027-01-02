@@ -5,9 +5,10 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import { useBackend } from "../backend/context";
 import { createScopeOwner, type ScopeOwner } from "../features/chats/scope";
 import { useBackendEvent } from "../backend/hooks";
+import { useOptionalSignIn } from "../features/onboarding/context";
 import { forgetAccount } from "../features/settings/account/forget";
 import { type ChatRequest, createNavigation, type Navigation, type NavigationState } from "./navigation";
-import { type Account, type AccountsSource, createSession, type Session, type SessionState } from "./session";
+import { type Account, createSession, type Session, type SessionState } from "./session";
 
 export interface AppContextValue {
   session: Session;
@@ -23,11 +24,11 @@ export interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ accounts, children }: { accounts: AccountsSource; children: ReactNode }) {
+export function AppProvider({ prepare, children }: { prepare?: () => Promise<void>; children: ReactNode }) {
   const backend = useBackend();
   const [value] = useState((): AppContextValue => {
     const navigation = createNavigation();
-    const session = createSession({ backend, accounts, onActiveAccount: navigation.accountChanged });
+    const session = createSession({ backend, prepare, onActiveAccount: navigation.accountChanged });
     return {
       session,
       navigation,
@@ -36,11 +37,14 @@ export function AppProvider({ accounts, children }: { accounts: AccountsSource; 
         const accountRef = request.accountRef?.trim();
         if (accountRef && !session.canActivate(accountRef)) return;
         const activate = navigation.presentChat({ ...request, accountRef });
-        if (activate !== null) session.setActiveAccount(activate);
+        if (activate !== null) session.setActiveAccount(activate).catch(() => {});
       },
     };
   });
   useEffect(() => value.session.start(), [value]);
+  // The sign-in shows the setup the session's view names.
+  const signIn = useOptionalSignIn();
+  useEffect(() => signIn?.follow(value.session), [signIn, value]);
   useBackendEvent("appFocusChanged", ({ focused }) => value.navigation.setAppActive(focused));
   useBackendEvent("accountRemoved", (removed) => forgetAccount(removed));
   return <AppContext value={value}>{children}</AppContext>;

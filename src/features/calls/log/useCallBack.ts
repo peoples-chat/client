@@ -3,7 +3,6 @@
 // the log offers a call exactly where the chat would. Calls go through `requestCall`, as the chats' do.
 import { useCallback } from "react";
 import type { PresentedChatRow } from "../../../backend/backend";
-import { isKnownNoteToSelf } from "../../chats/noteToSelf";
 import { useBlockList } from "../../safety/blockList";
 import { offersCalls, useCallsOffered, writableRow } from "../entry";
 
@@ -17,7 +16,7 @@ export function useCallBack(scopeId: string, ownAccountIdHex: string): (chat: Pr
       const blocked = peer !== null && state.loaded && list.isBlocked(peer);
       return offersCalls({
         chat,
-        noteToSelf: chat !== undefined && isKnownNoteToSelf(chat),
+        noteToSelf: chat?.noteToSelf === true,
         ownAccountIdHex,
         available,
         blocked,

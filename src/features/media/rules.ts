@@ -4,111 +4,19 @@
 // (MessageMediaGridPresentation, MessageVisualMediaBubblePresentation, MessageDocumentAttachmentView.fileDetail,
 // MessageMediaFullscreenGalleryPresentation, TranscriptMediaSelection)
 // What an attachment is, and how large it is drawn, without a screen.
-import type { AttachmentLocalTarget, MediaAttachmentOutcome, MediaAttachmentReference, TimelineMessageRecord } from "../../backend/backend";
+import type {
+  AttachmentLocalTarget,
+  MediaAttachmentKind,
+  MediaAttachmentOutcome,
+  MediaAttachmentReference,
+  TimelineMessageRecord,
+} from "../../backend/backend";
 import type { AttachmentDemand } from "../../backend/attachments";
 import { singleLine } from "../chats/text";
 import { timestampOf } from "../conversation/timeline/days";
 
-export type MediaKind = "image" | "video" | "audio" | "document" | "unsupported";
-
-const documentTypes = new Set([
-  "application/json",
-  "application/msword",
-  "application/pdf",
-  "application/rtf",
-  "application/vnd.ms-excel",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/x-yaml",
-  "application/x-zip-compressed",
-  "application/xml",
-  "application/yaml",
-  "application/zip",
-  "text/csv",
-  "text/html",
-  "text/json",
-  "text/markdown",
-  "text/plain",
-  "text/rtf",
-  "text/vcard",
-  "text/x-markdown",
-  "text/x-yaml",
-  "text/xml",
-  "text/yaml",
-]);
-
-export const documentExtensions = new Set(
-  "csv doc docx htm html json markdown md pdf ppt pptx rtf txt vcf xls xlsx xml yaml yml zip".split(" "),
-);
-
-const extensions: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/gif": "gif",
-  "image/heic": "heic",
-  "image/webp": "webp",
-  "video/mp4": "mp4",
-  "video/quicktime": "mov",
-  "audio/aac": "m4a",
-  "audio/mp4": "m4a",
-  "audio/x-m4a": "m4a",
-  "audio/mpeg": "mp3",
-  "audio/wav": "wav",
-  "audio/x-wav": "wav",
-  "application/pdf": "pdf",
-  "application/json": "json",
-  "text/json": "json",
-  "application/rtf": "rtf",
-  "text/rtf": "rtf",
-  "text/csv": "csv",
-  "text/plain": "txt",
-  "text/vcard": "vcf",
-  "application/msword": "doc",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.ms-excel": "xls",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "application/vnd.ms-powerpoint": "ppt",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
-  "text/markdown": "md",
-  "text/x-markdown": "md",
-  "application/yaml": "yaml",
-  "application/x-yaml": "yaml",
-  "text/yaml": "yaml",
-  "text/x-yaml": "yaml",
-  "application/xml": "xml",
-  "text/xml": "xml",
-  "application/zip": "zip",
-  "application/x-zip-compressed": "zip",
-  "text/html": "html",
-};
-
-export function canonicalMediaType(mediaType: string): string {
-  const canonical = (mediaType.split(";")[0] ?? "").trim().toLowerCase();
-  return canonical === "image/jpg" ? "image/jpeg" : canonical;
-}
-
-export function safeExtension(fileName: string): string | null {
-  const name = fileName.trim();
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  return /^[0-9a-z]{1,12}$/.test(extension) ? extension : null;
-}
-
-export const fileExtension = (mediaType: string, fileName: string) =>
-  safeExtension(fileName) ?? extensions[canonicalMediaType(mediaType)] ?? "bin";
-
-/** SVG is no picture here: it is a document that can have scripts. */
-export function kindOf(mediaType: string, fileName: string): MediaKind {
-  const canonical = canonicalMediaType(mediaType);
-  if (canonical.startsWith("image/") && canonical !== "image/svg+xml") return "image";
-  if (canonical.startsWith("video/")) return "video";
-  if (canonical.startsWith("audio/")) return "audio";
-  if (documentTypes.has(canonical)) return "document";
-  const extension = safeExtension(fileName);
-  return extension !== null && documentExtensions.has(extension) ? "document" : "unsupported";
-}
+/** What an attachment is, as the core tells it by its type and its name (core/crates/media/src/kinds.rs). */
+export type MediaKind = MediaAttachmentKind;
 
 /** A picture larger than this is not put in memory. */
 export const imageByteLimit = 50 * 1024 * 1024;
@@ -159,8 +67,8 @@ export function slotOf(owner: Owner, outcome: MediaAttachmentOutcome): MediaSlot
       reference,
       target: messageIdHex && sourceMessageIdHex ? { messageIdHex, sourceMessageIdHex, attachmentIndex } : null,
       name: singleLine(reference.fileName, 255),
-      kind: kindOf(reference.mediaType, reference.fileName),
-      isGif: canonicalMediaType(reference.mediaType) === "image/gif",
+      kind: reference.kind,
+      isGif: reference.isGif,
     },
   };
 }
@@ -272,7 +180,7 @@ export function byteLabel(bytes: number, locale: string): string {
 
 /** "PDF • 48 kB" */
 export function fileDetail({ reference }: MediaItem, bytes: number | null, locale: string): string {
-  const type = fileExtension(reference.mediaType, reference.fileName).toUpperCase();
+  const type = reference.extension.toUpperCase();
   return bytes === null ? type : `${type} • ${byteLabel(bytes, locale)}`;
 }
 

@@ -10,24 +10,15 @@ import type { Account } from "../../app/session";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakeAccount, type FakeBackend, fakePeople } from "../../backend/fake";
 import type { FakeChat } from "../../backend/fake/chats";
-import {
-  backupCardDue,
-  backupKey,
-  backupOf,
-  markBackedUp,
-  markOffered,
-  markRealChat,
-  OFFER_AGAIN_AFTER_MS,
-} from "../settings/account/backup";
+import { OFFER_AGAIN_AFTER_MS, recordOf, storedBackups } from "../../backend/fake/backups";
 import { ChatList } from "./ChatList";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, fakeChat } from "./fixtures";
-import { makeNoteToSelf } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
 
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
 const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
-const DAY = 24 * 60 * 60 * 1000;
 
 let backend: FakeBackend;
 
@@ -36,8 +27,12 @@ const steps = (): FirstSteps => ({ invite: vi.fn(), shareAgain: vi.fn(), addSome
 const chats = (message: string | null) =>
   Array.from({ length: 3 }, (_, index) => fakeChat({ title: `Friend ${index}`, message, direct: true }, index + 1));
 
+/** The fake core's records, which last from one start to the next as its file does. */
+const file = storedBackups(localStorage);
+const record = () => recordOf(file, self.accountIdHex);
+
 function show(seed: FakeChat[], before?: (backend: FakeBackend) => void) {
-  backend = createFakeBackend({}, { seedChats: () => seed });
+  backend = createFakeBackend({}, { seedChats: () => seed, backups: file });
   before?.(backend);
   const firstSteps = steps();
   const screens: Screens = {
@@ -50,7 +45,7 @@ function show(seed: FakeChat[], before?: (backend: FakeBackend) => void) {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -60,8 +55,8 @@ const settle = () => act(() => new Promise((done) => setTimeout(done, 50)));
 const shownCard = () => screen.queryByTestId("backup-card");
 
 async function scope() {
-  await waitFor(() => expect(backend.calls("openChatListWindow").length).toBeGreaterThan(0));
-  return String(backend.calls("openChatListWindow")[0]?.[0]);
+  await waitFor(() => expect(backend.calls("openChatsWindow").length).toBeGreaterThan(0));
+  return String(backend.calls("openChatsWindow")[0]?.[0]);
 }
 
 beforeEach(() => {
@@ -80,19 +75,19 @@ describe("when the list offers the backup", () => {
     await screen.findByTestId(`chat-${chatId(1)}`);
     await settle();
     expect(shownCard()).toBeNull();
-    expect(backupOf(self.accountIdHex).realChatAt).toBeUndefined();
+    expect(record().realChatAt).toBeNull();
 
     // A note to self with a message in it is no real chat.
     const scopeId = await scope();
     let note = "";
     await act(async () => {
-      note = await makeNoteToSelf(backend.commands, scopeId, self.accountIdHex);
+      note = await makeNoteToSelf(backend.commands, scopeId);
     });
     act(() => void backend.receiveMessage(note, "Buy milk"));
     await screen.findByTestId(`chat-${note}`);
     await settle();
     expect(shownCard()).toBeNull();
-    expect(backupOf(self.accountIdHex).realChatAt).toBeUndefined();
+    expect(record().realChatAt).toBeNull();
 
     // A message in a chat with somebody is.
     act(() => void backend.receiveMessage(chatId(2), "Hello"));
@@ -105,17 +100,16 @@ describe("when the list offers the backup", () => {
     expect(within(card).getByTestId("backup-card-dismiss").textContent).toBe("Not now");
     // The card stores its offer in an effect after it is drawn (#541): wait for that, then see that it stays one.
     // Shown, once, though strict mode draws it twice.
-    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(1));
+    await waitFor(() => expect(record().offered).toHaveLength(1));
     await settle();
-    const record = backupOf(self.accountIdHex);
-    expect(record.realChatAt).toBeTypeOf("number");
-    expect(record.offered).toHaveLength(1);
+    expect(record().realChatAt).toBeTypeOf("number");
+    expect(record().offered).toHaveLength(1);
   });
 
   it("is not shown again on the next start within the week, and once more after it", async () => {
     show(chats("Hi"));
     await screen.findByTestId("backup-card");
-    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(1));
+    await waitFor(() => expect(record().offered).toHaveLength(1));
     cleanup();
 
     show(chats("Hi"));
@@ -125,13 +119,13 @@ describe("when the list offers the backup", () => {
     cleanup();
 
     // A week on.
-    const [first] = backupOf(self.accountIdHex).offered ?? [];
+    const [first] = record().offered;
     vi.spyOn(Date, "now").mockReturnValue((first ?? 0) + OFFER_AGAIN_AFTER_MS + 1);
     show(chats("Hi"));
     await screen.findByTestId("backup-card");
-    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(2));
+    await waitFor(() => expect(record().offered).toHaveLength(2));
     await settle();
-    expect(backupOf(self.accountIdHex).offered).toHaveLength(2);
+    expect(record().offered).toHaveLength(2);
     cleanup();
 
     // Then only in Profile.
@@ -143,8 +137,7 @@ describe("when the list offers the backup", () => {
   });
 
   it("is never shown once the profile is backed up", async () => {
-    markBackedUp(self.accountIdHex, "file");
-    show(chats("Hi"));
+    show(chats("Hi"), (fake) => void fake.commands.markProfileBackedUp(self.accountIdHex, "file"));
     await screen.findByTestId(`chat-${chatId(1)}`);
     await settle();
     expect(shownCard()).toBeNull();
@@ -153,7 +146,7 @@ describe("when the list offers the backup", () => {
   it("goes when the profile is backed up while it is shown", async () => {
     show(chats("Hi"));
     await screen.findByTestId("backup-card");
-    act(() => markBackedUp(self.accountIdHex, "code"));
+    await act(async () => void (await backend.commands.markProfileBackedUp(self.accountIdHex, "code")));
     await waitFor(() => expect(shownCard()).toBeNull());
   });
 
@@ -162,7 +155,7 @@ describe("when the list offers the backup", () => {
       fake.setAccounts([{ ...fakeAccount(self.accountIdHex, ava.npub, "Ava"), localSigning: false, externalSigning: true }]),
     );
     await screen.findByTestId(`chat-${chatId(1)}`);
-    await waitFor(() => expect(backupOf(self.accountIdHex).realChatAt).toBeTypeOf("number"));
+    await waitFor(() => expect(record().realChatAt).toBeTypeOf("number"));
     await settle();
     expect(shownCard()).toBeNull();
   });
@@ -177,37 +170,12 @@ describe("when the list offers the backup", () => {
     show(chats("Hi"));
     fireEvent.click(await screen.findByTestId("backup-card-back-up"));
     await screen.findByTestId("page-keys");
-    expect(screen.getByTestId("backup-state").textContent).toBe(
-      "Not backed up yet. Your profile key is only on this device.",
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-state").textContent).toBe(
+        "Not backed up yet. Your profile key is only on this device.",
+      ),
     );
     fireEvent.click(within(screen.getByTestId("main")).getByTestId("back"));
     await screen.findByTestId("page-profile");
-  });
-});
-
-describe("the record", () => {
-  const id = "a".repeat(64);
-  const now = Date.UTC(2026, 11, 11);
-
-  it("offers after the first real chat, once more a week after the first offer, then not", () => {
-    expect(backupCardDue({}, now)).toBe(false);
-    expect(backupCardDue({ realChatAt: now }, now)).toBe(true);
-    expect(backupCardDue({ realChatAt: now, offered: [now - 6 * DAY] }, now)).toBe(false);
-    expect(backupCardDue({ realChatAt: now, offered: [now - 7 * DAY] }, now)).toBe(true);
-    expect(backupCardDue({ realChatAt: now, offered: [now - 14 * DAY, now - 7 * DAY] }, now)).toBe(false);
-    expect(backupCardDue({ realChatAt: now, backedUp: { way: "file", at: now } }, now)).toBe(false);
-  });
-
-  it("is kept per profile, keeps the first real chat, and reads a damaged record as none", () => {
-    markRealChat(id, now);
-    markRealChat(id, now + DAY);
-    markOffered(id, now);
-    markBackedUp(id, "code", now + 2 * DAY);
-    expect(backupOf(id)).toEqual({ realChatAt: now, offered: [now], backedUp: { way: "code", at: now + 2 * DAY } });
-    expect(backupOf("b".repeat(64))).toEqual({});
-    localStorage.setItem(backupKey, JSON.stringify({ [id]: { backedUp: { way: "paper", at: "x" }, offered: ["y", 3] } }));
-    expect(backupOf(id)).toEqual({ offered: [3] });
-    localStorage.setItem(backupKey, "not json");
-    expect(backupOf(id)).toEqual({});
   });
 });

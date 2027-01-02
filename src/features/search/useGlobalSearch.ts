@@ -1,41 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarGlobalSearchViewModel.swift and
-// whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift (the scopes, the sender names, opening a result)
-// Searching all of an account's messages: the query, the newest 50 matches, and the one the keyboard chose.
+// whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift (opening a result)
+// Searching all of an account's messages: the query, the newest 50 matches, and the one the keyboard chose. The core picks
+// the chats and names the senders (core/crates/domain/src/api/search.rs).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Backend, PresentedChatRow } from "../../backend/backend";
-import { unwrap } from "../../backend/call";
-import { unfilteredQuery, untilListReady } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
 import { useT, userFacingError } from "../../i18n";
-import { nicknameOf } from "../profile/nicknames";
 import { titleOf } from "../chats/preview";
 import {
-  abbreviated,
   type GlobalSearchResult,
   nextSelection,
   previousSelection,
   RESULT_LIMIT,
   reanchoredSelection,
-  type SearchScope,
   searchAllMessages,
-  type SenderNames,
 } from "./engine";
-import { stripBidiControls, tokens } from "./text";
 
 export const GLOBAL_DEBOUNCE_MS = 250;
-const IDENTITY_BATCH = 100;
 
 export interface Searcher {
   scopeId: string;
-  accountIdHex: string;
-  /** The own account's name, for the own messages. */
-  displayName: string;
 }
 
 export interface ShownResult extends GlobalSearchResult {
-  /** Its chat as the list draws it; null when that cannot be read. */
-  chat: PresentedChatRow | null;
+  /** Its chat's title as the list writes it; empty when the chat cannot be read. */
+  chatTitle: string;
 }
 
 export type GlobalSearchPhase =
@@ -43,51 +32,6 @@ export type GlobalSearchPhase =
   | { phase: "searching" }
   | { phase: "failed"; error: string }
   | { phase: "ready"; results: ShownResult[] };
-
-const firstNonBlank = (...values: (string | null | undefined)[]) =>
-  values.map((value) => (value ? stripBidiControls(value).trim() : "")).find((value) => value !== "") ?? null;
-
-/** The visible chats: the list and the archived ones, each once. */
-async function scopesOf(backend: Backend, scopeId: string, signal: AbortSignal): Promise<SearchScope[]> {
-  const seen = new Set<string>();
-  const scopes: SearchScope[] = [];
-  for (const view of ["chats", "archived"] as const) {
-    const read = () => backend.commands.chatListIds(scopeId, unfilteredQuery(view));
-    const ids = await unwrap(untilListReady(read, { signal }));
-    for (const groupId of ids) {
-      if (seen.has(groupId)) continue;
-      seen.add(groupId);
-      // The title is read for the chats that have a match only.
-      scopes.push({ groupId, title: "" });
-    }
-  }
-  return scopes;
-}
-
-function senderNamesOf(backend: Backend, searcher: Searcher): SenderNames {
-  return async (senderIds, signal) => {
-    const own = firstNonBlank(searcher.displayName) ?? abbreviated(searcher.accountIdHex);
-    const names = new Map<string, string>([[searcher.accountIdHex, own]]);
-    const others = senderIds.filter((id) => id !== searcher.accountIdHex);
-    // The viewer's private nickname goes before what was published, as in the conversation.
-    const unnamed: string[] = [];
-    for (const id of others) {
-      const nickname = nicknameOf(id);
-      if (nickname) names.set(id, nickname);
-      else unnamed.push(id);
-    }
-    for (let start = 0; start < unnamed.length; start += IDENTITY_BATCH) {
-      signal?.throwIfAborted();
-      const batch = unnamed.slice(start, start + IDENTITY_BATCH);
-      const identities = await unwrap(backend.commands.cachedIdentities(batch)).catch(() => []);
-      for (const identity of identities) {
-        const name = firstNonBlank(identity.profile?.displayName, identity.profile?.name, identity.resolvedName);
-        if (name) names.set(identity.requestedId, name);
-      }
-    }
-    return names;
-  };
-}
 
 export function useGlobalSearch(searcher: Searcher, debounceMs = GLOBAL_DEBOUNCE_MS) {
   const backend = useBackend();
@@ -102,30 +46,24 @@ export function useGlobalSearch(searcher: Searcher, debounceMs = GLOBAL_DEBOUNCE
     translate.current = t;
   });
 
-  const words = tokens(query);
   const key = JSON.stringify([searcher.scopeId, query, attempt]);
-  const searching = words.length > 0;
+  // Whether the query has words is the core's to say: a query of only signs comes back without any, as idle.
+  const searching = query.trim() !== "";
 
   useEffect(() => {
     if (!searching) return;
     const stop = new AbortController();
     const run = async () => {
       try {
-        const scopes = await scopesOf(backend, searcher.scopeId, stop.signal);
-        const found = await searchAllMessages(
-          backend,
-          searcher.scopeId,
-          scopes,
-          query,
-          senderNamesOf(backend, searcher),
-          stop.signal,
-        );
-        const titles = await titlesOf(backend, searcher.scopeId, [...new Set(found.map(({ groupId }) => groupId))]);
+        const found = await searchAllMessages(backend, searcher.scopeId, query);
         if (stop.signal.aborted) return;
-        const results = found.map((result): ShownResult => {
-          const chat = titles.get(result.groupId) ?? null;
-          return { ...result, chat, chatTitle: chat ? titleOf(chat, translate.current) : "" };
-        });
+        if (found.words.length === 0) {
+          setSettled({ key, phase: { phase: "idle" } });
+          return;
+        }
+        const results = found.results.map(
+          (result): ShownResult => ({ ...result, chatTitle: result.chat ? titleOf(result.chat, translate.current) : "" }),
+        );
         setSettled({ key, phase: { phase: "ready", results } });
         setSelected((before) => reanchoredSelection(before, results.map(({ id }) => id)));
       } catch (error) {
@@ -181,15 +119,3 @@ export function useGlobalSearch(searcher: Searcher, debounceMs = GLOBAL_DEBOUNCE
 }
 
 export type GlobalSearching = ReturnType<typeof useGlobalSearch>;
-
-/** The chats as the list draws them, for their titles and pictures. */
-async function titlesOf(backend: Backend, scopeId: string, groupIds: string[]) {
-  const rows = new Map<string, PresentedChatRow>();
-  await Promise.all(
-    groupIds.map(async (groupId) => {
-      const row = await unwrap(backend.commands.presentedChatListRow(scopeId, groupId)).catch(() => null);
-      if (row) rows.set(groupId, row);
-    }),
-  );
-  return rows;
-}

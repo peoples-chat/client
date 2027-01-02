@@ -13,6 +13,7 @@ import { fakeShare } from "../../backend/fake/areas/share";
 import { fakeGif } from "../../backend/fake/attachments";
 import { createTauriBackend } from "../../backend/tauri";
 import { seedChats } from "../../backend/fake/chats";
+import { asPreview } from "../../backend/fake/content";
 import type { FakeEvent } from "../../backend/fake/conversations";
 import { setLanguage } from "../../i18n";
 import { translations } from "../../i18n/language";
@@ -64,12 +65,12 @@ async function show(
   const backend = createFakeBackend({}, { phone: phone === true ? fakePhone() : phone || null });
   if (remoteGif) backend.remoteGif = remoteGif;
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
-  if (online) await backend.commands.setMediaConnectivity(true);
+  if (online) await backend.commands.networkChanged(true);
   const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, hidden, showMessage, deleteFlow, forward });
+    const media = useMedia({ open, scopeId, groupIdHex, hidden, showMessage, deleteFlow, forward });
     return (
       <>
         <Timeline
@@ -119,7 +120,7 @@ describe("a picture in a bubble", () => {
   it("is downloaded when the app may again", async () => {
     const { backend } = await show([withMedia(ana, "", photo())], { online: false });
     await waitFor(() => expect(stateOf()).toBe("tap"));
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("ready"));
   });
 
@@ -142,7 +143,7 @@ describe("a picture in a bubble", () => {
     await waitFor(() => expect(stateOf()).toBe("tap"));
     const [id = ""] = ids;
     backend.setAttachment(groupIdHex, target(id), { state: "failed", attempt: 2 });
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("failed"));
     expect(within(tile()).getByTestId("media-try-again").textContent).toBe("Try again");
     expect(backend.calls("requestExplicitAttachment")).toHaveLength(0);
@@ -160,7 +161,7 @@ describe("a picture in a bubble", () => {
     await waitFor(() => expect(stateOf()).toBe("tap"));
     const [id = ""] = ids;
     backend.setAttachment(groupIdHex, target(id), { state: "retryScheduled", attempt: 0, keyUnavailable: true });
-    await act(() => backend.commands.setMediaConnectivity(true));
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(stateOf()).toBe("noKey"));
     expect(within(tile()).getByTestId("media-no-key").textContent).toBe("Can't open this photo on this device");
     expect(tile().getAttribute("aria-label")).toBe("Image, Can't open this photo on this device");
@@ -374,53 +375,58 @@ describe("the viewer", () => {
     });
   });
 
-  describe("reads the chat's history by itself", () => {
-    /** One attachment a page, so that there is more to read. */
-    function pageByPage(backend: FakeBackend) {
-      const read = backend.commands.attachmentHistoryPage;
-      return vi
-        .spyOn(backend.commands, "attachmentHistoryPage")
-        .mockImplementation((scopeId, group, _limit, cursor) => read(scopeId, group, 1, cursor));
+  describe("reads the chat's pictures and films by itself", () => {
+    /** The core's pictures and films, with an older page after them, which has none. */
+    function withOlder(backend: FakeBackend) {
+      const read = backend.commands.mediaGallery;
+      return vi.spyOn(backend.commands, "mediaGallery").mockImplementation(async (scopeId, group, around, older) => {
+        if (older !== null) return { status: "ok", data: { type: "gallery", entries: [], older: null, version: "1", checked: 0 } };
+        const all = await read(scopeId, group, around, null);
+        return all.status === "ok" && all.data.type === "gallery" ? { ...all, data: { ...all.data, older: "9" } } : all;
+      });
     }
     const three = () => ["one.jpg", "two.jpg", "three.jpg"].map((name) => withMedia(ana, "", photo(name)));
 
-    it("further back while the oldest one is shown, without Load more", async () => {
+    it("around the one that was opened, and further back while the oldest is shown, without Load more", async () => {
       const shown = await show(three());
-      const pages = pageByPage(shown.backend);
+      const gallery = withOlder(shown.backend);
       await waitFor(() => expect(stateOf(0)).toBe("ready"));
       fireEvent.click(tile(0));
       const viewer = await screen.findByTestId("viewer");
-      // Newest first: three, two, one, and then there is no more.
-      await waitFor(() => expect(pages).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(2));
+      expect(gallery.mock.calls.map(([, , around, older]) => [around, older])).toEqual([
+        [shown.ids[0], null],
+        [null, "9"],
+      ]);
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-      expect(pages).toHaveBeenCalledTimes(3);
+      expect(gallery).toHaveBeenCalledTimes(2);
+      expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3");
       fireEvent.click(within(viewer).getByTestId("viewer-more"));
       expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
     });
 
     it("not while a newer one is shown, until the oldest is paged to", async () => {
       const shown = await show(three());
-      const pages = pageByPage(shown.backend);
+      const gallery = withOlder(shown.backend);
       await waitFor(() => expect(stateOf(1)).toBe("ready"));
       fireEvent.click(tile(1));
       const viewer = await screen.findByTestId("viewer");
-      await waitFor(() => expect(pages).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(1));
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-      expect(pages).toHaveBeenCalledTimes(1);
+      expect(gallery).toHaveBeenCalledTimes(1);
       fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
       await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3"));
-      await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(1));
+      await waitFor(() => expect(gallery).toHaveBeenCalledTimes(2));
     });
 
-    it("again when newer ones came, without Refresh", async () => {
-      const { backend, viewer } = await opened();
-      await waitFor(() => expect(backend.calls("attachmentHistoryPage")).toHaveLength(1));
+    it("again when newer ones came, around the one shown, without Refresh", async () => {
+      const { backend, viewer, ids } = await opened();
+      await waitFor(() => expect(backend.calls("mediaGallery")).toHaveLength(1));
       act(() => {
         backend.receiveEvent(groupIdHex, withMedia(ana, "", photo("new.jpg")));
       });
-      // The history is read from the newest again.
-      await waitFor(() => expect(backend.calls("attachmentHistoryPage").length).toBeGreaterThan(1));
-      expect(backend.calls("attachmentHistoryPage").at(-1)?.[3]).toBeNull();
+      await waitFor(() => expect(backend.calls("mediaGallery").length).toBeGreaterThan(1));
+      expect(backend.calls("mediaGallery").at(-1)?.slice(2)).toEqual([ids[0], null]);
       await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 2"));
     });
   });
@@ -457,7 +463,7 @@ describe("the viewer", () => {
     async function outside(remove = false) {
       const backend = createFakeBackend();
       const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
-      await backend.commands.setMediaConnectivity(true);
+      await backend.commands.networkChanged(true);
       // One's own, so that it can be deleted for everyone.
       const id = backend.receiveEvent(groupIdHex, withMedia(remove ? self : ana, "Sunset", photo()));
       const rows = (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: 200 }))).messages;
@@ -493,8 +499,8 @@ describe("the viewer", () => {
       const { backend, id, viewer, deleteFlow, forward } = await outside();
       await waitFor(() => expect(within(viewer).getByTestId("viewer-delete")).toBeTruthy());
       expect(deleteFlow).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id, plaintext: "Sunset" }));
-      const [, query] = backend.calls("timelineMessages").at(-1) ?? [];
-      expect(query).toMatchObject({ groupIdHex });
+      const [, group, asked] = backend.calls("timelineMessage").at(-1) ?? [];
+      expect([group, asked]).toEqual([groupIdHex, id]);
       fireEvent.click(within(viewer).getByTestId("viewer-forward"));
       expect(forward).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id }));
     });
@@ -612,7 +618,14 @@ describe("a GIF at GIPHY", () => {
     const quoted = { ...withMedia(ana, text).timeline };
     const row = {
       replyToMessageIdHex: "a".repeat(64),
-      replyPreview: { ...quoted, messageIdHex: "a".repeat(64), deleted: false, deletionSource: "unknown", sticker: null, kind: 9 },
+      replyPreview: asPreview({
+        ...quoted,
+        messageIdHex: "a".repeat(64),
+        deleted: false,
+        deletionSource: "unknown",
+        sticker: null,
+        kind: 9,
+      } as never),
     };
     const t = (key: string) => (key === "media.gif-from-giphy" ? "GIF via GIPHY" : key);
     const quote = quoteOf(row as never, new Map(), { mentionName: () => null } as never, t as never);

@@ -245,10 +245,13 @@ pub async fn reported_message(
     let group = group_id_from_hex(&group_id_hex)?;
     let id = message_id(message_id_hex)?;
     let scope = core.session().scope(scope_id.into())?;
+    let owner = scope.account().account_id_hex.clone();
     local(core.runtime(), &scope, move |open, account| {
         let message = open.runtime.reported_message(account, &group, &id)?;
         // Parsing the Markdown is work for this thread too.
-        Ok(message.as_ref().map(timeline_record))
+        Ok(message
+            .as_ref()
+            .map(|row| timeline_record(row, Some(&owner))))
     })
     .await
 }

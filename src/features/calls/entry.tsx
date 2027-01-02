@@ -91,7 +91,7 @@ export function offersCalls({
   canWrite,
 }: {
   chat: PresentedChatRow | undefined;
-  /** The group of the account alone (#395): `useIsNoteToSelf`. */
+  /** The group of the account alone (#395), as the core marks it. */
   noteToSelf?: boolean;
   ownAccountIdHex: string;
   available: boolean;

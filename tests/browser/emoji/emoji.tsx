@@ -27,7 +27,6 @@ import { stickerEvents } from "../../../src/features/emoji/fixtures";
 import { useEmoji } from "../../../src/features/emoji/useEmoji";
 import { self } from "../../../src/features/media/fixtures";
 import { useMedia } from "../../../src/features/media/useMedia";
-import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -44,9 +43,9 @@ function Pane({ scopeId }: { scopeId: string }) {
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
   const composer = useRef<ComposerHandle>(null);
-  const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing, composer });
-  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: true, emojiPicker: emoji.emojiPicker });
-  const media = useMedia({ open: acting.open, scopeId, accountIdHex: self, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
+  const emoji = useEmoji({ scopeId, groupIdHex, composing, composer });
+  const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, emojiPicker: emoji.emojiPicker });
+  const media = useMedia({ open: acting.open, scopeId, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const actions = useMessageActions(acting.bubble);
   const message = (row: TimelineRow) => (
     <Message
@@ -99,7 +98,7 @@ function Scoped() {
       const answer = await commands.activateAccountScope(self);
       if (answer.status !== "ok") return;
       const id = answer.data.scopeId;
-      await commands.setMediaConnectivity(true);
+      await commands.networkChanged(true);
       if (params.has("noimages")) await commands.setMediaAutoDownload(id, "image", "never");
       const packs = await commands.stickerPacks(id, false, null, null);
       if (packs.status !== "ok") return;
@@ -126,6 +125,6 @@ const screens: Screens = { sections: { ...appScreens.sections, chats: { List, Pa
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={screens} accounts={backendAccounts(backend)} />
+    <App screens={screens} />
   </BackendProvider>,
 );

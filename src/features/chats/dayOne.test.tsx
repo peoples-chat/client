@@ -15,10 +15,10 @@ import { createFakeBackend, type FakeBackend, fakeLinkCode, fakePeople } from ".
 import type { FakeChat } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { ChatList } from "./ChatList";
-import { peopleCardOf, usePeopleCard } from "./dayOne";
+import { useFirstDays } from "./dayOne";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, fakeChat } from "./fixtures";
-import { makeNoteToSelf } from "./noteToSelf";
+import { makeNoteToSelf } from "../../backend/fake/noteToSelf";
 
 const [ava, bo, cy, di] = fakePeople;
 if (!ava || !bo || !cy || !di) throw new Error("the fake knows too few people");
@@ -46,22 +46,22 @@ function show(chats: FakeChat[] = [], options: { firstSteps?: FirstSteps; before
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>
     </StrictMode>,
   );
 }
 
 async function scope() {
-  await waitFor(() => expect(backend.calls("openChatListWindow").length).toBeGreaterThan(0));
-  return String(backend.calls("openChatListWindow")[0]?.[0]);
+  await waitFor(() => expect(backend.calls("openChatsWindow").length).toBeGreaterThan(0));
+  return String(backend.calls("openChatsWindow")[0]?.[0]);
 }
 
 async function note() {
   const scopeId = await scope();
   let id = "";
   await act(async () => {
-    id = await makeNoteToSelf(backend.commands, scopeId, self.accountIdHex);
+    id = await makeNoteToSelf(backend.commands, scopeId);
   });
   await screen.findByTestId(`chat-${id}`);
   return id;
@@ -106,33 +106,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("what the card says", () => {
-  const day = 24 * 60 * 60 * 1000;
-  const invite = (state: Invite["state"], madeAtMs = 0): Invite => ({
-    token: state,
-    link: `https://on.peoples.chat/npub1x#${state}`,
-    forName: null,
-    madeAtMs,
-    expiresAtMs: madeAtMs + 7 * day,
-    state,
-    usedByAccountIdHex: null,
-    groupIdHex: null,
-  });
-
-  it("is Bring your people with no invite out, Your invite is out with the days left, and Bring more once one was used", () => {
-    expect(peopleCardOf([], 0)).toEqual({ type: "bring" });
-    expect(peopleCardOf([invite("open")], 0)).toMatchObject({ type: "out", daysLeft: 7 });
-    expect(peopleCardOf([invite("open")], 6.5 * day)).toMatchObject({ type: "out", daysLeft: 1 });
-    // Run out, though not read again since: no longer out.
-    expect(peopleCardOf([invite("open")], 7 * day)).toEqual({ type: "bring" });
-    expect(peopleCardOf([invite("expired"), invite("off")], 0)).toEqual({ type: "bring" });
-    expect(peopleCardOf([invite("used")], 0)).toEqual({ type: "more" });
-    expect(peopleCardOf([invite("off"), invite("used")], 0)).toEqual({ type: "more" });
-    // A new link that is out says so, also after somebody joined with an earlier one.
-    expect(peopleCardOf([invite("open"), invite("used")], 0)).toMatchObject({ type: "out" });
-  });
-});
-
 describe("an invite that runs out while the card is shown", () => {
   // #489: a timer may fire a few milliseconds before the clock reaches the time it was set for (Node on Linux).
   it.each([0, 5])("changes the card, also with timers that fire %i ms early", async (early) => {
@@ -151,7 +124,8 @@ describe("an invite that runs out while the card is shown", () => {
   });
 
   async function runsOut() {
-    const fakeBackend = createFakeBackend();
+    // A new profile: the card shows while it has fewer than three chats.
+    const fakeBackend = createFakeBackend({}, { seedChats: () => [] });
     const opened = await fakeBackend.commands.activateAccountScope(self.accountIdHex);
     if (opened.status !== "ok") throw new Error("no scope");
     const { scopeId } = opened.data;
@@ -159,7 +133,7 @@ describe("an invite that runs out while the card is shown", () => {
     if (made.status !== "ok") throw new Error("no invite");
     // It runs out in four seconds.
     fakeBackend.inviting.age(made.data.token, 7 * 24 * 60 * 60 * 1000 - 4000);
-    const { result } = renderHook(() => usePeopleCard(scopeId), {
+    const { result } = renderHook(() => useFirstDays(scopeId)?.card ?? null, {
       wrapper: ({ children }) => <BackendProvider backend={fakeBackend}>{children}</BackendProvider>,
     });
     const advance = async (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));

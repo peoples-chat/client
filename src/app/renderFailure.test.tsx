@@ -10,7 +10,6 @@ import { toasts } from "../ui";
 import { App } from "./App";
 import { type AppContextValue, useApp } from "./context";
 import { appScreens, type Screens } from "./screens";
-import type { Account } from "./session";
 
 let app: AppContextValue;
 
@@ -54,7 +53,6 @@ const screens: Screens = {
   },
 };
 
-const emil: Account = { accountRef: "emil", accountIdHex: "aa", displayName: "Emil Dahl", signedOut: false };
 const reload = vi.fn();
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
@@ -63,7 +61,7 @@ async function start(width: number) {
   render(
     <StrictMode>
       <BackendProvider backend={createFakeBackend()}>
-        <App screens={screens} accounts={{ load: async () => [emil] }} reload={reload} />
+        <App screens={screens} reload={reload} />
       </BackendProvider>
     </StrictMode>,
   );

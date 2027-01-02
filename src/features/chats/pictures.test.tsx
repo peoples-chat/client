@@ -6,7 +6,6 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { appScreens, type Screens } from "../../app/screens";
-import type { Account } from "../../app/session";
 import { avatarStore } from "../../backend/avatars";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
@@ -19,23 +18,17 @@ import { chatId, designChats, fakeAvatarAsset, withPictures } from "./fixtures";
 const [me, other] = fakePeople;
 if (!me || !other) throw new Error("the fake knows too few people");
 const ownPicture = "https://pictures.example/emil.jpg";
-const self: Account = {
-  accountRef: me.accountIdHex,
-  accountIdHex: me.accountIdHex,
-  displayName: "Emil Dahl",
-  pictureUrl: ownPicture,
-  signedOut: false,
-};
 
 let backend: FakeBackend;
 
-function show(chats: FakeChat[], { before, account = self }: { before?: (backend: FakeBackend) => void; account?: Account } = {}) {
+function show(chats: FakeChat[], { before, pictureUrl = ownPicture }: { before?: (backend: FakeBackend) => void; pictureUrl?: string | null } = {}) {
   backend = createFakeBackend({}, { seedChats: () => chats });
+  backend.changeAccount(me?.accountIdHex ?? "", { displayName: "Emil Dahl", pictureUrl });
   before?.(backend);
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App accounts={{ load: async () => [account] }} />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );
@@ -161,7 +154,7 @@ describe("the own avatar", () => {
       expect(picture(screen.getByTestId("rail-profile"))).toBe(profilePictureSrc(backend, scopeId, ownPicture)),
     );
     cleanup();
-    show(designChats(), { account: { ...self, pictureUrl: null } });
+    show(designChats(), { pictureUrl: null });
     await row(1);
     expect(picture(screen.getByTestId("rail-profile"))).toBeNull();
     expect(print(screen.getByTestId("rail-profile"))).toMatch(aPrint);
@@ -210,9 +203,10 @@ describe("a person in a list", () => {
       },
     };
     backend = createFakeBackend({}, { seedChats: () => designChats() });
+    backend.changeAccount(me?.accountIdHex ?? "", { displayName: "Emil Dahl", pictureUrl: ownPicture });
     render(
       <BackendProvider backend={backend}>
-        <App screens={screens} accounts={{ load: async () => [self] }} />
+        <App screens={screens} />
       </BackendProvider>,
     );
     const scopeId = await scope();

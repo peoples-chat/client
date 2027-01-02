@@ -16,9 +16,7 @@ import { toasts } from "../../ui";
 import { wordNotification } from "../desktop/words";
 import { notificationText } from "../notifications/text";
 import { SignUpProvider } from "../onboarding/context";
-import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
-import { backendAccounts } from "../settings/account/rules";
 
 const me = fakePeople[0]?.accountIdHex ?? "";
 const alice = "a".repeat(64);
@@ -27,8 +25,8 @@ function open(overrides: Partial<Commands> = {}, phone: ReturnType<typeof fakePh
   const backend = createFakeBackend(overrides, { phone });
   render(
     <BackendProvider backend={backend}>
-      <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
-        <App accounts={backendAccounts(backend)} />
+      <SignUpProvider signUp={createSignUp({ backend })}>
+        <App />
       </SignUpProvider>
     </BackendProvider>,
   );

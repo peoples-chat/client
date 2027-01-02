@@ -26,11 +26,6 @@ function show(options: { before?: () => void } = {}) {
       <BackendProvider backend={backend}>
         <App
           screens={appScreens}
-          accounts={{
-            load: async () => [
-              { accountRef: self?.accountIdHex ?? "", accountIdHex: self?.accountIdHex ?? "", displayName: "Emil Dahl", signedOut: false },
-            ],
-          }}
         />
       </BackendProvider>
     </StrictMode>,

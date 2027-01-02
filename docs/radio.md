@@ -368,8 +368,8 @@ receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/a
 - **The account's relays, not the chat's.** MDK reports the liveness of the account's relays only; the earlier client
   followed a chat's own relays where the account had them, and else all of the account's, which is what MDK allows here.
 
-**The route** of a send, after MDK has taken it (`send_text_with_client_token`, and `send_message_draft_with_client_token`
-for a draft without a reply or attachments): the internet while a relay is reachable; else radio, when the chat is
+**The route** of a send, after MDK has taken it (`send_text_with_client_token`, and the outbox's
+text without an answer, `media/write/outbox.rs`): the internet while a relay is reachable; else radio, when the chat is
 reachable by radio; else it waits, and MDK publishes it once a relay is back. A message never goes by radio while a relay
 is reachable. By radio:
 

@@ -1,7 +1,8 @@
 # Accounts
 
 `core/crates/domain/src/identity/accounts/` lists the accounts on this device, adds them, signs them in and out, removes them, exports their
-keys and counts what is unread. Which account is active is the session's (`src/app/session.ts`), and only the session's:
+keys and counts what is unread. Which account is active is the root's (`core/crates/domain/src/session/root/`), and only
+the root's; the page shows its view (`src/app/session.ts`):
 see [Who chooses the active account](#who-chooses-the-active-account) and [subscriptions.md](subscriptions.md).
 
 | File | What it holds |
@@ -49,9 +50,10 @@ another account meanwhile, or the page was replaced.
 
 ## Who chooses the active account
 
-The session is the one owner, as `AccountExit.finishSigningOut` is in whitenoise-mac:
+The root is the one owner, as `AccountExit.finishSigningOut` is in whitenoise-mac:
 
-- It keeps the active account's id on the device, and activates it again at the next start.
+- It keeps the active account's id on the device (`settings.json`), and activates it again at the next start.
+- It holds back an account whose sign-up or setup is not finished, until the user opens its chats (`Enter`).
 - It follows `accountsChanged`: what is gone or signed out in that list is so for the session at once, and an active
   account that is not signed in any more is left, for the choice of a profile when one or more are signed in, else for
   onboarding. The "unlinked" notice stays over either. The back end sends that list before an `accountScopeChanged`
@@ -104,8 +106,13 @@ Where the badge is written, always in Rust and never for a total that is not kno
 | Android | nothing | There is no number to set: the launcher marks the icon while the app has notifications, and a read takes them away |
 
 The own avatar that leads to the settings shows what is unread in the signed-in profiles other than the active one
-(`backgroundUnread`), as White Noise's profile switcher does while it is closed. `setAccountUnread(accountIdHex, count)`
-of the fake sets it.
+(`elsewhere` of the core's attention, told again when another profile is active), as White Noise's profile switcher does
+while it is closed; each row of the switcher has its count (`rowCount`). `setAccountUnread(accountIdHex, count)` of the
+fake sets it.
+
+Which profiles the switcher lists, the active one first, which are the "other profiles", which only their key brings back,
+and which row is marked active or read-only come with the core's root view (`profiles`, `session/root/profiles.rs`) by
+their refs; the settings show them with the accounts they read.
 
 ## The fake
 

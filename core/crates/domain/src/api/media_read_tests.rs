@@ -341,7 +341,7 @@ impl Kit {
 
     /// The core's bridge that grants automatic downloads, as `Core::start` starts it. Answers with how often the core
     /// said that the permission changed.
-    fn start_policy(&self) -> Arc<Mutex<usize>> {
+    pub(super) fn start_policy(&self) -> Arc<Mutex<usize>> {
         let policy = self.core.attachments().clone();
         tokio::spawn(follow(self.owner.clone(), policy.bridge.clone()));
         self.permission_told.clone()
@@ -604,9 +604,7 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     );
     assert_eq!(wire(levels.await)["video"], "never");
     let before = *applied.lock().expect("lock");
-    set_media_connectivity(kit.core(), true)
-        .await
-        .expect("told");
+    crate::api::network::network_changed(kit.core(), true).await;
     until(|| async { *applied.lock().expect("lock") > before }).await;
     let policy = kit.core().attachments().clone();
     until(|| async { policy.bridge.is_reconciled() }).await;
@@ -616,9 +614,10 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     kit.until_state(&image, "ready").await;
     let refused = kit.automatic(video.clone()).await.expect("an answer");
     assert_eq!(refused["newlyQueued"], false, "the user chose never");
-    let now = |kind| media_auto_downloads_now(kit.core(), kit.id(), kind);
-    assert!(now(MediaAutoDownloadType::Image).await.expect("an answer"));
-    assert!(!now(MediaAutoDownloadType::Video).await.expect("an answer"));
+    let account = &kit.scope.account().account_id_hex;
+    let now = |kind| policy.auto_download.allows_now(account, kind);
+    assert!(now(MediaAutoDownloadType::Image));
+    assert!(!now(MediaAutoDownloadType::Video));
     let reference = kit.asset(&image).await["reference"].clone();
     let path = kit.address(
         &image,
@@ -652,14 +651,9 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     .await;
 
     // The connection goes, and with it the permission.
-    set_media_connectivity(kit.core(), false)
-        .await
-        .expect("told");
+    crate::api::network::network_changed(kit.core(), false).await;
     until(|| async { policy.bridge.is_reconciled() }).await;
-    assert!(
-        !now(MediaAutoDownloadType::Image).await.expect("an answer"),
-        "no connection"
-    );
+    assert!(!now(MediaAutoDownloadType::Image), "no connection");
     let levels = reset_media_auto_download(kit.core(), kit.id());
     assert_eq!(wire(levels.await)["video"], "wifiOnly");
     let levels = media_auto_download(kit.core(), kit.id());
@@ -822,9 +816,88 @@ async fn the_history_is_paged_and_says_what_changed() {
     kit.owner.shut_down().await;
 }
 
+/// What the viewer pages through: pictures and films, oldest first, an album in its order; no GIF, no sound.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gallery_has_the_pictures_and_films_oldest_first() {
+    let (server, kit) = MediaServer::kit().await;
+    let gallery = |around: Option<String>, older: Option<U64Text>| {
+        let read =
+            crate::api::search::media_gallery(kit.core(), kit.id(), kit.group_hex(), around, older);
+        async move { wire(read.await) }
+    };
+    let empty = gallery(None, None).await;
+    assert_eq!(
+        (&empty["type"], &empty["entries"], &empty["older"]),
+        (&json!("gallery"), &json!([]), &Value::Null)
+    );
+    kit.attach_own(&server, vec![file("image/png", b"first".to_vec())])
+        .await;
+    // A second apart: within one, MDK orders by the ids.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    kit.attach_own(&server, vec![file("image/gif", b"moving".to_vec())])
+        .await;
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    kit.attach_own(
+        &server,
+        vec![
+            file("video/mp4", b"film".to_vec()),
+            file("audio/ogg", b"sound".to_vec()),
+            file("image/jpeg", b"last".to_vec()),
+        ],
+    )
+    .await;
+
+    let newest = gallery(None, None).await;
+    let shown: Vec<_> = newest["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| {
+            let reference = &entry["attachment"]["reference"];
+            (
+                reference["mediaType"].as_str().expect("a type").to_owned(),
+                entry["attachment"]["attachmentIndex"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("image/png".to_owned(), json!(0)),
+            ("video/mp4".to_owned(), json!(0)),
+            ("image/jpeg".to_owned(), json!(2)),
+        ]
+    );
+    assert_eq!(newest["older"], Value::Null);
+    assert_eq!(newest["checked"], 5, "every attachment looked at");
+    let unchanged = kit.change_since(&newest["version"]).await;
+    assert_eq!(unchanged["change"], "unchanged");
+
+    // Around the oldest: the same, read through it.
+    let first = newest["entries"][0]["messageIdHex"]
+        .as_str()
+        .expect("an id");
+    let around = gallery(Some(first.to_uppercase()), None).await;
+    assert_eq!(around["entries"], newest["entries"]);
+    let bad = crate::api::search::media_gallery(
+        kit.core(),
+        kit.id(),
+        kit.group_hex(),
+        Some("ab".to_owned()),
+        None,
+    );
+    assert_eq!(code(bad.await), "InvalidHex");
+    assert_eq!(gallery(None, Some(U64Text(99_999))).await["type"], "stale");
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
     let (server, kit) = MediaServer::kit().await;
+    kit.attach_own(&server, vec![file("image/png", b"shared".to_vec())])
+        .await;
+    // Older than the emoji by a second: within one, MDK orders by the ids.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
     kit.send("hello").await;
     let (_, _, screen) = kit.open_live(latest(), 50).await;
     let target = screen.order().last().expect("a message").clone();
@@ -886,10 +959,44 @@ async fn pictures_of_custom_emoji_are_told_apart_and_found_by_their_reaction() {
     assert_eq!(picture["messageIdHex"], reacted.message_ids[0]);
     kit.until_state(&target_of(&picture), "ready").await;
 
-    let page = kit.attachments(10, None).await;
+    // The pages have no custom emoji: those of the two newest messages are read past.
+    let page = kit.attachments(1, None).await;
     let entries = page["entries"].as_array().expect("entries");
-    assert!(!entries.is_empty());
-    assert!(entries.iter().all(|entry| entry["role"] == "inlineEmoji"));
+    assert_eq!(entries.len(), 1, "{page}");
+    assert_eq!(entries[0]["role"], "shared");
+    assert_eq!(entries[0]["category"], "image");
+    assert_eq!(page["hasMore"], false);
+
+    // 21 pages are read at most: after 22 of them the answer is empty, and the next one goes on.
+    let lease = kit.owner.lease().expect("lease");
+    for index in 0..20_u8 {
+        let request = MediaUploadRequest {
+            attachments: vec![file("image/png", vec![index])],
+            caption: None,
+            send: false,
+            blossom_server: Some(server.url.clone()),
+            message_tags: vec![],
+        };
+        let uploaded = lease.runtime.upload_media(account, &kit.group, request);
+        let reference = uploaded.await.expect("uploaded").attachments[0]
+            .reference
+            .clone();
+        let sent = lease.runtime.send_tagged_media(
+            account,
+            &kit.group,
+            vec![reference.clone()],
+            Some(":grin:".to_owned()),
+            emoji("grin", &reference),
+        );
+        sent.await.expect("sent");
+    }
+    drop(lease);
+    let empty = kit.attachments(1, None).await;
+    assert_eq!(empty["entries"], json!([]), "{empty}");
+    assert_eq!(empty["hasMore"], true);
+    let cursor: U64Text = serde_json::from_value(empty["nextCursor"].clone()).expect("a cursor");
+    let next = kit.attachments(1, Some(cursor)).await;
+    assert_eq!(next["entries"][0]["role"], "shared", "{next}");
     kit.owner.shut_down().await;
 }
 
@@ -1225,7 +1332,6 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
         code(page.await),
         code(version.await),
         code(media_auto_download(kit.core(), kit.id()).await),
-        code(media_auto_downloads_now(kit.core(), kit.id(), MediaAutoDownloadType::Image).await),
         code(attachment_download_policy(kit.core(), kit.id()).await),
         code(attachment_handoff_progress(kit.core(), kit.id(), "a".into()).await),
     ] {

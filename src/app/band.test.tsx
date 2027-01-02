@@ -8,11 +8,9 @@ import { BackendProvider } from "../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../backend/fake";
 import { App } from "./App";
 import { bandOf } from "./connectivity";
-import type { Account } from "./session";
 
 const [ava] = fakePeople;
 if (!ava) throw new Error("the fake knows nobody");
-const self: Account = { accountRef: ava.accountIdHex, accountIdHex: ava.accountIdHex, displayName: "Ava", signedOut: false };
 
 let backend: FakeBackend;
 
@@ -21,7 +19,7 @@ function show() {
   render(
     <StrictMode>
       <BackendProvider backend={backend}>
-        <App accounts={{ load: async () => [self] }} />
+        <App />
       </BackendProvider>
     </StrictMode>,
   );
@@ -64,15 +62,13 @@ describe("the band in the app", () => {
     act(() => backend.setRuntimePhase("starting"));
     await screen.findByTestId("connecting-band");
     vi.useFakeTimers();
-    act(() => {
-      window.dispatchEvent(new Event("offline"));
+    await act(async () => {
+      await backend.commands.networkChanged(false);
       vi.advanceTimersByTime(3000);
     });
     expect(bands()).toEqual(["offline-band"]);
     expect(screen.getByTestId("offline-band").textContent).toBe("Waiting for internet connection");
-    act(() => {
-      window.dispatchEvent(new Event("online"));
-    });
+    await act(() => backend.commands.networkChanged(true));
     expect(bands()).toEqual(["connecting-band"]);
   });
 
@@ -81,8 +77,8 @@ describe("the band in the app", () => {
     show();
     await screen.findByTestId("shell");
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    act(() => {
-      window.dispatchEvent(new Event("offline"));
+    await act(async () => {
+      await backend.commands.networkChanged(false);
       vi.advanceTimersByTime(3000);
     });
     await waitFor(() => expect(bands()).toEqual(["offline-band"]));
@@ -94,9 +90,7 @@ describe("the band in the app", () => {
     });
     expect(bands()).toEqual(["radio-banner"]);
     expect(screen.getByTestId("chats").contains(screen.getByTestId("radio-banner"))).toBe(true);
-    act(() => {
-      window.dispatchEvent(new Event("online"));
-    });
+    await act(() => backend.commands.networkChanged(true));
     await waitFor(() => expect(bands()).toEqual(["connecting-band"]));
   });
 });

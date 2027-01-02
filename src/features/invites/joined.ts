@@ -4,11 +4,10 @@
 // The chats somebody joined by one of an account's invite links, kept on this device: the list's "New" until the chat is
 // opened, its preview while nothing was written, and the line and quick replies in the chat.
 import { useSyncExternalStore } from "react";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Invite, InviteJoined, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
-import { departureOf } from "../chats/preview";
-import { personName, previewLine } from "../chats/text";
+import { personName } from "../chats/text";
 
 export const joinedChatsKey = "invites.joinedChats";
 
@@ -114,10 +113,8 @@ export function joinerName(names: { nickname?: string | null; forName?: string |
 
 /** The row's line while nothing was written in the chat (7.1.9); null when the row says something else. */
 export function joinedPreview(chat: PresentedChatRow, joined: JoinedChat | null, t: Translate): string | null {
-  if (!joined || departureOf(chat) !== null || chat.row.lastMessage) return null;
-  // A draft says "Draft: …", as in any chat.
-  const { preview } = chat;
-  if (preview.type === "draft" && (previewLine(preview.draft.text) || preview.draft.attachmentCount > 0)) return null;
+  // A draft says "Draft: …", as in any chat, and a chat that is over says so.
+  if (!joined || chat.saying.type !== "empty" || chat.row.lastMessage) return null;
   return t("invites.joined-preview");
 }
 

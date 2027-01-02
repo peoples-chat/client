@@ -11,15 +11,14 @@ import type { AccountItem, CommandError } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
-import { backendAccounts, exampleNsec } from "../setup/fakeSource";
+import { exampleNsec } from "../setup/fakeSource";
 import { createSignIn, type SignIn } from "../setup/signIn";
 import { createSignUp } from "../signUp";
-import { createRecovery, profileAddress, readyProfiles } from "./recovery";
+import { createRecovery } from "./recovery";
 
-const [ava, bo] = fakePeople;
-if (!ava || !bo) throw new Error("the fake knows nobody");
+const [ava, bo, cy] = fakePeople;
+if (!ava || !bo || !cy) throw new Error("the fake knows nobody");
 const first = fakeAccount(ava.accountIdHex, ava.npub, "first.label");
 const second = fakeAccount(bo.accountIdHex, bo.npub, "second.label");
 const refused = { code: "OnboardingActionUnavailable" } as CommandError;
@@ -31,7 +30,7 @@ let adding: OnboardingProps["addingProfile"];
 let active: string | null = null;
 
 function show() {
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding terms={null} />,
@@ -50,7 +49,7 @@ function show() {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <SignInProvider signIn={signIn}>
-            <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+            <App screens={screens} />
           </SignInProvider>
         </SignUpProvider>
       </BackendProvider>
@@ -83,38 +82,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-
-describe("the profiles ready to sign in", () => {
-  const out = (account: AccountItem, change: Partial<AccountItem> = {}) => ({ ...account, signedOut: true, ...change });
-  const none = new Set<string>();
-
-  it("are those that are signed out, with or without a reset in this session", () => {
-    expect(readyProfiles([out(first)], [], none)).toEqual([out(first)]);
-    expect(readyProfiles([out(first)], [out(first)], none)).toEqual([out(first)]);
-  });
-
-  it("are not those signed in since they were reset", () => {
-    expect(readyProfiles([first], [out(first)], none)).toEqual([]);
-  });
-
-  it("include one that was reset and could not be listed again", () => {
-    expect(readyProfiles([], [out(first)], none)).toEqual([out(first)]);
-  });
-
-  it("are not broken, unfinished or signed for elsewhere", () => {
-    expect(readyProfiles([out(first)], [], new Set([first.accountIdHex]))).toEqual([]);
-    expect(readyProfiles([out(second, { localSigning: false, externalSigning: true })], [], none)).toEqual([]);
-  });
-});
-
-describe("a profile's address", () => {
-  it("is shown only for what it is", () => {
-    expect(profileAddress(" Ava@Example.com ")).toBe("ava@example.com");
-    for (const wrong of [null, undefined, "", "example.com", "a@b@example.com", "a@localhost", "a\u{202e}@example.com", `${"a".repeat(250)}@example.com`]) {
-      expect(profileAddress(wrong), String(wrong)).toBeNull();
-    }
-  });
 });
 
 describe("signing in with profiles that cannot be opened", () => {
@@ -317,15 +284,17 @@ describe("removing a profile", () => {
   });
 
   it("never removes one that was repaired meanwhile, that is open, or that signs elsewhere", async () => {
-    backend.setAccounts([first]);
-    backend.setOnboarding(first.accountIdHex, "recoveryRequired");
-    const recovery = createRecovery({ backend, isActive: ({ accountIdHex }) => accountIdHex === second.accountIdHex });
+    const elsewhere = { ...fakeAccount(cy.accountIdHex, cy.npub, null), localSigning: false, externalSigning: true };
+    backend.setAccounts([first, second, elsewhere]);
+    for (const { accountIdHex } of [first, second, elsewhere]) backend.setOnboarding(accountIdHex, "recoveryRequired");
+    await backend.commands.activateAccountScope(second.accountIdHex);
+    const recovery = createRecovery({ backend });
     await recovery.load();
     backend.setOnboarding(first.accountIdHex, null);
     expect(await recovery.run("remove", first)).toBe(false);
     expect(recovery.state().failure).toBeNull();
     expect(await recovery.run("remove", second)).toBe(false);
-    expect(await recovery.run("remove", { ...first, localSigning: false })).toBe(false);
+    expect(await recovery.run("remove", elsewhere)).toBe(false);
     expect(backend.calls("removeAccount")).toEqual([]);
     expect(backend.calls("recoverOnboarding")).toEqual([]);
   });

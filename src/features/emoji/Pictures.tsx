@@ -8,7 +8,7 @@ import type { Sticker, StickerRef } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { classes, Icon, Spinner } from "../../ui";
 import { type Library, type SetPicture, useLibrary } from "./library";
-import { loadsAutomatically, stickerDescription } from "./rules";
+import { stickerDescription } from "./rules";
 
 type Phase = "idle" | "loading" | "waiting" | "failed";
 
@@ -139,17 +139,13 @@ export function StickerMessage({
   mine: boolean;
 }) {
   const [library, state] = useLibrary(scopeId);
-  useEffect(() => {
-    void library.loadPacks();
-    library.readSettings();
-  }, [library]);
-  const installed = state.packs.some((pack) => pack.coordinate === sticker.packCoordinate);
   return (
     <div className="sticker-message" data-testid="sticker-message">
       <StickerImage
         library={library}
         sticker={sticker}
-        automatic={loadsAutomatically(mine, installed, state.automaticImages)}
+        // Their own was loaded to send it.
+        automatic={mine || state.automaticPacks.includes(sticker.packCoordinate)}
         mine={mine}
       />
     </div>

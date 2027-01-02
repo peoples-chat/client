@@ -40,7 +40,6 @@ import { useBlockList, useTeamReporting } from "../../safety/blockList";
 import { ReportSheet } from "../../safety/ReportSheet";
 import { requestConversationSearch } from "../../search/handOff";
 import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
-import { trailingActions } from "../actions";
 import { ChatDeparture } from "../ChatDeparture";
 import { MutePicker } from "../ChatMenu";
 import { isDirect, titleOf } from "../preview";
@@ -108,7 +107,6 @@ function ChatDetails({ scope, chat, peer }: { scope: ChatScope; chat: PresentedC
           scopeId={scope.scopeId}
           accountIdHex={scope.accountIdHex}
           groupIdHex={groupIdHex}
-          group={false}
           onGoToMessage={goToMessage}
         />
       </>
@@ -168,7 +166,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
-  const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);
+  const { address, verified } = useDeclaredAddress(id, person.address);
   const isSelf = id.toLowerCase() === own.toLowerCase();
   // As White Noise: a blocked person is not added to a group or followed; the rows stay.
   const blocks = useBlockList(scopeId);
@@ -196,7 +194,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   const muted = chat.row.muted;
   const canToggleMute = muted ? chat.actions.canUnmute : chat.actions.canMute;
   const working = actions.busy.has(groupIdHex);
-  const deletes = trailingActions(chat).includes("delete");
+  const deletes = chat.offer.trailing.includes("delete");
 
   const openChat = (other: string) => presentChat({ groupIdHex: other });
   const search = () => {

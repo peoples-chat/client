@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/QuickReactionChoices.swift and Core/AppState.swift
 // (defaultReactions, addRecentReaction)
 // The six reactions that are one press away: the user's own, or the latest and then the usual ones. Kept on this device.
-import { deviceStorage } from "../../../app/session";
+import { deviceStorage } from "../../../app/deviceStorage";
 import { reactionEmoji } from "../messages/sanitize";
 
 export const quickLimit = 6;

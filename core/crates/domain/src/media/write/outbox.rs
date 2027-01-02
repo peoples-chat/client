@@ -4,11 +4,12 @@
 // OutgoingSendQueue.swift, over White Noise's MDK v0.19.0: crates/marmot-app/src/runtime/draft_files.rs
 // (open_message_draft_attachment_handoff), runtime/local_submissions.rs (upload_media_files_with_client_token,
 // submit_media_attachments, local_send_status)
-//! Media messages on their way (#1080). On Send the draft's attachments are copied out of the draft into files of the
+//! Messages on their way (#1080). On Send the draft's attachments are copied out of the draft into files of the
 //! outbox, the draft lets go of them and of its text, and the message is uploaded and admitted here, behind the screen: the
-//! composer is free at once. A message that failed stays, with its files, until it is sent again or discarded. What is on
-//! its way is written down beside its files, so a message the app quit on is there again, as failed, when the app opens.
-//! See docs/uploads.md.
+//! composer is free at once. A text goes the same way without files, so that a chat's messages are admitted in the order
+//! they were sent, whatever each waits for. A message that failed stays, with its files, until it is sent again or
+//! discarded. What is on its way is written down beside its files, so a message the app quit on is there again, as failed,
+//! when the app opens. See docs/uploads.md.
 
 use std::{
     collections::HashMap,
@@ -19,16 +20,26 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
+use pc_media::kinds::MediaAttachmentKind;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::task::JoinHandle;
 
-use crate::{error::CommandError, ipc::redact};
+use crate::{
+    conversation::{
+        Nature,
+        outgoing::{MAX_MESSAGE_LENGTH_U32, admits_text},
+    },
+    error::CommandError,
+    ipc::redact,
+};
 
 /// The file beside a message's attachments that says what it is.
 const MANIFEST: &str = "message.json";
 /// Messages that were sent stay listed for a while, until the conversation shows MDK's row of each.
 const SENT_KEPT: usize = 32;
+/// How many of a chat's messages may be on their way at a time. One more is refused with `GroupSendQueueFull`.
+pub const ON_THE_WAY_MAXIMUM: usize = 200;
 
 /// An attachment of a message on its way: what the draft said of it.
 #[derive(Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -42,8 +53,26 @@ pub struct OutgoingAttachment {
     pub dim: Option<String>,
     pub thumbhash: Option<String>,
     pub duration_seconds: Option<f64>,
+    /// What it is, by its type and its name. Not read from the manifest: told again from them (`described`).
+    #[serde(skip_deserializing)]
+    pub kind: MediaAttachmentKind,
+    /// A GIF.
+    #[serde(skip_deserializing)]
+    pub is_gif: bool,
 }
 redact!(OutgoingAttachment);
+
+impl OutgoingAttachment {
+    /// With what its type and its name say it is.
+    pub fn described(self) -> Self {
+        let Nature { kind, is_gif, .. } = Nature::of(&self.media_type, &self.file_name);
+        Self {
+            kind,
+            is_gif,
+            ..self
+        }
+    }
+}
 
 /// How far a message on its way is.
 #[derive(Clone, PartialEq, Serialize, Type)]
@@ -75,6 +104,8 @@ pub struct OutgoingMedia {
     pub sent_at: u64,
     pub attachments: Vec<OutgoingAttachment>,
     pub state: OutgoingMediaState,
+    /// Its attachments are still being copied out of the draft: none of them can be read yet.
+    pub handing_over: bool,
 }
 redact!(OutgoingMedia);
 
@@ -104,6 +135,10 @@ pub struct Manifest {
 
 impl Manifest {
     fn shown(&self, state: OutgoingMediaState) -> OutgoingMedia {
+        self.shown_as(state, false)
+    }
+
+    fn shown_as(&self, state: OutgoingMediaState, handing_over: bool) -> OutgoingMedia {
         OutgoingMedia {
             id: self.id.clone(),
             group_id_hex: self.group_id_hex.clone(),
@@ -113,6 +148,7 @@ impl Manifest {
             sent_at: self.sent_at,
             attachments: self.attachments.clone(),
             state,
+            handing_over,
         }
     }
 }
@@ -145,6 +181,15 @@ pub(crate) type Own = Arc<dyn Fn(JoinHandle<()>) + Send + Sync>;
 struct Entry {
     manifest: Manifest,
     state: OutgoingMediaState,
+    /// Begun at the Send tap; its files are not in its folder yet, and nothing of it is written down.
+    handing_over: bool,
+}
+
+impl Entry {
+    fn shown(&self) -> OutgoingMedia {
+        self.manifest
+            .shown_as(self.state.clone(), self.handing_over)
+    }
 }
 
 /// One account's media messages on their way, in the folder `dir`.
@@ -175,6 +220,7 @@ impl<C: Courier> Outbox<C> {
                     ..manifest
                 },
                 state: OutgoingMediaState::Failed { error: None },
+                handing_over: false,
             });
         }
         entries.sort_by_key(|entry| entry.manifest.sent_at);
@@ -229,28 +275,84 @@ impl<C: Courier> Outbox<C> {
                     .group_id_hex
                     .eq_ignore_ascii_case(group_id_hex)
             })
-            .map(|entry| entry.manifest.shown(entry.state.clone()))
+            .map(Entry::shown)
             .collect()
     }
 
+    /// A message at the Send tap, while its files are copied into its folder: it is shown as sending from now on.
+    /// [`add`](Self::add) sends it once they are there, or [`abandon`](Self::abandon) forgets it.
+    pub fn begin(&self, manifest: Manifest) -> Result<OutgoingMedia, CommandError> {
+        let shown = {
+            let mut entries = self.entries();
+            if entries.iter().any(|entry| entry.manifest.id == manifest.id) {
+                return Err(CommandError::Runtime {
+                    details: "an outgoing message needs a name of its own".to_owned(),
+                });
+            }
+            room(&entries, &manifest.group_id_hex)?;
+            let entry = Entry {
+                manifest: Manifest {
+                    failed: false,
+                    ..manifest
+                },
+                state: OutgoingMediaState::Sending,
+                handing_over: true,
+            };
+            let shown = entry.shown();
+            entries.push(entry);
+            shown
+        };
+        (self.notify)(shown.clone());
+        Ok(shown)
+    }
+
+    /// Forgets a message that was begun and could not be handed over: it is in the draft still.
+    pub fn abandon(&self, id: &str) {
+        let shown = {
+            let mut entries = self.entries();
+            let Some(index) = entries
+                .iter()
+                .position(|entry| entry.manifest.id == id && entry.handing_over)
+            else {
+                return;
+            };
+            entries.remove(index).shown()
+        };
+        (self.notify)(shown);
+    }
+
     /// A message whose files are in its folder now, to send. The manifest is written first: from then on it survives the app.
+    /// One that was [begun](Self::begin) keeps its place.
     pub fn add(&self, manifest: Manifest) -> Result<OutgoingMedia, CommandError> {
         let id = manifest.id.clone();
-        if self.manifest(&id).is_some() {
-            return Err(CommandError::Runtime {
-                details: "an outgoing message needs a name of its own".to_owned(),
-            });
-        }
         let manifest = Manifest {
             failed: false,
             ..manifest
         };
-        write_manifest(&self.folder(&id), &manifest);
-        let shown = manifest.shown(OutgoingMediaState::Sending);
-        self.entries().push(Entry {
-            manifest,
-            state: OutgoingMediaState::Sending,
-        });
+        let shown = {
+            let mut entries = self.entries();
+            let begun = entries.iter().position(|entry| entry.manifest.id == id);
+            if begun.is_some_and(|index| !entries[index].handing_over) {
+                return Err(CommandError::Runtime {
+                    details: "an outgoing message needs a name of its own".to_owned(),
+                });
+            }
+            if begun.is_none() {
+                room(&entries, &manifest.group_id_hex)?;
+            }
+            write_manifest(&self.folder(&id), &manifest);
+            let entry = Entry {
+                manifest,
+                state: OutgoingMediaState::Sending,
+                handing_over: false,
+            };
+            let shown = entry.shown();
+            match begun {
+                Some(index) => entries[index] = entry,
+                None => entries.push(entry),
+            }
+            shown
+        };
         (self.notify)(shown.clone());
         self.start(id);
         Ok(shown)
@@ -277,16 +379,18 @@ impl<C: Courier> Outbox<C> {
 
     /// Removes a message that failed, and its files. Nobody has it. False when there is no failed one of that name.
     pub fn discard(&self, id: &str) -> bool {
-        {
+        let shown = {
             let mut entries = self.entries();
             let Some(index) = entries.iter().position(|entry| {
                 entry.manifest.id == id && matches!(entry.state, OutgoingMediaState::Failed { .. })
             }) else {
                 return false;
             };
-            entries.remove(index);
-        }
+            entries.remove(index).shown()
+        };
         let _ = fs::remove_dir_all(self.folder(id));
+        // Its chat's windows let go of its row.
+        (self.notify)(shown);
         true
     }
 
@@ -410,6 +514,67 @@ impl<C: Courier> Outbox<C> {
     }
 }
 
+/// Whether the front end's name for a message can name its folder: up to 64 letters, digits and dashes.
+pub fn fits_as_name(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A text to send as it is, with what it answers, or why it is not sent: empty, or longer than a text may be.
+pub fn text_manifest(
+    id: String,
+    group_id_hex: String,
+    client_token: String,
+    text: String,
+    reply_to_message_id_hex: Option<String>,
+    sent_at: u64,
+) -> Result<Manifest, CommandError> {
+    if !fits_as_name(&id) {
+        return Err(CommandError::InvalidMessageDraft {
+            details: "an outgoing message needs a name of its own".to_owned(),
+        });
+    }
+    if text.trim().is_empty() {
+        return Err(CommandError::InvalidMessageDraft {
+            details: "a text message has text".to_owned(),
+        });
+    }
+    if !admits_text(&text) {
+        return Err(CommandError::MessageTooLong {
+            maximum: MAX_MESSAGE_LENGTH_U32,
+        });
+    }
+    Ok(manifest(
+        id,
+        group_id_hex.to_ascii_lowercase(),
+        client_token,
+        text,
+        reply_to_message_id_hex,
+        sent_at,
+        Vec::new(),
+    ))
+}
+
+/// Refuses a message when its chat has as many on their way as it may.
+fn room(entries: &[Entry], group_id_hex: &str) -> Result<(), CommandError> {
+    let waiting = entries
+        .iter()
+        .filter(|entry| {
+            entry.state == OutgoingMediaState::Sending
+                && entry
+                    .manifest
+                    .group_id_hex
+                    .eq_ignore_ascii_case(group_id_hex)
+        })
+        .count();
+    if waiting < ON_THE_WAY_MAXIMUM {
+        Ok(())
+    } else {
+        Err(CommandError::GroupSendQueueFull {
+            group_id_hex: group_id_hex.to_ascii_lowercase(),
+        })
+    }
+}
+
 fn read_manifests(dir: &Path) -> Vec<Manifest> {
     let Ok(folders) = fs::read_dir(dir) else {
         return Vec::new();
@@ -418,7 +583,10 @@ fn read_manifests(dir: &Path) -> Vec<Manifest> {
         .flatten()
         .filter_map(|folder| {
             let text = fs::read(folder.path().join(MANIFEST)).ok()?;
-            let manifest: Manifest = serde_json::from_slice(&text).ok()?;
+            let mut manifest: Manifest = serde_json::from_slice(&text).ok()?;
+            manifest.attachments = (manifest.attachments.into_iter())
+                .map(OutgoingAttachment::described)
+                .collect();
             // A folder is named by its message.
             (folder.file_name().to_str() == Some(manifest.id.as_str())).then_some(manifest)
         })
@@ -475,20 +643,28 @@ mod mdk {
         self as app, MediaFileTransferControl, MediaFileUploadAttachmentRequest,
         MediaFileUploadRequest,
     };
+    use tokio::sync::broadcast;
 
-    use super::{Courier, Delivery, Notify, Outbox, OutgoingAttachment, OutgoingMedia, manifest};
+    use super::{
+        Courier, Delivery, MediaAttachmentKind, Notify, Outbox, OutgoingAttachment, OutgoingMedia,
+        manifest,
+    };
     use crate::{
-        conversation::SelectedMessageDraft,
+        conversation::{
+            SelectedMessageDraft, messages::retry::Retries, mutations::pending::PendingActions,
+        },
         error::CommandError,
-        ids::group_id_from_hex,
+        ids::{group_id_from_hex, optional_message_id_hex},
         media::write::{flow::media_error, uploads::Phase},
         messages::newest_second,
+        radio,
         runtime::OpenRuntime,
         scope::AccountScope,
         subscriptions::OpenError,
     };
 
-    /// Carries a message to MDK: uploads its files, then admits it in the chat's order of sends.
+    /// Carries a message to MDK: uploads its files, then admits it in the chat's order of sends. One without files is a
+    /// text, as the composer sends it.
     pub struct MdkCourier {
         scope: Weak<AccountScope>,
         open: OpenRuntime,
@@ -503,6 +679,9 @@ mod mdk {
     impl Courier for MdkCourier {
         async fn deliver(&self, delivery: Delivery) -> Result<(), CommandError> {
             let scope = self.scope.upgrade().ok_or_else(closed)?;
+            if delivery.files.is_empty() {
+                return self.deliver_text(&scope, delivery).await;
+            }
             let uploads = scope.attachments().uploads.clone();
             uploads.bind(&scope);
             let sizes = delivery
@@ -593,12 +772,101 @@ mod mdk {
         }
     }
 
-    /// An account's outbox, opened at its first use.
-    #[derive(Default)]
-    pub struct OutboxSlot(OnceLock<Arc<Outbox<MdkCourier>>>);
+    impl MdkCourier {
+        /// Admits a text, or an answer, in the chat's order of sends. A text alone can go by radio too.
+        async fn deliver_text(
+            &self,
+            scope: &Arc<AccountScope>,
+            delivery: Delivery,
+        ) -> Result<(), CommandError> {
+            let group = group_id_from_hex(&delivery.group_id_hex)?;
+            let target = optional_message_id_hex(delivery.reply_to_message_id_hex)?;
+            let account = scope.account().account_ref.clone();
+            let newest = newest_second(&self.open, &account, &delivery.group_id_hex).await;
+            let radio_text = target.is_none().then(|| delivery.text.clone());
+            let before = radio::scope::now_seconds();
+            let (text, token) = (delivery.text, delivery.client_token);
+            let accepted = scope
+                .sends()
+                .admitted(&delivery.group_id_hex, newest, || async {
+                    match target {
+                        Some(target) => {
+                            self.open
+                                .runtime
+                                .submit_tagged_reply(
+                                    &account,
+                                    &group,
+                                    target,
+                                    text,
+                                    Vec::new(),
+                                    token,
+                                )
+                                .await
+                        }
+                        None => {
+                            self.open
+                                .runtime
+                                .submit_tagged_text(&account, &group, text, Vec::new(), token)
+                                .await
+                        }
+                    }
+                })
+                .await
+                .map_err(CommandError::from)?;
+            if let Some(text) = radio_text {
+                let sent_between = before..=radio::scope::now_seconds();
+                let group = hex::encode(group.as_slice());
+                radio::scope::after_submit(
+                    scope,
+                    &group,
+                    &accepted.message_id_hex,
+                    text,
+                    sent_between,
+                );
+            }
+            Ok(())
+        }
+    }
+
+    /// An account's outbox, opened at its first use, and the chats whose messages on their way changed.
+    pub struct OutboxSlot {
+        outbox: OnceLock<Arc<Outbox<MdkCourier>>>,
+        changes: broadcast::Sender<String>,
+        /// MDK's messages that are tried again: on their way too, so the same windows are told.
+        retries: Arc<Retries>,
+        /// The edits, deletions and reactions on their way, which the same windows show.
+        pending: Arc<PendingActions>,
+    }
+
+    impl Default for OutboxSlot {
+        fn default() -> Self {
+            let changes = broadcast::Sender::new(64);
+            Self {
+                outbox: OnceLock::new(),
+                retries: Arc::new(Retries::new(changes.clone())),
+                pending: Arc::new(PendingActions::new(changes.clone())),
+                changes,
+            }
+        }
+    }
 
     impl OutboxSlot {
-        /// The outbox in `dir`, which tells the front end through `notify`.
+        /// The account's messages of MDK's that are tried again (`conversation/messages/retry.rs`).
+        pub fn retries(&self) -> Arc<Retries> {
+            Arc::clone(&self.retries)
+        }
+
+        /// The account's edits, deletions and reactions on their way (`conversation/mutations/pending.rs`).
+        pub fn pending(&self) -> Arc<PendingActions> {
+            Arc::clone(&self.pending)
+        }
+
+        /// The chats, by their id in lowercase hex, whose messages on their way changed. The open windows follow it.
+        pub fn follow(&self) -> broadcast::Receiver<String> {
+            self.changes.subscribe()
+        }
+
+        /// The outbox in `dir`, which tells the front end through `notify`, and the windows of the chat.
         pub fn get(
             &self,
             scope: &Arc<AccountScope>,
@@ -606,8 +874,14 @@ mod mdk {
             dir: impl FnOnce() -> PathBuf,
             notify: Notify,
         ) -> Arc<Outbox<MdkCourier>> {
-            self.0
+            self.outbox
                 .get_or_init(|| {
+                    let changes = self.changes.clone();
+                    let notify: Notify = Arc::new(move |shown: OutgoingMedia| {
+                        // No window is open: nobody to tell.
+                        let _ = changes.send(shown.group_id_hex.to_ascii_lowercase());
+                        notify(shown);
+                    });
                     let owner = Arc::downgrade(scope);
                     let own = Arc::new(move |task: tokio::task::JoinHandle<()>| {
                         if let Some(scope) = owner.upgrade() {
@@ -643,10 +917,7 @@ mod mdk {
             }
             .into()
         };
-        if id.is_empty()
-            || id.len() > 64
-            || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        {
+        if !super::fits_as_name(&id) {
             return Err(invalid("an outgoing message needs a name of its own"));
         }
         if attachment_ids.is_empty() {
@@ -682,17 +953,35 @@ mod mdk {
                         dim: attachment.dim.clone(),
                         thumbhash: attachment.thumbhash.clone(),
                         duration_seconds: attachment.duration_seconds,
+                        kind: MediaAttachmentKind::default(),
+                        is_gif: false,
                     })
+                    .map(OutgoingAttachment::described)
                     .ok_or_else(|| invalid("draft attachment is missing"))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
+        let manifest = manifest(
+            id.clone(),
+            group_id_hex,
+            client_token,
+            draft.content,
+            draft.reply_to_message_id_hex,
+            sent_at,
+            attachments,
+        );
+        // It is in its chat from now on, as sending.
+        outbox.begin(manifest.clone())?;
+        let abandon = |error: OpenError| {
+            outbox.abandon(&id);
+            error
+        };
         // The copies: MDK lends a plaintext file of each, which is moved into the message's folder.
         let folder = outbox.folder(&id);
         let copied = copy_out(open, &account, &revision, &attachment_ids, &folder).await;
         if let Err(error) = copied {
             let _ = std::fs::remove_dir_all(&folder);
-            return Err(error);
+            return Err(abandon(error));
         }
         // The draft lets go of them, and of the text and the answer, which are the message's now.
         let (saving, account_ref, saved_revision) =
@@ -716,22 +1005,16 @@ mod mdk {
             Ok(Ok(saved)) => saved,
             Ok(Err(error)) => {
                 let _ = std::fs::remove_dir_all(&folder);
-                return Err(CommandError::from(error).into());
+                return Err(abandon(CommandError::from(error).into()));
             }
             Err(error) => {
                 let _ = std::fs::remove_dir_all(&folder);
-                return Err(error.into());
+                return Err(abandon(error.into()));
             }
         };
-        let shown = outbox.add(manifest(
-            id,
-            group_id_hex,
-            client_token,
-            draft.content,
-            draft.reply_to_message_id_hex,
-            sent_at,
-            attachments,
-        ))?;
+        let shown = outbox
+            .add(manifest)
+            .map_err(|error| abandon(error.into()))?;
         Ok((shown, scope.drafts().selected(saved)))
     }
 

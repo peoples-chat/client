@@ -5,6 +5,7 @@
 use pc_rules::address;
 pub mod directory;
 mod fetch;
+pub mod followed;
 pub mod nicknames;
 mod nip05;
 pub mod originals;
@@ -13,6 +14,7 @@ mod recipient;
 mod refresh;
 pub mod search;
 pub mod types;
+pub mod warmup;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 

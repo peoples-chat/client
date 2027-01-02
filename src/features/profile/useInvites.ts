@@ -24,20 +24,6 @@ export interface Invites {
   turnOff(token: string): Promise<boolean>;
 }
 
-const listeners = new Set<() => void>();
-
-/** Runs `listener` whenever an invite is made or turned off here, until the answer is called. */
-export function onInvitesChanged(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function invitesChanged() {
-  for (const listener of [...listeners]) listener();
-}
-
 /** A shared invite is the moment a new account is asked to allow notifications (#397), on "Invite sent" (#409). */
 function handedOn(shared: boolean): boolean {
   if (shared) sharedOrSent("invite");
@@ -55,7 +41,6 @@ export function useInvites(): Invites {
       if (scopeId === null) throw new InviteRefused("scopeClosed");
       const answer = await commands.makeInvite(scopeId, forName?.trim() || null);
       if (answer.status === "error") throw new InviteRefused(answer.error.code);
-      invitesChanged();
       return answer.data;
     },
     [commands, scopeId],
@@ -88,7 +73,6 @@ export function useInvites(): Invites {
         toasts.error({ title: t(spent ? "people.invite-spent" : "people.invite-turn-off-failed") });
         return false;
       }
-      invitesChanged();
       toasts.success({ title: t("people.invite-turned-off") });
       return true;
     },

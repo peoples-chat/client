@@ -336,6 +336,7 @@ export function recordOf(group: FakeGroup): GroupRecord {
       mediaFormat: "encrypted-media-v2",
       allowedLocatorKinds: ["blossom-v1"],
       defaultBlobEndpoints: [{ locatorKind: "blossom-v1", baseUrl: "https://media.example" }],
+      takesMedia: true,
     },
     disappearingMessageSecs: group.disappearingMessageSecs,
     archived: group.archived,

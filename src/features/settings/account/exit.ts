@@ -91,7 +91,7 @@ export function createAccountExit({
   /** The account is left. The user chooses the next one, even if there is only one: never another identity by surprise. */
   async function settle(): Promise<WipeFailure[]> {
     returnsToSettings = true;
-    session.requestProfileSelection();
+    await session.requestProfileSelection();
     try {
       await session.refreshAccounts();
       return [];
@@ -165,7 +165,7 @@ export function createAccountExit({
         await unwrap(commands.activateAccountScope(account.label));
         const opensSettings = returnsToSettings;
         returnsToSettings = false;
-        session.setActiveAccount(account.label);
+        await session.setActiveAccount(account.label);
         if (opensSettings) navigation.showSection("settings");
         return true;
       } catch (error) {

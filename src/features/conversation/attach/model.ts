@@ -5,28 +5,23 @@
 // MediaComposerViews.swift (PhotoLibraryPickerView: one at a time, in the order picked; the first error beside the rest),
 // ConversationView.swift (appendMediaDraft, addFileAttachments: new sound replaces the earlier sound and the text),
 // MessageMediaAttachment.swift (MediaDraftProcessor.draftsKept; the quality from MediaQualityStore)
-// The attachments of one conversation's draft: adding them, refusing them, removing them, and sending them with the text.
+// The attachments of one conversation's draft as the page has them: it reads a file once the core took it (`attach.rs`, which
+// keeps the tiles, the refusals and what may be added), and gives back the copies it was handed.
 import type {
+  AttachmentRejection,
   Backend,
-  DraftAttachmentStaging,
-  MediaUploadLimits,
-  OutgoingAttachment,
-  SelectedMessageDraft,
+  MediaAttachmentKind,
   SelectedMessageDraftAttachment,
+  StagingTile,
 } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
-import { bytesSource, stageAttachment, type Transfer } from "../../../backend/uploads";
-import { attachmentRefusalText } from "../../../i18n/attachmentRefusal";
-import { presentError, t, userFacingError } from "../../../i18n";
+import { bytesSource } from "../../../backend/uploads";
+import { userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { sendQuality } from "../../media/quality";
-import { kindOf, type MediaKind } from "../../media/rules";
 import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia";
-import { type ComposerModel, newToken } from "../composer/model";
-import { sizeNotice } from "../composer/sizeLimit";
-import { admit, budgetCost, type Candidate, type RejectionReason } from "./admission";
+import { type ComposerModel, isScopeClosed } from "../composer/model";
 import { type ChosenFile, isChosen, releaseChosen } from "./chooseFiles";
-import type { OutgoingStore } from "./outgoing";
 
 /** What can be added: the web view's files, the phone picker's copies, and the files of a computer's open panel. */
 export type AddedFile = File | PickedFile | ChosenFile;
@@ -34,27 +29,8 @@ export type AddedFile = File | PickedFile | ChosenFile;
 /** The picker's copies and the open panel's files go into the draft as files, not through the web view. */
 const outsideThePage = (file: AddedFile): file is PickedFile | ChosenFile => isPicked(file) || isChosen(file);
 
-/** A file on its way into the draft. */
-export interface Staging {
-  id: string;
-  name: string | null;
-  kind: MediaKind;
-  /** 0 to 1, once known. */
-  progress: number | null;
-  /** What it may take of the message's bound. */
-  cost: number;
-  /** The Mac's picker is still copying it (`reserve`): it has no name yet. */
-  copying?: true;
-}
-
-/** A file that was refused. It stays beside the others until it is dismissed, files are added again, or the message is sent. */
-export interface Rejection {
-  id: string;
-  /** Null for a pasted picture. */
-  name: string | null;
-  kind: MediaKind;
-  reason: RejectionReason;
-}
+export type Staging = StagingTile;
+export type Rejection = AttachmentRejection;
 
 export interface AttachState {
   staging: readonly Staging[];
@@ -74,84 +50,18 @@ export function nameOf(file: Pick<File, "name" | "type">, origin: Origin): strin
   return file.name;
 }
 
-export const isAudio = ({ mediaType, fileName }: Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">) =>
-  kindOf(mediaType, fileName) === "audio";
-
-/** The draft's attachments that stay beside a new one: new sound takes the place of the earlier sound (`draftsKept`). */
-export const draftsKept = <T extends Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">>(
-  drafts: readonly T[],
-  addingAudio: boolean,
-): readonly T[] => (addingAudio ? drafts.filter((draft) => !isAudio(draft)) : drafts);
-
-/**
- * Before sound goes into the draft, from the recorder or as a file: the earlier sound and the text leave it, as White Noise's
- * `appendMediaDraft` has it. Answers the draft, and the attachments taken out.
- */
-export async function clearedForAudio(
-  backend: Backend,
-  scopeId: string,
-  current: SelectedMessageDraft,
-): Promise<{ draft: SelectedMessageDraft; removed: string[] }> {
-  const removed = (current.draft?.mediaAttachments ?? []).filter(isAudio).map(({ id }) => id);
-  if (removed.length === 0 && (current.draft?.content ?? "") === "") return { draft: current, removed };
-  const draft = await unwrap(
-    backend.commands.saveMessageDraftInputsIfRevision(
-      scopeId,
-      current.revision,
-      "",
-      current.draft?.replyToMessageIdHex ?? null,
-      removed.map((id) => ({ type: "removed" as const, id })),
-    ),
-  );
-  return { draft, removed };
-}
+export const isAudio = ({ kind }: Pick<SelectedMessageDraftAttachment, "kind">) => kind === "audio";
 
 export interface AttachOptions {
   backend: Backend;
   scopeId: string;
-  groupIdHex: string;
   composer: ComposerModel;
-  /** Where a media message goes at its Send (#1080). */
-  outgoing: OutgoingStore;
 }
 
-const empty: AttachState = { staging: [], rejections: [] };
-
-/** What the outbox keeps of a draft's attachment. */
-const outgoingAttachment = ({
-  id,
-  fileName,
-  mediaType,
-  plaintextSize,
-  dim,
-  thumbhash,
-  durationSeconds,
-}: SelectedMessageDraftAttachment): OutgoingAttachment => ({
-  id,
-  fileName,
-  mediaType,
-  plaintextSize,
-  dim: dim ?? null,
-  thumbhash: thumbhash ?? null,
-  durationSeconds: durationSeconds ?? null,
-});
-
-export function createAttachments({ backend, scopeId, groupIdHex, composer, outgoing }: AttachOptions) {
+export function createAttachments({ backend, scopeId, composer }: AttachOptions) {
   const { commands } = backend;
-  let state = empty;
-  const listeners = new Set<() => void>();
-  /** The copies under way, by the staging tile's id. */
-  const transfers = new Map<string, Transfer<unknown>>();
-  /** Taken out before their turn came. */
-  const withdrawn = new Set<string>();
-  /** The tiles of what the Mac's picker is still copying (#1078), by id: `add` takes their place. */
-  const reserved = new Set<string>();
-  let limits: Promise<MediaUploadLimits> | null = null;
-
-  function set(change: Partial<AttachState>) {
-    state = { ...state, ...change };
-    for (const listener of [...listeners]) listener();
-  }
+  const { groupIdHex } = composer;
+  let state: AttachState = { staging: composer.state().staging, rejections: composer.state().rejections };
 
   /** Deletes the picker's copy, or gives the open panel's handle back. */
   const release = (file: AddedFile) => {
@@ -165,232 +75,105 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
     return bytesSource(file);
   };
 
-  const uploadLimits = () => {
-    limits ??= commands.mediaUploadLimits();
-    return limits;
+  const failed = (error: unknown) => {
+    if (!isScopeClosed(error)) toasts.error({ title: userFacingError(error) });
   };
 
-  function rejected(name: string | null, type: string, reason: RejectionReason): Rejection {
-    return { id: crypto.randomUUID(), name, kind: name === null ? "image" : kindOf(type, name), reason };
-  }
-
-  function changeStaging(id: string, change: Partial<Staging>) {
-    set({ staging: state.staging.map((item) => (item.id === id ? { ...item, ...change } : item)) });
-  }
-
-  /** Into the draft, after what it has. */
-  async function stage(file: AddedFile, origin: Origin, item: Staging) {
-    const name = nameOf(file, origin);
+  /** Brings a file the core took to its tile; it is read only now. The copy it was handed goes after. */
+  async function stage(file: AddedFile, id: string) {
     try {
-      const outcome = await composer.changeDraft(async (current) => {
-        if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
-        // Sound takes the place of the earlier sound and of the text, whatever it comes from.
-        const draft = item.kind === "audio" ? (await clearedForAudio(backend, scopeId, current)).draft : current;
-        const request = {
-          attachmentId: crypto.randomUUID(),
-          // The photo picker's copy and the open panel's file go by the back end's handle; MDK copies them.
-          source: await sourceOf(file),
-          fileName: name,
-          mediaType: file.type || null,
-          quality: sendQuality(),
-          voice: false,
-          durationSeconds: null,
-          waveformSamples: [],
-        };
-        const transfer = stageAttachment(backend, scopeId, draft.revision, request, ({ fraction }) =>
-          changeStaging(item.id, { progress: fraction }),
-        );
-        transfers.set(item.id, transfer);
-        const answer: DraftAttachmentStaging = await transfer.done;
-        return { draft: answer.type === "staged" ? (answer.draft as SelectedMessageDraft) : draft, value: answer };
-      });
-      if (outcome.type === "refused") {
-        set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: attachmentRefusalText(outcome.refusal) })] });
-      }
+      // The photo picker's copy and the open panel's file go by the back end's handle; MDK copies them.
+      const source = await sourceOf(file);
+      await unwrap(commands.stageComposerAttachment(scopeId, groupIdHex, id, source, sendQuality()));
     } catch (error) {
-      set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: userFacingError(error) })] });
+      failed(error);
+      await commands.removeComposerAttachment(scopeId, groupIdHex, id);
     } finally {
       release(file);
-      transfers.delete(item.id);
-      withdrawn.delete(item.id);
-      set({ staging: state.staging.filter(({ id }) => id !== item.id) });
     }
   }
 
   return {
-    state: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+    /** The same object until the tiles or the refusals change. */
+    state(): AttachState {
+      const { staging, rejections } = composer.state();
+      if (staging !== state.staging || rejections !== state.rejections) state = { staging, rejections };
+      return state;
     },
+    subscribe: (listener: () => void) => composer.subscribe(listener),
 
     /**
      * Tiles for what the Mac's picker is still copying (#1078), shown as soon as it closes; a video's copy can take a while.
      * `add` takes their place when the files come, or `unreserve` takes them away. Answers their ids, in the order picked.
      */
-    reserve(kinds: readonly MediaKind[]): string[] {
-      const items = kinds.map(
-        (kind): Staging => ({ id: crypto.randomUUID(), name: null, kind, progress: null, cost: 0, copying: true }),
-      );
-      for (const { id } of items) reserved.add(id);
-      set({ staging: [...state.staging, ...items] });
-      return items.map(({ id }) => id);
+    async reserve(kinds: readonly MediaAttachmentKind[]): Promise<string[]> {
+      try {
+        return await unwrap(commands.reserveComposerAttachments(scopeId, groupIdHex, [...kinds]));
+      } catch {
+        return [];
+      }
     },
 
     /** Takes the tiles `reserve` gave away: nothing came, or it is not wanted. */
     unreserve(ids: readonly string[]) {
-      for (const id of ids) reserved.delete(id);
-      const gone = new Set(ids);
-      if (state.staging.some(({ id }) => gone.has(id))) set({ staging: state.staging.filter(({ id }) => !gone.has(id)) });
+      for (const id of ids) void commands.removeComposerAttachment(scopeId, groupIdHex, id);
     },
 
     /**
-     * Adds files in this order. What does not fit is refused at once, the rest is read and added one after the other, and
-     * refused by the back end as it says. The refusals of earlier files are dismissed. `replacing`: the tiles `reserve` gave
-     * for them, in the same order; a file whose tile was taken out meanwhile is not added.
+     * Adds files in this order. The core refuses what does not fit at once and dismisses the refusals of earlier files; the
+     * rest is read and added one after the other. `replacing`: the tiles `reserve` gave for them, in the same order; a file
+     * whose tile was taken out meanwhile is not added.
      */
-    async add(given: readonly AddedFile[], origin: Origin, replacing: readonly string[] = []): Promise<void> {
-      // A tile is taken once: the same answer a second time is not added again.
-      const unwanted = new Set(replacing.flatMap((id, index) => (reserved.has(id) ? [] : [index])));
-      for (const id of replacing) reserved.delete(id);
-      const files = given.filter((file, index) => {
-        if (!unwanted.has(index)) return true;
-        release(file);
-        return false;
-      });
-      if (files.length === 0) {
+    async add(files: readonly AddedFile[], origin: Origin, replacing: readonly string[] = []): Promise<void> {
+      const candidates = files.map((file) => ({ name: nameOf(file, origin), mediaType: file.type, size: file.size }));
+      // Files from the picker and the open panel are not carried by the web view.
+      const inline = !files.every(outsideThePage);
+      let tiles: (string | null)[];
+      try {
+        // After what was typed: new sound empties the text.
+        tiles = await composer.inTurn(() =>
+          unwrap(commands.addComposerAttachments(scopeId, groupIdHex, candidates, inline, [...replacing])),
+        );
+      } catch (error) {
         for (const file of files) release(file);
-        this.unreserve(replacing);
+        failed(error);
         return;
       }
-      const placeholders = new Set(replacing);
-      const known = await uploadLimits();
-      const candidates: Candidate[] = files.map((file) => ({
-        name: nameOf(file, origin),
-        type: file.type,
-        size: file.size,
-      }));
-      // New sound is measured beside what stays: not the sound it replaces.
-      const addingAudio = candidates.some(({ name, type }) => name !== null && kindOf(type, name) === "audio");
-      const adding = state.staging.filter(({ kind }) => !addingAudio || kind !== "audio").map(({ cost }) => cost);
-      const existing = draftsKept(composer.state().attachments, addingAudio).map(({ plaintextSize }) => plaintextSize);
-      // Files from the picker and the open panel are not carried by the web view.
-      const inlineOnly = !files.every(outsideThePage);
-      const admission = admit(candidates, { limits: known, existing, adding, inlineOnly });
-      const rejections = admission.rejected.map(({ index, reason }) => {
-        const file = files[index] as AddedFile;
-        release(file);
-        const candidate = candidates[index] as Candidate;
-        return rejected(candidate.name, candidate.type, reason);
-      });
-      const items = admission.admitted.map((index): [AddedFile, Staging] => {
-        const file = files[index] as AddedFile;
-        const candidate = candidates[index] as Candidate;
-        const kind = candidate.name === null ? "image" : kindOf(candidate.type, candidate.name);
-        const cost = budgetCost(candidate, known);
-        return [file, { id: crypto.randomUUID(), name: candidate.name, kind, progress: null, cost }];
-      });
-      const staging = state.staging.filter(({ id }) => !placeholders.has(id));
-      set({ rejections, staging: [...staging, ...items.map(([, item]) => item)] });
-      // Sound goes alone: the text goes, as for a voice note.
-      if (items.some(([, item]) => item.kind === "audio")) composer.setText("");
-      await Promise.all(items.map(([file, item]) => stage(file, origin, item)));
+      for (const [index, file] of files.entries()) if (!tiles[index]) release(file);
+      // One at a time: a file's bytes are read only when its turn comes.
+      for (const [index, file] of files.entries()) {
+        const id = tiles[index];
+        if (id) await stage(file, id);
+      }
     },
 
     /** Takes an attachment out of the draft; one still on its way in is cancelled. */
     async remove(id: string): Promise<void> {
-      // What the picker is still copying: its tile goes now, and its file when it comes.
-      if (reserved.has(id)) {
-        this.unreserve([id]);
-        return;
-      }
-      const staging = state.staging.find((item) => item.id === id);
-      if (staging) {
-        withdrawn.add(id);
-        await transfers.get(id)?.cancel();
-        return;
-      }
       try {
-        await composer.changeDraft(async (current) => {
-          const draft = await unwrap(
-            commands.saveMessageDraftInputsIfRevision(
-              scopeId,
-              current.revision,
-              current.draft?.content ?? "",
-              current.draft?.replyToMessageIdHex ?? null,
-              [{ type: "removed", id }],
-            ),
-          );
-          return { draft, value: undefined };
-        });
+        await unwrap(commands.removeComposerAttachment(scopeId, groupIdHex, id));
       } catch (error) {
-        toasts.error({ title: userFacingError(error) });
+        failed(error);
       }
     },
 
     dismiss(id: string) {
-      set({ rejections: state.rejections.filter((item) => item.id !== id) });
+      void commands.dismissComposerRejection(scopeId, groupIdHex, id);
     },
 
     /** How many more the message can take, at least one: what the photo picker is opened for. */
-    async room(): Promise<number> {
-      const known = await uploadLimits();
-      return Math.max(1, known.maxAttachmentCount - composer.state().attachments.length - state.staging.length);
-    },
+    room: () => composer.state().room,
 
     /** Whether Send can take the attachments now: none is on its way in. */
-    canSend: () => composer.state().attachments.length > 0 && state.staging.length === 0,
+    canSend: () => composer.state().attachments.length > 0 && composer.state().staging.length === 0,
 
     /**
      * Sends the draft's attachments with the text and the answer, at once (#1080, ComposerModel.stage): the composer is empty
-     * and the message is in the conversation as sending when this returns true. The back end copies the attachments out of the
-     * draft and uploads and sends them behind the screen (`sendDraftMedia`); the conversation follows it there. Should the back
-     * end not take it, everything is in the composer again.
+     * and the core shows the message in the conversation as sending when this returns true. The core uploads and sends them
+     * behind the screen; should it not take the message, everything is in the composer again.
      */
     send(canSend: boolean, onSent?: () => void): boolean {
-      if (!canSend || !this.canSend() || composer.state().draft === "loading") return false;
-      if (composer.overage() !== null) {
-        toasts.error(sizeNotice(t, true));
-        return false;
-      }
-      const attachments = composer.state().attachments;
-      const ids = attachments.map(({ id }) => id);
-      const id = crypto.randomUUID();
-      const clientToken = newToken();
-      const taken = composer.takeForMedia(ids);
-      outgoing.begin({
-        id,
-        groupIdHex,
-        clientToken,
-        text: taken.text,
-        shown: taken.shown,
-        replyToMessageIdHex: taken.replyTo,
-        attachments: attachments.map(outgoingAttachment),
-      });
-      composer.mediaOnItsWay(outgoing.whenSettled([id]));
-      set({ rejections: [] });
+      if (!this.canSend() || !composer.send(canSend)) return false;
       onSent?.();
-      const run = async () => {
-        try {
-          const sent = await composer.changeDraft(async (current) => {
-            // The message is what the composer had at the Send, whatever was saved of it.
-            const draft = await unwrap(
-              commands.saveMessageDraftInputsIfRevision(scopeId, current.revision, taken.text, taken.replyTo, []),
-            );
-            const answer = await unwrap(commands.sendDraftMedia(scopeId, draft.revision, ids, id, clientToken));
-            return { draft: answer.draft, value: answer.outgoing };
-          });
-          outgoing.answered(sent);
-          composer.resave();
-        } catch (error) {
-          outgoing.abandon(id);
-          composer.giveBack(taken, ids);
-          toasts.error(presentError(t("composer.send-failed"), error));
-        }
-      };
-      void run();
       return true;
     },
   };

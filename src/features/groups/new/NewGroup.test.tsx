@@ -35,15 +35,6 @@ function show(overrides: Partial<Commands> = {}, before = () => {}, options: Par
       <BackendProvider backend={backend}>
         <App
           screens={{ sections: { ...appScreens.sections, chats } }}
-          accounts={{
-            load: async () =>
-              [self, eli].map(({ accountIdHex }) => ({
-                accountRef: accountIdHex,
-                accountIdHex,
-                displayName: "Emil Dahl",
-                signedOut: false,
-              })),
-          }}
         />
       </BackendProvider>
     </StrictMode>,
@@ -527,7 +518,7 @@ describe("creating", () => {
     });
     await setUp(dani);
     await press("create-group");
-    act(() => session.setActiveAccount(eli.accountIdHex));
+    await act(() => session.setActiveAccount(eli.accountIdHex));
     await waitFor(() => expect(screen.queryByTestId("new-group-sheet")).toBeNull());
     await act(async () => gate.release());
     expect(screen.queryByTestId("chat-title")).toBeNull();

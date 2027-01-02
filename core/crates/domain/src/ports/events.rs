@@ -3,6 +3,7 @@
 
 use crate::{
     accounts::{AccountRemoved, AccountScopeChanged, AccountsChanged},
+    backup::ProfileBackupChanged,
     calls::system::CallAudioChanged,
     devices::events::{DeviceUnlinked, DevicesChanged},
     groups::lifecycle::events::{GroupNoticeRaised, GroupStateUpdated},
@@ -14,6 +15,7 @@ use crate::{
         write::outbox::OutgoingMediaChanged,
     },
     mutations::sweep::MessagesExpired,
+    network::online::OfflineChanged,
     notify::{
         background::BackgroundConnectionChanged,
         desktop::{DesktopNotificationDue, DesktopNotificationOpened},
@@ -23,6 +25,7 @@ use crate::{
     session::app::{AppFocusChanged, LinkOpened, RuntimeStateChanged, ScenePhaseChanged},
     session::desktop::MenuCommandChosen,
     session::lock::AppLockChanged,
+    session::root::RootChanged,
     updates::UpdateStatusChanged,
 };
 
@@ -38,6 +41,7 @@ pub enum CoreEvent {
     GroupNoticeRaised(GroupNoticeRaised),
     GroupStateUpdated(GroupStateUpdated),
     InviteJoined(InviteJoined),
+    ProfileBackupChanged(ProfileBackupChanged),
     MessagesExpired(MessagesExpired),
     AttachmentPermissionChanged(AttachmentPermissionChanged),
     UpdateStatusChanged(UpdateStatusChanged),
@@ -56,10 +60,13 @@ pub enum CoreEvent {
     NotificationProblem(NotificationProblem),
     CallAudioChanged(CallAudioChanged),
     RuntimeStateChanged(RuntimeStateChanged),
+    /// Boxed: the view carries the accounts and a setup's snapshot.
+    RootChanged(Box<RootChanged>),
     AppFocusChanged(AppFocusChanged),
     ScenePhaseChanged(ScenePhaseChanged),
     AppLockChanged(AppLockChanged),
     LinkOpened(LinkOpened),
+    OfflineChanged(OfflineChanged),
 }
 
 /// Delivers what the core tells. Called from any thread, and never waited for: it must not block.

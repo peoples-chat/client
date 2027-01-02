@@ -5,6 +5,9 @@
 //! The areas come here one group at a time (P1.9). Until all are here, the app's module of the same name names an
 //! area's items again and keeps what still names Tauri.
 
+// `api!` reads a table one argument at a time, and the account setup's table is longer than the default depth allows.
+#![recursion_limit = "256"]
+
 pub mod api;
 pub mod calls;
 pub mod chats;
@@ -25,7 +28,7 @@ pub use door::{Core, CoreBuilder};
 // still say `crate::accounts`, `crate::scope` and so on.
 use chats::{groups, invites, people, safety};
 use conversation::{emoji, forward, link_previews, messages, mutations, polls, search, stickers};
-use identity::{accounts, devices, linking, nip46, onboarding};
+use identity::{accounts, backup, devices, linking, nip46, onboarding};
 use media::storage;
 use network::connectivity;
 use pc_marmot::{error, executor, ids, runtime, subscriptions, wire as ipc};

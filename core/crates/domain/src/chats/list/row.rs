@@ -8,7 +8,14 @@ use marmot_app as app;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::query::into_native;
+use super::{
+    offer::RowOffer,
+    query::into_native,
+    saying::{
+        ChatTitle, RowBadge, RowNames, RowSaying, RowStatus, badge_of, saying_of, status_of,
+        title_of,
+    },
+};
 use crate::ipc::{SelfMembership, U64Text, from_native, redact};
 use crate::radio::{
     overlay::{RadioRow, RowRadio},
@@ -611,18 +618,41 @@ pub struct PresentedChatRow {
     pub row: ChatListRow,
     pub presentation: ConversationPresentation,
     pub avatar_asset: Option<AvatarAsset>,
+    /// The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it.
+    pub note_to_self: bool,
+    /// What the row's swipes and menu offer, in order (`offer.rs`).
+    pub offer: RowOffer,
+    /// What the row is called (`saying.rs`).
+    pub title: ChatTitle,
+    /// The state beside the title.
+    pub status: Option<RowStatus>,
+    pub badge: Option<RowBadge>,
+    /// What the preview says.
+    pub saying: RowSaying,
+    /// When the last message may no longer be shown: from then on the preview says it expired and the row shows no time.
+    pub expires_at_ms: Option<EpochMs>,
 }
 redact!(PresentedChatRow);
 
 impl From<app::PresentedChatRow> for PresentedChatRow {
+    /// As nobody in particular is shown it: see [`PresentedChatRow::shown`].
     fn from(value: app::PresentedChatRow) -> Self {
-        Self {
+        let mut row = Self {
             preview: value.preview.into(),
             actions: value.actions.into(),
             row: value.row.into(),
             presentation: value.presentation.into(),
             avatar_asset: value.avatar_asset.map(Into::into),
-        }
+            note_to_self: false,
+            offer: RowOffer::default(),
+            title: ChatTitle::Unavailable,
+            status: None,
+            badge: None,
+            saying: RowSaying::Empty,
+            expires_at_ms: None,
+        };
+        row.derive(&RowNames::default());
+        row
     }
 }
 
@@ -653,8 +683,23 @@ impl ChatListRow {
 }
 
 impl PresentedChatRow {
+    /// MDK's row as the account is shown it: the radio's messages laid over it (#1030), marked when it is the account's
+    /// note to self (#395), and named as the account names people.
+    pub fn shown(
+        native: app::PresentedChatRow,
+        radio: &RowRadio,
+        note_to_self: bool,
+        names: &RowNames,
+    ) -> Self {
+        let mut row = Self::from(native);
+        row.with_radio(radio);
+        row.note_to_self = note_to_self;
+        row.derive(names);
+        row
+    }
+
     /// [`ChatListRow::with_radio`], and the preview shows the radio's message, or the draft over it.
-    pub fn with_radio(&mut self, radio: &RowRadio) {
+    fn with_radio(&mut self, radio: &RowRadio) {
         self.row.with_radio(radio);
         if radio.last.is_some() && self.preview == SelectedChatPreview::Empty {
             self.preview = SelectedChatPreview::Message;
@@ -662,6 +707,27 @@ impl PresentedChatRow {
         if radio.unread > 0 {
             self.actions.can_mark_read = true;
         }
+    }
+
+    /// What the row offers and says, from the rest.
+    fn derive(&mut self, names: &RowNames) {
+        self.offer = RowOffer::of(&self.actions, &self.row, self.note_to_self);
+        let presentation = &self.presentation;
+        self.title = title_of(
+            &presentation.title,
+            presentation.title_source,
+            presentation.peer_id.as_deref(),
+            self.note_to_self,
+            names,
+        );
+        self.status = status_of(&self.row);
+        self.badge = badge_of(&self.row);
+        self.saying = saying_of(&self.row, &self.preview, names);
+        self.expires_at_ms = self.row.last_message.as_ref().and_then(|last| {
+            let kept = last.retention_seconds.is_some_and(|seconds| seconds > 0);
+            let at = i64::try_from(last.retention_expires_at?).ok()?;
+            kept.then_some(EpochMs(at.saturating_mul(1000)))
+        });
     }
 }
 

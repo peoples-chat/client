@@ -6,7 +6,7 @@ import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef }
 import { useT } from "../../../i18n";
 import { classes, Icon, IconButton } from "../../../ui";
 import { singleLine } from "../../chats/text";
-import { isMine, mentionNames } from "../messages/rules";
+import { mentionNames } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import { ActionMenu } from "./ActionMenu";
 import "./actions.css";
@@ -23,10 +23,9 @@ const reactionOf = (target: EventTarget) =>
   target instanceof Element ? (target.closest<HTMLElement>("[data-reaction]")?.dataset.reaction ?? null) : null;
 
 export function ActionRow({ acting, row, children }: { acting: Acting; row: TimelineRow; children: ReactNode }) {
-  const t = useT();
   const { timeline } = row.message;
   // A row that shows nothing must stay empty, so that it takes no space.
-  if (!isBubble(timeline, t)) return children;
+  if (!isBubble(timeline)) return children;
   if (acting.selected) return <ChoosableRow acting={acting} row={row}>{children}</ChoosableRow>;
   return <HoldableRow acting={acting} row={row}>{children}</HoldableRow>;
 }
@@ -71,9 +70,9 @@ function HoldableRow({ acting, row, children }: { acting: Acting; row: TimelineR
   const held = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const enabled = hasActions(timeline, t);
+  const enabled = hasActions(timeline);
   const isOpen = acting.menu?.messageIdHex === messageIdHex;
-  const mine = isMine(timeline, acting.viewer.ownAccountIdHex);
+  const mine = timeline.mine;
 
   const open = (target: EventTarget) => {
     const emoji = reactionOf(target);

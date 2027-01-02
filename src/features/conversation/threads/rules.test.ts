@@ -9,13 +9,12 @@ import {
   inThread,
   isUnavailableParent,
   mainMessages,
-  offersReply,
   offersThread,
   placementOf,
   placementText,
-  replyCounts,
   threadMessages,
 } from "./rules";
+import { withThreads } from "../../../backend/fake/threads";
 
 const id = (n: number) => n.toString(16).padStart(64, "0");
 const [a, x, y, z, gone] = [id(1), id(2), id(3), id(4), id(5)];
@@ -32,21 +31,27 @@ function message(messageIdHex: string, root: string | null = null, parent = root
       tags: [],
       replyToMessageIdHex: parent,
       replyPreview: parent === null ? null : { messageIdHex: parent },
+      // As the core says it: a thread message is answered in its thread.
+      actions: { reply: thread === null },
+      quotesInThread: false,
       ...extra,
     },
+    replies: 0,
+    threaded: false,
   } as unknown as ConversationMessage;
 }
 
 const ids = (messages: readonly ConversationMessage[]) => messages.map(({ timeline }) => timeline.messageIdHex);
 
+// The window says which messages are in a thread and how many answers each has: the fake as the core does.
 describe("the conversation outside a thread", () => {
   it("leaves a thread message to its parent's thread, at any depth", () => {
-    const all = [message(a), message(x, a), message(y, a, x)];
+    const all = withThreads([message(a), message(x, a), message(y, a, x)]);
     expect(ids(mainMessages(all))).toEqual([a]);
   });
 
   it("shows one whose parent is not loaded where it is, as the reply that it also is", () => {
-    const all = [message(x, gone), message(y, gone, x)];
+    const all = withThreads([message(x, gone), message(y, gone, x)]);
     expect(ids(mainMessages(all))).toEqual([x]);
   });
 });
@@ -67,14 +72,16 @@ describe("a thread", () => {
     expect(inThread(reply)).toBe(reply);
   });
 
-  it("keeps the quote of what a q tag names", () => {
-    const quoting = message(x, a, a, { tags: [{ values: ["q", a] }] });
+  it("keeps the quote of what it names in a q tag, as the core says", () => {
+    const quoting = message(x, a, a, { quotesInThread: true });
     expect(threadMessages([message(a), quoting], a)[0]?.timeline.replyToMessageIdHex).toBe(a);
   });
 
+  const counts = (all: ConversationMessage[]) => withThreads(all).map(({ replies }) => replies);
+
   it("counts the answers to each message, without the deleted ones", () => {
     const all = [message(a), message(x, a), message(y, a, x), message(z, a, a, { deleted: true })];
-    expect(Object.fromEntries(replyCounts(all))).toEqual({ [a]: 1, [x]: 1 });
+    expect(counts(all)).toEqual([1, 1, 0, 0]);
   });
 
   // loaders.odin keeps another's deleted row and skips one's own, and counts neither: both leave the loop before
@@ -82,17 +89,15 @@ describe("a thread", () => {
   it("counts no deleted answer, whether another's or one's own", () => {
     const others = message(x, a, a, { deleted: true, deletionSource: "author", sender: "cd".repeat(32) });
     const own = message(y, a, a, { deleted: true, deletionSource: "author" });
-    expect(replyCounts([message(a), others]).has(a)).toBe(false);
-    expect(replyCounts([message(a), own]).has(a)).toBe(false);
-    expect(replyCounts([message(a), others, own, message(z, a)]).get(a)).toBe(1);
+    expect(counts([message(a), others])[0]).toBe(0);
+    expect(counts([message(a), own])[0]).toBe(0);
+    expect(counts([message(a), others, own, message(z, a)])[0]).toBe(1);
   });
 });
 
 describe("the actions", () => {
   it("offer Reply only outside a thread: a reply cannot carry the thread's tags", () => {
-    expect(offersReply(message(a).timeline)).toBe(true);
-    expect(offersReply(message(x, a).timeline)).toBe(false);
-    const viewer = { ownAccountIdHex: "", group: true, isAdmin: false, canSend: true };
+    const viewer = { ownAccountIdHex: "", canSend: true, canModerate: false };
     expect(canReply(message(x, a).timeline, viewer)).toBe(false);
     expect(canReply(message(a).timeline, viewer)).toBe(true);
   });
@@ -101,7 +106,7 @@ describe("the actions", () => {
     expect(offersThread(message(a).timeline, null)).toBe(true);
     expect(offersThread(message(x, a).timeline, a)).toBe(true);
     expect(offersThread(message(a).timeline, a)).toBe(false);
-    expect(offersThread({ messageIdHex: "pending:1" }, null)).toBe(false);
+    expect(offersThread({ messageIdHex: "outgoing:1" }, null)).toBe(false);
   });
 });
 

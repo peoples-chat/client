@@ -10,7 +10,7 @@ import { Button, Icon, SearchField, Sheet } from "../../../ui";
 import { canPaste, paste } from "../../people/NewChat";
 import { PeopleList } from "../../people/PeopleList";
 import "../../people/people.css";
-import { type Person, useFetchedProfiles, usePeople } from "../../people/usePeople";
+import { type Person, useProfiles, usePeople } from "../../people/usePeople";
 import { Chosen } from "../new/PickPeople";
 import "../new/newGroup.css";
 import { isChosen, withMember, withoutMember } from "../new/rules";
@@ -45,7 +45,7 @@ export function AddMembersSheet({
   const [picked, setChosen] = useState<Person[]>([]);
   // Somebody who was named by a key is chosen before there is a name for them; the notices name them (knownDisplayName).
   const unnamed = useMemo(() => picked.flatMap(({ name, npub }) => (name === null ? [npub] : [])), [picked]);
-  const fetched = useFetchedProfiles(unnamed);
+  const fetched = useProfiles(unnamed);
   const chosen = useMemo(
     () =>
       picked.map((person) => {

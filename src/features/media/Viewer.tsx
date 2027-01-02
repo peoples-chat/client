@@ -23,7 +23,7 @@ import { dayLabel } from "../conversation/timeline/days";
 import { reportShare, saveToPhone } from "../share/shareOut";
 import { useShareCapability } from "../share/useShareCapability";
 import { saveMedia } from "./DocumentRow";
-import { createHistory, joined, windowItems } from "./gallery";
+import { aroundOf, createHistory, pendingItems, windowItems } from "./gallery";
 import { Placeholder } from "./MediaAttachments";
 import { useMessageOf } from "./messageLookup";
 import { RetryIcon } from "./RetryIcon";
@@ -91,27 +91,29 @@ export function Viewer({
   const shown = useAppShown();
   const fixed = gallery !== undefined;
   useEffect(() => {
-    if (!fixed) void history.load();
+    if (!fixed) void history.load(aroundOf(opening));
   }, [history, fixed]);
-  // What is not among the loaded messages is checked again: it can be gone.
-  const revision = conversation && `${conversation.revision.generation} ${conversation.revision.sequence}`;
-  useEffect(() => {
-    if (shown && !fixed) void history.validate();
-  }, [history, revision, selectedId, shown, fixed]);
-  useBackendEvent("messagesExpired", () => {
-    if (!fixed) void history.validate();
-  });
 
   const messages = conversation?.messages;
   const fromWindow = useMemo(() => windowItems(messages ?? []), [messages]);
+  // The core's pictures and films, and what is not sent yet after them. Until the core answered, the window's.
   const items = useMemo(() => {
     if (gallery) return gallery.filter((item) => !isHidden(item));
-    const ids = new Set((messages ?? []).map(({ timeline }) => timeline.messageIdHex));
-    return joined(fromWindow, past.items, ids, selectedId).filter((item) => !isHidden(item));
-  }, [gallery, messages, fromWindow, past.items, selectedId, isHidden]);
+    const sent = past.items ?? fromWindow.filter(({ target }) => target !== null);
+    return [...sent, ...pendingItems(fromWindow)].filter((item) => !isHidden(item));
+  }, [gallery, fromWindow, past.items, isHidden]);
 
   const index = items.findIndex(({ id }) => id === selectedId);
   const item = items[index];
+  // What was read is checked again when the window changes: something can be gone, or new. It is read around what is shown.
+  const around = aroundOf(item) ?? aroundOf(opening);
+  const revision = conversation && `${conversation.revision.generation} ${conversation.revision.sequence}`;
+  useEffect(() => {
+    if (shown && !fixed) void history.validate(around);
+  }, [history, revision, selectedId, shown, fixed]);
+  useBackendEvent("messagesExpired", () => {
+    if (!fixed) void history.validate(around);
+  });
   const inWindow = fromWindow.some(({ id }) => id === selectedId);
   const [lastInWindow, setLastInWindow] = useState(opening.id);
   useEffect(() => {
@@ -183,12 +185,10 @@ export function Viewer({
   const canForwardRow = forward !== undefined && row !== null && canForward(row);
 
   // What the More menu once offered happens by itself: newer ones are read when there are, older ones when the oldest is shown.
+  const hasOlder = past.older !== null;
   useEffect(() => {
-    if (!fixed && past.hasAdditions && !past.loading && !past.failed) void history.refresh();
-  }, [fixed, history, past.hasAdditions, past.loading, past.failed]);
-  useEffect(() => {
-    if (!fixed && index === 0 && past.hasMore && !past.loading && !past.failed) void history.load();
-  }, [fixed, history, index, past.hasMore, past.loading, past.failed]);
+    if (!fixed && index === 0 && hasOlder && !past.loading && !past.failed) void history.loadOlder(around);
+  }, [fixed, history, index, hasOlder, past.loading, past.failed]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -226,7 +226,7 @@ export function Viewer({
     content = (
       <div className="viewer-state" role="alert" data-testid="viewer-failed">
         <p>{t("media.history-failed")}</p>
-        <Button size="compact" loading={past.loading} data-testid="viewer-retry" onClick={() => void history.load()}>
+        <Button size="compact" loading={past.loading} data-testid="viewer-retry" onClick={() => void history.load(around)}>
           {t("ui.retry")}
         </Button>
         <Button size="compact" emphasis="secondary" onClick={onClose}>
@@ -260,7 +260,7 @@ export function Viewer({
       );
   }
 
-  const checked = past.hasMore && past.checked > 0 && items.length === fromWindow.length ? past.checked : null;
+  const checked = hasOlder && past.checked > 0 && items.length === fromWindow.length ? past.checked : null;
   return (
     <Dialog title={t("media.viewer")} onClose={onClose} data-testid="viewer">
       <div className={classes("viewer", !chrome && "viewer-bare")} tabIndex={-1} data-autofocus="true" onKeyDown={onKeyDown}>
@@ -304,7 +304,7 @@ export function Viewer({
           {past.failed && !isUnknown ? (
             <div className="viewer-note" role="status" data-testid="viewer-history-failed">
               {t("media.history-failed")}
-              <button type="button" onClick={() => void history.load()}>
+              <button type="button" onClick={() => void history.load(around)}>
                 {t("ui.retry")}
               </button>
             </div>

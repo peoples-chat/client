@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: Stickers.swift (StickerBubbleLayout,
-// StickerLoadPolicy, StickerPackPresentation), EmojiSets.swift (EmojiSetPresentation), EmojiPicker.swift (EmojiRecents) and
+// StickerPackPresentation), EmojiSets.swift (EmojiSetPresentation), EmojiPicker.swift (EmojiRecents) and
 // QuickReactionChoices.swift (replacing)
 // What stickers, sticker packs and emoji sets show, and when, without the screen.
 import type {
@@ -10,10 +10,9 @@ import type {
   TimelineMessageRecord,
   UserEmojiList,
 } from "../../backend/backend";
-import { deviceStorage } from "../../app/session";
+import { deviceStorage } from "../../app/deviceStorage";
 import type { Translate } from "../../i18n";
 import { defaultReactions, normalized } from "../conversation/actions/quickReactions";
-import { publicKeyOf } from "../conversation/messages/bech32";
 import { messageBody, reactionEmoji } from "../conversation/messages/sanitize";
 
 type Storage = Pick<ReturnType<typeof deviceStorage>, "getItem" | "setItem">;
@@ -69,14 +68,6 @@ function peerText(raw: string | null | undefined, max: number): string | null {
 /** A sticker is drawn without a bubble only when its message has nothing else: no text, quote or attachment. */
 export const standsAlone = (row: Pick<TimelineMessageRecord, "plaintext" | "replyPreview" | "media">) =>
   row.replyPreview === null && row.media.length === 0 && row.plaintext.trim() === "";
-
-/**
- * Whether a sticker in the timeline loads without a tap. Loading asks the pack author's server, so a received sticker loads
- * by itself only from a pack the user installed, and only while pictures are downloaded by themselves. Their own were
- * loaded to send them.
- */
-export const loadsAutomatically = (mine: boolean, packInstalled: boolean, automaticImages: boolean) =>
-  mine || (packInstalled && automaticImages);
 
 const emojiPresentation = /\p{Emoji_Presentation}/u;
 
@@ -157,24 +148,3 @@ export function setAction(set: Pick<EmojiSet, "installed">, installed: boolean):
 /** How far an install is; null while the back end has not counted the set. */
 export const fraction = ({ completedEmoji, totalEmoji }: EmojiSetInstallProgress) =>
   totalEmoji > 0 ? Math.min(1, completedEmoji / totalEmoji) : null;
-
-/** Only a whole `npub` or hex key names an author whose sets are fetched, so that typing one does not fetch at each key. */
-export function namesAuthor(search: string): boolean {
-  const text = search.trim().toLowerCase();
-  if (text.startsWith("npub1")) return text.length <= 100 && publicKeyOf(text) !== null;
-  return /^[0-9a-f]{64}$/.test(text);
-}
-
-/** The hosts a set's pictures come from, to say before anything is loaded. */
-export function hostsOf(set: Pick<EmojiSet, "emoji" | "imageUrl">): string[] {
-  const hosts = new Set<string>();
-  for (const url of [set.imageUrl, ...set.emoji.map((entry) => entry.url)]) {
-    if (!url) continue;
-    try {
-      hosts.add(new URL(url).host);
-    } catch {
-      // Not an address: nothing is loaded from it.
-    }
-  }
-  return [...hosts].sort();
-}

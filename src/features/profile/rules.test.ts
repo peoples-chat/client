@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-ios: ContactNicknameTests, ProfileEditMetadataDraftTests, ProfileEditSaveTests, ProfileFollowTests,
-// QRCodeTests and ContentSanitizer's profileAddress.
+// QRCodeTests.
 import jsQR from "jsqr";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UserProfile } from "../../backend/backend";
 import { createFakeBackend } from "../../backend/fake";
 import { t } from "../../i18n";
 import { fakeChat } from "../chats/fixtures";
@@ -26,12 +25,7 @@ import { formatBits, qrModules, quietZone, versionBits } from "./qrCode";
 import { qrArt } from "./qrArt";
 import {
   canFollow,
-  draftOf,
-  emptyDraft,
-  invalidField,
-  profileAddress,
   profileLink,
-  publishedProfile,
   saveFailure,
   shortAddress,
 } from "./rules";
@@ -127,18 +121,28 @@ describe("a nickname", () => {
 
   it("goes before the published name in chats, messages and mentions", async () => {
     const peer = id("c");
-    const identities = new Map([[peer, { accountIdHex: peer, displayName: "Real Name", hasCachedProfile: true }]]) as never;
-    const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
-    const named = presented(fakeChat({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } }, 1));
-    const group = presented(fakeChat({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } }, 1));
+    // A window's people come named by the core, what the account calls them first (conversation/window.rs).
+    const identities = () => {
+      const nickname = nicknameOf(peer);
+      return new Map([[peer, { accountIdHex: peer, displayName: nickname ?? "Real Name", nickname, hasCachedProfile: true }]]) as never;
+    };
+    // So do a window's rows (chats/list/saying.rs).
+    const names = () => {
+      const nickname = nicknameOf(peer);
+      return { own: id("a"), nicknames: nickname ? { [peer]: nickname } : {} };
+    };
+    const row = (seed: Parameters<typeof fakeChat>[0]) => presented(fakeChat(seed, 1), undefined, false, names());
+    const direct = () => row({ title: "Real Name", direct: true, presentation: { peerId: peer } });
+    const named = () => row({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } });
+    const group = () => row({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } });
     const context = { ownAccountIdHex: id("a"), now: new Date(), locale: "en", t, blockedAccountIds: new Set<string>() };
     const mention = { hrp: "npub", bech32: npubOf(peer) } as const;
     const all = () => [
-      titleOf(direct, t),
-      titleOf(named, t),
-      previewOf(group, context).prefix,
-      nameOf(peer, identities, t),
-      mentionNames(identities)(mention),
+      titleOf(direct(), t),
+      titleOf(named(), t),
+      previewOf(group(), context).prefix,
+      nameOf(peer, identities(), t),
+      mentionNames(identities())(mention),
     ];
     expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
     await followNicknames(createFakeBackend().commands);
@@ -152,54 +156,14 @@ describe("a nickname", () => {
 });
 
 describe("a Nostr address", () => {
-  it("is a name at a public host", () => {
-    expect(profileAddress(" Emil@Example.COM ")).toBe("emil@example.com");
-    expect(profileAddress("_@example.com")).toBe("_@example.com");
-    for (const raw of [
-      null, "", "emil", "emil@", "@example.com", "a@b@example.com", "emil@localhost", "emil@127.0.0.1", "emil@10.1.1.1",
-      "emil@example.1", "emil@-a.com", "emil@a..com", "em il@example.com", `${"a".repeat(65)}@example.com`,
-      `emil@${"a".repeat(64)}.com`, `emil@${"a.".repeat(130)}com`,
-    ]) {
-      expect([raw, profileAddress(raw)]).toEqual([raw, null]);
-    }
-  });
-
   it("is shortened in the middle when it is long", () => {
     expect(shortAddress("emil@example.com")).toBe("emil@example.com");
     expect(shortAddress(`${"a".repeat(20)}@${"b".repeat(20)}.com`)).toBe(`${"a".repeat(18)}…${"b".repeat(15)}.com`);
   });
 });
 
+// Where the form of the own profile starts, what cannot be published and what is: identity/profile_form_tests.rs.
 describe("the edited profile", () => {
-  const profile: UserProfile = {
-    name: "old", displayName: "Emil", about: "Hi", picture: "https://a.example/p.jpg", banner: "http://not/kept/safe",
-    nip05: "emil@example.com", lud16: "emil@pay.example",
-  };
-
-  it("starts as what is published, the display name before the other", () => {
-    expect(draftOf(profile)).toMatchObject({ displayName: "Emil", about: "Hi", nip05: "emil@example.com" });
-    expect(draftOf({ ...profile, displayName: " " }).displayName).toBe("old");
-    expect(draftOf({ ...profile, displayName: null, name: null }).displayName).toBe("");
-    expect(draftOf({ ...profile, banner: "", lud16: null })).toMatchObject({ banner: null, lud16: null });
-  });
-
-  it("is published with one name, and with what the form does not show", () => {
-    expect(publishedProfile({ ...draftOf(profile), displayName: "  Emil ‮ Dahl ", about: "a\n\n\n\nb ", nip05: "EMIL@example.com" })).toEqual({
-      name: "Emil Dahl", displayName: "Emil Dahl", about: "a\n\nb", picture: "https://a.example/p.jpg",
-      banner: "http://not/kept/safe", nip05: "emil@example.com", lud16: "emil@pay.example",
-    });
-    expect(publishedProfile(emptyDraft)).toEqual({
-      name: null, displayName: null, about: null, picture: null, banner: null, nip05: null, lud16: null,
-    });
-  });
-
-  it("is not published with a picture or an address that cannot be used, the picture first", () => {
-    expect(invalidField({ ...emptyDraft, picture: "http://a.example/p.jpg", nip05: "x" })).toBe("picture");
-    expect(invalidField({ ...emptyDraft, nip05: "x" })).toBe("nip05");
-    expect(publishedProfile({ ...emptyDraft, nip05: "x" })).toBeNull();
-    expect(invalidField({ ...emptyDraft, picture: "  ", nip05: "  " })).toBeNull();
-  });
-
   it("says when trying again is of no use", () => {
     expect(saveFailure({ code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" })).toBe("tooLarge");
     expect(saveFailure(new Error("offline"))).toBe("publish");

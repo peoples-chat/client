@@ -389,16 +389,16 @@ fn progress_is_told_by_the_percent_or_the_mib() {
 
 #[test]
 fn the_status_is_camel_case_with_a_typed_phase() {
-    let status = UpdateStatus {
-        phase: UpdatePhase::Downloading {
+    let status = UpdateStatus::new(
+        UpdatePhase::Downloading {
             version: "0.2.0".into(),
             downloaded: 5,
             total: Some(10),
         },
-        current_version: "0.1.11".into(),
-        automatic_checks: true,
-        last_checked_at: Some(NOW),
-    };
+        "0.1.11".into(),
+        true,
+        Some(NOW),
+    );
     assert_eq!(
         serde_json::to_value(&status).unwrap(),
         serde_json::json!({
@@ -406,6 +406,9 @@ fn the_status_is_camel_case_with_a_typed_phase() {
             "currentVersion": "0.1.11",
             "automaticChecks": true,
             "lastCheckedAt": NOW,
+            "shown": true,
+            "rowAction": "show",
+            "band": "downloading",
         })
     );
     assert_eq!(
@@ -415,4 +418,75 @@ fn the_status_is_camel_case_with_a_typed_phase() {
         .unwrap(),
         serde_json::json!({ "type": "off", "reason": "packageManaged" })
     );
+}
+
+/// From what was the page's src/features/updates/rules.test.ts (after White Noise's SettingsAppUpdates.kt).
+#[test]
+fn what_about_and_the_band_offer_fits_the_phase() {
+    let failed = |stage, version: Option<&str>| UpdatePhase::Failed {
+        stage,
+        version: version.map(str::to_owned),
+    };
+    let available = UpdatePhase::Available {
+        version: "0.2.0".into(),
+        notes: None,
+    };
+    let ready = UpdatePhase::Ready {
+        version: "0.2.0".into(),
+    };
+    let cases = [
+        (UpdatePhase::Idle, Some(UpdateRowAction::Check), None),
+        (UpdatePhase::Checking, Some(UpdateRowAction::Check), None),
+        (
+            failed(UpdateStage::Check, Some("0.2.0")),
+            Some(UpdateRowAction::Check),
+            None,
+        ),
+        (
+            failed(UpdateStage::Download, None),
+            Some(UpdateRowAction::Check),
+            None,
+        ),
+        (
+            failed(UpdateStage::Download, Some("0.2.0")),
+            Some(UpdateRowAction::Download),
+            Some(UpdateBand::Failed),
+        ),
+        (
+            failed(UpdateStage::Install, Some("0.2.0")),
+            Some(UpdateRowAction::Download),
+            Some(UpdateBand::Failed),
+        ),
+        (
+            available,
+            Some(UpdateRowAction::Download),
+            Some(UpdateBand::Available),
+        ),
+        (
+            ready,
+            Some(UpdateRowAction::Restart),
+            Some(UpdateBand::Ready),
+        ),
+        (
+            UpdatePhase::Off {
+                reason: UpdatesOff::Proxy,
+            },
+            None,
+            None,
+        ),
+    ];
+    for (phase, action, band) in cases {
+        assert_eq!(phase.row_action(), action, "{phase:?}");
+        assert_eq!(phase.band(), band, "{phase:?}");
+    }
+    let shown =
+        |reason| UpdateStatus::new(UpdatePhase::Off { reason }, "0.1.0".into(), true, None).shown;
+    assert!(!shown(UpdatesOff::NotInBuild));
+    for reason in [
+        UpdatesOff::NoKey,
+        UpdatesOff::PackageManaged,
+        UpdatesOff::Proxy,
+    ] {
+        assert!(shown(reason), "{reason:?}");
+    }
 }

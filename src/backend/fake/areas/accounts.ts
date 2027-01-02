@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift
-import type { AccountAttention, ChannelId, CommandError, LocalCleanupReport, RuntimeError, UserProfile } from "../../backend";
-import { fakeAccount } from "../accounts";
+import type { BackupWay, ChannelId, CommandError, LocalCleanupReport, RuntimeError, UserProfile } from "../../backend";
+import { fakeAccount, fakeAttention } from "../accounts";
+import { backupOf, cardOf, changeRecord, type FakeBackupRecord, forgetRecord, recordOf } from "../backups";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { newKeys, npub } from "../fixtures";
+import { refused } from "../scoped";
 import { fakeProtectedKey, tooShort } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
-export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept }: FakeContext) => {
+export const accounts = (({ accounts: state, runtime, subscriptions, erased, kept, root, emit }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   /** As a lease of the runtime, which comes back from the background for what the user asked for. */
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
@@ -18,14 +20,19 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
   };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
   /**
-   * As the core: the files pictures were cut from go with any account, the groups' too, its names for others and what it
-   * deleted for itself.
+   * As the core: the files pictures were cut from go with any account, the groups' too, its names for others, what it
+   * deleted for itself and what is known of its backup.
    */
   const gone = (accountIdHex: string) => {
     state.remove(accountIdHex);
     kept.originals.clear();
     kept.names.delete(accountIdHex.toLowerCase());
     kept.hidden.delete(accountIdHex.toLowerCase());
+    forgetRecord(kept.backups, accountIdHex);
+  };
+  /** As the core's `identity/backup.rs`: a change is told, so the row, the page and the card ask again. */
+  const changeBackup = (accountIdHex: string, change: (record: FakeBackupRecord) => FakeBackupRecord) => {
+    if (changeRecord(kept.backups, accountIdHex, change)) emit("profileBackupChanged", { accountIdHex });
   };
 
   const add = (displayName: string | null) => {
@@ -130,6 +137,7 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
       for (const account of state.list().accounts) gone(account.accountIdHex);
       kept.names.clear();
       kept.hidden.clear();
+      kept.backups.book = {};
       for (const reset of erased) reset();
       return ok(state.finish());
     },
@@ -143,22 +151,49 @@ export const accounts = (({ accounts: state, runtime, subscriptions, erased, kep
     openAccountAttention: async (channel: ChannelId) => {
       const signedIn = state.list().accounts.filter((account) => !account.signedOut);
       const unread = signedIn.map(({ accountIdHex }) => state.unreadOf(accountIdHex));
-      const snapshot: AccountAttention = {
-        accounts: signedIn.map(({ accountIdHex }, index) => ({
-          accountIdHex,
-          state: {
-            type: "ready",
-            unreadCount: unread[index] ?? 0,
-            unreadMentionCount: 0,
-            unreadConversations: unread[index] ? 1 : 0,
-            attentionOnlyConversations: 0,
-            hasUnread: (unread[index] ?? 0) > 0,
-            badgeCount: unread[index] ?? 0,
-          },
-        })),
-        applicationBadgeCount: unread.reduce((sum, count) => sum + count, 0),
-      };
-      return subscriptions.openSubscription(null, channel, snapshot);
+      const states = signedIn.map(({ accountIdHex }, index) => ({
+        accountIdHex,
+        state: {
+          type: "ready" as const,
+          unreadCount: unread[index] ?? 0,
+          unreadMentionCount: 0,
+          unreadConversations: unread[index] ? 1 : 0,
+          attentionOnlyConversations: 0,
+          hasUnread: (unread[index] ?? 0) > 0,
+          badgeCount: unread[index] ?? 0,
+        },
+      }));
+      const shown = () => fakeAttention(states, root.activeAccountId(), unread.reduce((sum, count) => sum + count, 0));
+      const opened = subscriptions.openSubscription(null, channel, shown());
+      // As the core: another active account tells what is unread elsewhere again.
+      let active = root.activeAccountId();
+      const stop = root.follow(() => {
+        const subId = opened.status === "ok" ? opened.data.subId : null;
+        if (subId === null || !subscriptions.openSubscriptions().some((open) => open.subId === subId)) return stop();
+        if (root.activeAccountId() === active) return;
+        active = root.activeAccountId();
+        subscriptions.sendUpdate(subId, shown());
+      });
+      return opened;
+    },
+    profileBackup: async (accountIdHex: string) => backupOf(recordOf(kept.backups, accountIdHex)),
+    markProfileBackedUp: async (accountIdHex: string, way: BackupWay) => {
+      const backedUp = { way, atMs: Date.now() };
+      changeBackup(accountIdHex, (record) => ({ ...record, backedUp }));
+      return { status: "ok" as const, data: { backedUp } };
+    },
+    backupCard: async (scopeId: string) => {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      const holdsKey = state.list().accounts.some((one) => one.accountIdHex === accountIdHex && one.localSigning);
+      return ok(cardOf(recordOf(kept.backups, accountIdHex), holdsKey, Date.now()));
+    },
+    backupCardShown: async (scopeId: string) => {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      const at = Date.now();
+      changeBackup(accountIdHex, (record) => ({ ...record, offered: [...record.offered, at] }));
+      return ok(null);
     },
   };
 }) satisfies FakeArea;

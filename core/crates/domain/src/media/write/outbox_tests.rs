@@ -103,6 +103,8 @@ fn attachment(id: &str, name: &str) -> OutgoingAttachment {
         dim: Some("4x3".to_owned()),
         thumbhash: None,
         duration_seconds: None,
+        kind: MediaAttachmentKind::Image,
+        is_gif: false,
     }
 }
 
@@ -163,6 +165,84 @@ async fn a_message_is_sending_then_sent_and_its_files_go() {
         )]
     );
     assert!(opened.outbox.list("bb").is_empty());
+}
+
+#[tokio::test]
+async fn a_message_is_shown_from_the_send_while_its_files_are_handed_over_and_keeps_its_place() {
+    let (mut opened, courier) = open(Script::default());
+    let first = manifest(
+        "m1".to_owned(),
+        "aa".to_owned(),
+        "t1".to_owned(),
+        "First".to_owned(),
+        None,
+        1_700_000_000,
+        vec![attachment("a1", "harbour.jpg")],
+    );
+    let begun = opened.outbox.begin(first.clone()).expect("begun");
+    assert!(begun.handing_over && begun.state == OutgoingMediaState::Sending);
+    assert!(next(&mut opened).await.handing_over, "told");
+    assert!(
+        !opened.outbox.folder("m1").join(MANIFEST).exists(),
+        "nothing is written down before its files are there"
+    );
+    assert!(opened.outbox.begin(first).is_err(), "a name of its own");
+    opened
+        .outbox
+        .add(message(&opened, "m2", "aa", "t2", "Second"))
+        .expect("added");
+    next(&mut opened).await;
+
+    // Once its files are there it is sent, in its place before the one that came after it.
+    let added = opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "First"))
+        .expect("added");
+    assert!(!added.handing_over);
+    let listed: Vec<_> = opened
+        .outbox
+        .list("aa")
+        .into_iter()
+        .map(|shown| shown.id)
+        .collect();
+    assert_eq!(listed, ["m1", "m2"]);
+    while opened
+        .outbox
+        .list("aa")
+        .iter()
+        .any(|shown| shown.state != OutgoingMediaState::Sent)
+    {
+        next(&mut opened).await;
+    }
+    assert_eq!(courier.0.delivered.lock().unwrap().len(), 2);
+
+    // One whose files could not be handed over is forgotten: it is in the draft still.
+    let third = manifest(
+        "m3".to_owned(),
+        "aa".to_owned(),
+        "t3".to_owned(),
+        String::new(),
+        None,
+        1_700_000_001,
+        vec![attachment("a3", "dune.jpg")],
+    );
+    opened.outbox.begin(third).expect("begun");
+    next(&mut opened).await;
+    opened.outbox.abandon("m3");
+    assert_eq!(next(&mut opened).await.id, "m3", "told");
+    assert!(
+        opened
+            .outbox
+            .list("aa")
+            .iter()
+            .all(|shown| shown.id != "m3")
+    );
+    opened.outbox.abandon("m1");
+    assert_eq!(
+        opened.outbox.list("aa").len(),
+        2,
+        "only one that is handed over is abandoned"
+    );
 }
 
 #[tokio::test]
@@ -327,6 +407,131 @@ async fn a_chat_s_messages_are_admitted_in_the_order_they_were_sent() {
         .collect();
     assert_eq!(order, vec!["m3", "m1", "m2"]);
     assert_eq!(sent, vec!["m3", "m1", "m2"]);
+}
+
+#[tokio::test]
+async fn a_text_waits_for_the_media_message_before_it_and_is_kept_as_one() {
+    let (hold, held) = oneshot::channel();
+    let script = Script {
+        hold: Mutex::new(HashMap::from([("m1".to_owned(), held)])),
+        ..Script::default()
+    };
+    let (mut opened, courier) = open(script);
+    opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "photos first"))
+        .expect("added");
+    let text = text_manifest(
+        "m2".to_owned(),
+        "AA".to_owned(),
+        "t2".to_owned(),
+        "then this".to_owned(),
+        Some("ab".repeat(32)),
+        1_700_000_001,
+    )
+    .expect("a text");
+    let shown = opened.outbox.add(text).expect("added");
+    assert!(shown.attachments.is_empty());
+    assert_eq!(shown.group_id_hex, "aa", "named as the chat's others are");
+    // Written down as a media message is, so that the app's quit leaves it as failed.
+    assert!(opened.dir.join("m2").join(MANIFEST).exists());
+    assert_eq!(opened.outbox.list("aa").len(), 2);
+    hold.send(()).unwrap();
+    let mut sent = Vec::new();
+    while sent.len() < 2 {
+        let shown = next(&mut opened).await;
+        if shown.state == OutgoingMediaState::Sent {
+            sent.push(shown.id);
+        }
+    }
+    let delivered = courier.0.delivered.lock().unwrap().clone();
+    let order: Vec<&str> = delivered.iter().map(|(id, ..)| id.as_str()).collect();
+    assert_eq!(
+        order,
+        ["m1", "m2"],
+        "the text after the photos sent before it"
+    );
+    assert_eq!(delivered[1].2, "then this");
+    assert!(delivered[1].3.is_empty(), "a text has no files");
+}
+
+#[test]
+fn a_text_that_is_empty_or_too_long_is_not_sent() {
+    let text = |words: String| {
+        text_manifest(
+            "m1".to_owned(),
+            "aa".to_owned(),
+            "t1".to_owned(),
+            words,
+            None,
+            0,
+        )
+    };
+    assert!(matches!(
+        text("  \n ".to_owned()),
+        Err(CommandError::InvalidMessageDraft { .. })
+    ));
+    assert!(text("a".repeat(8_000)).is_ok());
+    assert!(
+        text("🇩🇰".repeat(8_000)).is_ok(),
+        "characters as a reader counts them"
+    );
+    assert_eq!(
+        text("a".repeat(8_001)).err(),
+        Some(CommandError::MessageTooLong { maximum: 8_000 })
+    );
+    let named = |id: &str| {
+        text_manifest(
+            id.to_owned(),
+            "aa".to_owned(),
+            "t1".to_owned(),
+            "hi".to_owned(),
+            None,
+            0,
+        )
+        .is_ok()
+    };
+    assert!(named("4f1c-9a"));
+    assert!(!named("../up") && !named("") && !named(&"a".repeat(65)));
+}
+
+#[tokio::test]
+async fn a_chat_takes_so_many_messages_on_their_way_and_others_still_go() {
+    let (hold, held) = oneshot::channel();
+    let script = Script {
+        hold: Mutex::new(HashMap::from([("m0".to_owned(), held)])),
+        ..Script::default()
+    };
+    let (opened, _) = open(script);
+    let text = |id: String, group: &str| {
+        text_manifest(
+            id,
+            group.to_owned(),
+            "t".to_owned(),
+            "hi".to_owned(),
+            None,
+            0,
+        )
+        .expect("a text")
+    };
+    for index in 0..ON_THE_WAY_MAXIMUM {
+        opened
+            .outbox
+            .add(text(format!("m{index}"), "aa"))
+            .expect("room");
+    }
+    let refused = opened.outbox.add(text("more".to_owned(), "aa"));
+    assert_eq!(
+        refused.err(),
+        Some(CommandError::GroupSendQueueFull {
+            group_id_hex: "aa".to_owned()
+        })
+    );
+    opened
+        .outbox
+        .add(text("elsewhere".to_owned(), "bb"))
+        .expect("another chat has room");
+    drop(hold);
 }
 
 #[tokio::test]

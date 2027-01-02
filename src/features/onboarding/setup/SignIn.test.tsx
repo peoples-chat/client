@@ -7,10 +7,12 @@ import { App } from "../../../app/App";
 import { useSession } from "../../../app/context";
 import { appScreens, type Screens } from "../../../app/screens";
 import type { CommandError, OnboardingFinding, OnboardingSnapshot, OnboardingStep } from "../../../backend/backend";
+import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
 import {
   createFakeBackend,
   type FakeBackend,
+  type FakeSetup,
   fakeAccount,
   fakeCostlyKey,
   fakeKeyPassword,
@@ -25,10 +27,9 @@ import {
 } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { SignInProvider, SignUpProvider } from "../context";
-import { createFakeIdentityService } from "../fakeService";
 import { Onboarding, type OnboardingProps } from "../Onboarding";
 import { createSignUp } from "../signUp";
-import { backendAccounts, exampleNsec } from "./fakeSource";
+import { exampleNsec } from "./fakeSource";
 import { createSignIn, type SignIn } from "./signIn";
 
 const person = fakePeople[0];
@@ -43,7 +44,7 @@ let active: string | null = null;
 let adding: OnboardingProps["addingProfile"];
 
 function show() {
-  const signUp = createSignUp({ service: createFakeIdentityService() });
+  const signUp = createSignUp({ backend });
   const screens: Screens = {
     ...appScreens,
     Onboarding: () => <Onboarding terms={null} />,
@@ -62,7 +63,7 @@ function show() {
       <BackendProvider backend={backend}>
         <SignUpProvider signUp={signUp}>
           <SignInProvider signIn={signIn}>
-            <App screens={screens} accounts={signIn.accounts(backendAccounts(backend))} />
+            <App screens={screens} />
           </SignInProvider>
         </SignUpProvider>
       </BackendProvider>
@@ -105,14 +106,17 @@ async function resume(setup: OnboardingSnapshot) {
 
 const passed = (...steps: OnboardingStep[]) => Object.fromEntries(steps.map((step) => [step, "passed" as const]));
 
-function waitingFor(step: OnboardingStep, change: Parameters<typeof fakeOnboardingStep>[2] = {}, more: Partial<OnboardingSnapshot> = {}) {
+function waitingFor(
+  step: OnboardingStep,
+  change: Parameters<typeof fakeOnboardingStep>[2] = {},
+  more: Partial<FakeSetup> = {},
+) {
   const order: OnboardingStep[] = ["profile", "follows", "relays", "inboxRelays", "singleDevice", "keyPackage"];
   const before = order.slice(0, order.indexOf(step));
   const setup = fakeOnboarding(id, passed(...before), more);
-  return {
-    ...setup,
-    steps: setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it)),
-  };
+  const steps = setup.steps.map((it) => (it.step === step ? fakeOnboardingStep(step, change.status ?? "needsInput", change) : it));
+  // Through the fake again, which plans the relay steps as the core does.
+  return fakeOnboarding(id, {}, { ...setup, steps });
 }
 
 const clipboard = (readText: () => Promise<string>) =>
@@ -352,7 +356,8 @@ describe("an import", () => {
 
   it("of an unfinished one asks before it is recovered", async () => {
     await openForm();
-    backend.fail("beginOnboarding", { code: "AccountSetupRecoveryRequired" }, 2);
+    // Each sign-in begins with the key again: the answer is the third.
+    backend.fail("beginOnboarding", { code: "AccountSetupRecoveryRequired" }, 3);
     await submit();
     expect((await screen.findByTestId("import-question")).textContent).toContain("Recover incomplete setup?");
     await answer("import-question", "cancel");
@@ -368,7 +373,7 @@ describe("an import", () => {
   it("of one that was unlinked removes it first, with the user's consent", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false, unlinked: true }]);
     await openForm(true);
-    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
+    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 3);
     await submit();
     expect((await screen.findByTestId("import-question")).textContent).toContain("Remove unlinked profile?");
     await answer("import-question", "cancel");
@@ -383,7 +388,7 @@ describe("an import", () => {
   it("never removes one that was signed in again meanwhile", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false }]);
     await openForm(true);
-    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id });
+    backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
     await submit();
     await answer("import-question", "confirm");
     await waitFor(() => expect(toasts.active()).toMatchObject({ style: "error" }));
@@ -455,16 +460,17 @@ describe("the checklist", () => {
   it("keeps the setup under way when the accounts are read again, unless it is gone", async () => {
     await resume(waitingFor("singleDevice"));
     await screen.findByTestId("review");
-    const source = signIn.accounts(backendAccounts(backend));
+    // As the core reads them again after something changed them.
+    const refresh = () => act(() => unwrap(backend.commands.sendRoot({ type: "refresh" })));
     const setup = signIn.setup();
     backend.fail("onboardingSnapshot", { code: "StorageBusy", details: "" });
-    expect(await source.load()).toEqual([]);
+    expect((await refresh()).view.accounts).toEqual([]);
     expect(signIn.setup()).toBe(setup);
     act(() => backend.setOnboarding(id, { ...waitingFor("keyPackage"), revision: "70" }));
-    await source.load();
+    await refresh();
     expect(signIn.setup()?.state().snapshot.revision).toBe("70");
     act(() => backend.setOnboarding(id, "recoveryRequired"));
-    await act(() => source.load());
+    await refresh();
     expect(signIn.setup()).toBeNull();
   });
 
@@ -758,7 +764,8 @@ describe("a step", () => {
     await resume(waitingFor("profile", {}, { revision: "3" }));
     await review();
     fireEvent.change(screen.getByTestId("name"), { target: { value: "Alex" } });
-    const [subscription] = backend.openSubscriptions();
+    // The setup's, the newest: the sign-up's is open from the start.
+    const subscription = backend.openSubscriptions().at(-1);
     act(() => backend.failSubscription(subscription?.subId ?? "", { code: "StorageBusy", details: "" }));
     expect(await callout()).toContain("Setup updates stopped. Try again to continue.");
     expect(screen.getByTestId<HTMLInputElement>("name").value).toBe("Alex");
@@ -952,10 +959,10 @@ describe("a relay step", () => {
   });
 
   it("with a manual review offers to discard it without a question, rather than to cancel the sign-in", async () => {
-    const proposal = {
-      ...fakeOnboardingProposal("relays", "1", { writeRelays: ["wss://a.example"] }),
+    const proposal = fakeOnboardingProposal("relays", "1", {
+      writeRelays: ["wss://a.example"],
       relayRepair: {
-        mode: "manualReview" as const,
+        mode: "manualReview",
         originalEventId: "e",
         originalContent: "",
         proposedContent: "",
@@ -963,7 +970,7 @@ describe("a relay step", () => {
         afterTags: [],
         changes: [],
       },
-    };
+    });
     await resume(waitingFor("relays", { actions: ["cancelRepair"] }, { proposal }));
     await review();
     const text = await callout();

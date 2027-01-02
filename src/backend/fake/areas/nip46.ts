@@ -12,6 +12,7 @@ import type {
 import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { npub } from "../fixtures";
+import { createFakePairing, fakeReview } from "../pairing";
 import { type FakePairing, fakeNip46Permissions, fakeRemoteSignerStatus } from "../remoteSigners";
 
 const OFFER_RELAYS = ["wss://relay.nsec.app", "wss://nos.lol"];
@@ -21,7 +22,7 @@ const sameGrants = (permissions: Nip46Permissions) =>
   permissions.grants.length === fakeNip46Permissions.grants.length &&
   permissions.grants.every((grant, index) => grant === fakeNip46Permissions.grants[index]);
 
-export const nip46 = (({ accounts, remoteSigners: state, runtime }: FakeContext) => {
+export const nip46 = (({ accounts, remoteSigners: state, runtime, subscriptions, commands }: FakeContext) => {
   type Failed = { status: "error"; error: CommandError | RuntimeError };
   const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
     const { phase } = runtime.state();
@@ -51,6 +52,7 @@ export const nip46 = (({ accounts, remoteSigners: state, runtime }: FakeContext)
     );
 
   return {
+    ...createFakePairing(subscriptions, commands).commands,
     startRemoteSignerPairing: async (method: RemoteSignerMethod) =>
       whileOpen(() => {
         if (method.type === "bunkerLink" && !/^bunker:\/\//i.test(method.link.trim())) return refused("invalid");
@@ -142,7 +144,7 @@ export const nip46 = (({ accounts, remoteSigners: state, runtime }: FakeContext)
         return ok(state.status(accountIdHex));
       }),
     reviewRemoteSignerPermissions: async (accountRef: string) =>
-      withSession(accountRef, () => ok(fakeNip46Permissions)),
+      withSession(accountRef, () => ok(fakeReview(fakeNip46Permissions))),
     approveRemoteSignerPermissions: async (accountRef: string, permissions: Nip46Permissions) =>
       withSession(accountRef, ({ accountIdHex }) => {
         if (!sameGrants(permissions)) return refused("permissionApprovalRequired");

@@ -14,7 +14,6 @@ import {
   isPassed,
   keyRange,
   type OrderKey,
-  orderKey,
   placementOf,
   type Stop,
 } from "./downArrow";
@@ -273,9 +272,8 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
 
   function requestPage(direction: "older" | "newer") {
     // MDK keeps the window around the message the reader sees, also when it is full.
-    const id = visible[0];
-    if (id !== undefined) conversation.setVisibleAnchor(id);
-    void (direction === "older" ? conversation.loadOlder() : conversation.loadNewer());
+    const id = visible[0] ?? null;
+    void (direction === "older" ? conversation.loadOlder(id) : conversation.loadNewer(id));
   }
 
   function stops(): { replyOrigin: Stop | null; firstUnread: Stop | null } {
@@ -285,7 +283,7 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
     const ids = window.messages.map(({ timeline }) => timeline.messageIdHex);
     const places = visible.map((id) => ids.indexOf(id)).filter((index) => index >= 0);
     const shown = places.length > 0 ? { first: Math.min(...places), last: Math.max(...places) } : null;
-    const loaded = keyRange(window.messages.map(({ timeline }) => orderKey(timeline)));
+    const loaded = keyRange(window.messages.map(({ orderKey }) => orderKey));
     firstUnreadKey = keyOf(firstUnread) ?? firstUnreadKey;
     const stop = (id: string | null, key: OrderKey | null): Stop | null => {
       if (id === null) return null;
@@ -307,7 +305,7 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
 
   function keyOf(id: string | null): OrderKey | null {
     const message = messages().find(({ timeline }) => timeline.messageIdHex === id);
-    return message ? orderKey(message.timeline) : null;
+    return message ? message.orderKey : null;
   }
 
   function noteFirstUnread(stop: Stop | null) {
@@ -362,12 +360,13 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
   }
 
   async function show(id: string, at: "center" | "top" = "center"): Promise<boolean> {
-    conversation.supersedeNavigation();
     generation += 1;
     const own = generation;
     navigations += 1;
     try {
-      if (!conversation.holds(id)) {
+      // A message the window has is landed on at once; the core is told, and drops what waited for the place before.
+      if (conversation.holds(id)) void conversation.jumpTo(id);
+      else {
         const outcome = await conversation.jumpTo(id);
         if (own !== generation || outcome.type === "superseded") return true;
         if (outcome.type === "failed") {
@@ -382,7 +381,6 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
         if (own !== generation) return true;
       }
       land({ type: at, id });
-      conversation.setVisibleAnchor(id);
       return true;
     } finally {
       navigations -= 1;
@@ -402,6 +400,9 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
     const own = generation;
     movedAway = false;
     atBottom = true;
+    // Whatever the reader scrolled is over: a row that comes after the landing, as a message just sent, is followed too.
+    userScrolling = false;
+    clearTimeout(idle);
     view.set({ ...view.get(), showsScrollDown: false });
     navigations += 1;
     try {

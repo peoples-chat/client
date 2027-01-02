@@ -4,7 +4,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,8 @@ use tokio::task::JoinHandle;
 use super::Around;
 use crate::{
     calls::CallSlot,
-    emoji::installs::EmojiInstalls,
+    conversation::{composer::mdk::Composers, forward::plan::Forwards, read_marker::ReadMarks},
+    emoji::{installs::EmojiInstalls, library::LibrarySlot},
     ipc::{U64Text, redact},
     media::{read::ScopeAttachments, write::outbox::OutboxSlot},
     messages::{DraftRevisions, SendOrder},
@@ -58,9 +59,17 @@ pub struct AccountScope {
     sends: SendOrder,
     pictures: HeldPictures,
     emoji_installs: EmojiInstalls,
+    /// The account's sticker packs and emoji sets, once something asked for them. See emoji/library.rs.
+    library: LibrarySlot,
     attachments: ScopeAttachments,
     /// The account's media messages on their way (#1080), once something asked for them. See media/write/outbox.rs.
     outbox: OutboxSlot,
+    /// What is written in each chat. See conversation/composer/.
+    composers: Composers,
+    /// The forwards the account prepared. See conversation/forward/plan.rs.
+    forwards: Forwards,
+    /// How far the account read in each chat. See conversation/read_marker.rs.
+    read_marks: Arc<ReadMarks>,
     /// The account's radio path, once something asked for it. See api/radio.rs.
     radio: RadioSlot,
     /// The account's calls, once something asked for them. See api/calls.rs.
@@ -102,8 +111,12 @@ impl AccountScope {
             sends: SendOrder::default(),
             pictures: HeldPictures::default(),
             emoji_installs: EmojiInstalls::default(),
+            library: LibrarySlot::default(),
             attachments: ScopeAttachments::default(),
             outbox: OutboxSlot::default(),
+            composers: Composers::default(),
+            forwards: Forwards::default(),
+            read_marks: Arc::default(),
             radio: RadioSlot::default(),
             calls: CallSlot::default(),
             owned: Mutex::default(),
@@ -134,12 +147,28 @@ impl AccountScope {
         &self.emoji_installs
     }
 
+    pub fn library(&self) -> &LibrarySlot {
+        &self.library
+    }
+
     pub fn attachments(&self) -> &ScopeAttachments {
         &self.attachments
     }
 
     pub fn outbox(&self) -> &OutboxSlot {
         &self.outbox
+    }
+
+    pub fn composers(&self) -> &Composers {
+        &self.composers
+    }
+
+    pub fn forwards(&self) -> &Forwards {
+        &self.forwards
+    }
+
+    pub fn read_marks(&self) -> &Arc<ReadMarks> {
+        &self.read_marks
     }
 
     /// The draft revisions the account's front end was given.

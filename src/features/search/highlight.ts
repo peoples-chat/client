@@ -3,7 +3,7 @@
 // Marks the words of a search in the message that is the current match: a fill behind the words only, never over the row,
 // and without changing the font, so that no line breaks anew. Where the web view cannot mark text this way, nothing is.
 import { useEffect } from "react";
-import { matchRanges, tokens } from "./text";
+import { matchRanges } from "./text";
 
 const NAME = "search-match";
 
@@ -18,9 +18,8 @@ function registry(): { highlights: HighlightRegistry; Highlight: new (...ranges:
   return css?.highlights && Highlight ? { highlights: css.highlights, Highlight } : null;
 }
 
-/** The ranges of the words in the text of an element. */
-export function rangesIn(element: Element, query: string): Range[] {
-  const words = tokens(query);
+/** The ranges of the words, as the core cut the query, in the text of an element. */
+export function rangesIn(element: Element, words: readonly string[]): Range[] {
   if (words.length === 0) return [];
   const ranges: Range[] = [];
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -36,14 +35,18 @@ export function rangesIn(element: Element, query: string): Range[] {
   return ranges;
 }
 
-export function useMatchHighlight(container: (() => HTMLElement | null) | undefined, messageId: string | null, query: string) {
+export function useMatchHighlight(
+  container: (() => HTMLElement | null) | undefined,
+  messageId: string | null,
+  words: readonly string[],
+) {
   useEffect(() => {
     const api = registry();
     if (!api || !container || messageId === null) return;
     let frame = 0;
     const mark = () => {
       const row = container()?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-      if (row) api.highlights.set(NAME, new api.Highlight(...rangesIn(row, query)));
+      if (row) api.highlights.set(NAME, new api.Highlight(...rangesIn(row, words)));
       else api.highlights.delete(NAME);
     };
     // The row may come on screen after the jump: mark it again while the conversation changes.
@@ -59,5 +62,5 @@ export function useMatchHighlight(container: (() => HTMLElement | null) | undefi
       cancelAnimationFrame(frame);
       api.highlights.delete(NAME);
     };
-  }, [container, messageId, query]);
+  }, [container, messageId, words]);
 }

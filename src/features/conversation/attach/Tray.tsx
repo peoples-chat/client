@@ -8,7 +8,7 @@ import type { SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { classes, Icon, type IconName, Spinner } from "../../../ui";
-import { kindOf, type MediaKind } from "../../media/rules";
+import type { MediaKind } from "../../media/rules";
 import "./attach.css";
 import type { AttachModel, AttachState, Rejection, Staging } from "./model";
 import { usePreview } from "./preview";
@@ -36,7 +36,7 @@ export function Tray({ attachments, state, model, scopeId, revision }: TrayProps
   const t = useT();
   const { staging, rejections } = state;
   if (attachments.length + staging.length + rejections.length === 0) return null;
-  const visual = attachments.some(({ mediaType, fileName }) => ["image", "video"].includes(kindOf(mediaType, fileName)));
+  const visual = attachments.some(({ kind }) => kind === "image" || kind === "video");
   return (
     <div className="attach-tray" role="group" aria-label={t("attach.attachments")} aria-busy={staging.length > 0 || undefined} data-testid="attach-tray">
       <ul className={classes("attach-strip", visual && "attach-strip-visual")}>
@@ -73,7 +73,7 @@ function AttachmentTile({
 }) {
   const t = useT();
   const backend = useBackend();
-  const kind = kindOf(attachment.mediaType, attachment.fileName);
+  const { kind } = attachment;
   const preview = usePreview(backend, scopeId, revision, attachment);
   // What cannot be decoded shows its kind's icon, as White Noise's tile does.
   const [broken, setBroken] = useState<string | null>(null);

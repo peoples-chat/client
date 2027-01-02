@@ -125,7 +125,7 @@ fn read_everything(
                 .first()
                 .map(|row| (row.timeline_at, row.message_id_hex.clone()));
             let json =
-                serde_json::to_string(&TimelinePage::withholding(page, &Withheld::default()))
+                serde_json::to_string(&TimelinePage::withholding(page, &Withheld::default(), ""))
                     .expect("serialise");
             answer += started.elapsed();
             bytes += json.len();
@@ -254,10 +254,11 @@ fn main() {
                 &Withheld::default(),
             );
             let one = one.expect("found");
-            let bytes = serde_json::to_string(&found).expect("JSON").len()
+            // What the page is sent of the matches is about as large as their text.
+            let bytes = found.iter().map(|hit| hit.plaintext.len()).sum::<usize>()
                 + serde_json::to_string(&one).expect("JSON").len();
             println!(
-                "search_messages {query:?}, run {run}: {} found in {all:?}; conversation_search_matches: {} in {:?}; {bytes} bytes of JSON",
+                "search_messages {query:?}, run {run}: {} found in {all:?}; conversation_search_matches: {} in {:?}; {bytes} bytes of text and JSON",
                 found.len(),
                 one.len(),
                 started.elapsed()

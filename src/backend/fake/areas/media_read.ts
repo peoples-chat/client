@@ -2,8 +2,10 @@
 // The rules are those of MDK v0.19.0: crates/marmot-app/src/runtime/attachment_access.rs, attachment_controls.rs,
 // attachment_history.rs and attachment_permission.rs, and of core/crates/domain/src/media/read/.
 import type {
+  AttachmentAcquisition,
   AttachmentCategory,
   AttachmentControl,
+  AttachmentDemand,
   AttachmentDownloadPolicy,
   AttachmentEntry,
   AttachmentHandoffOpening,
@@ -32,6 +34,8 @@ import { withheldOf } from "../withheld";
 
 const MOST_TARGETS = 64;
 const MOST_ENTRIES = 100;
+/** Pages left empty that one read of the attachments reads past. */
+const MAX_EMPTY_PAGES = 20;
 
 const defaults: MediaAutoDownloadLevels = {
   image: "wifiAndCellular",
@@ -48,6 +52,19 @@ const defaultPolicy: AttachmentDownloadPolicy = {
 };
 
 /** What an ordinary tap joins or starts. */
+/** As `AttachmentTransferState::awaitable`. */
+const awaitableStates: AttachmentTransferState[] = [
+  "queued",
+  "downloading",
+  "verifyingCiphertext",
+  "decrypting",
+  "verifyingPlaintext",
+  "ready",
+  "retryScheduled",
+];
+/** As `MAX_BYTES` in media/read/acquire.rs. */
+const MAX_ACQUIRED_BYTES = 512 * 1024 * 1024;
+
 const live: AttachmentTransferState[] = [
   "notRequested",
   "queued",
@@ -150,6 +167,9 @@ export const media_read = ((context: FakeContext) => {
   }
   attachments.onChange(follow);
   conversations.onChange(follow);
+  /** The acquisitions waiting for a download, woken at each change. */
+  const waiters = new Set<() => void>();
+  attachments.onChange(() => [...waiters].forEach((waiter) => waiter()));
 
   /** One attachment the user, or the screen, asks for. */
   function onTarget<Data>(
@@ -205,15 +225,91 @@ export const media_read = ((context: FakeContext) => {
     if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
     const now = next(levels.get(accountIdHex) ?? defaults);
     levels.set(accountIdHex, now);
-    emit("attachmentPermissionChanged", {});
+    permissionChanged();
     return ok(now);
   }
 
   /** The fake's connection is Wi-Fi, as a computer's. */
   const allows = (accountIdHex: string, type: MediaAutoDownloadType) =>
     online && (levels.get(accountIdHex) ?? defaults)[type] !== "never";
+  context.library.readers.images = (accountIdHex) => allows(accountIdHex, "image");
+  context.networkHears.online = (connected) => {
+    if (online === connected) return;
+    online = connected;
+    permissionChanged();
+  };
+
+  /** As the core's bridge tells it once it carried out a change: the page, and the libraries. */
+  function permissionChanged() {
+    emit("attachmentPermissionChanged", {});
+    context.library.changed();
+  }
+
+  /** As `acquire` in media/read/acquire.rs. */
+  async function acquire(
+    scopeId: string,
+    groupIdHex: string,
+    target: AttachmentLocalTarget,
+    demand: AttachmentDemand | null,
+    previewByteLimit: number | null,
+  ): Promise<OpenCommandResult<AttachmentAcquisition>> {
+    const commands = context.commands();
+    const kept = async (wasLocal: boolean): Promise<OpenCommandResult<AttachmentAcquisition | null>> => {
+      const answer = await commands.attachmentLocalAssets(scopeId, groupIdHex, [target]);
+      if (answer.status === "error") return answer;
+      const [asset] = answer.data;
+      if (!asset?.reference) return ok(null);
+      const { reference, byteCount } = asset;
+      if (byteCount > MAX_ACQUIRED_BYTES) return ok({ type: "tooLarge", byteCount });
+      if (previewByteLimit !== null && byteCount > previewByteLimit) return ok({ type: "previewLimitExceeded", byteCount });
+      return ok({ type: "kept", reference, byteCount, wasLocal });
+    };
+    const before = await kept(true);
+    if (before.status === "error" || before.data) return before as OpenCommandResult<AttachmentAcquisition>;
+    if (demand === null) return ok({ type: "notKept" });
+    let awaitable: boolean;
+    if (demand === "automatic") {
+      const asked = await commands.requestAutomaticAttachment(scopeId, groupIdHex, target);
+      if (asked.status === "error") return asked;
+      const { status } = asked.data;
+      if (status.keyUnavailable) return ok({ type: "noKey" });
+      if (status.state === "failed" || status.state === "retryExhausted") return ok({ type: "failed" });
+      awaitable = awaitableStates.includes(status.state);
+    } else {
+      const asked = await (demand === "explicit" ? commands.requestExplicitAttachment : commands.downloadAttachmentAgain)(
+        scopeId,
+        groupIdHex,
+        target,
+      );
+      if (asked.status === "error") return asked;
+      awaitable = asked.data !== null;
+    }
+    if (!awaitable) return ok({ type: "unavailable" });
+    const ended = await new Promise<AttachmentAcquisition | null>((resolve) => {
+      const judge = () => {
+        const owner = subscriptions.accountOf(scopeId);
+        if (owner === undefined) return resolve({ type: "unavailable" });
+        const status = attachments.status(owner, groupIdHex.toLowerCase(), lower(target));
+        if (status.state === "ready") resolve(null);
+        else if (status.keyUnavailable) resolve({ type: "noKey" });
+        else if (status.state === "storageBlocked") resolve({ type: "storageBlocked" });
+        else if (status.state === "failed" || status.state === "retryExhausted") resolve({ type: "failed" });
+        else if (!awaitableStates.includes(status.state)) resolve({ type: "unavailable" });
+        else return;
+        waiters.delete(judge);
+      };
+      waiters.add(judge);
+      judge();
+    });
+    if (ended) return ok(ended);
+    const after = await kept(false);
+    if (after.status === "error") return after;
+    return ok(after.data ?? { type: "stale" });
+  }
 
   return {
+    acquireAttachment: acquire,
+
     async attachmentLocalAssets(
       scopeId: string,
       groupIdHex: string,
@@ -336,19 +432,28 @@ export const media_read = ((context: FakeContext) => {
         const all = entriesOf(accountIdHex, group);
         const ids = all.map(idOf);
         if (from && changeSince(from.entries, ids) === "restartRequired") return ok({ type: "restartRequired" });
-        const start = from ? ids.indexOf(from.after) + 1 : 0;
-        const read = all.slice(start, start + limit);
-        const last = read.at(-1);
-        // Without those of messages the account does not see, as the core: a page can be empty while there is more.
+        // Without custom emoji and those of messages the account does not see, as the core: a page left empty is read
+        // past, 20 at most, and can be empty while there is more.
         const withheld = withheldOf(context.kept.hidden, context.safety, accountIdHex);
-        const entries = read.filter((entry) => !withheld.hides(group, entry.messageIdHex, entry.sender));
-        const baseline = { generation, chat, entries: ids };
-        const version = newHandle();
-        versions.set(version, baseline);
-        const hasMore = last !== undefined && start + limit < all.length;
-        const nextCursor = hasMore ? newHandle() : null;
-        if (nextCursor !== null && last) cursors.set(nextCursor, { ...baseline, after: idOf(last) });
-        return ok({ type: "page", entries, version, nextCursor, hasMore });
+        const shown = (entry: AttachmentEntry) =>
+          entry.role === "shared" && !withheld.hides(group, entry.messageIdHex, entry.sender);
+        let start = from ? ids.indexOf(from.after) + 1 : 0;
+        for (let hop = 0; ; hop += 1) {
+          const read = all.slice(start, start + limit);
+          const last = read.at(-1);
+          const entries = read.filter(shown);
+          const hasMore = last !== undefined && start + limit < all.length;
+          if (entries.length === 0 && hasMore && hop < MAX_EMPTY_PAGES) {
+            start += limit;
+            continue;
+          }
+          const baseline = { generation, chat, entries: ids };
+          const version = newHandle();
+          versions.set(version, baseline);
+          const nextCursor = hasMore ? newHandle() : null;
+          if (nextCursor !== null && last) cursors.set(nextCursor, { ...baseline, after: idOf(last) });
+          return ok({ type: "page", entries, version, nextCursor, hasMore });
+        }
       });
     },
 
@@ -432,7 +537,7 @@ export const media_read = ((context: FakeContext) => {
           return refused(invalid("invalid attachment download policy"));
         }
         policies.set(accountIdHex, { ...policy, automatic: true });
-        emit("attachmentPermissionChanged", {});
+        permissionChanged();
         return ok(null);
       });
     },
@@ -440,11 +545,6 @@ export const media_read = ((context: FakeContext) => {
     async mediaAutoDownload(scopeId: string): Promise<OpenCommandResult<MediaAutoDownloadLevels>> {
       const accountIdHex = subscriptions.accountOf(scopeId);
       return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(levels.get(accountIdHex) ?? defaults);
-    },
-
-    async mediaAutoDownloadsNow(scopeId: string, mediaType: MediaAutoDownloadType): Promise<OpenCommandResult<boolean>> {
-      const accountIdHex = subscriptions.accountOf(scopeId);
-      return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(allows(accountIdHex, mediaType));
     },
 
     async setMediaAutoDownload(scopeId: string, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel) {
@@ -455,13 +555,6 @@ export const media_read = ((context: FakeContext) => {
       return setLevels(scopeId, () => defaults);
     },
 
-    async setMediaConnectivity(connected: boolean): Promise<OpenCommandResult<null>> {
-      if (online !== connected) {
-        online = connected;
-        emit("attachmentPermissionChanged", {});
-      }
-      return ok(null);
-    },
     /** core/crates/domain/src/media/giphy.rs: a `.gif` at GIPHY's media hosts, which here is always the same small one. */
     async remoteGif(url: string) {
       let address: URL | null = null;

@@ -19,6 +19,7 @@ const attachment = (groupIdHex: string, byteCount: number, days = 0): RetainedAt
   mediaType: "image/png",
   fileName: `${byteCount}.png`,
   receivedAt: now - days * 24 * 60 * 60,
+  kind: "image",
 });
 
 async function opened(attachments: RetainedAttachmentSummary[] = []) {

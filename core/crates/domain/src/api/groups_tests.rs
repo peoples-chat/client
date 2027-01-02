@@ -224,7 +224,7 @@ impl Kit {
         disappearing: u32,
     ) -> Result<String, OpenError> {
         let core = self.core();
-        start_direct_conversation(core, scope, person.into(), disappearing).await
+        start_direct_conversation(core, scope, person.into(), Some(disappearing)).await
     }
 
     async fn existing(
@@ -778,6 +778,23 @@ async fn an_invitation_is_declined() {
     };
     let left = tokio::time::timeout(Duration::from_secs(60), left).await;
     left.expect("the account left in time");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_direct_chat_without_a_time_starts_with_the_devices_default_timer() {
+    let kit = Kit::new().await;
+    let (me, bo) = (kit.account().await, kit.account().await);
+    let scope = kit.activate(&me).await;
+    let change = crate::api::settings::DeviceSettingsChange {
+        default_timer_seconds: Some(3600),
+        ..Default::default()
+    };
+    crate::api::settings::set_device_settings(kit.core(), change).expect("the default timer");
+    let person = bo.account_id_hex.clone();
+    let direct = start_direct_conversation(kit.core(), scope, person, None).await;
+    let direct = direct.expect("start");
+    let group = kit.snapshot(scope, &direct).await.details.group;
+    assert_eq!(group.disappearing_message_secs, 3600);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -22,24 +22,24 @@ import { bandOf, useOffline, useRuntimeStarting } from "./connectivity";
 import { GroupNotices } from "./GroupNotices";
 import { AppProvider, useApp, useNavigation, useSession } from "./context";
 import { appScreens, type Screens } from "./screens";
-import { type AccountsSource, resolvePresentation } from "./session";
 
 /** A start from nothing: what threw may have left the stores outside React as they should not be. */
 const reloadWindow = () => window.location.reload();
 
 export function App({
   screens = appScreens,
-  accounts,
+  prepare,
   reload = reloadWindow,
 }: {
   screens?: Screens;
-  accounts: AccountsSource;
+  /** What comes before the core reads anything: see `SessionOptions`. */
+  prepare?: () => Promise<void>;
   /** The way out of an app that could not be drawn. */
   reload?: () => void;
 }) {
   return (
     <ErrorBoundary fallback={() => <Crashed reload={reload} />}>
-      <AppProvider accounts={accounts}>
+      <AppProvider prepare={prepare}>
         <UpdatesProvider>
           <Root screens={screens} />
           {screens.Overlay && <screens.Overlay />}
@@ -71,7 +71,7 @@ function Crashed({ reload }: { reload: () => void }) {
 function Root({ screens }: { screens: Screens }) {
   const { navigation } = useApp();
   const state = useSession();
-  const presentation = resolvePresentation(state);
+  const { presentation } = state;
   const { Onboarding, ProfileSelection, AfterSignUp = Fragment } = screens;
   usePushNotices();
   useNicknameAccounts();

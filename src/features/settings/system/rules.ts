@@ -5,7 +5,7 @@
 // MutedChatMentionsStore.swift, whitenoise-ios/whitenoise-iosTests/RelaySettingsTests.swift and
 // whitenoise-ios/Shared/AppContainerConfig.swift (RelayURL: what an address may be)
 // The rules of the system settings, without a screen.
-import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { deviceStorage, type SessionStorage } from "../../../app/deviceStorage";
 import type {
   AccountKeyPackage,
   AttachmentKeepMedia,
@@ -22,7 +22,6 @@ import type {
   UsageDiagnosticsStatus,
 } from "../../../backend/backend";
 import type { MessageKey, Translate } from "../../../i18n";
-import { kindOf } from "../../media/rules";
 import { enteredRelay } from "../../onboarding/relays/address";
 import { plainLine } from "../../onboarding/setup/presentation";
 
@@ -394,10 +393,10 @@ const kindText: Record<string, MessageKey> = {
 };
 
 /** File names come from others: what is blank is called by its kind. */
-export function attachmentTitle({ fileName, mediaType }: RetainedAttachmentSummary, t: Translate): string {
+export function attachmentTitle({ fileName, kind }: RetainedAttachmentSummary, t: Translate): string {
   const name = plainLine(fileName, 255);
   if (name !== null) return name;
-  return t(kindText[kindOf(mediaType, fileName)] ?? "systemSettings.kind-other");
+  return t(kindText[kind] ?? "systemSettings.kind-other");
 }
 
 /** Pages, the largest first. Cursors are never kept, and every removal starts the list over. */

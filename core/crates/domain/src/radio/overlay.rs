@@ -405,11 +405,11 @@ where
     async fn recv(&mut self) -> Received<Self::Item> {
         loop {
             let Some(radio) = self.radio.as_mut() else {
-                return native(self.native.recv().await);
+                return fed(self.native.recv().await);
             };
             let update = tokio::select! {
                 biased;
-                received = self.native.recv() => return native(received),
+                received = self.native.recv() => return fed(received),
                 update = radio.recv() => update,
             };
             match update {
@@ -435,7 +435,8 @@ where
     }
 }
 
-fn native<T>(received: Received<T>) -> Received<Fed<T>> {
+/// What MDK's source gave, as a fed source gives it.
+pub(crate) fn fed<T>(received: Received<T>) -> Received<Fed<T>> {
     match received {
         Received::Item(item) => Received::Item(Fed::Native(item)),
         Received::Failed(error) => Received::Failed(error),

@@ -135,13 +135,13 @@ test("Keep muted chats archived: the chat list archives the muted chats", async 
   await fits(page);
   await shot(page, "storage-keep-muted-archived", testInfo);
 
-  // The choice is the device's, kept by the core: the chat list applies it.
+  // The choice is the device's, kept by the core, which applies it: the page asks for nothing.
   if (isDesktop(testInfo)) await page.getByTestId("rail-chats").click();
   else while (!(await page.getByTestId("chats").isVisible())) await page.locator('[data-testid$="back"]:visible').first().click();
   const neighbours = await page.evaluate(() => window.chats.Neighbours ?? "");
   await expect(page.getByTestId("chats")).toBeVisible();
-  await expect.poll(() => calls(page, "setGroupArchived")).toEqual([[expect.any(String), neighbours, true]]);
   await expect(page.getByTestId(`chat-${neighbours}`)).toHaveCount(0);
+  expect(await calls(page, "setGroupArchived")).toEqual([]);
   await page.getByTestId("list-filter-archived").click();
   await expect(page.getByTestId(`chat-${neighbours}`)).toBeVisible();
   await fits(page);

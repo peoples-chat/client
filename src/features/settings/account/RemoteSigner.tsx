@@ -4,7 +4,7 @@
 // In place of the private key, for an account whose key a remote signer holds: who holds it, how the signer is, and the
 // way back where it needs one.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AccountItem, Nip46Permissions, RemoteSignerAccountStatus } from "../../../backend/backend";
+import type { AccountItem, Nip46Review, RemoteSignerAccountStatus, SignerAction } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { openExternal } from "../../../backend/external";
@@ -22,7 +22,7 @@ import {
 } from "../../../ui";
 import { PermissionReview } from "../../onboarding/remoteSigner/PermissionReview";
 import { RemoteSignerFlow } from "../../onboarding/remoteSigner/RemoteSignerFlow";
-import { signerActions, type SignerAction, signerActionLabel, signerStatusText } from "./remoteSignerRules";
+import { signerActionLabel, signerStatusText } from "./remoteSignerRules";
 
 /** As White Noise's REMOTE_SIGNER_STATUS_INTERVAL_MS: MDK's status is local, so reading it often costs nothing. */
 export const statusIntervalMs = 2_000;
@@ -45,7 +45,7 @@ export function RemoteSignerSection({ account }: { account: AccountItem }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [opened, setOpened] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"disconnect" | "pairAgain" | null>(null);
-  const [review, setReview] = useState<Nip46Permissions | null>(null);
+  const [review, setReview] = useState<Nip46Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
 
@@ -114,7 +114,9 @@ export function RemoteSignerSection({ account }: { account: AccountItem }) {
   }
 
   const approval = signer.health === "approvalNeeded" ? signer.approval : null;
-  const actions = signerActions(signer, opened !== null && opened === approval?.requestId);
+  // "I've finished" comes only once the page was opened here, so a check is never confirmed unseen.
+  const pageOpened = opened !== null && opened === approval?.requestId;
+  const actions = signer.actions.filter((action) => action !== "finishApproval" || pageOpened);
   const act = (action: SignerAction) => {
     switch (action) {
       case "retry":
@@ -134,8 +136,8 @@ export function RemoteSignerSection({ account }: { account: AccountItem }) {
         return;
       case "review":
         void run(async () => {
-          const permissions = await unwrap(commands.reviewRemoteSignerPermissions(accountRef));
-          if (alive.current) setReview(permissions);
+          const grants = await unwrap(commands.reviewRemoteSignerPermissions(accountRef));
+          if (alive.current) setReview(grants);
         });
         return;
       case "pairAgain":
@@ -206,13 +208,13 @@ export function RemoteSignerSection({ account }: { account: AccountItem }) {
       {review && (
         <Dialog title={t("remoteSigner.review-title")} onClose={() => setReview(null)} data-testid="signer-review-dialog">
           <div className="account-sheet">
-            <PermissionReview permissions={review} />
+            <PermissionReview review={review} />
             <Button
               data-testid="signer-review-approve"
               onClick={() => {
                 const reviewed = review;
                 setReview(null);
-                void run(() => unwrap(commands.approveRemoteSignerPermissions(accountRef, reviewed)));
+                void run(() => unwrap(commands.approveRemoteSignerPermissions(accountRef, reviewed.permissions)));
               }}
             >
               {t("remoteSigner.review-approve")}

@@ -5,16 +5,16 @@
 // updates shows none of it, as White Noise's store builds have no row.
 import { useT } from "../../i18n";
 import { Button, ListRow, SectionHeading, SwitchRow, toasts } from "../../ui";
-import { hasUpdater, rowAction, rowSubtitle } from "./rules";
+import { rowSubtitle } from "./rules";
 import { useUpdatesContext } from "./UpdatesProvider";
 import "./updates.css";
 
 export function AboutUpdates() {
   const t = useT();
   const { status, checkNow, openDialog, restart, setAutomatic } = useUpdatesContext();
-  if (!hasUpdater(status)) return null;
+  if (!status?.shown) return null;
   const { key, version } = rowSubtitle(status);
-  const action = rowAction(status.phase);
+  const action = status.rowAction;
   const checking = status.phase.type === "checking";
   // A .deb or an .rpm is the package manager's; the switch would change nothing (Brian's answer 8).
   const choosable = !(status.phase.type === "off" && status.phase.reason === "packageManaged");

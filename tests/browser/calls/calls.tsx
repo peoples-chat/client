@@ -25,16 +25,9 @@ if (new URLSearchParams(window.location.search).has("calllog")) backend.calling.
 
 const [person] = fakePeople;
 if (!person) throw new Error("The fake has no people");
-const self = {
-  accountRef: person.accountIdHex,
-  accountIdHex: person.accountIdHex,
-  displayName: "Emil Dahl",
-  pictureUrl: null,
-  signedOut: false,
-};
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <App screens={appScreens} accounts={{ load: async () => [self] }} />
+    <App screens={appScreens} />
   </BackendProvider>,
 );

@@ -5,6 +5,7 @@ import type { BodyMarker, BodyRun, LinkTarget, MarkdownNostrEntity, MarkdownTime
 import { fakePeople } from "../../../backend/fake";
 import type { FakeEvent } from "../../../backend/fake/conversations";
 import { webLink } from "../../../backend/fake/fixtures";
+import { pressed } from "../../../backend/fake/reactions";
 import { plainRun } from "./plainBody";
 
 const person = (index: number) => fakePeople[index] ?? { accountIdHex: "", npub: "", memberRef: "" };
@@ -166,12 +167,12 @@ export const stateMessages = (): FakeEvent[] => [
   // Only a member's word: not shown.
   system({ provenance: "memberAuthored", text: "Everybody was removed" }),
   from(ana, { ...plain("Dinner at ours on Sunday?"), edit: { editCount: 1, latestEditMessageIdHex: "0a", editedAt: 1 } }, {
-    reactions: {
+    reactions: pressed({
       totalCount: 8, totalKinds: 6, omittedKinds: 1,
       items: ["👍", "❤️", "😂", "🎉", "🙏"].map((emoji, index) => ({
         emoji, count: index + 1, reactors: [ben.accountIdHex], viewerReacted: index === 0, reactionMessageIdHex: null,
       })),
-    },
+    }),
   }),
   from(ana, plain("I am cooking.")),
   from(self, plain("Count me in.")),
