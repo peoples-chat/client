@@ -9,4 +9,5 @@ pub mod key_export;
 pub mod linking;
 pub mod nip46;
 pub mod onboarding;
+pub mod profile_form;
 pub mod sign_up;

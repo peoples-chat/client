@@ -20,6 +20,8 @@ fn person(id: &str, name: Option<&str>) -> PersonProfile {
         }),
         picture_url: None,
         website: None,
+        address: None,
+        about: None,
     }
 }
 

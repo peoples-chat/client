@@ -43,6 +43,10 @@ pub struct PersonProfile {
     pub picture_url: Option<String>,
     /// As it was published, so not to be trusted.
     pub website: Option<String>,
+    /// The Nostr address (NIP-05) the profile declares, when it is a well-formed one on a public host. Not verified.
+    pub address: Option<String>,
+    /// What they wrote about themselves, made safe to show: at most one blank line in a row.
+    pub about: Option<String>,
 }
 redact!(PersonProfile);
 
@@ -64,7 +68,15 @@ pub fn person_profile(
     let profile = profile.map(UserProfile::from);
     // MDK's name is the profile's, or else the label.
     let label = open.runtime.display_name_for_account_id(&account_id_hex);
+    let declared = profile
+        .as_ref()
+        .and_then(|profile| profile.nip05.as_deref());
+    let about = profile
+        .as_ref()
+        .and_then(|profile| profile.about.as_deref());
     Ok(PersonProfile {
+        address: crate::identity::profile_form::profile_address(declared),
+        about: pc_rules::text::multiline_text(about, pc_rules::text::MAX_ABOUT_LENGTH),
         display_name: shown_name(profile.as_ref(), label.as_deref()),
         pseudonym: app::default_profile_pseudonym(&account_id_hex),
         picture_url: picture_url(profile.as_ref()),

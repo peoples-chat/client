@@ -118,7 +118,8 @@ describe("somebody's profile", () => {
     const { data } = answer;
     // The core names them by what it fetched (`displayName`).
     const profile = { ...data.profile, displayName: "Bo the Second", about: "One\n\n\n\ntwo" } as UserProfile;
-    const renamed = { ...data, displayName: "Bo the Second", profile };
+    // The core makes what they wrote safe to show (`about`, identity/profile_form_tests.rs).
+    const renamed = { ...data, displayName: "Bo the Second", profile, about: "One\n\ntwo" };
     await openPerson(bo.npub, { refreshProfile: async () => ok(renamed) });
     await waitFor(() => expect(screen.getByTestId("profile-name").textContent).toBe("Bo the Second"));
     expect(screen.getByTestId("profile-about").textContent).toBe("One\n\ntwo");
@@ -555,14 +556,16 @@ describe("the own profile", () => {
     await type("edit-address", "ava");
     expect(screen.queryByText("Enter an address like name@example.com.")).toBeNull();
     fireEvent.blur(screen.getByTestId("edit-address"));
-    expect(screen.getByText("Enter an address like name@example.com.")).toBeTruthy();
+    // The core checks the form: what it says comes a moment later.
+    expect(await screen.findByText("Enter an address like name@example.com.")).toBeTruthy();
     await type("edit-address", "ava@");
-    expect(screen.getByText("Enter an address like name@example.com.")).toBeTruthy();
+    expect(await screen.findByText("Enter an address like name@example.com.")).toBeTruthy();
     await type("edit-address", "ava@example.org");
-    expect(screen.queryByText("Enter an address like name@example.com.")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Enter an address like name@example.com.")).toBeNull());
     await type("edit-address", "ava");
+    await waitFor(() => expect(isDisabled("save-profile")).toBe(false));
     await press("save-profile");
-    expect(screen.getByText("Enter an address like name@example.com.")).toBeTruthy();
+    expect(await screen.findByText("Enter an address like name@example.com.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByTestId("edit-address"));
     expect(backend.calls("publishUserProfile")).toEqual([]);
   });
@@ -706,14 +709,13 @@ describe("the own photo", () => {
     expect(backend.calls("publishUserProfile")).toEqual([]);
   });
 
-  it.each([
-    ["fails", { status: "error", error: { code: "StorageBusy", details: "" } }],
-    ["answers with an address that cannot be used", ok("http://pictures.example/a.jpg")],
-  ] as const)("is uploaded again when the server %s", async (_, answer) => {
+  // The core refuses an address from the server that a picture cannot be shown from (`upload_profile_image`).
+  it("is uploaded again when the server fails", async () => {
     let first = true;
     await edit({
       uploadProfileImage: async () => {
-        const own = first ? answer : ok("https://pictures.example/b.jpg");
+        const failed = { status: "error", error: { code: "StorageBusy", details: "" } };
+        const own = first ? failed : ok("https://pictures.example/b.jpg");
         first = false;
         return own as never;
       },

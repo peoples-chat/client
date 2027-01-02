@@ -17,7 +17,6 @@ import { type ChatScope, useChatRow, useChatScope } from "../chats/useChats";
 import { ChatNotificationsRow } from "../notifications/ChatNotifications";
 import { personName } from "../chats/text";
 import "../onboarding/onboarding.css";
-import { multilineText } from "../onboarding/sanitize";
 import { ConversationChooser, PromptCard } from "../people/NewChat";
 import { noDistinction, personLines } from "../people/identity";
 import "../people/people.css";
@@ -91,8 +90,8 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
   const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
-  const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);
-  const about = multilineText(person.profile?.about ?? "");
+  const { address, verified } = useDeclaredAddress(id, person.address);
+  const { about } = person;
   const isSelf = id.toLowerCase() === own.toLowerCase();
   // As White Noise: once the list came. A blocked person is not offered a chat, a group or a follow; the rows stay.
   const blocks = useBlockList(scopeId);

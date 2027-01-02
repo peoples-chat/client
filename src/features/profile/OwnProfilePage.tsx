@@ -19,7 +19,6 @@ import "../onboarding/onboarding.css";
 import { PrivacyNote } from "../onboarding/PrivacyNote";
 import { browserPhotos, hasCamera } from "../onboarding/photo";
 import { ProfilePhotoField } from "../onboarding/ProfilePhotoField";
-import { imageUrl } from "../onboarding/sanitize";
 import { nameOf } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
 import { OwnWallSection } from "../wall/WallSection";
@@ -63,12 +62,12 @@ interface ProfileProps {
   editor: ReturnType<typeof useProfileEditor>;
 }
 
-/** The picture the draft names, when it may be shown. */
-function usePicture(address: string): string | null {
+/** The picture the draft names, when the core found that it may be shown. */
+function usePicture(address: string | null): string | null {
   const backend = useBackend();
   const { state } = useChatScope();
   const scopeId = state.status === "ready" ? state.data?.scopeId : undefined;
-  return scopeId === undefined ? null : profilePictureSrc(backend, scopeId, imageUrl(address));
+  return scopeId === undefined ? null : profilePictureSrc(backend, scopeId, address);
 }
 
 /**
@@ -82,7 +81,7 @@ function EditableProfile({ account, editor }: ProfileProps) {
   const page = useRef<HTMLDivElement>(null);
   const address = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const about = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const src = usePicture(draft.picture);
+  const src = usePicture(editor.picture);
   const hadButtons = useRef(false);
   useEffect(() => {
     // Saved or cancelled: the button that had the focus went, so the page keeps it.

@@ -1316,6 +1316,13 @@ export const commands = {
 	openPeople: (memberRefs: string[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PersonProfile_Serialize[]>, OpenError>(__TAURI_INVOKE("open_people", { memberRefs, channel }, options)),
 	/**  A made-up name for a new profile. */
 	randomProfilePseudonym: (options?: InvokeOptions) => __TAURI_INVOKE<string>("random_profile_pseudonym", undefined, options),
+	/**  The form of the own profile as it is published: empty without one. */
+	profileDraft: (profile: UserProfile_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<ProfileDraft_Serialize>("profile_draft", { profile }, options),
+	/**
+	 *  What the form of the own profile comes to: whether it has a name, which field cannot be published, and what Save
+	 *  publishes.
+	 */
+	checkProfile: (draft: ProfileDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProfileCheck_Serialize>("check_profile", { draft }, options),
 	/**
 	 *  Publishes an account's profile. Fields that are none are removed from it; those this app does not know are kept.
 	 *  Answers with what was published.
@@ -8754,6 +8761,10 @@ export type PersonProfile_Deserialize = {
 	pictureUrl?: string | null,
 	/**  As it was published, so not to be trusted. */
 	website?: string | null,
+	/**  The Nostr address (NIP-05) the profile declares, when it is a well-formed one on a public host. Not verified. */
+	address?: string | null,
+	/**  What they wrote about themselves, made safe to show: at most one blank line in a row. */
+	about?: string | null,
 };
 
 /**  What the directory knows of somebody. Reads this device only. */
@@ -8770,6 +8781,10 @@ export type PersonProfile_Serialize = {
 	pictureUrl: string | null,
 	/**  As it was published, so not to be trusted. */
 	website: string | null,
+	/**  The Nostr address (NIP-05) the profile declares, when it is a well-formed one on a public host. Not verified. */
+	address: string | null,
+	/**  What they wrote about themselves, made safe to show: at most one blank line in a row. */
+	about: string | null,
 };
 
 /**  A phone's system. */
@@ -9097,6 +9112,67 @@ export type ProfileBackup_Serialize = {
 	/**  None yet. */
 	backedUp: BackedUp | null,
 };
+
+/**  What the core makes of the form. */
+export type ProfileCheck = ProfileCheck_Serialize | ProfileCheck_Deserialize;
+
+/**  What the core makes of the form. */
+export type ProfileCheck_Deserialize = {
+	/**  It has a name: without one it cannot be saved. */
+	named: boolean,
+	/**
+	 *  The picture, then the address, when it cannot be published as it is. A wrong picture cannot be saved; a wrong
+	 *  address is said, to be repaired.
+	 */
+	invalid?: ProfileField | null,
+	/**  The address the picture is shown from, as it would be published. */
+	picture?: string | null,
+	/**  What Save publishes: none without a name or with a field that cannot be published. */
+	profile?: UserProfile_Deserialize | null,
+};
+
+/**  What the core makes of the form. */
+export type ProfileCheck_Serialize = {
+	/**  It has a name: without one it cannot be saved. */
+	named: boolean,
+	/**
+	 *  The picture, then the address, when it cannot be published as it is. A wrong picture cannot be saved; a wrong
+	 *  address is said, to be repaired.
+	 */
+	invalid: ProfileField | null,
+	/**  The address the picture is shown from, as it would be published. */
+	picture: string | null,
+	/**  What Save publishes: none without a name or with a field that cannot be published. */
+	profile: UserProfile_Serialize | null,
+};
+
+/**  The form as it is typed. */
+export type ProfileDraft = ProfileDraft_Serialize | ProfileDraft_Deserialize;
+
+/**  The form as it is typed. */
+export type ProfileDraft_Deserialize = {
+	displayName: string,
+	about: string,
+	picture: string,
+	nip05: string,
+	/**  Not edited in the form, and published again as they are. */
+	banner?: string | null,
+	lud16?: string | null,
+};
+
+/**  The form as it is typed. */
+export type ProfileDraft_Serialize = {
+	displayName: string,
+	about: string,
+	picture: string,
+	nip05: string,
+	/**  Not edited in the form, and published again as they are. */
+	banner: string | null,
+	lud16: string | null,
+};
+
+/**  A field that cannot be published as it is. */
+export type ProfileField = "picture" | "nip05";
 
 /**  What the profile's screen explains, in order. */
 export type ProfileLine = "cannotContinue" | "interrupted" | "review" | "add" | 

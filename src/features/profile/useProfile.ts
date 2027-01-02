@@ -10,7 +10,6 @@ import { type Loadable, useLoad } from "../../backend/hooks";
 import { followSubscription } from "../../backend/subscription";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
-import { profileAddress } from "./rules";
 
 /**
  * What this device knows, at once, and then what the relays have: the core asks them (`openPerson`). Fetching that fails
@@ -38,10 +37,12 @@ export function useProfile(memberRef: string | null): { state: Loadable<PersonPr
   return { state: shown?.key === key ? shown.state : { status: "loading" }, reload };
 }
 
-/** The address the profile declares, and whether its domain says the same. Earned for each key and address anew. */
-export function useDeclaredAddress(accountIdHex: string, declared: string | null | undefined) {
+/**
+ * The address the profile declares, as the core found it well-formed (`PersonProfile.address`), and whether its domain
+ * says the same. Earned for each key and address anew.
+ */
+export function useDeclaredAddress(accountIdHex: string, address: string | null) {
   const { commands } = useBackend();
-  const address = profileAddress(declared);
   const [verified, setVerified] = useState<string | null>(null);
   const key = `${accountIdHex}/${address ?? ""}`;
   useEffect(() => {

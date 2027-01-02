@@ -166,7 +166,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   const published = person.displayName;
   const name = nickname ?? published;
   const { title } = personLines(name, member.npub);
-  const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);
+  const { address, verified } = useDeclaredAddress(id, person.address);
   const isSelf = id.toLowerCase() === own.toLowerCase();
   // As White Noise: a blocked person is not added to a group or followed; the rows stay.
   const blocks = useBlockList(scopeId);

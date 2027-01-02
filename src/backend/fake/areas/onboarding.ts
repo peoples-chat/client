@@ -28,7 +28,7 @@ import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { newKeys, npub } from "../fixtures";
 import { fakeKeyInput } from "./key_export";
 import { displayName } from "../../../features/onboarding/sanitize";
-import { profileAddress } from "../../../features/profile/rules";
+import { profileAddress } from "../profileForm";
 import { checkRelayDraft, enteredShownRelay, type FakeProposal, type FakeRelayRepair } from "../relays";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
 import { createFakeAccountSetups } from "../accountSetup";

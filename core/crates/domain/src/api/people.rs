@@ -6,7 +6,9 @@
 use marmot_app::{AppError, AvatarAssetTarget, MarmotAppRuntime, UserSearchParams};
 
 use crate::{
-    Core, ids,
+    Core,
+    identity::profile_form,
+    ids,
     people::{
         self,
         directory::blocking,
@@ -24,6 +26,7 @@ pub use crate::{
     api::Sink,
     chats::list::AvatarAsset,
     error::CommandError,
+    identity::profile_form::{ProfileCheck, ProfileDraft, ProfileField},
     ids::MemberRef,
     ipc::U64Text,
     people::nicknames::NicknameBook,
@@ -92,6 +95,13 @@ crate::api! { $ people as people_api;
 
     /// A made-up name for a new profile.
     fn random_profile_pseudonym(core) -> String;
+
+    /// The form of the own profile as it is published: empty without one.
+    fn profile_draft(core, profile: Option<UserProfile>) -> ProfileDraft;
+
+    /// What the form of the own profile comes to: whether it has a name, which field cannot be published, and what Save
+    /// publishes.
+    fn check_profile(core, draft: ProfileDraft) -> ProfileCheck;
 
     /// Publishes an account's profile. Fields that are none are removed from it; those this app does not know are kept.
     /// Answers with what was published.
@@ -386,6 +396,14 @@ fn fetch(core: &Core) -> Fetch {
         let core = core.clone();
         Box::pin(async move { refresh_profile(&core, id).await.ok() })
     })
+}
+
+pub fn profile_draft(_core: &Core, profile: Option<UserProfile>) -> ProfileDraft {
+    profile_form::draft_of(profile.as_ref())
+}
+
+pub fn check_profile(_core: &Core, draft: ProfileDraft) -> ProfileCheck {
+    profile_form::check(&draft)
 }
 
 pub fn random_profile_pseudonym(_core: &Core) -> String {

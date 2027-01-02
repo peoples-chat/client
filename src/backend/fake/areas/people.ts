@@ -20,6 +20,8 @@ import type {
   UserSearchState,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { checkProfile, profileAddress, profileDraft } from "../profileForm";
+import { multilineText } from "../../../features/onboarding/sanitize";
 import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakePeople } from "../fixtures";
 import { chatMembers, seedProfiles } from "../people";
@@ -124,6 +126,8 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
       profile,
       pictureUrl: pictureUrl(profile),
       website: null,
+      address: profileAddress(profile?.nip05 ?? ""),
+      about: multilineText(profile?.about ?? ""),
     };
   }
 
@@ -403,6 +407,10 @@ export const people = (({ accounts, runtime, subscriptions, kept, commands }: Fa
 
     randomProfilePseudonym: async () => "Quiet Heron",
 
+    profileDraft: async (profile: Partial<UserProfile> | null) => profileDraft(profile),
+
+    checkProfile: async (draft: Parameters<typeof checkProfile>[0]) => checkProfile(draft),
+
     publishUserProfile: async (accountRef: string, profile: Partial<UserProfile>) =>
       whileOpen(true, () => {
         const account = accounts.find(accountRef);
@@ -520,12 +528,6 @@ function canonicalMemberRef(memberRef: string): string {
     .replace(/^https:\/\/on\.peoples\.chat\//i, "")
     .split(/[?#]/);
   return bare.replace(/^\/+|\/+$/g, "").trim();
-}
-
-/** As `profile_address` in core/crates/rules/src/address.rs, as far as the fake needs it. */
-function profileAddress(text: string): string | null {
-  const address = text.trim().toLowerCase();
-  return /^[a-z0-9._+-]{1,64}@([a-z0-9][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(address) ? address : null;
 }
 
 /** As `public_query` in core/crates/domain/src/api/people.rs. */

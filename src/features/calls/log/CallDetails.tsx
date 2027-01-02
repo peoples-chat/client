@@ -12,7 +12,6 @@ import { Button, EmptyState, ErrorState, Icon, LoadingState } from "../../../ui"
 import { ChatAvatar } from "../../chats/ChatAvatar";
 import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
-import { profileAddress } from "../../profile/rules";
 import { useProfile } from "../../profile/useProfile";
 import { useCallsEnabled } from "../enabled";
 import { requestCall } from "../entry";
@@ -95,7 +94,7 @@ function Details({ scope: { scopeId, accountIdHex }, groupIdHex }: { scope: Chat
 /** The address the other person's profile declares, under their name (d-calls: "astrid@peoples.chat"). */
 function PeerAddress({ peerId }: { peerId: string }) {
   const { state } = useProfile(peerId);
-  const address = state.status === "ready" ? profileAddress(state.data.profile?.nip05) : null;
+  const address = state.status === "ready" ? state.data.address : null;
   if (address === null) return null;
   return (
     <div className="call-details-address" data-testid="call-details-address">
