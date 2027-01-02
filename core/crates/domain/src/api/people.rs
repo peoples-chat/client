@@ -3,6 +3,8 @@
 // (follows, profile publication and pictures), and normalize_member_ref.
 //! People: directory, profiles, follows, avatars. See docs/people.md.
 
+use std::{collections::BTreeMap, sync::Arc};
+
 use marmot_app::{AppError, AvatarAssetTarget, MarmotAppRuntime, UserSearchParams};
 
 use crate::{
@@ -13,9 +15,11 @@ use crate::{
         self,
         directory::blocking,
         followed::{Asked, Fetch, Followed},
+        nicknames,
         nicknames::Nicknames,
         originals::OriginalPictures,
-        search::{self, SearchAggregate, SearchItem, UserSearchSource},
+        picker::{self, Candidate, PickerSource, PickerTexts, Picking},
+        search::{self, Aggregated, SearchAggregate, SearchItem, UserSearchSource},
     },
     runtime::AppRuntime,
     scope::SessionState,
@@ -31,6 +35,10 @@ pub use crate::{
     ipc::U64Text,
     people::nicknames::NicknameBook,
     people::originals::{Crop, CropOffset, OriginalPicture},
+    people::picker::{
+        Distinction, PeoplePicker, PickedPerson, PickerMode, PickerResolution, PickerShows,
+        SearchProgress,
+    },
     people::{
         CachedIdentity, Contact, FollowAvailabilityPage, FollowAvailabilityRefreshStatus,
         GroupsWithPerson, KnownPerson, Nip05Verification, PersonProfile, RecipientResolution,
@@ -55,6 +63,15 @@ crate::api! { $ people as people_api;
     /// Opens a search for people by name. The search ends by itself; its subscription stays until it is closed.
     async fn open_user_search(core, scope_id: U64Text, query: String, channel: Sink<UserSearchState>)
         -> Result<OpenedSubscription<UserSearchState>, OpenError>;
+
+    /// A picker of people: the account's people that the text matches, then those a search finds when the typing
+    /// stops; or the one person a key, a link or an address names. `excluded` are never offered. Reads the account's
+    /// people once: tell it what is typed later with `type_into_people_picker`.
+    async fn open_people_picker(core, scope_id: U64Text, text: String, excluded: Vec<String>,
+        channel: Sink<PeoplePicker>) -> Result<OpenedSubscription<PeoplePicker>, OpenError>;
+
+    /// What is typed into an open picker now. False when it is closed.
+    fn type_into_people_picker(core, sub_id: U64Text, text: String) -> bool;
 
     /// Tells an open search that the user followed or unfollowed somebody, which moves them in the list.
     fn set_user_search_follow_status(core, sub_id: U64Text, account_id_hex: String, is_following: bool);
@@ -196,9 +213,29 @@ pub async fn open_user_search(
     query: String,
     channel: Sink<UserSearchState>,
 ) -> Result<OpenedSubscription<UserSearchState>, OpenError> {
-    let query = public_query(query)?;
     let scope = core.session().scope(scope_id.into())?;
     let ticket = core.registry().ticket(scope.id())?;
+    let (source, mut aggregate) = user_search(core, scope_id, query).await?;
+    core.registry().open(
+        ticket,
+        Opening {
+            source,
+            snapshot: SearchItem::Started,
+            commands: (),
+            convert: move |item| aggregate.apply(item),
+            sink: channel,
+        },
+    )
+}
+
+/// A search for people by name, and what gathers what it finds.
+async fn user_search(
+    core: &Core,
+    scope_id: U64Text,
+    query: String,
+) -> Result<(UserSearchSource, SearchAggregate), OpenError> {
+    let query = public_query(query)?;
+    let scope = core.session().scope(scope_id.into())?;
     let lease = core.runtime().lease()?;
     let (native, account_ref) = (lease.runtime.clone(), scope.account().account_ref.clone());
     let follows = blocking(move || Ok(native.account_follows(&account_ref)?)).await;
@@ -213,17 +250,87 @@ pub async fn open_user_search(
         })
         .await?;
     drop(lease);
-    let mut aggregate = SearchAggregate::new(follows.unwrap_or_default());
+    let aggregate = SearchAggregate::new(follows.unwrap_or_default());
+    Ok((UserSearchSource::new(source), aggregate))
+}
+
+pub async fn open_people_picker(
+    core: &Core,
+    scope_id: U64Text,
+    text: String,
+    excluded: Vec<String>,
+    channel: Sink<PeoplePicker>,
+) -> Result<OpenedSubscription<PeoplePicker>, OpenError> {
+    let scope = core.session().scope(scope_id.into())?;
+    let ticket = core.registry().ticket(scope.id())?;
+    let owner = scope.account().account_id_hex.clone();
+    // Followed before the names are read, so that no change falls between.
+    let renames = core.nickname_changes().follow();
+    let (texts, typed) = PickerTexts::channel();
+    let effects = Arc::new(PickerEffects {
+        core: core.clone(),
+        scope_id,
+        owner: owner.clone(),
+    });
+    let picking = Picking {
+        owner,
+        text,
+        excluded,
+    };
+    let (source, snapshot) = PickerSource::new(effects, picking, renames, typed).await;
     core.registry().open(
         ticket,
         Opening {
-            source: UserSearchSource::new(source),
-            snapshot: SearchItem::Started,
-            commands: (),
-            convert: move |item| aggregate.apply(item),
+            source,
+            snapshot,
+            commands: texts,
+            convert: |picker| picker,
             sink: channel,
         },
     )
+}
+
+pub fn type_into_people_picker(core: &Core, sub_id: U64Text, text: String) -> bool {
+    core.registry()
+        .handle::<PickerTexts, PeoplePicker>(sub_id.into())
+        .is_some_and(|picker| picker.commands().typed(text))
+}
+
+/// What a picker asks of the account, the relays and the domains.
+struct PickerEffects {
+    core: Core,
+    scope_id: U64Text,
+    owner: String,
+}
+
+impl picker::Effects for PickerEffects {
+    type Search = Aggregated;
+
+    async fn people(&self) -> Result<Vec<Candidate>, OpenError> {
+        Ok(picker::known(&contacts(&self.core, self.scope_id).await?))
+    }
+
+    async fn search(&self, query: String) -> Result<Aggregated, OpenError> {
+        let (source, aggregate) = user_search(&self.core, self.scope_id, query).await?;
+        Ok(Aggregated::new(source, aggregate))
+    }
+
+    async fn resolve(&self, text: String) -> RecipientResolution {
+        self.core.people().resolve(&text).await
+    }
+
+    async fn person(&self, account_id_hex: String, fetch: bool) -> Option<PersonProfile> {
+        let person = if fetch {
+            refresh_profile(&self.core, account_id_hex).await
+        } else {
+            person_profile(&self.core, account_id_hex).await
+        };
+        person.ok()
+    }
+
+    fn nicknames(&self) -> BTreeMap<String, String> {
+        nicknames::snapshot_of(self.core.runtime()).given_by(&self.owner)
+    }
 }
 
 pub fn set_user_search_follow_status(

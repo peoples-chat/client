@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The people area: the fake, which answers as core/crates/domain/src/chats/people/ does, and the helpers for lists and pictures.
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { AvatarAsset, Commands, RecipientResolution, UserSearchResult, UserSearchState } from "./backend";
+import type { AvatarAsset, Commands, PeoplePicker, RecipientResolution, UserSearchState } from "./backend";
 import { unwrap } from "./call";
 import { createFakeBackend, type FakeBackend, fail, fakePeople } from "./fake";
-import {
-  avatarSrc,
-  browse,
-  foundCandidate,
-  knownCandidate,
-  mergeCandidates,
-  profilePictureSrc,
-  type RecipientCandidate,
-} from "./people";
+import { avatarSrc, profilePictureSrc } from "./people";
 import { followSubscription } from "./subscription";
 import { createTauriBackend } from "./tauri";
 
@@ -280,80 +272,46 @@ describe("pictures", () => {
   });
 });
 
-describe("a list of people", () => {
-  const person = (accountIdHex: string, change: Partial<RecipientCandidate> = {}): RecipientCandidate => ({
-    accountIdHex,
-    npub: `npub1${accountIdHex}`,
-    lastActivityAt: 0,
-    directChatGroupIdHex: null,
-    sharedChatCount: 0,
-    profile: null,
-    displayName: null,
-    pictureUrl: null,
-    searchRadius: null,
-    isFollowedBySearcher: false,
-    ...change,
-  });
-  const names: Record<string, { displayName?: string; nickname?: string; nip05?: string }> = {
-    aaaa1: { displayName: "Zoë Bo" },
-    bbbb2: { displayName: "Bodil" },
-    cccc3: { displayName: "Carl", nickname: "bo-bo" },
-    dddd4: { nip05: "someone@bo.example" },
-    eeee5: { displayName: "Eve" },
-  };
-  const all = Object.keys(names).map((id) => person(id));
-  const found = (query: string, excluded: string[] = []) =>
-    ids(browse(all, query, ({ accountIdHex }) => names[accountIdHex] ?? {}, excluded));
-
-  it("shows names that start with the query, then those that contain it, then identities", () => {
-    expect(found("bo")).toEqual(["bbbb2", "cccc3", "aaaa1", "dddd4"]);
-    expect(found("  BÖ ")).toEqual(["bbbb2", "cccc3", "aaaa1", "dddd4"]);
-    expect(found("zoe")).toEqual(["aaaa1"]);
-    expect(found("nobody")).toEqual([]);
-  });
-
-  it("finds keys from four characters on", () => {
-    expect(found("eeee")).toEqual(["eeee5"]);
-    expect(found("npub1e")).toEqual(["eeee5"]);
-    expect(found("eee")).toEqual([]);
-  });
-
-  it("shows everybody once without a query, but those left out", () => {
-    expect(found(" ", [" AAAA1 "])).toEqual(["bbbb2", "cccc3", "dddd4", "eeee5"]);
-    expect(ids(browse([person("a"), person("A")], "", () => ({})))).toEqual(["a"]);
-  });
-
-  it("puts those followed first and keeps the chats of somebody a search found too", () => {
-    const profile = { name: "Bo", displayName: null, about: null, picture: null, banner: null, nip05: null, lud16: null };
-    const known = [person("a", { sharedChatCount: 2, directChatGroupIdHex: "d" }), person("b")];
-    const results = [
-      person("C", { searchRadius: 2 }),
-      person("A", { searchRadius: 1, isFollowedBySearcher: true, profile }),
-      person("a", { searchRadius: 9 }),
-      person("d", { searchRadius: 2, isFollowedBySearcher: true }),
-      person("me"),
-    ];
-    const merged = mergeCandidates(known, results, ["ME"]);
-    expect(ids(merged)).toEqual(["a", "d", "b", "C"]);
-    expect(merged[0]).toMatchObject({ sharedChatCount: 2, directChatGroupIdHex: "d", searchRadius: 1, profile });
-  });
-
-  it("is made of known people and results", async () => {
+describe("a picker of people", () => {
+  it("lists the account's people, and for what is typed those it matches, or finds, or who is named", async () => {
     const { backend, scopeId } = await active();
-    const [known] = await unwrap(backend.commands.knownPeople(scopeId));
-    if (!known) throw new Error("nobody is known");
-    expect(knownCandidate(known)).toMatchObject({ accountIdHex: bo.accountIdHex, searchRadius: null });
-    const result: UserSearchResult = {
-      accountIdHex: "AB",
-      npub: "npub1",
-      radius: 255,
-      isFollowedBySearcher: false,
-      displayName: null,
-      matchedField: "name",
-      matchQuality: "exact",
-      profile: null,
-      pictureUrl: null,
-    };
-    expect(foundCandidate(result)).toMatchObject({ accountIdHex: "ab", searchRadius: 255, lastActivityAt: 0 });
+    const states: PeoplePicker[] = [];
+    let subId = "";
+    const stop = followSubscription<PeoplePicker>(
+      backend,
+      (channel) => backend.commands.openPeoplePicker(scopeId, "", [ava.accountIdHex], channel),
+      {
+        onSnapshot: (state, id) => {
+          subId = id;
+          states.push(state);
+        },
+        onUpdate: (state) => states.push(state),
+      },
+    );
+    const last = () => states.at(-1);
+    await expect.poll(() => last()?.mode).toBe("browse");
+    expect(ids(last()?.people ?? [])).toEqual([bo.accountIdHex, cleo.accountIdHex, dani.accountIdHex]);
+
+    await backend.commands.typeIntoPeoplePicker(subId, " cle");
+    await expect.poll(() => ids(last()?.people ?? [])).toEqual([cleo.accountIdHex]);
+    expect(last()?.inviteName).toBe("cle");
+
+    // "cle" was not searched for: the typing went on within the wait. Those found among the account's people are listed
+    // once.
+    await backend.commands.typeIntoPeoplePicker(subId, "example.com");
+    await expect.poll(() => backend.calls("openUserSearch").map(([, query]) => query)).toEqual(["example.com"]);
+    await expect.poll(() => last()?.search.isSearching).toBe(false);
+    expect(ids(last()?.people ?? [])).toEqual([bo.accountIdHex, cleo.accountIdHex, dani.accountIdHex]);
+
+    await backend.commands.typeIntoPeoplePicker(subId, bo.npub);
+    await expect.poll(() => last()?.resolution?.type).toBe("resolved");
+    expect(last()?.resolution).toMatchObject({ person: { accountIdHex: bo.accountIdHex, name: "Bo Marsh" } });
+
+    await backend.commands.typeIntoPeoplePicker(subId, ava.npub);
+    await expect.poll(() => last()?.resolution).toEqual({ type: "excluded", accountIdHex: ava.accountIdHex });
+    expect(backend.calls("contacts")).toHaveLength(1);
+    stop();
+    await expect.poll(() => backend.openSubscriptions()).toHaveLength(0);
+    expect(await backend.commands.typeIntoPeoplePicker(subId, "")).toBe(false);
   });
 });

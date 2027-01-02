@@ -10,7 +10,7 @@ import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, CheckboxRow, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
 import { useInvites } from "../profile/useInvites";
 import { PersonRadioMark } from "../radio/marks";
-import { nameToInvite, personLines, secondLines } from "./identity";
+import { personLines, secondLines } from "./identity";
 import type { People, Person } from "./usePeople";
 
 interface RowProps {
@@ -255,7 +255,7 @@ export function PeopleList({
       break;
     case "noMatches": {
       // A key, link or address keeps its line: there is no name to carry. After a failed search nobody is known missing.
-      const name = nameToInvite(query);
+      const name = people.inviteName;
       if (invite && name !== null && !people.search.state.didFail) {
         list = (
           <div className="people-empty" data-testid="people-not-here">

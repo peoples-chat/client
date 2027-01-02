@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#756 (core split P4.18d): the core's picker (openPeoplePicker, chats/people/picker.rs) searches and looks up with them",
+    names: ["openUserSearch", "resolveRecipient"],
+  },
+  {
     why: "#756 (core split P4.16b): the core pairs with a remote signer through them (openRemoteSignerFlow, identity/nip46/flow.rs)",
     names: [
       "startRemoteSignerPairing",

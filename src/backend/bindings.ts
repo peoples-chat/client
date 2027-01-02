@@ -1284,6 +1284,14 @@ export const commands = {
 	verifyNip05: (declaredAddress: string, memberRef: string, options?: InvokeOptions) => typedError<Nip05Verification, CommandError>(__TAURI_INVOKE("verify_nip05", { declaredAddress, memberRef }, options)),
 	/**  Opens a search for people by name. The search ends by itself; its subscription stays until it is closed. */
 	openUserSearch: (scopeId: U64Text, query: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<UserSearchState_Serialize>, OpenError>(__TAURI_INVOKE("open_user_search", { scopeId, query, channel }, options)),
+	/**
+	 *  A picker of people: the account's people that the text matches, then those a search finds when the typing
+	 *  stops; or the one person a key, a link or an address names. `excluded` are never offered. Reads the account's
+	 *  people once: tell it what is typed later with `type_into_people_picker`.
+	 */
+	openPeoplePicker: (scopeId: U64Text, text: string, excluded: string[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<PeoplePicker_Serialize>, OpenError>(__TAURI_INVOKE("open_people_picker", { scopeId, text, excluded, channel }, options)),
+	/**  What is typed into an open picker now. False when it is closed. */
+	typeIntoPeoplePicker: (subId: U64Text, text: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("type_into_people_picker", { subId, text }, options),
 	/**  Tells an open search that the user followed or unfollowed somebody, which moves them in the list. */
 	setUserSearchFollowStatus: (subId: U64Text, accountIdHex: string, isFollowing: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_user_search_follow_status", { subId, accountIdHex, isFollowing }, options),
 	/**  The people in this device's caches whose profile matches, without the network. With a limit of 0 there are none. */
@@ -5117,6 +5125,25 @@ export type DiscardFailedSendResult = {
 	erasurePending: boolean,
 };
 
+/**  What tells somebody from another of the same name, without their key. */
+export type Distinction = Distinction_Serialize | Distinction_Deserialize;
+
+/**  What tells somebody from another of the same name, without their key. */
+export type Distinction_Deserialize = {
+	/**  The address (name@domain) their profile names. */
+	address?: string | null,
+	/**  In how many of the account's chats they are. */
+	sharedChats: number,
+};
+
+/**  What tells somebody from another of the same name, without their key. */
+export type Distinction_Serialize = {
+	/**  The address (name@domain) their profile names. */
+	address: string | null,
+	/**  In how many of the account's chats they are. */
+	sharedChats: number,
+};
+
 /**  What is in a file. */
 export type DocumentContent = DocumentContent_Serialize | DocumentContent_Deserialize;
 
@@ -8744,6 +8771,35 @@ export type PeopleCard_Serialize =
 /**  Somebody joined with one: Invite makes a new link. */
 { type: "more" };
 
+/**  Everything the picker shows for the text. */
+export type PeoplePicker = PeoplePicker_Serialize | PeoplePicker_Deserialize;
+
+/**  Everything the picker shows for the text. */
+export type PeoplePicker_Deserialize = {
+	mode: PickerMode,
+	people: PickedPerson_Deserialize[],
+	shows: PickerShows,
+	/**  Why the account's people could not be read. */
+	loadError?: OpenError | null,
+	search: SearchProgress,
+	resolution?: PickerResolution_Deserialize | null,
+	/**  The text as the name of somebody to invite, when it is one. */
+	inviteName?: string | null,
+};
+
+/**  Everything the picker shows for the text. */
+export type PeoplePicker_Serialize = {
+	mode: PickerMode,
+	people: PickedPerson_Serialize[],
+	shows: PickerShows,
+	/**  Why the account's people could not be read. */
+	loadError: OpenError | null,
+	search: SearchProgress,
+	resolution: PickerResolution_Serialize | null,
+	/**  The text as the name of somebody to invite, when it is one. */
+	inviteName: string | null,
+};
+
 /**  What the directory knows of somebody. Reads this device only. */
 export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;
 
@@ -8819,6 +8875,76 @@ export type PickedMediaFile = {
 	mediaType: string,
 	byteCount: number,
 };
+
+/**  Somebody the picker offers. */
+export type PickedPerson = PickedPerson_Serialize | PickedPerson_Deserialize;
+
+/**  Somebody the picker offers. */
+export type PickedPerson_Deserialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  What to start a chat with or add: their `npub`. */
+	memberRef: string,
+	/**  The name to show them under, after the account's own name for them. None: their key is shown. */
+	name?: string | null,
+	pictureUrl?: string | null,
+	distinction: Distinction_Deserialize,
+};
+
+/**  Somebody the picker offers. */
+export type PickedPerson_Serialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  What to start a chat with or add: their `npub`. */
+	memberRef: string,
+	/**  The name to show them under, after the account's own name for them. None: their key is shown. */
+	name: string | null,
+	pictureUrl: string | null,
+	distinction: Distinction_Serialize,
+};
+
+/**  What the picker does with the text. */
+export type PickerMode = 
+/**  Nothing is typed: the account's people. */
+"browse" | 
+/**  A name: those of the account's people it matches, then what a search finds. */
+"search" | 
+/**  A key, a link or an address: the one person it names. */
+"resolve";
+
+/**  The one person a key, a link or an address names. */
+export type PickerResolution = PickerResolution_Serialize | PickerResolution_Deserialize;
+
+/**  The one person a key, a link or an address names. */
+export type PickerResolution_Deserialize = { type: "resolving" } | 
+/**  The address's domain knows nobody of that name. */
+{ type: "noProfile" } | 
+/**  The lookup failed, and may be tried again. */
+{ type: "failed" } | 
+/**  Not one that can be looked up safely. */
+{ type: "invalid" } | 
+/**  Named, but one of those who are never offered. */
+{ type: "excluded"; accountIdHex: string } | 
+/**  `verified`: the address it was found through is the one their profile declares. */
+{ type: "resolved"; person: PickedPerson_Deserialize; verified: boolean };
+
+/**  The one person a key, a link or an address names. */
+export type PickerResolution_Serialize = { type: "resolving" } | 
+/**  The address's domain knows nobody of that name. */
+{ type: "noProfile" } | 
+/**  The lookup failed, and may be tried again. */
+{ type: "failed" } | 
+/**  Not one that can be looked up safely. */
+{ type: "invalid" } | 
+/**  Named, but one of those who are never offered. */
+{ type: "excluded"; accountIdHex: string } | 
+/**  `verified`: the address it was found through is the one their profile declares. */
+{ type: "resolved"; person: PickedPerson_Serialize; verified: boolean };
+
+/**  What the list shows while it has nobody to show. It is loading until the picker is opened. */
+export type PickerShows = "people" | "failed" | 
+/**  Nobody yet, while a search can still find somebody: "no matches" would only flash. */
+"awaitingSearch" | "noPeople" | "noMatches";
 
 /**  What a photo or video chosen in the photo picker is, before its copy is made. */
 export type PickingKind = "image" | "video";
@@ -10758,6 +10884,13 @@ export type ScreenSourceKind =
 "screen" | 
 /**  One window of an app. */
 "window";
+
+/**  How the search goes, beside what it found. */
+export type SearchProgress = {
+	isSearching: boolean,
+	isIncomplete: boolean,
+	didFail: boolean,
+};
 
 /**
  *  A private key, raw or encrypted. Show it for a moment and let go of it: its memory is wiped when it is dropped, once

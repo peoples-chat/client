@@ -9,6 +9,7 @@ pub mod followed;
 pub mod nicknames;
 mod nip05;
 pub mod originals;
+pub mod picker;
 pub mod pictures;
 mod recipient;
 mod refresh;
