@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-mac/whitenoise-mac/Core/ChatList/ChatListSearchQuery.swift and ChatMuteDuration.swift
+// Translated from whitenoise-mac/whitenoise-mac/Core/ChatList/ChatListSearchQuery.swift
 // What the chat list asks MDK. Matching happens there and never here, so the rows on screen, the count of select-all and
 // the chats a bulk action runs on all come from the same query.
 import {
@@ -133,22 +133,4 @@ export function isRetryableWindowError(error: unknown): boolean {
     default:
       return true;
   }
-}
-
-const HOUR_MS = 60 * 60 * 1000;
-
-/** The lengths a chat can be muted for, in the order they are offered. `null`: until the user unmutes it. */
-export const muteDurations = {
-  oneHour: HOUR_MS,
-  eightHours: 8 * HOUR_MS,
-  oneWeek: 7 * 24 * HOUR_MS,
-  indefinitely: null,
-} as const;
-
-export type MuteDuration = keyof typeof muteDurations;
-
-/** What `setChatMuted` takes. */
-export function mutedUntilMs(duration: MuteDuration, now: number = Date.now()): number | null {
-  const length = muteDurations[duration];
-  return length === null ? null : Math.trunc(now + length);
 }

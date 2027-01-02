@@ -9,6 +9,7 @@ import type {
   ChatListWindowUpdate,
   ChatNotificationSettings,
   CommandError,
+  MuteDuration,
   OpenCommandResult,
   OpenError,
   PresentedChatRow,
@@ -61,7 +62,17 @@ const readFields = [
   "lastReadTimelineAt",
 ] as const satisfies readonly (keyof ChatListRow)[];
 
-export const chats = (({ subscriptions, runtime, groups, conversations, seedChats, safety }: FakeContext) => {
+const HOUR = 60 * 60_000;
+/** As the core's `MuteDuration::until`. */
+const muteLengths: Record<MuteDuration, number | null> = {
+  oneHour: HOUR,
+  eightHours: 8 * HOUR,
+  oneWeek: 7 * 24 * HOUR,
+  indefinitely: null,
+};
+
+export const chats = ((context: FakeContext) => {
+  const { subscriptions, runtime, groups, conversations, seedChats, safety } = context;
   const accounts = new Map<string, FakeChat[]>();
   const windows = new Map<string, Window>();
   let generations = 0;
@@ -433,15 +444,24 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
       return chat(scopeId, groupIdHex, (known, accountIdHex) => ok(settings(known, accountIdHex)), false);
     },
 
-    async setChatMuted(scopeId: string, groupIdHex: string, mutedUntilMs: number | null) {
+    async setChatMuted(scopeId: string, groupIdHex: string, duration: MuteDuration) {
       return chat(scopeId, groupIdHex, (known, accountIdHex) => {
-        const ended = mutedUntilMs !== null && mutedUntilMs <= Date.now();
-        set(known, { muted: !ended, mutedUntilMs: ended ? null : mutedUntilMs });
+        const length = muteLengths[duration];
+        set(known, { muted: true, mutedUntilMs: length === null ? null : Date.now() + length });
         // A window notices by itself that a mute ended. The longest a timer can wait is 24 days.
-        const wait = mutedUntilMs === null || ended ? undefined : mutedUntilMs - Date.now();
-        if (wait !== undefined && wait < 2 ** 31) setTimeout(() => refresh(accountIdHex), wait);
+        if (length !== null && length < 2 ** 31) setTimeout(() => refresh(accountIdHex), length);
         return ok(settings(known, accountIdHex));
       });
+    },
+
+    /** As the core's `mark_chat_read`: the newest message, or only the user's own mark. */
+    async markChatRead(scopeId: string, groupIdHex: string) {
+      const commands = context.commands();
+      const shown = await commands.presentedChatListRow(scopeId, groupIdHex);
+      if (shown.status !== "ok" || !shown.data) return shown.status === "ok" ? ok(null) : shown;
+      const { lastMessage, manuallyMarkedUnread } = shown.data.row;
+      if (lastMessage) return commands.markTimelineMessageRead(scopeId, groupIdHex, lastMessage.messageIdHex);
+      return manuallyMarkedUnread ? commands.setChatManuallyUnread(scopeId, groupIdHex, false) : ok(null);
     },
 
     async clearChatMuted(scopeId: string, groupIdHex: string) {

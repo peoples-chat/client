@@ -780,12 +780,10 @@ describe("the actions", () => {
     expect(picker.getByRole("heading").textContent).toBe("Mute notifications");
     const lengths = ["oneHour", "eightHours", "oneWeek", "indefinitely"].map((d) => screen.getByTestId(`mute-${d}`).textContent);
     expect(lengths).toEqual(["For 1 hour", "For 8 hours", "For 1 week", "Until I turn it back on"]);
-    const before = Date.now();
     press("mute-oneHour");
     await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
-    const until = backend.calls("setChatMuted")[0]?.[2] ?? 0;
-    expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
-    expect(until).toBeLessThan(before + 3_700_000);
+    // The core measures the hour.
+    expect(backend.calls("setChatMuted")[0]?.[2]).toBe("oneHour");
     await openMenu(2);
     press("action-unmute");
     await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: "Muted" })).toBeNull());

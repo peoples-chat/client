@@ -185,9 +185,14 @@ export const commands = {
 	/**  Replaces the order of the pinned chats. It has to name each of them once (`InvalidChatPin`). */
 	setPinnedChatOrder: (scopeId: U64Text, orderedGroupIds: string[], options?: InvokeOptions) => typedError<ChatPinState, OpenError>(__TAURI_INVOKE("set_pinned_chat_order", { scopeId, orderedGroupIds }, options)),
 	chatNotificationSettings: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("chat_notification_settings", { scopeId, groupIdHex }, options)),
-	/**  Mutes a chat until a time, or until it is unmuted. */
-	setChatMuted: (scopeId: U64Text, groupIdHex: string, mutedUntilMs: EpochMs | null, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("set_chat_muted", { scopeId, groupIdHex, mutedUntilMs }, options)),
+	/**  Mutes a chat for a while, from now by the core's clock, or until it is unmuted. */
+	setChatMuted: (scopeId: U64Text, groupIdHex: string, duration: MuteDuration, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("set_chat_muted", { scopeId, groupIdHex, duration }, options)),
 	clearChatMuted: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("clear_chat_muted", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Read, from a chat's row: its newest message is read, which reads all before it and clears the user's own mark, or
+	 *  only that mark when it has no message. None when there is no such chat or nothing to mark.
+	 */
+	markChatRead: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("mark_chat_read", { scopeId, groupIdHex }, options)),
 	/**  Sets or clears the user's own unread mark. What was read stays read. */
 	setChatManuallyUnread: (scopeId: U64Text, groupIdHex: string, manuallyUnread: boolean, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("set_chat_manually_unread", { scopeId, groupIdHex, manuallyUnread }, options)),
 	/**  The first time a chat is opened: what is there already counts as read, what comes later as unread. */
@@ -3123,6 +3128,9 @@ export type Candidate = {
 
 /**  Names a channel of the front end: what its `Channel` is on the wire. */
 export type ChannelId = string;
+
+/**  One thing a row offers. The page words and draws each. */
+export type ChatAction = "read" | "unread" | "pin" | "unpin" | "mute" | "unmute" | "archive" | "unarchive" | "leave" | "delete";
 
 /**  What attachments take in one chat. A file counts once in each chat that has it. */
 export type ChatAttachmentUsage = {
@@ -7398,6 +7406,11 @@ export type ModerationReportOutcome = {
 	acceptDisposition: SendAcceptDisposition,
 };
 
+/**  How long Mute mutes a chat for (ChatMuteDuration.swift), measured by the core's clock. */
+export type MuteDuration = "oneHour" | "eightHours" | "oneWeek" | 
+/**  Until the user unmutes it. */
+"indefinitely";
+
 /**  This device's own link, as a new device. */
 export type NewDeviceLinkState = 
 /**  Nobody answered yet: the user opens the app on a device that is signed in. */
@@ -8767,8 +8780,13 @@ export type PresentedChatRow_Deserialize = {
 	row: ChatListRow_Deserialize,
 	presentation: ConversationPresentation_Deserialize,
 	avatarAsset?: AvatarAsset_Deserialize | null,
-	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
+	/**
+	 *  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. Set with
+	 *  [`PresentedChatRow::mark_note_to_self`].
+	 */
 	noteToSelf: boolean,
+	/**  What the row's swipes and menu offer, in order (`offer.rs`). Kept in step with `actions`, `row` and `note_to_self`. */
+	offer: RowOffer,
 };
 
 /**  A chat as the list draws it. */
@@ -8778,8 +8796,13 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
-	/**  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. */
+	/**
+	 *  The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. Set with
+	 *  [`PresentedChatRow::mark_note_to_self`].
+	 */
 	noteToSelf: boolean,
+	/**  What the row's swipes and menu offer, in order (`offer.rs`). Kept in step with `actions`, `row` and `note_to_self`. */
+	offer: RowOffer,
 };
 
 /**  A `note`, `nevent` or `naddr` a message names, and where it opens. */
@@ -10191,6 +10214,16 @@ export type RootView_Serialize = {
 	setup: RootSetup_Serialize | null,
 	/**  What the settings show of the accounts: empty until they were read. */
 	profiles: RootProfiles_Serialize,
+};
+
+/**  A row's actions: those of its swipes, the first nearest the edge and what a full swipe does, and those of its menu. */
+export type RowOffer = {
+	/**  Swiped in from the start. */
+	leading: ChatAction[],
+	/**  Swiped in from the end. */
+	trailing: ChatAction[],
+	/**  The menu and the sheet, in the design's order (m-chat-actions). */
+	menu: ChatAction[],
 };
 
 export type RuntimeError = {

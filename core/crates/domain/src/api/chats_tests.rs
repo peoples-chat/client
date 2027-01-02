@@ -14,6 +14,7 @@ use super::*;
 use crate::{
     Core,
     api::app::AppInfo,
+    chats::list::{ChatAction, EpochMs, RowOffer},
     ids::group_id_from_hex,
     runtime::{
         AppRuntime, MarmotHost, RuntimeOwner, RuntimePhase,
@@ -434,7 +435,7 @@ async fn a_chat_the_account_does_not_have_is_none_or_refused() {
 
     assert_eq!(code(kit.pin("abcd", true).await), "UnknownGroup");
     assert_eq!(code(kit.archive("abcd", true).await), "UnknownGroup");
-    let muted = set_chat_muted(kit.core(), kit.scope(), unknown(), None).await;
+    let muted = set_chat_muted(kit.core(), kit.scope(), unknown(), MuteDuration::OneHour).await;
     assert_eq!(code(muted), "UnknownGroup");
     let unmuted = clear_chat_muted(kit.core(), kit.scope(), unknown()).await;
     assert_eq!(code(unmuted), "UnknownGroup");
@@ -571,13 +572,18 @@ async fn mutes_are_indefinite_or_end_by_themselves() {
         "view": "chats",
         "filter": [{ "type": "condition", "condition": "muted" }],
     });
-    let mute = |until: Option<i64>| {
-        set_chat_muted(kit.core(), kit.scope(), id.clone(), until.map(EpochMs))
-    };
+    let mute = |until: Option<i64>| mute_chat_until(kit.core(), kit.scope(), id.clone(), until);
     let settings = || chat_notification_settings(kit.core(), kit.scope(), id.clone());
 
     assert!(!settings().await.expect("settings").muted);
-    let muted = mute(None).await.expect("mute");
+    let muted = set_chat_muted(
+        kit.core(),
+        kit.scope(),
+        id.clone(),
+        MuteDuration::Indefinitely,
+    )
+    .await
+    .expect("mute");
     assert!(muted.muted && muted.muted_until_ms.is_none());
     assert_eq!(muted.group_id_hex, id);
     let update = kit
@@ -615,6 +621,54 @@ async fn mutes_are_indefinite_or_end_by_themselves() {
     })
     .await;
     assert!(kit.ids(muted_query).await.expect("ids").is_empty());
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mute_for_a_while_ends_by_the_cores_clock() {
+    let kit = Kit::new(&["One"]).await;
+    let id = kit.ids(view("chats")).await.expect("ids")[0].clone();
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("a time")
+            .as_millis() as i64
+    };
+    let before = now();
+    let muted = set_chat_muted(
+        kit.core(),
+        kit.scope(),
+        id.clone(),
+        MuteDuration::EightHours,
+    )
+    .await
+    .expect("mute");
+    let until = muted.muted_until_ms.expect("an end").0;
+    assert!((before + 28_800_000..=now() + 28_800_000).contains(&until));
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn read_from_a_row_clears_the_users_mark_of_a_chat_without_messages() {
+    let kit = Kit::new(&["One"]).await;
+    let id = kit.ids(view("chats")).await.expect("ids")[0].clone();
+    let read = || mark_chat_read(kit.core(), kit.scope(), id.clone());
+    assert!(read().await.expect("nothing to read").is_none());
+    kit.mark_unread(&id, true).await.expect("mark");
+    let row = read().await.expect("read").expect("the row");
+    assert!(!row.manually_marked_unread);
+    let gone = mark_chat_read(kit.core(), kit.scope(), "abcd".to_owned()).await;
+    assert!(gone.expect("no such chat").is_none());
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_says_what_its_swipes_and_menu_offer() {
+    let kit = Kit::new(&["One"]).await;
+    let (opened, _messages) = kit.open(view("chats"), None).await.expect("open");
+    let row = &opened.snapshot.upserts[0];
+    assert_eq!(row.offer, RowOffer::of(&row.actions, &row.row, false));
+    assert!(row.offer.menu.contains(&ChatAction::Pin), "{:?}", row.offer);
     kit.owner.shut_down().await;
 }
 

@@ -34,6 +34,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     ],
   },
   {
+    why: "#756 (core split P4.17b): the core reads a chat from its row (markChatRead, api/chats.rs)",
+    names: ["markTimelineMessageRead"],
+  },
+  {
     why: "#756 (core split P4.17a): the core reads the members of rows named Note to self (PresentedChatRow.noteToSelf, chats/list/notes.rs)",
     names: ["groupMemberIdsPage"],
   },

@@ -7,7 +7,6 @@ import {
   isTextSearch,
   MAX_SEARCH_BYTES,
   MAX_SHOWN_MATCHES,
-  mutedUntilMs,
   REVALIDATION_RETRY,
   searchQuery,
   searchWindowQuery,
@@ -133,11 +132,3 @@ describe("a window's failure", () => {
   });
 });
 
-describe("a mute", () => {
-  it("lasts an hour, eight hours, a week or until it is taken off", () => {
-    expect(mutedUntilMs("oneHour", 1000.9)).toBe(3_601_000);
-    expect(mutedUntilMs("eightHours", 0)).toBe(28_800_000);
-    expect(mutedUntilMs("oneWeek", 0)).toBe(604_800_000);
-    expect(mutedUntilMs("indefinitely", 0)).toBeNull();
-  });
-});

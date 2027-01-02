@@ -12,7 +12,7 @@ use marmot_app::{
 
 use crate::{
     Core,
-    api::groups,
+    api::{groups, messages},
     chats::list::{
         ChatListDiff,
         notes::{self, Settled, is_note_to_self},
@@ -30,7 +30,7 @@ pub use crate::{
     api::{Sink, conversation::until_scope_closes},
     chats::list::{
         ChatListPageDirection, ChatListRow, ChatListViewQuery, ChatListWindowUpdate,
-        ChatNotificationSettings, ChatPinState, EpochMs, PresentedChatRow,
+        ChatNotificationSettings, ChatPinState, MuteDuration, PresentedChatRow,
     },
     error::CommandError,
     ipc::U64Text,
@@ -77,12 +77,16 @@ crate::api! { $ chats as chats_api;
     async fn chat_notification_settings(core, scope_id: U64Text, group_id_hex: String)
         -> Result<ChatNotificationSettings, OpenError>;
 
-    /// Mutes a chat until a time, or until it is unmuted.
-    async fn set_chat_muted(core, scope_id: U64Text, group_id_hex: String, muted_until_ms: Option<EpochMs>)
+    /// Mutes a chat for a while, from now by the core's clock, or until it is unmuted.
+    async fn set_chat_muted(core, scope_id: U64Text, group_id_hex: String, duration: MuteDuration)
         -> Result<ChatNotificationSettings, OpenError>;
 
     async fn clear_chat_muted(core, scope_id: U64Text, group_id_hex: String)
         -> Result<ChatNotificationSettings, OpenError>;
+
+    /// Read, from a chat's row: its newest message is read, which reads all before it and clears the user's own mark, or
+    /// only that mark when it has no message. None when there is no such chat or nothing to mark.
+    async fn mark_chat_read(core, scope_id: U64Text, group_id_hex: String) -> Result<Option<ChatListRow>, OpenError>;
 
     /// Sets or clears the user's own unread mark. What was read stays read.
     async fn set_chat_manually_unread(core, scope_id: U64Text, group_id_hex: String, manually_unread: bool)
@@ -241,11 +245,12 @@ pub async fn presented_chat_list_row(
         presented.row.last_read_timeline_at,
     );
     presented.with_radio(&row_radio);
-    presented.note_to_self = core.notes_to_self().is(
+    let note = core.notes_to_self().is(
         account,
         &presented.row.group_id_hex,
         &presented.row.group_name,
     );
+    presented.mark_note_to_self(note);
     Ok(Some(presented))
 }
 
@@ -328,16 +333,29 @@ pub async fn set_chat_muted(
     core: &Core,
     scope_id: U64Text,
     group_id_hex: String,
-    muted_until_ms: Option<EpochMs>,
+    duration: MuteDuration,
+) -> Result<ChatNotificationSettings, OpenError> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        });
+    mute_chat_until(core, scope_id, group_id_hex, duration.until(now_ms)).await
+}
+
+/// Mutes a chat until `muted_until_ms`, or until it is unmuted.
+pub(crate) async fn mute_chat_until(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+    muted_until_ms: Option<i64>,
 ) -> Result<ChatNotificationSettings, OpenError> {
     let group_id_hex = normalized(&group_id_hex)?;
     let settings = local(
         core.runtime(),
         core.session(),
         scope_id,
-        move |runtime, account| {
-            runtime.set_chat_muted(account, &group_id_hex, muted_until_ms.map(|time| time.0))
-        },
+        move |runtime, account| runtime.set_chat_muted(account, &group_id_hex, muted_until_ms),
     )
     .await?;
     Ok(settings.into())
@@ -357,6 +375,29 @@ pub async fn clear_chat_muted(
     )
     .await?;
     Ok(settings.into())
+}
+
+pub async fn mark_chat_read(
+    core: &Core,
+    scope_id: U64Text,
+    group_id_hex: String,
+) -> Result<Option<ChatListRow>, OpenError> {
+    let Some(chat) = presented_chat_list_row(core, scope_id, group_id_hex.clone()).await? else {
+        return Ok(None);
+    };
+    if let Some(last) = chat.row.last_message {
+        return messages::mark_timeline_message_read(
+            core,
+            scope_id,
+            group_id_hex,
+            last.message_id_hex,
+        )
+        .await;
+    }
+    if chat.row.manually_marked_unread {
+        return set_chat_manually_unread(core, scope_id, group_id_hex, false).await;
+    }
+    Ok(None)
 }
 
 pub async fn set_chat_manually_unread(

@@ -34,7 +34,7 @@ import { useBlockedAccountIds } from "../safety/blockList";
 import { AccountHistoryNotices, useHistoryNotices } from "../safety/HistoryNotices";
 import { accountNotices } from "../safety/rules";
 import { groupLifecycle } from "../groups/lifecycle/disband";
-import { type ChatAction, leadingActions, menuActions, trailingActions } from "./actions";
+import type { ChatAction } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
 import { type ChatFilter, ChatFilterChips, type ChatsFilter, filterQueries, forgetOldFolders } from "./ChatFilter";
 import { useArchiveMutedChats } from "./keepMutedArchived";
@@ -353,8 +353,6 @@ function useRowActions({
   const moreButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
-  // The note to self is not left (#395).
-  const options = (chat: PresentedChatRow) => ({ noteToSelf: chat.noteToSelf });
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
@@ -368,7 +366,7 @@ function useRowActions({
     const working = busy.has(id);
     const selected = items.chats === id;
     const showMenu = (at: { x: number; y: number }, anchor: Element | null = null) => {
-      if (working || menuActions(chat, options(chat)).length === 0) return;
+      if (working || chat.offer.menu.length === 0) return;
       setSwiped(null);
       setMenu({ id, at, anchor });
     };
@@ -382,8 +380,8 @@ function useRowActions({
     };
     return (
       <SwipeRow
-        leading={leadingActions(chat)}
-        trailing={trailingActions(chat, options(chat))}
+        leading={chat.offer.leading}
+        trailing={chat.offer.trailing}
         open={swiped?.id === id ? swiped.side : null}
         disabled={working || collapsed || !phone}
         onOpen={(side) => setSwiped(side && { id, side })}
@@ -439,7 +437,7 @@ function useRowActions({
   const target = menu && find(menu.id);
   const shared = target && {
     title: titleOf(target, t),
-    actions: menuActions(target, options(target)),
+    actions: target.offer.menu,
     onAction: (action: ChatAction) => act(target, action),
     onClose: () => setMenu(null),
   };

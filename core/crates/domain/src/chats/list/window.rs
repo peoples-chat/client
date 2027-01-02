@@ -135,7 +135,7 @@ impl ChatListDiff {
             if !same {
                 let mut presented = PresentedChatRow::from(row.clone());
                 presented.with_radio(&row_radio);
-                presented.note_to_self = note_to_self;
+                presented.mark_note_to_self(note_to_self);
                 upserts.push(presented);
             }
             order.push(id.clone());

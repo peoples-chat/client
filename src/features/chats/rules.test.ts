@@ -2,10 +2,10 @@
 // After whitenoise-ios/whitenoise-iosTests: ChatRowStatusPresentationTests, ChatListSwipeActionTests,
 // ChatListViewportTests, MessagePreviewBodyTests and ChatsListProjectionTests.
 import { describe, expect, it } from "vitest";
-import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
+import type { ChatListMessagePreview } from "../../backend/backend";
 import { t } from "../../i18n";
 import { npubOf } from "../conversation/messages/bech32";
-import { leadingActions, looks, menuActions, trailingActions } from "./actions";
+import { looks } from "./actions";
 import { type ChatSeed, shownChat } from "./fixtures";
 import { durationText, groupSystemText } from "./groupSystem";
 import {
@@ -347,71 +347,8 @@ describe("what happened in a group", () => {
 });
 
 describe("the actions", () => {
-  const none: PresentedChatRow["actions"] = {
-    canMarkRead: false,
-    canMarkUnread: false,
-    canPin: false,
-    canUnpin: false,
-    canMute: false,
-    canUnmute: false,
-    canArchive: false,
-    canRestore: false,
-    canStartLeave: false,
-    canDeleteLocal: false,
-  };
-  const chat = (actions: Partial<typeof none>, row: ChatSeed["row"] = {}): PresentedChatRow => ({
-    ...shownChat({ title: "Familien", row }),
-    actions: { ...none, ...actions },
-  });
-
-  it("are what MDK offers, in the order of the swipes", () => {
-    const usual = chat({ canMarkUnread: true, canPin: true, canMute: true, canStartLeave: true, canArchive: true });
-    expect(leadingActions(usual)).toEqual(["unread", "pin"]);
-    expect(trailingActions(usual)).toEqual(["mute", "leave", "archive"]);
-    expect(menuActions(usual)).toEqual(["pin", "mute", "unread", "archive", "leave"]);
-    const put = chat({ canMarkRead: true, canUnpin: true, canUnmute: true, canRestore: true, canDeleteLocal: true }, { muted: true });
-    expect(leadingActions(put)).toEqual(["read", "unpin"]);
-    expect(trailingActions(put)).toEqual(["unarchive", "unmute", "delete"]);
-    expect(trailingActions(chat({ canStartLeave: true }, { leaveRequestPending: true }))).toEqual([]);
-  });
-
   it("have a name each", () => {
     expect(new Set(Object.values(looks).map(({ title }) => t(title))).size).toBe(Object.keys(looks).length);
-  });
-
-  it("end with Leave group for a group the account is in, and Delete chat for a group that is over (#979)", () => {
-    const member = chat({ canMute: true, canStartLeave: true, canArchive: true });
-    expect(menuActions(member).at(-1)).toBe("leave");
-    expect(menuActions(member)).not.toContain("delete");
-    expect(t(looks.leave.menuTitle ?? looks.leave.title)).toBe("Leave group");
-    for (const over of [{ selfMembership: "left" }, { lifecycleState: "disbanded" }] as const) {
-      const ended = chat({ canArchive: true, canDeleteLocal: true }, over);
-      expect(menuActions(ended).at(-1)).toBe("delete");
-      expect(menuActions(ended)).not.toContain("leave");
-    }
-    expect(t(looks.delete.menuTitle ?? looks.delete.title)).toBe("Delete chat");
-  });
-
-  it("end with Delete chat for a chat of two, which is never left from here (#979)", () => {
-    const direct = (actions: Partial<typeof none>, row: ChatSeed["row"] = {}): PresentedChatRow => ({
-      ...shownChat({ title: "Astrid Holm", direct: true, row }),
-      actions: { ...none, ...actions },
-    });
-    const usual = direct({ canMute: true, canStartLeave: true, canArchive: true });
-    expect(trailingActions(usual)).toEqual(["mute", "delete", "archive"]);
-    expect(menuActions(usual).at(-1)).toBe("delete");
-    expect(menuActions(usual)).not.toContain("leave");
-    // Left already, or still an invitation (which has its own Decline), or on its way out.
-    expect(menuActions(direct({ canDeleteLocal: true }, { selfMembership: "left" }))).toEqual(["delete"]);
-    expect(menuActions(direct({ canArchive: true }, { pendingConfirmation: true }))).toEqual(["archive"]);
-    expect(trailingActions(direct({ canStartLeave: true }, { leaveRequestPending: true }))).toEqual([]);
-  });
-
-  it("offer to mark a chat with unread messages as read first, as MDK allows it (ChatListSwipeAction.swift)", () => {
-    const unread = chat({ canMarkRead: true, canPin: true }, { hasUnread: true, unreadCount: 2 });
-    expect(leadingActions(unread)[0]).toBe("read");
-    expect(menuActions(unread)).toContain("read");
-    expect(leadingActions(chat({ canMarkUnread: true }))).toEqual(["unread"]);
   });
 });
 

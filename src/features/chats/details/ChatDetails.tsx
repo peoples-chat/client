@@ -40,7 +40,6 @@ import { useBlockList, useTeamReporting } from "../../safety/blockList";
 import { ReportSheet } from "../../safety/ReportSheet";
 import { requestConversationSearch } from "../../search/handOff";
 import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
-import { trailingActions } from "../actions";
 import { ChatDeparture } from "../ChatDeparture";
 import { MutePicker } from "../ChatMenu";
 import { isDirect, titleOf } from "../preview";
@@ -195,7 +194,7 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
   const muted = chat.row.muted;
   const canToggleMute = muted ? chat.actions.canUnmute : chat.actions.canMute;
   const working = actions.busy.has(groupIdHex);
-  const deletes = trailingActions(chat).includes("delete");
+  const deletes = chat.offer.trailing.includes("delete");
 
   const openChat = (other: string) => presentChat({ groupIdHex: other });
   const search = () => {

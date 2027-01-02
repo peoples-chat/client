@@ -8,7 +8,7 @@ use marmot_app as app;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::query::into_native;
+use super::{offer::RowOffer, query::into_native};
 use crate::ipc::{SelfMembership, U64Text, from_native, redact};
 use crate::radio::{
     overlay::{RadioRow, RowRadio},
@@ -611,17 +611,23 @@ pub struct PresentedChatRow {
     pub row: ChatListRow,
     pub presentation: ConversationPresentation,
     pub avatar_asset: Option<AvatarAsset>,
-    /// The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it.
+    /// The account's note to self (#395, `notes.rs`): a group of that name with the account alone in it. Set with
+    /// [`PresentedChatRow::mark_note_to_self`].
     pub note_to_self: bool,
+    /// What the row's swipes and menu offer, in order (`offer.rs`). Kept in step with `actions`, `row` and `note_to_self`.
+    pub offer: RowOffer,
 }
 redact!(PresentedChatRow);
 
 impl From<app::PresentedChatRow> for PresentedChatRow {
     fn from(value: app::PresentedChatRow) -> Self {
+        let actions = value.actions.into();
+        let row = value.row.into();
         Self {
             preview: value.preview.into(),
-            actions: value.actions.into(),
-            row: value.row.into(),
+            offer: RowOffer::of(&actions, &row, false),
+            actions,
+            row,
             presentation: value.presentation.into(),
             avatar_asset: value.avatar_asset.map(Into::into),
             note_to_self: false,
@@ -665,6 +671,13 @@ impl PresentedChatRow {
         if radio.unread > 0 {
             self.actions.can_mark_read = true;
         }
+        self.offer = RowOffer::of(&self.actions, &self.row, self.note_to_self);
+    }
+
+    /// Whether it is the account's note to self, which is not left.
+    pub fn mark_note_to_self(&mut self, note_to_self: bool) {
+        self.note_to_self = note_to_self;
+        self.offer = RowOffer::of(&self.actions, &self.row, note_to_self);
     }
 }
 

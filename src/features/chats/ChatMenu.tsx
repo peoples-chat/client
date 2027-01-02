@@ -4,7 +4,7 @@
 // The actions of one chat: a sheet on a phone, a menu at the pointer on a desktop.
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type MuteDuration, muteDurations } from "../../backend/chatListQuery";
+import type { MuteDuration } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { useBackStep } from "../../shell/useHistoryDepth";
 import { classes, Icon, ListRow, Sheet } from "../../ui";
@@ -159,7 +159,8 @@ export function ChatContextMenu({
   );
 }
 
-const durations = Object.keys(muteDurations) as MuteDuration[];
+/** In the order they are offered (ChatMutePicker.swift). */
+const durations: MuteDuration[] = ["oneHour", "eightHours", "oneWeek", "indefinitely"];
 
 export function MutePicker({
   title,

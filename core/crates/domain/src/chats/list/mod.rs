@@ -3,10 +3,12 @@
 //! api/chats.rs. See docs/chats.md.
 
 pub mod notes;
+mod offer;
 mod query;
 mod row;
 mod window;
 
+pub use offer::{ChatAction, MuteDuration, RowOffer};
 pub use query::{ChatListCondition, ChatListFilterNode, ChatListView, ChatListViewQuery};
 pub use row::{
     AvatarAcquisitionState, AvatarAsset, AvatarAvailability, ChatConversationKind,

@@ -4,9 +4,8 @@
 // (mutes are MDK's, not the device's)
 // Doing something to a chat. The windows bring the result; here is what is under way and what failed.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { answeredError, type ChatListRow } from "../../backend/backend";
+import { answeredError, type ChatListRow, type MuteDuration } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
-import { type MuteDuration, mutedUntilMs } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
@@ -54,16 +53,8 @@ export function useChatActions(scopeId: string) {
     async (action: Exclude<ChatAction, "mute" | "leave" | "delete">, row: ChatListRow) => {
       const id = row.groupIdHex;
       switch (action) {
-        case "read": {
-          // Reading the newest message reads all before it, and clears the user's own mark too.
-          const messageIdHex = row.lastMessage?.messageIdHex;
-          const work = async () => {
-            if (messageIdHex) await unwrap(commands.markTimelineMessageRead(scopeId, id, messageIdHex));
-            else if (row.manuallyMarkedUnread) await unwrap(commands.setChatManuallyUnread(scopeId, id, false));
-            else throw new Error("nothing to mark as read");
-          };
-          return run(id, work, tryAgain(t("chats.read-failed")));
-        }
+        case "read":
+          return run(id, () => unwrap(commands.markChatRead(scopeId, id)), tryAgain(t("chats.read-failed")));
         case "unread":
           return run(
             id,
@@ -98,7 +89,7 @@ export function useChatActions(scopeId: string) {
     (id: string, duration: MuteDuration) =>
       run(
         id,
-        () => unwrap(commands.setChatMuted(scopeId, id, mutedUntilMs(duration))),
+        () => unwrap(commands.setChatMuted(scopeId, id, duration)),
         tryAgain(t("chats.notifications-failed")),
       ),
     [commands, scopeId, run],
